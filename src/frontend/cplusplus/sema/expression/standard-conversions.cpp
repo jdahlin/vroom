@@ -176,12 +176,12 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
         Constness read = Constness::Unknown;
         if (m.evaluation == Constness::NotConstant)
             read = Constness::NotConstant;
-        else if (m.entity && entity_table[index_of(m.entity)].kind ==
-                                 Entity::Kind::Variable) {
+        else if (m.entity &&
+                 entity_table[m.entity].kind == Entity::Kind::Variable) {
             /* [expr.const]/5.8: "an lvalue-to-rvalue conversion unless it
                is applied to a non-volatile glvalue that refers to an object
                that is usable in constant expressions" */
-            const Entity &e = entity_table[index_of(m.entity)];
+            const Entity &e = entity_table[m.entity];
             read = e.usable;
             if (index_of(m.entity) == initializing_variable)
                 read = Constness::NotConstant;

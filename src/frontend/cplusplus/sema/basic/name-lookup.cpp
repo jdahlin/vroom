@@ -124,8 +124,7 @@ SemanticAnalysis::unknown_name_subclause(const LookupResult &r,
 {
     if (!r.unknown_entity && r.unknown_because[0])
         return r.unknown_because;
-    return unknown_name_subclause(declared_or_none(index_of(r.unknown_entity)),
-                                  otherwise);
+    return unknown_name_subclause(r.unknown_entity, otherwise);
 }
 
 const char *
@@ -318,9 +317,8 @@ void SemanticAnalysis::found_also(LookupResult &r, sema::Declared e,
                    k == Entity::Kind::Enumeration;
         };
         if (names_type(index_of(r.entity)) && names_type(e) &&
-            entity_table[index_of(r.entity)].type == entity_table[e].type) {
-            if (entity_table[index_of(r.entity)].kind ==
-                    Entity::Kind::TypedefName &&
+            entity_table[r.entity].type == entity_table[e].type) {
+            if (entity_table[r.entity].kind == Entity::Kind::TypedefName &&
                 entity_table[e].kind != Entity::Kind::TypedefName) {
                 r.entity = e;
                 r.found_in = scope_at(in);
@@ -333,7 +331,7 @@ void SemanticAnalysis::found_also(LookupResult &r, sema::Declared e,
        same entity and do not declare functions or function templates, the use
        of the name is ill-formed".  Functions of two namespaces are an overload
        set */
-    if (entity_table[index_of(r.entity)].kind == Entity::Kind::Function &&
+    if (entity_table[r.entity].kind == Entity::Kind::Function &&
         entity_table[e].kind == Entity::Kind::Function)
         mark_unknown(r, "namespace.udir");
     else
@@ -552,8 +550,7 @@ SemanticAnalysis::lookup_unqualified(uint32_t name, LookupFilter filter) const
     LookupResult r = with_value(querying, querying + 1, [&] {
         return unqualified_found(name, filter);
     });
-    note_visibility(declared_or_none(index_of(r.entity)), name,
-                    declared_or_none(current_scope));
+    note_visibility(r.entity, name, declared_or_none(current_scope));
     return r;
 }
 
@@ -564,8 +561,7 @@ SemanticAnalysis::lookup_qualified(sema::Scope scope, uint32_t name,
     LookupResult r = with_value(querying, querying + 1, [&] {
         return qualified_found(scope, name, filter);
     });
-    note_visibility(declared_or_none(index_of(r.entity)), name,
-                    declared_or_none(scope));
+    note_visibility(r.entity, name, declared_or_none(scope));
     return r;
 }
 
@@ -868,7 +864,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
            would find instead) */
         bool outer = declared_around(r.found_in, name);
         if (late && !early && !functions &&
-            entity_table[index_of(r.entity)].kind == Entity::Kind::ClassType &&
+            entity_table[r.entity].kind == Entity::Kind::ClassType &&
             named_by_elaborated_specifier(name, lookup_horizon))
             late = false;
         if (late && !early && functions && !outer && !r.unknown &&
@@ -888,7 +884,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     }
     /* a pack named outside a pack expansion's pattern: ill-formed
        ([temp.variadic]/7) unless it is one analysis has no rules for */
-    if (r.entity && entity_table[index_of(r.entity)].kind == Entity::Kind::Pack)
+    if (r.entity && entity_table[r.entity].kind == Entity::Kind::Pack)
         mark_unknown(r, "temp.variadic");
     if (dependent_base_passed && !r.entity && !r.unknown && !r.ambiguous)
         mark_unknown(r, "temp.dep");
@@ -897,7 +893,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     /* [temp.dep]: a template argument's name, or a member of the current
        instantiation found from its scope ([temp.dep.type]/1) */
     if (r.entity &&
-        (entity_table[index_of(r.entity)].argument_bound ||
+        (entity_table[r.entity].argument_bound ||
          (entity_table[r.found_in].kind == Entity::Kind::ClassType &&
           entity_table[r.found_in].instantiation))) {
         argument_named = true;
@@ -1840,8 +1836,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         /* [class.access]/4: access applies to the name used, so a
            typedef-name's (a template parameter's too), not that of the
            class it denotes */
-        if (entity_table[index_of(r.entity)].kind !=
-            Entity::Kind::NamespaceEntity) {
+        if (entity_table[r.entity].kind != Entity::Kind::NamespaceEntity) {
             VTRY(allowed,
                  member_access_allowed(t, declared_of(index_of(r.entity))));
         }

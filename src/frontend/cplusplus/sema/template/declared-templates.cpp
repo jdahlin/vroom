@@ -451,10 +451,8 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
             LookupResult named = lookup_unqualified(
                 tokens.identifier(only_name.token()), LookupFilter::Any);
             if (named.entity &&
-                entity_table[index_of(named.entity)].kind ==
-                    Entity::Kind::TypedefName &&
-                type_table[entity_table[index_of(named.entity)]
-                               .type.unqualified()]
+                entity_table[named.entity].kind == Entity::Kind::TypedefName &&
+                type_table[entity_table[named.entity].type.unqualified()]
                         .kind == Type::Kind::Function)
                 return function_template_definition(t, s);
         }
@@ -1379,9 +1377,9 @@ bool SemanticAnalysis::template_id_name(SyntaxRef id, LookupResult &x,
         x = lookup_qualified(qualifier.value(), name, LookupFilter::Any);
     else
         x = lookup_unqualified(name, LookupFilter::Any);
-    named = declared_or_none(index_of(x.entity));
+    named = x.entity;
     if (!named)
-        named = declared_or_none(index_of(x.unknown_entity));
+        named = x.unknown_entity;
     return true;
 }
 
@@ -2029,7 +2027,7 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
     Optional<sema::Declared> c;
     VTRY(r, instantiate_class(id, ct, &arguments[0], arguments.size(), c,
                               !(qualified && explicit_instantiating)));
-    type = entity_table[index_of(c)].type.unqualified();
+    type = entity_table[c].type.unqualified();
     return AnalysisResult::WellFormed;
 }
 

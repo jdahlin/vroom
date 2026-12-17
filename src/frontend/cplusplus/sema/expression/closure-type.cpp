@@ -335,7 +335,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
             at, "expr.prim.lambda.closure",
             "a generic lambda conversion that instantiated no call operator");
     const struct Type inst_fn =
-        type_table[entity_table[index_of(call)].type.unqualified()];
+        type_table[entity_table[call].type.unqualified()];
     if (inst_fn.kind != Type::Kind::Function ||
         !(inst_fn.operand == to_fn.operand) ||
         inst_fn.parameter_count != to_fn.parameter_count)

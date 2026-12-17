@@ -49,7 +49,7 @@ bool SemanticAnalysis::decltype_of(const ExpressionMeaning &m, bool named,
            as given in the specification of the structured binding
            declaration" */
         if (m.binding) {
-            type = entity_table[index_of(m.binding)].type;
+            type = entity_table[m.binding].type;
             return true;
         }
         const SemanticNode &n = semantics[m.node];
@@ -240,7 +240,7 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
             lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
         EntityIndex e = index_of(found.entity);
         if (!e && !found.ambiguous && found.unknown_entity &&
-            !entity_table[index_of(found.unknown_entity)].held_by_template)
+            !entity_table[found.unknown_entity].held_by_template)
             e = index_of(found.unknown_entity);
         if (!e) {
             /* (lookup leaves a pack's name unknown outside a pattern) */
@@ -402,9 +402,8 @@ void SemanticAnalysis::collect_written_calls(SyntaxElement x, uint32_t element,
                                       LookupFilter::Any);
         unsupported.resize(unsupported_before);
         if (member.entity &&
-            entity_table[index_of(member.entity)].kind ==
-                Entity::Kind::Variable &&
-            !entity_table[index_of(member.entity)].nonstatic_member) {
+            entity_table[member.entity].kind == Entity::Kind::Variable &&
+            !entity_table[member.entity].nonstatic_member) {
             WrittenBinding b;
             b.cast = SyntaxRef(x).index().index();
             b.element = element;
@@ -1163,7 +1162,7 @@ void SemanticAnalysis::collect_written_bindings(
            its argument names, which the mangler spells
            (specialization) */
         if (x.unknown_entity) {
-            const Entity &u = entity_table[index_of(x.unknown_entity)];
+            const Entity &u = entity_table[x.unknown_entity];
             if (u.kind == Entity::Kind::None && u.argument_bound && u.value &&
                 address_parameter_type(u.type)) {
                 WrittenBinding b;

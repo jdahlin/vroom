@@ -1376,7 +1376,7 @@ bool SemanticAnalysis::redeclares_destructor(sema::Class c,
                                              bool constrained) const
 {
     Optional<sema::Function> f = destructor_of(c);
-    return f && !constrained && !entity_table[index_of(f)].trailing_requires;
+    return f && !constrained && !entity_table[f].trailing_requires;
 }
 
 /* [class.dtor]/4: of class c's prospective destructors overload resolution
@@ -2112,7 +2112,7 @@ AnalysisResult SemanticAnalysis::construct(
                                                       result);
     Optional<sema::Declared> chosen =
         declared_or_none(candidates[best].function);
-    if (entity_table[index_of(chosen)].conversion_function) {
+    if (entity_table[chosen].conversion_function) {
         /* /17.6.3: the call's result, or its base class subobject,
            "is then used to direct-initialize" the object */
         VTRY(called,
@@ -2140,7 +2140,7 @@ AnalysisResult SemanticAnalysis::construct(
                             deduced.data() + first_arguments[k],
                             static_cast<uint32_t>(end - first_arguments[k]),
                             chosen));
-        if (chosen && entity_table[index_of(chosen)].enclosing != c) {
+        if (chosen && entity_table[chosen].enclosing != c) {
             VTRY(inherited, inherit_specialization(at, cls, chosen));
         }
     }
@@ -2153,8 +2153,7 @@ AnalysisResult SemanticAnalysis::construct(
          member_access_allowed(at.first_token(), declared_of(index_of(chosen)),
                                class_or_none(object_class)));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
-    if (entity_table[index_of(chosen)].implicit &&
-        entity_table[index_of(chosen)].deleted &&
+    if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
         ((arguments.empty() && cxx03_default_used(cls)) ||
          (!arguments.empty() && cxx03_copy_used(cls)))) {
         zero_initialized(type, at.first_token(), result);
@@ -2162,14 +2161,14 @@ AnalysisResult SemanticAnalysis::construct(
     }
     /* [dcl.fct.def.delete]/2 */
     VTRY(deleted, deleted_use(at.first_token(), function_of(index_of(chosen))));
-    if (entity_table[index_of(chosen)].trivial && arguments.empty() &&
-        entity_table[index_of(chosen)].access == Access::Public) {
+    if (entity_table[chosen].trivial && arguments.empty() &&
+        entity_table[chosen].access == Access::Public) {
         /* [dcl.init]/8.2: value-initialization of a class with a trivial
            default constructor zero-initializes the object */
         zero_initialized(type, at.first_token(), result);
         return AnalysisResult::WellFormed;
     }
-    if (entity_table[index_of(chosen)].trivial && !arguments.empty()) {
+    if (entity_table[chosen].trivial && !arguments.empty()) {
         /* [class.copy.ctor]/11: a trivial copy or move constructor copies
            the object's bytes */
         if (written_arguments && !written_arguments.value().empty() &&
@@ -2252,7 +2251,7 @@ AnalysisResult SemanticAnalysis::construct(
     /* [dcl.fct.default]/1: the default arguments of the parameters left */
     size_t count = signature(index_of(chosen)).parameter_count();
     for (size_t i = n; i < count; i++) {
-        const Entity &k = entity_table[index_of(chosen)];
+        const Entity &k = entity_table[chosen];
         bool unknown_here =
             k.unknown_defaults && (!k.details().unknown_defaults_through ||
                                    i < k.details().unknown_defaults_through);
@@ -2277,8 +2276,7 @@ AnalysisResult SemanticAnalysis::construct(
        evaluator's (S6), and so is an implicit one's: it is constexpr when
        its definition would satisfy [dcl.constexpr]'s rules
        ([class.copy.ctor]/12), which is not decided here */
-    if (entity_table[index_of(chosen)].constexpr_ ||
-        entity_table[index_of(chosen)].implicit) {
+    if (entity_table[chosen].constexpr_ || entity_table[chosen].implicit) {
         made.evaluation = Constness::Unknown;
         result.evaluation = Constness::Unknown;
         constexpr_calls++;
@@ -2288,7 +2286,7 @@ AnalysisResult SemanticAnalysis::construct(
                               nodes.data(), nodes.size()));
     /* an immediate construction is a value, not constructed into object:
        only a caller that stores the value can take it */
-    bool immediate = entity_table[index_of(chosen)].immediate && !unevaluated &&
+    bool immediate = entity_table[chosen].immediate && !unevaluated &&
                      !immediate_function_context();
     bool into_object = immediate && object;
     if (into_object) {
@@ -2417,7 +2415,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     }
     if (delegating_item) {
         if (function_state.function)
-            entity_table[index_of(function_state.function)].delegating = true;
+            entity_table[function_state.function].delegating = true;
         SyntaxElement item = sole;
         TokenIndex id = delegating_id;
         if (sole_id.is_identifier())
@@ -3512,7 +3510,7 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(sema::Class c,
     Optional<sema::Function> kd = destructor_of(k);
     if (!kd)
         return false;
-    Access access = entity_table[index_of(kd)].access;
+    Access access = entity_table[kd].access;
     if (access != Access::Protected) {
         if (access == Access::Public)
             return false;
@@ -4003,7 +4001,7 @@ AnalysisResult
 SemanticAnalysis::inherit_specialization(SyntaxRef at, sema::Class c,
                                          Optional<sema::Declared> &chosen)
 {
-    EntityIndex owner = entity_table[index_of(chosen)].enclosing;
+    EntityIndex owner = entity_table[chosen].enclosing;
     /* the direct base that has it: its own, or one that inherits it */
     EntityIndex through = {};
     for (const InheritingDeclaration &d : inheriting) {
@@ -4031,7 +4029,7 @@ SemanticAnalysis::inherit_specialization(SyntaxRef at, sema::Class c,
             return AnalysisResult::WellFormed;
         }
     const sema::FunctionDeclaration e = new_function(c.name(*this), c);
-    const Entity from = entity_table[index_of(inner)];
+    const Entity from = entity_table[inner];
     Entity &f = entity_table[e];
     e.declare_type(from.type);
     e.declare_nonstatic_member();

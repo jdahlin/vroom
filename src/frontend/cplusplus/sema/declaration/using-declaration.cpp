@@ -481,10 +481,8 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
                        entity_table[q.entity].kind == Entity::Kind::ClassType;
         if (found.entity && !q.entity.global() &&
             is_namespace(declared_or_none(q.entity)) &&
-            (entity_table[index_of(found.entity)].kind ==
-                 Entity::Kind::ClassType ||
-             entity_table[index_of(found.entity)].kind ==
-                 Entity::Kind::Enumeration))
+            (entity_table[found.entity].kind == Entity::Kind::ClassType ||
+             entity_table[found.entity].kind == Entity::Kind::Enumeration))
             imported = index_of(found.entity);
     }
     VTRY(r, typename_type(n, type, cv));
@@ -617,11 +615,9 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        ([impl.clang] "dependent using declaration resolved to type without
        'typename'") */
     if (instantiation_depth && found.entity && !found.ambiguous &&
-        (entity_table[index_of(found.entity)].kind ==
-             Entity::Kind::TypedefName ||
-         entity_table[index_of(found.entity)].kind == Entity::Kind::ClassType ||
-         entity_table[index_of(found.entity)].kind ==
-             Entity::Kind::Enumeration)) {
+        (entity_table[found.entity].kind == Entity::Kind::TypedefName ||
+         entity_table[found.entity].kind == Entity::Kind::ClassType ||
+         entity_table[found.entity].kind == Entity::Kind::Enumeration)) {
         SyntaxRef qualifier = n.nested_name_specifier();
         bool bound = false;
         for (TokenIndex u = qualifier.first_token(); u < qualifier.end_token();

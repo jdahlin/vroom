@@ -602,8 +602,8 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
        makes the return ill-formed */
     if (t.kind == Type::Kind::ClassType) {
         Optional<sema::Function> d = destructor_of(class_of(t.entity));
-        if (d && (entity_table[index_of(d)].deleted ||
-                  entity_table[index_of(d)].access != Access::Public))
+        if (d && (entity_table[d].deleted ||
+                  entity_table[d].access != Access::Public))
             return false;
     }
     ExpressionMeaning value = declval_meaning(from);
@@ -1570,7 +1570,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
     Optional<sema::Declared> c;
     VTRY_SET(r,
              instantiate_class(id, t, arguments.data(), arguments.size(), c));
-    type = entity_table[index_of(c)].type.unqualified();
+    type = entity_table[c].type.unqualified();
     return AnalysisResult::WellFormed;
 }
 
@@ -1802,7 +1802,7 @@ AnalysisResult SemanticAnalysis::template_with_types(SyntaxRef id,
         return alias_template_specialization(id, t, arguments, type);
     Optional<sema::Declared> c;
     VTRY(r, instantiate_class(id, t, arguments.data(), arguments.size(), c));
-    type = entity_table[index_of(c)].type.unqualified();
+    type = entity_table[c].type.unqualified();
     return AnalysisResult::WellFormed;
 }
 

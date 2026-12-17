@@ -3104,8 +3104,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         /* [abi:closure-types] a lambda in it is the data member's, one
            closure type with the constructors' */
         EntityIndex initialized = {};
-        if (owner &&
-            entity_table[index_of(owner)].kind == Entity::Kind::ClassType)
+        if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
             for (EntityIndex k : members_of(class_of(index_of(owner)))) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)

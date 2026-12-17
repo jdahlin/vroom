@@ -513,7 +513,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
            scope" (friend class X; in a local class is a local X, not ::X) */
         found.entity = {};
     if (found.entity) {
-        const Entity &x = entity_table[index_of(found.entity)];
+        const Entity &x = entity_table[found.entity];
         /* [dcl.type.elab]/2: "If the identifier ... resolves to a
            typedef-name ..., the elaborated-type-specifier is ill-formed";
            a template-name is no class-name either */
@@ -557,7 +557,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
             /* [dcl.type.elab]/3: "the union class-key shall be used to
                refer to a union, and either the class or struct class-key
                shall be used to refer to a non-union class" */
-            if (entity_table[index_of(found.entity)].union_ !=
+            if (entity_table[found.entity].union_ !=
                 (key == StandardKeyword::Union))
                 return ill_formed(type,
                                   "the class-key of an elaborated-type-"
@@ -1304,7 +1304,7 @@ AnalysisResult SemanticAnalysis::local_friend_function(
                                      "lookup is unknown or ambiguous");
     EntityIndex befriended = {};
     if (found.entity && !found.found_in.namespace_scope(*this) &&
-        entity_table[index_of(found.entity)].kind == Entity::Kind::Function)
+        entity_table[found.entity].kind == Entity::Kind::Function)
         befriended = index_of(overload_with_parameters(
             declared_of(index_of(found.entity)), type));
     if (!befriended)
@@ -1481,8 +1481,8 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
    looked for) */
 bool SemanticAnalysis::friend_conversion_known(Optional<sema::Class> k) const
 {
-    if (!k || entity_table[index_of(k)].kind != Entity::Kind::ClassType ||
-        !entity_table[index_of(k)].defined ||
+    if (!k || entity_table[k].kind != Entity::Kind::ClassType ||
+        !entity_table[k].defined ||
         base_has_conversion_functions(class_of(index_of(k))))
         return false;
     bool templates = false;

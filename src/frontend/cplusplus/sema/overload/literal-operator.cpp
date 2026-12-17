@@ -244,8 +244,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     }
     EntityIndex held_templates = {};
     if (found.unknown) {
-        if (!function_template_of(
-                declared_or_none(index_of(found.unknown_entity))))
+        if (!function_template_of(found.unknown_entity))
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a user-defined literal whose operator name has an unanalysed "
@@ -265,10 +264,9 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                                    "literal operator shall not be empty",
                                    "lex.ext");
     if (found.entity && !several) {
-        if (entity_table[index_of(found.entity)].kind !=
-                Entity::Kind::Function ||
-            !is_namespace(declared_or_none(
-                entity_table[index_of(found.entity)].enclosing)))
+        if (entity_table[found.entity].kind != Entity::Kind::Function ||
+            !is_namespace(
+                declared_or_none(entity_table[found.entity].enclosing)))
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a literal operator that is not a namespace-scope function");

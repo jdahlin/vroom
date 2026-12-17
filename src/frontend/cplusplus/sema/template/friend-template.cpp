@@ -310,7 +310,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
         return not_supported_because(n, "temp.friend",
                                      "a friend member of a dependent type with "
                                      "an unresolved template-id");
-    TemplateRef ct = class_template_of(declared_or_none(index_of(named)));
+    TemplateRef ct = class_template_of(named);
     if (!ct)
         return not_supported_because(
             n, "temp.friend",

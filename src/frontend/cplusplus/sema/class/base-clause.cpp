@@ -85,7 +85,7 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
         base = declared_or_none(type_table[t.unqualified()].entity);
         /* [impl.clang] a closure type's base (or another unnamed
            class's): its layout is not reported as clang names it yet */
-        if (!entity_table[index_of(base)].name)
+        if (!entity_table[base].name)
             return not_supported_because(n, "class.derived",
                                          "a base that is an unnamed class");
         return AnalysisResult::WellFormed;
@@ -272,7 +272,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
            an argument of that is being defined: a base requires it here,
            V8's struct SavedData : TemporaryRegisterScopeBase<Self>::SavedData)
          */
-        if (base && !entity_table[index_of(base)].details().size)
+        if (base && !entity_table[base].details().size)
             define_deferred_member_class(class_of(index_of(base)), true);
         named_bases.append(index_of(base));
         named_ids.append(id);

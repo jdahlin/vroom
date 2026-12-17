@@ -439,7 +439,7 @@ AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
            reference type, a template's own) is not */
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
         if (found.entity && !own_pack_parameter(name)) {
-            const Entity &x = entity_table[index_of(found.entity)];
+            const Entity &x = entity_table[found.entity];
             bool no_pack = x.kind == Entity::Kind::ClassType ||
                            x.kind == Entity::Kind::Enumeration ||
                            x.kind == Entity::Kind::Enumerator ||
@@ -460,7 +460,7 @@ AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
         type_table.fundamental(size_fundamental_type()), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::Constant;
-    m.value = entity_table[index_of(pack)].member_count;
+    m.value = entity_table[pack].member_count;
     m.node = expression_node(SemanticNode::Kind::Constant, m, n.first_token());
     return AnalysisResult::WellFormed;
 }

@@ -619,7 +619,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                     Optional<sema::Pack> pack =
                         find_pack(invented_parameter_name(seq));
                     if (pack) {
-                        elements = entity_table[index_of(pack)].member_count;
+                        elements = entity_table[pack].member_count;
                         has_pack = true;
                     }
                     break;

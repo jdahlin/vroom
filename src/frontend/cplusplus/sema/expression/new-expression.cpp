@@ -154,7 +154,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
     uint32_t name = allocation_function_name(kind);
     in_class = false;
     require_complete(declared_or_none(index_of(c)));
-    if (c && !class_complete && !entity_table[index_of(c)].details().size &&
+    if (c && !class_complete && !entity_table[c].details().size &&
         allocation_names_spelled() != allocation_declarations_analysed)
         /* Before its layout, the class may declare one analysis has not
            followed. A class with a size has had its members and bases
@@ -185,22 +185,18 @@ AnalysisResult SemanticAnalysis::allocation_functions(
                 n, "class.free",
                 "an ambiguous or unknown member allocation function name");
         if (found.entity) {
-            if (entity_table[index_of(found.entity)].kind !=
-                Entity::Kind::Function)
+            if (entity_table[found.entity].kind != Entity::Kind::Function)
                 return not_supported_because(
                     n, "class.free",
                     "a member allocation function name that is not a function");
-            if (entity_table[index_of(found.entity)]
-                    .details()
-                    .member_templates) {
+            if (entity_table[found.entity].details().member_templates) {
                 /* [class.free]/1: its member function templates are
                    candidates too ([expr.new]/21), by deduction from the
                    arguments of the new-expression; not for a delete, where
                    a template is never a usual deallocation function
                    ([basic.stc.dynamic.deallocation]/3) */
                 if (templates)
-                    templates.value() = member_templates_of(
-                        declared_or_none(index_of(found.entity)));
+                    templates.value() = member_templates_of(found.entity);
             }
             overload_set(function_or_none(index_of(found.entity)), set);
             /* [impl.clang] one whose declaration was in error takes no
@@ -226,8 +222,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
        the arguments candidates too; a lookup that takes no templates (a
        deallocation's) has the functions alone */
     if (found.unknown && !found.ambiguous &&
-        function_template_of(
-            declared_or_none(index_of(found.unknown_entity)))) {
+        function_template_of(found.unknown_entity)) {
         inline_set_functions(declared_of(index_of(found.unknown_entity)), set);
         if (templates)
             templates.value() = index_of(found.unknown_entity);
@@ -238,7 +233,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
         return AnalysisResult::WellFormed;
     }
     if (found.ambiguous || found.unknown || !found.entity ||
-        entity_table[index_of(found.entity)].kind != Entity::Kind::Function)
+        entity_table[found.entity].kind != Entity::Kind::Function)
         return not_supported_because(
             n, "basic.stc.dynamic",
             "no usable global allocation or deallocation function found");
@@ -363,7 +358,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
             VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
                                     &all[chosen_arguments], ft.parameter_count,
                                     specialization));
-            matched = declared_or_none(index_of(specialization));
+            matched = specialization;
             return r;
         }
     }
@@ -917,7 +912,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        is ill-formed."  A usual deallocation function with a parameter after
        the first is (void*, std::size_t), matching a placement allocation
        function (std::size_t, std::size_t). */
-    if (in_class && placement && !entity_table[index_of(function)].implicit &&
+    if (in_class && placement && !entity_table[function].implicit &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
         const sema::FunctionType at_type = signature(index_of(function));
         auto allocation_parameters = signature(index_of(function)).parameters();
@@ -1191,13 +1186,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     /* (value: NewObject's cookie, with may_return_null in bit 63) */
     constexpr uint64_t may_return_null = uint64_t{1} << 63;
     NodeOperands operands;
-    if (value.node && !entity_table[index_of(function)].implicit && !reserved)
+    if (value.node && !entity_table[function].implicit && !reserved)
         operands.value = may_return_null;
     uint8_t form = 0;
     if (array)
         form = 1;
     if (elements) {
-        if (!entity_table[index_of(function)].implicit && !reserved)
+        if (!entity_table[function].implicit && !reserved)
             operands.value |= may_return_null;
         operands.d = element_count.node;
         operands.value |= cookie;
@@ -1245,8 +1240,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                            class_or_none(c)));
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
-        if (array && deallocation &&
-            entity_table[index_of(deallocation)].deleted)
+        if (array && deallocation && entity_table[deallocation].deleted)
             return AnalysisResult::WellFormed;
         /* without a cookie a runtime count is not recoverable while
            unwinding */

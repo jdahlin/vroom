@@ -409,7 +409,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         require_complete_class--;
         if (r != AnalysisResult::WellFormed || !ilist_class)
             return r;
-        QualifiedType ilist_type = entity_table[index_of(ilist_class)].type;
+        QualifiedType ilist_type = entity_table[ilist_class].type;
         InitializedValue ilist_val;
         clause_packs = packs;
         r = class_list_initialization(initializer, clauses, ilist_type, false,

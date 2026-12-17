@@ -112,7 +112,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "namespace.udir");
     EntityIndex e = index_of(found.entity);
     if (!e && found.unknown_entity) {
-        const Entity &ue = entity_table[index_of(found.unknown_entity)];
+        const Entity &ue = entity_table[found.unknown_entity];
         if (ue.kind == Entity::Kind::None && ue.argument_bound &&
             type_table[ue.type.unqualified()].kind ==
                 Type::Kind::PointerToMember) {
@@ -145,8 +145,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
        expression without its template arguments (clang's "use of variable
        template ... requires template arguments") */
     if (!e && found.unknown_entity && !found.ambiguous &&
-        entity_table[index_of(found.unknown_entity)].kind ==
-            Entity::Kind::None &&
+        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
         names_variable_template(index_of(found.unknown_entity)) &&
         !(tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
           preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc) ==
@@ -161,8 +160,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
        overloaded function cannot be cast", "reference to overloaded
        function could not be resolved" */
     if (!e && found.unknown_entity && !found.ambiguous &&
-        entity_table[index_of(found.unknown_entity)].kind ==
-            Entity::Kind::None &&
+        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
         names_function_template(index_of(found.unknown_entity)) &&
         t != overloaded_callee && !instantiation_depth &&
         /* ((f)(17): a parenthesized callee) */
@@ -259,8 +257,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
        class's non-static member function templates alone, not called, is
        this->name, which [expr.ref]/6.3.2 allows only before a call */
     if (!e && !callee && found.unknown && found.unknown_entity &&
-        nonstatic_member_templates_alone(
-            declared_or_none(index_of(found.unknown_entity))))
+        nonstatic_member_templates_alone(found.unknown_entity))
         return ill_formed_at_token(t,
                                    "a non-static member function named by a "
                                    "class member access can be used only as "
@@ -916,8 +913,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
        constraint a substitution failure: libstdc++'s
        _S_has_simple_extra_args || _S_has_simple_extra_args<_Args...>) */
     if (found.unknown && found.unknown_entity && !found.ambiguous &&
-        entity_table[index_of(found.unknown_entity)].kind ==
-            Entity::Kind::None &&
+        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
         names_variable_template(index_of(found.unknown_entity)))
         return ill_formed(n,
                           "a variable template is named with its template "
@@ -1031,8 +1027,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
             return variable_template_id_of(id, vt, m);
         /* [namespace.qual] N::f<A>: a function template's specialization,
            as f<A> (function_template_id_value) */
-        if (TemplateRef ft = function_template_of(
-                declared_or_none(index_of(x.unknown_entity))))
+        if (TemplateRef ft = function_template_of(x.unknown_entity))
             return function_template_id_value(n, ft, m);
         return not_supported_because(
             n, "expr.prim.id.qual",
@@ -1046,14 +1041,13 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
         lookup_qualified(scope.entity, tokens.identifier(t), LookupFilter::Any);
     EntityIndex held = {};
     if (x.unknown && !x.entity && !x.ambiguous) {
-        if (TemplateRef vt = variable_template_of(
-                declared_or_none(index_of(x.unknown_entity))))
+        if (TemplateRef vt = variable_template_of(x.unknown_entity))
             return variable_template_id_of(id, vt, m);
         if (member_function_template_of(index_of(x.unknown_entity)))
             held = index_of(x.unknown_entity);
     } else if (x.entity && !x.ambiguous &&
-               entity_table[index_of(x.entity)].details().member_templates)
-        held = member_templates_of(declared_or_none(index_of(x.entity)));
+               entity_table[x.entity].details().member_templates)
+        held = member_templates_of(x.entity);
     OwnedArray<TemplateRef> group;
     if (held)
         function_template_overloads(declared_or_none(held), group);

@@ -70,10 +70,9 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
             LookupResult x = lookup_unqualified(
                 tokens.identifier(template_name.token()), LookupFilter::Types);
             if (x.entity && !x.ambiguous && !x.unknown &&
-                entity_table[index_of(x.entity)].kind ==
-                    Entity::Kind::ClassType &&
-                !class_template_of(declared_or_none(index_of(x.entity))) &&
-                !entity_table[index_of(x.entity)].instantiation)
+                entity_table[x.entity].kind == Entity::Kind::ClassType &&
+                !class_template_of(x.entity) &&
+                !entity_table[x.entity].instantiation)
                 return AnalysisResult::WellFormed;
         }
         Qualifiers cv = cv_none;
@@ -119,15 +118,15 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
             "an ambiguous or unknown type name after ~");
     if (!x.entity)
         return AnalysisResult::WellFormed;
-    Entity::Kind k = entity_table[index_of(x.entity)].kind;
+    Entity::Kind k = entity_table[x.entity].kind;
     if (k != Entity::Kind::ClassType && k != Entity::Kind::Enumeration &&
         k != Entity::Kind::TypedefName)
         /* (a class template's name, which the injected-class-name of the
            class hides in its scope) */
         return AnalysisResult::WellFormed;
     Qualifiers cv = cv_none;
-    VTRY(r, named_member_type(n, t, declared_or_none(index_of(x.entity)),
-                              "basic.lookup.classref", type, cv));
+    VTRY(r,
+         named_member_type(n, t, x.entity, "basic.lookup.classref", type, cv));
     name_uses.resize(uses_before);
     found = true;
     return AnalysisResult::WellFormed;
@@ -281,8 +280,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                             lookup_qualified(scope, id, LookupFilter::Scopes);
                     else
                         space = lookup_unqualified(id, LookupFilter::Scopes);
-                    if (space.entity &&
-                        is_namespace(declared_or_none(index_of(space.entity))))
+                    if (space.entity && is_namespace(space.entity))
                         return ill_formed(n,
                                           "the name before :: ~ in a "
                                           "qualified destructor name shall "
@@ -295,9 +293,9 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                         "an ambiguous, unknown or missing name before :: ~");
                 if (last) {
                     Qualifiers cv = cv_none;
-                    VTRY(r7, named_member_type(
-                                 n, t, declared_or_none(index_of(x.entity)),
-                                 "basic.lookup.qual", qualifier, cv));
+                    VTRY(r7,
+                         named_member_type(n, t, x.entity, "basic.lookup.qual",
+                                           qualifier, cv));
                     break;
                 }
                 EntityIndex next = index_of(x.entity);
@@ -440,7 +438,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         return not_supported_because(
             n, "class.temporary",
             "a destructor call on a class or array prvalue");
-    if (entity_table[index_of(destructor)].virtual_ && !qualified) {
+    if (entity_table[destructor].virtual_ && !qualified) {
         /* [class.virtual]/16: the final overrider */
         ExpressionMeaning address;
         address.type =
@@ -450,10 +448,10 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         address.node =
             expression_node(SemanticNode::Kind::Address, address, at, m.node);
         ExpressionMeaning named_function;
-        named_function.type = entity_table[index_of(destructor)].type;
+        named_function.type = entity_table[destructor].type;
         named_function.category = ValueCategory::Lvalue;
         named_function.evaluation = Constness::Constant;
-        named_function.entity = declared_or_none(index_of(destructor));
+        named_function.entity = destructor;
         SemanticIndex callee =
             expression_node(SemanticNode::Kind::Entity, named_function, at,
                             index_of(destructor).index());

@@ -190,7 +190,7 @@ bool SemanticAnalysis::unit_local(sema::Declared e) const
 uint8_t SemanticAnalysis::default_argument_closure_context(
     Optional<sema::Function> function) const
 {
-    if (!function || !entity_table[index_of(function)].instantiation)
+    if (!function || !entity_table[function].instantiation)
         return 0;
     EntityIndex pattern = specialized_template(index_of(function));
     if (!pattern)
@@ -1334,16 +1334,16 @@ AnalysisResult SemanticAnalysis::declare(
        it is odr-used outside of a discarded statement."  So it is emitted
        where it is used; an entity is inline once a declaration says so */
     if (s.inline_)
-        entity_table[index_of(declared_entity)].inline_ = true;
+        entity_table[declared_entity].inline_ = true;
     /* [dcl.constexpr]/1: "A function or static data member declared with
        the constexpr or consteval specifier is implicitly an inline function
        or variable"; the rules on a definition's body are function_body's
        (function-definition.cpp) */
-    if (s.constexpr_ && entity_table[index_of(declared_entity)].kind ==
-                            Entity::Kind::Function) {
-        entity_table[index_of(declared_entity)].inline_ = true;
-        entity_table[index_of(declared_entity)].constexpr_ = true;
-        entity_table[index_of(declared_entity)].immediate = s.consteval_;
+    if (s.constexpr_ &&
+        entity_table[declared_entity].kind == Entity::Kind::Function) {
+        entity_table[declared_entity].inline_ = true;
+        entity_table[declared_entity].constexpr_ = true;
+        entity_table[declared_entity].immediate = s.consteval_;
     }
     /* a qualified name's claim would be looked up where the declaration
        is, not in its namespace */
@@ -1769,7 +1769,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             declaration, "basic.link",
             "a block extern whose name lookup is unknown or ambiguous");
     if (visible.entity) {
-        const Entity &x = entity_table[index_of(visible.entity)];
+        const Entity &x = entity_table[visible.entity];
         bool has_linkage = (x.kind == Entity::Kind::Function ||
                             x.kind == Entity::Kind::Variable) &&
                            is_namespace(declared_or_none(x.enclosing));

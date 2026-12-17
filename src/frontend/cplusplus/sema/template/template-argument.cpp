@@ -1912,10 +1912,10 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
     bool written_address =
         prefixed && prefixed.op().is(PreprocessingOpOrPunc::Ampersand);
     if (!written_address && m.entity &&
-        entity_table[index_of(m.entity)].kind == Entity::Kind::Variable &&
-        entity_table[index_of(m.entity)].constexpr_ &&
-        entity_table[index_of(m.entity)].definition) {
-        value_node = entity_table[index_of(m.entity)].definition;
+        entity_table[m.entity].kind == Entity::Kind::Variable &&
+        entity_table[m.entity].constexpr_ &&
+        entity_table[m.entity].definition) {
+        value_node = entity_table[m.entity].definition;
         bool null = false;
         while (value_node &&
                semantics[value_node].kind == SemanticNode::Kind::Conversion) {

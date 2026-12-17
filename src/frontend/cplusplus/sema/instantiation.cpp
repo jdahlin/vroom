@@ -204,10 +204,10 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
                                        m.exceptions, e);
             instantiating = outer;
             if (r == AnalysisResult::WellFormed && constructor)
-                entity_table[index_of(e)].explicit_ = s.explicit_;
+                entity_table[e].explicit_ = s.explicit_;
             if (r == AnalysisResult::WellFormed && ft.friend_class &&
                 ft.friend_defined_in_class && ft.definition) {
-                entity_table[index_of(e)].inline_ = true;
+                entity_table[e].inline_ = true;
                 friend_definitions.append(
                     {.definition = ft.definition,
                      .function = function_of(index_of(e)),
@@ -219,8 +219,8 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
            its definition is the deleted definition */
         if (r == AnalysisResult::WellFormed && ft.definition && !lambda &&
             deleted_body(ft.definition.back())) {
-            entity_table[index_of(e)].deleted = true;
-            entity_table[index_of(e)].inline_ = true;
+            entity_table[e].deleted = true;
+            entity_table[e].inline_ = true;
             instantiations.at_index(index).defined = true;
         }
         /* [temp.inst]/12: "If a function template f is called in a way
@@ -273,7 +273,7 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
                 }
             }
             if (checked != AnalysisResult::WellFormed)
-                entity_table[index_of(e)].unknown_defaults = true;
+                entity_table[e].unknown_defaults = true;
             /* [temp.inst]/12: the only default there is ill-formed: a call
                that needs it is */
             size_t with_default = 0;
@@ -294,7 +294,7 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
             }
             if (checked == AnalysisResult::IllFormed && with_default == 1 &&
                 !incomplete)
-                entity_table[index_of(e)].defaults_ill_formed = true;
+                entity_table[e].defaults_ill_formed = true;
         }
         current_scope = saved_scope;
         lookup_horizon = saved_horizon;
@@ -887,7 +887,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
         uint32_t k = prior - 1;
         const InstantiationRecord x = instantiations.at_index(k);
         c = declared_or_none(x.specialization);
-        if (!c || entity_table[index_of(c)].kind != Entity::Kind::ClassType) {
+        if (!c || entity_table[c].kind != Entity::Kind::ClassType) {
             /* the definition failed earlier, perhaps where the failure was
                dropped (a substitution, a default argument): the use reports
                what went wrong there, not a refusal of its own */
@@ -913,7 +913,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
         /* a specialization named before its template was defined
            ([temp.inst]/2's "declared specialization" is not one): defined
            now that the template is */
-        if (entity_table[index_of(c)].defined || x.defining ||
+        if (entity_table[c].defined || x.defining ||
             naming_friend == entity_table[ft.entity].name)
             return AnalysisResult::WellFormed;
         /* the pattern again: a specialization declared since it was
@@ -1017,11 +1017,11 @@ AnalysisResult SemanticAnalysis::instantiate_class(
            plus<void>'s explicit specialization, [temp.expl.spec]/7) */
         sema::Scope scope = declaring_scope(ft.entity);
         c = new_class(entity_table[ft.entity].name, scope);
-        entity_table[index_of(c)].linkage_of_name =
+        entity_table[c].linkage_of_name =
             entity_table[ft.entity].linkage_of_name;
-        entity_table[index_of(c)].type = QualifiedType::make(
+        entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, index_of(c)), cv_none);
-        entity_table[index_of(c)].instantiation = InstantiationRef::at(index);
+        entity_table[c].instantiation = InstantiationRef::at(index);
         set_instantiation_specialization(index, index_of(c));
         instantiations.at_index(index).named_before_definition = !defined_by;
         /* (declared while the specializations of a class are declared:
@@ -1492,7 +1492,7 @@ SemanticAnalysis::define_class_instantiation(SyntaxRef at, uint32_t index,
     instantiations.at_index(index).defining = false;
     c = declared_or_none(instantiations.at_index(index).specialization);
     if (r == AnalysisResult::WellFormed && c &&
-        entity_table[index_of(c)].kind == Entity::Kind::ClassType)
+        entity_table[c].kind == Entity::Kind::ClassType)
         for (uint32_t m = 0; m < template_member_definitions.size(); m++)
             if (template_member_definitions[m].template_entity ==
                     record.template_entity &&

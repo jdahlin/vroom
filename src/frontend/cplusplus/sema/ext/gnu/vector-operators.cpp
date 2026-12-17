@@ -309,8 +309,7 @@ AnalysisResult SemanticAnalysis::vector_binary(SyntaxRef n, TokenIndex at,
                 tokens[written.token()].kind == TokenKind::Identifier) {
                 LookupResult x = lookup_unqualified(
                     tokens.identifier(written.token()), LookupFilter::Any);
-                if (x.entity &&
-                    entity_table[index_of(x.entity)].initializer_in_error)
+                if (x.entity && entity_table[x.entity].initializer_in_error)
                     unsupported[unsupported.size() - 1].follows_error = true;
             }
             return refused;

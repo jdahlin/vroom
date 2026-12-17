@@ -466,8 +466,8 @@ AnalysisResult SemanticAnalysis::pack_capture(SyntaxRef n, LambdaContext &l,
         return not_supported_because(
             n, "temp.variadic",
             "a capture pack expansion of a name that is not a pack");
-    auto first = static_cast<uint32_t>(entity_table[index_of(pack)].value);
-    uint32_t count = entity_table[index_of(pack)].member_count;
+    auto first = static_cast<uint32_t>(entity_table[pack].value);
+    uint32_t count = entity_table[pack].member_count;
     for (auto &pack_element : pack_elements.run(first, count)) {
         EntityIndex e = pack_element;
         VTRY(r, variable_capture(n, l, declared_of(e), name, by_reference));
@@ -1050,8 +1050,8 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                it as the name's unknown entity */
             bool member_template = false;
             if (!e && !found.ambiguous && found.unknown_entity) {
-                TemplateRef mt = function_template_of(
-                    declared_or_none(index_of(found.unknown_entity)), true);
+                TemplateRef mt =
+                    function_template_of(found.unknown_entity, true);
                 member_template =
                     mt && entity_table[function_templates[mt].entity]
                               .nonstatic_member;

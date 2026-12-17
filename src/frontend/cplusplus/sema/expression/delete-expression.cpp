@@ -314,7 +314,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         /* [expr.delete]/11: "If a deallocation function with a parameter of
            type std::align_val_t is used, the alignment of the type of the
            deleted object is passed as the corresponding argument." */
-        TypeIndex ft = entity_table[index_of(function)].type.unqualified();
+        TypeIndex ft = entity_table[function].type.unqualified();
         uint32_t last = type_table[ft].parameter_count;
         if (last > 1 && type_table.parameters(ft)[last - 1] == align_type) {
             ExpressionMeaning a;

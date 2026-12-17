@@ -523,12 +523,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             LookupResult found =
                 lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
             if (reanalysing_member_declarator && found.entity &&
-                entity_table[index_of(found.entity)].kind !=
-                    Entity::Kind::ClassType &&
-                entity_table[index_of(found.entity)].kind !=
-                    Entity::Kind::Enumeration &&
-                entity_table[index_of(found.entity)].kind !=
-                    Entity::Kind::TypedefName)
+                entity_table[found.entity].kind != Entity::Kind::ClassType &&
+                entity_table[found.entity].kind != Entity::Kind::Enumeration &&
+                entity_table[found.entity].kind != Entity::Kind::TypedefName)
                 found = lookup_unqualified(tokens.identifier(t),
                                            LookupFilter::Types);
             if (found.ambiguous)
@@ -1325,7 +1322,7 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
        template 'ns::B' requires template arguments") */
     /* (not before ( or {: a functional cast's placeholder, [dcl.type.class.deduct]/2) */
     if (!e && !allow_placeholder && found.unknown_entity &&
-        class_template_of(declared_or_none(index_of(found.unknown_entity))) &&
+        class_template_of(found.unknown_entity) &&
         !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftParenthesis) &&
         !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftBrace) &&
         type_argument_expected(t))
@@ -1529,10 +1526,8 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
             LookupResult any = lookup_qualified(
                 scope.entity, tokens.identifier(id), LookupFilter::Any);
             if (any.entity && !any.unknown && !any.ambiguous &&
-                (entity_table[index_of(any.entity)].kind ==
-                     Entity::Kind::Variable ||
-                 entity_table[index_of(any.entity)].kind ==
-                     Entity::Kind::Function))
+                (entity_table[any.entity].kind == Entity::Kind::Variable ||
+                 entity_table[any.entity].kind == Entity::Kind::Function))
                 return ill_formed_at_token(id,
                                            "a class-or-decltype shall "
                                            "denote a class type",

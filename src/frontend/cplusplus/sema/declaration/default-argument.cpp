@@ -562,7 +562,7 @@ bool SemanticAnalysis::callee_using_scope_of(
         if (!r.entity || r.unknown || r.ambiguous)
             return false;
         scope = declared_or_none(r.found_in);
-        found = declared_or_none(index_of(r.entity));
+        found = r.entity;
         return entity_table.bound_by_using(r.found_in, name);
     }
     if (!callee.is(SyntaxKind::QualifiedId) || callee.size() != 2 ||
@@ -575,16 +575,15 @@ bool SemanticAnalysis::callee_using_scope_of(
     LookupResult space = lookup_unqualified(
         tokens.identifier(first_element(qual.elements()).token()),
         LookupFilter::Any);
-    if (!space.entity ||
-        !is_namespace(declared_or_none(index_of(space.entity))))
+    if (!space.entity || !is_namespace(space.entity))
         return false;
     uint32_t name = tokens.identifier(last_element(callee.elements()).token());
     LookupResult r = lookup_qualified(scope_at(index_of(space.entity)), name,
                                       LookupFilter::Any);
     if (!r.entity || r.unknown || r.ambiguous)
         return false;
-    scope = declared_or_none(index_of(space.entity));
-    found = declared_or_none(index_of(r.entity));
+    scope = space.entity;
+    found = r.entity;
     return entity_table.bound_by_using(index_of(space.entity), name);
 }
 

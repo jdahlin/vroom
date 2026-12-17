@@ -1219,9 +1219,9 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
     LookupResult found = lookup_unqualified(tokens.identifier(argument.token()),
                                             LookupFilter::Any);
     if (!found.entity || found.unknown || found.ambiguous ||
-        entity_table[index_of(found.entity)].kind != Entity::Kind::Function ||
-        (entity_table[index_of(found.entity)].enclosing &&
-         entity_table[entity_table[index_of(found.entity)].enclosing].kind ==
+        entity_table[found.entity].kind != Entity::Kind::Function ||
+        (entity_table[found.entity].enclosing &&
+         entity_table[entity_table[found.entity].enclosing].kind ==
              Entity::Kind::ClassType))
         /* (a member function needs an object: not GCC's cleanup) */
         return not_supported_because(
@@ -1475,10 +1475,9 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
         if (position) {
             term.kind = EnableIfTerm::Kind::Parameter;
             term.value = position;
-        } else if (m.entity && (entity_table[index_of(m.entity)].kind ==
-                                    Entity::Kind::Variable ||
-                                entity_table[index_of(m.entity)].kind ==
-                                    Entity::Kind::Function)) {
+        } else if (m.entity &&
+                   (entity_table[m.entity].kind == Entity::Kind::Variable ||
+                    entity_table[m.entity].kind == Entity::Kind::Function)) {
             term.kind = EnableIfTerm::Kind::External;
             term.entity = index_of(m.entity);
         } else if (m.category == ValueCategory::Prvalue &&

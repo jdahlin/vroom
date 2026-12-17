@@ -648,9 +648,8 @@ VNOINLINE AnalysisResult SemanticAnalysis::explicit_object_body(
         if (found.ambiguous)
             continue;
         if (tokens.identifier(t) == own_name || found.unknown ||
-            (found.entity &&
-             (entity_table[index_of(found.entity)].nonstatic_member ||
-              entity_table[index_of(found.entity)].explicit_object)))
+            (found.entity && (entity_table[found.entity].nonstatic_member ||
+                              entity_table[found.entity].explicit_object)))
             return not_supported_because(
                 n, "class.mfct.non.static",
                 "a member of the class named without an object expression in "
@@ -748,9 +747,8 @@ AnalysisResult SemanticAnalysis::member_template_call(
             early.append(e);
         }
     for (const ExpressionMeaning &e : early)
-        if (e.entity &&
-            entity_table[index_of(e.entity)].kind == Entity::Kind::Function &&
-            entity_table[index_of(e.entity)].details().next_overload)
+        if (e.entity && entity_table[e.entity].kind == Entity::Kind::Function &&
+            entity_table[e.entity].details().next_overload)
             return not_supported_because(n, "temp.deduct.call",
                                          "an overloaded function as an "
                                          "argument to a member template call");
@@ -861,13 +859,12 @@ AnalysisResult SemanticAnalysis::member_template_call(
                                 ft.parameter_count, f));
     }
     /* [dcl.spec.auto]/12: its return type is needed by the call */
-    if (entity_table[index_of(f)].kind == Entity::Kind::Function &&
+    if (entity_table[f].kind == Entity::Kind::Function &&
         contains_placeholder(signature(index_of(f)).result()))
         deduce_member_body_now(function_of(index_of(f)));
-    if (!entity_table[index_of(f)].nonstatic_member) {
+    if (!entity_table[f].nonstatic_member) {
         EntityIndex callee;
-        if (explicit_object_pending &&
-            entity_table[index_of(f)].explicit_object)
+        if (explicit_object_pending && entity_table[f].explicit_object)
             callee = index_of(f);
         ScopedValue<EntityIndex> callee_scope(explicit_object_callee, callee);
         return static_member_call(n, function_of(index_of(f)), object,

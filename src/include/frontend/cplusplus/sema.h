@@ -1520,6 +1520,25 @@ class Entities
        complete: what a later use's lookups or constraints may find anew */
     uint32_t visible_changes = 0;
 
+    /* of a handle's entity; of none, the record of index 0 */
+    template <class Handle>
+        requires zero_is_none<Handle>
+    Entity &operator[](const Optional<Handle> &h)
+    {
+        EntityIndex e;
+        if (h)
+            e = h.value();
+        return (*this)[e];
+    }
+    template <class Handle>
+        requires zero_is_none<Handle>
+    const Entity &operator[](const Optional<Handle> &h) const
+    {
+        EntityIndex e;
+        if (h)
+            e = h.value();
+        return (*this)[e];
+    }
     Entity &operator[](EntityIndex e)
     {
         uint32_t idx = e.index();

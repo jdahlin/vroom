@@ -91,11 +91,9 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
     }
     if (found.unknown) {
         /* function templates of the name, and the functions beside them */
-        if (!function_template_of(
-                declared_or_none(index_of(found.unknown_entity))))
+        if (!function_template_of(found.unknown_entity))
             return false;
-        function_template_overloads(
-            declared_or_none(index_of(found.unknown_entity)), out.templates);
+        function_template_overloads(found.unknown_entity, out.templates);
         /* [namespace.memdef]/3: a friend template declared in a class is
            not found by an unqualified lookup (no argument-dependent lookup
            in an address) */
@@ -113,7 +111,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
     }
     if (!found.entity)
         return false;
-    const Entity &first = entity_table[index_of(found.entity)];
+    const Entity &first = entity_table[found.entity];
     if (first.kind != Entity::Kind::Function || !first.details().next_overload)
         return false;
     overload_set(function_or_none(index_of(found.entity)), out.functions);
@@ -315,12 +313,10 @@ bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
         return false;
     out.at = at;
     if (found.unknown) {
-        if (!function_template_of(
-                declared_or_none(index_of(found.unknown_entity))) &&
+        if (!function_template_of(found.unknown_entity) &&
             !member_function_template_of(index_of(found.unknown_entity)))
             return false;
-        function_template_overloads(
-            declared_or_none(index_of(found.unknown_entity)), out.templates);
+        function_template_overloads(found.unknown_entity, out.templates);
         inline_set_functions(declared_of(index_of(found.unknown_entity)),
                              out.functions);
         if (found.entity)
@@ -330,7 +326,7 @@ bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
     }
     if (!found.entity)
         return false;
-    const Entity &first = entity_table[index_of(found.entity)];
+    const Entity &first = entity_table[found.entity];
     if (first.kind != Entity::Kind::Function)
         return false;
     if (!first.details().next_overload && !first.details().member_templates)
@@ -567,7 +563,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
             unsupported.resize(unsupported_before);
             if (inst != AnalysisResult::WellFormed || !specialization)
                 continue;
-            if (entity_table[index_of(specialization)].type.unqualified() !=
+            if (entity_table[specialization].type.unqualified() !=
                 ft.unqualified())
                 continue;
         }
@@ -822,10 +818,9 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
        class that declares f, which converts to one of member_class only
        when that is the same or derived from it (&While::children to a
        parameter of Stmt::*: no conversion, the candidate not viable) */
-    if (function && member_class &&
-        entity_table[index_of(function)].nonstatic_member) {
+    if (function && member_class && entity_table[function].nonstatic_member) {
         const sema::Class declaring =
-            class_of(entity_table[index_of(function)].enclosing);
+            class_of(entity_table[function].enclosing);
         if (declaring != member_class &&
             entity_table[declaring].kind == Entity::Kind::ClassType &&
             entity_table[member_class].kind == Entity::Kind::ClassType &&
@@ -834,8 +829,7 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
     }
     s.kind = ConversionSequence::Form::Standard;
     s.target = parameter;
-    if (function &&
-        differ_in_exceptions(entity_table[index_of(function)].type, ft))
+    if (function && differ_in_exceptions(entity_table[function].type, ft))
         s.identity = false;
     if (to_pointer_reference) {
         s.reference = true;
@@ -929,12 +923,9 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     }
     /* [basic.def.odr]/4: the function chosen is odr-used (its node, an
        overload set's name, is no use of its own: semantic_node) */
-    if (!unevaluated &&
-        entity_table[index_of(chosen)].kind == Entity::Kind::Function) {
-        if (!instantiation_depth &&
-            !entity_table[index_of(chosen)].member_needed_by)
-            entity_table[index_of(chosen)].member_needed_by =
-                current_declaration;
+    if (!unevaluated && entity_table[chosen].kind == Entity::Kind::Function) {
+        if (!instantiation_depth && !entity_table[chosen].member_needed_by)
+            entity_table[chosen].member_needed_by = current_declaration;
         mark_needed(function_or_variable_of(index_of(chosen)));
     }
     /* the name is analysed as the function chosen (id_expression) */

@@ -803,12 +803,12 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced,
     Optional<sema::Declared> c;
     VTRY(made, instantiate_class(current_declaration, list_template, &argument,
                                  1, c));
-    require_complete(declared_or_none(index_of(c)));
-    if (entity_table[index_of(c)].kind != Entity::Kind::ClassType ||
-        !entity_table[index_of(c)].details().size)
+    require_complete(c);
+    if (entity_table[c].kind != Entity::Kind::ClassType ||
+        !entity_table[c].details().size)
         return AnalysisResult::WellFormed;
-    QualifiedType replacement = QualifiedType::make(
-        entity_table[index_of(c)].type.unqualified(), cv_none);
+    QualifiedType replacement =
+        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
     /* [dcl.spec.auto]/7: the type that replaces the placeholder is the same
        in each deduction */
     if (declaration_deduced.unqualified() &&
@@ -818,8 +818,7 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced,
                           "not the same in each deduction, the program is "
                           "ill-formed",
                           "dcl.spec.auto");
-    type = QualifiedType::make(entity_table[index_of(c)].type.unqualified(),
-                               type.cv());
+    type = QualifiedType::make(entity_table[c].type.unqualified(), type.cv());
     declaration_deduced = replacement;
     entity_table[e].type = type;
     done = true;

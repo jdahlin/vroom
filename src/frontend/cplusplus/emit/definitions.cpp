@@ -1495,7 +1495,7 @@ bool CEmitter::translation_unit()
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity)
             continue;
-        const Entity &x = analysis.entity_table[analysis.index_of(d.entity)];
+        const Entity &x = analysis.entity_table[d.entity];
         if (x.kind != Entity::Kind::Function &&
             x.kind != Entity::Kind::Variable)
             continue;
@@ -1575,7 +1575,7 @@ bool CEmitter::translation_unit()
         const DeclaredName &d = analysis.declared_names[i];
         if (!d.entity || d.kind != Entity::Kind::Variable)
             continue;
-        const Entity &x = analysis.entity_table[analysis.index_of(d.entity)];
+        const Entity &x = analysis.entity_table[d.entity];
         /* (an instantiated or inline one's initialization is unordered
            or partially ordered, [basic.start.dynamic]/1: kept where it
            was) */
@@ -1617,7 +1617,7 @@ bool CEmitter::translation_unit()
             defining_name[analysis.index_of(d.entity)] != UINT32_MAX &&
             defining_name[analysis.index_of(d.entity)] != i)
             continue;
-        const Entity &x = analysis.entity_table[analysis.index_of(d.entity)];
+        const Entity &x = analysis.entity_table[d.entity];
         /* a deleted function has no code ([dcl.fct.def.delete]) */
         if (!x.defined || x.automatic ||
             enclosing_function(analysis.index_of(d.entity)) || x.deleted)

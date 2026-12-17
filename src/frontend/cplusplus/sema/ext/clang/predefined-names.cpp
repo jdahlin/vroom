@@ -157,9 +157,9 @@ static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
             a.pretty_sugar_lost = true;
             return;
         }
-        type_scope_prefix(a, a.entity_table[a.index_of(named)].enclosing,
-                          a.index_of(named), out);
-        append_identifier(a, a.entity_table[a.index_of(named)].name, out);
+        type_scope_prefix(a, a.entity_table[named].enclosing, a.index_of(named),
+                          out);
+        append_identifier(a, a.entity_table[named].name, out);
         return;
     }
     if (!a.specialization_value(a.declared_of(spec), i, v, negative, parameter,

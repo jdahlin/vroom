@@ -425,7 +425,7 @@ SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
         bool enumerator_through_object =
             x.kind == Entity::Kind::Enumerator &&
             tokens.files.behavior.microsoft_compatibility && m.entity &&
-            entity_table[index_of(m.entity)].kind == Entity::Kind::Variable;
+            entity_table[m.entity].kind == Entity::Kind::Variable;
         if (object_evaluation != Constness::Constant &&
             result.evaluation != Constness::NotConstant &&
             !enumerator_through_object)
@@ -964,8 +964,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             LookupResult found = lookup_qualified(
                 qscope.entity, tokens.identifier(name), LookupFilter::Any);
             if (!found.entity || found.ambiguous || found.unknown ||
-                entity_table[index_of(found.entity)].kind !=
-                    Entity::Kind::Enumerator)
+                entity_table[found.entity].kind != Entity::Kind::Enumerator)
                 return not_supported_because(n, "expr.ref",
                                              "a name in an enumeration that "
                                              "is no enumerator");
@@ -1157,7 +1156,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             Optional<sema::Declared> specialization;
             VTRY(sr, member_template_specialization(n, written_id, name, group,
                                                     specialization, true));
-            if (entity_table[index_of(specialization)].nonstatic_member)
+            if (entity_table[specialization].nonstatic_member)
                 return not_supported_because(
                     n, "expr.ref",
                     "a non-static member function template-id without a call");

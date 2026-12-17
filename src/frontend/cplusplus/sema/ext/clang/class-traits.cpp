@@ -943,12 +943,11 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     Optional<sema::Declared> chosen;
     if (!selected_equality(c, chosen))
         return false;
-    if (!chosen ||
-        entity_table[index_of(chosen)].kind != Entity::Kind::Function ||
+    if (!chosen || entity_table[chosen].kind != Entity::Kind::Function ||
         function_of(index_of(chosen)).deleted_as_declared(*this))
         return true;
     bool defaulted = false;
-    for (uint32_t d = entity_table[index_of(chosen)].first_declaration; d;
+    for (uint32_t d = entity_table[chosen].first_declaration; d;
          d = entity_table.declaration(d).next) {
         auto definition =
             entity_table.declaration(d).node.function_definition();

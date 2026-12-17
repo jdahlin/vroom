@@ -88,11 +88,10 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
     if (found.unknown &&
         found.unknown_by != EntityDetails::HeldCause::Refused) {
         name_held_detail(t, found.unknown_by);
-        last_unsupported_held_by(
-            declared_or_none(index_of(found.unknown_entity)));
+        last_unsupported_held_by(found.unknown_entity);
     } else if (found.unknown_entity &&
-               entity_table[index_of(found.unknown_entity)].template_record &&
-               !entity_table[index_of(found.unknown_entity)].held_by_template)
+               entity_table[found.unknown_entity].template_record &&
+               !entity_table[found.unknown_entity].held_by_template)
         /* [temp.dep.constexpr]/2: in a template's own declaration, only
            the parameter's bare name as an array bound is represented
            (value_parameter_named) */
@@ -101,8 +100,7 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
     else if (found.unknown_entity) {
         name_unsupported_detail(t, "is declared by a declaration with no "
                                    "rules yet");
-        last_unsupported_held_by(
-            declared_or_none(index_of(found.unknown_entity)));
+        last_unsupported_held_by(found.unknown_entity);
     } else {
         if (found.unknown)
             name_unsupported_detail(t, "has no declaration the analysis knows: "

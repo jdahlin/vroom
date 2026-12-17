@@ -198,7 +198,7 @@ static void dump_declaration_claims(const SemanticAnalysis &analysis,
            clang (void () __attribute__((noreturn))), which the types here
            do not say */
         if (d.entity &&
-            (analysis.entity_table[analysis.index_of(d.entity)].gnu_flags &
+            (analysis.entity_table[d.entity].gnu_flags &
              (GnuFlag::Noreturn | GnuFlag::Nothrow | GnuFlag::PassObjectSize)))
             continue;
         const SyntaxNode &node = tree[d.declaration];
@@ -321,8 +321,7 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
             continue;
         /* a noreturn function's type (write_declaration_claims) */
         if (x.meaning.entity &&
-            (analysis.entity_table[analysis.index_of(x.meaning.entity)]
-                 .gnu_flags &
+            (analysis.entity_table[x.meaning.entity].gnu_flags &
              (GnuFlag::Noreturn | GnuFlag::Nothrow | GnuFlag::PassObjectSize)))
             continue;
         claim.clear();
@@ -385,7 +384,7 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity)
             continue;
-        const Entity &e = analysis.entity_table[analysis.index_of(d.entity)];
+        const Entity &e = analysis.entity_table[d.entity];
         if (e.kind != Entity::Kind::Function &&
             e.kind != Entity::Kind::Variable)
             continue;
@@ -512,8 +511,7 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity || !d.id || first[analysis.index_of(d.entity)])
             continue;
-        uint32_t f = analysis.entity_table[analysis.index_of(d.entity)]
-                         .first_declaration;
+        uint32_t f = analysis.entity_table[d.entity].first_declaration;
         if (f && analysis.entity_table.declaration(f).node != d.declaration)
             continue;
         first[analysis.index_of(d.entity)] = d.id;
@@ -537,7 +535,7 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
             tokens.expansion(declared_at))
             continue;
         const char *kind = "other";
-        switch (analysis.entity_table[analysis.index_of(u.entity)].kind) {
+        switch (analysis.entity_table[u.entity].kind) {
         case Entity::Kind::Variable:
             kind = "variable";
             break;

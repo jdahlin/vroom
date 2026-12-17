@@ -483,7 +483,7 @@ bool SemanticAnalysis::expansion_count(TokenIndex first, TokenIndex end,
                 own.value() = true;
             continue;
         }
-        uint32_t n = entity_table[index_of(e)].member_count;
+        uint32_t n = entity_table[e].member_count;
         if (found && n != count)
             return false;
         count = n;
@@ -559,7 +559,7 @@ AnalysisResult SemanticAnalysis::parameter_pack_expansion(SyntaxRef d,
             continue;
         Optional<sema::Pack> pack = find_pack(invented_parameter_name(seq));
         if (pack) {
-            uint32_t n = entity_table[index_of(pack)].member_count;
+            uint32_t n = entity_table[pack].member_count;
             if (in_before && before != n)
                 return not_supported_because(
                     d, "temp.variadic",

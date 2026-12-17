@@ -239,8 +239,7 @@ bool SemanticAnalysis::subobjects_copy_from_const(sema::Class c,
 bool SemanticAnalysis::user_declared_destructor(sema::Class c) const
 {
     Optional<sema::Function> f = destructor_of(c);
-    return f && (!entity_table[index_of(f)].implicit ||
-                 entity_table[index_of(f)].defaulted);
+    return f && (!entity_table[f].implicit || entity_table[f].defaulted);
 }
 
 bool SemanticAnalysis::assigns(ImplicitMember kind)

@@ -773,8 +773,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     f.name == tokens.identifier(head_name))
                     invisible = true;
             if (definite && !invisible &&
-                (!found.entity || entity_table[index_of(found.entity)].kind ==
-                                      Entity::Kind::TypedefName))
+                (!found.entity ||
+                 entity_table[found.entity].kind == Entity::Kind::TypedefName))
                 return ill_formed_at_token(head_name,
                                            "the class-head-name of a "
                                            "qualified class definition shall "
@@ -804,11 +804,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                as the class it names, from a namespace enclosing it */
             sema::Scope nominated = scope_at(q.entity);
             if (found.entity &&
-                entity_table[index_of(found.entity)].kind ==
-                    Entity::Kind::ClassType &&
-                entity_table[index_of(found.entity)].enclosing !=
-                    found.found_in &&
-                !entity_table[index_of(found.entity)].defined &&
+                entity_table[found.entity].kind == Entity::Kind::ClassType &&
+                entity_table[found.entity].enclosing != found.found_in &&
+                !entity_table[found.entity].defined &&
                 entity_table.bound_by_using(q.entity,
                                             tokens.identifier(head_name)) &&
                 current_scope.encloses(*this,
@@ -831,10 +829,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                                "enclosing its declaration",
                                                "class.pre");
                 if (!found.entity ||
-                    entity_table[index_of(found.entity)].kind !=
+                    entity_table[found.entity].kind !=
                         Entity::Kind::ClassType ||
-                    entity_table[index_of(found.entity)].enclosing !=
-                        found.found_in)
+                    entity_table[found.entity].enclosing != found.found_in)
                     return not_supported_because(
                         n, "class.pre",
                         "a qualified class definition "
@@ -871,10 +868,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                         "class.pre");
                 } else if (!directly ||
                            !current_scope.encloses(*this, found.found_in)) {
-                    entity_table[index_of(found.entity)].kind =
-                        Entity::Kind::None;
+                    entity_table[found.entity].kind = Entity::Kind::None;
                     note_held(declared_of(index_of(found.entity)));
-                    entity_table.set(entity_table[index_of(found.entity)],
+                    entity_table.set(entity_table[found.entity],
                                      &EntityDetails::size, 0);
                     return not_supported_because(n, "class.pre",
                                                  "a qualified class definition "
@@ -2187,10 +2183,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 all = lookup_unqualified(name, LookupFilter::Types);
             }
             if (all.entity && !all.unknown && !all.ambiguous &&
-                entity_table[index_of(all.entity)].kind ==
-                    Entity::Kind::ClassType &&
-                declarable &&
-                entity_table[index_of(all.entity)].enclosing == target &&
+                entity_table[all.entity].kind == Entity::Kind::ClassType &&
+                declarable && entity_table[all.entity].enclosing == target &&
                 declaring_token(declared_of(index_of(all.entity))) >= horizon)
                 found = all;
         }
@@ -2569,8 +2563,8 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
        instantiated friend function template has the access of the class
        that declares it [impl.clang] */
     if (function_state.active) {
-        uint32_t i = entity_table[index_of(function_state.function)]
-                         .instantiation.number();
+        uint32_t i =
+            entity_table[function_state.function].instantiation.number();
         if (i) {
             EntityIndex t = instantiations[InstantiationRef::from_number(i)]
                                 .template_entity;
@@ -5178,8 +5172,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
             if (cr != AnalysisResult::WellFormed)
                 return cr;
             if (deduced_c) {
-                type =
-                    add_cv(entity_table[index_of(deduced_c)].type, type.cv());
+                type = add_cv(entity_table[deduced_c].type, type.cv());
                 entity_table[e].type = type;
                 if (!declared_names.empty() &&
                     declared_names.back().entity == e)

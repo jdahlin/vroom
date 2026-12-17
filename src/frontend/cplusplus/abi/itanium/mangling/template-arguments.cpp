@@ -660,8 +660,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
            argument, [conv.array]): the address of the subobject, X ad so
            <element type> L _Z <encoding> E E E ([abi:expressions]' sub-object
            expression, offset 0 left out) */
-        QualifiedType object_type =
-            analysis.entity_table[analysis.index_of(named)].type;
+        QualifiedType object_type = analysis.entity_table[named].type;
         const struct Type &object = record(object_type);
         QualifiedType argument_type =
             analysis.specialization_argument(c, i, element);

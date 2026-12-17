@@ -166,7 +166,7 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
     Optional<sema::Declared> named;
     if (!template_id_name(target, x, named) || x.ambiguous)
         return 0;
-    return class_template_of(declared_or_none(index_of(named)));
+    return class_template_of(named);
 }
 
 TemplateRef SemanticAnalysis::class_template_for_deduction(

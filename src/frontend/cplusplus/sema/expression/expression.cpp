@@ -324,7 +324,7 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
                 tokens.identifier(function_name.id), LookupFilter::Any);
             EntityIndex in = {};
             if (found.entity)
-                in = entity_table[index_of(found.entity)].enclosing;
+                in = entity_table[found.entity].enclosing;
             if (in && entity_table[in].kind == Entity::Kind::ClassType) {
                 VTRY(declared, named_assignment_operators(class_of(in), e));
             }

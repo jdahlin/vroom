@@ -466,21 +466,19 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
         return not_supported_because(
             n, "temp.names",
             "a variable template-id whose template name is not resolved");
-    if (TemplateRef ct = concept_of(declared_or_none(index_of(named))))
+    if (TemplateRef ct = concept_of(named))
         if (!x.ambiguous)
             return concept_id(n, ct, m);
-    TemplateRef vt = variable_template_of(declared_or_none(index_of(named)));
+    TemplateRef vt = variable_template_of(named);
     if (!vt && !x.ambiguous) {
-        TemplateRef ft =
-            function_template_of(declared_or_none(index_of(x.unknown_entity)));
+        TemplateRef ft = function_template_of(x.unknown_entity);
         /* a static member template of the enclosing class named without
            its class (Highway's &CallClosure<Closure>) */
         EntityIndex of = {};
         if (!ft && x.unknown_entity)
-            of = entity_table[index_of(x.unknown_entity)].enclosing;
+            of = entity_table[x.unknown_entity].enclosing;
         if (of && entity_table[of].kind == Entity::Kind::ClassType) {
-            TemplateRef found = function_template_of(
-                declared_or_none(index_of(x.unknown_entity)), true);
+            TemplateRef found = function_template_of(x.unknown_entity, true);
             if (found && !entity_table[function_templates[found].entity]
                               .nonstatic_member)
                 ft = found;
@@ -492,10 +490,8 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
            called, is this->name<...>, which [expr.ref]/6.3.2 allows only
            before a call */
         bool all_nonstatic =
-            n.simple_template_id() &&
-            nonstatic_member_templates_alone(declared_or_none(index_of(named)));
-        if (all_nonstatic &&
-            entity_table[index_of(named)].kind == Entity::Kind::Function)
+            n.simple_template_id() && nonstatic_member_templates_alone(named);
+        if (all_nonstatic && entity_table[named].kind == Entity::Kind::Function)
             for (EntityIndex o : overloads_of(index_of(named)))
                 all_nonstatic =
                     all_nonstatic && entity_table[o].nonstatic_member;
@@ -556,9 +552,9 @@ AnalysisResult SemanticAnalysis::instantiate_variable(
         /* [temp.inst]/7: one instantiated from the template's declaration
            before its definition (a static data member template's, outside
            its class) is defined by that definition */
-        if (!entity_table[index_of(e)].defined &&
-            entity_table[ft.entity].defined && !x.explicit_specialization &&
-            !x.pattern && ft.declarator.is(SyntaxKind::SimpleDeclaration))
+        if (!entity_table[e].defined && entity_table[ft.entity].defined &&
+            !x.explicit_specialization && !x.pattern &&
+            ft.declarator.is(SyntaxKind::SimpleDeclaration))
             return define_variable_instantiation(at, ft, prior, e);
         return AnalysisResult::WellFormed;
     }

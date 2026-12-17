@@ -133,9 +133,9 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
         else
             x.entity = declared_or_none(entity_table.find(
                 qualifier.value(), tokens.identifier(template_name.token())));
-        named = declared_or_none(index_of(x.entity));
+        named = x.entity;
         if (!named)
-            named = declared_or_none(index_of(x.unknown_entity));
+            named = x.unknown_entity;
         if (x.ambiguous)
             return not_supported_because(
                 n, "temp.class.spec",
@@ -143,7 +143,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
     } else {
         template_id_name(id, x, named);
     }
-    TemplateRef vt = variable_template_of(declared_or_none(index_of(named)));
+    TemplateRef vt = variable_template_of(named);
     if (!vt)
         return not_supported_because(
             n, "temp.class.spec",
@@ -797,15 +797,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
             outer, tokens.identifier(first_element(written.elements()).token()),
             LookupFilter::Any);
         if (x.unknown)
-            named = declared_or_none(index_of(x.unknown_entity));
+            named = x.unknown_entity;
         else
-            named = declared_or_none(index_of(x.entity));
+            named = x.entity;
     } else if (!template_id_name(written, x, named)) {
         return not_supported_because(
             n, rule,
             "a class specialization whose template-id is not resolved");
     }
-    TemplateRef ct = class_template_of(declared_or_none(index_of(named)));
+    TemplateRef ct = class_template_of(named);
     /* [temp.class.spec]/6, [temp.expl.spec]/3: declared where the
        primary template is, by its name (not an injected-class-name) */
     /* [temp.class.spec]/1: what is specialized is a class template; a
@@ -829,8 +829,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     /* [temp.alias]/1, [temp.expl.spec]/1: an alias template has no
        specializations of its own (also the one an instantiation bound to
        such a parameter) */
-    if (!ct && !qualified_head && named &&
-        alias_template_of(declared_or_none(index_of(named))))
+    if (!ct && !qualified_head && named && alias_template_of(named))
         return ill_formed(n, "an alias template cannot be specialized",
                           "temp.alias");
     if (!ct && parameter_named)
@@ -846,8 +845,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
             first_element(written.elements()).is_token())
             template_name = first_element(written.elements());
         if (template_name)
-            template_name_detail(template_name.token(), x,
-                                 declared_or_none(index_of(named)));
+            template_name_detail(template_name.token(), x, named);
         return refused;
     }
     if (function_templates[ct].name != index_of(named))
