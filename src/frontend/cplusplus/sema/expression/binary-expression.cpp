@@ -269,7 +269,8 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
         if (members) {
             const sema::Class cx =
                 class_of(type_table[px.unqualified()].entity);
-            EntityIndex cy = type_table[py.unqualified()].entity;
+            sema::EntityRef cy =
+                entity_ref(type_table[py.unqualified()].entity);
             bool complete = cx.size() && entity_table[cy].details().size;
             if (cx == cy || (complete && base_subobjects(cx, cy)))
                 member_of[n] = cx;
@@ -667,7 +668,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
                           "expr.spaceship");
     }
     const Optional<sema::Scope> std_ = std_scope();
-    EntityIndex category = 0;
+    sema::EntityRef category = entity_ref({});
     if (std_) {
         /* (a name of an inline namespace of std too, [namespace.def]/5) */
         LookupResult found = lookup_qualified(
@@ -678,7 +679,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
             return not_supported_because(
                 n, "namespace.qual",
                 "an ambiguous lookup of a comparison category type in std");
-        category = found.entity;
+        category = entity_ref(found.entity);
     }
     require_complete(category);
     if (!category || entity_table[category].kind != Entity::Kind::ClassType ||

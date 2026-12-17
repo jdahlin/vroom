@@ -106,7 +106,8 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
         if (from_pt.cv().without(to_pt.cv()))
             return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                               "expr.dynamic.cast");
-        EntityIndex src = type_table[from_pt.unqualified()].entity;
+        sema::EntityRef src =
+            entity_ref(type_table[from_pt.unqualified()].entity);
         require_complete(src);
         /* [expr.dynamic.cast]/1: a pointer to a complete class (one never
            defined and of no template) */
@@ -121,7 +122,8 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
                 n, "expr.dynamic.cast",
                 "a dynamic_cast involving an incomplete class");
         if (!to_void) {
-            EntityIndex dst = type_table[to_pt.unqualified()].entity;
+            sema::EntityRef dst =
+                entity_ref(type_table[to_pt.unqualified()].entity);
             require_complete(dst);
             if (!entity_table[dst].defined)
                 return not_supported_because(
@@ -196,7 +198,8 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
         return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                           "expr.dynamic.cast");
     const EntityIndex src = type_table[m.type.unqualified()].entity;
-    EntityIndex dst = type_table[referenced.unqualified()].entity;
+    sema::EntityRef dst =
+        entity_ref(type_table[referenced.unqualified()].entity);
     require_complete(src);
     require_complete(dst);
     if (!entity_table[src].defined || !entity_table[dst].defined)
@@ -325,7 +328,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
         !entity_table[shape.entity].details().size)
         return ill_formed(n, "typeid of an incomplete class", "expr.typeid");
     const Optional<sema::Scope> std_ = std_scope();
-    EntityIndex info = typeid_class;
+    sema::EntityRef info = entity_ref(typeid_class);
     if (!info && std_) {
         LookupResult found = lookup_in_namespace(
             std_.value(), tokens.pp.identifier("type_info", 9) + 1,
@@ -333,12 +336,13 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
         if (found.ambiguous)
             return not_supported_because(
                 n, "namespace.qual", "an ambiguous lookup of std::type_info");
-        info = found.entity;
+        info = entity_ref(found.entity);
     }
     /* [ext.ms] MSVC's <typeinfo> declares class type_info globally too,
        which clang takes under -fms-compatibility */
     if (!info && tokens.files.behavior.microsoft_compatibility)
-        info = entity_table.find({}, tokens.pp.identifier("type_info", 9) + 1);
+        info = entity_ref(
+            entity_table.find({}, tokens.pp.identifier("type_info", 9) + 1));
     /* (one class for the translation unit, the first one found: clang) */
     typeid_class = info;
     /* [expr.typeid]/1: an lvalue of type const std::type_info, which may be
@@ -412,7 +416,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
     bool braced = written.form == InitializerParts::SyntaxForm::Braced;
     TypeIndex named = {};
     /* [dcl.type.simple]/1: nested-name-specifier(opt) type-name */
-    EntityIndex class_named = {};
+    sema::EntityRef class_named = entity_ref({});
     SyntaxElement head = first_element(n.elements());
     DeclarationTail head_parts(SyntaxRef(head), 0);
     Qualifiers named_cv = cv_none;
@@ -442,7 +446,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         if (type_table[named].kind == Type::Kind::ClassType &&
             entity_table[type_table[named].entity].kind ==
                 Entity::Kind::ClassType)
-            class_named = type_table[named].entity;
+            class_named = entity_ref(type_table[named].entity);
     }
     if ((parenthesized || braced) && head.is(SyntaxKind::TypenameSpecifier)) {
         /* [temp.res]/3 with [expr.type.conv]/1: typename Q::name(args), the
@@ -451,7 +455,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         if (type_table[named].kind == Type::Kind::ClassType &&
             entity_table[type_table[named].entity].kind ==
                 Entity::Kind::ClassType)
-            class_named = type_table[named].entity;
+            class_named = entity_ref(type_table[named].entity);
     }
     if ((parenthesized || braced) && head.is(SyntaxKind::DecltypeSpecifier)) {
         /* [dcl.type.simple]/1 with [expr.type.conv]/1: a decltype-specifier
@@ -464,7 +468,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         if (type_table[named].kind == Type::Kind::ClassType &&
             entity_table[type_table[named].entity].kind ==
                 Entity::Kind::ClassType)
-            class_named = type_table[named].entity;
+            class_named = entity_ref(type_table[named].entity);
     }
     /* [expr.prim.id.qual] with [expr.type.conv]/1: Q::name(args) the parser
        kept as a qualified-id (a member of a specialization it does not
@@ -486,7 +490,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             TokenIndex at = head_parts.second.token();
             LookupResult found = lookup_qualified(scope, tokens.identifier(at),
                                                   LookupFilter::Any);
-            EntityIndex e = found.entity;
+            sema::EntityRef e = entity_ref(found.entity);
             if (found.ambiguous || found.unknown)
                 e = {};
             bool type = false;
@@ -500,14 +504,14 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 VTRY(allowed, member_access_allowed(at, e));
                 used(at, e);
                 if (entity_table[e].kind == Entity::Kind::ClassType) {
-                    class_named = e;
+                    class_named = entity_ref(e);
                 } else {
                     named = entity_table[e].type.unqualified();
                     named_cv = entity_table[e].type.cv();
                     if (type_table[named].kind == Type::Kind::ClassType &&
                         entity_table[type_table[named].entity].kind ==
                             Entity::Kind::ClassType)
-                        class_named = type_table[named].entity;
+                        class_named = entity_ref(type_table[named].entity);
                 }
             }
         }
@@ -515,9 +519,10 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
     if ((parenthesized || braced) && head.is_token()) {
         const Token &t = tokens[head.token()];
         if (t.kind == TokenKind::Identifier) {
-            EntityIndex e = lookup(tokens.identifier(head.token()));
+            sema::EntityRef e =
+                entity_ref(lookup(tokens.identifier(head.token())));
             if (e && entity_table[e].kind == Entity::Kind::ClassType) {
-                class_named = e;
+                class_named = entity_ref(e);
                 used(head.token(), e);
             } else if (e &&
                        (entity_table[e].kind == Entity::Kind::TypedefName ||
@@ -609,7 +614,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 if (type_table[named].kind == Type::Kind::ClassType &&
                     entity_table[type_table[named].entity].kind ==
                         Entity::Kind::ClassType)
-                    class_named = type_table[named].entity;
+                    class_named = entity_ref(type_table[named].entity);
                 break;
             }
             default:
@@ -672,12 +677,12 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
     if (named_cv) {
         /* [expr.type]/2: a prvalue that is no class or array loses the
            cv-qualifiers (below); a const class's prvalue keeps them */
-        EntityIndex const_class = class_named;
+        sema::EntityRef const_class = entity_ref(class_named);
         if (!const_class && named &&
             type_table[named].kind == Type::Kind::ClassType &&
             entity_table[type_table[named].entity].kind ==
                 Entity::Kind::ClassType)
-            const_class = type_table[named].entity;
+            const_class = entity_ref(type_table[named].entity);
         if (const_class) {
             VTRY(r, class_conversion(n, class_of(const_class), m));
             if (m.category == ValueCategory::Prvalue)
@@ -697,9 +702,9 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             template_name.is_identifier()) {
             LookupResult x = lookup_unqualified(
                 tokens.identifier(template_name.token()), LookupFilter::Any);
-            EntityIndex found = x.entity;
+            sema::EntityRef found = entity_ref(x.entity);
             if (!found)
-                found = x.unknown_entity;
+                found = entity_ref(x.unknown_entity);
             if (class_template_of(found)) {
                 TypeIndex t = {};
                 VTRY(r, template_type(head, {}, false, t));
@@ -1065,7 +1070,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
 bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
                                            sema::Class argument_class)
 {
-    EntityIndex primary = function_templates[ct].entity;
+    sema::EntityRef primary = entity_ref(function_templates[ct].entity);
     TemplateParameterParts form;
     if (!function_templates[ct].parameter_count ||
         !template_parameter_form(
@@ -1412,7 +1417,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             /* only a function parameter: another argument may be a
                template's, whose explicit instantiation is analysed after
                its point of instantiation ([temp.point]) */
-            EntityIndex named = arguments[0].entity;
+            sema::EntityRef named = entity_ref(arguments[0].entity);
             /* (or a prvalue, whose class is made where it is) */
             /* (not in a function template or a specialization, whose
                arguments may be dependent) */
@@ -1654,7 +1659,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
         const sema::ScopeDeclaration param_scope = new_block_scope(outer_scope);
         for (EntityIndex parameter : template_parameters_of(ct_rec)) {
-            EntityIndex pe = parameter;
+            sema::EntityRef pe = entity_ref(parameter);
             if (entity_table[pe].name)
                 entity_table.bind(param_scope, entity_table[pe].name, pe);
         }
@@ -2025,7 +2030,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             /* [class.access.base]/5: only a qualified name has a naming
                class of its own; an unqualified one is named where the
                lookup found it, as before */
-            EntityIndex qualified_in = named_in;
+            sema::EntityRef qualified_in = entity_ref(named_in);
             if (!named_in)
                 named_in = entity_table[held].enclosing;
             /* (*this) is the object where this class is, or is derived
@@ -2095,7 +2100,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     sema::Scope hides_late;
     /* (0 is the global namespace: hiding is its own flag) */
     bool hiding_late = false;
-    EntityIndex late_associated = {};
+    sema::EntityRef late_associated = entity_ref({});
     TokenIndex adl_token = {};
     uint32_t adl_name = 0;
     if (callee.is_token() && callee.is_identifier()) {
@@ -2251,7 +2256,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                and only for a dependent call.  Whether this one is is not
                known here: those of an associated namespace are candidates
                marked late (as an operator's) */
-            EntityIndex first_early = {};
+            sema::EntityRef first_early = entity_ref({});
             if (x.past_horizon) {
                 OwnedArray<EntityIndex> associated_classes, associated_spaces;
                 if (!associated_namespaces(types, associated_classes,
@@ -2289,7 +2294,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 for (EntityIndex o = x.entity; o && !first_early;
                      o = entity_table[o].details().next_overload)
                     if (!declared_past_horizon(o, x.found_in))
-                        first_early = o;
+                        first_early = entity_ref(o);
             }
             if (!held.empty()) {
                 /* (the other templates and non-template functions ADL found
@@ -2427,7 +2432,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         if (r != AnalysisResult::WellFormed)
             return r;
         ExpressionMeaning object = member_template_object;
-        EntityIndex through = member_template_through;
+        sema::EntityRef through = entity_ref(member_template_through);
         member_template_through = {};
         OwnedArray<SyntaxElement> written;
         for (SyntaxElement w : member_template_written)
@@ -2512,13 +2517,13 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
        [class.static]) or explicit class member access whose id-expression
        is a function member name" */
     SemanticIndex object = {};
-    EntityIndex member = {};
+    sema::EntityRef member = entity_ref({});
     if (f.node &&
         semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction) {
         object = semantics[f.node]
                      .as<SemanticNode::Kind::BoundMemberFunction>()
                      .object();
-        member = semantics[f.node].entity_b();
+        member = entity_ref(semantics[f.node].entity_b());
     } else if (f.node &&
                semantics[f.node].kind ==
                    SemanticNode::Kind::MemberPointerAccess &&
@@ -2557,11 +2562,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     }
     /* [over.call.func]/3: the candidate functions of the name's overload
        set, one or more */
-    EntityIndex named = member;
+    sema::EntityRef named = entity_ref(member);
     if (!named && f.node &&
         semantics[f.node].kind == SemanticNode::Kind::Entity && f.entity &&
         entity_table[f.entity].kind == Entity::Kind::Function)
-        named = f.entity;
+        named = entity_ref(f.entity);
     OwnedArray<EntityIndex> set;
     /* [class.conv.fct]/1: a conversion-function-id names the one
        conversion function to its type (member_access) */
@@ -2591,7 +2596,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             ExpressionMeaning self;
             VTRY_SET(r, this_pointer(semantics[f.node].at, self));
             object = self.node;
-            member = set[0];
+            member = entity_ref(set[0]);
         }
     }
     if (object && member && entity_table[member].explicit_object)
@@ -2613,12 +2618,12 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             object = semantics[f.node]
                          .as<SemanticNode::Kind::BoundMemberFunction>()
                          .object();
-            member = semantics[f.node].entity_b();
+            member = entity_ref(semantics[f.node].entity_b());
         }
         if (member) {
             if (semantics[f.node].kind ==
                 SemanticNode::Kind::BoundMemberFunction) {
-                member = semantics[f.node].entity_b();
+                member = entity_ref(semantics[f.node].entity_b());
                 /* the object of a set from several bases is the derived
                    class's (member_access): the base subobject of the
                    function chosen, [class.derived]/1 */
@@ -2976,7 +2981,8 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
     /* a static member template of the enclosing class named without its
        class (Highway's &CallClosure<Closure>) */
     if (!qualified && !function_template && x.unknown_entity) {
-        EntityIndex of = entity_table[x.unknown_entity].enclosing;
+        sema::EntityRef of =
+            entity_ref(entity_table[x.unknown_entity].enclosing);
         if (of && entity_table[of].kind == Entity::Kind::ClassType) {
             TemplateRef found = function_template_of(x.unknown_entity, true);
             if (found && !entity_table[function_templates[found].entity]
@@ -3779,7 +3785,7 @@ AnalysisResult SemanticAnalysis::template_call(
             /* a non-template function: [dcl.fct.def.delete]/2 "If a
                function is overloaded, it is referenced only if the
                function is selected by overload resolution." */
-            EntityIndex c = candidates[chosen].function;
+            sema::EntityRef c = entity_ref(candidates[chosen].function);
             VTRY_SET(r, deleted_use(name, c));
             r = with_value(overloaded_callee, name,
                            [&] { return named_entity(name, c, f); });
@@ -3988,8 +3994,9 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
         type_table[semantics[object].type.unqualified()];
     if (pointer.kind != Type::Kind::Pointer)
         return AnalysisResult::WellFormed;
-    EntityIndex from = type_table[pointer.operand.unqualified()].entity;
-    EntityIndex to = entity_table[member].enclosing;
+    sema::EntityRef from =
+        entity_ref(type_table[pointer.operand.unqualified()].entity);
+    sema::EntityRef to = entity_ref(entity_table[member].enclosing);
     if (!from || !is_class_entity(from) || from == to || !is_class_entity(to))
         return AnalysisResult::WellFormed;
     ExpressionMeaning m;
@@ -4024,10 +4031,10 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        function exists and is unique, overload resolution succeeds ...
        Otherwise overload resolution fails and the invocation is
        ill-formed." */
-    EntityIndex called = member;
+    sema::EntityRef called = entity_ref(member);
     if (!called && f.entity &&
         entity_table[f.entity].kind == Entity::Kind::Function)
-        called = f.entity;
+        called = entity_ref(f.entity);
     /* a static member function named by an object expression (p->f(x)):
        the comma node of the object and the function's name carries it, with
        its default arguments */
@@ -4044,9 +4051,9 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                                    .right()]
                          .entity_a()]
                 .kind == Entity::Kind::Function)
-        called =
+        called = entity_ref(
             semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
-                .entity_a();
+                .entity_a());
     if (called && entity_table[called].explicit_object &&
         explicit_object_callee != called) {
         /* [over.match.funcs]/4, [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): an
@@ -4605,9 +4612,9 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
                                                       const char *rule,
                                                       const char *label)
 {
-    EntityIndex owner = function_state.function;
+    sema::EntityRef owner = entity_ref(function_state.function);
     if (!owner && initialized_member)
-        owner = dmi_enclosing_function;
+        owner = entity_ref(dmi_enclosing_function);
     /* an earlier default member initializer made it immediate */
     if (!function_state.function && owner && entity_table[owner].immediate)
         return AnalysisResult::WellFormed;
@@ -4664,7 +4671,7 @@ AnalysisResult SemanticAnalysis::immediate_function_named(SyntaxRef n,
     if (x.kind != SemanticNode::Kind::Entity ||
         !x.as<SemanticNode::Kind::Entity>().entity())
         return AnalysisResult::WellFormed;
-    EntityIndex f = x.as<SemanticNode::Kind::Entity>().entity();
+    sema::EntityRef f = entity_ref(x.as<SemanticNode::Kind::Entity>().entity());
     /* (only a specialization that escalated, of a template not declared
        consteval: whether the name is a subexpression of an immediate
        invocation or of a manifestly constant-evaluated expression is not

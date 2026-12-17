@@ -233,7 +233,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
 
     /* the closure type, a local class with no name */
     sema::Scope scope = current_scope;
-    EntityIndex member = 0;
+    sema::EntityRef member = entity_ref({});
     /* [abi:closure-types] a closure type in a default member initializer
        belongs to the data member, whose class is its scope */
     uint32_t default_parameter = 0;
@@ -246,10 +246,10 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         !current_lambda() &&
         entity_table[entity_table[default_argument_function].enclosing].kind ==
             Entity::Kind::ClassType) {
-        EntityIndex outermost = current_scope;
+        sema::EntityRef outermost = entity_ref(current_scope);
         while (outermost &&
                entity_table[outermost].kind == Entity::Kind::BlockScope)
-            outermost = entity_table[outermost].enclosing;
+            outermost = entity_ref(entity_table[outermost].enclosing);
         in_default_call =
             outermost &&
             outermost == entity_table[default_argument_function].enclosing;
@@ -260,7 +260,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
            from the last (omitted), 0 the one before it */
         default_parameter = default_argument_from_end;
     } else if (initialized_member && !current_lambda()) {
-        member = initialized_member;
+        member = entity_ref(initialized_member);
         scope = declaring_scope(member);
     } else if (defining_class && !current_lambda() && !function_state.active) {
         /* [basic.scope.class]: a lambda-expression in a member-specification
@@ -268,9 +268,9 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         scope = scope_of(defining_class);
     }
     /* the key of the closures kept: the member's, or a deduction's */
-    EntityIndex kept_key = member;
+    sema::EntityRef kept_key = entity_ref(member);
     if (!kept_key)
-        kept_key = closure_reuse;
+        kept_key = entity_ref(closure_reuse);
     if (kept_key)
         for (const MemberClosure &k : member_closures)
             if (k.lambda == n.index() && k.member == kept_key) {
@@ -973,7 +973,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     record.declarator = n;
     record.default_arguments = defaults;
     record_written_parameter_names(record, call_parameters);
-    EntityIndex t = record.entity;
+    sema::EntityRef t = entity_ref(record.entity);
     entity_table[t].type = type;
     entity_table[t].defined = true;
     entity_table[t].linkage_of_name = c.linkage_of_name();

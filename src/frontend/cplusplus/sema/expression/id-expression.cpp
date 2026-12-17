@@ -110,7 +110,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "whose declarations do not declare the "
                                    "same entity is ill-formed",
                                    "namespace.udir");
-    EntityIndex e = found.entity;
+    sema::EntityRef e = entity_ref(found.entity);
     if (!e && found.unknown_entity) {
         const Entity &ue = entity_table[found.unknown_entity];
         if (ue.kind == Entity::Kind::None && ue.argument_bound &&
@@ -175,15 +175,15 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "target type chooses no specialization",
                                    "over.over");
     if (!e && !found.unknown)
-        e = library_builtin(name);
+        e = entity_ref(library_builtin(name));
     /* [lex.name]/3: a name spelled __builtin_ is the implementation's; a
        scope with names analysis did not follow (found.unknown with no
        entity) does not declare it */
     if (!e && !found.ambiguous && found.unknown && !found.unknown_entity &&
         builtin_spelled(name))
-        e = library_builtin(name);
+        e = entity_ref(library_builtin(name));
     if (!e)
-        e = allocation_builtin(name);
+        e = entity_ref(allocation_builtin(name));
     /* [basic.lookup.unqual]/1: the scopes were searched in order and none
        has the name (no scope had names analysis did not follow); a call's
        argument-dependent lookup ([basic.lookup.argdep]/1) found nothing
@@ -324,7 +324,8 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     QualifiedType to = entity_table[parameter].type;
     const struct Type record = type_table[to.unqualified()];
     bool reference = record.kind == Type::Kind::LvalueReference;
-    EntityIndex e = entity_index_in(entity_table[parameter].value);
+    sema::EntityRef e =
+        entity_ref(entity_index_in(entity_table[parameter].value));
     if (!e) {
         m.type = to;
         m.category = ValueCategory::Prvalue;
@@ -527,7 +528,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
             current_declaration, "dcl.init",
             "a use of an array variable of unknown bound");
     bool deferred_use = false;
-    EntityIndex not_odr_usable_in = {};
+    sema::EntityRef not_odr_usable_in = entity_ref({});
     QualifiedType captured_view;
     m.category = ValueCategory::Lvalue;
     m.type = x.type;
@@ -574,9 +575,9 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
            this use is an odr-use (unevaluated, or a constant read) is not
            analysed.  In a lambda's compound-statement it is captured
            (captured_entity) */
-        EntityIndex s = x.enclosing;
+        sema::EntityRef s = entity_ref(x.enclosing);
         while (s && entity_table[s].kind == Entity::Kind::BlockScope)
-            s = entity_table[s].enclosing;
+            s = entity_ref(entity_table[s].enclosing);
         if (s && entity_table[s].kind == Entity::Kind::Function &&
             s != function_state.function) {
             if (!current_lambda()) {
@@ -610,7 +611,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                        odr-use the enclosing function's local variable */
                 } else if (!forced_odr_use && known_constant) {
                     deferred_use = true;
-                    not_odr_usable_in = function_state.function;
+                    not_odr_usable_in = entity_ref(function_state.function);
                 } else if (x.usable == Constness::NotConstant && !reference &&
                            !forced_odr_use) {
                     /* (a reference to an object of static storage is usable
@@ -789,7 +790,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                           "identifier nor an operator name",
                           "expr.prim.id.qual");
     }
-    EntityIndex c = scope.entity;
+    sema::EntityRef c = entity_ref(scope.entity);
     if (auto enumeration = as_enumeration(c)) {
         /* an unscoped enumeration's enumerators are bound in it as well as
            in its enclosing scope (enum_specifier) */
@@ -915,7 +916,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (found.unknown)
         return not_supported_because(
             n, "over", "a qualified name whose lookup has an unknown result");
-    EntityIndex e = found.entity;
+    sema::EntityRef e = entity_ref(found.entity);
     if (is_namespace(c)) {
         /* [namespace.qual]/3: "if S(X, m) is the empty set, the program is
            ill-formed"; a name not found may be one a declaration analysis
@@ -924,7 +925,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
             /* [lex.name]/3: a name spelled __builtin_ is the
                implementation's, declared at global namespace scope as
                [impl.clang] clang does, so ::__builtin_copysignl names it */
-            e = library_builtin(name);
+            e = entity_ref(library_builtin(name));
         if (!e)
             return not_supported_because(
                 n, "basic.lookup.qual",
@@ -1010,9 +1011,9 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                                        "be chosen from those found in the "
                                        "namespaces",
                                        "namespace.qual");
-        EntityIndex named = x.entity;
+        sema::EntityRef named = entity_ref(x.entity);
         if (!named)
-            named = x.unknown_entity;
+            named = entity_ref(x.unknown_entity);
         if (TemplateRef ct = concept_of(named))
             return concept_id(id, ct, m);
         if (TemplateRef vt = variable_template_of(named))
@@ -1031,15 +1032,15 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
             "a qualified template-id in a scope that is not a class");
     LookupResult x =
         lookup_qualified(scope.entity, tokens.identifier(t), LookupFilter::Any);
-    EntityIndex held = 0;
+    sema::EntityRef held = entity_ref({});
     if (x.unknown && !x.entity && !x.ambiguous) {
         if (TemplateRef vt = variable_template_of(x.unknown_entity))
             return variable_template_id_of(id, vt, m);
         if (member_function_template_of(x.unknown_entity))
-            held = x.unknown_entity;
+            held = entity_ref(x.unknown_entity);
     } else if (x.entity && !x.ambiguous &&
                entity_table[x.entity].details().member_templates)
-        held = member_templates_of(x.entity);
+        held = entity_ref(member_templates_of(x.entity));
     OwnedArray<TemplateRef> group;
     if (held)
         function_template_overloads(held, group);

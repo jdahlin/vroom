@@ -94,7 +94,7 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
    a friend of the step's class */
 bool SemanticAnalysis::base_step_accessible(EntityIndex step)
 {
-    EntityIndex c = entity_table[step].enclosing;
+    sema::EntityRef c = entity_ref(entity_table[step].enclosing);
     return entity_table[step].access == Access::Public ||
            scope_of(current_class()) == c || in_friend_of(class_of(c));
 }
@@ -238,12 +238,12 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
         return base_path_offset(class_of(k), base) == 0;
     }
     while (k != base) {
-        EntityIndex step = primary;
+        sema::EntityRef step = entity_ref(primary);
         if (k != c) {
             Optional<const DynamicClass &> d = dynamic_of(k);
             if (!d || d->primary_is_virtual)
                 return false;
-            step = d->primary_base;
+            step = entity_ref(d->primary_base);
         }
         if (!step || entity_table[step].virtual_base)
             return false;
@@ -271,7 +271,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
        (any slot of a direct base's virtual table group is one, inherited
        or not, under its first declaration's name); each function
        overridden is checked below, in every base it is in */
-    EntityIndex overridden = {};
+    sema::EntityRef overridden = entity_ref({});
     /* [class.virtual]/17 holds against every function overridden */
     bool overrides_deleted = false, overrides_live = false;
     for (sema::Base base_index : c.bases()) {
@@ -284,7 +284,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
             vtable_groups[d->first_group + d->group_count - 1];
         for (uint32_t k = first.first_slot;
              k < last.first_slot + last.slot_count; k++) {
-            EntityIndex g = vtable_slots[k];
+            sema::EntityRef g = entity_ref(vtable_slots[k]);
             if (entity_table[e].explicit_object) {
                 /* [class.virtual]/? (CWG2553, C++23): an explicit object
                    member function with the name and the other
@@ -323,9 +323,9 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
                     "an override of functions of different types in several "
                     "bases");
             if (entity_table[g].final_function)
-                overridden = g;
+                overridden = entity_ref(g);
             if (!overridden)
-                overridden = g;
+                overridden = entity_ref(g);
         }
     }
     uint32_t overrides = ~0u;
@@ -594,8 +594,8 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
                                                      uint32_t k,
                                                      bool &ambiguous) const
 {
-    EntityIndex own = vtable_slots[bg.first_slot + k];
-    EntityIndex found = own;
+    sema::EntityRef own = entity_ref(vtable_slots[bg.first_slot + k]);
+    sema::EntityRef found = entity_ref(own);
     for (sema::Class b : c.base_classes()) {
         Optional<const DynamicClass &> bd = dynamic_of(b.index());
         if (b == v || !bd)
@@ -606,12 +606,12 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
                 h.offset_in_virtual != bg.offset ||
                 h.subobject_class != bg.subobject_class)
                 continue;
-            EntityIndex f = vtable_slots[h.first_slot + k];
+            sema::EntityRef f = entity_ref(vtable_slots[h.first_slot + k]);
             if (f == own || f == found)
                 continue;
             if (found != own)
                 ambiguous = true;
-            found = f;
+            found = entity_ref(f);
         }
     }
     return found;
@@ -722,7 +722,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         for (sema::Base specifier : c.bases()) {
             if (specifier.is_virtual())
                 continue;
-            EntityIndex k = specifier.cls();
+            sema::EntityRef k = entity_ref(specifier.cls());
             for (Optional<const DynamicClass &> bd = dynamic_of(k);
                  bd && bd->primary_base; bd = dynamic_of(k)) {
                 const sema::Class next =
@@ -749,20 +749,20 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        destructor, its destructor (whether user- or implicitly-declared)
        is virtual": the implicit one declared here, before the virtual
        table that has it ([class.dtor]/4) */
-    EntityIndex written = c.destructor();
+    sema::EntityRef written = entity_ref(c.destructor());
     if (!written ||
         (entity_table[written].implicit && !entity_table[written].virtual_)) {
         bool virtual_destructor = false;
         for (sema::Base base_index : c.bases()) {
             const sema::Class b = class_of(base_index.cls());
-            EntityIndex bd = b.destructor();
+            sema::EntityRef bd = entity_ref(b.destructor());
             if (bd && entity_table[bd].virtual_)
                 virtual_destructor = true;
         }
         if (virtual_destructor) {
-            EntityIndex e = written;
+            sema::EntityRef e = entity_ref(written);
             if (!e)
-                e = declare_implicit(c, ImplicitMember::Destructor);
+                e = entity_ref(declare_implicit(c, ImplicitMember::Destructor));
             entity_table[e].virtual_ = true;
             DeclaredVirtual v;
             v.c = c;
@@ -781,11 +781,11 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         c, classes,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (sema::Class k : classes) {
-        EntityIndex kd = entity_table[k].details().destructor;
+        sema::EntityRef kd = entity_ref(entity_table[k].details().destructor);
         if (!(subobject_destructor_inaccessible(c, k) ||
               (kd && entity_table[kd].deleted)))
             continue;
-        EntityIndex own = c.destructor();
+        sema::EntityRef own = entity_ref(c.destructor());
         /* (a user-provided destructor's subobject destructions are checked
            where it is defined, [class.dtor]/13) */
         if (own && !entity_table[own].implicit &&
@@ -827,7 +827,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                destructors, [class.virtual]/2: an indirect base's is
                overridden through them) */
             for (sema::Base base : c.bases()) {
-                EntityIndex bd = entity_table[base.cls()].details().destructor;
+                sema::EntityRef bd =
+                    entity_ref(entity_table[base.cls()].details().destructor);
                 /* ([impl.clang] the class is complete all the same: its
                    later uses are analysed) */
                 if (bd && entity_table[bd].virtual_ &&
@@ -852,7 +853,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         }
         break;
     }
-    EntityIndex destructor = c.destructor();
+    sema::EntityRef destructor = entity_ref(c.destructor());
     DynamicClass d;
     d.primary_base = primary;
     d.primary_is_virtual = primary_virtual;
@@ -899,7 +900,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             uint32_t use = first;
             if (entity_table[v.f].special != Entity::SpecialMember::Destructor)
                 use = last;
-            EntityIndex expected = vtable_returns[d.first_slot + use];
+            sema::EntityRef expected =
+                entity_ref(vtable_returns[d.first_slot + use]);
             Optional<bool> unchanged = true;
             if (returned && expected)
                 unchanged = returned_at_start(returned.value(),
@@ -986,7 +988,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             group.virtual_primary = virtual_class && g == 0;
             for (uint32_t k = 0; k < bg.slot_count; k++) {
                 copy(bg.first_slot + k);
-                EntityIndex own = vtable_slots.back();
+                sema::EntityRef own = entity_ref(vtable_slots.back());
                 bool ambiguous = false;
                 if (virtual_class) {
                     /* [class.virtual]/2: the final overrider another base
@@ -1057,7 +1059,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     if (!virtual_order.empty())
         subobject_graph(c, graph, graph_edges);
     for (sema::Class virtual_base : virtual_order) {
-        EntityIndex v = virtual_base.index();
+        sema::EntityRef v = entity_ref(virtual_base.index());
         for (const DeclaredVirtual &dv : declared_virtuals) {
             if (dv.c != v || declares_overrider(c, dv.f))
                 continue;
@@ -1253,7 +1255,7 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
             uint32_t slot = group.first_slot + k;
             if (vtable_own[slot])
                 vtable_adjustments[slot] = -static_cast<int64_t>(group.offset);
-            EntityIndex expected = vtable_returns[slot];
+            sema::EntityRef expected = entity_ref(vtable_returns[slot]);
             if (!expected)
                 continue;
             Optional<sema::Class> returned = returned_class(vtable_slots[slot]);

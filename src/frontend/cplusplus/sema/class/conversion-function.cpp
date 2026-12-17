@@ -711,7 +711,7 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     const struct Type &x = type_table[t.unqualified()];
     if (x.kind != Type::Kind::ClassType)
         return true;
-    EntityIndex d = entity_table[x.entity].details().destructor;
+    sema::EntityRef d = entity_ref(entity_table[x.entity].details().destructor);
     return !d ||
            (accessible(d, class_or_none(x.entity)) && !entity_table[d].deleted);
 }
@@ -791,7 +791,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
                                                           EntityIndex f,
                                                           bool direct)
 {
-    EntityIndex c = type_table[m.type.unqualified()].entity;
+    sema::EntityRef c = entity_ref(type_table[m.type.unqualified()].entity);
     const QualifiedType to = conversion_function_result(f).type;
     VTRY(allowed, member_access_allowed(at.first_token(), f, c));
     TokenIndex t = at.first_token();

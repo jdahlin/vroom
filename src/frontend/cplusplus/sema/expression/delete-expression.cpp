@@ -137,12 +137,12 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     if (void_object)
         VTRY_SET(r, recoverable_extension_used(
                         DiagnosticId::SemaDeleteVoidPointer, n.first_token()));
-    EntityIndex c = 0;
+    sema::EntityRef c = entity_ref({});
     /* (void is incomplete: the unsized global deallocation function, no
        destructor, as for an incomplete class) */
     bool incomplete = void_object;
     if (object.kind == Type::Kind::ClassType) {
-        c = object.entity;
+        c = entity_ref(object.entity);
         require_complete(c);
         if (entity_table[c].kind != Entity::Kind::ClassType ||
             !entity_table[c].details().size) {
@@ -152,7 +152,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                behavior is undefined."  Otherwise it is well-formed: call the
                unsized global deallocation function with no destructor. */
             incomplete = true;
-            c = 0;
+            c = entity_ref(0);
         }
     }
     uint64_t size = 0;
@@ -197,7 +197,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        destroying operator delete, all deallocation functions that are not
        destroying operator deletes are eliminated"; /6: it is the function
        that destroys the object, no destructor is invoked */
-    EntityIndex destroying = 0;
+    sema::EntityRef destroying = entity_ref({});
     if (c && !global && !array) {
         OwnedArray<EntityIndex> set;
         bool in_class = false;
@@ -207,7 +207,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             const sema::FunctionType ft = signature(f);
             if (in_class && ft.parameter_count() == 2 &&
                 destroying_delete_tag(signature(f).parameters()[1]))
-                destroying = f;
+                destroying = entity_ref(f);
         }
         if (destroying && entity_table[destroying].enclosing != c)
             /* a base class's: the first argument's conversion to the
@@ -428,9 +428,9 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
         kind = AllocationFunction::DeleteArray;
     OwnedArray<EntityIndex> set;
     bool in_class = false;
-    EntityIndex scope = c;
+    sema::EntityRef scope = entity_ref(c);
     if (how.has(Deallocation::Global))
-        scope = 0;
+        scope = entity_ref(0);
     VTRY(r, allocation_functions(n, kind, scope, set, in_class,
                                  how.has(Deallocation::ClassComplete)));
     /* [basic.stc.dynamic.deallocation]/3: "A usual deallocation function

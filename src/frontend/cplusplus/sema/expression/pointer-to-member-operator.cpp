@@ -43,7 +43,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
                           "expr.mptr.oper");
     }
     const struct Type pointer = type_table[right.type.unqualified()];
-    EntityIndex t = pointer.entity;
+    sema::EntityRef t = entity_ref(pointer.entity);
     QualifiedType member = pointer.operand;
     bool function =
         type_table[member.unqualified()].kind == Type::Kind::Function;

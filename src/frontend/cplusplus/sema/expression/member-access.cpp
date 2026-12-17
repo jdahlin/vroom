@@ -42,7 +42,7 @@ AnalysisResult SemanticAnalysis::this_pointer(TokenIndex t,
    class */
 bool SemanticAnalysis::this_outside_local_class() const
 {
-    EntityIndex e = function_state.this_entity;
+    sema::EntityRef e = entity_ref(function_state.this_entity);
     if (!e || !defining_class ||
         entity_table[scope_of(defining_class)].details().lambda)
         return false;
@@ -67,7 +67,7 @@ bool SemanticAnalysis::this_outside_local_class() const
 AnalysisResult SemanticAnalysis::function_this(TokenIndex t,
                                                ExpressionMeaning &m)
 {
-    EntityIndex e = function_state.this_entity;
+    sema::EntityRef e = entity_ref(function_state.this_entity);
     /* a generic lambda's specialization: its lambda-declarator analysed
        again, away from the member function the lambda-expression is in,
        whose this it names ([expr.prim.this]/2); in an unevaluated operand
@@ -189,7 +189,8 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
 {
     /* E1.E2 names no structured binding, whatever E1 does */
     m.binding = 0;
-    EntityIndex object_class = type_table[m.type.unqualified()].entity;
+    sema::EntityRef object_class =
+        entity_ref(type_table[m.type.unqualified()].entity);
     EntityIndex through =
         entity_table[entity_table[e].enclosing].details().anonymous_object;
     if (entity_table[e].nonstatic_member && through &&
@@ -198,7 +199,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
            unnamed object (one of a namespace or block, an anonymous union
            variable, is the object m already) */
         VTRY(r, member_access(at, through, m));
-        object_class = type_table[m.type.unqualified()].entity;
+        object_class = entity_ref(type_table[m.type.unqualified()].entity);
     }
     /* [class.temporary]/2: a member of a value-initialized temporary whose
        class is not trivially zero-initialized (the evaluator has no rule for
@@ -223,9 +224,9 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
        (call_function), not to the name's first declaration */
     /* [class.protected]/1: the object expression's class, not that of
        the base subobject a qualified name converted it to */
-    EntityIndex accessed_through = object_class;
+    sema::EntityRef accessed_through = entity_ref(object_class);
     if (written_class)
-        accessed_through = written_class;
+        accessed_through = entity_ref(written_class);
     if (!overload_set_called(at, e)) {
         VTRY(allowed, member_access_allowed(at, e, accessed_through));
     }
@@ -235,9 +236,9 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
     /* [class.conv.fct]/1: a conversion function is named by its target type
        (conversion_function_for found the one of the type): the function
        itself, not the set of the class's conversion functions */
-    EntityIndex next_overload = x.details().next_overload;
+    sema::EntityRef next_overload = entity_ref(x.details().next_overload);
     if (x.conversion_function)
-        next_overload = EntityIndex();
+        next_overload = entity_ref(EntityIndex());
     /* [namespace.udecl]/1: a set whose functions using-declarations
        brought from different bases is called on the object as it is: the
        call converts it to the class of the function chosen (call_with) */
@@ -471,9 +472,10 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
     bool ambiguous = false;
     /* [class.union.anon]/1: a member of an anonymous union is one of the
        class whose member its unnamed object is */
-    EntityIndex member_of = entity_table[e].enclosing;
+    sema::EntityRef member_of = entity_ref(entity_table[e].enclosing);
     while (entity_table[member_of].details().anonymous_object) {
-        EntityIndex object = entity_table[member_of].details().anonymous_object;
+        sema::EntityRef object =
+            entity_ref(entity_table[member_of].details().anonymous_object);
         if (!entity_table[object].nonstatic_member) {
             /* [class.union.anon]/1, /3: "an anonymous union variable" (of
                a namespace, static, or of a block, automatic): the name
@@ -484,7 +486,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             m = variable;
             return AnalysisResult::WellFormed;
         }
-        member_of = entity_table[object].enclosing;
+        member_of = entity_ref(entity_table[object].enclosing);
     }
     Optional<sema::Class> cls = current_class();
     if (!cls)
@@ -529,10 +531,10 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
            and static member functions can still be called without `this`
            (overload resolution selects the static overloads) */
         if (entity_table[e].kind == Entity::Kind::Function) {
-            EntityIndex static_fn = 0;
+            sema::EntityRef static_fn = entity_ref({});
             for (EntityIndex o : overloads_of(e))
                 if (!entity_table[o].nonstatic_member) {
-                    static_fn = o;
+                    static_fn = entity_ref(o);
                     break;
                 }
             if (static_fn) {
@@ -681,7 +683,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
        class derived from B1 and B2, both derived from A, is B1's A::f,
        though A is an ambiguous base of the class (LLVM's
        MirroringOutputBackend calling ProxyOutputBackend1::createFileImpl) */
-    EntityIndex written_class = {};
+    sema::EntityRef written_class = entity_ref({});
     if (naming && naming != member_of &&
         type_table[object.type.unqualified()].entity != naming) {
         bool through_ambiguous = false;
@@ -693,7 +695,8 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             !member_ambiguous) {
             /* ([class.protected]/1: access is checked against the class
                of *this) */
-            written_class = type_table[object.type.unqualified()].entity;
+            written_class =
+                entity_ref(type_table[object.type.unqualified()].entity);
             ScopedValue<bool> to_naming(implicit_member_object, true);
             VTRY_SET(r, to_base(at, class_of(naming), object, false, true));
         }
@@ -842,7 +845,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     SyntaxElement op = access.first, member = access.second;
     bool arrow = op.is(PreprocessingOpOrPunc::Arrow);
     TokenIndex name = 0;
-    EntityIndex qual_class = 0;
+    sema::EntityRef qual_class = entity_ref({});
     SyntaxElement qualifier;
     bool conversion_id = false;
     QualifiedType conversion_target;
@@ -937,7 +940,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                    "access shall be of class type",
                                    "expr.ref");
     }
-    EntityIndex c = object.entity;
+    sema::EntityRef c = entity_ref(object.entity);
     /* [temp.inst]/2: a specialization named only is defined here; one
        that cannot be is no class */
     require_complete(c);
@@ -1081,7 +1084,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         VTRY_SET(r, need_specialization_definition(n, f));
         return member_access(member.first_token(), f, m, written_class);
     }
-    EntityIndex lookup_class = c;
+    sema::EntityRef lookup_class = entity_ref(c);
     if (qual_class) {
         if (qual_class != c) {
             VTRY(br, to_base(name, class_of(qual_class), m, true, true));
@@ -1176,7 +1179,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                    "the id-expression shall name a member "
                                    "of the class",
                                    "expr.ref");
-    EntityIndex written_class = 0;
+    sema::EntityRef written_class = entity_ref({});
     if (qual_class)
         written_class = c;
     return member_access(name, e, m, written_class);

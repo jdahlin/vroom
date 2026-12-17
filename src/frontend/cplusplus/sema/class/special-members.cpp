@@ -237,7 +237,7 @@ bool SemanticAnalysis::subobjects_copy_from_const(sema::Class c,
    ~X() = default included */
 bool SemanticAnalysis::user_declared_destructor(sema::Class c) const
 {
-    EntityIndex f = destructor_of(c);
+    sema::EntityRef f = entity_ref(destructor_of(c));
     return f && (!entity_table[f].implicit || entity_table[f].defaulted);
 }
 
