@@ -317,6 +317,8 @@ E	11:18-11:27	lvalue	const int
 D	11:7	int
 @	src/test/cxx/sema/gram/basic.lookup.unqual-unparsed-class-using-declares-nothing.cpp	-std=c++98
 D	14:6	void ()
+@	src/test/cxx/sema/gram/basic.scope-after-erroneous-declaration.cpp	-std=c++17
+D	5:6	void (char)
 @	src/test/cxx/sema/gram/basic.scope.declarative-class-named-like-namespace.cpp	-std=c++98
 D	6:7	int
 D	12:5	int ()

@@ -777,7 +777,10 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     /* (a linkage-specification holds the names of its own declarations) */
     /* (nor one only a specialization it required was refused in: its own
        analysis declared what it declares) */
+    /* (nor one only erroneous that is not parsed: a use of what it may
+       declare is a follow-on anyway, and a later declaration declares it) */
     if (d.result != AnalysisResult::WellFormed && !declares && !refused_use &&
+        !(d.result == AnalysisResult::NotParsed && only_erroneous(n)) &&
         tree[n].kind != SyntaxKind::LinkageSpecification) {
         /* [basic.scope.declarative]: a function redeclared ill-formed is
            still the function its first declaration declared */

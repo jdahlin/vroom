@@ -2429,6 +2429,9 @@ E	39:10-39:11	prvalue	int	1
 E	40:8-40:10	prvalue	int	10
 @	CXX/dcl.dcl/dcl.attr/dcl.attr.grammar/p2-1z.cpp	-std=c++1z
 D	3:42	void ()
+D	12:29	int
+D	15:42	int
+D	16:44	int
 @	CXX/dcl.dcl/dcl.attr/dcl.attr.grammar/p6.cpp	-std=c++11
 D	5:5	int[10]
 E	5:7-5:9	-
@@ -28659,6 +28662,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -28882,6 +28887,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -29120,6 +29127,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -29358,6 +29367,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -29596,6 +29607,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -29832,6 +29845,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -30068,6 +30083,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()

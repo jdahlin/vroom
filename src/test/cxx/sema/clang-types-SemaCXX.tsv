@@ -53541,6 +53541,7 @@ D	152:6	void ()
 @	SemaCXX/cxx2d-defaulted-postfix-operators.cpp	-std=c++14
 D	102:16	bool ()
 D	119:15	int ()
+E	105:10-105:14	prvalue	bool	1
 E	107:15-107:43	lvalue	bool ()
 E	107:15-107:45	prvalue	bool
 E	120:15-120:16	prvalue	int	1
@@ -53556,6 +53557,7 @@ E	124:34-124:36	prvalue	int	12
 @	SemaCXX/cxx2d-defaulted-postfix-operators.cpp	-std=c++17
 D	102:16	bool ()
 D	119:15	int ()
+E	105:10-105:14	prvalue	bool	1
 E	107:15-107:43	lvalue	bool ()
 E	107:15-107:45	prvalue	bool
 E	120:15-120:16	prvalue	int	1
@@ -53573,6 +53575,7 @@ D	102:16	bool ()
 D	119:15	int ()
 D	141:15	int ()
 D	162:15	int ()
+E	105:10-105:14	prvalue	bool	1
 E	107:15-107:43	lvalue	bool ()
 E	107:15-107:45	prvalue	bool
 E	120:15-120:16	prvalue	int	1
@@ -53601,6 +53604,7 @@ D	102:16	bool ()
 D	119:15	int ()
 D	141:15	int ()
 D	162:15	int ()
+E	105:10-105:14	prvalue	bool	1
 E	107:15-107:43	lvalue	bool ()
 E	107:15-107:45	prvalue	bool
 E	120:15-120:16	prvalue	int	1
@@ -53629,6 +53633,7 @@ D	102:16	bool ()
 D	119:15	int ()
 D	141:15	int ()
 D	162:15	int ()
+E	105:10-105:14	prvalue	bool	1
 E	107:15-107:43	lvalue	bool ()
 E	107:15-107:45	prvalue	bool
 E	120:15-120:16	prvalue	int	1
@@ -71270,6 +71275,10 @@ D	9:6	void ()
 D	17:12	int
 @	SemaCXX/instantiate-blocks.cpp	-std=gnu++17 -fblocks
 D	24:5	int ()
+E	28:10-28:20	prvalue	float	f0x0.0p+0
+E	28:17-28:20	prvalue	double	f0x0.0p+0
+E	28:22-28:33	prvalue	double	f0x0.0p+0
+E	28:29-28:32	prvalue	double	f0x0.0p+0
 @	SemaCXX/instantiate-template-fatal-error.cpp	-std=c++14
 D	19:6	bool (const long long *, int *)
 E	21:10-21:15	prvalue	<bound member function type>
@@ -71519,7 +71528,11 @@ D	34:16	int *const
 E	9:19-9:24	xvalue	int
 @	SemaCXX/invalid-decl-hiding.cpp	-std=gnu++17
 D	36:5	int ()
+D	44:5	int ()
 D	46:5	int ()
+E	44:22-44:23	prvalue	int	0
+E	47:10-47:15	lvalue	int ()
+E	47:10-47:17	prvalue	int
 @	SemaCXX/invalid-if-constexpr.cpp	-std=c++20
 D	4:6	void ()
 D	9:6	void ()
@@ -83846,6 +83859,8 @@ D	33:5	int
 D	34:5	int
 D	35:5	int
 D	45:6	void (const volatile void *)
+D	51:6	void (int)
+D	54:6	void (int)
 D	56:6	void (int, ...)
 @	SemaCXX/sizeless-1.cpp	-Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=c++11
 D	24:5	int
@@ -83855,6 +83870,8 @@ D	29:5	int
 D	30:5	int
 D	31:5	int
 D	45:6	void (const volatile void *)
+D	51:6	void (int)
+D	54:6	void (int)
 D	56:6	void (int, ...)
 D	329:26	int (*)[1]
 @	SemaCXX/sizeless-1.cpp	-Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=c++17
@@ -83865,6 +83882,8 @@ D	29:5	int
 D	30:5	int
 D	31:5	int
 D	45:6	void (const volatile void *)
+D	51:6	void (int)
+D	54:6	void (int)
 D	56:6	void (int, ...)
 D	329:26	int (*)[1]
 @	SemaCXX/sizeless-1.cpp	-Wall -Wno-deprecated-builtins -Wno-unused-but-set-variable -Wrange-loop-analysis -std=gnu++17
@@ -83875,6 +83894,8 @@ D	29:5	int
 D	30:5	int
 D	31:5	int
 D	45:6	void (const volatile void *)
+D	51:6	void (int)
+D	54:6	void (int)
 D	56:6	void (int, ...)
 D	329:26	int (*)[1]
 @	SemaCXX/source_location.cpp	-std=c++1z

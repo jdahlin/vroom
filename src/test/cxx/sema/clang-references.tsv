@@ -150737,6 +150737,7 @@
 7:3	5:14
 @	src/test/cxx/sema/gram/basic.lookup.unqual-unknown-template-name-holds-nothing.cpp	-std=c++98
 @	src/test/cxx/sema/gram/basic.lookup.unqual-unparsed-class-using-declares-nothing.cpp	-std=c++98
+@	src/test/cxx/sema/gram/basic.scope-after-erroneous-declaration.cpp	-std=c++17
 @	src/test/cxx/sema/gram/basic.scope.declarative-class-named-like-namespace.cpp	-std=c++98
 12:21	6:7
 @	src/test/cxx/sema/gram/basic.scope.param-lambda.cpp	-std=c++20

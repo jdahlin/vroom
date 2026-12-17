@@ -4148,6 +4148,7 @@ D	32:16	double
 D	38:13	int
 D	53:13	int
 D	62:28	int
+D	73:13	int
 D	98:13	int
 @	SemaTemplate/ms-function-specialization-class-scope.cpp	-std=gnu++17 -fms-extensions -Wno-unused-value
 D	16:6	void ()

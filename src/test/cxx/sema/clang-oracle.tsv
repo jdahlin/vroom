@@ -4224,6 +4224,7 @@ src/test/cxx/sema/gram/basic.lookup.qual-unparsed-elsewhere.cpp	-std=c++98	err=1
 src/test/cxx/sema/gram/basic.lookup.qual.destructor-namespace.ill-formed.cpp	-std=c++20	err=7	syn=
 src/test/cxx/sema/gram/basic.lookup.unqual-unknown-template-name-holds-nothing.cpp	-std=c++98	err=6	syn=
 src/test/cxx/sema/gram/basic.lookup.unqual-unparsed-class-using-declares-nothing.cpp	-std=c++98	err=9,10,15	syn=8,9,10,11
+src/test/cxx/sema/gram/basic.scope-after-erroneous-declaration.cpp	-std=c++17	err=	syn=4
 src/test/cxx/sema/gram/basic.scope.declarative-class-named-like-namespace.cpp	-std=c++98	err=8,9,11	syn=
 src/test/cxx/sema/gram/basic.scope.param-lambda.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/basic.scope.param-later-parameter.cpp	-std=c++20	err=	syn=
