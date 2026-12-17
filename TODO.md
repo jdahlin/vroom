@@ -1626,3 +1626,14 @@ Each found on a small file; validate with `vtest suite cxx-sema`.
   (`f_block_invoke_2`; `sema/expression/lambda-expression.cpp`,
   `block_functions`).  Validate: two blocks in one function against clang
   `-fblocks`.
+
+## C++ sema: dependent noexcept and rebound aliases (2026-12-17, CodeRabbit on #1434)
+
+- A function type keeps no identity for a value-dependent `noexcept(expr)`
+  that is not a lone parameter, so `noexcept(!B)` and `noexcept(B && true)`
+  declare one template.  Validate: the two declared as overloads stay two, as
+  with clang.
+- In a member constraint's requires-expression `C::A` is not rebound where the
+  unqualified `A` is, so the two can name different types.  Validate:
+  `requires { typename Same<A, typename C::A>::yes; }` holds (today its symbol
+  does not mangle).
