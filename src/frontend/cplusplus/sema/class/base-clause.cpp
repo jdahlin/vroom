@@ -518,7 +518,7 @@ uint32_t SemanticAnalysis::base_subobjects(EntityIndex c,
 bool SemanticAnalysis::dependent_base_specifier(sema::Class c,
                                                 SyntaxElement name) const
 {
-    if (!entity_table[c].instantiation)
+    if (!c.instantiated())
         return member_class_dependent_base(c, name);
     TokenIndex first = name.token(), end = name.token() + 1;
     if (!name.is_token()) {
@@ -656,7 +656,7 @@ EntityIndex SemanticAnalysis::base_step(EntityIndex c, sema::Class base,
 bool SemanticAnalysis::names_template_argument(sema::Class c, uint32_t name,
                                                EntityIndex e) const
 {
-    if (!entity_table[c].instantiation)
+    if (!c.instantiated())
         return false;
     if (!entity_table[e].argument_bound && entity_table[e].enclosing == c)
         return false;

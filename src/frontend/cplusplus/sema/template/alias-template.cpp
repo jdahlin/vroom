@@ -488,8 +488,8 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
        scope */
     if (r == AnalysisResult::WellFormed &&
         type_table[t.unqualified()].kind == Type::Kind::ClassType) {
-        EntityIndex c = type_table[t.unqualified()].entity;
-        if (entity_table[c].details().lambda && c.index() >= entities_before) {
+        const sema::Class c = class_of(type_table[t.unqualified()].entity);
+        if (c.is_lambda() && c.index().index() >= entities_before) {
             EntityIndex fn = saved_scope;
             while (fn && entity_table[fn].kind != Entity::Kind::Function)
                 fn = entity_table[fn].enclosing;

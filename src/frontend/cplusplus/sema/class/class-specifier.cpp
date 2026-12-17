@@ -2003,7 +2003,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                               "an elaborated-type-specifier with a "
                               "simple-template-id shall name a class",
                               "dcl.type.elab");
-        EntityIndex c = type_table[t].entity;
+        const sema::Class c = class_of(type_table[t].entity);
         if (entity_table[c].union_ != is_union)
             return ill_formed(n,
                               "the union class-key shall be used to refer to a "
@@ -3918,7 +3918,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                    "dcl.constinit");
     if (is_function && !s.typedef_ &&
         type_table[s.type.unqualified()].kind == Type::Kind::Function &&
-        type == s.type && entity_table[c].instantiation)
+        type == s.type && c.instantiated())
         /* [temp.spec]/8: "If a function declaration acquired its function type
            through a dependent type without using the syntactic form of a
            function declarator, the program is ill-formed" */
@@ -4226,8 +4226,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
            ([dcl.inline])" */
         /* clang, in every edition: "constexpr member function not allowed in
            struct with virtual base class" */
-        if (s.constexpr_ && !is_static &&
-            entity_table[c].details().virtual_base_count)
+        if (s.constexpr_ && !is_static && c.has_virtual_bases())
             return ill_formed(declaration,
                               "a constexpr member function is not allowed in "
                               "a class with virtual base classes",

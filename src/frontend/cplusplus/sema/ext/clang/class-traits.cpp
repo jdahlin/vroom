@@ -1453,7 +1453,7 @@ bool SemanticAnalysis::trivial_for_calls(sema::Class c) const
     /* [impl.clang] a template's specialization that trivial_abi was
        dropped from for its base or member: what it declares implicitly
        still counts as trivial */
-    if (entity_table[c].trivial_abi_attribute && entity_table[c].instantiation)
+    if (entity_table[c].trivial_abi_attribute && c.instantiated())
         return true;
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);

@@ -550,7 +550,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            one makes the definition ill-formed (an implicit destructor's
            is the class's, virtual-function.cpp) */
         if (entity_table[f].virtual_ && !entity_table[f].deleted &&
-            !entity_table[owner].instantiation) {
+            !owner.instantiated()) {
             EntityIndex chosen{};
             bool sized = false;
             AnalysisResult dr = usual_deallocation(

@@ -414,7 +414,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
        friend) */
     if (declaration.is(SyntaxKind::ElaboratedTypeSpecifier)) {
         entity_table[c].access_unchecked = true;
-        if (entity_table[c].instantiation)
+        if (c.instantiated())
             entity_table[specialized_template(c)].access_unchecked = true;
     }
     /* the specializations complete already */

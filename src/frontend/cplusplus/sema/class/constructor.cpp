@@ -212,7 +212,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                declaration" instead: it grants nothing) */
             if (parts.id) {
                 entity_table[c].access_unchecked = true;
-                if (entity_table[c].instantiation)
+                if (c.instantiated())
                     entity_table[specialized_template(c)].access_unchecked =
                         true;
             }
@@ -1077,7 +1077,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     ScopedValue<bool> template_id(
         declarator_template_id,
         tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
-            (entity_table[c].template_record || entity_table[c].instantiation));
+            (entity_table[c].template_record || c.instantiated()));
     function_parameters.clear();
     ScopedValue<bool> deferral(enable_if_deferral_allowed, true);
     ScopedValue<uint32_t> deferred(enable_ifs_deferred, 0);
@@ -1279,13 +1279,13 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
        struct with virtual base class"); one only declared, defaulted
        (clang rejects it too, with another reason) or deleted ([ext.clang] clang
        accepts it) is not analysed */
-    if (constexpr_specified && entity_table[c].details().virtual_base_count &&
-        definition && !m.destructor)
+    if (constexpr_specified && c.has_virtual_bases() && definition &&
+        !m.destructor)
         return ill_formed_at_token(m.id,
                                    "the class of a constexpr constructor "
                                    "shall not have any virtual base classes",
                                    "dcl.constexpr");
-    if (constexpr_specified && entity_table[c].details().virtual_base_count)
+    if (constexpr_specified && c.has_virtual_bases())
         return not_supported_because(declaration, "dcl.constexpr",
                                      "a constexpr constructor or destructor of "
                                      "a class with virtual bases");
@@ -1464,7 +1464,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
        are ([class.default.ctor]/4, [class.copy.ctor]/13 with
        [dcl.constexpr]/4 as of C++20, which no longer asks for every member
        to be initialized); the other functions are not analysed */
-    if (constexpr_specified && entity_table[c].details().virtual_base_count)
+    if (constexpr_specified && c.has_virtual_bases())
         /* [dcl.constexpr]/4.1 (before C++26's P3074 reading): clang's
            "cannot be 'constexpr' in a class with virtual base class" */
         return ill_formed(n,
@@ -1599,7 +1599,7 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(sema::Class c,
             n, "dcl.fct.def.default",
             "a defaulted assignment that has no type or has a "
             "specifier such as static or virtual");
-    if (s.constexpr_ && entity_table[c].details().virtual_base_count)
+    if (s.constexpr_ && c.has_virtual_bases())
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a constexpr defaulted assignment in a class with virtual bases");
@@ -3477,7 +3477,7 @@ bool SemanticAnalysis::implicit_destructor_constexpr(sema::Class c,
     if (!destructor || entity_table[destructor].constexpr_)
         return true;
     if (!entity_table[destructor].implicit || depth > 64 ||
-        entity_table[c].details().virtual_base_count)
+        c.has_virtual_bases())
         return false;
     OwnedArray<EntityIndex> subobjects;
     subobject_classes(c, subobjects);
@@ -3992,7 +3992,7 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
     for (const InheritingDeclaration &d : inheriting) {
         if (d.c != c)
             continue;
-        EntityIndex b = base_class_of(d.base);
+        const sema::Class b = base_class_of(d.base);
         if (b == owner) {
             through = b;
             break;
@@ -4215,7 +4215,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
     current_declaration = n;
     /* [class.base.init]/13: an abstract class's constructor does not
        construct its virtual bases: not analysed */
-    if (after_declaration && entity_table[c].details().virtual_base_count &&
+    if (after_declaration && c.has_virtual_bases() &&
         abstract_class(entity_table[c].type))
         after_declaration = false;
     if (after_declaration &&

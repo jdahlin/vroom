@@ -1530,7 +1530,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     if (is_trailing && member.nonstatic_member &&
         !entity_table[member.enclosing].details().lambda) {
         function_state.this_entity = 0;
-        EntityIndex owner = member.enclosing;
+        const sema::Class owner = class_of(member.enclosing);
         function_state.this_class = class_or_none(owner);
         Qualifiers cv = type_table[member.type.unqualified()].function_cv |
                         member.member_cv;

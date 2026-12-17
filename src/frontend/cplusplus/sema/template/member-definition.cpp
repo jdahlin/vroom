@@ -2552,8 +2552,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
        (clang: "out-of-line definition of 'f' does not match any
        declaration"; C++11's constexpr member is const, [dcl.constexpr]/8,
        which the comparison above does not know) */
-    if (!alike_count && !recorded && c.defined() &&
-        !entity_table[c].instantiation)
+    if (!alike_count && !recorded && c.defined() && !c.instantiated())
         return ill_formed(declaration,
                           "an out-of-class definition of a member template "
                           "that matches no declaration of it",

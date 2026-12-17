@@ -1223,7 +1223,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
     if (at == deferred_member_classes.size())
         return false;
     const DeferredMemberClass d = deferred_member_classes[at];
-    EntityIndex outer = c.enclosing();
+    const sema::Class outer = class_of(c.enclosing());
     if (!required && argument_being_defined(outer))
         return true;
     deferred_member_classes[at] =
@@ -1238,7 +1238,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
         instantiating = 0;
         class_instantiating = 0;
         ScopedValue postpone(postpone_member_bodies);
-        if (templated_class(outer) || !entity_table[outer].defined)
+        if (templated_class(outer) || !outer.defined())
             postpone_member_bodies = true;
         TypeIndex type = 0;
         ScopedValue<EntityIndex> defining_member(deferred_member_defining, c);
@@ -1254,7 +1254,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
     /* [temp.mem]/1, [temp.inst]/2: attach any out-of-class member template
        definitions of this member class that were skipped while it was
        deferred. */
-    if (c.defined() && entity_table[outer].instantiation) {
+    if (c.defined() && outer.instantiated()) {
         uint32_t outer_index = entity_table[outer].instantiation.index();
         const InstantiationRecord outer_rec =
             instantiations.at_index(outer_index);

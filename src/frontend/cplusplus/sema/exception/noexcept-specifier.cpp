@@ -242,7 +242,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
            instantiated where it is needed; one that fails here (CWG1330's
            noexcept(U::value) of B<int>) is no error of the class: it stays
            unknown, quietly */
-        bool specialization = static_cast<bool>(entity_table[c].instantiation);
+        bool specialization = static_cast<bool>(c.instantiated());
         size_t unsupported_before = unsupported.size();
         SubstitutionMark mark = mark_substitution();
         AnalysisResult r = AnalysisResult::WellFormed;

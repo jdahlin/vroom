@@ -443,7 +443,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         return defaulted_inequality(at, parameters, of_class, block);
     /* [class.eq]/3: the expanded list of subobjects: the direct base
        classes in order, then the members ([class.compare.default]/6) */
-    if (entity_table[compared].details().virtual_base_count)
+    if (compared.has_virtual_bases())
         return not_supported_because(
             current_declaration, "class.compare.default",
             "a defaulted comparison of a class with virtual bases");
@@ -654,7 +654,7 @@ SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return {};
-    EntityIndex c = k.entity;
+    const sema::Class c = class_of(k.entity);
     if (friend_naming(f, [&](EntityIndex granting) { return granting == c; }))
         return class_or_none(c);
     return {};

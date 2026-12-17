@@ -267,10 +267,10 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
         n++;
         member_of[n] = EntityIndex{};
         if (members) {
-            EntityIndex cx = type_table[px.unqualified()].entity;
+            const sema::Class cx =
+                class_of(type_table[px.unqualified()].entity);
             EntityIndex cy = type_table[py.unqualified()].entity;
-            bool complete = entity_table[cx].details().size &&
-                            entity_table[cy].details().size;
+            bool complete = cx.size() && entity_table[cy].details().size;
             if (cx == cy || (complete && base_subobjects(cx, cy)))
                 member_of[n] = cx;
             else if (complete && base_subobjects(cy, cx))

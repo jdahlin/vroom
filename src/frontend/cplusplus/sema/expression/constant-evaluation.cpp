@@ -6482,7 +6482,8 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
     if (op == PreprocessingOpOrPunc::Spaceship) {
         if (type_table[x.type.unqualified()].kind != Type::Kind::ClassType)
             return CONST_UNKNOWN;
-        EntityIndex category = type_table[x.type.unqualified()].entity;
+        const sema::Class category =
+            class_of(type_table[x.type.unqualified()].entity);
         const OrderingCategory &known = ordering_values(category);
         if (!known.known)
             return CONST_UNKNOWN;
@@ -10665,7 +10666,8 @@ Constness SemanticAnalysis::evaluate_spaceship(
 {
     if (type_table[x.type.unqualified()].kind != Type::Kind::ClassType)
         return CONST_UNKNOWN;
-    EntityIndex category = type_table[x.type.unqualified()].entity;
+    const sema::Class category =
+        class_of(type_table[x.type.unqualified()].entity);
     const OrderingCategory &known = ordering_values(category);
     if (!known.known)
         return CONST_UNKNOWN;

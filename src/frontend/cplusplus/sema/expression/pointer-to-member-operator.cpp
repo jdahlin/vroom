@@ -97,13 +97,12 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         address_of_glvalue(at, object);
     }
     QualifiedType pointee = type_table[object.type.unqualified()].operand;
-    EntityIndex u = type_table[pointee.unqualified()].entity;
+    const sema::Class u = class_of(type_table[pointee.unqualified()].entity);
     require_complete(t);
     require_complete(u);
     /* (the member pointer's own class, complete or not, needs no
        conversion: CWG1340) */
-    if (u != t &&
-        (!entity_table[t].details().size || !entity_table[u].details().size))
+    if (u != t && (!entity_table[t].details().size || !u.size()))
         return not_supported_because(
             n, "expr.mptr.oper",
             ".* or ->* through a base class where a class is incomplete");

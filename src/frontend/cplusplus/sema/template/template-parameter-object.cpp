@@ -177,7 +177,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                 items.append(item);
             }
         } else if (v.kind == ConstantValue::Kind::ClassObject) {
-            EntityIndex c = record.entity;
+            const sema::Class c = class_of(record.entity);
             for (auto [i, element] :
                  enumerate(state.elements.run(v.first, v.count))) {
                 EntityIndex member =

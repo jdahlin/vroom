@@ -1296,20 +1296,19 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
     /* (a class declared and not defined is no derived class here; a
        specialization's bases are known once it is complete,
        [temp.deduct.call]/4.3 looking for one) */
-    EntityIndex argument_class = ar.entity;
-    if (!entity_table[argument_class].defined &&
-        entity_table[argument_class].instantiation)
+    const sema::Class argument_class = class_of(ar.entity);
+    if (!argument_class.defined() && argument_class.instantiated())
         require_complete(argument_class);
     const Entity &x = entity_table[argument_class];
     if (!x.defined) {
-        if (!x.instantiation && !entity_table[argument_class].details().size)
+        if (!x.instantiation && !argument_class.size())
             return 0;
         return -1;
     }
     int found = 0;
     OwnedArray<TemplateArgument> result;
     OwnedArray<bool> result_set;
-    for (sema::Base base : class_of(argument_class).bases()) {
+    for (sema::Base base : argument_class.bases()) {
         QualifiedType b =
             QualifiedType::make(base.type().unqualified(), a.cv());
         /* each attempt, direct or through b's bases, starts from the

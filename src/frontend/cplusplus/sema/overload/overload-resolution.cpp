@@ -63,8 +63,8 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
 {
     if (!list_initializer_list(t))
         return false;
-    EntityIndex c = type_table[t.unqualified()].entity;
-    if (!entity_table[c].instantiation)
+    const sema::Class c = class_of(type_table[t.unqualified()].entity);
+    if (!c.instantiated())
         return false;
     const InstantiationRecord &inst =
         instantiations[entity_table[c].instantiation];
