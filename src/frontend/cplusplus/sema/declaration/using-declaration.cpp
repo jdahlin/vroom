@@ -484,8 +484,7 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
     t.name = first_element(n.elements(2)).token();
     t.type = QualifiedType::make(type, cv);
     if (defining_class)
-        return member_typedef(class_of(defining_class), n, t,
-                              declaration_access);
+        return member_typedef(defining_class.value(), n, t, declaration_access);
     /* [namespace.udecl]/7 */
     if (class_member)
         return ill_formed_at_token(t.name,
@@ -868,7 +867,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         entity_table[entity_table[q.entity].enclosing].kind ==
             Entity::Kind::ClassType &&
         entity_table[q.entity].enclosing != defining_class &&
-        derived_from(class_of(defining_class),
+        derived_from(defining_class.value(),
                      class_of(entity_table[q.entity].enclosing));
     if (!is_namespace(q.entity) &&
         entity_table[q.entity].kind == Entity::Kind::Enumeration &&

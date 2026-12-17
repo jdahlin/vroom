@@ -833,7 +833,7 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
         TokenIndex last = id.end_token() - 1;
         EntityIndex owner = {};
         if (nested)
-            owner = entity_of(qualifier_class(nested));
+            owner = qualifier_class(nested);
         if (!owner || tokens[last].kind != TokenKind::Identifier)
             return named;
         named.scope = owner;
@@ -921,8 +921,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
     ScopedValue<bool> group(placeholder_group, false);
     /* (a template's declaration being substituted keeps its context) */
-    EntityIndex declarator_context =
-        entity_of(declarator_access_class(declaration));
+    EntityIndex declarator_context = declarator_access_class(declaration);
     if (!declarator_context)
         declarator_context = access_class;
     ScopedValue<EntityIndex> member_context(access_class, declarator_context);

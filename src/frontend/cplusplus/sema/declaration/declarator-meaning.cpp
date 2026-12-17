@@ -1988,7 +1988,7 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     /* (from C++11 it is the member the class declared before it) */
     bool own_member_friend =
         friend_declarator && defining_class && scope.entity == defining_class;
-    defining_class = 0;
+    defining_class = {};
     if (is_namespace(scope.entity)) {
         m.qualified_namespace = true;
         m.namespace_qualifier = scope.entity;

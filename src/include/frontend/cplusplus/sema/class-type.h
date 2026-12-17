@@ -86,6 +86,8 @@ class Class
     {
         return id;
     }
+    /* an Optional<Class> that is none converts to EntityIndex{} */
+    using IndexWhenNone = EntityIndex;
     /* a class is an entity wherever one is taken (the way back is
        class_of, which checks) */
     operator EntityIndex() const

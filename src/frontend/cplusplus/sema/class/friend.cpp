@@ -861,7 +861,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     function_cv = cv_none;
     function_ref = RefQualifier::None;
     function_parameters.clear();
-    EntityIndex class_before = defining_class;
+    Optional<sema::Class> class_before = defining_class;
     friend_declarator = true;
     r = declarator(n, tail[1], type, m);
     friend_declarator = false;
@@ -1451,7 +1451,8 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
         in_class = EntityIndex{};
     }
     ScopedValue<EntityIndex> looked_in(current_scope, scope);
-    ScopedValue<EntityIndex> past_class(defining_class, in_class);
+    ScopedValue<Optional<sema::Class>> past_class(defining_class,
+                                                  class_or_none(in_class));
     VTRY(r, named_specialization(n, n, lead, false, true, named, index, c));
     FriendRecord f;
     f.granting = c;
@@ -1969,7 +1970,8 @@ AnalysisResult SemanticAnalysis::friend_function_body(
 {
     current_declaration = definition;
     ScopedValue in_class(current_scope, c);
-    ScopedValue<EntityIndex> grant_class(defining_class, c);
+    ScopedValue<Optional<sema::Class>> grant_class(defining_class,
+                                                   class_or_none(c));
     Specified s;
     placeholder_allowed = true;
     AnalysisResult r = with_value(friend_allowed, true, [&] {

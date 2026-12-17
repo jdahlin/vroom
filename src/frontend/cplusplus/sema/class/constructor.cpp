@@ -240,7 +240,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
             defining_class = {};
             AnalysisResult r = class_template_definition(n, only);
             current_scope = saved;
-            defining_class = saved_class;
+            defining_class = class_or_none(saved_class);
             /* [class.access.spec]/1: the member class template has the
                access of its member-declaration */
             SyntaxElement head_name =
@@ -4818,7 +4818,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     function_ref = RefQualifier::None;
     function_parameters.clear();
     /* [class.access]/6, as init_declarators */
-    EntityIndex context = entity_of(declarator_access_class(n));
+    EntityIndex context = declarator_access_class(n);
     if (!context)
         context = access_class;
     ScopedValue<EntityIndex> member_context(access_class, context);

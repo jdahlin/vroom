@@ -377,7 +377,8 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
                 return {.use = SpecialMemberChoice::Use::Deleted,
                         .trivial = trivially_declared(k_class, kind)};
     }
-    ScopedValue<EntityIndex> in_class(defining_class, c);
+    ScopedValue<Optional<sema::Class>> in_class(defining_class,
+                                                class_or_none(c));
     ScopedValue<bool> of_base(special_member_of_base, subobject.base_subobject);
     ScopedValue<bool> base(constructing_base, subobject.base_subobject);
     SpecialMemberChoice choice = try_special_member(type, kind, source_cv);

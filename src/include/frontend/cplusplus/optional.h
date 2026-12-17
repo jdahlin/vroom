@@ -82,6 +82,21 @@ template <typename T> class Optional
         check_present(present);
         return &stored;
     }
+    /* a handle that stands for an index names that index type as
+       IndexWhenNone, and then none is index 0 */
+    template <typename U = T, typename Index = typename U::IndexWhenNone>
+    constexpr operator Index() const
+    {
+        if (!present)
+            return Index{};
+        return stored;
+    }
+    /* (else == with a handle is ambiguous between the two conversions) */
+    friend constexpr bool operator==(Optional a, T b)
+        requires requires { typename T::IndexWhenNone; }
+    {
+        return a.present && a.stored == b;
+    }
     friend constexpr bool operator==(Optional a, Optional b)
     {
         if (a.present != b.present)

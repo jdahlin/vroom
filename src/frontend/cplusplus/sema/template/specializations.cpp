@@ -269,8 +269,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                  SyntaxKind::TemplateDeclaration))
         member_of = defining_class;
     bool in_class = member_of != EntityIndex{};
-    ScopedValue<EntityIndex> member_specialization(defining_class,
-                                                   defining_class);
+    ScopedValue<Optional<sema::Class>> member_specialization(
+        defining_class, class_or_none(defining_class));
     ScopedValue<EntityIndex> member_scope(current_scope, current_scope);
 
     if (inner && (inner.is(SyntaxKind::SimpleDeclaration) || in_class)) {

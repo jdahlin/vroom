@@ -1275,8 +1275,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         /* (a specialization's declarator is analysed again wherever it is
            named, in another function's body) */
         if (!function_state.active || in_member_template_declarator == 2)
-            member_of =
-                entity_of(declarator_member_class(declaration, m.qualifier));
+            member_of = declarator_member_class(declaration, m.qualifier);
         bool is_static = !member_of && defining_class &&
                          declares_with(declaration, StandardKeyword::Static);
         FlagSet static_member(declarator_static_member, is_static);

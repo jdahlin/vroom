@@ -1259,8 +1259,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
             "a qualified-id naming neither a function nor a variable");
     /* [class.access]/4, as named_entity */
     if (!overload_set_called(t, e)) {
-        VTRY(allowed,
-             member_access_allowed(t, e, entity_of(using_naming_class(t))));
+        VTRY(allowed, member_access_allowed(t, e, using_naming_class(t)));
     }
     /* [class.access.base]/5.3: a protected member named in class N is
        accessible "in a member or friend of class N, or in a member of a

@@ -175,13 +175,6 @@ SemanticAnalysis::class_or_none(EntityIndex e) const
     return class_of(e);
 }
 
-inline EntityIndex SemanticAnalysis::entity_of(Optional<sema::Class> c)
-{
-    if (!c)
-        return {};
-    return c.value();
-}
-
 inline sema::Class SemanticAnalysis::base_class_of(EntityIndex base_spec) const
 {
     return class_of(

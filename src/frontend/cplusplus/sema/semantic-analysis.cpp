@@ -873,8 +873,8 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                std::swap) a block-scope using-declaration, not a member's */
             if (!defining_class || !at_block_scope())
                 return using_declaration(u);
-            EntityIndex saved = defining_class;
-            defining_class = EntityIndex();
+            Optional<sema::Class> saved = defining_class;
+            defining_class = {};
             AnalysisResult r = using_declaration(u);
             defining_class = saved;
             return r;

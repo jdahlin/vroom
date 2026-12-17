@@ -1555,8 +1555,8 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
     }
     EntityIndex holder = {};
     if (!now)
-        holder = entity_of(member_class_definition(
-            o, instantiations.at_index(index).specialization, class_name));
+        holder = member_class_definition(
+            o, instantiations.at_index(index).specialization, class_name);
     if (holder) {
         /* (one already needed complete within the class's instantiation:
            complete_member_class) */
@@ -1658,7 +1658,7 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
                 return AnalysisResult::WellFormed;
         InstantiationContext context;
         enter_instantiation(context, d.scope, d.declaration);
-        defining_class = d.defining_class;
+        defining_class = class_or_none(d.defining_class);
         declaration_access = d.access;
         ScopedValue<uint32_t> record(class_instantiating,
                                      d.class_instantiating);
@@ -2752,7 +2752,7 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
     current_scope = scope;
     current_declaration = declaration;
     lookup_horizon = horizon_of(declaration);
-    defining_class = 0;
+    defining_class = {};
     /* [temp.spec]/6 exempts the names of the explicit declaration itself,
        not those of the declarations it instantiates */
     explicit_declaration_names = false;
@@ -2786,7 +2786,7 @@ void SemanticAnalysis::leave_instantiation(InstantiationContext &c)
     closure_reuse = c.closure_reuse;
     skip_unneeded_member_body = c.skip_unneeded_member_body;
     current_scope = c.scope;
-    defining_class = c.defining_class;
+    defining_class = class_or_none(c.defining_class);
     explicit_declaration_names = c.explicit_declaration_names;
     last_declared = c.last_declared;
     template_member_scope = c.member_scope;

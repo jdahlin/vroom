@@ -98,7 +98,7 @@ bool SemanticAnalysis::base_step_accessible(EntityIndex step)
 {
     EntityIndex c = entity_table[step].enclosing;
     return entity_table[step].access == Access::Public ||
-           entity_of(current_class()) == c || in_friend_of(class_of(c));
+           current_class() == c || in_friend_of(class_of(c));
 }
 
 /*
@@ -898,7 +898,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             /* [abi:vtable-components]: a result that needs adjusting:
                "a new slot", the overridden one keeping its return type */
             if (unchanged.value()) {
-                vtable_returns[d.first_slot + use] = entity_of(returned);
+                vtable_returns[d.first_slot + use] = returned;
                 entity_table.set(entity_table[v.f], &EntityDetails::vtable_slot,
                                  use);
                 continue;
@@ -918,7 +918,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         for (uint32_t k = 0; k < entries; k++) {
             vtable_slots.append(v.f);
             vtable_adjustments.append(0);
-            vtable_returns.append(entity_of(returned));
+            vtable_returns.append(returned);
             vtable_return_adjustments.append(0);
             vtable_own.append(true);
             d.slot_count++;
@@ -1246,7 +1246,7 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
             Optional<sema::Class> returned = returned_class(vtable_slots[slot]);
             /* (the same class needs none, whether it was analysed or not) */
             vtable_return_adjustments[slot] = 0;
-            if (entity_of(returned) == expected)
+            if (returned == expected)
                 continue;
             vtable_return_adjustments[slot] = static_cast<int64_t>(
                 base_path_offset(returned.value(), class_of(expected)));

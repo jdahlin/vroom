@@ -82,7 +82,7 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
         if (throws || !known)
             return throws;
         for (EntityIndex b : bases_of(c))
-            if (entity_of(element_class(entity_table[b].type)) ==
+            if (element_class(entity_table[b].type) ==
                 entity_table[inherited].enclosing)
                 from = b;
     }

@@ -1222,7 +1222,8 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
         EntityIndex class_kept = defining_class;
         if (is_namespace(entity_table[s.entity].enclosing))
             class_kept = 0;
-        ScopedValue<EntityIndex> not_in_class(defining_class, class_kept);
+        ScopedValue<Optional<sema::Class>> not_in_class(
+            defining_class, class_or_none(class_kept));
         id = variable_specialization_id(s.declarator);
         /* named by a qualified template-id, N::v<args> ([dcl.meaning]/1;
            it was checked where the specialization was declared) */

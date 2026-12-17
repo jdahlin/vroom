@@ -1953,7 +1953,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         if (flexible)
             count = 0;
     } else {
-        c_entity = entity_of(evaluated_class(t));
+        c_entity = evaluated_class(t);
         if (!c_entity)
             return CONST_UNKNOWN;
         const Entity &c = entity_table[c_entity];
@@ -9498,7 +9498,7 @@ void SemanticAnalysis::postponed_body_candidates(EntityIndex f, size_t from,
     if (entity_table[entity_table[f].enclosing].kind !=
             Entity::Kind::ClassType &&
         declared_defaulted(f))
-        owner = entity_of(defaulted_comparison_class(f));
+        owner = defaulted_comparison_class(f);
     EntityIndex keys[4] = {f, entity_table[f].enclosing, owner, {}};
     for (size_t k = 0; k < 4; k++) {
         if (k == 1 && keys[1] == keys[0])
@@ -9624,7 +9624,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
             EntityIndex owner = entity_table[f].enclosing;
             if (entity_table[owner].kind != Entity::Kind::ClassType &&
                 declared_defaulted(f))
-                owner = entity_of(defaulted_comparison_class(f));
+                owner = defaulted_comparison_class(f);
             if (b.c != owner ||
                 !(entity_table[f].implicit || declared_defaulted(f)))
                 continue;

@@ -86,7 +86,7 @@ bool SemanticAnalysis::noexcept_needs_complete_class(SyntaxRef n)
     /* (a parameter of the class's type: noexcept(Base(std::move(m), a)) of
        libstdc++'s match_results(match_results&&, const _Alloc&), whose
        conversion to its base needs the class's bases) */
-    if (names_parameter_of_class(n, class_of(defining_class)))
+    if (names_parameter_of_class(n, defining_class.value()))
         return true;
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
@@ -606,7 +606,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
                                               function_state.this_class);
     EntityIndex member_of = {};
     if (member && !function_state.active && !function_explicit_object)
-        member_of = entity_of(declarator_member_class(current_declaration, {}));
+        member_of = declarator_member_class(current_declaration, {});
     if (member_of) {
         function_state.this_class = class_or_none(member_of);
         declarator_this =
@@ -620,7 +620,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
         friend_declarator && defining_class &&
         !entity_table[defining_class].details().size &&
         !names_dependent_entity(n.first_token(), n.end_token()) &&
-        names_parameter_of_class(n, class_of(defining_class));
+        names_parameter_of_class(n, defining_class.value());
     if (friend_of_class ||
         (member && !names_dependent_entity(n.first_token(), n.end_token()) &&
          (noexcept_needs_complete_class(n) ||

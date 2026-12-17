@@ -373,7 +373,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     QualifiedType type = QualifiedType::make(
         dependent_specialization(c.entity, own_arguments), cv_none);
     current_scope = scope;
-    defining_class = 0;
+    defining_class = {};
     function_cv = cv_none;
     function_ref = RefQualifier::None;
     function_parameters.clear();

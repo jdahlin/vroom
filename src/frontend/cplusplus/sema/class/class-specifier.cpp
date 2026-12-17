@@ -1130,14 +1130,14 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (key == StandardKeyword::Class)
         access = Access::Private;
     Access outer_access = declaration_access;
-    defining_class = c;
+    defining_class = class_or_none(c);
     /* [temp.spec]/6: a member-specification is checked */
     FlagSet checked(explicit_declaration_names, false);
     /* the enclosing class's analysis goes on after this one: its state
        back, and its members so far again after this class's, so that they
        stay one range of class_members */
     auto resume_outer = [&]() {
-        defining_class = outer;
+        defining_class = class_or_none(outer);
         declaration_access = outer_access;
         if (outer)
             make_members_contiguous(class_of(outer));
@@ -1384,7 +1384,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (result == AnalysisResult::WellFormed && !awaiting.empty()) {
         /* [temp.inst]/3: the specialization is complete: the member classes
            that need it so are defined now, in its scope */
-        defining_class = c;
+        defining_class = class_or_none(c);
         for (const AwaitingMemberClass &w : awaiting) {
             OwnedArray<SyntaxRef> nested_declaration_bodies;
             declaration_access = w.access;
@@ -1393,7 +1393,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                   class_of(c), MemberDeclaration(w.declaration),
                                   w.access, nested_declaration_bodies));
         }
-        defining_class = outer;
+        defining_class = class_or_none(outer);
         declaration_access = outer_access;
         if (outer)
             make_members_contiguous(class_of(outer));
@@ -2417,8 +2417,7 @@ bool SemanticAnalysis::accessible(EntityIndex member,
          entity_table[naming].instantiation) ||
         (object_class && entity_table[object_class].instantiation))
         argument_named = true;
-    for (EntityIndex k = entity_of(current_class()); k;
-         k = entity_table[k].enclosing) {
+    for (EntityIndex k = current_class(); k; k = entity_table[k].enclosing) {
         const Entity &c = entity_table[k];
         if (c.kind != Entity::Kind::ClassType)
             break;
@@ -2580,7 +2579,7 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
             (object_class != r.c &&
              !base_step(object_class, class_of(r.c), ambiguous)))
             continue;
-        EntityIndex here = entity_of(current_class());
+        EntityIndex here = current_class();
         if (r.access == Access::Public ||
             (here &&
              (here == r.c || base_step(here, class_of(r.c), ambiguous))))
@@ -4811,7 +4810,7 @@ SemanticAnalysis::member_function_definition(sema::Class c,
     /* [basic.scope.class]: the declarator's names are looked up in the
        class, as when its declaration was analysed (a class template's
        parameters are bound there) */
-    EntityIndex saved_class = defining_class;
+    Optional<sema::Class> saved_class = defining_class;
     defining_class = c;
     Specified s;
     placeholder_allowed = true;

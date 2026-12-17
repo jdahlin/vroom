@@ -2882,8 +2882,6 @@ class SemanticAnalysis
     sema::Class class_of(EntityIndex e) const;
     /* none for EntityIndex{} */
     Optional<sema::Class> class_or_none(EntityIndex e) const;
-    /* c for the state still kept as an index: EntityIndex{} for none */
-    static EntityIndex entity_of(Optional<sema::Class> c);
     /* the class t is the type of, complete or not */
     Optional<sema::Class> as_class(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */
@@ -8164,7 +8162,7 @@ class SemanticAnalysis
         SyntaxElement list, OwnedArray<ExpressionMeaning> &out,
         Optional<OwnedArray<SyntaxElement> &> written = {});
     /* the class whose member-specification is analysed, 0 if none */
-    EntityIndex defining_class = 0;
+    Optional<sema::Class> defining_class;
     /* [class.access]/6: the class a member's qualified declarator-id
        nominates while its declaration is analysed, 0 otherwise (declarator_access_class) */
     EntityIndex access_class = 0;
