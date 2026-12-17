@@ -870,7 +870,7 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
     while (s && entity_table[s].kind == Entity::Kind::BlockScope)
         s = entity_table[s].enclosing;
     if (entity_table[x.details().binding_object].automatic &&
-        (!function_state.active || s != function_state.function)) {
+        (!function_state.active || s != index_of(function_state.function))) {
         /* [expr.prim.lambda.capture]/4 (C++20): a structured binding is a
            local entity, captured as a variable of its type; in a local
            class's member function it is not odr-usable

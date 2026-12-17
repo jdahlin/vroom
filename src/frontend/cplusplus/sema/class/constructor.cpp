@@ -2335,7 +2335,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     const sema::Class c = current_class().value();
     TokenIndex at = current_declaration.first_token();
     if (defining_defaulted_member)
-        at = default_constructor_location(function_state.function, at);
+        at =
+            default_constructor_location(index_of(function_state.function), at);
     OwnedArray<SyntaxElement> items;
     OwnedArray<bool> item_expands;
     OwnedArray<SyntaxElement> mem_list;
@@ -2401,7 +2402,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     }
     if (delegating_item) {
         if (function_state.function)
-            entity_table[function_state.function].delegating = true;
+            entity_table[index_of(function_state.function)].delegating = true;
         SyntaxElement item = sole;
         TokenIndex id = delegating_id;
         if (sole_id.is_identifier())
@@ -3160,7 +3161,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            user-provided constructor does not name are not initialized: the
            union's deleted default constructor is not called (libc++'s
            __tree_node, union { __node_value_type __value_; }) */
-        EntityIndex own = function_state.function;
+        EntityIndex own = index_of(function_state.function);
         bool user_provided = own && !entity_table[own].implicit &&
                              !function_of(own).defaulted_as_declared();
         if (record.kind == Type::Kind::ClassType &&
@@ -3199,7 +3200,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             /* (a defaulted one, analysed with no function: as before) */
             bool constexpr_constructor =
                 !function_state.function ||
-                entity_table[function_state.function].constexpr_ ||
+                function_state.function.value().constexpr_function() ||
                 (current_class() &&
                  defaults_member(current_class().value(),
                                  ImplicitMember::DefaultConstructor));

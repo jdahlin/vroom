@@ -12164,7 +12164,7 @@ Constness SemanticAnalysis::potential_constant(SemanticIndex body)
     state.potential = true;
     /* (the function whose body it is, while its definition is analysed) */
     if (function_state.active)
-        state.function = function_state.function;
+        state.function = index_of(function_state.function);
     state.frame = state.frames = 1;
     state.depth = 1;
     CheckedSpan<const uint32_t> parameters = semantics.items(

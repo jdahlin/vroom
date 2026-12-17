@@ -159,7 +159,7 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
     std::array<EntityIndex, 4> starts = {0, scope_of(defining_class), 0,
                                          access_class};
     if (function_state.active)
-        starts[0] = function_state.function;
+        starts[0] = index_of(function_state.function);
     if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts)

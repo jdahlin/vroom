@@ -745,7 +745,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         for (EntityIndex f : functions) {
             TemplateNameFunction x;
             x.name = held;
-            x.function = f;
+            x.function = function_of(f);
             template_name_functions.append(x);
         }
     for (TemplateRef g : local)

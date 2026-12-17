@@ -2344,7 +2344,7 @@ Optional<sema::Class> SemanticAnalysis::current_class() const
        non-static class members into class member access expressions using
        (*this), the compound-statement is considered in the context of the
        lambda-expression." */
-    EntityIndex f = function_state.function, in_class = 0;
+    EntityIndex f = index_of(function_state.function), in_class = 0;
     for (size_t i = lambdas.size(); i-- > 0;)
         if (lambdas[i].call == f) {
             f = index_of(lambdas[i].enclosing_function);
@@ -2357,9 +2357,10 @@ Optional<sema::Class> SemanticAnalysis::current_class() const
        instantiated after its enclosing lambda's): its closure type is
        in the function its lambda-expression is in, whose class is the
        one this names */
-    for (unsigned guard = 0; f != function_state.function && guard < 64 && c &&
-                             entity_table[c].kind == Entity::Kind::ClassType &&
-                             entity_table[c].details().lambda;
+    for (unsigned guard = 0;
+         f != index_of(function_state.function) && guard < 64 && c &&
+         entity_table[c].kind == Entity::Kind::ClassType &&
+         entity_table[c].details().lambda;
          guard++) {
         EntityIndex g = entity_table[c].enclosing;
         while (g && entity_table[g].kind != Entity::Kind::Function &&
@@ -2523,7 +2524,7 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
     EntityIndex starts[5] = {0, scope_of(defining_class), 0, access_class,
                              default_argument_function};
     if (function_state.active)
-        starts[0] = function_state.function;
+        starts[0] = index_of(function_state.function);
     if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts) {
@@ -2545,8 +2546,8 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
        instantiated friend function template has the access of the class
        that declares it [impl.clang] */
     if (function_state.active) {
-        uint32_t i =
-            entity_table[function_state.function].instantiation.number();
+        uint32_t i = entity_table[index_of(function_state.function)]
+                         .instantiation.number();
         if (i) {
             EntityIndex t = instantiations[InstantiationRef::from_number(i)]
                                 .template_entity;
@@ -2732,7 +2733,7 @@ bool SemanticAnalysis::accessible_through(
     std::array<EntityIndex, 4> starts = {
         EntityIndex{}, scope_of(defining_class), EntityIndex{}, access_class};
     if (function_state.active)
-        starts[0] = function_state.function;
+        starts[0] = index_of(function_state.function);
     if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts)
@@ -2758,7 +2759,7 @@ bool SemanticAnalysis::accessible_at_here(sema::Class naming,
         return true;
     EntityIndex starts[4] = {{}, scope_of(defining_class), {}, access_class};
     if (function_state.active)
-        starts[0] = function_state.function;
+        starts[0] = index_of(function_state.function);
     if (!current_scope.namespace_scope())
         starts[2] = current_scope;
     for (EntityIndex start : starts)

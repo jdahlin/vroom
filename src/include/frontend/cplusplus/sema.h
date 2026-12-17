@@ -5519,16 +5519,16 @@ class SemanticAnalysis
        destruction is still refused */
     bool in_constexpr_function() const
     {
-        return function_state.function &&
-               entity_table[function_state.function].constexpr_;
+        return index_of(function_state.function) &&
+               function_state.function.value().constexpr_function();
     }
     bool immediate_function_context() const
     {
         if (array_bound_context)
             return false;
         return consteval_branch ||
-               (function_state.function &&
-                entity_table[function_state.function].immediate);
+               (index_of(function_state.function) &&
+                entity_table[index_of(function_state.function)].immediate);
     }
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
@@ -8447,7 +8447,7 @@ class SemanticAnalysis
            default member initializer, member_default_in_aggregate) */
         Optional<sema::Class> this_class;
         /* the function whose body it is */
-        EntityIndex function = 0;
+        Optional<sema::Function> function;
         /* in a handler of a constructor's function-try-block, where a
            return statement is ill-formed ([except.handle]/13) */
         bool constructor_handler = false;
@@ -8803,7 +8803,8 @@ class SemanticAnalysis
        functions of the same name": the functions of a scope a function
        template's name, held, was bound to before the template */
     struct TemplateNameFunction {
-        EntityIndex name = 0, function = 0;
+        EntityIndex name = 0;
+        sema::Function function;
     };
     OwnedArray<TemplateNameFunction> template_name_functions;
     /* [basic.scope.hiding]/2: a class or enumeration a using-declaration's
@@ -10781,7 +10782,7 @@ class SemanticAnalysis
     /* __PRETTY_FUNCTION__'s characters per function, made where the
        analysis meets it (keep_pretty_function) */
     struct PrettyText {
-        EntityIndex function = 0;
+        sema::Function function;
         uint32_t first = 0, length = 0;
     };
     OwnedArray<PrettyText> pretty_texts;

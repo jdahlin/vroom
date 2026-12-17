@@ -1267,7 +1267,7 @@ bool SemanticAnalysis::keep_pretty_function(EntityIndex f)
     if (!made || pretty_sugar_lost)
         return false;
     PrettyText p;
-    p.function = f;
+    p.function = function_of(f);
     p.first = static_cast<uint32_t>(pretty_characters.size());
     p.length = static_cast<uint32_t>(text.size());
     common::buffer_append(pretty_characters.get(), text.data(), text.size());
@@ -1330,7 +1330,7 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
         form = PredefinedNameForm::Function;
     if (spelling.size() == 19)
         form = PredefinedNameForm::Pretty;
-    EntityIndex f = function_state.function;
+    EntityIndex f = index_of(function_state.function);
     EntityIndex named = f;
     if (EntityIndex outer = function_around_block(f))
         named = outer;

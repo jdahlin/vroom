@@ -689,7 +689,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                         }
                     if (!present)
                         template_name_functions.append(
-                            {.name = prior, .function = e});
+                            {.name = prior, .function = function_of(e)});
                     entity_table.add_declaration(e, declaration);
                     declared_entity = e;
                     return AnalysisResult::WellFormed;
@@ -1118,7 +1118,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             if (prior) {
                 TemplateNameFunction x;
                 x.name = held_name;
-                x.function = prior;
+                x.function = function_of(prior);
                 template_name_functions.append(x);
             }
         }
@@ -1313,7 +1313,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         } else if (held_name) {
             TemplateNameFunction x;
             x.name = held_name;
-            x.function = e;
+            x.function = function_of(e);
             template_name_functions.append(x);
         } else {
             if (using_tail)

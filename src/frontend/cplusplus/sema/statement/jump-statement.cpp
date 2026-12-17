@@ -455,7 +455,7 @@ EntityIndex SemanticAnalysis::implicitly_movable(SyntaxElement operand)
     EntityIndex owner = entity_table[e].enclosing;
     while (owner && entity_table[owner].kind != Entity::Kind::Function)
         owner = entity_table[owner].enclosing;
-    if (owner != function_state.function)
+    if (owner != index_of(function_state.function))
         return {};
     QualifiedType t = entity_table[e].type;
     const struct Type &k = type_table[t.unqualified()];

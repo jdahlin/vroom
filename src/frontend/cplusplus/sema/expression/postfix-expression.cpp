@@ -1417,7 +1417,8 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             /* (not in a function template or a specialization, whose
                arguments may be dependent) */
             bool made = !named && function_state.active &&
-                        !entity_table[function_state.function].instantiation &&
+                        !entity_table[index_of(function_state.function)]
+                             .instantiation &&
                         arguments[0].category == ValueCategory::Prvalue;
             /* (in a specialization's own body, an expression of a type
                that depends on nothing is what it is) */
@@ -1425,7 +1426,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                template's own definition, analysed with it) */
             if (!named && function_state.active && instantiation_depth &&
                 arguments[0].category != ValueCategory::Prvalue &&
-                entity_table[function_state.function].instantiation &&
+                entity_table[index_of(function_state.function)].instantiation &&
                 !depends_on_template_parameter(arguments[0].type))
                 made = true;
             /* (a template argument of the template's own specialization,
@@ -1446,7 +1447,8 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                template's: the class is the argument's whatever names it, a
                variable, a member, a call's result) */
             if (!made && function_state.active &&
-                !entity_table[function_state.function].instantiation &&
+                !entity_table[index_of(function_state.function)]
+                     .instantiation &&
                 !instantiation_depth &&
                 !depends_on_template_parameter(arguments[0].type))
                 made = true;
@@ -4605,7 +4607,7 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
                                                       const char *rule,
                                                       const char *label)
 {
-    EntityIndex owner = function_state.function;
+    EntityIndex owner = index_of(function_state.function);
     if (!owner && initialized_member)
         owner = dmi_enclosing_function;
     /* an earlier default member initializer made it immediate */

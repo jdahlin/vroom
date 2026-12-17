@@ -1015,7 +1015,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
     /* [impl.clang] "variably-modified type cannot be used in a constexpr
        function", for a typedef */
     if (typedef_ && function_state.active && function_state.function &&
-        entity_table[function_state.function].constexpr_)
+        function_state.function.value().constexpr_function())
         return ill_formed(declaration,
                           "a variably modified type is not used in a "
                           "constexpr function",
@@ -1052,7 +1052,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
        'int[n]' cannot be defined in a constexpr function before C++23");
        P2242R3 lifted the rule in C++23 */
     if (function_state.function &&
-        entity_table[function_state.function].constexpr_ &&
+        function_state.function.value().constexpr_function() &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus23)
         return ill_formed(declaration,
                           "a variable of non-literal type is defined in a "

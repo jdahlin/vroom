@@ -408,7 +408,8 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
        class's member function's enclosing function */
     EntityIndex owner = enclosing_function(entity_table, e);
     bool reachable = local_reachable(scope_at(owner));
-    if (!reachable || (owner != function_state.function && !current_lambda()))
+    if (!reachable ||
+        (owner != index_of(function_state.function) && !current_lambda()))
         return not_supported_because(
             n, "basic.def.odr",
             "a capture of a local that is not reachable from this lambda");
@@ -418,7 +419,7 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
        capture-default.  Checked here, before this lambda's body: clang
        reports it on the capture whatever the body holds. */
     Optional<LambdaContext &> outer = current_lambda();
-    if (outer && owner != function_state.function &&
+    if (outer && owner != index_of(function_state.function) &&
         outer->default_capture == CaptureDefault::None &&
         !captured_by_name(e)) {
         AnalysisResult reported =
@@ -748,7 +749,7 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t, EntityIndex e,
  */
 bool SemanticAnalysis::local_reachable(sema::Scope owner) const
 {
-    EntityIndex f = function_state.function;
+    EntityIndex f = index_of(function_state.function);
     for (unsigned guard = 0; f && guard < 64; guard++) {
         if (f == owner)
             return true;

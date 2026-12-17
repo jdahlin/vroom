@@ -940,7 +940,7 @@ AnalysisResult SemanticAnalysis::deduce_return(
     }
     function_state.deduced = true;
     function_state.returns = deduced;
-    EntityIndex f = function_state.function;
+    EntityIndex f = index_of(function_state.function);
     if (!entity_table[f].details().declared_returns.unqualified())
         entity_table.set(entity_table[f], &EntityDetails::declared_returns,
                          declared);
@@ -1053,7 +1053,7 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
 {
     const Entity &x = entity_table[e];
     if (x.kind == Entity::Kind::Function &&
-        !(function_state.active && function_state.function == e)) {
+        !(function_state.active && index_of(function_state.function) == e)) {
         if (deduce_member_body_now(e))
             return AnalysisResult::WellFormed;
         /* [dcl.spec.auto]/12: return type deduction for a function template
@@ -1081,13 +1081,13 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
     if (x2.kind == Entity::Kind::Variable)
         undeduced = e == deducing_variable;
     else if (x2.kind == Entity::Kind::Function)
-        undeduced = !x2.defined ||
-                    (function_state.active && function_state.function == e);
+        undeduced = !x2.defined || (function_state.active &&
+                                    index_of(function_state.function) == e);
     /* a body whose analysis did not finish may well have deduced it: the
        refusal is its own, not [dcl.spec.auto]/11's */
     if (undeduced && x2.kind == Entity::Kind::Function &&
         x2.details().unsupported_body &&
-        !(function_state.active && function_state.function == e))
+        !(function_state.active && index_of(function_state.function) == e))
         return not_supported_caused_by(
             current_declaration, "dcl.spec.auto",
             "a function whose placeholder type is not deduced "

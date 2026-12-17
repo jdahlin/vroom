@@ -379,7 +379,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        ([abi:mangling-scope]) */
     entity_table[parameters].enclosing = f;
     OwnedArray<uint32_t> parameter_entities;
-    function_state.function = f;
+    function_state.function = function_or_none(f);
     function_state.this_entity = 0;
     if (entity_table[f].nonstatic_member) {
         /* [class.this]/1: "The type of this in a member function whose
@@ -842,10 +842,10 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     }
     result = worse(result, check_indirect_gotos());
     if (!function_state.label_addresses.empty())
-        label_address_functions.append(function_state.function);
+        label_address_functions.append(index_of(function_state.function));
     current_scope = outer_scope;
     function_state.active = false;
-    function_state.function = 0;
+    function_state.function = none_value;
     function_state.this_entity = 0;
     return result;
 }
@@ -886,7 +886,7 @@ void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s, EntityIndex f,
 {
     function_state = FunctionContext();
     function_state.active = true;
-    function_state.function = f;
+    function_state.function = function_or_none(f);
     function_state.returns = returns;
     s.function = function_of(f);
     s.outer_scope = current_scope;

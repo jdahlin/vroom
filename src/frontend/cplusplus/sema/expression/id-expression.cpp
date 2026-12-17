@@ -578,7 +578,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         while (s && entity_table[s].kind == Entity::Kind::BlockScope)
             s = entity_table[s].enclosing;
         if (s && entity_table[s].kind == Entity::Kind::Function &&
-            s != function_state.function) {
+            s != index_of(function_state.function)) {
             if (!current_lambda()) {
                 /* a non-const object of a non-reference type, named in an
                    evaluated operand, is odr-used ([basic.def.odr]/5: no
@@ -610,7 +610,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                        odr-use the enclosing function's local variable */
                 } else if (!forced_odr_use && known_constant) {
                     deferred_use = true;
-                    not_odr_usable_in = function_state.function;
+                    not_odr_usable_in = index_of(function_state.function);
                 } else if (x.usable == Constness::NotConstant && !reference &&
                            !forced_odr_use) {
                     /* (a reference to an object of static storage is usable
@@ -669,7 +669,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
             return closure_member(t, x.details().capture_member, m);
         /* in the lambda-declarator, of the lambda-expression in the body
            of which the name will be a member's: the type as captured */
-        if (declaring_lambda && unevaluated && s == function_state.function) {
+        if (declaring_lambda && unevaluated &&
+            s == index_of(function_state.function)) {
             lambdas.append(*declaring_lambda);
             QualifiedType seen = enclosing_capture_type(e, lambdas.size(),
                                                         lambda_captures.size());

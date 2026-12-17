@@ -2983,7 +2983,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
        its members, which a constructor of the class uses) */
     bool this_unsupported = defining_class || call_site_depth;
     /* the class's scope with a `this` of its own: no function's */
-    EntityIndex caller_function = function_state.function;
+    EntityIndex caller_function = index_of(function_state.function);
     if (!caller_function)
         caller_function = dmi_enclosing_function;
     ScopedValue<EntityIndex> of_dmi_caller(dmi_enclosing_function,

@@ -414,7 +414,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
            (semantics[value].kind == SemanticNode::Kind::Conversion ||
             semantics[value].kind == SemanticNode::Kind::BindReference))
         value = semantics[value].children()[0];
-    QualifiedType caller = entity_table[function_state.function].type;
+    QualifiedType caller = entity_table[index_of(function_state.function)].type;
     if (depends_on_template_parameter(caller))
         return AnalysisResult::WellFormed;
     if (!value || semantics[value].kind != SemanticNode::Kind::Call)
@@ -438,7 +438,8 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
                           "'musttail' attribute may not be used with variadic "
                           "functions",
                           "stmt.return");
-    bool member = entity_table[function_state.function].nonstatic_member;
+    bool member =
+        entity_table[index_of(function_state.function)].nonstatic_member;
     bool member_call =
         call.as<SemanticNode::Kind::Call>().object() ||
         semantics[call.as<SemanticNode::Kind::Call>().callee()].kind ==
@@ -458,7 +459,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
         named = semantics[named].as<SemanticNode::Kind::Conversion>().operand();
     if (member && semantics[named].kind == SemanticNode::Kind::Entity &&
         entity_table[semantics[named].entity_a()].enclosing !=
-            entity_table[function_state.function].enclosing)
+            entity_table[index_of(function_state.function)].enclosing)
         return ill_formed(n,
                           "member function cannot perform a tail call to a "
                           "member of a different class",

@@ -620,8 +620,9 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
            reported (an operator function it keeps, invalid): the use is a
            follow-on it does not report; in a constexpr function it makes
            the body never constant, which is not judged */
-        bool in_constexpr = function_state.active && function_state.function &&
-                            entity_table[function_state.function].constexpr_;
+        bool in_constexpr =
+            function_state.active && function_state.function &&
+            function_state.function.value().constexpr_function();
         if (!substituting && operand_class &&
             entity_table[operand_class].member_ill_formed) {
             if (in_constexpr)

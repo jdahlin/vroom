@@ -745,7 +745,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 entity_table.bind(scope, name, prior, true);
                 for (EntityIndex f : functions)
                     template_name_functions.append(
-                        {.name = prior, .function = f});
+                        {.name = prior, .function = function_of(f)});
             } else if (!entity_table[prior].held_by_template) {
                 return not_supported_because(
                     n, "over",
@@ -1131,7 +1131,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     }
                 if (!present)
                     template_name_functions.append(
-                        {.name = prior, .function = f});
+                        {.name = prior, .function = function_of(f)});
             }
             used(t, e);
             return AnalysisResult::WellFormed;

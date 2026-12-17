@@ -71,7 +71,7 @@ AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at, EntityIndex e)
         entity_table[initializing_variable].gnu_flags.has(GnuFlag::Unavailable))
         return AnalysisResult::WellFormed;
     if (function_state.active && function_state.function)
-        for (EntityIndex c = function_state.function; c;
+        for (EntityIndex c = index_of(function_state.function); c;
              c = entity_table[c].enclosing)
             if (entity_table[c].gnu_flags.has(GnuFlag::Unavailable))
                 return AnalysisResult::WellFormed;
