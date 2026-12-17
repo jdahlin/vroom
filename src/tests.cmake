@@ -44,6 +44,10 @@ add_test(NAME driver-preprocess-cxx-paste-status COMMAND ${OUT}/v++ -x c++ -std=
 set_tests_properties(driver-preprocess-cxx-paste-status PROPERTIES LABELS fast)
 add_test(NAME pp-cxx-token COMMAND ${OUT}/pp-cxx-token-test)
 set_tests_properties(pp-cxx-token PROPERTIES LABELS "x86;fast")
+# the C++ front end's skipping of false groups
+add_test(NAME driver-preprocess-cxx-skip COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-skip.cpp)
+set_tests_properties(driver-preprocess-cxx-skip PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION
+  "int reached;.*int taken;.*int after;")
 # -v's link line names a linker that CMake reads the implicit link directories from (ld.*)
 add_test(NAME driver-link-line COMMAND ${OUT}/v++ -v -x c++ ${SRC}/test/driver/stdin.cpp -o ${OUT}/link-line)
 set_tests_properties(driver-link-line PROPERTIES PASS_REGULAR_EXPRESSION "ld\\.vlink " LABELS "x86;fast")

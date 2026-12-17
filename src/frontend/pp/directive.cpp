@@ -526,6 +526,8 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
         pp::token_raw_next(p, &f);
     }
     if (n.kind != lex::LexTokenNumber) {
+        if (n.kind != lex::LexTokenEof)
+            loc = n.loc;
         pp::context_pop_to(p, d);
         PP_ERROR(p, loc,
                  "#line directive requires a positive integer argument");
@@ -657,6 +659,11 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         pp::directive_extra_tokens_check(p, c, d);
         if (b + 1 < e &&
             c->lexed_tokens[b + 1].kind == lex::LexTokenIdentifier) {
+            if (c->lexed_tokens[b + 1].id == cc::KW_defined) {
+                PP_ERROR(p, c->location + c->lexed_tokens[b + 1].off,
+                         "'defined' cannot be used as a macro name");
+                return 0;
+            }
             if (pp::alternative_token_macro_name(
                     p, c->lexed_tokens[b + 1].id,
                     c->location + c->lexed_tokens[b + 1].off))
@@ -717,7 +724,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         }
         if (p->options->asm_mode)
             goto pass;
-        PP_ERROR(p, loc, "invalid preprocessing directive");
+        PP_ERROR(p, c->location + c->lexed_tokens[b].off,
+                 "invalid preprocessing directive");
         return 0;
     case pp::PpDirectivePragma: {
         const lex::Token *f = &c->lexed_tokens[b], *l = &c->lexed_tokens[e - 1];
@@ -803,7 +811,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     default:
         if (p->options->asm_mode)
             goto pass;
-        PP_ERROR(p, loc, "invalid preprocessing directive");
+        PP_ERROR(p, c->location + c->lexed_tokens[b].off,
+                 "invalid preprocessing directive");
         return 0;
     }
 pass:

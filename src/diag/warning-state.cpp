@@ -240,6 +240,8 @@ VPRIV void diag_warning_cache_fill(pp::Context *p)
         pp::diag_warning_state(p, "c2y-extensions", false, g) != 0;
     p->warning_cache[pp::PpWarningVariadicMacro] =
         pp::diag_warning_state(p, "variadic-macros", false, g) != 0;
+    p->warning_cache[pp::PpWarningUndef] =
+        pp::diag_warning_state(p, "undef", false, nullptr) != 0;
 }
 
 /* the level a warning of flag is reported at at loc: DIAG_LEVEL_WARNING, DIAG_LEVEL_ERROR (-Werror), or -1 (off) */

@@ -59,10 +59,31 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
         }
     }
     if (over)
-        PP_ERROR(p, t->loc, "integer literal is too large");
+        PP_ERROR(p, t->loc,
+                 "integer literal is too large to be represented in any "
+                 "integer type");
     r.v = v;
     r.u = u || v > INT64_MAX;
     return r;
+}
+
+/* -Wundef: an identifier that is not a macro, about to read as 0 */
+static VNOINLINE VCOLD void
+undefined_identifier_report(pp::Context *p, uint32_t id, uint32_t loc)
+{
+    pp::DiagInfo d = {.what = "warning",
+                      .loc = loc,
+                      .r = nullptr,
+                      .nr = 0,
+                      .fx = nullptr,
+                      .nfx = 0,
+                      .ms = nullptr,
+                      .mlen = 0};
+
+    pp::diag_warning_report(p, "undef", false, nullptr, &d,
+                            "'%.*s' is not defined, evaluates to 0",
+                            static_cast<int>(common::intern_ents[id].len),
+                            common::intern_ents[id].s);
 }
 
 static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
@@ -337,7 +358,7 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             if (paren)
                 pp::token_raw_next(p, &n);
             if (n.kind != lex::LexTokenIdentifier) {
-                PP_ERROR(p, e->loc, "macro name must be an identifier");
+                PP_ERROR(p, n.loc, "macro name must be an identifier");
                 e->failed = true;
                 return r;
             }
@@ -349,7 +370,7 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             if (paren) {
                 pp::token_raw_next(p, &n);
                 if (n.kind != lex::LexTokenRightParen) {
-                    PP_ERROR(p, e->loc, "missing ')' after 'defined'");
+                    PP_ERROR(p, n.loc, "missing ')' after 'defined'");
                     e->failed = true;
                 }
             }
@@ -361,6 +382,10 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
             r.v = 1; /* C23 and C++: true is 1 in #if (false is 0 anyway) */
         {
             uint32_t id = e->lookahead.id, loc = e->lookahead.loc;
+
+            if (live && id != cc::KW_true && id != cc::KW_false &&
+                pp::warning_is_possible(p, pp::PpWarningUndef)) [[unlikely]]
+                pp::undefined_identifier_report(p, id, loc);
 
             pp::if_token_advance(e); /* an identifier that is not a macro: 0 */
             if (p->options->c23 &&
@@ -383,9 +408,15 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
         }
         return r;
     default:
-        if (!e->failed)
-            PP_ERROR(p, e->loc,
-                     "invalid token at start of a preprocessor expression");
+        if (!e->failed) {
+            if (e->lookahead.kind == lex::LexTokenEof)
+                PP_ERROR(p, e->previous_location + 1,
+                         "expected value in expression");
+            else
+                PP_ERROR(p, e->lookahead.loc,
+                         "invalid token at start of a preprocessor "
+                         "expression");
+        }
         e->failed = true;
         return r;
     }
@@ -437,6 +468,8 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
 
         if (!pr || pr < minp || e->failed)
             return l;
+        uint32_t at = e->lookahead.loc; /* the operator's */
+
         pp::if_token_advance(e);
         if (op == lex::LexTokenAmpersandAmpersand) {
             r = pp::if_binary_parse(e, pr + 1, live && l.v);
@@ -460,7 +493,7 @@ static pp::IfValue if_binary_parse(pp::IfEvaluation *e, int minp, bool live)
         case lex::LexTokenPercent:
             if (!r.v) {
                 if (live) {
-                    PP_ERROR(e->p, e->loc,
+                    PP_ERROR(e->p, at,
                              "division by zero in preprocessor expression");
                     e->failed = true;
                 }
@@ -670,9 +703,11 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
         pp::diag_report_extended(p, &d2,
                                  "token is not a valid binary operator in a "
                                  "preprocessor subexpression");
+        evaluation.failed = true;
     }
     pp::context_pop_to(p, d);
-    return r.v != 0;
+    /* a condition that is not an expression is false, as clang's */
+    return !evaluation.failed && r.v != 0;
 }
 
 /* a constant expression of already expanded tokens (#embed's limit()): false if not one */

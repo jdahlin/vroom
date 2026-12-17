@@ -307,9 +307,9 @@ inline MacroEntry MacroEntry::defined_only()
 namespace pp
 {
 
-/* -pedantic warnings on hot paths (__COUNTER__, every #define of a variadic macro): their
+/* warnings on hot paths (__COUNTER__, every #define of a variadic macro, -Wundef): their
    command-line state, once per TU, so the common case (off, no pragmas) is one test */
-enum { PpWarningC2y, PpWarningVariadicMacro, PpWarningCount };
+enum { PpWarningC2y, PpWarningVariadicMacro, PpWarningUndef, PpWarningCount };
 
 struct Recording {
     int on; /* n > 0 */

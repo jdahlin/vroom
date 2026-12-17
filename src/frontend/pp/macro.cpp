@@ -288,6 +288,9 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
         if (!n->body_count)
             n->body = pp::macro_empty_body;
         if ((n->flags & pp::PpMacroFlagBadHash) && !p->options->asm_mode) {
+            /* clang points after the '#' */
+            if (eoff + 1 < e)
+                eoff++;
             PP_ERROR(p, c->location + vt[eoff].off,
                      "'#' is not followed by a macro parameter");
             return;

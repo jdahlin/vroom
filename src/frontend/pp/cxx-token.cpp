@@ -4,6 +4,7 @@
  * are put together here, from tokens whose characters touch in the source.
  * So the look ahead crosses no new-line, and no directive runs early.
  */
+#include <array>
 #include <string.h>
 #include <bit>
 #include "frontend/pp/cxx.h"
@@ -73,6 +74,122 @@ static void cxx_join(pp::Context *p, pp::Ptok *t)
     p->cxx_has_ahead = false;
 }
 
+/* [lex.pptoken]/2, [lex.comment], [lex.string]: what the lexer could not
+   make a token of, said as clang says it; out of line, rare */
+/* [lex.charset]: a universal-character-name outside a literal may not stand
+   for a character that can be written itself, or for a control character */
+static VNOINLINE VCOLD void cxx_ucn_report(pp::Context *p, const pp::Ptok *k)
+{
+    const char *s = k->s;
+
+    for (uint32_t i = 0; i + 2 < k->len; i++) {
+        if (s[i] != '\\' || (s[i + 1] != 'u' && s[i + 1] != 'U'))
+            continue;
+        uint32_t j = i + 2, value = 0, digits = 4;
+        bool braced = s[j] == '{';
+
+        if (s[i + 1] == 'U')
+            digits = 8;
+        if (braced)
+            j++, digits = k->len;
+        for (uint32_t n = 0; n < digits && j < k->len; n++, j++) {
+            int c = static_cast<unsigned char>(s[j]), d = 0;
+
+            if (c >= '0' && c <= '9')
+                d = c - '0';
+            else if ((c | 0x20) >= 'a' && (c | 0x20) <= 'f')
+                d = (c | 0x20) - 'a' + 10;
+            else
+                break;
+            if (value < 0x1000000)
+                value = value * 16 + static_cast<uint32_t>(d);
+        }
+        if (value >= 0xa0 || value == '$' || value == '@' || value == '`')
+            continue;
+        if (value >= 0x20 && value < 0x7f)
+            PP_ERROR(p, k->loc + i,
+                     "character '%c' cannot be specified by a universal "
+                     "character name",
+                     static_cast<int>(value));
+        else
+            PP_ERROR(p, k->loc + i,
+                     "universal character name refers to a control character");
+        return;
+    }
+}
+
+/* [cpp.import]: no header is a header unit here; clang's words for one that
+   is not */
+static VNOINLINE VCOLD void cxx_import_report(pp::Context *p)
+{
+    pp::cxx_read(p, &p->cxx_ahead);
+    p->cxx_has_ahead = true;
+
+    const pp::Ptok *n = &p->cxx_ahead;
+    bool angled = n->kind == lex::LexTokenLess;
+
+    if (!angled && n->kind != lex::LexTokenString)
+        return;
+    const char *name = n->s + 1;
+    char close = '"', open = '"';
+
+    if (angled)
+        open = '<', close = '>';
+    const char *end =
+        static_cast<const char *>(memchr(name, close, strcspn(name, "\n")));
+    int32_t directory = -1;
+    const char *path = nullptr;
+    const pp::IncludeAnswer *answer = nullptr;
+    std::array<char, 1024> written{};
+    size_t length = 0;
+
+    if (!end || (length = static_cast<size_t>(end - name)) >= written.size())
+        return;
+    memcpy(written.data(), name, length);
+    if (!pp::include_find(p, pp::file_context_current(p), written.data(),
+                          length, angled, false, &directory, &path, &answer))
+        return;
+    PP_ERROR(p, n->loc,
+             "header file %c%s%c (aka '%s') cannot be imported because it is "
+             "not known to be a header unit",
+             open, written.data(), close, path);
+}
+
+static VNOINLINE VCOLD void cxx_invalid_report(pp::Context *p, pp::Ptok *k)
+{
+    const char *s = k->s;
+    uint32_t i = 0;
+
+    if (s[0] == '/' && s[1] == '*') {
+        PP_ERROR(p, k->loc, "unterminated /* comment");
+        /* it runs to the end of the file: nothing more to say of it */
+        k->kind = lex::LexTokenEof;
+        k->len = 0;
+        return;
+    }
+    if (s[0] == '\\') {
+        pp::cxx_ucn_report(p, k);
+        return;
+    }
+    while (i < 3 && (s[i] == 'u' || s[i] == '8' || s[i] == 'U' || s[i] == 'L'))
+        i++;
+    if (s[i] != 'R' || s[i + 1] != '"') {
+        pp::token_invalid_report(p, s, k->len, k->loc);
+        return;
+    }
+    uint32_t d = i + 2, n = 0;
+
+    while (n <= 16 && s[d + n] && !strchr("( )\\\t\n\v\f\r\"", s[d + n]))
+        n++;
+    if (n > 16)
+        PP_ERROR(p, k->loc + d + 16,
+                 "raw string delimiter longer than 16 characters; use "
+                 "PREFIX( )PREFIX to delimit raw string");
+    else if (s[d + n] == '(')
+        PP_ERROR(p, k->loc, "raw string missing terminating delimiter )%.*s\"",
+                 (int)n, s + d);
+}
+
 void cxx_token_next(pp::Context *p, pp::CxxToken *t)
 {
     pp::Ptok *k = &t->token;
@@ -80,6 +197,15 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     t->punct = CxxPunct::None;
     t->suffix_length = 0;
     pp::cxx_read(p, k);
+    if (k->kind == lex::LexTokenUnknown) [[unlikely]]
+        pp::cxx_invalid_report(p, k);
+    else if (k->kind == lex::LexTokenIdentifier) {
+        if (memchr(k->s, '\\', k->len)) [[unlikely]]
+            pp::cxx_ucn_report(p, k);
+        if (k->len == sizeof "__preprocessed_import" - 1 &&
+            !memcmp(k->s, "__preprocessed_import", k->len)) [[unlikely]]
+            pp::cxx_import_report(p);
+    }
     /* the source is zero padded: the character after a token is readable,
        and says whether there is anything to look ahead for */
     const char *end = k->s + k->len;

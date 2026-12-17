@@ -990,10 +990,17 @@ VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
         p->in_directive--;
         if (!ok) {
             pp::context_pop_to(p, d);
-            PP_ERROR(p, loc, "expected \"FILENAME\" or <FILENAME>");
+            PP_ERROR(p, floc, "expected \"FILENAME\" or <FILENAME>");
+            return;
+        }
+        if (!n) {
+            pp::context_pop_to(p, d);
+            PP_ERROR(p, floc, "empty filename");
             return;
         }
     } else {
+        if (t.kind != lex::LexTokenEof)
+            loc = t.loc;
         pp::context_pop_to(p, d);
         PP_ERROR(p, loc, "expected \"FILENAME\" or <FILENAME>");
         return;
