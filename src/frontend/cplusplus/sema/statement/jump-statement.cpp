@@ -411,7 +411,7 @@ bool SemanticAnalysis::base_class_of(QualifiedType base, QualifiedType derived)
 bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,
                                             QualifiedType from)
 {
-    const sema::Class c = class_of(type_table[result.unqualified()].entity);
+    const EntityIndex c = type_table[result.unqualified()].entity;
     bool lvalue = false;
     for (EntityIndex k : constructors_of(c)) {
         const struct Type &f = type_table[entity_table[k].type.unqualified()];

@@ -654,7 +654,7 @@ SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return {};
-    const sema::Class c = class_of(k.entity);
+    const EntityIndex c = k.entity;
     if (friend_naming(f, [&](EntityIndex granting) { return granting == c; }))
         return class_or_none(c);
     return {};

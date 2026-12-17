@@ -2405,9 +2405,9 @@ bool SemanticAnalysis::accessible(EntityIndex member,
         return true;
     if (!instantiation_depth)
         return false;
-    const sema::Class naming = class_of(entity_table[member].enclosing);
+    const EntityIndex naming = entity_table[member].enclosing;
     if ((entity_table[naming].kind == Entity::Kind::ClassType &&
-         naming.instantiated()) ||
+         entity_table[naming].instantiation) ||
         (object_class && object_class->instantiated()))
         argument_named = true;
     for (EntityIndex k = scope_of(current_class()); k;

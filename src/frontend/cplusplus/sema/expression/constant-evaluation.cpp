@@ -2457,7 +2457,7 @@ Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
     const struct Type &object = type_table[pointer.operand.unqualified()];
     /* (a variant member of an anonymous union: its object's member,
        which the object's value does not list) */
-    const sema::Class holder = class_of(entity_table[p.designator].enclosing);
+    const EntityIndex holder = entity_table[p.designator].enclosing;
     if (object.kind != Type::Kind::ClassType ||
         entity_table[p.designator].virtual_ ||
         (entity_table[holder].kind == Entity::Kind::ClassType &&
@@ -4910,7 +4910,7 @@ Constness SemanticAnalysis::downcast_static_base(
             Type::Kind::LvalueReference ||
         type_table[var_type.unqualified()].kind == Type::Kind::RvalueReference)
         var_type = type_table[var_type.unqualified()].operand;
-    const sema::Class target = class_of(entity_table[base].enclosing);
+    const EntityIndex target = entity_table[base].enclosing;
     Optional<sema::Class> dynamic = as_class(var_type), to = as_class(target);
     if (!dynamic || !to)
         return CONST_UNKNOWN;

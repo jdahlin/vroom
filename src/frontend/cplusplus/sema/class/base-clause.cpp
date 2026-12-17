@@ -386,7 +386,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
     OwnedArray<EntityIndex> order;
     OwnedArray<EntityIndex> direct;
     for (sema::Base b : c.bases()) {
-        const sema::Class of = class_of(b.cls());
+        const EntityIndex of = b.cls();
         Optional<sema::Class> bx = as_class(of);
         if (!bx)
             continue;
@@ -1077,7 +1077,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
 AnalysisResult SemanticAnalysis::base_subobject_of(TokenIndex at, EntityIndex e,
                                                    ExpressionMeaning &m)
 {
-    const sema::Class c = class_of(type_table[m.type.unqualified()].entity);
+    const EntityIndex c = type_table[m.type.unqualified()].entity;
     /* (the class's own virtual base, which its constructors and implicit
        members initialize and destroy whatever the path's access) */
     Optional<sema::Class> derived = as_class(c),
@@ -1471,7 +1471,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
                 continue;
             if (acc == Access::Protected && !derived)
                 continue;
-            const sema::Class of = class_of(b.cls());
+            const EntityIndex of = b.cls();
             if (of == v.index() && b.is_virtual())
                 return true;
             Optional<sema::Class> below = as_class(of);

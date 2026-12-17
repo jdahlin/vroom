@@ -595,11 +595,10 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 bool defaulted = false;
                 for (bool s : set)
                     defaulted |= !s;
-                const sema::Class owner =
-                    class_of(entity_table[ft.entity].enclosing);
+                const EntityIndex owner = entity_table[ft.entity].enclosing;
                 if (defaulted && instantiation_depth &&
                     entity_table[owner].kind == Entity::Kind::ClassType &&
-                    !owner.size())
+                    !entity_table[owner].details().size)
                     continue;
             }
             EntityIndex spec = 0;
@@ -729,12 +728,12 @@ bool SemanticAnalysis::repeated_base_class(sema::Class c) const
     OwnedArray<EntityIndex> seen, work;
     work.append(c);
     while (!work.empty()) {
-        const sema::Class k = class_of(work.back());
+        const EntityIndex k = work.back();
         work.resize(work.size() - 1);
         if (entity_table[k].kind != Entity::Kind::ClassType)
             return true;
-        for (sema::Base base_index : k.bases()) {
-            const sema::Class b = class_of(base_index.cls());
+        for (EntityIndex base_index : bases_of(entity_table[k])) {
+            const sema::Class b = class_of(base_class_of(base_index));
             for (EntityIndex x : seen)
                 if (x == b)
                     return true;

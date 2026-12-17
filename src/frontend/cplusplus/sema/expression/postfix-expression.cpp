@@ -195,11 +195,11 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     if (m.type.cv().without(referenced.cv()))
         return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                           "expr.dynamic.cast");
-    const sema::Class src = class_of(type_table[m.type.unqualified()].entity);
+    const EntityIndex src = type_table[m.type.unqualified()].entity;
     EntityIndex dst = type_table[referenced.unqualified()].entity;
     require_complete(src);
     require_complete(dst);
-    if (!src.defined() || !entity_table[dst].defined)
+    if (!entity_table[src].defined || !entity_table[dst].defined)
         return ill_formed(n, "a dynamic_cast to or from an incomplete class",
                           "expr.dynamic.cast");
     bool ambiguous = false;
