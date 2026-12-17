@@ -9,11 +9,25 @@
 namespace cplusplus::sema
 {
 
+inline const Entity &Scope::entity() const
+{
+    return analysis->entity_table[id];
+}
+inline uint32_t Scope::name() const
+{
+    if (global())
+        return 0;
+    return entity().name;
+}
 inline Scope Scope::parent() const
 {
     if (global())
         return *this;
-    return enclosing();
+    return analysis->scope_at(entity().enclosing);
+}
+inline Entity &ScopeDeclaration::record() const
+{
+    return writer->entity_table[index()];
 }
 inline bool Scope::namespace_scope() const
 {

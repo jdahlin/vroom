@@ -97,22 +97,6 @@ class DependentWrittenDeclaration : public Declaring<DependentWritten>
 namespace cplusplus
 {
 
-#define VCC_HANDLE_OF(Name, lower, condition)                                  \
-    inline Optional<sema::Name> SemanticAnalysis::as_##lower(EntityIndex e)    \
-        const                                                                  \
-    {                                                                          \
-        if (!e)                                                                \
-            return {};                                                         \
-        const Entity &x = entity_table[e];                                     \
-        if (!(condition))                                                      \
-            return {};                                                         \
-        return sema::Name(*this, e);                                           \
-    }                                                                          \
-    inline sema::Name SemanticAnalysis::lower##_of(EntityIndex e) const        \
-    {                                                                          \
-        return as_##lower(e).value();                                          \
-    }
-
 VCC_HANDLE_OF(DependentMember, dependent_member,
               x.kind == Entity::Kind::DependentMember)
 VCC_HANDLE_OF(TypeTransformation, type_transformation,
@@ -121,7 +105,6 @@ VCC_HANDLE_OF(DependentValue, dependent_value,
               x.kind == Entity::Kind::DependentValue)
 VCC_HANDLE_OF(DependentWritten, dependent_written,
               x.kind == Entity::Kind::DependentWritten)
-#undef VCC_HANDLE_OF
 
 inline sema::DependentValueDeclaration
 SemanticAnalysis::new_dependent_value(uint32_t name, sema::Scope scope)

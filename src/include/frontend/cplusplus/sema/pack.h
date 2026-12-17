@@ -44,24 +44,7 @@ inline uint32_t Pack::size() const
 namespace cplusplus
 {
 
-#define VCC_HANDLE_OF(Name, lower, condition)                                  \
-    inline Optional<sema::Name> SemanticAnalysis::as_##lower(EntityIndex e)    \
-        const                                                                  \
-    {                                                                          \
-        if (!e)                                                                \
-            return {};                                                         \
-        const Entity &x = entity_table[e];                                     \
-        if (!(condition))                                                      \
-            return {};                                                         \
-        return sema::Name(*this, e);                                           \
-    }                                                                          \
-    inline sema::Name SemanticAnalysis::lower##_of(EntityIndex e) const        \
-    {                                                                          \
-        return as_##lower(e).value();                                          \
-    }
-
 VCC_HANDLE_OF(Pack, pack, x.kind == Entity::Kind::Pack)
-#undef VCC_HANDLE_OF
 
 inline sema::PackDeclaration SemanticAnalysis::new_pack(uint32_t name,
                                                         sema::Scope scope)

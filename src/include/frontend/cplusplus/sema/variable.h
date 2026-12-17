@@ -33,6 +33,10 @@ class Variable : public Declared
 class VariableDeclaration : public Declaring<Variable>
 {
   public:
+    /* [dcl.inline] */
+    void declare_inline() const;
+    /* [dcl.constexpr]; immediate: [dcl.consteval] */
+    void declare_constexpr(bool immediate = false) const;
     void declare_nonstatic_member() const;
     /* its number among the class's members ([class.mem]) */
     void declare_field_number(uint32_t number) const;
@@ -66,30 +70,23 @@ inline void VariableDeclaration::declare_automatic() const
     record().automatic = true;
 }
 
+inline void VariableDeclaration::declare_inline() const
+{
+    record().inline_ = true;
+}
+inline void VariableDeclaration::declare_constexpr(bool immediate) const
+{
+    record().constexpr_ = true;
+    record().immediate = immediate;
+}
+
 } // namespace cplusplus::sema
 
 namespace cplusplus
 {
 
-#define VCC_HANDLE_OF(Name, lower, condition)                                  \
-    inline Optional<sema::Name> SemanticAnalysis::as_##lower(EntityIndex e)    \
-        const                                                                  \
-    {                                                                          \
-        if (!e)                                                                \
-            return {};                                                         \
-        const Entity &x = entity_table[e];                                     \
-        if (!(condition))                                                      \
-            return {};                                                         \
-        return sema::Name(*this, e);                                           \
-    }                                                                          \
-    inline sema::Name SemanticAnalysis::lower##_of(EntityIndex e) const        \
-    {                                                                          \
-        return as_##lower(e).value();                                          \
-    }
-
 VCC_HANDLE_OF(Variable, variable,
               x.kind == Entity::Kind::Variable && !x.nonstatic_member)
-#undef VCC_HANDLE_OF
 
 inline sema::VariableDeclaration
 SemanticAnalysis::new_variable(uint32_t name, sema::Scope scope)

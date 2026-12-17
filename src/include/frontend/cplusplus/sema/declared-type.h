@@ -93,13 +93,11 @@ class Declared
 template <typename Handle> class Declaring : public Handle
 {
   public:
+    /* what every kind of declaration may record; the rest is its own
+       declaration handle's */
     void declare_type(QualifiedType declared) const;
     void declare_access(Access declared) const;
     void declare_linkage(Entity::Linkage declared) const;
-    /* [dcl.inline]; an inline namespace, [namespace.def] */
-    void declare_inline() const;
-    /* [dcl.constexpr]; immediate: [dcl.consteval] */
-    void declare_constexpr(bool immediate = false) const;
     void define() const;
 
   protected:
@@ -109,9 +107,6 @@ template <typename Handle> class Declaring : public Handle
     }
     Entity &record() const;
     SemanticAnalysis *writer{};
-
-  private:
-    friend class cplusplus::SemanticAnalysis;
 };
 
 } // namespace cplusplus::sema

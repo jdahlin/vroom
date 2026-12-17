@@ -59,25 +59,8 @@ inline bool Field::mutable_member() const
 namespace cplusplus
 {
 
-#define VCC_HANDLE_OF(Name, lower, condition)                                  \
-    inline Optional<sema::Name> SemanticAnalysis::as_##lower(EntityIndex e)    \
-        const                                                                  \
-    {                                                                          \
-        if (!e)                                                                \
-            return {};                                                         \
-        const Entity &x = entity_table[e];                                     \
-        if (!(condition))                                                      \
-            return {};                                                         \
-        return sema::Name(*this, e);                                           \
-    }                                                                          \
-    inline sema::Name SemanticAnalysis::lower##_of(EntityIndex e) const        \
-    {                                                                          \
-        return as_##lower(e).value();                                          \
-    }
-
 VCC_HANDLE_OF(Field, field,
               x.kind == Entity::Kind::Variable && x.nonstatic_member)
-#undef VCC_HANDLE_OF
 
 } // namespace cplusplus
 

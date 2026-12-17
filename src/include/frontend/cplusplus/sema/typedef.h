@@ -38,24 +38,7 @@ class TypedefDeclaration : public Declaring<Typedef>
 namespace cplusplus
 {
 
-#define VCC_HANDLE_OF(Name, lower, condition)                                  \
-    inline Optional<sema::Name> SemanticAnalysis::as_##lower(EntityIndex e)    \
-        const                                                                  \
-    {                                                                          \
-        if (!e)                                                                \
-            return {};                                                         \
-        const Entity &x = entity_table[e];                                     \
-        if (!(condition))                                                      \
-            return {};                                                         \
-        return sema::Name(*this, e);                                           \
-    }                                                                          \
-    inline sema::Name SemanticAnalysis::lower##_of(EntityIndex e) const        \
-    {                                                                          \
-        return as_##lower(e).value();                                          \
-    }
-
 VCC_HANDLE_OF(Typedef, typedef, x.kind == Entity::Kind::TypedefName)
-#undef VCC_HANDLE_OF
 
 inline sema::TypedefDeclaration SemanticAnalysis::new_typedef(uint32_t name,
                                                               sema::Scope scope)

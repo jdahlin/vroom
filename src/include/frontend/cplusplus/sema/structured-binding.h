@@ -38,25 +38,8 @@ class StructuredBindingDeclaration : public Declaring<StructuredBinding>
 namespace cplusplus
 {
 
-#define VCC_HANDLE_OF(Name, lower, condition)                                  \
-    inline Optional<sema::Name> SemanticAnalysis::as_##lower(EntityIndex e)    \
-        const                                                                  \
-    {                                                                          \
-        if (!e)                                                                \
-            return {};                                                         \
-        const Entity &x = entity_table[e];                                     \
-        if (!(condition))                                                      \
-            return {};                                                         \
-        return sema::Name(*this, e);                                           \
-    }                                                                          \
-    inline sema::Name SemanticAnalysis::lower##_of(EntityIndex e) const        \
-    {                                                                          \
-        return as_##lower(e).value();                                          \
-    }
-
 VCC_HANDLE_OF(StructuredBinding, structured_binding,
               x.kind == Entity::Kind::StructuredBinding)
-#undef VCC_HANDLE_OF
 
 inline sema::StructuredBindingDeclaration
 SemanticAnalysis::new_structured_binding(uint32_t name, sema::Scope scope)

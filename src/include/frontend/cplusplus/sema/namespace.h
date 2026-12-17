@@ -32,6 +32,10 @@ class Namespace : public Declared
 
 class NamespaceDeclaration : public Declaring<Namespace>
 {
+  public:
+    /* [namespace.def]: an inline namespace */
+    void declare_inline() const;
+
   private:
     friend class cplusplus::SemanticAnalysis;
     using Declaring::Declaring;
@@ -46,29 +50,17 @@ inline Namespace::operator Scope() const
     return {*analysis, id};
 }
 
+inline void NamespaceDeclaration::declare_inline() const
+{
+    record().inline_ = true;
+}
+
 } // namespace cplusplus::sema
 
 namespace cplusplus
 {
 
-#define VCC_HANDLE_OF(Name, lower, condition)                                  \
-    inline Optional<sema::Name> SemanticAnalysis::as_##lower(EntityIndex e)    \
-        const                                                                  \
-    {                                                                          \
-        if (!e)                                                                \
-            return {};                                                         \
-        const Entity &x = entity_table[e];                                     \
-        if (!(condition))                                                      \
-            return {};                                                         \
-        return sema::Name(*this, e);                                           \
-    }                                                                          \
-    inline sema::Name SemanticAnalysis::lower##_of(EntityIndex e) const        \
-    {                                                                          \
-        return as_##lower(e).value();                                          \
-    }
-
 VCC_HANDLE_OF(Namespace, namespace, x.kind == Entity::Kind::NamespaceEntity)
-#undef VCC_HANDLE_OF
 
 inline sema::NamespaceDeclaration
 SemanticAnalysis::new_namespace(uint32_t name, sema::Scope scope)

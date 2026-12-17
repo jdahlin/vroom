@@ -12,10 +12,21 @@ namespace cplusplus::sema
 
 /* [basic.scope]: a namespace, class, function or block whose names are
    looked up; index 0 is the global namespace */
-class Scope : public Declared
+class Scope
 {
   public:
+    /* the global scope */
     Scope() = default;
+    EntityIndex index() const
+    {
+        return id;
+    }
+    operator EntityIndex() const
+    {
+        return id;
+    }
+    /* 0 of the global scope and of an unnamed one */
+    uint32_t name() const;
     friend bool operator==(Scope a, Scope b)
     {
         return a.id == b.id;
@@ -48,15 +59,22 @@ class Scope : public Declared
     bool in_inline_namespace_set_of(Scope scope) const;
 
   protected:
-    using Declared::Declared;
+    Scope(const SemanticAnalysis &context, EntityIndex entity_index)
+        : analysis(&context), id(entity_index)
+    {
+    }
 
   private:
+    const Entity &entity() const;
+    const SemanticAnalysis *analysis{};
+    EntityIndex id;
     friend class cplusplus::SemanticAnalysis;
+    friend class Declared;
     friend class Namespace;
     friend class Class;
 };
 
-class ScopeDeclaration : public Declaring<Scope>
+class ScopeDeclaration : public Scope
 {
   public:
     /* [basic.scope.param], [basic.scope.temp] */
@@ -65,7 +83,12 @@ class ScopeDeclaration : public Declaring<Scope>
 
   private:
     friend class cplusplus::SemanticAnalysis;
-    using Declaring::Declaring;
+    ScopeDeclaration(SemanticAnalysis &context, EntityIndex made)
+        : Scope(context, made), writer(&context)
+    {
+    }
+    Entity &record() const;
+    SemanticAnalysis *writer{};
 };
 
 } // namespace cplusplus::sema

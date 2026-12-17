@@ -53,21 +53,28 @@ inline void Declaring<Handle>::declare_linkage(Entity::Linkage declared) const
 {
     this->record().linkage_of_name = declared;
 }
-template <typename Handle> inline void Declaring<Handle>::declare_inline() const
-{
-    this->record().inline_ = true;
-}
-template <typename Handle>
-inline void Declaring<Handle>::declare_constexpr(bool immediate) const
-{
-    this->record().constexpr_ = true;
-    this->record().immediate = immediate;
-}
 template <typename Handle> inline void Declaring<Handle>::define() const
 {
     this->record().defined = true;
 }
 
 } // namespace cplusplus::sema
+
+/* the as_X and X_of of a kind of declaration, in that kind's header */
+#define VCC_HANDLE_OF(Name, lower, condition)                                  \
+    inline Optional<sema::Name> SemanticAnalysis::as_##lower(EntityIndex e)    \
+        const                                                                  \
+    {                                                                          \
+        if (!e)                                                                \
+            return {};                                                         \
+        const Entity &x = entity_table[e];                                     \
+        if (!(condition))                                                      \
+            return {};                                                         \
+        return sema::Name(*this, e);                                           \
+    }                                                                          \
+    inline sema::Name SemanticAnalysis::lower##_of(EntityIndex e) const        \
+    {                                                                          \
+        return as_##lower(e).value();                                          \
+    }
 
 #endif

@@ -59,6 +59,10 @@ class Function : public Declared
 class FunctionDeclaration : public Declaring<Function>
 {
   public:
+    /* [dcl.inline] */
+    void declare_inline() const;
+    /* [dcl.constexpr]; immediate: [dcl.consteval] */
+    void declare_constexpr(bool immediate = false) const;
     void declare_exceptions(const ExceptionSpecification &declared) const;
     /* [class.mfct.non.static]: it has `this`, qualified as written */
     void declare_nonstatic_member(Qualifiers cv = {},
@@ -164,29 +168,22 @@ inline FunctionType Function::signature() const
     return analysis->signature(id);
 }
 
+inline void FunctionDeclaration::declare_inline() const
+{
+    record().inline_ = true;
+}
+inline void FunctionDeclaration::declare_constexpr(bool immediate) const
+{
+    record().constexpr_ = true;
+    record().immediate = immediate;
+}
+
 } // namespace cplusplus::sema
 
 namespace cplusplus
 {
 
-#define VCC_HANDLE_OF(Name, lower, condition)                                  \
-    inline Optional<sema::Name> SemanticAnalysis::as_##lower(EntityIndex e)    \
-        const                                                                  \
-    {                                                                          \
-        if (!e)                                                                \
-            return {};                                                         \
-        const Entity &x = entity_table[e];                                     \
-        if (!(condition))                                                      \
-            return {};                                                         \
-        return sema::Name(*this, e);                                           \
-    }                                                                          \
-    inline sema::Name SemanticAnalysis::lower##_of(EntityIndex e) const        \
-    {                                                                          \
-        return as_##lower(e).value();                                          \
-    }
-
 VCC_HANDLE_OF(Function, function, x.kind == Entity::Kind::Function)
-#undef VCC_HANDLE_OF
 
 inline sema::FunctionDeclaration
 SemanticAnalysis::new_function(uint32_t name, sema::Scope scope)
