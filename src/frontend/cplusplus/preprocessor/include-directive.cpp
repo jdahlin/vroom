@@ -412,7 +412,7 @@ void Preprocessor::note_undefined(uint32_t id)
 {
     if (hiding && hidden(identifier_states[id].undefined_at)) {
         size_t length = 0;
-        const char *name = identifier_spelling(id, &length);
+        const char *name = files.identifiers.spelling(id, &length);
         note_hidden_use(name, length);
     }
 }
@@ -421,7 +421,7 @@ void Preprocessor::note_macro_use(int32_t macro)
 {
     if (hiding && hidden(macros[static_cast<size_t>(macro)].location)) {
         size_t length = 0;
-        const char *name = identifier_spelling(
+        const char *name = files.identifiers.spelling(
             macros[static_cast<size_t>(macro)].name, &length);
         note_hidden_use(name, length);
     }

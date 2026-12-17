@@ -325,6 +325,10 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
         PP_ERROR(p, loc, "expected \"FILENAME\" or <FILENAME>");
         return;
     }
+    if (!n) {
+        PP_ERROR(p, floc, "empty filename");
+        return;
+    }
     if (m.bad || m.unknown)
         return;
     f = pp::embed_file_find(p, c, buf.data(), n, angled, &path);

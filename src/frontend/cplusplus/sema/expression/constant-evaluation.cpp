@@ -5534,7 +5534,7 @@ Constness SemanticAnalysis::evaluate_source_location(ConstantEvaluation &state,
     if (which == SourceLocationBuiltin::Function) {
         if (function && entity_table[function].name) {
             size_t length = 0;
-            const char *name = tokens.pp.identifier_spelling(
+            const char *name = tokens.files.identifiers.spelling(
                 entity_table[function].name - 1, &length);
             common::buffer_append(text.get(), name, length);
         }
@@ -5594,7 +5594,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
         size_t length = 0;
         const char *name = "";
         if (m.name)
-            name = tokens.pp.identifier_spelling(m.name - 1, &length);
+            name = tokens.files.identifiers.spelling(m.name - 1, &length);
         for (size_t n = 0; n < names.size(); n++)
             if (length == strlen(names[n]) && !memcmp(name, names[n], length)) {
                 found[n] = true;
@@ -10604,15 +10604,15 @@ bool SemanticAnalysis::ordering_values_evaluated(EntityIndex category,
     for (size_t i = 0; i < 4; i++) {
         LookupResult found = lookup_qualified(
             category,
-            tokens.pp.identifier(names[i],
-                                 static_cast<uint32_t>(strlen(names[i]))) +
+            tokens.files.identifiers.intern(
+                names[i], static_cast<uint32_t>(strlen(names[i]))) +
                 1,
             LookupFilter::Any);
         /* (strong_ordering may define equal without equivalent) */
         if (!found.entity && i == 1)
-            found =
-                lookup_qualified(category, tokens.pp.identifier("equal", 5) + 1,
-                                 LookupFilter::Any);
+            found = lookup_qualified(
+                category, tokens.files.identifiers.intern("equal", 5) + 1,
+                LookupFilter::Any);
         /* (a strong ordering has no unordered) */
         if (!found.entity && i == 3)
             continue;

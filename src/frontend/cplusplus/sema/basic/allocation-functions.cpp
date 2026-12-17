@@ -129,11 +129,13 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
     if (aligned_allocation_declared ||
         !tokens.files.behavior.has(LanguageFeature::AlignedAllocation))
         return;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex std_ =
+        entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
     if (!std_ || !is_namespace(std_) || !std_namespace(std_))
         return;
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier("align_val_t", 11) + 1, LookupFilter::Any);
+        std_, tokens.files.identifiers.intern("align_val_t", 11) + 1,
+        LookupFilter::Any);
     if (found.ambiguous || !found.entity ||
         entity_table[found.entity].kind != Entity::Kind::Enumeration)
         return;
@@ -172,9 +174,11 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
     implicit_aligned_allocation_functions();
     if (!aligned_allocation_declared)
         return false;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex std_ =
+        entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier("align_val_t", 11) + 1, LookupFilter::Any);
+        std_, tokens.files.identifiers.intern("align_val_t", 11) + 1,
+        LookupFilter::Any);
     type = QualifiedType::make(entity_table[found.entity].type.unqualified(),
                                cv_none);
     return true;
@@ -193,7 +197,7 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return 0;
     size_t length = 0;
-    const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
+    const char *spelling = tokens.files.identifiers.spelling(name - 1, &length);
     AllocationFunction kind{};
     if (length == 22 && !memcmp(spelling, "__builtin_operator_new", 22))
         kind = AllocationFunction::New;
@@ -239,8 +243,9 @@ bool SemanticAnalysis::usual_global_allocation(EntityIndex f, bool deallocation)
         const struct Type &k = type_table[t];
         if (!k.entity || entity_table[k.entity].kind != kind)
             return false;
-        uint32_t wanted =
-            tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1;
+        uint32_t wanted = tokens.files.identifiers.intern(
+                              name, static_cast<uint32_t>(strlen(name))) +
+                          1;
         return entity_table[k.entity].name == wanted &&
                std_namespace(entity_table[k.entity].enclosing);
     };
@@ -497,11 +502,12 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
     const struct Type &c = type_table[t.unqualified()];
     if (c.kind != Type::Kind::ClassType)
         return false;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex std_ =
+        entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
     if (!std_ || !is_namespace(std_) || !std_namespace(std_))
         return false;
     LookupResult found = lookup_in_namespace(
-        std_, tokens.pp.identifier("destroying_delete_t", 19) + 1,
+        std_, tokens.files.identifiers.intern("destroying_delete_t", 19) + 1,
         LookupFilter::Any);
     return !found.ambiguous && found.entity && found.entity == c.entity;
 }

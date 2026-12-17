@@ -442,7 +442,7 @@ class ItaniumMangler
        preprocessor's plus one (0 is no identifier) */
     const char *spelling(uint32_t identifier, size_t *length) const
     {
-        return pp.identifier_spelling(identifier - 1, length);
+        return pp.files.identifiers.spelling(identifier - 1, length);
     }
     bool punctuator(SyntaxElement c, PreprocessingOpOrPunc op) const
     {

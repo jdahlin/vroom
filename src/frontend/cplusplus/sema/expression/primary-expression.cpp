@@ -37,7 +37,7 @@ namespace cplusplus
 bool SemanticAnalysis::imaginary_literal(TokenIndex t) const
 {
     OwnedBuffer spelling;
-    tokens.files.spelling(tokens.preprocessing(t), spelling.get());
+    tokens.spelling(t, spelling.get());
     /* a number (no string's or character's), its suffix made of i or j
        and the standard's letters only: 1_widget is a user-defined one */
     const char *text = spelling.data();

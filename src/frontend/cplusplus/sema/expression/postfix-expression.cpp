@@ -324,11 +324,12 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
         !entity_table[shape.entity].details().size)
         return ill_formed(n, "typeid of an incomplete class", "expr.typeid");
     EntityIndex std_ =
-        entity_table.find({}, tokens.pp.identifier("std", 3) + 1);
+        entity_table.find({}, tokens.files.identifiers.intern("std", 3) + 1);
     EntityIndex info = typeid_class;
     if (!info && std_ && is_namespace(std_) && std_namespace(std_)) {
         LookupResult found = lookup_in_namespace(
-            std_, tokens.pp.identifier("type_info", 9) + 1, LookupFilter::Any);
+            std_, tokens.files.identifiers.intern("type_info", 9) + 1,
+            LookupFilter::Any);
         if (found.ambiguous)
             return not_supported_because(
                 n, "namespace.qual", "an ambiguous lookup of std::type_info");
@@ -337,7 +338,8 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     /* [ext.ms] MSVC's <typeinfo> declares class type_info globally too,
        which clang takes under -fms-compatibility */
     if (!info && tokens.files.behavior.microsoft_compatibility)
-        info = entity_table.find({}, tokens.pp.identifier("type_info", 9) + 1);
+        info = entity_table.find(
+            {}, tokens.files.identifiers.intern("type_info", 9) + 1);
     /* (one class for the translation unit, the first one found: clang) */
     typeid_class = info;
     /* [expr.typeid]/1: an lvalue of type const std::type_info, which may be
@@ -2344,8 +2346,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                    associated namespace: nothing else is looked in */
                 OwnedArray<EntityIndex> classes, spaces;
                 size_t spelled_length = 0;
-                const char *spelled =
-                    tokens.pp.identifier_spelling(name - 1, &spelled_length);
+                const char *spelled = tokens.files.identifiers.spelling(
+                    name - 1, &spelled_length);
                 bool associated = associated_namespaces(types, classes, spaces);
                 /* [lex.name]/3: an identifier with a double underscore is
                    reserved to the implementation, which may declare it as
@@ -2384,8 +2386,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                    argument-dependent lookup found any declaration during
                    template substitution (SFINAE, e.g. fmt's format_as) */
                 size_t spelled_length = 0;
-                const char *spelled =
-                    tokens.pp.identifier_spelling(name - 1, &spelled_length);
+                const char *spelled = tokens.files.identifiers.spelling(
+                    name - 1, &spelled_length);
                 if (!builtin_spelled(name) &&
                     !clang_has_builtin(tokens.files.behavior, spelled,
                                        spelled_length))
@@ -4067,7 +4069,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         uint32_t written = tokens.identifier(n.first_token());
         if (allocation_builtin(written)) {
             size_t length = 0;
-            tokens.pp.identifier_spelling(written - 1, &length);
+            tokens.files.identifiers.spelling(written - 1, &length);
             /* (__builtin_operator_delete's 25 characters) */
             bool deallocation = length == 25;
             if (!usual_global_allocation(called, deallocation))

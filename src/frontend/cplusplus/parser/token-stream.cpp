@@ -74,6 +74,19 @@ void TokenStream::resume()
         kept.resize(kept.size() - 1);
     }
     tokens.truncate(tokens.size() - 1);
+    if (c_source) {
+        /* the end's spelling goes with it: the next token is in its place */
+        c_token_end.resize(c_token_end.size() - 1);
+        /* (a prefix of no tokens leaves nothing) */
+        size_t pieces = 0, bytes = 0;
+
+        if (!c_token_end.empty())
+            pieces = c_token_end.back();
+        c_piece_end.resize(pieces);
+        if (!c_piece_end.empty())
+            bytes = c_piece_end.back();
+        c_spellings.resize(bytes);
+    }
     if (!expansion_runs.empty() &&
         expansion_runs.back().first.index() == tokens.size())
         expansion_runs.resize(expansion_runs.size() - 1);
@@ -101,26 +114,158 @@ bool TokenStream::rebuilds_as(const PreprocessingToken &first,
     return first.ud_suffix_offset == ud && first.op_or_punc == t.op_or_punc;
 }
 
+/* the next token, the pragmas before it acted on */
+pp::CxxToken TokenStream::read_c()
+{
+    pp::CxxToken t = {};
+
+    if (c_has_ahead) {
+        c_has_ahead = false;
+        return c_ahead;
+    }
+    for (;;) {
+        pp::cxx_token_next(&*c_source, &t);
+        if (t.token.kind != pp::PpTokenKindDirectiveLine)
+            return t;
+        size_t length = 0;
+        const char *text = pp::cxx_pragma_text(&t, &length);
+        if (text) {
+            /* (a directive's text is the source's, at t's location; a
+               _Pragma's is made, and placed at it) */
+            bool exact = (t.token.flags & pp::PpTokenFlagSourceText) != 0;
+            uint32_t offset = 0;
+
+            if (exact)
+                offset = static_cast<uint32_t>(text - t.token.s);
+            pp.pragma_text(text, length, t.token.loc + offset, exact);
+        }
+    }
+}
+
+void TokenStream::add_c_spelling(const pp::CxxToken *pieces, size_t count)
+{
+    OwnedArray<char> room;
+
+    for (size_t k = 0; k < count; k++) {
+        size_t length = 0;
+
+        if (k)
+            c_spellings.append(' ');
+        if (pieces[k].token.kind != lex::LexTokenEof) {
+            room.resize(pieces[k].token.len);
+            const char *s =
+                pp::cxx_token_spell(&pieces[k], room.data(), &length);
+            memcpy(c_spellings.extend(length), s, length);
+        }
+        c_piece_end.append(c_spellings.size());
+    }
+    c_token_end.append(c_piece_end.size());
+}
+
+void TokenStream::piece_spelling(TokenIndex i, size_t k, common::Buffer *out)
+{
+    make_through(i);
+    if (i.index() >= tokens.size())
+        i = TokenIndex{(tokens.size() - 1)};
+    if (!c_source) {
+        size_t count = 0;
+        files.spelling(pieces(i, &count, false)[k], out);
+        return;
+    }
+    size_t piece = k;
+    if (i.index())
+        piece += c_token_end[i.index() - 1];
+    size_t begin = 0;
+    if (piece) /* (a later piece of a token follows a space) */
+        begin = c_piece_end[piece - 1] + (k != 0);
+    common::buffer_append(out, c_spellings.data() + begin,
+                          c_piece_end[piece] - begin);
+}
+
+/* the pragmas that ran before the token to be appended */
+void TokenStream::note_pragma_changes()
+{
+    if (files.layout_pragma != layout_pragma_before) {
+        /* a layout pragma ran before this token */
+        layout_pragma_before = files.layout_pragma;
+        layout_change_at.append(TokenIndex{tokens.size()});
+        layout_change_to.append(layout_pragma_before);
+    }
+    if (files.floating_point_pragma != floating_pragma_before) {
+        floating_pragma_before = files.floating_point_pragma;
+        floating_change_at.append(TokenIndex{tokens.size()});
+        floating_change_to.append(floating_pragma_before);
+    }
+    if (files.target_pragma != target_pragma_before) {
+        target_pragma_before = files.target_pragma;
+        target_change_at.append(TokenIndex{tokens.size()});
+        target_change_to.append(target_pragma_before);
+    }
+}
+
+void TokenStream::make_more_c(TokenIndex i)
+{
+    OwnedArray<pp::CxxToken> pieces;
+
+    pp::temporary_hold(&*c_source, 1); /* the spellings of this step stay */
+    while (!complete && tokens.size() <= i.index()) {
+        pieces.clear();
+        pieces.append(read_c());
+        note_pragma_changes();
+        uint8_t kind = pieces[0].token.kind;
+        if (kind >= lex::LexTokenString && kind <= lex::LexTokenUtf32String) {
+            /* [lex.phases]/1.6 */
+            for (;;) {
+                pp::CxxToken next = read_c();
+                if (next.token.kind < lex::LexTokenString ||
+                    next.token.kind > lex::LexTokenUtf32String) {
+                    c_ahead = next;
+                    c_has_ahead = true;
+                    break;
+                }
+                pieces.append(next);
+            }
+        }
+        add_c_spelling(pieces.data(), pieces.size());
+        size_t issued = files.diagnostics.messages.size();
+        tokens.append(files.convert(pieces.data(), pieces.size()));
+        Token &made = tokens.back();
+        if (made.kind == TokenKind::Invalid && kind == lex::LexTokenNumber)
+            files.diagnostics.discard_since(issued);
+        if (pieces.size() > 1) {
+            /* pieces() counts them; their text is piece_spelling's */
+            PreprocessingToken piece = rebuild(TokenIndex{tokens.size() - 1});
+            made.kept = true;
+            kept.append({.at = TokenIndex{(tokens.size() - 1)},
+                         .first = preprocessing_tokens.size(),
+                         .count = pieces.size()});
+            for (size_t k = 0; k < pieces.size(); k++)
+                preprocessing_tokens.append(piece);
+        }
+        if (made.kind == TokenKind::Keyword && made.keyword >= 0 &&
+            static_cast<size_t>(made.keyword) < revertible_keywords.size() &&
+            revertible_keywords[static_cast<size_t>(made.keyword)]) {
+            /* [ext:clang_type_trait_names] */
+            c_ahead = read_c();
+            c_has_ahead = true;
+            if (c_ahead.token.kind != lex::LexTokenLeftParen)
+                made.kind = TokenKind::Identifier;
+        }
+        if (kind == lex::LexTokenEof)
+            complete = true;
+    }
+    pp::temporary_hold(&*c_source, 0);
+}
+
 void TokenStream::make_more(TokenIndex i)
 {
+    if (c_source) {
+        make_more_c(i);
+        return;
+    }
     while (!complete && tokens.size() <= i.index()) {
         PreprocessingToken first = read();
-        if (files.layout_pragma != layout_pragma_before) {
-            /* a layout pragma ran before this token */
-            layout_pragma_before = files.layout_pragma;
-            layout_change_at.append(TokenIndex{tokens.size()});
-            layout_change_to.append(layout_pragma_before);
-        }
-        if (files.floating_point_pragma != floating_pragma_before) {
-            floating_pragma_before = files.floating_point_pragma;
-            floating_change_at.append(TokenIndex{tokens.size()});
-            floating_change_to.append(floating_pragma_before);
-        }
-        if (files.target_pragma != target_pragma_before) {
-            target_pragma_before = files.target_pragma;
-            target_change_at.append(TokenIndex{tokens.size()});
-            target_change_to.append(target_pragma_before);
-        }
+        note_pragma_changes();
         size_t begin = preprocessing_tokens.size();
         preprocessing_tokens.append(first);
         if (is_string_literal(first)) {
@@ -304,6 +449,21 @@ SourcePosition TokenStream::position(TokenIndex i)
 size_t TokenStream::spelling(TokenIndex i, common::Buffer *out)
 {
     size_t count = 0, written = 0;
+    if (c_source) {
+        make_through(i);
+        size_t at = i.index();
+        if (at >= tokens.size())
+            at = tokens.size() - 1;
+        size_t first = 0;
+        if (at)
+            first = c_token_end[at - 1];
+        size_t begin = 0;
+        if (first)
+            begin = c_piece_end[first - 1];
+        written = c_piece_end[c_token_end[at] - 1] - begin;
+        common::buffer_append(out, c_spellings.data() + begin, written);
+        return written;
+    }
     const PreprocessingToken *piece = pieces(i, &count, false);
     for (size_t k = 0; k < count; k++) {
         if (piece[k].kind == PreprocessingTokenKind::EndOfFile)
@@ -338,7 +498,13 @@ uint32_t TokenStream::identifier(TokenIndex i)
     if (t.identifier)
         return t.identifier;
     Token &own = tokens[i];
-    own.identifier = pp.identifier(rebuild(i, false)) + 1;
+    if (c_source) {
+        OwnedBuffer s;
+        spelling(i, s.get());
+        own.identifier =
+            files.identifiers.intern_written(s.data(), s.size()) + 1;
+    } else
+        own.identifier = pp.identifier(rebuild(i, false)) + 1;
     return own.identifier;
 }
 

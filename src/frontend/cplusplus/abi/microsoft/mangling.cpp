@@ -152,7 +152,7 @@ struct MicrosoftNames {
             common::buffer_append(out, &digit, 1);
         } else {
             size_t length = 0;
-            const char *text = pp.identifier_spelling(name - 1, &length);
+            const char *text = pp.files.identifiers.spelling(name - 1, &length);
             common::buffer_append(out, text, length);
             common::buffer_string_append(out, "@");
             if (count < 10)
@@ -453,7 +453,7 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
     size_t length = 0;
     const char *name = "";
     if (x.name)
-        name = pp.identifier_spelling(x.name - 1, &length);
+        name = pp.files.identifiers.spelling(x.name - 1, &length);
     bool main = !x.enclosing && x.kind == Entity::Kind::Function &&
                 length == 4 && !memcmp(name, "main", 4);
     if (x.c_language_linkage || main) {

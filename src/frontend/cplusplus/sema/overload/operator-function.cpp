@@ -52,7 +52,8 @@ uint32_t SemanticAnalysis::operator_identifier(const char *rest,
     OwnedBuffer spelling;
     common::buffer_string_append(spelling.get(), "operator");
     common::buffer_append(spelling.get(), rest, length);
-    return tokens.pp.identifier(spelling.data(), spelling.size()) + 1;
+    return tokens.files.identifiers.intern(spelling.data(), spelling.size()) +
+           1;
 }
 
 uint32_t

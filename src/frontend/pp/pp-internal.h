@@ -135,6 +135,7 @@ enum {
     PpBuiltinIncludeLevel,
     PpBuiltinFltEvalMethod,
     PpBuiltinPragma,
+    PpBuiltinMicrosoftPragma,
     PpBuiltinHasAttribute,
     PpBuiltinHasBuiltin,
     PpBuiltinHasFeature,
@@ -169,11 +170,11 @@ struct Macro {
     const lex::Token *
         parameter_list; /* function-like: "(" ... ")" (plist[0, nplist)), for -dM */
     const char *source;
-    const uint8_t
+    const uint32_t
         *parameter_indices; /* per body token: parameter index + 1, or 0 */
     uint32_t body_count, name;
     uint32_t hash; /* pp_macro_canonical_get */
-    uint16_t parameter_count, parameter_list_count;
+    uint32_t parameter_count, parameter_list_count;
     uint8_t kind, flags, builtin;
 };
 
@@ -307,9 +308,15 @@ inline MacroEntry MacroEntry::defined_only()
 namespace pp
 {
 
-/* -pedantic warnings on hot paths (__COUNTER__, every #define of a variadic macro): their
+/* warnings on hot paths (__COUNTER__, every #define of a variadic macro, -Wundef): their
    command-line state, once per TU, so the common case (off, no pragmas) is one test */
-enum { PpWarningC2y, PpWarningVariadicMacro, PpWarningCount };
+enum {
+    PpWarningC2y,
+    PpWarningVariadicMacro,
+    PpWarningUndef,
+    PpWarningUnusedMacros,
+    PpWarningCount
+};
 
 struct Recording {
     int on; /* n > 0 */
@@ -344,11 +351,15 @@ struct Recording {
     size_t spelling_bytes;
 };
 
+enum class LineMarkSystem : uint8_t { None, System, User };
 struct LineMark {                 /* #line / GNU line markers */
     uint32_t file, offset;        /* in fent fe, from byte offset off on */
     uint32_t physical_line, line; /* physical line pline is line */
     const char *name;             /* presumed file name, or NULL */
     uint32_t name_length;
+    /* a line marker with a file name: its lines are a system header's (flag 3)
+       or not; None: as before it (#line) */
+    pp::LineMarkSystem system;
 };
 
 struct DiagnosticNode {
@@ -358,12 +369,22 @@ struct DiagnosticNode {
 };
 
 struct MacroDefineRecord;
+/* -Wunused-macros: a macro of the main file that nothing has used yet */
+struct UnusedMacro {
+    uint32_t id, loc;
+};
 struct Context {
     pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
+    uint32_t main_file_index; /* files[] of the main file (main_enter) */
+    pp::UnusedMacro *unused_macros;
+    uint32_t unused_macro_count, unused_macro_capacity;
     /* assembler mode or C++20: identifiers that are no macro have more to
        do (identifier_hooks_run); one test for C */
     bool identifier_hooks;
+    /* cxx_token_next's look ahead */
+    pp::Ptok cxx_ahead;
+    bool cxx_has_ahead;
     pp::PpContext *contexts;
     int context_depth, file_context_count;
     common::Arena permanent_region, temporary_region;
@@ -526,6 +547,12 @@ VPRIV void diag_pragma_file_end(pp::Context *p, uint32_t fe);
     } while (0)
 
 VPRIV void diag_warning_cache_fill(pp::Context *p);
+
+/* macro.cpp: called while unused_macro_count is not 0 */
+VPRIV void unused_macro_used(pp::Context *p, uint32_t id);
+/* id's definition ends (#undef, another #define): warn if nothing used it */
+VPRIV void unused_macro_end(pp::Context *p, uint32_t id);
+VPRIV void unused_macros_report(pp::Context *p);
 
 /* false: warning k cannot be reported in this TU (off on the command line, no pragmas) */
 static inline bool warning_is_possible(pp::Context *p, int k)
@@ -707,6 +734,8 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
 static inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
                                          const char *src, uint32_t loc);
 const char *token_spell(const pp::Ptok *t, char *buf, size_t *len);
+/* the bytes of a line splice at s[i] (n: the end); 0: none */
+VPRIV size_t splice_length(const char *s, size_t i, size_t n);
 VPRIV char *token_spell_to(char *dst, const pp::Ptok *t);
 static inline char *token_spell_to_padded(char *dst, const pp::Ptok *t);
 static inline void scratch_token_push(pp::Context *p, const pp::Ptok *t);
@@ -965,6 +994,8 @@ static inline bool macro_is_defined(pp::Context *p, uint32_t id)
 
     if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 1);
+    if (p->unused_macro_count) [[unlikely]]
+        pp::unused_macro_used(p, id);
     return static_cast<bool>(e);
 }
 

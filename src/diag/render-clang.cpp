@@ -398,7 +398,7 @@ VPRIV bool diag_head_render(pp::Context *p, common::Buffer *b,
         common::buffer_string_append(b, DIAG_COLOR_RESET);
     common::buffer_string_append(b, "\n");
     *ep = e;
-    return has && !p->options->diag_nocaret &&
+    return has && !p->options->diag_nocaret && !d->no_snippet &&
            d->loc - e->location_base < e->lex_file->size;
 }
 

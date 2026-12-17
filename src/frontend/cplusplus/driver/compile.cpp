@@ -231,6 +231,8 @@ class Reporter
        reported in (0, its start, for one the front end has no file for) */
     uint32_t place(SourceLocation location)
     {
+        if (files.c_preprocessor)
+            return files.c_location(location); /* the engine's own */
         Optional<const SourceFiles::Entry &> e = files.find(location);
         if (!e)
             return 0;
@@ -372,6 +374,20 @@ struct UnitProcess {
     Optional<cc::Context &> &lowered;
 };
 
+/* the main file, after the prefix */
+static bool compile_main_enter(const UnitProcess &here, TokenStream &tokens,
+                               const char *path, const CplusplusDelta &d)
+{
+    if (!tokens.reads_c_preprocessor())
+        return tokens.pp.enter_main(path);
+    return pp::main_enter(here.p, {.path = path,
+                                   .text = here.o->text,
+                                   .text_length = here.o->text_length,
+                                   .definitions = d.defines,
+                                   .definitions_length = d.defines_length,
+                                   .search = d.search});
+}
+
 /* Pass: resume preprocessing, parsing, and semantic analysis after a PCH or
    -fcxx-prefix= boundary.  Returns 0 on success, 1 on error. */
 static int pass_sema_resume_after_prefix(UnitFrame &f, const UnitProcess &here,
@@ -389,8 +405,8 @@ static int pass_sema_resume_after_prefix(UnitFrame &f, const UnitProcess &here,
 
     if (o->boundary)
         o->boundary(o->boundary_context, &path);
+    CplusplusDelta d = {};
     if (o->delta) {
-        CplusplusDelta d = {};
         if (!o->delta(o->delta_context, &d))
             return 1;
         if (d.search) {
@@ -409,11 +425,11 @@ static int pass_sema_resume_after_prefix(UnitFrame &f, const UnitProcess &here,
             diagnostics.messages.clear();
             diagnostics.error_count = diagnostics.warning_count =
                 diagnostics.fatal_count = 0;
-            if (d.defines_length)
+            if (d.defines_length && !tokens.reads_c_preprocessor())
                 tokens.pp.define_after_prefix(d.defines, d.defines_length);
         }
     }
-    if (!tokens.pp.enter_main(path)) {
+    if (!compile_main_enter(here, tokens, path, d)) {
         dprintf(o->errfd, "vcc: error: cannot read %s\n", path);
         return 1;
     }
@@ -869,7 +885,9 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
 
     OwnedObject<Preprocessor> pp_object(files, options);
     Preprocessor &pp = *pp_object;
-    if (!pp.start(o->path)) {
+    bool c_preprocessor =
+        cplusplus_reads_c_preprocessor(o->arguments, o->argument_count);
+    if (!c_preprocessor && !pp.start(o->path)) {
         dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);
         return 1;
     }
@@ -880,6 +898,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         {
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;
+            if (c_preprocessor)
+                tokens.read_c_preprocessor(*p);
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());
@@ -943,6 +963,28 @@ int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
 }
 
 } // namespace cplusplus
+
+const char *cplusplus_prefix(const char *const *arguments, int count)
+{
+    const char *prefix = "";
+
+    for (int i = 0; i < count; i++)
+        if (!strncmp(arguments[i], "-fcxx-prefix=", 13))
+            prefix = arguments[i] + 13;
+    return prefix;
+}
+
+bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count)
+{
+    /* an image keeps the front end's memory, not the C preprocessor's */
+    bool reads = !port::image_zone_on && !port::image_zone_loaded;
+
+    for (int i = 0; i < count; i++)
+        reads &= strncmp(arguments[i], "-fcxx-dump=", 11) != 0 &&
+                 /* which names the prefix's files hide is the old one's */
+                 strcmp(arguments[i], "-fcxx-prefix-checked") != 0;
+    return reads;
+}
 
 int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
                       const cc::Options *co)

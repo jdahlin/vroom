@@ -30,11 +30,18 @@
 #include "frontend/cplusplus/enum-array.h"
 #include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/optional.h"
+#include "frontend/cplusplus/identifier-table.h"
 
 namespace port
 {
 struct FileStat;
 } // namespace port
+
+namespace pp
+{
+struct Context;
+struct CxxToken;
+} // namespace pp
 
 namespace cplusplus
 {
@@ -680,6 +687,13 @@ struct RoundedLiterals {
 };
 
 /* [lex.phases]/1.3: decomposes a source file into preprocessing tokens */
+/* where the converter reads the spellings of the preprocessing tokens it
+   was handed: this front end's files, or the C preprocessor's tokens */
+struct SpellingSource {
+    const PreprocessingToken *pieces = {};
+    Optional<const pp::CxxToken &> c_first; /* the one pieces[0] stands for */
+};
+
 class Lexer
 {
   public:
@@ -713,6 +727,10 @@ class Lexer
     RoundedLiterals *rounded_literals = {};
     /* [lex.phases]/1.7: "Each preprocessing token is converted into a token" */
     Token convert(const PreprocessingToken &pp);
+    /* the same for the C preprocessor's tokens: count string literals (or
+       one token of another kind), their identifiers numbered in table */
+    Token convert(const pp::CxxToken *pieces, size_t count,
+                  IdentifierTable &table);
     /* convert's keyword answer by identifier number (preprocessing_token::
        identifier): the keyword's index plus two, 1 for none, 0 not yet
        asked */
@@ -726,6 +744,14 @@ class Lexer
     Token convert_string_literals(const PreprocessingToken *pieces,
                                   size_t count);
 
+  private:
+    Token convert_from(const PreprocessingToken &pp,
+                       const SpellingSource &source);
+    Token concatenate(const SpellingSource &source, size_t count);
+    void spelled(const SpellingSource &source, size_t k,
+                 common::Buffer *out) const;
+
+  public:
     const SourceFile &file;
     const ImplementationDefinedBehavior &behavior;
     DiagnosticConsumer &diagnostics;
@@ -828,6 +854,9 @@ const char *clang_token_name(const Lexer &l, const Token &token);
 class SourceFiles
 {
   public:
+    /* when set, the translation unit's locations are the C preprocessor's,
+       and position and in_system_header ask it */
+    Optional<const pp::Context &> c_preprocessor;
     struct Entry {
         Entry(const ImplementationDefinedBehavior &behavior,
               DiagnosticConsumer &diagnostics, LexerOptions options)
@@ -846,7 +875,22 @@ class SourceFiles
         bool system_header = false;
         /* the translation unit's main source file ([lex.phases]/1) */
         bool main = false;
+        /* with c_preprocessor, a copy of a #pragma's text: where it is in
+           the preprocessor's locations, 0 if none; exact: character for
+           character */
+        SourceLocation c_origin = 0;
+        bool c_origin_exact = false;
     };
+    /* with c_preprocessor, locations of this class's own texts start here,
+       above the preprocessor's */
+    static constexpr SourceLocation OWN_LOCATIONS = 0x80000000u;
+    void use_c_preprocessor(const pp::Context &p)
+    {
+        c_preprocessor = p;
+        next_base = OWN_LOCATIONS;
+    }
+    /* location as the C preprocessor names it */
+    SourceLocation c_location(SourceLocation location) const;
 
     SourceFiles(const ImplementationDefinedBehavior &behavior,
                 DiagnosticConsumer &diagnostics);
@@ -905,6 +949,7 @@ class SourceFiles
        offset plus one of the current one (0: none), target_stack the ones
        the open pushes replaced */
     OwnedBuffer target_strings;
+    IdentifierTable identifiers;
     uint32_t target_pragma = 0;
     OwnedArray<uint32_t> target_stack;
     /* text that is not a file: the predefined macros, the command line's,
@@ -922,6 +967,8 @@ class SourceFiles
        one, or a line marker's flag 3 made the lines after it one ([GNU cpp
        manual 9, Preprocessor Output]) */
     bool in_system_header(SourceLocation location) const;
+    /* not a header's nor the predefines' */
+    bool in_main_file(SourceLocation location) const;
     /* a line marker at location, its flags 3 or not */
     void mark_system_header(SourceLocation location, bool system);
     Entry &operator[](size_t i)
@@ -940,6 +987,11 @@ class SourceFiles
     Token convert(const PreprocessingToken &token);
     Token convert_string_literals(const PreprocessingToken *pieces,
                                   size_t count);
+    /* ... of the C preprocessor's tokens */
+    Token convert(const pp::CxxToken *pieces, size_t count)
+    {
+        return conversion.lex.convert(pieces, count, identifiers);
+    }
     const Lexer &phase7() const
     {
         return conversion.lex;
@@ -1151,6 +1203,11 @@ struct StatMemo {
 
 struct Preprocessor {
   public:
+    /* a pragma the C preprocessor passed on, the text after #pragma: the
+       same handlers act on it */
+    /* a #pragma's text from the C preprocessor, at origin there */
+    void pragma_text(const char *text, size_t length, SourceLocation origin,
+                     bool exact);
     Preprocessor(SourceFiles &files, const PreprocessorOptions &options);
     Preprocessor(const Preprocessor &) = delete;
     Preprocessor &operator=(const Preprocessor &) = delete;
@@ -1174,25 +1231,18 @@ struct Preprocessor {
 
     /* the implementation, one file per subclause */
 
-    /* ---- identifiers: immutable spellings/hashes, and TU-local macro/poison
-       state (HU4) */
-    struct InternedIdentifier {
-        uint32_t spelling_offset, length, hash;
-    };
+    /* ---- identifiers: TU-local macro/poison state of each one, by its
+       number in files.identifiers (HU4) */
     struct IdentifierState {
         int32_t macro = -1;
         bool poisoned = false;
         /* where another file's #define was undone: -fcxx-prefix-checked */
         SourceLocation undefined_at = 0;
     };
-    OwnedArray<InternedIdentifier> identifiers;
     OwnedArray<IdentifierState> identifier_states;
-    OwnedArray<char> identifier_spellings;
-    OwnedArray<uint32_t> identifier_slots;
     OwnedBuffer spelling_buffer;
     uint32_t identifier(const char *spelling, size_t n);
     uint32_t identifier(const PreprocessingToken &token);
-    const char *identifier_spelling(uint32_t id, size_t *n) const;
     DiagnosticMessage &quoted(DiagnosticMessage &m,
                               const PreprocessingToken &token);
 
