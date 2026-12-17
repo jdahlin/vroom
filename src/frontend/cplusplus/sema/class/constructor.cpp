@@ -3898,7 +3898,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                     !function_templates.at_index(i).unusable) {
                     FunctionTemplate copy = function_templates.at_index(i);
                     copy.name = to;
-                    function_templates.append(copy);
+                    new_template(copy);
                 }
         }
         for (EntityIndex k : constructors_of(base_class)) {

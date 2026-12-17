@@ -344,7 +344,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
         entity_table.bind(outer, name, held);
     }
     record.name = held;
-    function_templates.append(record);
+    new_template(record);
     return AnalysisResult::WellFormed;
 }
 

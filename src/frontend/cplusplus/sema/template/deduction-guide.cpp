@@ -129,7 +129,7 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     entity_table[record.entity].type = type;
     if (!is_namespace(outer))
         entity_table[record.entity].inline_ = true;
-    function_templates.append(record);
+    new_template(record);
     return AnalysisResult::WellFormed;
 }
 
@@ -171,7 +171,7 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
             entity_table[record.entity].type = type;
             if (!is_namespace(outer))
                 entity_table[record.entity].inline_ = true;
-            function_templates.append(record);
+            new_template(record);
         }
     }
     if (r == AnalysisResult::Unsupported) {
@@ -400,7 +400,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     entity_table[record.entity].type = type;
     if (!is_namespace(outer))
         entity_table[record.entity].inline_ = true;
-    function_templates.append(record);
+    new_template(record);
     return AnalysisResult::WellFormed;
 }
 

@@ -131,7 +131,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
         InstantiationRecord inv_rec = orig;
         inv_rec.template_entity = inv_tmpl;
         inv_rec.specialization = invoke;
-        instantiations.append(inv_rec);
+        new_specialization(inv_rec);
         entity_table[invoke].instantiation =
             InstantiationRef::at(instantiations.size() - 1);
 
@@ -149,7 +149,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
         InstantiationRecord conv_rec = orig;
         conv_rec.template_entity = conv_tmpl;
         conv_rec.specialization = conversion;
-        instantiations.append(conv_rec);
+        new_specialization(conv_rec);
         entity_table[conversion].instantiation =
             InstantiationRef::at(instantiations.size() - 1);
     }

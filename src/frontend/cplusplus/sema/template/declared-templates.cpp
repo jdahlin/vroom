@@ -816,7 +816,7 @@ AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
                                          "a placeholder declarator");
     }
     entity_table[e].template_record = TemplateRef::at(own);
-    function_templates.append(record);
+    new_template(record);
     return AnalysisResult::WellFormed;
 }
 
@@ -1396,7 +1396,7 @@ TypeIndex SemanticAnalysis::dependent_specialization(
     entity_table[e].instantiation = InstantiationRef::at(index);
     entity_table[e].linkage_of_name = entity_table[t].linkage_of_name;
     record.specialization = e;
-    instantiations.append(record);
+    new_specialization(record);
     return entity_table[e].type.unqualified();
 }
 
@@ -2756,7 +2756,7 @@ void SemanticAnalysis::hold_template_name(FunctionTemplate &record,
     entity_table[held].held_by_template = true;
     entity_table.bind(outer, name, held);
     record.name = held;
-    function_templates.append(record);
+    new_template(record);
 }
 
 /* the number of a simple-declaration's leading attribute-specifier-seqs

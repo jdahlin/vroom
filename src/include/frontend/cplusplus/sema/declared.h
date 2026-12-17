@@ -174,6 +174,55 @@ inline bool Field::mutable_member() const
     return entity().mutable_member;
 }
 
+inline EntityIndex Template::entity() const
+{
+    return analysis->function_templates[id].entity;
+}
+inline EntityIndex Template::name() const
+{
+    return analysis->function_templates[id].name;
+}
+inline bool Template::class_template() const
+{
+    return analysis->function_templates[id].is_class;
+}
+inline bool Template::alias_template() const
+{
+    return analysis->function_templates[id].is_alias;
+}
+inline uint32_t Template::parameter_count() const
+{
+    return analysis->function_templates[id].parameter_count;
+}
+inline SyntaxRef Template::declaration() const
+{
+    return analysis->function_templates[id].declaration;
+}
+inline SyntaxRef Template::definition() const
+{
+    return analysis->function_templates[id].definition;
+}
+inline EntityIndex Specialization::entity() const
+{
+    return analysis->instantiations[id].specialization;
+}
+inline EntityIndex Specialization::template_entity() const
+{
+    return analysis->instantiations[id].template_entity;
+}
+inline uint32_t Specialization::argument_count() const
+{
+    return analysis->instantiations[id].argument_count;
+}
+inline bool Specialization::explicit_specialization() const
+{
+    return analysis->instantiations[id].explicit_specialization;
+}
+inline bool Specialization::defined() const
+{
+    return analysis->instantiations[id].defined;
+}
+
 } // namespace cplusplus::sema
 
 namespace cplusplus
@@ -203,6 +252,33 @@ VCC_HANDLE_OF(Field, field,
 VCC_HANDLE_OF(Typedef, typedef, x.kind == Entity::Kind::TypedefName)
 VCC_HANDLE_OF(Namespace, namespace, x.kind == Entity::Kind::NamespaceEntity)
 #undef VCC_HANDLE_OF
+
+inline Optional<sema::Template>
+SemanticAnalysis::as_template(EntityIndex e) const
+{
+    if (!e || !entity_table[e].template_record)
+        return {};
+    return sema::Template(*this, entity_table[e].template_record);
+}
+inline Optional<sema::Specialization>
+SemanticAnalysis::as_specialization(EntityIndex e) const
+{
+    if (!e || !entity_table[e].instantiation)
+        return {};
+    return sema::Specialization(*this, entity_table[e].instantiation);
+}
+inline sema::Template
+SemanticAnalysis::new_template(const FunctionTemplate &record)
+{
+    function_templates.append(record);
+    return {*this, TemplateRef::at(function_templates.size() - 1)};
+}
+inline sema::Specialization
+SemanticAnalysis::new_specialization(const InstantiationRecord &record)
+{
+    instantiations.append(record);
+    return {*this, InstantiationRef::at(instantiations.size() - 1)};
+}
 
 inline sema::FunctionDeclaration
 SemanticAnalysis::new_function(uint32_t name, EntityIndex scope)

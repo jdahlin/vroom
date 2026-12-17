@@ -1151,7 +1151,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
                 template_arguments[first + i]);
     }
     auto index = instantiations.size();
-    instantiations.append(record);
+    new_specialization(record);
     return index;
 }
 

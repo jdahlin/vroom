@@ -783,7 +783,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 FunctionTemplate copy = imported;
                 copy.name = prior;
                 copy.unusable = poisoned;
-                function_templates.append(copy);
+                new_template(copy);
             }
             for (size_t i = 0, k = template_name_functions.size(); i < k; i++) {
                 const TemplateNameFunction imported =

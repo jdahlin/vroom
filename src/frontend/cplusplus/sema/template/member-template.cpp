@@ -411,7 +411,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
     }
     if (prior) {
         record.name = prior;
-        function_templates.append(record);
+        new_template(record);
     } else {
         hold_template_name(record, name, c);
     }
@@ -605,7 +605,7 @@ void SemanticAnalysis::introduce_member_templates(sema::Class c,
             !function_templates.at_index(i).unusable) {
             FunctionTemplate copy = function_templates.at_index(i);
             copy.name = held;
-            function_templates.append(copy);
+            new_template(copy);
         }
 }
 

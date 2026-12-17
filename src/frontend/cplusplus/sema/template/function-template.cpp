@@ -757,8 +757,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                 other.unusable = true;
     }
     record_written_parameter_names(record, function_parameters);
-    function_templates.append(record);
-    last_function_template = TemplateRef::at(function_templates.size() - 1);
+    const sema::Template made = new_template(record);
+    last_function_template = made.ref();
     if (defaults)
         hold_template_defaults(last_function_template.number());
     return AnalysisResult::WellFormed;

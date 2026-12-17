@@ -268,6 +268,70 @@ class ScopeDeclaration : public Declaring<Scope>
     using Declaring::Declaring;
 };
 
+/* [temp]: a template, by its record; records are complete when added */
+class Template
+{
+  public:
+    Template() = default;
+    TemplateRef ref() const
+    {
+        return id;
+    }
+    friend bool operator==(Template a, Template b)
+    {
+        return a.id == b.id;
+    }
+    EntityIndex entity() const;
+    EntityIndex name() const;
+    /* [temp.pre]: a class template, an alias template */
+    bool class_template() const;
+    bool alias_template() const;
+    uint32_t parameter_count() const;
+    /* the template-declaration, and the one that defines it, if any */
+    SyntaxRef declaration() const;
+    SyntaxRef definition() const;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    Template(const SemanticAnalysis &context, TemplateRef record)
+        : analysis(&context), id(record)
+    {
+    }
+    const SemanticAnalysis *analysis{};
+    TemplateRef id;
+};
+
+/* [temp.spec]: a specialization, by its instantiation record */
+class Specialization
+{
+  public:
+    Specialization() = default;
+    InstantiationRef ref() const
+    {
+        return id;
+    }
+    friend bool operator==(Specialization a, Specialization b)
+    {
+        return a.id == b.id;
+    }
+    /* what it declares, and the template it is a specialization of */
+    EntityIndex entity() const;
+    EntityIndex template_entity() const;
+    uint32_t argument_count() const;
+    /* [temp.expl.spec] */
+    bool explicit_specialization() const;
+    bool defined() const;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    Specialization(const SemanticAnalysis &context, InstantiationRef record)
+        : analysis(&context), id(record)
+    {
+    }
+    const SemanticAnalysis *analysis{};
+    InstantiationRef id;
+};
+
 } // namespace cplusplus::sema
 
 #endif

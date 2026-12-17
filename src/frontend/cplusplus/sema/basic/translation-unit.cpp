@@ -778,7 +778,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                 if (function_templates.at_index(i).name == prior) {
                     FunctionTemplate copy = function_templates.at_index(i);
                     copy.name = held;
-                    function_templates.append(copy);
+                    new_template(copy);
                 }
             for (size_t i = 0, k = template_name_functions.size(); i < k; i++)
                 if (template_name_functions[i].name == prior)

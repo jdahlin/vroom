@@ -2896,6 +2896,18 @@ class SemanticAnalysis
     sema::TypedefDeclaration new_typedef(uint32_t name, EntityIndex scope);
     sema::NamespaceDeclaration new_namespace(uint32_t name, EntityIndex scope);
     sema::ScopeDeclaration new_block_scope(EntityIndex outer);
+
+  private:
+    struct FunctionTemplate;
+    struct InstantiationRecord;
+
+  public:
+    friend class sema::Template;
+    friend class sema::Specialization;
+    Optional<sema::Template> as_template(EntityIndex e) const;
+    Optional<sema::Specialization> as_specialization(EntityIndex e) const;
+    sema::Template new_template(const FunctionTemplate &record);
+    sema::Specialization new_specialization(const InstantiationRecord &record);
     /* none for EntityIndex{} */
     /* gives c up after an error: it is no longer declared() */
     void abandon(sema::Class c);

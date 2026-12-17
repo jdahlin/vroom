@@ -996,7 +996,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
     for (const TemplateArgument &a : deduced)
         template_arguments.append(a);
     auto index = instantiations.size();
-    instantiations.append(record);
+    new_specialization(record);
     SyntaxRef defined_by = ft.definition;
     if (pattern)
         defined_by =

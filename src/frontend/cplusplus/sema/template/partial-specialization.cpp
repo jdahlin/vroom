@@ -232,7 +232,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
     record.pattern_count = arguments.size();
     for (const TemplateArgument &a : arguments)
         template_arguments.append(a);
-    function_templates.append(record);
+    new_template(record);
     /* [basic.def.odr]/1: an equivalent partial specialization defined
        before (its initializer given in the class, then again outside it)
        is a redefinition; one declared there without an initializer is
@@ -1077,7 +1077,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                     provisional.is_class = true;
                     provisional.primary = ct;
                     const size_t at = function_templates.size();
-                    function_templates.append(provisional);
+                    new_template(provisional);
                     bool satisfied = true;
                     AnalysisResult judged = template_constraints_satisfied(
                         TemplateRef::at(at), d, satisfied);
@@ -1156,7 +1156,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     }
     for (const TemplateArgument &a : arguments)
         template_arguments.append(a);
-    function_templates.append(record);
+    new_template(record);
     /* normalization substituting a composite argument (Foo<T&> into
        True<T*>) may fail, which makes it not more specialized
        ([temp.constr.normal]/1): not judged */
