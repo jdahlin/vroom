@@ -102,7 +102,7 @@ struct State {
     uint32_t bound_count;
 };
 
-thread_local State S;
+thread_local State state;
 
 template <typename T> void reserve(T *&p, uint64_t n, const char *what)
 {
@@ -113,40 +113,40 @@ template <typename T> void reserve(T *&p, uint64_t n, const char *what)
 
 void state_reserve()
 {
-    reserve(S.field_of, VIR_MAX_INS, "vir: promote");
-    reserve(S.block_of, VIR_MAX_INS, "vir: promote");
-    reserve(S.slot_first, VIR_MAX_SLOT, "vir: promote");
-    reserve(S.bad, VIR_MAX_SLOT, "vir: promote");
-    reserve(S.pad_reached, VIR_MAX_BLK, "vir: promote");
-    reserve(S.fields, PROMOTE_FIELDS, "vir: promote");
-    reserve(S.memsets, PROMOTE_FIELDS, "vir: promote");
-    reserve(S.access_first, PROMOTE_FIELDS + 1, "vir: promote");
-    reserve(S.accesses, VIR_MAX_INS, "vir: promote");
-    reserve(S.frontier_first, VIR_MAX_BLK + 1, "vir: promote");
-    reserve(S.frontier, PROMOTE_POOL, "vir: promote");
-    reserve(S.live, VIR_MAX_BLK, "vir: promote");
-    reserve(S.defined, VIR_MAX_BLK, "vir: promote");
-    reserve(S.placed, VIR_MAX_BLK, "vir: promote");
-    reserve(S.has_parameter, VIR_MAX_BLK, "vir: promote");
-    reserve(S.work, VIR_MAX_BLK, "vir: promote");
-    reserve(S.entry_live, PROMOTE_FIELDS, "vir: promote");
-    reserve(S.phi_first, VIR_MAX_BLK + 1, "vir: promote");
-    reserve(S.phi_count, VIR_MAX_BLK, "vir: promote");
-    reserve(S.phis, PROMOTE_POOL, "vir: promote");
-    reserve(S.phis_sorted, PROMOTE_POOL, "vir: promote");
-    reserve(S.end_first, VIR_MAX_BLK, "vir: promote");
-    reserve(S.end_count, VIR_MAX_BLK, "vir: promote");
-    reserve(S.ends, PROMOTE_POOL, "vir: promote");
-    reserve(S.order, VIR_MAX_BLK, "vir: promote");
-    reserve(S.current, PROMOTE_FIELDS, "vir: promote");
-    reserve(S.current_set, PROMOTE_FIELDS, "vir: promote");
-    reserve(S.zero, PROMOTE_FIELDS, "vir: promote");
-    reserve(S.terminator, VIR_MAX_BLK, "vir: promote");
-    reserve(S.touched, PROMOTE_FIELDS, "vir: promote");
-    reserve(S.slot_variable, VIR_MAX_SLOT, "vir: promote");
-    reserve(S.slot_bind_block, VIR_MAX_SLOT, "vir: promote");
-    reserve(S.slot_bind_before, VIR_MAX_SLOT, "vir: promote");
-    reserve(S.bound, VIR_MAX_SLOT, "vir: promote");
+    reserve(state.field_of, VIR_MAX_INS, "vir: promote");
+    reserve(state.block_of, VIR_MAX_INS, "vir: promote");
+    reserve(state.slot_first, VIR_MAX_SLOT, "vir: promote");
+    reserve(state.bad, VIR_MAX_SLOT, "vir: promote");
+    reserve(state.pad_reached, VIR_MAX_BLK, "vir: promote");
+    reserve(state.fields, PROMOTE_FIELDS, "vir: promote");
+    reserve(state.memsets, PROMOTE_FIELDS, "vir: promote");
+    reserve(state.access_first, PROMOTE_FIELDS + 1, "vir: promote");
+    reserve(state.accesses, VIR_MAX_INS, "vir: promote");
+    reserve(state.frontier_first, VIR_MAX_BLK + 1, "vir: promote");
+    reserve(state.frontier, PROMOTE_POOL, "vir: promote");
+    reserve(state.live, VIR_MAX_BLK, "vir: promote");
+    reserve(state.defined, VIR_MAX_BLK, "vir: promote");
+    reserve(state.placed, VIR_MAX_BLK, "vir: promote");
+    reserve(state.has_parameter, VIR_MAX_BLK, "vir: promote");
+    reserve(state.work, VIR_MAX_BLK, "vir: promote");
+    reserve(state.entry_live, PROMOTE_FIELDS, "vir: promote");
+    reserve(state.phi_first, VIR_MAX_BLK + 1, "vir: promote");
+    reserve(state.phi_count, VIR_MAX_BLK, "vir: promote");
+    reserve(state.phis, PROMOTE_POOL, "vir: promote");
+    reserve(state.phis_sorted, PROMOTE_POOL, "vir: promote");
+    reserve(state.end_first, VIR_MAX_BLK, "vir: promote");
+    reserve(state.end_count, VIR_MAX_BLK, "vir: promote");
+    reserve(state.ends, PROMOTE_POOL, "vir: promote");
+    reserve(state.order, VIR_MAX_BLK, "vir: promote");
+    reserve(state.current, PROMOTE_FIELDS, "vir: promote");
+    reserve(state.current_set, PROMOTE_FIELDS, "vir: promote");
+    reserve(state.zero, PROMOTE_FIELDS, "vir: promote");
+    reserve(state.terminator, VIR_MAX_BLK, "vir: promote");
+    reserve(state.touched, PROMOTE_FIELDS, "vir: promote");
+    reserve(state.slot_variable, VIR_MAX_SLOT, "vir: promote");
+    reserve(state.slot_bind_block, VIR_MAX_SLOT, "vir: promote");
+    reserve(state.slot_bind_before, VIR_MAX_SLOT, "vir: promote");
+    reserve(state.bound, VIR_MAX_SLOT, "vir: promote");
 }
 
 /* the conversion a load of type ty (flags fl) applies to the stored value of type st: Op::Nop
@@ -191,19 +191,19 @@ void pads_reach(const vir::Function *f, const uint32_t *off,
     uint32_t n = 0;
 
     for (uint32_t b = 0; b < f->block_count; b++) {
-        S.pad_reached[b] = 0;
+        state.pad_reached[b] = 0;
         if (f->blocks[b].flags & vir::VirBlockFlagLpad) {
-            S.pad_reached[b] = 1;
-            S.work[n++] = b;
+            state.pad_reached[b] = 1;
+            state.work[n++] = b;
         }
     }
     while (n) {
-        uint32_t b = S.work[--n];
+        uint32_t b = state.work[--n];
 
         for (uint32_t j = off[b]; j < off[b + 1]; j++)
-            if (!S.pad_reached[succ[j]]) {
-                S.pad_reached[succ[j]] = 1;
-                S.work[n++] = succ[j];
+            if (!state.pad_reached[succ[j]]) {
+                state.pad_reached[succ[j]] = 1;
+                state.work[n++] = succ[j];
             }
     }
 }
@@ -213,23 +213,23 @@ void pads_reach(const vir::Function *f, const uint32_t *off,
 void mixed_settle(uint32_t nf)
 {
     for (uint32_t k = 0; k < nf; k++) {
-        Field &g = S.fields[k];
+        Field &g = state.fields[k];
 
-        if (!g.mixed || S.bad[g.range.slot])
+        if (!g.mixed || state.bad[g.range.slot])
             continue;
         if (g.type != vir::Type::Void && g.type != vir::Type::I32 &&
             g.type != vir::Type::I64) {
-            S.bad[g.range.slot] = 1;
+            state.bad[g.range.slot] = 1;
             continue;
         }
         g.type = vir::Type::I32;
         if (g.range.size > 4)
             g.type = vir::Type::I64;
-        for (uint32_t j = S.slot_first[g.range.slot]; j;
-             j = S.fields[j - 1].next)
+        for (uint32_t j = state.slot_first[g.range.slot]; j;
+             j = state.fields[j - 1].next)
             if (j - 1 != k &&
-                vir::alias::overlap(S.fields[j - 1].range, g.range))
-                S.bad[g.range.slot] = 1;
+                vir::alias::overlap(state.fields[j - 1].range, g.range))
+                state.bad[g.range.slot] = 1;
     }
 }
 
@@ -276,9 +276,9 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
     uint32_t nf = 0, nm = 0;
 
     for (uint32_t i = 0; i < f->insn_count; i++)
-        S.field_of[i] = 0;
+        state.field_of[i] = 0;
     for (uint32_t s = 0; s < f->slot_count; s++)
-        S.slot_first[s] = 0;
+        state.slot_first[s] = 0;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         const vir::Insn *in = &f->insns[i];
         vir::alias::SlotRange r;
@@ -286,23 +286,23 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
         if ((in->op != vir::Op::Load && in->op != vir::Op::Store &&
              in->op != vir::Op::Memset) ||
             !vir::alias::slot_access(f, in, &r) || r.slot >= f->slot_count ||
-            S.bad[r.slot])
+            state.bad[r.slot])
             continue;
-        if (in->op == vir::Op::Load && S.pad_reached[S.block_of[i]]) {
-            S.bad[r.slot] = 1;
+        if (in->op == vir::Op::Load && state.pad_reached[state.block_of[i]]) {
+            state.bad[r.slot] = 1;
             continue;
         }
         if (in->op == vir::Op::Memset) { /* checked once the fields are known */
             if (nm == PROMOTE_FIELDS) {
-                S.bad[r.slot] = 1;
+                state.bad[r.slot] = 1;
                 continue;
             }
-            S.memsets[nm] = Memset{.insn = i, .range = r};
-            S.field_of[i] = PROMOTE_MEMSET | nm++;
+            state.memsets[nm] = Memset{.insn = i, .range = r};
+            state.field_of[i] = PROMOTE_MEMSET | nm++;
             continue;
         }
         if (in->flags & vir::VirInsnFlagVol) {
-            S.bad[r.slot] = 1;
+            state.bad[r.slot] = 1;
             continue;
         }
         vir::Type ty = vir::Type::Void;
@@ -312,8 +312,9 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
         if (r.size <= 4 && ty == vir::Type::I64)
             ty = vir::Type::I32;
         uint32_t k = UINT32_MAX;
-        for (uint32_t j = S.slot_first[r.slot]; j; j = S.fields[j - 1].next) {
-            const Field &g = S.fields[j - 1];
+        for (uint32_t j = state.slot_first[r.slot]; j;
+             j = state.fields[j - 1].next) {
+            const Field &g = state.fields[j - 1];
 
             if (g.range.offset == r.offset && g.range.size == r.size) {
                 k = j - 1;
@@ -329,34 +330,35 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
             if ((g.range.offset == r.offset ||
                  vir::alias::overlap(g.range, r)) &&
                 high - low <= 8) {
-                S.fields[j - 1].mixed = true;
-                S.fields[j - 1].range.offset = static_cast<int64_t>(low);
-                S.fields[j - 1].range.size = static_cast<uint64_t>(high - low);
+                state.fields[j - 1].mixed = true;
+                state.fields[j - 1].range.offset = static_cast<int64_t>(low);
+                state.fields[j - 1].range.size =
+                    static_cast<uint64_t>(high - low);
                 k = j - 1;
                 break;
             }
             if (vir::alias::overlap(g.range, r))
-                S.bad[r.slot] = 1; /* overlapping fields */
+                state.bad[r.slot] = 1; /* overlapping fields */
         }
-        if (S.bad[r.slot])
+        if (state.bad[r.slot])
             continue;
         if (k == UINT32_MAX) {
             if (nf == PROMOTE_FIELDS) {
-                S.bad[r.slot] = 1;
+                state.bad[r.slot] = 1;
                 continue;
             }
             k = nf++;
-            S.fields[k] = Field{.range = r,
-                                .type = vir::Type::Void,
-                                .next = S.slot_first[r.slot],
-                                .mixed = false};
-            S.slot_first[r.slot] = k + 1;
+            state.fields[k] = Field{.range = r,
+                                    .type = vir::Type::Void,
+                                    .next = state.slot_first[r.slot],
+                                    .mixed = false};
+            state.slot_first[r.slot] = k + 1;
         }
-        Field &g = S.fields[k];
+        Field &g = state.fields[k];
         /* a vector field takes the type first stored; others are bitcast to and from it */
         if (r.size >= 16 && ty != vir::Type::Void) {
             if (!vir::type_is_vector(ty))
-                S.bad[r.slot] = 1;
+                state.bad[r.slot] = 1;
             if (g.type != vir::Type::Void)
                 ty = g.type;
         }
@@ -375,43 +377,44 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                          (ty == vir::Type::I32 || ty == vir::Type::I64))
                     ty = vir::Type::I64; /* (settled by its size) */
                 else
-                    S.bad[r.slot] = 1; /* stores of different types */
+                    state.bad[r.slot] = 1; /* stores of different types */
             }
             g.type = ty;
         }
-        S.field_of[i] = k + 1;
+        state.field_of[i] = k + 1;
     }
     /* a memset covers each field of its slot whole or not at all */
     for (uint32_t m = 0; m < nm; m++) {
-        const vir::alias::SlotRange &r = S.memsets[m].range;
+        const vir::alias::SlotRange &r = state.memsets[m].range;
 
-        for (uint32_t j = S.slot_first[r.slot]; j; j = S.fields[j - 1].next)
-            if (vir::alias::overlap(r, S.fields[j - 1].range) &&
-                !vir::alias::covers(r, S.fields[j - 1].range))
-                S.bad[r.slot] = 1;
+        for (uint32_t j = state.slot_first[r.slot]; j;
+             j = state.fields[j - 1].next)
+            if (vir::alias::overlap(r, state.fields[j - 1].range) &&
+                !vir::alias::covers(r, state.fields[j - 1].range))
+                state.bad[r.slot] = 1;
     }
     mixed_settle(nf);
     /* every load takes the field's type with one conversion at most */
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-        uint32_t fo = S.field_of[i];
+        uint32_t fo = state.field_of[i];
         const vir::Insn *in = &f->insns[i];
 
         if (!fo || (fo & PROMOTE_MEMSET) || in->op != vir::Op::Load)
             continue;
-        Field &g = S.fields[fo - 1];
+        Field &g = state.fields[fo - 1];
         vir::Op op{};
 
-        if (S.bad[g.range.slot])
+        if (state.bad[g.range.slot])
             continue;
         if (g.range.size >= 16) {
             /* only a memset writes it: zero, of the type the load reads */
             for (uint32_t m = 0; g.type == vir::Type::Void &&
                                  vir::type_is_vector(in->type) && m < nm;
                  m++)
-                if (vir::alias::covers(S.memsets[m].range, g.range))
+                if (vir::alias::covers(state.memsets[m].range, g.range))
                     g.type = in->type;
             if (g.type == vir::Type::Void || !vir::type_is_vector(in->type))
-                S.bad[g.range.slot] = 1;
+                state.bad[g.range.slot] = 1;
             continue;
         }
         if (g.type ==
@@ -422,7 +425,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
                 g.type = vir::Type::I32;
         }
         if (!load_conversion(load_carrier(g, in), in->type, in->flags, &op))
-            S.bad[g.range.slot] = 1;
+            state.bad[g.range.slot] = 1;
     }
     *memset_count = nm;
     return nf;
@@ -439,7 +442,7 @@ bool frontiers_build(const vir::Function *f)
     for (uint32_t pass = 0; pass < 2; pass++) {
         for (uint32_t b = 0; b <= f->block_count; b++)
             if (!pass)
-                S.frontier_first[b] = 0;
+                state.frontier_first[b] = 0;
         for (uint32_t j = 0; j < f->block_count; j++) {
             if (k[j].predecessor_count < 2)
                 continue;
@@ -448,9 +451,9 @@ bool frontiers_build(const vir::Function *f)
 
                 while (r != k[j].immediate_dominator && r != VIR_BLOCK_NONE) {
                     if (!pass) {
-                        S.frontier_first[r + 1]++;
+                        state.frontier_first[r + 1]++;
                     } else {
-                        S.frontier[S.work[r]++] = j;
+                        state.frontier[state.work[r]++] = j;
                     }
                     if (r == 0)
                         break;
@@ -460,12 +463,12 @@ bool frontiers_build(const vir::Function *f)
         }
         if (!pass) {
             for (uint32_t b = 0; b < f->block_count; b++)
-                S.frontier_first[b + 1] += S.frontier_first[b];
-            n = S.frontier_first[f->block_count];
+                state.frontier_first[b + 1] += state.frontier_first[b];
+            n = state.frontier_first[f->block_count];
             if (n > PROMOTE_POOL)
                 return false;
             for (uint32_t b = 0; b < f->block_count; b++)
-                S.work[b] = S.frontier_first[b];
+                state.work[b] = state.frontier_first[b];
         }
     }
     return true;
@@ -499,61 +502,63 @@ bool parameters_place(const vir::Function *f, uint32_t g, uint32_t *np)
     uint32_t mark = g + 1, n = 0, start = *np;
 
     /* blocks that write it; live on entry where a load comes before any write */
-    for (uint32_t a = S.access_first[g]; a < S.access_first[g + 1]; a++) {
-        uint32_t i = S.accesses[a], b = S.block_of[i];
+    for (uint32_t a = state.access_first[g]; a < state.access_first[g + 1];
+         a++) {
+        uint32_t i = state.accesses[a], b = state.block_of[i];
 
         if (f->insns[i].op == vir::Op::Load ||
-            store_merges(f, i, S.fields[g])) {
-            if (S.defined[b] != mark && S.live[b] != mark) {
-                S.live[b] = mark;
-                S.work[n++] = b;
+            store_merges(f, i, state.fields[g])) {
+            if (state.defined[b] != mark && state.live[b] != mark) {
+                state.live[b] = mark;
+                state.work[n++] = b;
             }
         }
         if (f->insns[i].op != vir::Op::Load)
-            S.defined[b] = mark;
+            state.defined[b] = mark;
     }
     while (n) {
-        uint32_t b = S.work[--n];
+        uint32_t b = state.work[--n];
 
         for (uint32_t i = 0; i < k[b].predecessor_count; i++) {
             uint32_t p = vir::snapshot::predecessor(f, b, i);
 
-            if (S.defined[p] != mark && S.live[p] != mark) {
-                S.live[p] = mark;
-                S.work[n++] = p;
+            if (state.defined[p] != mark && state.live[p] != mark) {
+                state.live[p] = mark;
+                state.work[n++] = p;
             }
         }
     }
-    S.entry_live[g] = S.live[0] == mark;
+    state.entry_live[g] = state.live[0] == mark;
     /* the iterated frontier of the writes, where it is live */
-    for (uint32_t a = S.access_first[g]; a < S.access_first[g + 1]; a++) {
-        uint32_t b = S.block_of[S.accesses[a]];
+    for (uint32_t a = state.access_first[g]; a < state.access_first[g + 1];
+         a++) {
+        uint32_t b = state.block_of[state.accesses[a]];
 
-        if (f->insns[S.accesses[a]].op != vir::Op::Load &&
-            S.placed[b] != mark) {
-            S.placed[b] = mark; /* (as a worklist mark: a writer) */
-            S.work[n++] = b;
+        if (f->insns[state.accesses[a]].op != vir::Op::Load &&
+            state.placed[b] != mark) {
+            state.placed[b] = mark; /* (as a worklist mark: a writer) */
+            state.work[n++] = b;
         }
     }
     while (n) {
-        uint32_t b = S.work[--n];
+        uint32_t b = state.work[--n];
 
-        for (uint32_t j = S.frontier_first[b]; j < S.frontier_first[b + 1];
-             j++) {
-            uint32_t d = S.frontier[j];
+        for (uint32_t j = state.frontier_first[b];
+             j < state.frontier_first[b + 1]; j++) {
+            uint32_t d = state.frontier[j];
 
-            if (S.has_parameter[d] == mark || S.live[d] != mark)
+            if (state.has_parameter[d] == mark || state.live[d] != mark)
                 continue;
             if (!parameter_possible(f, d) || *np == PROMOTE_POOL) {
-                S.bad[S.fields[g].range.slot] = 1;
+                state.bad[state.fields[g].range.slot] = 1;
                 *np = start;
                 return false;
             }
-            S.has_parameter[d] = mark;
-            S.phis[(*np)++] = FieldValue{.field = g, .value = d};
-            if (S.placed[d] != mark) {
-                S.placed[d] = mark;
-                S.work[n++] = d;
+            state.has_parameter[d] = mark;
+            state.phis[(*np)++] = FieldValue{.field = g, .value = d};
+            if (state.placed[d] != mark) {
+                state.placed[d] = mark;
+                state.work[n++] = d;
             }
         }
     }
@@ -562,7 +567,7 @@ bool parameters_place(const vir::Function *f, uint32_t g, uint32_t *np)
 
 bool field_promoted(uint32_t g)
 {
-    return !S.bad[S.fields[g].range.slot];
+    return !state.bad[state.fields[g].range.slot];
 }
 
 /* a zero of type ty (a vector: a splat, not a constant), at the location of at */
@@ -598,9 +603,10 @@ uint32_t zero_make(vir::Editor &ed, vir::Type ty, uint32_t at)
 /* field g's parameter at block b, or VIR_BLOCK_NONE */
 uint32_t parameter_of(uint32_t b, uint32_t g)
 {
-    for (uint32_t j = S.phi_first[b]; j < S.phi_first[b] + S.phi_count[b]; j++)
-        if (S.phis_sorted[j].field == g)
-            return S.phis_sorted[j].value;
+    for (uint32_t j = state.phi_first[b];
+         j < state.phi_first[b] + state.phi_count[b]; j++)
+        if (state.phis_sorted[j].field == g)
+            return state.phis_sorted[j].value;
     return VIR_BLOCK_NONE;
 }
 
@@ -610,15 +616,15 @@ uint32_t value_at_end(uint32_t b, uint32_t g)
     const vir::Block *k = vir::snapshot::blocks;
 
     for (;;) {
-        for (uint32_t j = S.end_first[b]; j < S.end_first[b] + S.end_count[b];
-             j++)
-            if (S.ends[j].field == g)
-                return S.ends[j].value;
+        for (uint32_t j = state.end_first[b];
+             j < state.end_first[b] + state.end_count[b]; j++)
+            if (state.ends[j].field == g)
+                return state.ends[j].value;
         uint32_t p = parameter_of(b, g);
         if (p != VIR_BLOCK_NONE)
             return p;
         if (b == 0)
-            return S.zero[g];
+            return state.zero[g];
         b = k[b].immediate_dominator;
     }
 }
@@ -631,7 +637,7 @@ uint32_t value_at_entry(uint32_t b, uint32_t g)
     if (p != VIR_BLOCK_NONE)
         return p;
     if (b == 0)
-        return S.zero[g];
+        return state.zero[g];
     return value_at_end(vir::snapshot::blocks[b].immediate_dominator, g);
 }
 
@@ -695,41 +701,43 @@ uint32_t stored_value(vir::Editor &ed, const vir::Function *f, uint32_t i,
    block's top) belongs to, 0 none */
 uint32_t slot_variable_at(vir::Function *f, uint32_t s, uint32_t b, uint32_t q)
 {
-    if (!S.slot_variable[s])
+    if (!state.slot_variable[s])
         return 0;
-    uint32_t bound = S.slot_bind_block[s];
+    uint32_t bound = state.slot_bind_block[s];
 
     if (b == bound) {
-        if (q < S.slot_bind_before[s])
+        if (q < state.slot_bind_before[s])
             return 0;
     } else if (!vir::block_dominates(f, bound, b)) {
         return 0;
     }
-    return S.slot_variable[s];
+    return state.slot_variable[s];
 }
 
 /* whether block_rebuild leaves nothing in the block for instruction x: a record after it
    comes to the same place as one before it */
 bool rebuilds_to_nothing(const vir::Function *f, uint32_t x)
 {
-    uint32_t fo = S.field_of[x];
+    uint32_t fo = state.field_of[x];
 
     if (!fo)
         return false;
     if (fo & PROMOTE_MEMSET) {
-        const vir::alias::SlotRange &r = S.memsets[fo & ~PROMOTE_MEMSET].range;
+        const vir::alias::SlotRange &r =
+            state.memsets[fo & ~PROMOTE_MEMSET].range;
 
-        if (S.bad[r.slot])
+        if (state.bad[r.slot])
             return false;
-        for (uint32_t j = S.slot_first[r.slot]; j; j = S.fields[j - 1].next)
-            if (vir::alias::covers(r, S.fields[j - 1].range) &&
-                vir::type_is_vector(S.fields[j - 1].type))
+        for (uint32_t j = state.slot_first[r.slot]; j;
+             j = state.fields[j - 1].next)
+            if (vir::alias::covers(r, state.fields[j - 1].range) &&
+                vir::type_is_vector(state.fields[j - 1].type))
                 return false; /* (its zero is instructions: zero_make) */
         return true;
     }
     if (!field_promoted(fo - 1))
         return false;
-    const Field &g = S.fields[fo - 1];
+    const Field &g = state.fields[fo - 1];
     const vir::Insn &in = f->insns[x];
 
     if (in.op == vir::Op::Store) {
@@ -749,12 +757,12 @@ bool rebuilds_to_nothing(const vir::Function *f, uint32_t x)
 /* whether block_rebuild copies instruction x */
 bool rebuild_copies(uint32_t x)
 {
-    uint32_t fo = S.field_of[x];
+    uint32_t fo = state.field_of[x];
 
     if (!fo)
         return true;
     if (fo & PROMOTE_MEMSET)
-        return S.bad[S.memsets[fo & ~PROMOTE_MEMSET].range.slot];
+        return state.bad[state.memsets[fo & ~PROMOTE_MEMSET].range.slot];
     return !field_promoted(fo - 1);
 }
 
@@ -806,66 +814,72 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
     ed.block_restart(b);
     for (; i < end && i < k->first + k->parameter_count; i++)
         ed.copy(i);
-    for (uint32_t j = S.phi_first[b]; j < S.phi_first[b] + S.phi_count[b]; j++)
-        S.phis_sorted[j].value =
-            ed.insert(vir::Insn{.op = vir::Op::Bparam,
-                                .type = S.fields[S.phis_sorted[j].field].type},
-                      k->first);
+    for (uint32_t j = state.phi_first[b];
+         j < state.phi_first[b] + state.phi_count[b]; j++)
+        state.phis_sorted[j].value = ed.insert(
+            vir::Insn{.op = vir::Op::Bparam,
+                      .type = state.fields[state.phis_sorted[j].field].type},
+            k->first);
     /* (D5b: a variable's parameter is its value from the block's top) */
-    for (uint32_t j = S.phi_first[b]; j < S.phi_first[b] + S.phi_count[b];
-         j++) {
-        uint32_t s = S.fields[S.phis_sorted[j].field].range.slot;
+    for (uint32_t j = state.phi_first[b];
+         j < state.phi_first[b] + state.phi_count[b]; j++) {
+        uint32_t s = state.fields[state.phis_sorted[j].field].range.slot;
 
         if (uint32_t variable = slot_variable_at(f, s, b, 0))
-            ed.debug_value_add(variable - 1, S.phis_sorted[j].value);
+            ed.debug_value_add(variable - 1, state.phis_sorted[j].value);
     }
     if (entry) {
         for (; i < end && f->insns[i].op == vir::Op::Param; i++)
             ed.copy(i);
         for (uint32_t g = 0; g < nf; g++)
-            if (field_promoted(g) && S.entry_live[g])
-                S.zero[g] = zero_make(ed, S.fields[g].type, k->first);
+            if (field_promoted(g) && state.entry_live[g])
+                state.zero[g] = zero_make(ed, state.fields[g].type, k->first);
     }
     uint32_t *next = std::lower_bound(
-        S.bound, S.bound + S.bound_count, k->first + k->parameter_count,
-        [](uint32_t s, uint32_t q) { return S.slot_bind_before[s] < q; });
+        state.bound, state.bound + state.bound_count,
+        k->first + k->parameter_count,
+        [](uint32_t s, uint32_t q) { return state.slot_bind_before[s] < q; });
 
     for (; i < end; i++) {
-        uint32_t fo = S.field_of[i];
+        uint32_t fo = state.field_of[i];
 
         /* (the memory record here: the variable takes what the block stored in the slot) */
-        for (;
-             next != S.bound + S.bound_count && S.slot_bind_before[*next] <= i;
+        for (; next != state.bound + state.bound_count &&
+               state.slot_bind_before[*next] <= i;
              next++) {
-            uint32_t g = S.slot_first[*next] - 1;
+            uint32_t g = state.slot_first[*next] - 1;
 
-            if (S.current_set[g] == b + 1)
-                ed.debug_value_add(S.slot_variable[*next] - 1, S.current[g]);
+            if (state.current_set[g] == b + 1)
+                ed.debug_value_add(state.slot_variable[*next] - 1,
+                                   state.current[g]);
         }
 
         if (!fo ||
             ((fo & PROMOTE_MEMSET) &&
-             S.bad[S.memsets[fo & ~PROMOTE_MEMSET].range.slot]) ||
+             state.bad[state.memsets[fo & ~PROMOTE_MEMSET].range.slot]) ||
             (!(fo & PROMOTE_MEMSET) && !field_promoted(fo - 1))) {
             uint32_t c = ed.copy(i);
             if (i == term)
-                S.terminator[b] = c;
+                state.terminator[b] = c;
             continue;
         }
         if (fo & PROMOTE_MEMSET) {
             const vir::alias::SlotRange &r =
-                S.memsets[fo & ~PROMOTE_MEMSET].range;
+                state.memsets[fo & ~PROMOTE_MEMSET].range;
 
-            for (uint32_t j = S.slot_first[r.slot]; j; j = S.fields[j - 1].next)
-                if (vir::alias::covers(r, S.fields[j - 1].range)) {
-                    if (S.current_set[j - 1] != b + 1)
-                        S.touched[nt++] = j - 1;
-                    S.current_set[j - 1] = b + 1;
-                    S.current[j - 1] = zero_make(ed, S.fields[j - 1].type, i);
+            for (uint32_t j = state.slot_first[r.slot]; j;
+                 j = state.fields[j - 1].next)
+                if (vir::alias::covers(r, state.fields[j - 1].range)) {
+                    if (state.current_set[j - 1] != b + 1)
+                        state.touched[nt++] = j - 1;
+                    state.current_set[j - 1] = b + 1;
+                    state.current[j - 1] =
+                        zero_make(ed, state.fields[j - 1].type, i);
                     if (uint32_t variable = slot_variable_at(f, r.slot, b, i))
                         if (!record_superseded(ed, f, variable - 1, i, end,
                                                &next_kept))
-                            ed.debug_value_add(variable - 1, S.current[j - 1]);
+                            ed.debug_value_add(variable - 1,
+                                               state.current[j - 1]);
                 }
             continue;
         }
@@ -873,31 +887,31 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
         const vir::Insn in = f->insns[i];
 
         if (in.op == vir::Op::Store) {
-            uint32_t old = S.current[g];
-            if (S.current_set[g] != b + 1) {
-                if (store_merges(f, i, S.fields[g]))
+            uint32_t old = state.current[g];
+            if (state.current_set[g] != b + 1) {
+                if (store_merges(f, i, state.fields[g]))
                     old = value_at_entry(b, g);
-                S.touched[nt++] = g;
-                S.current_set[g] = b + 1;
+                state.touched[nt++] = g;
+                state.current_set[g] = b + 1;
             }
-            S.current[g] = stored_value(ed, f, i, S.fields[g], old);
+            state.current[g] = stored_value(ed, f, i, state.fields[g], old);
             if (uint32_t variable =
-                    slot_variable_at(f, S.fields[g].range.slot, b, i))
+                    slot_variable_at(f, state.fields[g].range.slot, b, i))
                 if (!record_superseded(ed, f, variable - 1, i, end, &next_kept))
-                    ed.debug_value_add(variable - 1, S.current[g]);
+                    ed.debug_value_add(variable - 1, state.current[g]);
             continue;
         }
-        uint32_t v = S.current[g];
-        if (S.current_set[g] != b + 1)
+        uint32_t v = state.current[g];
+        if (state.current_set[g] != b + 1)
             v = value_at_entry(b, g);
-        vir::Type carrier = load_carrier(S.fields[g], &in);
-        if (S.fields[g].mixed) {
-            uint32_t shift = inner_shift(f, i, S.fields[g]);
+        vir::Type carrier = load_carrier(state.fields[g], &in);
+        if (state.fields[g].mixed) {
+            uint32_t shift = inner_shift(f, i, state.fields[g]);
             if (shift)
-                v = shift_insert(ed, vir::Op::Lshr, S.fields[g].type, v, shift,
-                                 i);
+                v = shift_insert(ed, vir::Op::Lshr, state.fields[g].type, v,
+                                 shift, i);
         }
-        if (carrier != S.fields[g].type)
+        if (carrier != state.fields[g].type)
             v = ed.insert(
                 vir::Insn{.op = vir::Op::Trunc, .type = vir::Type::I32, .a = v},
                 i);
@@ -914,11 +928,12 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
         }
         ed.replace(i, v);
     }
-    S.end_first[b] = *ne;
-    S.end_count[b] = nt;
+    state.end_first[b] = *ne;
+    state.end_count[b] = nt;
     for (uint32_t j = 0; j < nt; j++)
-        S.ends[(*ne)++] =
-            FieldValue{.field = S.touched[j], .value = S.current[S.touched[j]]};
+        state.ends[(*ne)++] =
+            FieldValue{.field = state.touched[j],
+                       .value = state.current[state.touched[j]]};
 }
 
 /* PLAN-debuginfo D5b: a promoted slot's memory record (`mem $s`) says no more where the
@@ -928,29 +943,31 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
 void debug_variables_find(vir::Function *f)
 {
     for (uint32_t s = 0; s < f->slot_count; s++)
-        S.slot_variable[s] = 0;
-    S.bound_count = 0;
+        state.slot_variable[s] = 0;
+    state.bound_count = 0;
     for (auto &d : common::vspan(f->debug_values, f->debug_value_count)) {
         uint32_t s = d.constant.a;
 
         if (d.value || d.constant.op != vir::Op::Slotaddr ||
             !(d.constant.flags & vir::VIR_DEBUG_VALUE_MEMORY) ||
-            s >= f->slot_count || S.bad[s] || !S.slot_first[s])
+            s >= f->slot_count || state.bad[s] || !state.slot_first[s])
             continue;
-        const Field &g = S.fields[S.slot_first[s] - 1];
-        bool promoted = field_promoted(S.slot_first[s] - 1);
+        const Field &g = state.fields[state.slot_first[s] - 1];
+        bool promoted = field_promoted(state.slot_first[s] - 1);
 
         if (!promoted)
             continue;
         if (!g.next && g.range.offset == 0 && g.range.size == f->slot[s].size &&
-            !g.mixed && !d.constant.b && !d.constant.c && !S.slot_variable[s]) {
+            !g.mixed && !d.constant.b && !d.constant.c &&
+            !state.slot_variable[s]) {
             for (uint32_t b = 0; b < f->block_count; b++)
                 if (d.before >= f->blocks[b].first &&
                     d.before < f->blocks[b].first + f->blocks[b].insn_count) {
-                    S.slot_variable[s] = d.variable + 1;
-                    S.slot_bind_block[s] = b;
-                    S.slot_bind_before[s] = d.before;
-                    S.bound[S.bound_count++] = s; /* (records are sorted) */
+                    state.slot_variable[s] = d.variable + 1;
+                    state.slot_bind_block[s] = b;
+                    state.slot_bind_before[s] = d.before;
+                    state.bound[state.bound_count++] =
+                        s; /* (records are sorted) */
                 }
         }
         d.constant = vir::Insn{};
@@ -963,12 +980,13 @@ uint32_t arguments_make(vir::Function *f, uint32_t p, uint32_t t,
 {
     uint32_t np = vir::snapshot::blocks[t].parameter_count, list = 0;
 
-    for (uint32_t j = 0; j < np + S.phi_count[t]; j++) {
+    for (uint32_t j = 0; j < np + state.phi_count[t]; j++) {
         uint32_t w = 0;
         if (j < np)
             w = f->extra[old_list + j];
         else
-            w = value_at_end(p, S.phis_sorted[S.phi_first[t] + j - np].field);
+            w = value_at_end(
+                p, state.phis_sorted[state.phi_first[t] + j - np].field);
         uint32_t at = vir::extra_add(f, &w, 1);
         if (!j)
             list = at;
@@ -995,23 +1013,24 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     using vir::slot_promotion::parameters_place;
     using vir::slot_promotion::PROMOTE_MEMSET;
     using vir::slot_promotion::PROMOTE_POOL;
-    using vir::slot_promotion::S;
+    using vir::slot_promotion::state;
     using vir::slot_promotion::state_reserve;
 
     if (!f->slot_count)
         return false;
     state_reserve();
-    vir::alias::slots_escaping(f, S.bad);
+    vir::alias::slots_escaping(f, state.bad);
     for (uint32_t s = 0; s < f->slot_count; s++)
         if (f->slot[s].flags & vir::VirSlotFlagPinned)
-            S.bad[s] = 1;
+            state.bad[s] = 1;
     /* -fvir-bisect-limit: only the first N slots that could be promoted are */
     for (uint32_t s = 0; s < f->slot_count; s++)
-        if (!S.bad[s] && !vir::bisect_item(ctx, "slot-promotion", "slot", s))
-            S.bad[s] = 1;
+        if (!state.bad[s] &&
+            !vir::bisect_item(ctx, "slot-promotion", "slot", s))
+            state.bad[s] = 1;
     bool any = false;
     for (uint32_t s = 0; s < f->slot_count; s++)
-        any = any || !S.bad[s];
+        any = any || !state.bad[s];
     /* (the graphs only for a function with a slot to promote) */
     if (!any || !vir::cfg_build(f) || !vir::dominators_build(f))
         return false;
@@ -1019,9 +1038,9 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     const vir::Block *k = vir::snapshot::blocks;
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t i = k[b].first; i < k[b].first + k[b].insn_count; i++)
-            S.block_of[i] = b;
+            state.block_of[i] = b;
     {
-        uint32_t *off = S.frontier_first, *succ = S.frontier;
+        uint32_t *off = state.frontier_first, *succ = state.frontier;
 
         if (!vir::successors_build(f, off, succ))
             return false;
@@ -1030,40 +1049,41 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t nm = 0, nf = fields_find(f, &nm);
     /* each field's accesses (stores and loads; a memset counts for the fields it covers) */
     for (uint32_t g = 0; g <= nf; g++)
-        S.access_first[g] = 0;
+        state.access_first[g] = 0;
     for (uint32_t pass = 0; pass < 2; pass++) {
         for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
-            uint32_t fo = S.field_of[i];
+            uint32_t fo = state.field_of[i];
 
             if (!fo)
                 continue;
             if (!(fo & PROMOTE_MEMSET)) {
                 if (!pass)
-                    S.access_first[fo]++;
+                    state.access_first[fo]++;
                 else
-                    S.accesses[S.work[fo - 1]++] = i;
+                    state.accesses[state.work[fo - 1]++] = i;
                 continue;
             }
             const vir::alias::SlotRange &r =
-                S.memsets[fo & ~PROMOTE_MEMSET].range;
-            for (uint32_t j = S.slot_first[r.slot]; j; j = S.fields[j - 1].next)
-                if (vir::alias::covers(r, S.fields[j - 1].range)) {
+                state.memsets[fo & ~PROMOTE_MEMSET].range;
+            for (uint32_t j = state.slot_first[r.slot]; j;
+                 j = state.fields[j - 1].next)
+                if (vir::alias::covers(r, state.fields[j - 1].range)) {
                     if (!pass)
-                        S.access_first[j]++;
+                        state.access_first[j]++;
                     else
-                        S.accesses[S.work[j - 1]++] = i;
+                        state.accesses[state.work[j - 1]++] = i;
                 }
         }
         if (!pass) {
             uint64_t total = 0;
             for (uint32_t g = 0; g < nf; g++) {
-                total += S.access_first[g + 1];
+                total += state.access_first[g + 1];
                 if (total > PROMOTE_POOL)
                     return false; /* (in 64 bits: a 32-bit sum could wrap) */
-                S.access_first[g + 1] = static_cast<uint32_t>(total);
+                state.access_first[g + 1] = static_cast<uint32_t>(total);
             }
             for (uint32_t g = 0; g < nf; g++)
-                S.work[g] = S.access_first[g];
+                state.work[g] = state.access_first[g];
         }
     }
     if (!frontiers_build(f))
@@ -1074,7 +1094,8 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
         again = false;
         np = 0;
         for (uint32_t b = 0; b < f->block_count; b++)
-            S.live[b] = S.defined[b] = S.placed[b] = S.has_parameter[b] = 0;
+            state.live[b] = state.defined[b] = state.placed[b] =
+                state.has_parameter[b] = 0;
         for (uint32_t g = 0; g < nf; g++) {
             if (!field_promoted(g))
                 continue;
@@ -1086,54 +1107,55 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     }
     uint32_t promoted = 0, writes = 0;
     for (uint32_t g = 0; g < nf; g++) {
-        S.zero[g] = 0;
+        state.zero[g] = 0;
         promoted += field_promoted(g);
         if (field_promoted(g))
-            writes += S.access_first[g + 1] - S.access_first[g];
+            writes += state.access_first[g + 1] - state.access_first[g];
     }
     if (!promoted || writes > PROMOTE_POOL)
         return false;
     /* the parameters by block, in field order */
     for (uint32_t b = 0; b <= f->block_count; b++)
-        S.phi_first[b] = 0;
+        state.phi_first[b] = 0;
     for (uint32_t j = 0; j < np; j++)
-        S.phi_first[S.phis[j].value + 1]++;
+        state.phi_first[state.phis[j].value + 1]++;
     for (uint32_t b = 0; b < f->block_count; b++) {
-        S.phi_first[b + 1] += S.phi_first[b];
-        S.phi_count[b] = 0;
+        state.phi_first[b + 1] += state.phi_first[b];
+        state.phi_count[b] = 0;
     }
     for (uint32_t j = 0; j < np; j++) {
-        uint32_t b = S.phis[j].value;
+        uint32_t b = state.phis[j].value;
 
-        S.phis_sorted[S.phi_first[b] + S.phi_count[b]++] = S.phis[j];
+        state.phis_sorted[state.phi_first[b] + state.phi_count[b]++] =
+            state.phis[j];
     }
     for (uint32_t b = 0; b < f->block_count; b++)
-        if (k[b].parameter_count + S.phi_count[b] > VIR_MAX_BPARAM)
+        if (k[b].parameter_count + state.phi_count[b] > VIR_MAX_BPARAM)
             return false;
     /* the rebuild, in dominator preorder */
     for (uint32_t b = 0; b < f->block_count; b++) {
-        S.order[k[b].preorder] = b;
-        S.end_count[b] = 0;
-        S.terminator[b] = 0;
+        state.order[k[b].preorder] = b;
+        state.end_count[b] = 0;
+        state.terminator[b] = 0;
     }
     for (uint32_t g = 0; g < nf; g++)
-        S.current_set[g] = 0;
+        state.current_set[g] = 0;
     debug_variables_find(f);
     vir::Editor ed(f);
     uint32_t ne = 0;
     for (uint32_t o = 0; o < f->block_count; o++)
-        block_rebuild(ed, f, S.order[o], nf, o == 0, &ne);
+        block_rebuild(ed, f, state.order[o], nf, o == 0, &ne);
     /* the arguments: a br passes them, another terminator goes through an edge block */
     bool edges = false;
     /* (the blocks before the edge blocks: block_add raises f->block_count) */
     for (uint32_t p = 0, n = f->block_count; p < n; p++) {
-        uint32_t t = S.terminator[p];
+        uint32_t t = state.terminator[p];
 
         if (!t)
             continue;
         if (f->insns[t].op == vir::Op::Br) {
             uint32_t to = f->insns[t].a;
-            if (S.phi_count[to])
+            if (state.phi_count[to])
                 f->insns[t].c = arguments_make(f, p, to, f->insns[t].c);
             continue;
         }
@@ -1142,7 +1164,7 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
         for (uint32_t *q = nullptr; (q = vir::operand_iterator_next(&it));) {
             uint32_t to = *q;
 
-            if (to >= f->block_count || !S.phi_count[to])
+            if (to >= f->block_count || !state.phi_count[to])
                 continue;
             uint32_t list = arguments_make(f, p, to, 0);
             uint32_t edge = ed.block_add(0);

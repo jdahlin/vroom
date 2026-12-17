@@ -19,14 +19,14 @@ namespace codegen
 
 VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
 {
-    CodegenUnit *E = e->unit;
+    CodegenUnit *unit = e->unit;
 
-    port::mutex_lock(&E->chunk_mutex);
-    E->chunks[E->chunk_count++] = VCC_LITERAL(
+    port::mutex_lock(&unit->chunk_mutex);
+    unit->chunks[unit->chunk_count++] = VCC_LITERAL(
         CodegenChunk, key, e->out.p + start, e->out.n - start,
         e->round_log + e->round_log_item_start,
         (uint32_t)((e->round_log_count - e->round_log_item_start) / 2));
-    port::mutex_unlock(&E->chunk_mutex);
+    port::mutex_unlock(&unit->chunk_mutex);
 }
 
 /*

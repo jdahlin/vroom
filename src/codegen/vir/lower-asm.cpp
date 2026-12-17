@@ -671,9 +671,9 @@ void asm_goto_terminate(CodegenContext *e, uint32_t index,
                         const uint32_t *words, uint32_t *values, uint32_t nv,
                         const AsmPlan *plan)
 {
-    VirbuildContext *V = e->vir_builder;
+    VirbuildContext *context = e->vir_builder;
     const AstAsmStatement *a = &e->compile_context->asms[index];
-    uint32_t from = V->current_block, fall = virbuild_block_new(e);
+    uint32_t from = context->current_block, fall = virbuild_block_new(e);
 
     values[nv++] = 1 + a->nlabel;
     values[nv++] = fall;
@@ -687,13 +687,13 @@ void asm_goto_terminate(CodegenContext *e, uint32_t index,
     virbuild_block_insn_append(e, from, vir::Op::Asmgoto, vir::Type::Void, 0,
                                index, b, targets);
     for (uint32_t k = 0; k < a->nlabel; k++) {
-        V->current_block = V->f.extra[targets + 2 + k];
+        context->current_block = context->f.extra[targets + 2 + k];
         asm_goto_outputs_store(e, a, plan);
         virbuild_branch_emit(
             e, virbuild_label_block(
                    e, virbuild_walk_user_label_find(e, a->labels[k])));
     }
-    V->current_block = fall;
+    context->current_block = fall;
     asm_goto_outputs_store(e, a, plan);
 }
 

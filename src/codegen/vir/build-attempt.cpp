@@ -55,10 +55,10 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
                                   const char *why, VirbuildFailure other,
                                   const char *detail)
 {
-    CodegenUnit *E = e->unit;
+    CodegenUnit *unit = e->unit;
     int k = 0;
 
-    if (!E->vir_statistics)
+    if (!unit->vir_statistics)
         return;
     k = virbuild_failure_find(why);
     if (k <
@@ -72,19 +72,19 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
             detail = "";
         }
     }
-    port::mutex_lock(&E->diagnostic_mutex);
-    if (!E->vir_failures[k].count++) {
-        E->vir_failures[k].sym = s;
+    port::mutex_lock(&unit->diagnostic_mutex);
+    if (!unit->vir_failures[k].count++) {
+        unit->vir_failures[k].sym = s;
         const char *selected = nullptr;
         if (detail) {
             selected = detail;
         } else {
             selected = "";
         }
-        snprintf(E->vir_failures[k].detail, sizeof E->vir_failures[k].detail,
-                 "%s", selected);
+        snprintf(unit->vir_failures[k].detail,
+                 sizeof unit->vir_failures[k].detail, "%s", selected);
     }
-    port::mutex_unlock(&E->diagnostic_mutex);
+    port::mutex_unlock(&unit->diagnostic_mutex);
 }
 
 /*
@@ -95,49 +95,50 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
  * VIR; failed: errors, one reason each.  Reasons are listed most frequent
  * first.
  */
-VPRIV void virbuild_statistics_print(CodegenUnit *E)
+VPRIV void virbuild_statistics_print(CodegenUnit *unit)
 {
     uint64_t fell = 0;
     std::array<int, VirbuildFailureCount> ord;
     int n = 0;
 
     for (int k = 0; k < VirbuildFailureCount; k++)
-        if (E->vir_failures[k].count) {
+        if (unit->vir_failures[k].count) {
             int j = n++;
 
-            fell += E->vir_failures[k].count;
+            fell += unit->vir_failures[k].count;
             while (j > 0 &&
-                   E->vir_failures[ord[static_cast<size_t>(j - 1)]].count <
-                       E->vir_failures[k].count)
+                   unit->vir_failures[ord[static_cast<size_t>(j - 1)]].count <
+                       unit->vir_failures[k].count)
                 ord[static_cast<size_t>(j)] = ord[static_cast<size_t>(j - 1)],
                 j--;
             ord[static_cast<size_t>(j)] = k;
         }
     fprintf(stderr, "vcc vir: attempted=%llu lowered=%llu failed=%llu\n",
-            static_cast<unsigned long long>(E->vir_attempted),
-            static_cast<unsigned long long>(E->vir_lowered),
+            static_cast<unsigned long long>(unit->vir_attempted),
+            static_cast<unsigned long long>(unit->vir_lowered),
             static_cast<unsigned long long>(fell));
     fprintf(stderr,
             "vcc vir-cost: build_ok=%llu lower_ok=%llu build_failed=%llu "
             "lower_failed=%llu\n",
-            static_cast<unsigned long long>(E->vir_cost_build_ok),
-            static_cast<unsigned long long>(E->vir_cost_lower_ok),
-            static_cast<unsigned long long>(E->vir_cost_build_failed),
-            static_cast<unsigned long long>(E->vir_cost_lower_failed));
+            static_cast<unsigned long long>(unit->vir_cost_build_ok),
+            static_cast<unsigned long long>(unit->vir_cost_lower_ok),
+            static_cast<unsigned long long>(unit->vir_cost_build_failed),
+            static_cast<unsigned long long>(unit->vir_cost_lower_failed));
     for (auto entry : common::vspan(ord.data(), n)) {
         int k = entry;
         const common::Vident *id =
-            &common::intern_ents[SymbolInfo::of(E->compile_context,
-                                                E->vir_failures[k].sym, false)
+            &common::intern_ents[SymbolInfo::of(unit->compile_context,
+                                                unit->vir_failures[k].sym,
+                                                false)
                                      .name_id];
 
         fprintf(stderr,
                 "vcc vir-failure: reason=%s count=%u example=%.*s detail=%s\n",
                 virbuild_failure_table[k].name,
-                static_cast<unsigned>(E->vir_failures[k].count),
-                static_cast<int>(id->len), id->s, E->vir_failures[k].detail);
+                static_cast<unsigned>(unit->vir_failures[k].count),
+                static_cast<int>(id->len), id->s, unit->vir_failures[k].detail);
     }
-    virbuild_pass_stats_print(E);
+    virbuild_pass_stats_print(unit);
 }
 
 /* what virbuild_function_try does with a function besides compiling it */
@@ -282,18 +283,18 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     cc::Context *c = e->compile_context;
     if (!c->prebuilt_functions)
         return false;
-    VirbuildContext *V = virbuild_context_get(e);
-    if (!c->prebuilt_functions->load(s, &V->f))
+    VirbuildContext *context = virbuild_context_get(e);
+    if (!c->prebuilt_functions->load(s, &context->f))
         return false;
-    WalkState *W = codegen::virbuild_walk_state(e);
-    W->function_symbol = s;
+    WalkState *state = codegen::virbuild_walk_state(e);
+    state->function_symbol = s;
     /* -fstack-protector*: the lowerings guard a function with a canary
        that asks for one, as the walker's walk_local_slot_t does */
     int protector = e->unit->options->sprot;
     if (c->prebuilt_functions->unprotected(s))
         protector = 0;
-    W->canary = protector != 0;
-    W->stack_pointer_needed =
+    state->canary = protector != 0;
+    state->stack_pointer_needed =
         protector == 3 || (protector && c->prebuilt_functions->stack_object(s));
     e->top_symbol = s;
     e->is_reachable = true;
@@ -302,20 +303,21 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     e->debug_row_count = 0;
     codegen::debug_prebuilt_locals(e, s);
     /* (location 0: the function's own, the prologue's) */
-    for (auto &l : common::vspan(V->f.locations, V->f.location_count))
-        if (!l.SourceLocation)
-            l.SourceLocation = SymbolInfo::of(c, s, false).location;
-    V->failure_reason = nullptr;
-    V->failure_detail[0] = 0;
-    V->slot_count = 0;
-    V->is_walked = false;
-    V->editor = nullptr;
+    for (auto &l :
+         common::vspan(context->f.locations, context->f.location_count))
+        if (!l.source_location)
+            l.source_location = SymbolInfo::of(c, s, false).location;
+    context->failure_reason = nullptr;
+    context->failure_detail[0] = 0;
+    context->slot_count = 0;
+    context->is_walked = false;
+    context->editor = nullptr;
     /* the labels the function names, which the lowerings define (the block
        of indirect_dispatch only has to differ from none) */
-    V->indirect_dispatch = VIRBUILD_BLOCK_NONE;
+    context->indirect_dispatch = VIRBUILD_BLOCK_NONE;
     if (c->prebuilt_functions->dispatches(s))
-        V->indirect_dispatch = 0;
-    V->indirect_count = 0;
+        context->indirect_dispatch = 0;
+    context->indirect_count = 0;
     for (uint32_t k = 0; k < c->prebuilt_functions->label_count(s); k++)
         indirect_target_add(e, c->prebuilt_functions->label_reference(s, k), 0);
     if (e->unit->options->opt >= 1 && !e->vir_local_variable_max) {
@@ -323,7 +325,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
                                 .callee = virbuild_inline_callee,
                                 .caller_max = INLINE_CALLER_MAX,
                                 .rounds = INLINE_ROUNDS};
-        uint32_t inlined = vir::inline_calls(&V->f, host);
+        uint32_t inlined = vir::inline_calls(&context->f, host);
         if (vir::is_failed()) {
             e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
             return true;
@@ -340,7 +342,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
                pass table: `unroll` takes a loop of one block, and the
                arrays it indexes then become values at `promote-again` */
             vir::PassContext joining = {};
-            vir::join_blocks_run(&V->f, &joining);
+            vir::join_blocks_run(&context->f, &joining);
         }
         if (inlined &&
             (virbuild_mode_get(e->unit->options) & VirbuildModeReport)) {
@@ -350,12 +352,12 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
                     inlined);
         }
     }
-    if (protector && virbuild_address_taken(&V->f))
-        W->stack_pointer_needed = true;
+    if (protector && virbuild_address_taken(&context->f))
+        state->stack_pointer_needed = true;
     /* the symbols it refers to are emitted, as the walker notes each one
        it builds an address of (an x86-64 lowering does not again) */
-    for (uint32_t i = 0; i < V->f.insn_count; i++) {
-        const auto &in = V->f.insns[i];
+    for (uint32_t i = 0; i < context->f.insn_count; i++) {
+        const auto &in = context->f.insns[i];
         if (in.op == vir::Op::Symaddr)
             codegen_reference_note(e, in.a);
         /* a thread-local's address names its symbol too (an inline
@@ -369,7 +371,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
                 e, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
                                           CODEGEN_REFERENCE_INDEX(in.a)));
         if (in.op == vir::Op::Landingpad)
-            virbuild_clause_references_note(e, &V->f.extra[in.a]);
+            virbuild_clause_references_note(e, &context->f.extra[in.a]);
     }
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
@@ -451,12 +453,12 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
         return false;
     }
     {
-        VirbuildContext *V = e->vir_builder;
+        VirbuildContext *context = e->vir_builder;
         common::Buffer b = {.p = nullptr};
         uint32_t nerr = 0;
 
         if (m & VirbuildModeVerify) {
-            nerr = vir::verify(&V->f, nullptr, &b, 10);
+            nerr = vir::verify(&context->f, nullptr, &b, 10);
             if (nerr)
                 fprintf(stderr, "vir: %s: %u verifier failures:\n%.*s",
                         nm[0] ? nm : "?", nerr, static_cast<int>(b.n),
@@ -464,7 +466,7 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
             b.n = 0;
         }
         if (m & VirbuildModeDump) {
-            vir::print_function(&b, nullptr, &V->f);
+            vir::print_function(&b, nullptr, &context->f);
             const char *selected = nullptr;
             if (nm[0]) {
                 selected = nm;
@@ -482,7 +484,7 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
         }
         if (m & VirbuildModeReport)
             fprintf(stderr, "vir: %s: built, %u instructions, %u blocks%s\n",
-                    nm, V->f.insn_count, V->f.block_count,
+                    nm, context->f.insn_count, context->f.block_count,
                     nerr ? ", INVALID" : "");
         free(b.p);
         if (nerr) {
@@ -490,8 +492,8 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
 
             snprintf(n, sizeof n, "%u", nerr);
             e->vir_failure_reason = VIRBUILD_FAILURE(verifier_rejected);
-            snprintf(V->failure_detail, sizeof V->failure_detail, "%u failures",
-                     nerr);
+            snprintf(context->failure_detail, sizeof context->failure_detail,
+                     "%u failures", nerr);
             virbuild_failure_note(e, s, VIRBUILD_FAILURE(verifier_rejected),
                                   VIRBUILD_FAILURE_verifier_rejected, n);
         }
@@ -502,7 +504,7 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
 
             bool ok = false;
 
-            V->failure_detail[0] = 0;
+            context->failure_detail[0] = 0;
             if (timed)
                 t0 = port::performance_now();
             if (CODEGEN_IS_X64(e->compile_context))
@@ -528,15 +530,16 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
                     e->unit->vir_lowered++;
                 if (m & VirbuildModeReport)
                     fprintf(stderr, "vir: %s: lowered, %u spills\n", nm,
-                            V->allocation.statistics.spills);
+                            context->allocation.statistics.spills);
                 return true;
             }
             e->vir_failure_reason = why;
             virbuild_failure_note(e, s, why, VIRBUILD_FAILURE_lowering_failed,
-                                  V->failure_detail);
+                                  context->failure_detail);
             if (m & VirbuildModeReport)
                 fprintf(stderr, "vir: %s: not lowered: %s%s%s\n", nm, why,
-                        V->failure_detail[0] ? ": " : "", V->failure_detail);
+                        context->failure_detail[0] ? ": " : "",
+                        context->failure_detail);
         }
     }
     return false;
@@ -549,13 +552,13 @@ VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                      const vir::TargetRegisters *registers,
                                      bool returns_twice)
 {
-    VirbuildContext *V = e->vir_builder;
+    VirbuildContext *context = e->vir_builder;
 
     if (e->unit->options->vir_aid.no_check)
         return true;
     common::Buffer message = {.p = nullptr};
-    uint32_t failures =
-        vir::alloc_check(f, registers, &V->allocation, &message, returns_twice);
+    uint32_t failures = vir::alloc_check(f, registers, &context->allocation,
+                                         &message, returns_twice);
     if (!failures && getenv("VCC_TEST_ALLOCATION_CHECK") != nullptr) {
         /* (vtest: what a failure does) */
         common::buffer_format_append(&message, "VCC_TEST_ALLOCATION_CHECK\n");
@@ -566,8 +569,8 @@ VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
 
         while (line < message.n && message.p[line] != '\n')
             line++;
-        snprintf(V->failure_detail, sizeof V->failure_detail, "%.*s",
-                 static_cast<int>(line), message.p);
+        snprintf(context->failure_detail, sizeof context->failure_detail,
+                 "%.*s", static_cast<int>(line), message.p);
         fprintf(stderr, "vir: allocation check: %u failures\n%.*s", failures,
                 static_cast<int>(message.n), message.p);
     }

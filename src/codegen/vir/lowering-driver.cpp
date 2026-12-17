@@ -197,7 +197,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
                    f->locations[run + 1].first <= i)
                 run++, start = true;
             if (start && f->locations[run].first <= i)
-                d->row(d->row_e, f->locations[run].SourceLocation);
+                d->row(d->row_e, f->locations[run].source_location);
         }
         bool parameter = i < k->first + k->parameter_count;
 

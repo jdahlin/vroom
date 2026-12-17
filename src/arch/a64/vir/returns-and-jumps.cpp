@@ -6,49 +6,49 @@ namespace codegen
 {
 
 /* the block a branch to t ends up in: past blocks that are a lone br without moves */
-VPRIV uint32_t a64_vir_block_chase(A64VirContext *L, uint32_t t)
+VPRIV uint32_t a64_vir_block_chase(A64VirContext *context, uint32_t t)
 {
-    return L->chases[t];
+    return context->chases[t];
 }
 
 /* a return: the epilogue and ret, or a jump to the shared one (a64_function_finish decides) */
 /* d8-d15 as the caller had them: at the entry into their slots, before every way out back */
-VPRIV void a64_vir_callee_saved_float_save(A64VirContext *L, bool restore,
+VPRIV void a64_vir_callee_saved_float_save(A64VirContext *context, bool restore,
                                            int t)
 {
     for (int r = 8; r < 16; r++)
-        if (L->allocation->callee[1] >> r & 1) {
+        if (context->allocation->callee[1] >> r & 1) {
             if (restore) {
-                a64_record_emit_memory(L->context, A64OpLd, 3, 0, t,
-                                       A64RegisterFrame,
-                                       L->callee_saved_float_offsets[r - 8]);
-                a64_record_emit_word(L->context,
+                a64_record_emit_memory(
+                    context->context, A64OpLd, 3, 0, t, A64RegisterFrame,
+                    context->callee_saved_float_offsets[r - 8]);
+                a64_record_emit_word(context->context,
                                      a64_word_fmov_to_vector(1, r, t));
             } else {
-                a64_record_emit_word(L->context,
+                a64_record_emit_word(context->context,
                                      a64_word_fmov_from_vector(1, t, r));
-                a64_record_emit_memory(L->context, A64OpSt, 3, 0, t,
-                                       A64RegisterFrame,
-                                       L->callee_saved_float_offsets[r - 8]);
+                a64_record_emit_memory(
+                    context->context, A64OpSt, 3, 0, t, A64RegisterFrame,
+                    context->callee_saved_float_offsets[r - 8]);
             }
         }
 }
 
-VPRIV void a64_vir_return_lower(A64VirContext *L)
+VPRIV void a64_vir_return_lower(A64VirContext *context)
 {
-    CodegenContext *e = L->context;
+    CodegenContext *e = context->context;
     A64Record *t = nullptr;
 
     if (!e->is_reachable)
         return;
-    a64_vir_callee_saved_float_save(L, true, RX16);
+    a64_vir_callee_saved_float_save(context, true, RX16);
     if (e->canary_needed)
         codegen::a64_canary_check_emit(e);
     t = a64_record_emit(e, A64OpTail);
     t->condition = 4;
-    t->shift = L->is_before_save_point;
-    t->label = L->return_label;
-    e->label_reference_counts[L->return_label]++;
+    t->shift = context->is_before_save_point;
+    t->label = context->return_label;
+    e->label_reference_counts[context->return_label]++;
     e->is_reachable = false;
 }
 
@@ -60,45 +60,47 @@ VPRIV void a64_vir_return_lower(A64VirContext *L)
  * more instructions on speedtest1: their constants and edge moves are lowered again.
  */
 /* from block b's code, on to block t (an edge without moves left): a jump, or a copy of t */
-VPRIV void a64_vir_goto_emit(A64VirContext *L, uint32_t b, uint32_t t)
+VPRIV void a64_vir_goto_emit(A64VirContext *context, uint32_t b, uint32_t t)
 {
     /* into a loop whose test is at its bottom (a64_vir_blocks_order): a copy of the test here, so that
 	 * the way in costs no jump (loop rotation with the guard, as LLVM's) */
 
-    if (L->is_before_save_point &&
+    if (context->is_before_save_point &&
         vir::block_dominates(
-            L->function, L->save_point,
+            context->function, context->save_point,
             t)) { /* to the save point: its code runs behind the prologue */
-        a64_jump_emit(L->context, L->labels[t]);
+        a64_jump_emit(context->context, context->labels[t]);
         return;
     }
-    if (vir::layout_duplicate(
-            L->function, L->loops, a64_vir_thread_state_instance.head_labels, b,
-            t, a64_vir_block_fallthrough(L), static_cast<unsigned>(L->dup),
-            !L->context->unit->cleanups_disabled)) {
-        int d = L->dup++;
+    if (vir::layout_duplicate(context->function, context->loops,
+                              a64_vir_thread_state_instance.head_labels, b, t,
+                              a64_vir_block_fallthrough(context),
+                              static_cast<unsigned>(context->dup),
+                              !context->context->unit->cleanups_disabled)) {
+        int d = context->dup++;
 
-        virbuild_lower_block(&L->drv, t);
-        L->dup = d;
+        virbuild_lower_block(&context->drv, t);
+        context->dup = d;
         return;
     }
-    a64_jump_emit(L->context, a64_vir_block_label(L, t));
+    a64_jump_emit(context->context, a64_vir_block_label(context, t));
 }
 
 /* the call at i will be a sibling call (a64_vir_call_lower's test, before the registers are known) */
-VPRIV bool a64_vir_call_is_sibling_candidate(A64VirContext *L, uint32_t b,
+VPRIV bool a64_vir_call_is_sibling_candidate(A64VirContext *context, uint32_t b,
                                              uint32_t i)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     uint32_t ng = a64::vir_signature_word_count(&f->extra[f->insns[i].b]);
     auto *a = VALLOCA(A64VirArgument, ng + 1);
     int32_t stk = 0;
 
-    a64_vir_arguments_assign(CODEGEN_IS_DARWIN(L->context->compile_context),
-                             &f->extra[f->insns[i].b], common::vspan(a, ng),
-                             &stk);
-    return !stk && virbuild_call_is_sibling(L->context, L->function, L->ret32,
-                                            L->tail, b, i);
+    a64_vir_arguments_assign(
+        CODEGEN_IS_DARWIN(context->context->compile_context),
+        &f->extra[f->insns[i].b], common::vspan(a, ng), &stk);
+    return !stk &&
+           virbuild_call_is_sibling(context->context, context->function,
+                                    context->ret32, context->tail, b, i);
 }
 
 /* instruction i of block b, its operands collected; res its result's register */

@@ -1426,15 +1426,16 @@ static inline bool codegen_context_is_direct(const CodegenContext *e);
 VPRIV size_t codegen_item_open(CodegenContext *e, uint32_t kind);
 VPRIV void codegen_item_close(CodegenContext *e, size_t h);
 VPRIV void *codegen_item_room_need(CodegenContext *e, size_t n);
-VPRIV int a64_function_commit(CodegenCommitContext *R,
+VPRIV int a64_function_commit(CodegenCommitContext *context,
                               const CodegenCodeHeader *h);
-VPRIV int codegen_commit_fail(CodegenCommitContext *R, const char *msg);
-VPRIV uint32_t codegen_commit_symbol_find(CodegenCommitContext *R,
+VPRIV int codegen_commit_fail(CodegenCommitContext *context, const char *msg);
+VPRIV uint32_t codegen_commit_symbol_find(CodegenCommitContext *context,
                                           uint32_t ref);
 VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
                                      Record *out);
-VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n);
-VPRIV int codegen_commit_chunk(CodegenCommitContext *R, const char *p,
+VPRIV int x64_function_commit(CodegenCommitContext *context, const char *p,
+                              size_t n);
+VPRIV int codegen_commit_chunk(CodegenCommitContext *context, const char *p,
                                size_t n);
 /* label.c */
 static inline A64Record *a64_record_emit(CodegenContext *e, int op);
@@ -1692,7 +1693,7 @@ extern const VirbuildFailureInfo virbuild_failure_table[VirbuildFailureCount];
 
 VPRIV void virbuild_statistics_print(
     CodegenUnit
-        *E); /* -fvir-stats: one line of totals, one per reason (stderr) */
+        *unit); /* -fvir-stats: one line of totals, one per reason (stderr) */
 VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s);
 VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                      const vir::TargetRegisters *registers,
@@ -1712,7 +1713,7 @@ VPRIV bool codegen_expression_is_constant_index(cc::Context *c, uint32_t n);
 VPRIV uint32_t codegen_expression_constant_index(cc::Context *c, uint32_t n);
 VPRIV bool codegen_target_supports_sve(cc::Context *c);
 VPRIV bool codegen_target_supports_bitint(cc::Context *c);
-VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
+VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Context *c,
                                         uint32_t s);
 VPRIV uint8_t *codegen_function_once_flags(cc::Context *c);
 #ifndef WALK_INLINE_ONCE_MAX
@@ -1731,29 +1732,30 @@ VPRIV uint8_t *codegen_function_once_flags(cc::Context *c);
 #define WALK_INLINE_CONSTANT_FACTOR 4
 #endif
 VPRIV void codegen_inline_sizes_init(
-    CodegenUnit *E, cc::Context *c,
+    CodegenUnit *unit, cc::Context *c,
     void *
         edge_space); /* before the workers: VIR's inlining sizes, on first use */
-VPRIV void codegen_inline_sizes_free(CodegenUnit *E);
+VPRIV void codegen_inline_sizes_free(CodegenUnit *unit);
 VPRIV uint32_t
-codegen_inline_size(CodegenUnit *E, cc::Context *c,
+codegen_inline_size(CodegenUnit *unit, cc::Context *c,
                     uint32_t s); /* s's AST nodes with the callees it inlines */
 VPRIV uint32_t codegen_recursion_group(
-    CodegenUnit *E, cc::Context *c,
+    CodegenUnit *unit, cc::Context *c,
     uint32_t s); /* equal for the functions of one recursion group */
-VPRIV bool codegen_inline_has_constant_argument(const CodegenUnit *E,
+VPRIV bool codegen_inline_has_constant_argument(const CodegenUnit *unit,
                                                 cc::Context *c, uint32_t callee,
                                                 uint32_t call);
 VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const AstAsmStatement *a);
 VPRIV bool codegen_statement_is_tiny(cc::Context *c, uint32_t n, bool vir);
-VPRIV bool codegen_inline_is_candidate(CodegenUnit *E, cc::Context *c,
+VPRIV bool codegen_inline_is_candidate(CodegenUnit *unit, cc::Context *c,
                                        uint32_t s);
 /* bytes of a callee's own locals: a larger frame stays a call */
 inline constexpr uint64_t inline_frame_max = 16384;
-VPRIV bool inline_frame_too_large(CodegenUnit *E, cc::Context *c, uint32_t s);
+VPRIV bool inline_frame_too_large(CodegenUnit *unit, cc::Context *c,
+                                  uint32_t s);
 /* VIR could inline a call to s (size aside) */ /* per function: 1 when its one reference in the TU is a direct call */
 /* tu.c */
-VPRIV void codegen_work_enqueue(CodegenUnit *E, uint32_t item);
+VPRIV void codegen_work_enqueue(CodegenUnit *unit, uint32_t item);
 
 /* ---------------- types (the few predicates the emitter needs) ---------------- */
 

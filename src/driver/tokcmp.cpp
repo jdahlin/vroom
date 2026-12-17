@@ -181,7 +181,7 @@ int tokens_compare(const char *ours, size_t on, const char *refpath,
     common::intern_init();
     port::File fd = port::file_open_read(refpath);
     port::FileStat st{};
-    lex::File A{}, B{};
+    lex::File file{}, b{};
     static thread_local char *ba, *bb;
     uint64_t rh = 0;
     int r, cached;
@@ -196,12 +196,12 @@ int tokens_compare(const char *ours, size_t on, const char *refpath,
     }
     lex::identifiers_not_interned =
         1; /* the copies are freed: nothing may point into them */
-    A = driver::tokens_lex_string(ours, on);
+    file = driver::tokens_lex_string(ours, on);
     cached = use_cache && driver::tokens_hash_cache_read(refpath, &st, &rh);
-    if (cached && driver::tokens_hash(&A) == rh) {
+    if (cached && driver::tokens_hash(&file) == rh) {
         lex::identifiers_not_interned = 0;
-        printf("same: %u tokens\n", A.ntok);
-        driver::tokens_lex_free(&A);
+        printf("same: %u tokens\n", file.ntok);
+        driver::tokens_lex_free(&file);
         return 0;
     }
     {
@@ -209,50 +209,50 @@ int tokens_compare(const char *ours, size_t on, const char *refpath,
         size_t mapped_bytes = static_cast<size_t>(st.st_size) + 1;
         if (!port::file_map_read(fd, mapped_bytes, &m)) {
             lex::identifiers_not_interned = 0;
-            driver::tokens_lex_free(&A);
+            driver::tokens_lex_free(&file);
             return 2;
         }
         fd.close();
-        B = driver::tokens_lex_string(static_cast<const char *>(m),
+        b = driver::tokens_lex_string(static_cast<const char *>(m),
                                       static_cast<size_t>(st.st_size));
         lex::identifiers_not_interned = 0;
         port::file_unmap_read(m, mapped_bytes);
     }
     if (!cached)
-        driver::tokens_hash_cache_write(refpath, &st, B.ntok,
-                                        driver::tokens_hash(&B));
-    r = driver::tokens_compare_buffers(&A, &B, ba, bb);
-    driver::tokens_lex_free(&A);
-    driver::tokens_lex_free(&B);
+        driver::tokens_hash_cache_write(refpath, &st, b.ntok,
+                                        driver::tokens_hash(&b));
+    r = driver::tokens_compare_buffers(&file, &b, ba, bb);
+    driver::tokens_lex_free(&file);
+    driver::tokens_lex_free(&b);
     return r;
 }
 
 static int tokens_compare_buffers(const lex::File *pa, const lex::File *pb,
                                   char *ba, char *bb)
 {
-    const lex::File A = *pa, B = *pb;
+    const lex::File file = *pa, b = *pb;
 
     for (uint32_t i = 0;; i++) {
-        const lex::Token *x = &A.tok[i], *y = &B.tok[i];
+        const lex::Token *x = &file.tok[i], *y = &b.tok[i];
         size_t nx, ny;
 
-        if (i == A.ntok || i == B.ntok) {
-            if (A.ntok == B.ntok) {
-                printf("same: %u tokens\n", A.ntok);
+        if (i == file.ntok || i == b.ntok) {
+            if (file.ntok == b.ntok) {
+                printf("same: %u tokens\n", file.ntok);
                 return 0;
             }
-            printf("length differs: ours %u, clang %u tokens\n", A.ntok,
-                   B.ntok);
-            driver::tokens_context_print("ours ", &A, i);
-            driver::tokens_context_print("clang", &B, i);
+            printf("length differs: ours %u, clang %u tokens\n", file.ntok,
+                   b.ntok);
+            driver::tokens_context_print("ours ", &file, i);
+            driver::tokens_context_print("clang", &b, i);
             return 1;
         }
-        nx = driver::tokens_spelling_get(&A, x, ba);
-        ny = driver::tokens_spelling_get(&B, y, bb);
+        nx = driver::tokens_spelling_get(&file, x, ba);
+        ny = driver::tokens_spelling_get(&b, y, bb);
         if (x->kind != y->kind || nx != ny || memcmp(ba, bb, nx)) {
             printf("token %u differs\n", i);
-            driver::tokens_context_print("ours ", &A, i);
-            driver::tokens_context_print("clang", &B, i);
+            driver::tokens_context_print("ours ", &file, i);
+            driver::tokens_context_print("clang", &b, i);
             return 1;
         }
     }

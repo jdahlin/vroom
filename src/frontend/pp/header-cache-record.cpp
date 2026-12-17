@@ -134,13 +134,13 @@ static inline bool memory_is_translation_unit(const pp::Context *p,
 VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t)
 {
     pp::Recording *r = &p->recording;
-    const pp::HeaderCacheLevel *L = &r->levels[r->level_count - 1];
+    const pp::HeaderCacheLevel *level = &r->levels[r->level_count - 1];
     pp::Ptok *d;
 
     if (t->kind == lex::LexTokenEof)
         return;
     if (r->token_count >= PP_HEADER_CACHE_TOKEN_MAX ||
-        (t->loc && t->loc < L->location_base_at_start)) [[unlikely]] {
+        (t->loc && t->loc < level->location_base_at_start)) [[unlikely]] {
         PP_HEADER_CACHE_REGION_REJECT(p);
         return;
     }
@@ -292,7 +292,7 @@ thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
 VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
 {
     pp::Recording *r = &p->recording;
-    pp::HeaderCacheLevel *L;
+    pp::HeaderCacheLevel *level;
 
     if (!r->touches && pp::recording_spare_buffers.t) {
         /* this thread's last pp's buffers: counts are reset below, contents need no clearing */
@@ -358,34 +358,35 @@ VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)
         r->spelling_bytes = 0;
         r->uncacheable_levels = 0;
     }
-    L = &r->levels[r->level_count++];
+    level = &r->levels[r->level_count++];
     r->on = 1;
-    L->key = k;
-    L->serial = ++r->serial;
-    L->depth = p->context_depth;
-    L->touches_at_start = r->touch_count;
-    L->once_marks_at_start = r->once_mark_count;
-    L->counter_positions_at_start = r->counter_position_count;
-    L->counter_reads_at_start = r->counter_read_count;
-    L->segments_at_start = r->segment_count;
-    L->children_at_start = r->child_count;
-    L->child_exclusions_at_start = r->child_exclusion_count;
-    L->lookups_at_start = r->lookup_count;
-    L->files_at_start = p->contexts[p->context_depth - 1].file_index;
-    L->location_base_at_start = p->files[L->files_at_start].location_base;
-    L->once_files_at_start = p->once_file_count;
-    L->line_marks_at_start = p->line_mark_count;
-    L->pushed_macros_at_start = p->pushed_macro_count;
-    L->errors_at_start = p->error_count;
-    L->warnings_at_start = p->warning_count;
-    L->counter_at_start = p->counter_value;
-    L->text_started =
+    level->key = k;
+    level->serial = ++r->serial;
+    level->depth = p->context_depth;
+    level->touches_at_start = r->touch_count;
+    level->once_marks_at_start = r->once_mark_count;
+    level->counter_positions_at_start = r->counter_position_count;
+    level->counter_reads_at_start = r->counter_read_count;
+    level->segments_at_start = r->segment_count;
+    level->children_at_start = r->child_count;
+    level->child_exclusions_at_start = r->child_exclusion_count;
+    level->lookups_at_start = r->lookup_count;
+    level->files_at_start = p->contexts[p->context_depth - 1].file_index;
+    level->location_base_at_start =
+        p->files[level->files_at_start].location_base;
+    level->once_files_at_start = p->once_file_count;
+    level->line_marks_at_start = p->line_mark_count;
+    level->pushed_macros_at_start = p->pushed_macro_count;
+    level->errors_at_start = p->error_count;
+    level->warnings_at_start = p->warning_count;
+    level->counter_at_start = p->counter_value;
+    level->text_started =
         p->output_mode == 2; /* tokens: positions count from here */
-    L->text_at_start = r->token_count;
-    L->uses_level = 0;
-    L->ndirs = 0;
-    L->nfile = static_cast<uint32_t>(p->file_context_count -
-                                     1); /* before the region's file */
+    level->text_at_start = r->token_count;
+    level->uses_level = 0;
+    level->ndirs = 0;
+    level->nfile = static_cast<uint32_t>(p->file_context_count -
+                                         1); /* before the region's file */
     std::atomic_fetch_add_explicit(&pp::header_cache_statistics.miss, 1,
                                    std::memory_order_relaxed);
 }

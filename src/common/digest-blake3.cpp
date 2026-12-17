@@ -20,9 +20,9 @@ static inline uint32_t rd32(const uint8_t *p)
 
 /* ---- BLAKE3 ------------------------------------------------------------- */
 
-static std::array<const uint32_t, 8> B3IV = {0x6A09E667, 0xBB67AE85, 0x3C6EF372,
-                                             0xA54FF53A, 0x510E527F, 0x9B05688C,
-                                             0x1F83D9AB, 0x5BE0CD19};
+static std::array<const uint32_t, 8> b3_iv = {
+    0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A,
+    0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19};
 enum { ChunkStart = 1, ChunkEnd = 2, Parent = 4, Root = 8 };
 
 static inline uint32_t rotr32(uint32_t x, int r)
@@ -51,7 +51,7 @@ static void b3compress(const uint32_t cv[8], const uint8_t block[64],
     for (int i = 0; i < 8; i++)
         v[i] = cv[i];
     for (int i = 0; i < 4; i++)
-        v[8 + i] = B3IV[static_cast<size_t>(i)];
+        v[8 + i] = b3_iv[static_cast<size_t>(i)];
     v[12] = static_cast<uint32_t>(ctr);
     v[13] = static_cast<uint32_t>(ctr >> 32);
     v[14] = blen;
@@ -85,7 +85,7 @@ static void b3chunk(const uint8_t *in, size_t len, uint64_t ctr, int root,
                     uint32_t out[16])
 {
     std::array<uint32_t, 8> cv;
-    memcpy(cv.data(), B3IV.data(), sizeof cv);
+    memcpy(cv.data(), b3_iv.data(), sizeof cv);
     size_t nblk = 0;
     if (len) {
         nblk = (len + 63) / 64;
@@ -117,7 +117,7 @@ static void b3parent(const uint32_t l[8], const uint32_t r[8], int root,
     std::array<uint8_t, 64> blk;
     memcpy(blk.data(), l, 32);
     memcpy(blk.data() + 32, r, 32);
-    b3compress(B3IV.data(), blk.data(), 0, 64,
+    b3compress(b3_iv.data(), blk.data(), 0, 64,
                common::Parent | (root ? common::Root : 0), out);
 }
 
@@ -194,7 +194,7 @@ static void b3hash4(const uint8_t *const in[4], size_t nblocks, uint64_t ctr,
     const uint8x16_t rot8 = vld1q_u8(r8);
     uint32x4_t h[8], m[16], v[16];
     for (int i = 0; i < 8; i++)
-        h[i] = vdupq_n_u32(B3IV[static_cast<size_t>(i)]);
+        h[i] = vdupq_n_u32(b3_iv[static_cast<size_t>(i)]);
     uint32_t lo[4], hi[4];
     for (int i = 0; i < 4; i++) {
         uint64_t c = ctr + (inc ? (uint64_t)i : 0);
@@ -214,7 +214,7 @@ static void b3hash4(const uint8_t *const in[4], size_t nblocks, uint64_t ctr,
         for (int i = 0; i < 8; i++)
             v[i] = h[i];
         for (int i = 0; i < 4; i++)
-            v[8 + i] = vdupq_n_u32(B3IV[static_cast<size_t>(i)]);
+            v[8 + i] = vdupq_n_u32(b3_iv[static_cast<size_t>(i)]);
         v[12] = vlo;
         v[13] = vhi;
         v[14] = vlen;

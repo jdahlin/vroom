@@ -437,9 +437,9 @@ static int virtest_selftest()
         VIRTEST_CHECK(f.extra[f.insns[5].c + 1] ==
                       4); /* the return list names the renumbered value */
         VIRTEST_CHECK(f.location_count == 2 && f.locations[0].first == 3 &&
-                      f.locations[0].SourceLocation == 10 &&
+                      f.locations[0].source_location == 10 &&
                       f.locations[1].first == 4 &&
-                      f.locations[1].SourceLocation ==
+                      f.locations[1].source_location ==
                           30); /* the run of b went with it */
         ver.n = 0;
         VIRTEST_CHECK(vir::verify(&f, &u, &ver, 5) == 0);

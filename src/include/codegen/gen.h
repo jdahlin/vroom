@@ -657,7 +657,7 @@ class PrebuiltFunctions
     }
 
   private:
-    vir::Unit unit;
+    vir::Unit unit{};
     Array<uint8_t> stack_objects; /* by symbol: 1 an object, 2
                                      no_stack_protector */
     Array<uint32_t> by_symbol;    /* symbol -> function + 1 */

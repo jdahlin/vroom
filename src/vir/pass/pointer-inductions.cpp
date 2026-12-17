@@ -64,11 +64,11 @@ uint32_t ptr_argument(const vir::Function *f, uint32_t b, uint32_t j)
 }
 
 /* parameter j of h is the round counter: 0 from pre, add j, 1 from latch */
-bool ptr_is_counter(const vir::Function *f, const Loop &L, uint32_t j)
+bool ptr_is_counter(const vir::Function *f, const Loop &loop, uint32_t j)
 {
-    uint32_t i = f->blocks[L.header].first + j,
-             init = ptr_argument(f, L.pre, j),
-             next = ptr_argument(f, L.latch, j);
+    uint32_t i = f->blocks[loop.header].first + j,
+             init = ptr_argument(f, loop.pre, j),
+             next = ptr_argument(f, loop.latch, j);
     const vir::Insn *a = &f->insns[next];
     uint64_t k = 0;
 
@@ -86,10 +86,10 @@ bool ptr_is_counter(const vir::Function *f, const Loop &L, uint32_t j)
 }
 
 /* parameter j of h is a pointer advanced by a constant from the latch */
-bool ptr_is_pointer(const vir::Function *f, const Loop &L, uint32_t j)
+bool ptr_is_pointer(const vir::Function *f, const Loop &loop, uint32_t j)
 {
-    uint32_t p = f->blocks[L.header].first + j,
-             next = ptr_argument(f, L.latch, j);
+    uint32_t p = f->blocks[loop.header].first + j,
+             next = ptr_argument(f, loop.latch, j);
     const vir::Insn *a = &f->insns[next];
     uint64_t k = 0;
 
@@ -97,7 +97,7 @@ bool ptr_is_pointer(const vir::Function *f, const Loop &L, uint32_t j)
            a->a == p && ptr_constant(f, a->b, &k);
 }
 
-bool ptr_find(const vir::Function *f, Loop *L)
+bool ptr_find(const vir::Function *f, Loop *loop)
 {
     for (uint32_t h = 1; h < f->block_count; h++) {
         const vir::Block *hb = &f->blocks[h];
@@ -109,35 +109,35 @@ bool ptr_find(const vir::Function *f, Loop *L)
         uint32_t p0 = f->extra[hb->predecessor_first],
                  p1 = f->extra[hb->predecessor_first + 1];
 
-        *L = Loop{};
-        L->header = h;
+        *loop = Loop{};
+        loop->header = h;
         if (ptr_dominates(f, h, p0) && !ptr_dominates(f, h, p1)) {
-            L->latch = p0;
-            L->pre = p1;
+            loop->latch = p0;
+            loop->pre = p1;
         } else if (ptr_dominates(f, h, p1) && !ptr_dominates(f, h, p0)) {
-            L->latch = p1;
-            L->pre = p0;
+            loop->latch = p1;
+            loop->pre = p0;
         } else {
             continue;
         }
-        uint32_t tp = vir::block_terminator(f, L->pre),
-                 tl = vir::block_terminator(f, L->latch);
+        uint32_t tp = vir::block_terminator(f, loop->pre),
+                 tl = vir::block_terminator(f, loop->latch);
 
         if (!tp || !tl || f->insns[tp].op != vir::Op::Br ||
             f->insns[tl].op != vir::Op::Br ||
-            (f->blocks[L->pre].flags & vir::VirBlockFlagLpad))
+            (f->blocks[loop->pre].flags & vir::VirBlockFlagLpad))
             continue;
         bool counted = false;
 
         for (uint32_t j = 0; j < hb->parameter_count; j++) {
-            if (!counted && ptr_is_counter(f, *L, j)) {
+            if (!counted && ptr_is_counter(f, *loop, j)) {
                 counted = true;
-                L->counter = j;
-            } else if (ptr_is_pointer(f, *L, j)) {
-                L->pointer[L->pointer_count++] = j;
+                loop->counter = j;
+            } else if (ptr_is_pointer(f, *loop, j)) {
+                loop->pointer[loop->pointer_count++] = j;
             }
         }
-        if (counted && L->pointer_count)
+        if (counted && loop->pointer_count)
             return true;
     }
     return false;
@@ -163,7 +163,7 @@ bool ptr_reads(vir::Function *f, uint32_t b, uint32_t p)
 }
 
 /* pointer q's value in the round whose number is wide (an i64): its start plus wide * step */
-uint32_t ptr_make(vir::Editor &ed, const vir::Function *f, const Loop &L,
+uint32_t ptr_make(vir::Editor &ed, const vir::Function *f, const Loop &loop,
                   uint32_t q, uint32_t wide, uint32_t next)
 {
     uint64_t step = 0;
@@ -186,21 +186,21 @@ uint32_t ptr_make(vir::Editor &ed, const vir::Function *f, const Loop &L,
     }
     return ed.insert(vir::Insn{.op = vir::Op::Ptradd,
                                .type = vir::Type::Ptr,
-                               .a = ptr_argument(f, L.pre, L.pointer[q]),
+                               .a = ptr_argument(f, loop.pre, loop.pointer[q]),
                                .b = offset},
                      wide);
 }
 
-bool ptr_apply(vir::Function *f, vir::PassContext *ctx, const Loop &L)
+bool ptr_apply(vir::Function *f, vir::PassContext *ctx, const Loop &loop)
 {
-    uint32_t h = L.header, i = f->blocks[h].first + L.counter;
+    uint32_t h = loop.header, i = f->blocks[h].first + loop.counter;
     bool narrow = f->insns[i].type == vir::Type::I32;
     const vir::Block *hb = &f->blocks[h];
     std::array<uint32_t, PTR_PARAMETERS> next = {}, parameter = {};
 
-    for (uint32_t k = 0; k < L.pointer_count; k++) {
-        parameter[k] = hb->first + L.pointer[k];
-        next[k] = ptr_argument(f, L.latch, L.pointer[k]);
+    for (uint32_t k = 0; k < loop.pointer_count; k++) {
+        parameter[k] = hb->first + loop.pointer[k];
+        next[k] = ptr_argument(f, loop.latch, loop.pointer[k]);
     }
     vir::Editor ed(f);
 
@@ -212,7 +212,7 @@ bool ptr_apply(vir::Function *f, vir::PassContext *ctx, const Loop &L)
 
         if (!ptr_dominates(f, h, b))
             continue;
-        for (uint32_t q = 0; q < L.pointer_count; q++)
+        for (uint32_t q = 0; q < loop.pointer_count; q++)
             any = any || ptr_reads(f, b, parameter[q]);
         if (!any)
             continue;
@@ -229,7 +229,7 @@ bool ptr_apply(vir::Function *f, vir::PassContext *ctx, const Loop &L)
             vir::operand_iterator_init(&it, f, &f->insns[v], false);
             for (uint32_t *w = vir::operand_iterator_next(&it); w;
                  w = vir::operand_iterator_next(&it))
-                for (uint32_t q = 0; q < L.pointer_count; q++)
+                for (uint32_t q = 0; q < loop.pointer_count; q++)
                     if (*w == parameter[q] && !made[q]) {
                         if (!widened) {
                             widened = true;
@@ -241,14 +241,14 @@ bool ptr_apply(vir::Function *f, vir::PassContext *ctx, const Loop &L)
                                                         .a = i},
                                               first);
                         }
-                        made[q] = ptr_make(ed, f, L, q, wide, next[q]);
+                        made[q] = ptr_make(ed, f, loop, q, wide, next[q]);
                     }
             uint32_t c = ed.copy(v);
 
             vir::operand_iterator_init(&it, f, &f->insns[c], false);
             for (uint32_t *w = vir::operand_iterator_next(&it); w;
                  w = vir::operand_iterator_next(&it))
-                for (uint32_t q = 0; q < L.pointer_count; q++)
+                for (uint32_t q = 0; q < loop.pointer_count; q++)
                     if (*w == parameter[q] && made[q])
                         *w = made[q];
         }
@@ -266,12 +266,12 @@ bool pointer_inductions_run(vir::Function *f, vir::PassContext *ctx)
     if (!vir::cfg_build(f) || !vir::dominators_build(f))
         return false;
     for (uint32_t e = 0; e < PTR_EDITS; e++) {
-        Loop L = {};
+        Loop loop = {};
 
-        if (!ptr_find(f, &L))
+        if (!ptr_find(f, &loop))
             break;
         changed = true;
-        if (!ptr_apply(f, ctx, L))
+        if (!ptr_apply(f, ctx, loop))
             return true;
         if (!vir::cfg_build(f) || !vir::dominators_build(f))
             return true;

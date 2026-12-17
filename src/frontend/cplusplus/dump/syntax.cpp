@@ -62,20 +62,20 @@ bool dump_parsing_selftest(common::Buffer *out)
     {
         DeclaredNames names;
         names.record_lookups = true;
-        const uint32_t N = 1, T = 2, x = 3, M = 4;
+        const uint32_t n_value = 1, t = 2, x = 3, m_value = 4;
         ok &= parsing_check(
-            out, names.lookup_unqualified(T) == NameKind::NotDeclared,
+            out, names.lookup_unqualified(t) == NameKind::NotDeclared,
             "an undeclared name");
-        names.declare(T, NameKind::TypeName);
-        ScopeIndex n = names.enter_namespace(N, false);
+        names.declare(t, NameKind::TypeName);
+        ScopeIndex n = names.enter_namespace(n_value, false);
         ok &= parsing_check(out,
-                            names.lookup_unqualified(T) == NameKind::TypeName,
+                            names.lookup_unqualified(t) == NameKind::TypeName,
                             "[basic.lookup.unqual]/1: the enclosing namespace");
-        names.declare(T, NameKind::Other);
+        names.declare(t, NameKind::Other);
         names.declare(x, NameKind::Other);
-        ok &= parsing_check(out, names.lookup_unqualified(T) == NameKind::Other,
+        ok &= parsing_check(out, names.lookup_unqualified(t) == NameKind::Other,
                             "the innermost declaration is found first");
-        ScopeIndex m = names.enter_namespace(M, false);
+        ScopeIndex m = names.enter_namespace(m_value, false);
         names.leave();
         names.enter(ScopeKind::Block);
         names.declare(x, NameKind::TypeName);
@@ -90,7 +90,7 @@ bool dump_parsing_selftest(common::Buffer *out)
                             names.current() == DeclaredNames::global_namespace,
                             "back in the global namespace");
         ok &= parsing_check(out,
-                            names.lookup_unqualified(T) == NameKind::TypeName,
+                            names.lookup_unqualified(t) == NameKind::TypeName,
                             "the global declaration again");
         ok &= parsing_check(
             out, names.lookup_unqualified(x) == NameKind::NotDeclared,
@@ -98,19 +98,19 @@ bool dump_parsing_selftest(common::Buffer *out)
         ScopeIndex found = 0;
         ok &= parsing_check(
             out,
-            names.lookup_qualified(DeclaredNames::global_namespace, N, found) ==
-                    NameKind::NamespaceName &&
+            names.lookup_qualified(DeclaredNames::global_namespace, n_value,
+                                   found) == NameKind::NamespaceName &&
                 found == n,
             "[basic.lookup.qual]/1: a namespace-name and its region");
         ok &=
             parsing_check(out, names.lookup_qualified(n, x) == NameKind::Other,
                           "a qualified member");
         ok &= parsing_check(out,
-                            names.lookup_qualified(n, M, found) ==
+                            names.lookup_qualified(n, m_value, found) ==
                                     NameKind::NamespaceName &&
                                 found == m,
                             "a nested namespace");
-        ok &= parsing_check(out, names.enter_namespace(N, false) == n,
+        ok &= parsing_check(out, names.enter_namespace(n_value, false) == n,
                             "[namespace.def]/2: the namespace is extended");
         ok &= parsing_check(
             out, names.lookup_unqualified(x) == NameKind::Other,

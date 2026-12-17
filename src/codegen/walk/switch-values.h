@@ -18,9 +18,9 @@ template <class Target>
 static bool walker_switch_values(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
-    WalkState *W = e->walk_state;
+    WalkState *state = e->walk_state;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        e->dry_run_depth || W->inline_call || W->cleanup_count ||
+        e->dry_run_depth || state->inline_call || state->cleanup_count ||
         CODEGEN_IS_DARWIN(c) || Target::op_nfree(e) < 3)
         return false;
     EmSwitchValuesRecipe p;
@@ -71,7 +71,7 @@ static bool walker_switch_values(CodegenContext *e, uint32_t n)
     Target::op_tfree(e, dr);
     walk_label_place_t<Target>(e, done);
     if (p.is_return) {
-        Target::op_ret(e, &v, W->return_type, W->return_label);
+        Target::op_ret(e, &v, state->return_type, state->return_label);
         e->is_reachable = false;
     } else {
         CodegenLvalue dest = walk_lvalue_emit_t<Target>(e, p.destination);

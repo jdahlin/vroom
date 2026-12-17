@@ -268,21 +268,21 @@ bool Pass::fold_and_thread()
         redirect[b] = 1;
         any = true;
     }
-    for (uint32_t M = 0; M < n; M++) {
-        const vir::Block *km = &blocks[M];
-        uint32_t tm = terminator(f, M);
+    for (uint32_t m = 0; m < n; m++) {
+        const vir::Block *km = &blocks[m];
+        uint32_t tm = terminator(f, m);
 
         if (km->parameter_count != 1 || !km->predecessor_count || !tm ||
-            f->insns[tm].op != vir::Op::Brif || redirect[M])
+            f->insns[tm].op != vir::Op::Brif || redirect[m])
             continue;
-        uint32_t T = f->insns[tm].b, F = f->insns[tm].c;
-        if (T == M || F == M || T == F)
+        uint32_t t_value = f->insns[tm].b, f_value = f->insns[tm].c;
+        if (t_value == m || f_value == m || t_value == f_value)
             continue;
         /* the condition: p, icmp.eq/ne p, K or xor p, K (a negated flag) */
         uint32_t p = f->insns[tm].a, cmp = 0;
         int test = 0; /* 0 p, 1 p == K, 2 p != K, 3 p ^ K */
         int64_t key = 0;
-        if (block_of[p] == M && (f->insns[p].op == vir::Op::Icmp ||
+        if (block_of[p] == m && (f->insns[p].op == vir::Op::Icmp ||
                                  f->insns[p].op == vir::Op::Xor)) {
             int kind = 3;
             if (f->insns[p].op == vir::Op::Icmp) {
@@ -304,16 +304,17 @@ bool Pass::fold_and_thread()
             continue;
         uint32_t begin = 0, end = 0;
         bool only = true;
-        block_body(f, M, &begin, &end);
+        block_body(f, m, &begin, &end);
         for (uint32_t q = begin; q < end; q++)
             only &= q == cmp && uses[q] == 1;
         if (!only)
             continue;
         for (uint32_t j = 0; j < km->predecessor_count; j++) {
-            uint32_t P = predecessor(f, M, j), pt = terminator(f, P);
+            uint32_t p_value = predecessor(f, m, j),
+                     pt = terminator(f, p_value);
             int64_t c = 0;
 
-            if (P == M || redirect[P] || !pt ||
+            if (p_value == m || redirect[p_value] || !pt ||
                 f->insns[pt].op != vir::Op::Br ||
                 !integer_constant(f, br_argument(f, pt, 0), &c))
                 continue;
@@ -327,9 +328,9 @@ bool Pass::fold_and_thread()
                 taken = c != kk;
             else if (test == 3)
                 taken = (c ^ kk) != 0;
-            uint32_t target = F;
+            uint32_t target = f_value;
             if (taken)
-                target = T;
+                target = t_value;
             /* M's edge to target: target itself, or an edge block's br into the block behind
                (its arguments do not read p: p has one use, the test) */
             uint32_t reached = behind(f, target), like = 0;
@@ -337,9 +338,9 @@ bool Pass::fold_and_thread()
                 like = target;
                 /* the pre-IR's edge P -> final: not when P (its brif behind an edge block)
                    reaches final already, nor twice */
-                uint32_t origin = P;
-                if (edge_block(f, P))
-                    origin = predecessor(f, P, 0);
+                uint32_t origin = p_value;
+                if (edge_block(f, p_value))
+                    origin = predecessor(f, p_value, 0);
                 uint32_t ot = terminator(f, origin);
                 bool reaches = f->insns[ot].op == vir::Op::Brif &&
                                (behind(f, f->insns[ot].b) == reached ||
@@ -354,8 +355,8 @@ bool Pass::fold_and_thread()
                one block per edge and arguments, shared); one without, the block behind */
             if (like && blocks[reached].parameter_count)
                 like = 0;
-            made_target[P] = target, made_like[P] = like;
-            redirect[P] = 1;
+            made_target[p_value] = target, made_like[p_value] = like;
+            redirect[p_value] = 1;
             any = true;
         }
     }
@@ -409,30 +410,30 @@ bool Pass::join_round()
             continue;
         uint32_t c1 = f->insns[t].a;
         for (int side = 0; side < 2; side++) {
-            uint32_t S = f->insns[t].b,
-                     Oe = f->insns[t].c; /* (Oe: b's edge toward O) */
+            uint32_t s = f->insns[t].b,
+                     oe_value = f->insns[t].c; /* (Oe: b's edge toward O) */
             bool onfalse = side != 0, flip = false;
 
             if (side)
-                S = f->insns[t].c, Oe = f->insns[t].b;
-            uint32_t O = behind(f, Oe), ts = terminator(f, S);
-            if (S == b || O == b || touched[S] ||
-                (blocks[S].flags & vir::VirBlockFlagAddr) ||
-                blocks[S].predecessor_count != 1 || predecessor(f, S, 0) != b ||
+                s = f->insns[t].c, oe_value = f->insns[t].b;
+            uint32_t o = behind(f, oe_value), ts = terminator(f, s);
+            if (s == b || o == b || touched[s] ||
+                (blocks[s].flags & vir::VirBlockFlagAddr) ||
+                blocks[s].predecessor_count != 1 || predecessor(f, s, 0) != b ||
                 !ts || f->insns[ts].op != vir::Op::Brif ||
                 f->insns[ts].b == f->insns[ts].c)
                 continue;
-            uint32_t Xe = 0, Se = 0; /* S's edges toward X and toward O */
-            if (behind(f, f->insns[ts].b) == O)
-                Xe = f->insns[ts].c, Se = f->insns[ts].b,
+            uint32_t xe = 0, se_xe = 0; /* S's edges toward X and toward O */
+            if (behind(f, f->insns[ts].b) == o)
+                xe = f->insns[ts].c, se_xe = f->insns[ts].b,
                 flip =
                     !onfalse; /* (and: S goes on when c2 fails; or: O when c2 holds) */
-            else if (behind(f, f->insns[ts].c) == O)
-                Xe = f->insns[ts].b, Se = f->insns[ts].c, flip = onfalse;
+            else if (behind(f, f->insns[ts].c) == o)
+                xe = f->insns[ts].b, se_xe = f->insns[ts].c, flip = onfalse;
             else
                 continue;
-            uint32_t X = behind(f, Xe);
-            if (X == S || X == b || X == O)
+            uint32_t x = behind(f, xe);
+            if (x == s || x == b || x == o)
                 continue; /* (X == O: both of S's edges reach O; the pre-IR's S had one target) */
             if (ctx->ccmp == 2)
                 continue;
@@ -442,20 +443,20 @@ bool Pass::join_round()
                    whenever the first decided alone (sqlite, all: +0.4 % instructions, cycles
                    the same).  The arm is S's edge toward X: if-conversion on VIR takes an
                    edge block for an arm too. */
-                bool ex = arm_is_hoistable(Xe, S);
-                uint32_t jx = NONE, ot = terminator(f, O), ob = 0, oe = 0;
+                bool ex = arm_is_hoistable(xe, s);
+                uint32_t jx = NONE, ot = terminator(f, o), ob = 0, oe = 0;
                 if (ex)
-                    jx = f->insns[terminator(f, Xe)].a;
-                block_body(f, O, &ob, &oe);
+                    jx = f->insns[terminator(f, xe)].a;
+                block_body(f, o, &ob, &oe);
                 bool eo = ot && f->insns[ot].op == vir::Op::Br &&
-                          blocks[O].predecessor_count == 2 &&
-                          !blocks[O].parameter_count && ob == oe;
-                if (!ex || (jx != O && !(eo && f->insns[ot].a == jx)))
+                          blocks[o].predecessor_count == 2 &&
+                          !blocks[o].parameter_count && ob == oe;
+                if (!ex || (jx != o && !(eo && f->insns[ot].a == jx)))
                     continue;
             }
             uint32_t c2 = f->insns[ts].a, sb = 0, se = 0;
-            block_body(f, S, &sb, &se);
-            if (blocks[S].parameter_count || se - sb != 1 || sb != c2 ||
+            block_body(f, s, &sb, &se);
+            if (blocks[s].parameter_count || se - sb != 1 || sb != c2 ||
                 f->insns[c2].op != vir::Op::Icmp || uses[c2] != 1 ||
                 is_zero_test(c2) || !is_chainable(c1, b))
                 continue;
@@ -465,11 +466,12 @@ bool Pass::join_round()
             if ((be == bb || be - 1 != c1) && f->insns[c1].op != vir::Op::Icmp)
                 continue;
             /* O's parameters take the same values from b and from S */
-            if (blocks[O].parameter_count) {
-                uint32_t tb = terminator(f, Oe), tsx = terminator(f, Se);
-                bool same = Oe != O && Se != O;
+            if (blocks[o].parameter_count) {
+                uint32_t tb = terminator(f, oe_value),
+                         tsx = terminator(f, se_xe);
+                bool same = oe_value != o && se_xe != o;
 
-                for (uint32_t i = 0; same && i < blocks[O].parameter_count; i++)
+                for (uint32_t i = 0; same && i < blocks[o].parameter_count; i++)
                     same = br_argument(f, tb, i) == br_argument(f, tsx, i);
                 if (!same)
                     continue;
@@ -483,7 +485,7 @@ bool Pass::join_round()
             ed.copy(c1);
             uint32_t c2b = ed.copy(c2);
             ed.debug_values_none(
-                S, true); /* (D5b: S's records ran on c1's side only) */
+                s, true); /* (D5b: S's records ran on c1's side only) */
             if (flip && c2b)
                 f->insns[c2b].flags =
                     static_cast<uint16_t>((f->insns[c2b].flags & ~15u) |
@@ -497,11 +499,11 @@ bool Pass::join_round()
             vir::Insn brif{
                 .op = vir::Op::Brif, .type = vir::Type::Void, .a = j};
             if (onfalse)
-                brif.b = Oe, brif.c = Xe;
+                brif.b = oe_value, brif.c = xe;
             else
-                brif.b = Xe, brif.c = Oe;
+                brif.b = xe, brif.c = oe_value;
             ed.insert(brif, t);
-            touched[b] = touched[S] = 1;
+            touched[b] = touched[s] = 1;
             any = true;
             break;
         }
@@ -536,22 +538,22 @@ bool condition_merge_run(vir::Function *f, vir::PassContext *ctx)
         return false;
     blocks_save(f);
     use_counts_reserve();
-    Pass P{.f = f, .ctx = ctx, .block_of = f->scratch, .uses = use_counts};
-    if (!P.has_candidate())
+    Pass pass{.f = f, .ctx = ctx, .block_of = f->scratch, .uses = use_counts};
+    if (!pass.has_candidate())
         return false;
-    P.count();
-    if (P.fold_and_thread()) {
+    pass.count();
+    if (pass.fold_and_thread()) {
         /* (the pre-IR ordered its blocks again after threading) */
         vir::blocks_reverse_postorder(f);
         vir::parameters_trivial_remove(f, ctx);
         return true;
     }
-    while (P.join_round()) {
+    while (pass.join_round()) {
         any = true;
         if (!vir::cfg_build(f))
             break;
         blocks_save(f);
-        P.count();
+        pass.count();
     }
     if (any)
         vir::parameters_trivial_remove(f, ctx);

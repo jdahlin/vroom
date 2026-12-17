@@ -5,15 +5,15 @@
 namespace codegen
 {
 
-VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
+VPRIV void a64_vir_switch_lower(A64VirContext *context, uint32_t b,
                                 const vir::Insn *in)
 {
-    CodegenContext *e = L->context;
-    const vir::Function *f = L->function;
+    CodegenContext *e = context->context;
+    const vir::Function *f = context->function;
     int x = a64_vir_value_is_64_bit(f, in->a),
-        r = a64_vir_operand_general_register(L, 0, RX16);
+        r = a64_vir_operand_general_register(context, 0, RX16);
     uint32_t n = vir::switch_count(f, in);
-    uint32_t dl = a64_vir_successor_label(L, b, 0, in->b);
+    uint32_t dl = a64_vir_successor_label(context, b, 0, in->b);
     uint64_t span = 0, lo = 0;
 
     uint32_t first = 0;
@@ -53,7 +53,7 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
             if (k >= 0) {
                 if (k != labelled) {
                     l = a64_vir_successor_label(
-                        L, b, 1 + static_cast<uint32_t>(k),
+                        context, b, 1 + static_cast<uint32_t>(k),
                         vir::switch_case_get(f, in, static_cast<uint32_t>(k))
                             .block);
                     labelled = k;
@@ -82,7 +82,7 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
     for (uint32_t k = 0; k < n; k++) {
         vir::SwitchCase c = vir::switch_case_get(f, in, k);
         uint64_t a = c.lo, h = c.hi;
-        uint32_t t = a64_vir_successor_label(L, b, 1 + k, c.block);
+        uint32_t t = a64_vir_successor_label(context, b, 1 + k, c.block);
 
         if (a == h) {
             int64_t selected = 0;
@@ -95,7 +95,7 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
             a64_branch_condition_emit(e, A64ConditionEq, t);
         } else {
             if (r == RX17)
-                a64_vir_fail(L, VIRBUILD_FAILURE(switch_lowering));
+                a64_vir_fail(context, VIRBUILD_FAILURE(switch_lowering));
             a64_record_emit_immediate(e, A64OpSubi, x, RX17, r,
                                       static_cast<int64_t>(a));
             /* (unsigned: a span of 2^63 or more is no immediate; one of
@@ -110,7 +110,7 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
                 /* (a constant add/sub cannot encode is built in x17 by the
                    printer, which holds the difference: x16 takes it) */
                 if (r == RX16)
-                    a64_vir_fail(L, VIRBUILD_FAILURE(switch_lowering));
+                    a64_vir_fail(context, VIRBUILD_FAILURE(switch_lowering));
                 a64_record_emit_move_immediate(e, x, RX16,
                                                static_cast<int64_t>(width));
                 a64_record_emit_three_registers(e, A64OpSubs, x, Zr, RX17,

@@ -18,38 +18,38 @@ static std::array<const uint8_t, 8> x64_order = {R10, R9,  R8,  Rdi,
 
 VPRIV X64LoweringContext *x64_context_get(CodegenContext *e)
 {
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
 
-    if (!X) {
-        X = static_cast<X64LoweringContext *>(calloc(1, sizeof *X));
-        X->records = static_cast<Record *>(
+    if (!context) {
+        context = static_cast<X64LoweringContext *>(calloc(1, sizeof *context));
+        context->records = static_cast<Record *>(
             codegen_memory_reserve(X64_RECORD_BUFFER * sizeof(Record)));
-        X->two_address_records = static_cast<Record *>(
+        context->two_address_records = static_cast<Record *>(
             codegen_memory_reserve(X64_RECORD_BUFFER * sizeof(Record)));
-        X->record_capacity = X64_RECORD_MAX;
-        e->x64_context = X;
+        context->record_capacity = X64_RECORD_MAX;
+        e->x64_context = context;
     }
-    return X;
+    return context;
 }
 
 /* the worker's records are written once and never read again: their pages go back, the context is freed */
 void x64_context_free(CodegenContext *e)
 {
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
 
-    if (!X)
+    if (!context)
         return;
     /* unmapped, not dropped: the pointers go with X, so a dropped range would be reserved for good */
-    port::memory_unmap(X->records, X64_RECORD_BUFFER * sizeof(Record));
-    port::memory_unmap(X->two_address_records,
+    port::memory_unmap(context->records, X64_RECORD_BUFFER * sizeof(Record));
+    port::memory_unmap(context->two_address_records,
                        X64_RECORD_BUFFER * sizeof(Record));
-    free(X);
+    free(context);
     e->x64_context = nullptr;
 }
 
 VPRIV Record *x64_record_emit(CodegenContext *e, int op)
 {
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
     Record *r = nullptr;
 
     if (!e->is_reachable && op != X64OpLabel) {
@@ -63,9 +63,9 @@ VPRIV Record *x64_record_emit(CodegenContext *e, int op)
             sink.registers[3] = X64RegisterNone;
         return &sink;
     }
-    if (X->record_count == X->record_capacity) [[unlikely]]
+    if (context->record_count == context->record_capacity) [[unlikely]]
         codegen_fatal_report(e, e->current_location, "function too large");
-    r = &X->records[X->record_count++];
+    r = &context->records[context->record_count++];
     memset(r, 0, sizeof *r);
     r->opcode = static_cast<uint8_t>(op);
     r->registers[0] = r->registers[1] = r->registers[2] = r->registers[3] =
@@ -179,22 +179,22 @@ VPRIV void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
 
 VPRIV int x64_treg(CodegenContext *e)
 {
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
 
     for (auto entry : x64_order)
-        if (!(X->temporaries_in_use & (1u << entry))) {
-            X->temporaries_in_use |= 1u << entry;
+        if (!(context->temporaries_in_use & (1u << entry))) {
+            context->temporaries_in_use |= 1u << entry;
             return entry;
         }
-    if (X->asm_callee_saved) {
+    if (context->asm_callee_saved) {
         /* an asm that clobbers every temporary (call_on_stack): its operands in callee-saved
 		   registers, as clang (the prologue saves them) */
         static const auto cs =
             std::to_array<const int>({Rbx, R12, R13, R14, R15});
 
         for (int c : cs)
-            if (!(X->temporaries_in_use & (1u << c))) {
-                X->temporaries_in_use |= 1u << c;
+            if (!(context->temporaries_in_use & (1u << c))) {
+                context->temporaries_in_use |= 1u << c;
                 x64_callee_save_use(e, c);
                 return c;
             }
@@ -282,23 +282,24 @@ VPRIV void x64_named(CodegenContext *e, uint32_t ref)
 
 VPRIV void x64_begin(CodegenContext *e, uint32_t s)
 {
-    X64LoweringContext *X = x64_context_get(e);
+    X64LoweringContext *context = x64_context_get(e);
 
-    X->record_count = 0;
-    X->msfn = cc::func_abi(e->compile_context,
-                           e->compile_context->syms[s].ty) == cc::CcFnabiMs;
-    X->winframe = CODEGEN_IS_WIN64(e->compile_context) || X->msfn;
-    X->csmask = 0;
-    X->wsave = 0;
-    X->stack_pointer_frame = false;
-    X->frame_size = X->stack_pointer_delta = 0;
-    X->float_pool_count = 0;
-    X->temporaries_in_use = 0;
-    X->outstanding_pushes = 0;
+    context->record_count = 0;
+    context->msfn =
+        cc::func_abi(e->compile_context, e->compile_context->syms[s].ty) ==
+        cc::CcFnabiMs;
+    context->winframe = CODEGEN_IS_WIN64(e->compile_context) || context->msfn;
+    context->csmask = 0;
+    context->wsave = 0;
+    context->stack_pointer_frame = false;
+    context->frame_size = context->stack_pointer_delta = 0;
+    context->float_pool_count = 0;
+    context->temporaries_in_use = 0;
+    context->outstanding_pushes = 0;
     e->discarded_scalar = false;
-    memset(X->callee_save_slots, 0, sizeof X->callee_save_slots);
-    memset(X->vector_save_slots, 0, sizeof X->vector_save_slots);
-    X->vector_save_bytes = 0;
+    memset(context->callee_save_slots, 0, sizeof context->callee_save_slots);
+    memset(context->vector_save_slots, 0, sizeof context->vector_save_slots);
+    context->vector_save_bytes = 0;
     e->debug_row_count = 0;
     e->raw.n = 0;
     e->asm_statement_count = 0;
@@ -326,12 +327,12 @@ static void x64_compact_remap(void *ctx, uint32_t old, uint32_t next)
 static void x64_preserved_registers_save(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
     AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
 
     if (preserve == AstPreserveNothing)
         return;
-    if (X->interrupt)
+    if (context->interrupt)
         codegen_fatal_report(e, c->syms[s].loc,
                              "x86-64: preserve_most and preserve_all are not "
                              "supported with this calling convention");
@@ -341,16 +342,16 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s)
 
     for (uint8_t r : general)
         if (!(result >> r & 1))
-            X->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
+            context->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
     if (preserve != AstPreserveAll || x64_target_has_no_simd(e))
         return;
-    X->vector_save_bytes = 16;
+    context->vector_save_bytes = 16;
     if (x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX))
-        X->vector_save_bytes = 32;
+        context->vector_save_bytes = 32;
     for (int r = 0; r < 16; r++)
         if (!(result >> (Xmm0 + r) & 1))
-            X->vector_save_slots[r] =
-                walk_slot_permanent(e, X->vector_save_bytes, 16);
+            context->vector_save_slots[r] =
+                walk_slot_permanent(e, context->vector_save_bytes, 16);
 }
 
 VPRIV void x64_finish(CodegenContext *e, uint32_t s)

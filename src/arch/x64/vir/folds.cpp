@@ -166,23 +166,24 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
 
 /* Edits are sorted by instruction. A folded index must survive the intervening
  * reloads/rematerializations; memory consumers require no intervening edit. */
-VPRIV bool x64_vir_fold_edits_check(X64VirContext *L, uint32_t b, uint32_t pos,
-                                    int keep)
+VPRIV bool x64_vir_fold_edits_check(X64VirContext *context, uint32_t b,
+                                    uint32_t pos, int keep)
 {
-    uint32_t lo =
-                 L->allocation->block_offsets[L->function->block_count + 1 + b],
-             hi =
-                 L->allocation->block_offsets[L->function->block_count + 2 + b],
+    uint32_t lo = context->allocation
+                      ->block_offsets[context->function->block_count + 1 + b],
+             hi = context->allocation
+                      ->block_offsets[context->function->block_count + 2 + b],
              end = hi;
     while (lo < hi) {
         uint32_t m = lo + (hi - lo) / 2;
-        if (L->allocation->edit[m].pos < pos)
+        if (context->allocation->edit[m].pos < pos)
             lo = m + 1;
         else
             hi = m;
     }
-    for (uint32_t k = lo; k < end && L->allocation->edit[k].pos == pos; k++) {
-        const vir::Edit *edit = &L->allocation->edit[k];
+    for (uint32_t k = lo; k < end && context->allocation->edit[k].pos == pos;
+         k++) {
+        const vir::Edit *edit = &context->allocation->edit[k];
         if (keep == X64RegisterNone ||
             (edit->kind != vir::VirEditRematerialize &&
              edit->kind != vir::VirEditReload) ||
@@ -195,23 +196,24 @@ VPRIV bool x64_vir_fold_edits_check(X64VirContext *L, uint32_t b, uint32_t pos,
 /* The edits before instruction pos leave registers base and index alone: reloads and
  * rematerializations into other registers (a store's constant or spilled value) cannot change
  * an address that the consumer at pos reads from them. */
-static bool x64_vir_edits_spare(X64VirContext *L, uint32_t b, uint32_t pos,
-                                int base, int index)
+static bool x64_vir_edits_spare(X64VirContext *context, uint32_t b,
+                                uint32_t pos, int base, int index)
 {
-    uint32_t lo =
-                 L->allocation->block_offsets[L->function->block_count + 1 + b],
-             hi =
-                 L->allocation->block_offsets[L->function->block_count + 2 + b],
+    uint32_t lo = context->allocation
+                      ->block_offsets[context->function->block_count + 1 + b],
+             hi = context->allocation
+                      ->block_offsets[context->function->block_count + 2 + b],
              end = hi;
     while (lo < hi) {
         uint32_t m = lo + (hi - lo) / 2;
-        if (L->allocation->edit[m].pos < pos)
+        if (context->allocation->edit[m].pos < pos)
             lo = m + 1;
         else
             hi = m;
     }
-    for (uint32_t k = lo; k < end && L->allocation->edit[k].pos == pos; k++) {
-        const vir::Edit *edit = &L->allocation->edit[k];
+    for (uint32_t k = lo; k < end && context->allocation->edit[k].pos == pos;
+         k++) {
+        const vir::Edit *edit = &context->allocation->edit[k];
         int dst = x64_vir_register_number(edit->dst);
 
         if ((edit->kind != vir::VirEditRematerialize &&
@@ -237,33 +239,36 @@ static bool x64_vir_vector_commutes(const char *mnemonic)
 
 /* A pointer addition with one use, the next instruction's load or store address: it becomes
  * that instruction's memory operand, base register and index as the lowering has them */
-VPRIV bool x64_vir_memory_address_fold(X64VirContext *L, uint32_t b, uint32_t v,
-                                       int base, int index)
+VPRIV bool x64_vir_memory_address_fold(X64VirContext *context, uint32_t b,
+                                       uint32_t v, int base, int index)
 {
-    return v + 1 < L->function->blocks[b].first +
-                       L->function->blocks[b].insn_count &&
-           L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
-           L->function->insns[v + 1].a == v &&
-           (L->function->insns[v + 1].op == vir::Op::Load ||
-            L->function->insns[v + 1].op == vir::Op::Store) &&
-           x64_vir_edits_spare(L, b, v + 1, base, index);
+    return v + 1 < context->function->blocks[b].first +
+                       context->function->blocks[b].insn_count &&
+           context->uses[v] == 1 &&
+           context->allocation->slot[v] == VIR_BLOCK_NONE &&
+           context->function->insns[v + 1].a == v &&
+           (context->function->insns[v + 1].op == vir::Op::Load ||
+            context->function->insns[v + 1].op == vir::Op::Store) &&
+           x64_vir_edits_spare(context, b, v + 1, base, index);
 }
 
 /* An indexed pointer addition v with one use, the next instruction's base, which adds a
  * constant *k and is the address of the load or store after it (codegen/vir/address-clone.cpp
  * puts them so): the three are one memory operand, base + index * scale + k */
-VPRIV bool x64::vir_memory_offset_fold(X64VirContext *L, uint32_t b, uint32_t v,
-                                       int base, int index, int64_t *k)
+VPRIV bool x64::vir_memory_offset_fold(X64VirContext *context, uint32_t b,
+                                       uint32_t v, int base, int index,
+                                       int64_t *k)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
 
     return v + 2 < f->blocks[b].first + f->blocks[b].insn_count &&
-           L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
+           context->uses[v] == 1 &&
+           context->allocation->slot[v] == VIR_BLOCK_NONE &&
            f->insns[v + 1].op == vir::Op::Ptradd && f->insns[v + 1].a == v &&
            x64_vir_value_immediate(f, f->insns[v + 1].b, k) &&
            *k == static_cast<int32_t>(*k) &&
-           x64_vir_edits_spare(L, b, v + 1, base, index) &&
-           x64_vir_memory_address_fold(L, b, v + 1, base, index);
+           x64_vir_edits_spare(context, b, v + 1, base, index) &&
+           x64_vir_memory_address_fold(context, b, v + 1, base, index);
 }
 
 /* Whether scalar load v can be the memory operand of the broadcast after it (vpbroadcastd
@@ -290,16 +295,16 @@ static int vir_broadcast_lane(const char *mnemonic)
     }
 }
 
-static bool vir_broadcast_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
-                                    int base, int index)
+static bool vir_broadcast_load_fold(X64VirContext *context, uint32_t b,
+                                    uint32_t v, int base, int index)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     const vir::Insn *load = &f->insns[v];
 
     if ((load->flags & vir::VirInsnFlagVol) ||
         v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
-        L->allocation->slot[v] != VIR_BLOCK_NONE ||
-        !x64_vir_edits_spare(L, b, v + 1, base, index))
+        context->allocation->slot[v] != VIR_BLOCK_NONE ||
+        !x64_vir_edits_spare(context, b, v + 1, base, index))
         return false;
     const vir::Insn *next = &f->insns[v + 1];
 
@@ -309,7 +314,7 @@ static bool vir_broadcast_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
     uint32_t uses = 1;
     if (next->b == v)
         uses++;
-    if (L->uses[v] != uses)
+    if (context->uses[v] != uses)
         return false;
     return vir_broadcast_lane(x64_x86_code_mnemonic(next->c)) ==
            1 << VIR_INSN_FLAG_WIDTH_LOG2(load->flags);
@@ -320,21 +325,22 @@ static bool vir_broadcast_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
  * operand (VEX and EVEX ones need no alignment): its only use, as the second
  * source of a vector operation, or either when they trade places; or as
  * vpdpbusd's last.  Nothing between may move the address registers. */
-VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
-                                    int base, int index)
+VPRIV bool x64_vir_vector_load_fold(X64VirContext *context, uint32_t b,
+                                    uint32_t v, int base, int index)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     const vir::Insn *load = &f->insns[v];
 
     if (load->type == vir::Type::F32 || load->type == vir::Type::F64) {
         /* a scalar float read once by the next instruction's arithmetic: addss (mem), %xmm
            (SSE's scalar forms need no alignment) */
         /* (-O0 keeps clang's -O0 shape: a load of its own) */
-        if (!L->context->unit->options->opt ||
+        if (!context->context->unit->options->opt ||
             (load->flags & vir::VirInsnFlagVol) ||
             v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
-            L->uses[v] != 1 || L->allocation->slot[v] != VIR_BLOCK_NONE ||
-            !x64_vir_edits_spare(L, b, v + 1, base, index))
+            context->uses[v] != 1 ||
+            context->allocation->slot[v] != VIR_BLOCK_NONE ||
+            !x64_vir_edits_spare(context, b, v + 1, base, index))
             return false;
         const vir::Insn *use = &f->insns[v + 1];
 
@@ -348,12 +354,13 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
                (use->op == vir::Op::Fadd || use->op == vir::Op::Fmul);
     }
     if (!vir::type_is_vector(load->type))
-        return x64::vir_broadcast_load_fold(L, b, v, base, index);
+        return x64::vir_broadcast_load_fold(context, b, v, base, index);
     if (vir::type_size(load->type) <= 16 ||
         (load->flags & vir::VirInsnFlagVol) ||
         v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
-        L->uses[v] != 1 || L->allocation->slot[v] != VIR_BLOCK_NONE ||
-        !x64_vir_edits_spare(L, b, v + 1, base, index))
+        context->uses[v] != 1 ||
+        context->allocation->slot[v] != VIR_BLOCK_NONE ||
+        !x64_vir_edits_spare(context, b, v + 1, base, index))
         return false;
     const vir::Insn *next = &f->insns[v + 1];
 
@@ -381,75 +388,83 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
    v's operands are still in their registers there and v itself need not be made.  (VIR's
    address-sink, -O0 and -O1, places an access's address chain so; -O2's passes keep a single-use
    address next to its access.) */
-VPRIV bool x64::vir_folds_into_next(X64VirContext *L, uint32_t b, uint32_t v)
+VPRIV bool x64::vir_folds_into_next(X64VirContext *context, uint32_t b,
+                                    uint32_t v)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
 
     return v + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
-           L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
+           context->uses[v] == 1 &&
+           context->allocation->slot[v] == VIR_BLOCK_NONE &&
            f->insns[v + 1].a == v &&
-           x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone);
+           x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone);
 }
 
-VPRIV bool x64_vir_memory_next_fold(X64VirContext *L, uint32_t b, uint32_t v)
+VPRIV bool x64_vir_memory_next_fold(X64VirContext *context, uint32_t b,
+                                    uint32_t v)
 {
-    return x64::vir_folds_into_next(L, b, v) &&
-           (L->function->insns[v + 1].op == vir::Op::Load ||
-            L->function->insns[v + 1].op == vir::Op::Store);
+    return x64::vir_folds_into_next(context, b, v) &&
+           (context->function->insns[v + 1].op == vir::Op::Load ||
+            context->function->insns[v + 1].op == vir::Op::Store);
 }
 
 /* Integer-address form of the same single memory consumer. */
 /* k added to value index's constant (0 when it is not one) still fits a displacement */
-VPRIV bool x64::vir_offset_sum_fits(X64VirContext *L, uint32_t index, int64_t k)
+VPRIV bool x64::vir_offset_sum_fits(X64VirContext *context, uint32_t index,
+                                    int64_t k)
 {
     int64_t low = 0;
 
-    x64_vir_value_immediate(L->function, index, &low);
+    x64_vir_value_immediate(context->function, index, &low);
     return low + k == static_cast<int32_t>(low + k);
 }
 
-VPRIV bool x64_vir_memory_cast_fold(X64VirContext *L, uint32_t b, uint32_t v)
+VPRIV bool x64_vir_memory_cast_fold(X64VirContext *context, uint32_t b,
+                                    uint32_t v)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     return f->insns[v].op == vir::Op::Add &&
            f->insns[v].type == vir::Type::I64 &&
-           x64::vir_folds_into_next(L, b, v) &&
+           x64::vir_folds_into_next(context, b, v) &&
            f->insns[v + 1].op == vir::Op::I2p &&
-           x64_vir_memory_next_fold(L, b, v + 1);
+           x64_vir_memory_next_fold(context, b, v + 1);
 }
 
 /* Exact consecutive big-endian byte assembly, with no observable access or
  * allocator edit interleaved. Never widen beyond the bytes actually read. */
-VPRIV unsigned x64_vir_word_read_match(X64VirContext *L, uint32_t b, uint32_t v,
-                                       uint32_t *end)
+VPRIV unsigned x64_vir_word_read_match(X64VirContext *context, uint32_t b,
+                                       uint32_t v, uint32_t *end)
 {
-    unsigned width = vir::big_endian_read_match(
-        L->function, L->uses, v,
-        L->function->blocks[b].first + L->function->blocks[b].insn_count, end);
+    unsigned width =
+        vir::big_endian_read_match(context->function, context->uses, v,
+                                   context->function->blocks[b].first +
+                                       context->function->blocks[b].insn_count,
+                                   end);
     if (!width)
         return 0;
     for (uint32_t k = v; k < *end; k++)
-        if (L->allocation->slot[k] != VIR_BLOCK_NONE ||
-            !x64_vir_fold_edits_check(L, b, k + 1, X64RegisterNone))
+        if (context->allocation->slot[k] != VIR_BLOCK_NONE ||
+            !x64_vir_fold_edits_check(context, b, k + 1, X64RegisterNone))
             return 0;
     return width;
 }
 
 /* An address private to one exact byte-assembly expression. */
-VPRIV unsigned x64_vir_big_endian_address_match(X64VirContext *L, uint32_t b,
-                                                uint32_t v, uint32_t *end)
+VPRIV unsigned x64_vir_big_endian_address_match(X64VirContext *context,
+                                                uint32_t b, uint32_t v,
+                                                uint32_t *end)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     const vir::Insn *i = &f->insns[v];
     uint32_t ptr = v, load = v + 1;
-    if (L->allocation->slot[v] != VIR_BLOCK_NONE)
+    if (context->allocation->slot[v] != VIR_BLOCK_NONE)
         return 0;
     if (i->op == vir::Op::Add && i->type == vir::Type::I64) {
-        if (L->uses[v] != 1 ||
+        if (context->uses[v] != 1 ||
             v + 2 >= f->blocks[b].first + f->blocks[b].insn_count ||
             f->insns[v + 1].op != vir::Op::I2p || f->insns[v + 1].a != v ||
-            L->allocation->slot[v + 1] != VIR_BLOCK_NONE ||
-            !x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone))
+            context->allocation->slot[v + 1] != VIR_BLOCK_NONE ||
+            !x64_vir_fold_edits_check(context, b, v + 1, X64RegisterNone))
             return 0;
         ptr = v + 1;
         load = v + 2;
@@ -457,22 +472,23 @@ VPRIV unsigned x64_vir_big_endian_address_match(X64VirContext *L, uint32_t b,
         return 0;
     if (load >= f->blocks[b].first + f->blocks[b].insn_count ||
         f->insns[load].a != ptr ||
-        !x64_vir_fold_edits_check(L, b, load, X64RegisterNone))
+        !x64_vir_fold_edits_check(context, b, load, X64RegisterNone))
         return 0;
-    unsigned width = x64_vir_word_read_match(L, b, load, end);
-    if (width && L->uses[ptr] == width) {
+    unsigned width = x64_vir_word_read_match(context, b, load, end);
+    if (width && context->uses[ptr] == width) {
         return width;
     }
     return 0;
 }
 
-VPRIV bool x64_vir_address_memory_fold(X64VirContext *L, uint32_t b, uint32_t v)
+VPRIV bool x64_vir_address_memory_fold(X64VirContext *context, uint32_t b,
+                                       uint32_t v)
 {
     uint32_t end = 0;
-    return (L->function->insns[v].op == vir::Op::Ptradd &&
-            x64_vir_memory_next_fold(L, b, v)) ||
-           x64_vir_memory_cast_fold(L, b, v) ||
-           x64_vir_big_endian_address_match(L, b, v, &end);
+    return (context->function->insns[v].op == vir::Op::Ptradd &&
+            x64_vir_memory_next_fold(context, b, v)) ||
+           x64_vir_memory_cast_fold(context, b, v) ||
+           x64_vir_big_endian_address_match(context, b, v, &end);
 }
 
 namespace x64
@@ -627,17 +643,18 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
 /* v, an i64 lshr by a constant k below 32 whose one use is the next instruction, an and
    with a constant below 2^(32-k): a 32-bit shift gives the bits the and keeps (and clears the
    rest); *k its count */
-VPRIV bool vir_shift_is_narrow(X64VirContext *L, uint32_t b, uint32_t v,
+VPRIV bool vir_shift_is_narrow(X64VirContext *context, uint32_t b, uint32_t v,
                                int64_t *k)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     const vir::Insn *i = &f->insns[v];
     int64_t m = 0;
 
     return i->op == vir::Op::Lshr && i->type == vir::Type::I64 &&
            x64_vir_value_immediate(f, i->b, k) && *k > 0 && *k < 32 &&
            v + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
-           L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
+           context->uses[v] == 1 &&
+           context->allocation->slot[v] == VIR_BLOCK_NONE &&
            f->insns[v + 1].op == vir::Op::And && f->insns[v + 1].a == v &&
            x64_vir_value_immediate(f, f->insns[v + 1].b, &m) && m >= 0 &&
            m < INT64_C(1) << (32 - *k);
@@ -649,10 +666,10 @@ constexpr uint32_t RMW_ADDRESS_INSNS =
     6; /* address-sink's chains are no longer */
 
 /* x and y compute the same address: one value, or equal pure instructions of equal operands */
-bool vir_address_same(const X64VirContext *L, uint32_t x, uint32_t y,
+bool vir_address_same(const X64VirContext *context, uint32_t x, uint32_t y,
                       uint32_t depth)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     int64_t j = 0, k = 0;
 
     if (x == y)
@@ -664,31 +681,31 @@ bool vir_address_same(const X64VirContext *L, uint32_t x, uint32_t y,
         return false;
     switch (a->op) {
     case vir::Op::I2p:
-        return vir_address_same(L, a->a, c->a, depth - 1);
+        return vir_address_same(context, a->a, c->a, depth - 1);
     case vir::Op::Add:
     case vir::Op::Mul:
     case vir::Op::Shl:
     case vir::Op::Ptradd:
-        return vir_address_same(L, a->a, c->a, depth - 1) &&
-               vir_address_same(L, a->b, c->b, depth - 1);
+        return vir_address_same(context, a->a, c->a, depth - 1) &&
+               vir_address_same(context, a->b, c->b, depth - 1);
     default:
         return false;
     }
 }
 
 /* how many instructions from `first` on y's computation holds */
-uint32_t vir_address_clone_count(const X64VirContext *L, uint32_t first,
+uint32_t vir_address_clone_count(const X64VirContext *context, uint32_t first,
                                  uint32_t y, uint32_t depth)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
 
     if (y < first || y >= f->insn_count || !depth)
         return 0;
     const vir::Insn *c = &f->insns[y];
-    uint32_t n = 1 + vir_address_clone_count(L, first, c->a, depth - 1);
+    uint32_t n = 1 + vir_address_clone_count(context, first, c->a, depth - 1);
 
     if (c->op != vir::Op::I2p)
-        n += vir_address_clone_count(L, first, c->b, depth - 1);
+        n += vir_address_clone_count(context, first, c->b, depth - 1);
     return n;
 }
 } // namespace
@@ -697,15 +714,15 @@ uint32_t vir_address_clone_count(const X64VirContext *L, uint32_t first,
  * (the load its first source for a sub), and whose only use is the store after that, of no more
  * bytes than the load read, to the same address: no volatile access, no edit of the allocator
  * between them.  A narrow store of a wider op writes the same low bytes as the narrow op. */
-VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
+VPRIV uint32_t vir_rmw_match(X64VirContext *context, uint32_t b, uint32_t v)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     const vir::Insn *load = &f->insns[v];
 
     if (load->op != vir::Op::Load ||
         (load->type != vir::Type::I32 && load->type != vir::Type::I64) ||
-        (load->flags & vir::VirInsnFlagVol) || L->uses[v] != 1 ||
-        L->allocation->slot[v] != VIR_BLOCK_NONE ||
+        (load->flags & vir::VirInsnFlagVol) || context->uses[v] != 1 ||
+        context->allocation->slot[v] != VIR_BLOCK_NONE ||
         v + 2 >= f->blocks[b].first + f->blocks[b].insn_count)
         return 0;
     const vir::Insn *op = &f->insns[v + 1], *store = &f->insns[v + 2];
@@ -715,8 +732,8 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
 
     if (!commutes && op->op != vir::Op::Sub)
         return 0;
-    if (op->type != load->type || op->a == op->b || L->uses[v + 1] != 1 ||
-        L->allocation->slot[v + 1] != VIR_BLOCK_NONE ||
+    if (op->type != load->type || op->a == op->b || context->uses[v + 1] != 1 ||
+        context->allocation->slot[v + 1] != VIR_BLOCK_NONE ||
         !(op->a == v || (commutes && op->b == v)) || (op->b == v && !commutes))
         return 0;
     /* (address-sink and address cloning give the store a computation of its own, equal to
@@ -725,7 +742,8 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
 
     while (at < end && at - (v + 2) < RMW_ADDRESS_INSNS &&
            f->insns[at].op != vir::Op::Store) {
-        if (L->uses[at] != 1 || L->allocation->slot[at] != VIR_BLOCK_NONE)
+        if (context->uses[at] != 1 ||
+            context->allocation->slot[at] != VIR_BLOCK_NONE)
             return 0;
         at++;
     }
@@ -735,8 +753,8 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
     /* (the clones are the skipped instructions: one outside the store's address would be
        dropped) */
     if (at != v + 2 &&
-        (!vir_address_same(L, load->a, store->a, RMW_ADDRESS_INSNS) ||
-         vir_address_clone_count(L, v + 2, store->a, RMW_ADDRESS_INSNS) !=
+        (!vir_address_same(context, load->a, store->a, RMW_ADDRESS_INSNS) ||
+         vir_address_clone_count(context, v + 2, store->a, RMW_ADDRESS_INSNS) !=
              at - (v + 2)))
         return 0;
     /* (the width of the store selected, not of the address clone in front of it) */
@@ -754,7 +772,7 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
         (op->b == v || (width == 8 && k != static_cast<int32_t>(k))))
         return 0;
     for (uint32_t m = v + 1; m <= at; m++)
-        if (!x64_vir_fold_edits_check(L, b, m, X64RegisterNone))
+        if (!x64_vir_fold_edits_check(context, b, m, X64RegisterNone))
             return 0;
     return at;
 }
@@ -776,20 +794,22 @@ uint32_t vir_block_reader(vir::Function *f, uint32_t b, uint32_t v)
     return 0;
 }
 
-bool vir_value_read_once(const X64VirContext *L, uint32_t v)
+bool vir_value_read_once(const X64VirContext *context, uint32_t v)
 {
-    return L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE;
+    return context->uses[v] == 1 &&
+           context->allocation->slot[v] == VIR_BLOCK_NONE;
 }
 } // namespace
 
-VPRIV bool vir_value_dies_at_reader(X64VirContext *L, uint32_t b, uint32_t v)
+VPRIV bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b,
+                                    uint32_t v)
 {
-    vir::Function *f = L->function;
+    vir::Function *f = context->function;
 
     /* (a trunc, bitcast, p2i or i2p may lower to nothing, in v's own register: its readers
        read v's register then, and each of those must be read once too) */
     for (uint32_t x = v;;) {
-        if (!vir_value_read_once(L, x))
+        if (!vir_value_read_once(context, x))
             return false;
         uint32_t reader = vir_block_reader(f, b, x);
         if (!reader)
@@ -819,9 +839,9 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
 
 /* Whether an i32 holder already has the physical sign extension required
  * by a signed index. A 4-byte spill reload destroys a negative sign extension. */
-VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v)
+VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *context, uint32_t v)
 {
-    const vir::Insn *source = &L->function->insns[v];
+    const vir::Insn *source = &context->function->insns[v];
     /* (an i64 load or ext that sign-extends 4 bytes or fewer is movslq or movsbq: its
        register is the 64-bit value; -O0's array index, ext.4s of a load.4s of the index) */
     if (source->type != vir::Type::I32 && source->type != vir::Type::I64)
@@ -829,10 +849,10 @@ VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v)
     if ((source->op == vir::Op::Load || source->op == vir::Op::Ext) &&
         (source->flags & vir::VirInsnFlagMs) &&
         VIR_INSN_FLAG_WIDTH_LOG2(source->flags) <= 2 &&
-        L->allocation->slot[v] == VIR_BLOCK_NONE)
+        context->allocation->slot[v] == VIR_BLOCK_NONE)
         return true;
-    return x64_vir_value_upper_half_is_clear(L->function, v) &&
-           !(vir::value_possible_bits(L->function, v, 8) >> 31);
+    return x64_vir_value_upper_half_is_clear(context->function, v) &&
+           !(vir::value_possible_bits(context->function, v, 8) >> 31);
 }
 
 /* Fold a frame operand into the memory record. Keeping it as a frame
@@ -856,32 +876,32 @@ VPRIV bool vir_store_immediate(const vir::Function *f, const vir::Insn *i,
     return true;
 }
 
-VPRIV bool vir_is_direct_operand(const X64VirContext *L, const vir::Function *f,
-                                 uint32_t value)
+VPRIV bool vir_is_direct_operand(const X64VirContext *context,
+                                 const vir::Function *f, uint32_t value)
 {
     const vir::Insn *addr = &f->insns[value];
 
     if (x64_vir_is_frame_operand(f, value))
         return true;
-    if (!L || addr->op != vir::Op::Symaddr ||
+    if (!context || addr->op != vir::Op::Symaddr ||
         CODEGEN_REFERENCE_KIND(addr->a) >= CodegenReferenceTlsLe ||
-        codegen_symbol_needs_got(L->context->compile_context, addr->a))
+        codegen_symbol_needs_got(context->context->compile_context, addr->a))
         return false;
     int64_t offset = x64_vir_constant_bits(addr);
     return offset >= INT32_MIN / 2 && offset <= INT32_MAX / 2;
 }
 } // namespace x64
 
-VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *L, uint32_t value,
-                                           int reg)
+VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *context,
+                                           uint32_t value, int reg)
 {
-    const vir::Insn *addr = &L->function->insns[value];
-    if (x64_vir_is_frame_operand(L->function, value))
+    const vir::Insn *addr = &context->function->insns[value];
+    if (x64_vir_is_frame_operand(context->function, value))
         return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueFrame,
-                           .offset =
-                               L->slot[addr->a] + x64_vir_constant_bits(addr));
-    if (x64::vir_is_direct_operand(L, L->function, value)) {
-        codegen_reference_note(L->context, addr->a);
+                           .offset = context->slot[addr->a] +
+                                     x64_vir_constant_bits(addr));
+    if (x64::vir_is_direct_operand(context, context->function, value)) {
+        codegen_reference_note(context->context, addr->a);
         return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueSymbol,
                            .reference = addr->a,
                            .offset = x64_vir_constant_bits(addr));
@@ -892,12 +912,12 @@ VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *L, uint32_t value,
 
 /* Small constant blocks do not need REP's fixed registers or their clobbers.
  * SSE2 handles complete 16-byte pieces; scalar tails never overread. */
-VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
-                                      int dst, int src)
+VPRIV void x64_vir_memory_block_lower(X64VirContext *context,
+                                      const vir::Insn *i, int dst, int src)
 {
-    CodegenContext *e = L->context;
-    auto n =
-        static_cast<uint64_t>(x64_vir_constant_bits(&L->function->insns[i->c]));
+    CodegenContext *e = context->context;
+    auto n = static_cast<uint64_t>(
+        x64_vir_constant_bits(&context->function->insns[i->c]));
     bool copy = i->op == vir::Op::Memcpy;
     /* (-mgeneral-regs-only, -mno-sse: 8-byte moves through a general register) */
     bool vector = !x64_target_has_no_simd(e);
@@ -906,16 +926,17 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
             x64_record_emit_three_registers(e, X64OpFxor, 16, Xmm0 + 14,
                                             Xmm0 + 14, Xmm0 + 14);
         if (n & 15 || !vector)
-            x64_record_emit_move_immediate(e, L->general_temporary, 0);
+            x64_record_emit_move_immediate(e, context->general_temporary, 0);
     }
-    CodegenLvalue to = x64_vir_memory_operand(L, i->a, dst), from = {.kind = 0};
+    CodegenLvalue to = x64_vir_memory_operand(context, i->a, dst),
+                  from = {.kind = 0};
     if (copy)
-        from = x64_vir_memory_operand(L, i->b, src);
+        from = x64_vir_memory_operand(context, i->b, src);
     for (uint64_t off = 0; off < n;) {
         unsigned width = 0;
         /* a 32-byte vector read back whole (an AVX intrinsic's operand) must
            not come from narrower stores: they do not forward */
-        if (vector && L->avx && n - off >= 32) {
+        if (vector && context->avx && n - off >= 32) {
             width = 32;
         } else if (vector && n - off >= 16) {
             width = 16;
@@ -932,7 +953,7 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
         if (width >= 16) {
             scratch = Xmm0 + 14;
         } else {
-            scratch = L->general_temporary;
+            scratch = context->general_temporary;
         }
 
         if (copy)
@@ -950,9 +971,9 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
  * Whether the last record is an `and` into reg: its flags are those `test reg, reg` (and a
  * comparison with 0) would set.  A label or an allocator's move would be the last record.
  */
-VPRIV bool x64_vir_flags_are_of_and(X64VirContext *L, int reg, int size)
+VPRIV bool x64_vir_flags_are_of_and(X64VirContext *context, int reg, int size)
 {
-    const CodegenContext *e = L->context;
+    const CodegenContext *e = context->context;
 
     if (!e->x64_context->record_count)
         return false;
@@ -966,19 +987,20 @@ VPRIV bool x64_vir_flags_are_of_and(X64VirContext *L, int reg, int size)
  * `a > b ? a : b` is maxss and `a < b ? a : b` minss, whose second source is the result when
  * the operands are unordered or equal, as the select's.  The select's index, 0: none; *name the
  * mnemonic, *dst the operand maxss/minss overwrites and *src the other. */
-VPRIV uint32_t x64_vir_float_extremum(X64VirContext *L, uint32_t b,
+VPRIV uint32_t x64_vir_float_extremum(X64VirContext *context, uint32_t b,
                                       uint32_t cmp, const char **name,
                                       uint32_t *dst, uint32_t *src)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     const vir::Insn *c = &f->insns[cmp];
     uint32_t cc = c->flags & 15,
              end = f->blocks[b].first + f->blocks[b].insn_count;
     vir::Type ty = f->insns[c->a].type;
 
     if (c->op != vir::Op::Fcmp || (cc != 2 && cc != 4) || c->a == c->b ||
-        (ty != vir::Type::F32 && ty != vir::Type::F64) || L->uses[cmp] != 1 ||
-        L->allocation->slot[cmp] != VIR_BLOCK_NONE)
+        (ty != vir::Type::F32 && ty != vir::Type::F64) ||
+        context->uses[cmp] != 1 ||
+        context->allocation->slot[cmp] != VIR_BLOCK_NONE)
         return 0;
     for (uint32_t k = cmp + 1; k < end; k++) {
         const vir::Insn *s = &f->insns[k];
@@ -1010,24 +1032,24 @@ VPRIV uint32_t x64_vir_float_extremum(X64VirContext *L, uint32_t b,
     return 0;
 }
 
-VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
-                                      uint32_t value, int reg)
+VPRIV uint8_t x64_vir_condition_lower(X64VirContext *context, uint32_t b,
+                                      uint32_t v, uint32_t value, int reg)
 {
-    CodegenContext *e = L->context;
-    bool flags =
-        L->compare_condition == value && L->compare_block == b && v > value;
+    CodegenContext *e = context->context;
+    bool flags = context->compare_condition == value &&
+                 context->compare_block == b && v > value;
     /* (between the compare and its user only pointer and integer additions, which the loop below
        checks for what they do to the flags: an increment sunk behind the compare) */
     for (uint32_t k = value + 1; flags && k < v; k++) {
-        vir::Op op = L->function->insns[k].op;
+        vir::Op op = context->function->insns[k].op;
 
         flags =
             op == vir::Op::Ptradd || op == vir::Op::Add || op == vir::Op::Sub;
     }
     uint8_t cc = X64ConditionNe;
     if (flags) {
-        for (uint32_t k = L->setcc_record + 1; k < e->x64_context->record_count;
-             k++)
+        for (uint32_t k = context->setcc_record + 1;
+             k < e->x64_context->record_count; k++)
             if (x64_record_effects(e, &e->x64_context->records[k]).flags &
                 (RecordEffectWritesFlags | RecordEffectBarrier |
                  RecordEffectCall)) {
@@ -1036,20 +1058,20 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
             }
     }
     if (flags) {
-        cc = e->x64_context->records[L->setcc_record].condition;
-        if (L->uses[value] == 1 &&
-            L->allocation->slot[value] == VIR_BLOCK_NONE) {
-            memmove(&e->x64_context->records[L->setcc_record],
-                    &e->x64_context->records[L->setcc_record + 1],
-                    (e->x64_context->record_count - L->setcc_record - 1) *
+        cc = e->x64_context->records[context->setcc_record].condition;
+        if (context->uses[value] == 1 &&
+            context->allocation->slot[value] == VIR_BLOCK_NONE) {
+            memmove(&e->x64_context->records[context->setcc_record],
+                    &e->x64_context->records[context->setcc_record + 1],
+                    (e->x64_context->record_count - context->setcc_record - 1) *
                         sizeof(Record));
             e->x64_context->record_count--;
-            codegen::debug_rows_record_delete(e, L->setcc_record);
+            codegen::debug_rows_record_delete(e, context->setcc_record);
         }
     } else {
-        int size = x64_vir_type_size(L->function->insns[value].type);
+        int size = x64_vir_type_size(context->function->insns[value].type);
 
-        if (!codegen::x64_vir_flags_are_of_and(L, reg, size))
+        if (!codegen::x64_vir_flags_are_of_and(context, reg, size))
             x64_record_emit_three_registers(e, X64OpTest, size, X64RegisterNone,
                                             reg, reg);
     }

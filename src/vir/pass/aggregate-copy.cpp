@@ -67,7 +67,7 @@ struct State {
     SlotUses *uses;     /* per slot */
 };
 
-thread_local State S;
+thread_local State state;
 
 template <typename T> void reserve(T *&p, uint64_t n)
 {
@@ -78,15 +78,15 @@ template <typename T> void reserve(T *&p, uint64_t n)
 
 void state_reserve()
 {
-    reserve(S.forward, VIR_MAX_INS);
-    reserve(S.before, VIR_MAX_INS);
-    reserve(S.after, VIR_MAX_INS);
-    reserve(S.next, VIR_MAX_INS);
-    reserve(S.last, VIR_MAX_INS);
-    reserve(S.block_of, VIR_MAX_INS);
-    reserve(S.rebuild, VIR_MAX_BLK);
-    reserve(S.chain, VIR_MAX_BLK);
-    reserve(S.uses, VIR_MAX_SLOT);
+    reserve(state.forward, VIR_MAX_INS);
+    reserve(state.before, VIR_MAX_INS);
+    reserve(state.after, VIR_MAX_INS);
+    reserve(state.next, VIR_MAX_INS);
+    reserve(state.last, VIR_MAX_INS);
+    reserve(state.block_of, VIR_MAX_INS);
+    reserve(state.rebuild, VIR_MAX_BLK);
+    reserve(state.chain, VIR_MAX_BLK);
+    reserve(state.uses, VIR_MAX_SLOT);
 }
 
 struct Pass {
@@ -101,8 +101,8 @@ struct Pass {
 
     uint32_t resolve(uint32_t v) const
     {
-        while (v < f->insn_count && S.forward[v] != v)
-            v = S.forward[v];
+        while (v < f->insn_count && state.forward[v] != v)
+            v = state.forward[v];
         return v;
     }
 
@@ -122,19 +122,19 @@ struct Pass {
         }
         f->insns[v] = y;
         f->insn_count = v + 1;
-        S.forward[v] = v;
-        S.before[v] = S.after[v] = S.next[v] = 0;
-        uint32_t *head = &S.before[at];
+        state.forward[v] = v;
+        state.before[v] = state.after[v] = state.next[v] = 0;
+        uint32_t *head = &state.before[at];
 
         if (behind)
-            head = &S.after[at];
+            head = &state.after[at];
         if (!*head) {
             *head = v + 1;
         } else {
-            S.next[S.last[*head - 1]] = v + 1;
+            state.next[state.last[*head - 1]] = v + 1;
         }
-        S.last[*head - 1] = v;
-        S.rebuild[S.block_of[at]] = 1;
+        state.last[*head - 1] = v;
+        state.rebuild[state.block_of[at]] = 1;
         return v;
     }
 
@@ -186,9 +186,9 @@ uint32_t body_end(const vir::Function *f, uint32_t b)
 
 /* Overwrite the copy at its program point.  All field values have already been evaluated,
  * including loads that might alias the destination. */
-void record_copy_replace(Pass *P, uint32_t q, const RecordInit *init)
+void record_copy_replace(Pass *pass, uint32_t q, const RecordInit *init)
 {
-    vir::Function *f = P->f;
+    vir::Function *f = pass->f;
     vir::Insn copy = f->insns[q];
 
     f->insns[q] = vir::Insn{.op = vir::Op::Memset,
@@ -204,33 +204,33 @@ void record_copy_replace(Pass *P, uint32_t q, const RecordInit *init)
         if (off && dst.op == vir::Op::Slotaddr) {
             uint64_t base = static_cast<uint64_t>(dst.c) << 32 | dst.b;
 
-            addr = P->slot_address(dst.a, base + off, q, true);
+            addr = pass->slot_address(dst.a, base + off, q, true);
         } else if (off) {
-            uint32_t displacement = P->constant(off, q, true);
+            uint32_t displacement = pass->constant(off, q, true);
 
-            addr = P->make(vir::Insn{.op = vir::Op::Ptradd,
-                                     .type = vir::Type::Ptr,
-                                     .a = addr,
-                                     .b = displacement},
-                           q, true);
+            addr = pass->make(vir::Insn{.op = vir::Op::Ptradd,
+                                        .type = vir::Type::Ptr,
+                                        .a = addr,
+                                        .b = displacement},
+                              q, true);
         }
         /* only the width transfers: the destination can be unaligned */
-        P->make(vir::Insn{.op = vir::Op::Store,
-                          .type = vir::Type::Void,
-                          .flags = static_cast<uint16_t>(
-                              VIR_INSN_FLAG_WIDTH_LOG2(store.flags)),
-                          .a = addr,
-                          .b = store.b},
-                q, true);
+        pass->make(vir::Insn{.op = vir::Op::Store,
+                             .type = vir::Type::Void,
+                             .flags = static_cast<uint16_t>(
+                                 VIR_INSN_FLAG_WIDTH_LOG2(store.flags)),
+                             .a = addr,
+                             .b = store.b},
+                   q, true);
     }
 }
 
 /* ABI copies read whole words, including padding.  When the word comes from a real zero fill
  * plus one low field, its value is already a value. */
-bool record_word_forward(Pass *P, uint32_t q, uint32_t slot, int64_t size,
+bool record_word_forward(Pass *pass, uint32_t q, uint32_t slot, int64_t size,
                          const RecordInit *init)
 {
-    vir::Function *f = P->f;
+    vir::Function *f = pass->f;
     vir::Insn load = f->insns[q];
     vir::Insn address = f->insns[load.a];
 
@@ -252,11 +252,11 @@ bool record_word_forward(Pass *P, uint32_t q, uint32_t slot, int64_t size,
             continue;
         if (off != address.b || (field && lg < width))
             return false;
-        field = P->resolve(store.b);
+        field = pass->resolve(store.b);
         width = lg;
     }
     if (!field) {
-        S.forward[q] = P->constant(0, q, false);
+        state.forward[q] = pass->constant(0, q, false);
         return true;
     }
     vir::Type type = f->insns[field].type;
@@ -265,7 +265,7 @@ bool record_word_forward(Pass *P, uint32_t q, uint32_t slot, int64_t size,
         f->insns[q] =
             vir::Insn{.op = vir::Op::P2i, .type = vir::Type::I64, .a = field};
     else if (width == 3 && type == vir::Type::I64)
-        S.forward[q] = field;
+        state.forward[q] = field;
     else if (width < 3 && (type == vir::Type::I32 || type == vir::Type::I64))
         f->insns[q] = vir::Insn{.op = vir::Op::Ext,
                                 .type = vir::Type::I64,
@@ -286,13 +286,13 @@ bool is_access_address(const vir::Insn &in, uint32_t pos)
 }
 
 /* whether value v is the result object's address, or a constant offset into it */
-bool result_address(const Pass *P, uint32_t v)
+bool result_address(const Pass *pass, uint32_t v)
 {
-    const vir::Insn *in = &P->f->insns[P->resolve(v)];
+    const vir::Insn *in = &pass->f->insns[pass->resolve(v)];
     int64_t k = 0;
 
-    while (in->op == vir::Op::Ptradd && P->integer_constant(in->b, &k))
-        in = &P->f->insns[P->resolve(in->a)];
+    while (in->op == vir::Op::Ptradd && pass->integer_constant(in->b, &k))
+        in = &pass->f->insns[pass->resolve(in->a)];
     return in->op == vir::Op::Param && in->a == VIR_GROUP_RESULT;
 }
 
@@ -300,13 +300,13 @@ bool result_address(const Pass *P, uint32_t v)
  * by slot, including call and edge arguments, so that no other reader can see the removed copy.
  * The result object's address is noted too: one passed to a call, a branch's argument, a select
  * is an alias the rewrites do not follow. */
-void slot_operand_counts(Pass *P)
+void slot_operand_counts(Pass *pass)
 {
-    vir::Function *f = P->f;
+    vir::Function *f = pass->f;
     bool returns_twice = false;
 
     for (uint32_t s = 0; s < f->slot_count; s++)
-        S.uses[s] = SlotUses{.count = 0, .escaped = false};
+        state.uses[s] = SlotUses{.count = 0, .escaped = false};
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
 
@@ -315,29 +315,29 @@ void slot_operand_counts(Pass *P)
             vir::OperandIterator it;
             const uint32_t *p = nullptr;
 
-            if (S.forward[q] != q || in->op == vir::Op::Nop)
+            if (state.forward[q] != q || in->op == vir::Op::Nop)
                 continue;
             if ((in->op == vir::Op::Call || in->op == vir::Op::Invoke) &&
-                P->host && P->host->returns_twice &&
-                P->host->returns_twice(P->host->host,
-                                       &f->insns[P->resolve(in->a)]))
+                pass->host && pass->host->returns_twice &&
+                pass->host->returns_twice(pass->host->host,
+                                          &f->insns[pass->resolve(in->a)]))
                 returns_twice = true;
             vir::operand_iterator_init(&it, f, in, false);
             while ((p = vir::operand_iterator_next(&it))) {
                 if (*p >= f->insn_count)
                     continue;
-                const vir::Insn *value = &f->insns[P->resolve(*p)];
+                const vir::Insn *value = &f->insns[pass->resolve(*p)];
                 int64_t displacement = 0;
 
                 if (in->op != vir::Op::Ret && !is_access_address(*in, it.pos) &&
                     !(in->op == vir::Op::Ptradd && it.pos == 0 &&
-                      P->integer_constant(in->b, &displacement)) &&
-                    result_address(P, *p))
-                    P->result_escaped = true;
+                      pass->integer_constant(in->b, &displacement)) &&
+                    result_address(pass, *p))
+                    pass->result_escaped = true;
 
                 if (value->op != vir::Op::Slotaddr || value->a >= f->slot_count)
                     continue;
-                SlotUses *slot = &S.uses[value->a];
+                SlotUses *slot = &state.uses[value->a];
 
                 slot->count++;
                 if (!is_access_address(*in, it.pos))
@@ -348,13 +348,13 @@ void slot_operand_counts(Pass *P)
     /* a nonlocal exit could expose an incompletely assigned local */
     if (returns_twice)
         for (uint32_t s = 0; s < f->slot_count; s++)
-            S.uses[s].escaped = true;
-    P->uses_counted = true;
+            state.uses[s].escaped = true;
+    pass->uses_counted = true;
 }
 
-bool record_call_forward(Pass *P, uint32_t call_id, uint32_t copy_id)
+bool record_call_forward(Pass *pass, uint32_t call_id, uint32_t copy_id)
 {
-    vir::Function *f = P->f;
+    vir::Function *f = pass->f;
     vir::Insn copy = f->insns[copy_id], call = f->insns[call_id];
     vir::Insn dst = f->insns[copy.a], src = f->insns[copy.b];
     bool returning = dst.op == vir::Op::Param && dst.a == VIR_GROUP_RESULT;
@@ -362,13 +362,13 @@ bool record_call_forward(Pass *P, uint32_t call_id, uint32_t copy_id)
     if ((!returning && (dst.op != vir::Op::Slotaddr || dst.b || dst.c)) ||
         src.op != vir::Op::Slotaddr || src.b || src.c ||
         VIR_GROUP_KIND(f->extra[call.b + 1]) != vir::VirGroupSret ||
-        P->resolve(f->extra[call.c + 1]) != copy.b)
+        pass->resolve(f->extra[call.c + 1]) != copy.b)
         return false;
     uint32_t callee = f->extra[call.b + 2];
     int64_t bytes = 0;
 
     /* (a copy of no bytes, as the text form's sret of unknown size, says nothing of the call) */
-    if (!P->integer_constant(copy.c, &bytes) || bytes <= 0 ||
+    if (!pass->integer_constant(copy.c, &bytes) || bytes <= 0 ||
         bytes != VIR_GROUP_SIZE(callee))
         return false;
     if (returning) {
@@ -382,17 +382,18 @@ bool record_call_forward(Pass *P, uint32_t call_id, uint32_t copy_id)
                f->slot[dst.a].align < (1u << VIR_GROUP_ALIGN_LOG2(callee))) {
         return false;
     }
-    if (!P->uses_counted)
-        slot_operand_counts(P);
-    if (S.uses[src.a].count != 2 || (!returning && S.uses[dst.a].escaped) ||
-        (returning && P->result_escaped))
+    if (!pass->uses_counted)
+        slot_operand_counts(pass);
+    if (state.uses[src.a].count != 2 ||
+        (!returning && state.uses[dst.a].escaped) ||
+        (returning && pass->result_escaped))
         return false;
     if (!returning)
-        S.uses[dst.a].escaped = true; /* now passed to a call */
+        state.uses[dst.a].escaped = true; /* now passed to a call */
     else
-        P->result_escaped = true; /* (so is the result object's address) */
+        pass->result_escaped = true; /* (so is the result object's address) */
     f->extra[call.c + 1] = copy.a;
-    P->nop(copy_id);
+    pass->nop(copy_id);
     return true;
 }
 
@@ -407,9 +408,9 @@ struct Retarget {
 };
 
 /* the slotaddr an operand is, else null */
-const vir::Insn *retarget_address(const Pass *P, uint32_t operand)
+const vir::Insn *retarget_address(const Pass *pass, uint32_t operand)
 {
-    const vir::Insn *a = &P->f->insns[P->resolve(operand)];
+    const vir::Insn *a = &pass->f->insns[pass->resolve(operand)];
 
     if (a->op != vir::Op::Slotaddr)
         return nullptr;
@@ -417,10 +418,10 @@ const vir::Insn *retarget_address(const Pass *P, uint32_t operand)
 }
 
 /* whether value points into D's object (the result, or $T), and where */
-bool retarget_points_in(const Pass *P, const Retarget *r, uint32_t value,
+bool retarget_points_in(const Pass *pass, const Retarget *r, uint32_t value,
                         int64_t *offset)
 {
-    const vir::Insn *in = &P->f->insns[P->resolve(value)];
+    const vir::Insn *in = &pass->f->insns[pass->resolve(value)];
 
     *offset = 0;
     if (r->pointer)
@@ -433,30 +434,30 @@ bool retarget_points_in(const Pass *P, const Retarget *r, uint32_t value,
     while (in->op == vir::Op::Ptradd) {
         int64_t k = 0;
 
-        if (!P->integer_constant(in->b, &k))
+        if (!pass->integer_constant(in->b, &k))
             break;
         *offset += k;
-        in = &P->f->insns[P->resolve(in->a)];
+        in = &pass->f->insns[pass->resolve(in->a)];
     }
     return in->op == vir::Op::Param && in->a == VIR_GROUP_RESULT;
 }
 
 /* whether instruction q, with an operand pointing at offset in D's object, leaves D's bytes
  * alone: an access beside them, or the address of one */
-bool retarget_beside(const Pass *P, const Retarget *r, uint32_t q, bool address,
-                     int64_t offset, int64_t bytes)
+bool retarget_beside(const Pass *pass, const Retarget *r, uint32_t q,
+                     bool address, int64_t offset, int64_t bytes)
 {
-    const vir::Insn *in = &P->f->insns[q];
+    const vir::Insn *in = &pass->f->insns[q];
     int64_t size = 0, k = 0;
 
     if (!address)
         return false;
     if (in->op == vir::Op::Ptradd) /* (its uses are checked where they are) */
-        return P->integer_constant(in->b, &k);
+        return pass->integer_constant(in->b, &k);
     if (in->op == vir::Op::Load || in->op == vir::Op::Store)
-        size = vir::alias::access_bytes(P->f, in);
+        size = vir::alias::access_bytes(pass->f, in);
     else if ((in->op != vir::Op::Memcpy && in->op != vir::Op::Memset) ||
-             !P->integer_constant(in->c, &size))
+             !pass->integer_constant(in->c, &size))
         return false;
     return offset + size <= static_cast<int64_t>(r->base) ||
            offset >= static_cast<int64_t>(r->base) + bytes;
@@ -465,7 +466,7 @@ bool retarget_beside(const Pass *P, const Retarget *r, uint32_t q, bool address,
 /* fn(v) for each instruction of the list starting at head + 1; false if fn said stop */
 template <typename F> bool attachments_each(uint32_t head, F &fn)
 {
-    for (uint32_t v = head; v; v = S.next[v - 1])
+    for (uint32_t v = head; v; v = state.next[v - 1])
         if (!fn(v - 1))
             return false;
     return true;
@@ -476,21 +477,21 @@ template <typename F> bool attachments_each(uint32_t head, F &fn)
    the pre-IR had in its lists): fn(q) for each one not replaced; false if the copy was not
    reached or fn said stop */
 template <typename F>
-bool line_each(const Pass *P, uint32_t count, uint32_t copy, F fn)
+bool line_each(const Pass *pass, uint32_t count, uint32_t copy, F fn)
 {
-    const vir::Function *f = P->f;
+    const vir::Function *f = pass->f;
 
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t b = S.chain[i];
+        uint32_t b = state.chain[i];
 
         for (uint32_t q = body_first(f, b); q < body_end(f, b); q++) {
-            if (!attachments_each(S.before[q], fn))
+            if (!attachments_each(state.before[q], fn))
                 return false;
             if (q == copy)
                 return true;
-            if (S.forward[q] != q || f->insns[q].op == vir::Op::Nop)
+            if (state.forward[q] != q || f->insns[q].op == vir::Op::Nop)
                 continue;
-            if (!fn(q) || !attachments_each(S.after[q], fn))
+            if (!fn(q) || !attachments_each(state.after[q], fn))
                 return false;
         }
     }
@@ -498,12 +499,12 @@ bool line_each(const Pass *P, uint32_t count, uint32_t copy, F fn)
 }
 
 /* whether instruction q touches no memory but that of slots whose address goes nowhere */
-bool slots_only(const Pass *P, uint32_t q)
+bool slots_only(const Pass *pass, uint32_t q)
 {
-    const vir::Insn &in = P->f->insns[q];
+    const vir::Insn &in = pass->f->insns[q];
     auto private_slot = [&](uint32_t operand) {
-        const vir::Insn *at = retarget_address(P, operand);
-        return at && !S.uses[at->a].escaped;
+        const vir::Insn *at = retarget_address(pass, operand);
+        return at && !state.uses[at->a].escaped;
     };
 
     switch (in.op) {
@@ -523,16 +524,16 @@ bool slots_only(const Pass *P, uint32_t q)
 
 /* whether every use of $S is before the copy on its straight line, and such that D serves as
  * well; *references counts them */
-bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
-                      int64_t bytes, uint32_t *references)
+bool retarget_allowed(Pass *pass, uint32_t count, uint32_t copy,
+                      const Retarget *r, int64_t bytes, uint32_t *references)
 {
-    vir::Function *f = P->f;
+    vir::Function *f = pass->f;
     bool started = false;
     uint64_t written =
         0; /* the bytes of $S below 64 stored so far on the line */
 
     *references = 0;
-    return line_each(P, count, copy, [&](uint32_t q) {
+    return line_each(pass, count, copy, [&](uint32_t q) {
         vir::Insn *in = &f->insns[q];
         bool uses = false, destination = false, allowed = true;
         vir::OperandIterator it;
@@ -542,7 +543,7 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
         while ((p = vir::operand_iterator_next(&it))) {
             if (*p >= f->insn_count)
                 continue;
-            const vir::Insn *at = retarget_address(P, *p);
+            const vir::Insn *at = retarget_address(pass, *p);
             int64_t offset = 0;
             bool address =
                 it.pos == 0 || (in->op == vir::Op::Memcpy && it.pos == 1);
@@ -552,7 +553,7 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
                 (*references)++;
                 /* (an instruction made here is no use the counts know: it would let a use
                    after the copy go unseen, and it is not retargeted) */
-                if (q >= P->first_made || it.pos != 0 ||
+                if (q >= pass->first_made || it.pos != 0 ||
                     (in->flags & vir::VirInsnFlagVol) ||
                     (in->op != vir::Op::Load && in->op != vir::Op::Store &&
                      in->op != vir::Op::Memcpy && in->op != vir::Op::Memset)) {
@@ -563,7 +564,7 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
 
                     if (in->op == vir::Op::Load || in->op == vir::Op::Store)
                         len = vir::alias::access_bytes(f, in);
-                    else if (!P->integer_constant(in->c, &len) || len < 0)
+                    else if (!pass->integer_constant(in->c, &len) || len < 0)
                         allowed = false;
                     uint64_t span = 0;
 
@@ -582,8 +583,8 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
                             static_cast<uint64_t>(bytes))
                         allowed = false;
                 }
-            } else if (retarget_points_in(P, r, *p, &offset) &&
-                       !retarget_beside(P, r, q, address, offset, bytes)) {
+            } else if (retarget_points_in(pass, r, *p, &offset) &&
+                       !retarget_beside(pass, r, q, address, offset, bytes)) {
                 destination = true;
             }
         }
@@ -591,7 +592,7 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
             return false;
         started = started || uses;
         /* D written early: nothing in between may read or write what it points to */
-        if (started && r->pointer && !slots_only(P, q))
+        if (started && r->pointer && !slots_only(pass, q))
             return false;
         return !(started && destination);
     });
@@ -609,19 +610,19 @@ uint32_t low_bit_log2(uint64_t x)
     return n;
 }
 
-bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
+bool temporary_retarget(Pass *pass, uint32_t count, uint32_t copy)
 {
-    vir::Function *f = P->f;
+    vir::Function *f = pass->f;
     vir::Insn in = f->insns[copy];
-    uint32_t to = P->resolve(in.a);
+    uint32_t to = pass->resolve(in.a);
     vir::Insn dst = f->insns[to];
-    const vir::Insn *source = retarget_address(P, in.b);
+    const vir::Insn *source = retarget_address(pass, in.b);
     int64_t bytes = 0;
 
     if (!source || source->b || source->c ||
-        !P->integer_constant(in.c, &bytes) || bytes <= 0 ||
+        !pass->integer_constant(in.c, &bytes) || bytes <= 0 ||
         static_cast<uint64_t>(bytes) > f->slot[source->a].size ||
-        S.uses[source->a].escaped ||
+        state.uses[source->a].escaped ||
         (f->slot[source->a].flags & vir::VirSlotFlagPinned))
         return false; /* (a pinned slot keeps its stores: SPEC-vir 6.4a) */
     Retarget r = {.slot = source->a,
@@ -635,7 +636,7 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
         r.to = dst.a;
         r.base = static_cast<uint64_t>(dst.c) << 32 | dst.b;
         r.align = f->slot[r.to].align;
-        if (r.to == r.slot || S.uses[r.to].escaped ||
+        if (r.to == r.slot || state.uses[r.to].escaped ||
             (f->slot[r.to].flags & vir::VirSlotFlagPinned))
             return false;
     } else {
@@ -643,9 +644,9 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
         int64_t offset = 0;
 
         if (dst.op == vir::Op::Ptradd) {
-            if (!P->integer_constant(dst.b, &offset) || offset < 0)
+            if (!pass->integer_constant(dst.b, &offset) || offset < 0)
                 return false;
-            r.destination = P->resolve(dst.a);
+            r.destination = pass->resolve(dst.a);
             dst = f->insns[r.destination];
         }
         r.base = static_cast<uint64_t>(offset);
@@ -654,7 +655,7 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
             /* a pointer parameter: defined before every use of $S */
             r.pointer = true;
         } else if (dst.op != vir::Op::Param || dst.a != VIR_GROUP_RESULT ||
-                   P->result_escaped) {
+                   pass->result_escaped) {
             return false;
         }
     }
@@ -675,20 +676,20 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
             static_cast<uint32_t>((r.base | r.align) & -(r.base | r.align));
     uint32_t references = 0;
 
-    if (!retarget_allowed(P, count, copy, &r, bytes, &references) ||
-        references + 1 != S.uses[r.slot].count)
+    if (!retarget_allowed(pass, count, copy, &r, bytes, &references) ||
+        references + 1 != state.uses[r.slot].count)
         return false;
-    line_each(P, count, copy, [&](uint32_t q) {
+    line_each(pass, count, copy, [&](uint32_t q) {
         vir::Op op = f->insns[q].op;
 
         /* (only these have an address in .a) */
         if (op != vir::Op::Load && op != vir::Op::Store &&
             op != vir::Op::Memcpy && op != vir::Op::Memset)
             return true;
-        const vir::Insn *at = retarget_address(P, f->insns[q].a);
+        const vir::Insn *at = retarget_address(pass, f->insns[q].a);
 
         /* (retarget_allowed refused an attached instruction that uses $S) */
-        if (!at || at->a != r.slot || q >= P->first_made)
+        if (!at || at->a != r.slot || q >= pass->first_made)
             return true;
         uint64_t offset = static_cast<uint64_t>(at->c) << 32 | at->b;
         uint32_t address = r.destination;
@@ -702,17 +703,17 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
                 (access->flags & ~(15u << 4)) | limit << 4);
         offset += r.base;
         if (r.to != NONE) {
-            address = P->slot_address(r.to, offset, q, false);
-            S.uses[r.to].count++;
+            address = pass->slot_address(r.to, offset, q, false);
+            state.uses[r.to].count++;
         } else if (offset) {
             uint32_t displacement =
-                P->constant(static_cast<int64_t>(offset), q, false);
+                pass->constant(static_cast<int64_t>(offset), q, false);
 
-            address = P->make(vir::Insn{.op = vir::Op::Ptradd,
-                                        .type = vir::Type::Ptr,
-                                        .a = address,
-                                        .b = displacement},
-                              q, false);
+            address = pass->make(vir::Insn{.op = vir::Op::Ptradd,
+                                           .type = vir::Type::Ptr,
+                                           .a = address,
+                                           .b = displacement},
+                                 q, false);
         }
         f->insns[q].a = address;
         /* (D is read with its own tags: $S's would claim its bytes are another object's,
@@ -723,12 +724,12 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
             f->insns[q].c = 0;
         return true;
     });
-    S.uses[r.slot].count = 0;
+    state.uses[r.slot].count = 0;
     if (r.to != NONE) { /* (the copy's own) */
-        S.uses[r.to].count--;
+        state.uses[r.to].count--;
         f->slot[r.to].flags |= vir::VirSlotFlagEarly;
     }
-    P->nop(copy);
+    pass->nop(copy);
     return true;
 }
 
@@ -751,50 +752,50 @@ struct Scan {
 };
 
 /* the scan of instruction q (in a block, or a field store a record copy made) */
-void step(Pass *P, Scan *W, uint32_t q)
+void step(Pass *pass, Scan *scan, uint32_t q)
 {
-    vir::Function *f = P->f;
+    vir::Function *f = pass->f;
     vir::Insn in = f->insns[q];
     int64_t k = 0;
 
-    if (S.forward[q] != q || in.op == vir::Op::Nop)
+    if (state.forward[q] != q || in.op == vir::Op::Nop)
         return;
     if (in.op == vir::Op::Memcpy && !in.flags &&
-        P->resolve(in.a) == P->resolve(in.b)) { /* onto itself */
-        P->nop(q);
-        W->changed = true;
+        pass->resolve(in.a) == pass->resolve(in.b)) { /* onto itself */
+        pass->nop(q);
+        scan->changed = true;
         return;
     }
     if (in.op == vir::Op::Memcpy && !in.flags &&
-        f->insns[P->resolve(in.b)].op == vir::Op::Slotaddr) {
-        if (!P->uses_counted)
-            slot_operand_counts(P);
-        if (temporary_retarget(P, W->chained, q)) {
-            W->changed = true;
-            W->init.zero = 0;
-            W->call = 0;
+        f->insns[pass->resolve(in.b)].op == vir::Op::Slotaddr) {
+        if (!pass->uses_counted)
+            slot_operand_counts(pass);
+        if (temporary_retarget(pass, scan->chained, q)) {
+            scan->changed = true;
+            scan->init.zero = 0;
+            scan->call = 0;
             return;
         }
     }
-    if (W->call && in.op == vir::Op::Memcpy && !in.flags &&
-        record_call_forward(P, W->call, q)) {
-        W->changed = true;
-        W->call = 0;
+    if (scan->call && in.op == vir::Op::Memcpy && !in.flags &&
+        record_call_forward(pass, scan->call, q)) {
+        scan->changed = true;
+        scan->call = 0;
         return;
     }
-    W->call = 0;
+    scan->call = 0;
     if (in.op == vir::Op::Call)
-        W->call = q;
-    if (W->init.zero && in.op == vir::Op::Load &&
-        record_word_forward(P, q, W->slot, W->size, &W->init)) {
-        W->changed = true;
+        scan->call = q;
+    if (scan->init.zero && in.op == vir::Op::Load &&
+        record_word_forward(pass, q, scan->slot, scan->size, &scan->init)) {
+        scan->changed = true;
         return;
     }
-    if (W->init.zero && in.op == vir::Op::Memcpy && !in.flags &&
-        in.b == f->insns[W->init.zero].a && P->integer_constant(in.c, &k) &&
-        k == W->size) {
-        record_copy_replace(P, q, &W->init);
-        W->changed = true;
+    if (scan->init.zero && in.op == vir::Op::Memcpy && !in.flags &&
+        in.b == f->insns[scan->init.zero].a &&
+        pass->integer_constant(in.c, &k) && k == scan->size) {
+        record_copy_replace(pass, q, &scan->init);
+        scan->changed = true;
         in = f->insns[q];
     }
     vir::Insn address = {};
@@ -803,49 +804,50 @@ void step(Pass *P, Scan *W, uint32_t q)
         address = f->insns[in.a];
     if (in.op == vir::Op::Memset && !in.flags &&
         address.op == vir::Op::Slotaddr && !address.b && !address.c &&
-        P->integer_constant(in.b, &k) && k == 0 &&
-        P->integer_constant(in.c, &k) && k > 0 && k <= 128) {
-        W->slot = address.a;
-        W->size = k;
-        W->init.zero = q;
-        W->init.count = 0;
-    } else if (W->init.zero && in.op == vir::Op::Store &&
+        pass->integer_constant(in.b, &k) && k == 0 &&
+        pass->integer_constant(in.c, &k) && k > 0 && k <= 128) {
+        scan->slot = address.a;
+        scan->size = k;
+        scan->init.zero = q;
+        scan->init.count = 0;
+    } else if (scan->init.zero && in.op == vir::Op::Store &&
                !(in.flags & vir::VirInsnFlagVol) &&
                !vir::type_is_vector(f->insns[in.b].type) &&
-               address.op == vir::Op::Slotaddr && address.a == W->slot &&
+               address.op == vir::Op::Slotaddr && address.a == scan->slot &&
                !address.c &&
                static_cast<int64_t>(address.b) +
                        (1 << VIR_INSN_FLAG_WIDTH_LOG2(in.flags)) <=
-                   W->size &&
-               W->init.count < 4) {
-        W->init.fields[W->init.count++] = q;
+                   scan->size &&
+               scan->init.count < 4) {
+        scan->init.fields[scan->init.count++] = q;
     } else if (vir::opcode_info(in.op).effects &
                (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)) {
-        W->init.zero = 0;
+        scan->init.zero = 0;
     }
 }
 
 /* the scan of the function; whether it changed something */
-bool scan(Pass *P)
+bool scan(Pass *pass)
 {
-    vir::Function *f = P->f;
-    Scan W;
+    vir::Function *f = pass->f;
+    Scan w;
     uint32_t successor = NONE;
 
-    for (uint32_t b = 0; b < f->block_count && !P->failed; b++) {
+    for (uint32_t b = 0; b < f->block_count && !pass->failed; b++) {
         if (b != successor || f->blocks[b].predecessor_count != 1) {
-            W.init.zero = 0;
-            W.call = 0;
-            W.chained = 0;
+            w.init.zero = 0;
+            w.call = 0;
+            w.chained = 0;
         }
-        S.chain[W.chained++] = b;
-        for (uint32_t q = body_first(f, b); q < body_end(f, b) && !P->failed;
+        state.chain[w.chained++] = b;
+        for (uint32_t q = body_first(f, b); q < body_end(f, b) && !pass->failed;
              q++) {
-            step(P, &W, q);
+            step(pass, &w, q);
             /* the field stores a record copy put behind q (the pre-IR's list had them next) */
-            for (uint32_t v = S.after[q]; v && !P->failed; v = S.next[v - 1])
+            for (uint32_t v = state.after[q]; v && !pass->failed;
+                 v = state.next[v - 1])
                 if (f->insns[v - 1].op == vir::Op::Store)
-                    step(P, &W, v - 1);
+                    step(pass, &w, v - 1);
         }
         uint32_t t = vir::block_terminator(f, b);
 
@@ -853,13 +855,13 @@ bool scan(Pass *P)
         if (t && f->insns[t].op == vir::Op::Br)
             successor = f->insns[t].a;
     }
-    return W.changed;
+    return w.changed;
 }
 
 /* each made instruction of the list starting at head + 1, inserted at instruction at's place */
 void attachments_insert(vir::Editor &ed, uint32_t head, uint32_t at)
 {
-    for (uint32_t v = head; v; v = S.next[v - 1])
+    for (uint32_t v = head; v; v = state.next[v - 1])
         ed.replace(v - 1, ed.insert(ed.f->insns[v - 1], at));
 }
 
@@ -1038,24 +1040,24 @@ bool copies_remove(vir::Function *f, vir::PassContext *ctx)
     uint32_t n = f->insn_count, nb = f->block_count;
 
     for (uint32_t v = 0; v < n; v++) {
-        S.forward[v] = v;
-        S.before[v] = S.after[v] = 0;
-        S.block_of[v] = NONE;
+        state.forward[v] = v;
+        state.before[v] = state.after[v] = 0;
+        state.block_of[v] = NONE;
     }
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
 
-        S.rebuild[b] = 0;
+        state.rebuild[b] = 0;
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
-            S.block_of[i] = b;
+            state.block_of[i] = b;
     }
-    Pass P{.f = f, .host = ctx->simplify_host, .first_made = n};
+    Pass pass{.f = f, .host = ctx->simplify_host, .first_made = n};
 
-    if (!scan(&P)) {
+    if (!scan(&pass)) {
         f->insn_count = n; /* (nothing was made) */
         return false;
     }
-    if (P.failed) {
+    if (pass.failed) {
         vir::context_get()->fail = true;
         return true;
     }
@@ -1063,22 +1065,22 @@ bool copies_remove(vir::Function *f, vir::PassContext *ctx)
 
     /* the loads that became values go (before the rebuilt blocks are copied) */
     for (uint32_t v = 0; v < n; v++)
-        if (S.forward[v] != v) {
-            ed.replace(v, P.resolve(v));
-            P.nop(v);
+        if (state.forward[v] != v) {
+            ed.replace(v, pass.resolve(v));
+            pass.nop(v);
             ctx->changes++;
         }
     for (uint32_t b = 0; b < nb; b++) {
-        if (!S.rebuild[b])
+        if (!state.rebuild[b])
             continue;
         const vir::Block old = f->blocks[b];
 
         ed.block_restart(b);
         for (uint32_t i = old.first; i < old.first + old.insn_count; i++) {
-            attachments_insert(ed, S.before[i], i);
+            attachments_insert(ed, state.before[i], i);
             if (f->insns[i].op != vir::Op::Nop)
                 ed.copy(i);
-            attachments_insert(ed, S.after[i], i);
+            attachments_insert(ed, state.after[i], i);
         }
     }
     ctx->changes++;

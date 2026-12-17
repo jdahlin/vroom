@@ -889,7 +889,7 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
     }
     if (f->vex) {
         /* VEX: R X B (inverted) and W from REX, mmmmm from the map, pp from the prefix */
-        int R = !(rex & 4), X = !(rex & 2), B = !(rex & 1), W = !!(rex & 8);
+        int r = !(rex & 4), x = !(rex & 2), b = !(rex & 1), w = !!(rex & 8);
         int mm;
         if (f->nop == 3) {
             if (f->op[1] == 0x38) {
@@ -915,12 +915,12 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
         if (f->tuple) {
             /* EVEX.512: register r/m bit 4 uses X; memory uses the SIB index. */
             if (rm->kind == as::XkReg)
-                X = !(rm->reg & 16);
+                x = !(rm->reg & 16);
             *out++ = 0x62;
-            *out++ = static_cast<uint8_t>(R << 7 | X << 6 | B << 5 |
+            *out++ = static_cast<uint8_t>(r << 7 | x << 6 | b << 5 |
                                           !(f->reg & 16) << 4 | mm);
             *out++ =
-                static_cast<uint8_t>(W << 7 | (~f->vvvv & 15) << 3 | 4 | pp);
+                static_cast<uint8_t>(w << 7 | (~f->vvvv & 15) << 3 | 4 | pp);
             int high = f->vvvv & 16;
 
             if (rm->kind == as::XkMem && rm->vsib)
@@ -928,13 +928,13 @@ VPRIV int x64_emit(as::Context *a, as::XForm *f)
             *out++ =
                 static_cast<uint8_t>(f->zero << 7 | f->evex_length << 5 |
                                      f->broadcast << 4 | !high << 3 | f->mask);
-        } else if (X && B && !W && mm == 1) {
+        } else if (x && b && !w && mm == 1) {
             *out++ = 0xc5;
-            *out++ = static_cast<uint8_t>(R << 7 | tail);
+            *out++ = static_cast<uint8_t>(r << 7 | tail);
         } else {
             *out++ = 0xc4;
-            *out++ = static_cast<uint8_t>(R << 7 | X << 6 | B << 5 | mm);
-            *out++ = static_cast<uint8_t>(W << 7 | tail);
+            *out++ = static_cast<uint8_t>(r << 7 | x << 6 | b << 5 | mm);
+            *out++ = static_cast<uint8_t>(w << 7 | tail);
         }
         *out++ = f->op[f->nop - 1];
     } else {

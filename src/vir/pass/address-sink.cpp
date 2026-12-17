@@ -109,30 +109,30 @@ struct SinkPlan {
 };
 
 template <typename Emit>
-uint32_t sink_chain(SinkPlan *P, uint32_t v, Emit &emit)
+uint32_t sink_chain(SinkPlan *plan, uint32_t v, Emit &emit)
 {
-    vir::Insn in = P->f->insns[v];
+    vir::Insn in = plan->f->insns[v];
     SinkOperands operands{};
 
     for (uint32_t n = 0; n < 2; n++) {
         uint32_t *p = sink_operand(&in, n);
-        if (p && (P->s[*p] & SINK_MOVES))
-            operands[n] = sink_chain(P, *p, emit);
+        if (p && (plan->s[*p] & SINK_MOVES))
+            operands[n] = sink_chain(plan, *p, emit);
     }
     return emit(v, operands);
 }
 
-template <typename Emit> void sink_block(SinkPlan *P, Emit &emit)
+template <typename Emit> void sink_block(SinkPlan *plan, Emit &emit)
 {
-    uint32_t first = P->first, n = P->n;
+    uint32_t first = plan->first, n = plan->n;
 
     for (uint32_t i = first; i < first + n; i++) {
-        if (P->s[i] & SINK_MOVES)
+        if (plan->s[i] & SINK_MOVES)
             continue;
         SinkOperands operands{};
-        if (sink_access(P->f->insns[i]) &&
-            (P->s[P->f->insns[i].a] & SINK_MOVES))
-            operands[0] = sink_chain(P, P->f->insns[i].a, emit);
+        if (sink_access(plan->f->insns[i]) &&
+            (plan->s[plan->f->insns[i].a] & SINK_MOVES))
+            operands[0] = sink_chain(plan, plan->f->insns[i].a, emit);
         emit(i, operands);
     }
 }
@@ -205,11 +205,11 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
         const vir::Block *k = &f->blocks[b];
         uint32_t t = vir::block_terminator(f, b), at = k->first;
         bool differs = false;
-        SinkPlan P{.f = f,
-                   .s = s,
-                   .b = b,
-                   .first = f->blocks[b].first,
-                   .n = f->blocks[b].insn_count};
+        SinkPlan plan{.f = f,
+                      .s = s,
+                      .b = b,
+                      .first = f->blocks[b].first,
+                      .n = f->blocks[b].insn_count};
 
         if (!t)
             continue;
@@ -222,7 +222,7 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
             at++;
             return v;
         };
-        sink_block(&P, compare);
+        sink_block(&plan, compare);
         if (differs) {
             s[t] |= SINK_REBUILD;
             any = true;
@@ -234,11 +234,11 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
 
     for (uint32_t b = 0; b < f->block_count; b++) {
         uint32_t t = vir::block_terminator(f, b);
-        SinkPlan P{.f = f,
-                   .s = s,
-                   .b = b,
-                   .first = f->blocks[b].first,
-                   .n = f->blocks[b].insn_count};
+        SinkPlan sink_plan{.f = f,
+                           .s = s,
+                           .b = b,
+                           .first = f->blocks[b].first,
+                           .n = f->blocks[b].insn_count};
 
         if (!t || !(s[t] & SINK_REBUILD))
             continue;
@@ -267,7 +267,7 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
             }
             return q;
         };
-        sink_block(&P, place);
+        sink_block(&sink_plan, place);
     }
     ctx->changes += ed.changes;
     return ed.finish();

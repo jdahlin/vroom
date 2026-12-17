@@ -1201,14 +1201,15 @@ VPRIV bool x64_x86_constant_argument(CodegenContext *e, uint32_t n,
     if (cc::eval(c, n, out) && out->kind == cc::CcValueInteger)
         return true;
     const cc::Node *x = N(n);
-    WalkState *W = e->walk_state;
+    WalkState *state = e->walk_state;
 
     if (x->op != cc::AstNodeVariable ||
-        W->constant_generations[x->a] != W->generation ||
-        W->constant_values[x->a].kind != CodegenValueConstant)
+        state->constant_generations[x->a] != state->generation ||
+        state->constant_values[x->a].kind != CodegenValueConstant)
         return false;
     out->kind = cc::CcValueInteger;
-    out->i = static_cast<decltype(out->i)>(W->constant_values[x->a].integer);
+    out->i =
+        static_cast<decltype(out->i)>(state->constant_values[x->a].integer);
     return true;
 }
 

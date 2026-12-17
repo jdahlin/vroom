@@ -50,11 +50,11 @@ bool narrow_is_parameter(const vir::Function *f, uint32_t v)
 }
 
 /* the candidates, then the readers that disqualify them; the survivors in N */
-void narrow_find(vir::Function *f, Narrow *N)
+void narrow_find(vir::Function *f, Narrow *narrow)
 {
     uint32_t *s = f->scratch;
 
-    N->count = 0;
+    narrow->count = 0;
     for (uint32_t v = 0; v < f->insn_count; v++)
         s[v] = 0;
     for (uint32_t v = f->constant_count; v < f->insn_count; v++)
@@ -90,14 +90,14 @@ void narrow_find(vir::Function *f, Narrow *N)
         }
     }
     for (uint32_t v = f->constant_count; v < f->insn_count; v++)
-        if (s[v] == NARROW_CANDIDATE && N->count < NARROW_MAX)
-            N->param[N->count++] = v;
+        if (s[v] == NARROW_CANDIDATE && narrow->count < NARROW_MAX)
+            narrow->param[narrow->count++] = v;
 }
 
-bool narrow_listed(const Narrow &N, uint32_t v)
+bool narrow_listed(const Narrow &narrow, uint32_t v)
 {
-    for (uint32_t i = 0; i < N.count; i++)
-        if (N.param[i] == v)
+    for (uint32_t i = 0; i < narrow.count; i++)
+        if (narrow.param[i] == v)
             return true;
     return false;
 }
@@ -106,20 +106,20 @@ bool narrow_listed(const Narrow &N, uint32_t v)
 
 bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx)
 {
-    Narrow N = {};
+    Narrow narrow = {};
 
     if (f->block_count < 2)
         return false;
-    narrow_find(f, &N);
-    if (!N.count)
+    narrow_find(f, &narrow);
+    if (!narrow.count)
         return false;
     /* a parameter whose block is entered by no br (the entry is block 0, not a candidate) cannot
        be fixed: every predecessor must end in a br that passes it */
     std::array<uint32_t, NARROW_MAX> kept = {};
     uint32_t kept_count = 0;
 
-    for (uint32_t i = 0; i < N.count; i++) {
-        uint32_t p = N.param[i], blk = 0;
+    for (uint32_t i = 0; i < narrow.count; i++) {
+        uint32_t p = narrow.param[i], blk = 0;
         bool fine = true;
 
         for (uint32_t b = 0; b < f->block_count; b++)
@@ -144,9 +144,9 @@ bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx)
     }
     if (!kept_count)
         return false;
-    N.count = kept_count;
+    narrow.count = kept_count;
     for (uint32_t i = 0; i < kept_count; i++)
-        N.param[i] = kept[i];
+        narrow.param[i] = kept[i];
 
     uint32_t *rebuild = vir::context_get()->bs[6], nb = f->block_count;
 
@@ -157,13 +157,13 @@ bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx)
         uint32_t t = vir::block_terminator(f, b);
 
         for (uint32_t j = 0; j < k->parameter_count; j++)
-            if (narrow_listed(N, k->first + j))
+            if (narrow_listed(narrow, k->first + j))
                 rebuild[b] = 1;
         if (t && f->insns[t].op == vir::Op::Br) {
             const vir::Block *g = &f->blocks[f->insns[t].a];
 
             for (uint32_t j = 0; j < g->parameter_count; j++)
-                if (narrow_listed(N, g->first + j))
+                if (narrow_listed(narrow, g->first + j))
                     rebuild[b] = 1;
         }
     }
@@ -189,7 +189,7 @@ bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx)
         for (uint32_t v = first; v < first + np; v++) {
             uint32_t c = ed.copy(v);
 
-            if (narrow_listed(N, v)) {
+            if (narrow_listed(narrow, v)) {
                 f->insns[c].type = vir::Type::I32;
                 ed.replace(v, c);
                 /* the truncs of it read it */
@@ -205,15 +205,15 @@ bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx)
 
             /* (a trunc of a narrowed parameter is the parameter now: not copied) */
             if (body.op == vir::Op::Trunc && body.type == vir::Type::I32 &&
-                narrow_listed(N, body.a))
+                narrow_listed(narrow, body.a))
                 continue;
             ed.copy(v);
         }
         if (f->insns[t].op == vir::Op::Br) {
             g = &f->blocks[f->insns[t].a];
             for (uint32_t j = 0; j < g->parameter_count; j++)
-                passes =
-                    passes || narrow_listed(N, old_first[f->insns[t].a] + j);
+                passes = passes ||
+                         narrow_listed(narrow, old_first[f->insns[t].a] + j);
         }
         if (!passes) {
             ed.copy(t);
@@ -232,7 +232,7 @@ bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx)
             words[j] = arg;
             uint32_t param = old_first[f->insns[t].a] + j;
 
-            if (!narrow_listed(N, param) || arg == param)
+            if (!narrow_listed(narrow, param) || arg == param)
                 continue;
             const vir::Insn &a = f->insns[arg];
 
@@ -259,7 +259,7 @@ bool narrow_parameters_run(vir::Function *f, vir::PassContext *ctx)
                             .c = made},
                   t);
     }
-    ctx->changes += N.count;
+    ctx->changes += narrow.count;
     if (!ed.finish())
         return true;
     vir::dead_values_remove(f);

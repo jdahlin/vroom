@@ -25,10 +25,10 @@ namespace a64
 {
 /* as the direct emitter (arch/a64/codegen/func.cpp): x(ngrn)-x7 in a 64-byte area, v(nsrn)-v7
    16 bytes each in a 128-byte one (none under -mgeneral-regs-only, as clang: __vr_offs 0) */
-VPRIV void vir_variadic_save_areas_store(A64VirContext *L)
+VPRIV void vir_variadic_save_areas_store(A64VirContext *context)
 {
-    CodegenContext *e = L->context;
-    vir::Function *f = L->function;
+    CodegenContext *e = context->context;
+    vir::Function *f = context->function;
     A64VirArgument none;
     int32_t stk = 0;
     uint32_t ngr = 0, nfr = 0;

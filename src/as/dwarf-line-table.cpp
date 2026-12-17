@@ -729,7 +729,7 @@ program:;
 /* RFC 1321's MD5: the root file's checksum in a DWARF 5 line table (cc1as hashes its input) */
 static void md5(const uint8_t *msg, size_t len, uint8_t out[16])
 {
-    static std::array<const uint32_t, 64> K = {
+    static std::array<const uint32_t, 64> k_value = {
         0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a,
         0xa8304613, 0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be,
         0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340,
@@ -741,8 +741,8 @@ static void md5(const uint8_t *msg, size_t len, uint8_t out[16])
         0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92,
         0xffeff47d, 0x85845dd1, 0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1,
         0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391};
-    static std::array<const uint8_t, 16> R = {7, 12, 17, 22, 5, 9,  14, 20,
-                                              4, 11, 16, 23, 6, 10, 15, 21};
+    static std::array<const uint8_t, 16> r_value = {
+        7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21};
     std::array<uint32_t, 4> h = {0x67452301, 0xefcdab89, 0x98badcfe,
                                  0x10325476};
     for (size_t off = 0;; off += 64) {
@@ -772,29 +772,29 @@ static void md5(const uint8_t *msg, size_t len, uint8_t out[16])
                     << 16 |
                 static_cast<uint32_t>(blk[static_cast<size_t>(4 * i + 3)])
                     << 24;
-        uint32_t A = h[0], B = h[1], C = h[2], D = h[3];
+        uint32_t a = h[0], b = h[1], c = h[2], d = h[3];
         for (int i = 0; i < 64; i++) {
-            uint32_t F, g;
+            uint32_t f, g;
             if (i < 16)
-                F = (B & C) | (~B & D), g = static_cast<uint32_t>(i);
+                f = (b & c) | (~b & d), g = static_cast<uint32_t>(i);
             else if (i < 32)
-                F = (D & B) | (~D & C),
+                f = (d & b) | (~d & c),
                 g = static_cast<uint32_t>(5 * i + 1) & 15;
             else if (i < 48)
-                F = B ^ C ^ D, g = static_cast<uint32_t>(3 * i + 5) & 15;
+                f = b ^ c ^ d, g = static_cast<uint32_t>(3 * i + 5) & 15;
             else
-                F = C ^ (B | ~D), g = static_cast<uint32_t>(7 * i) & 15;
-            F += A + K[static_cast<size_t>(i)] + w[g];
-            A = D;
-            D = C;
-            C = B;
-            uint8_t r = R[static_cast<size_t>((i >> 4) * 4 + (i & 3))];
-            B += F << r | F >> (32 - r);
+                f = c ^ (b | ~d), g = static_cast<uint32_t>(7 * i) & 15;
+            f += a + k_value[static_cast<size_t>(i)] + w[g];
+            a = d;
+            d = c;
+            c = b;
+            uint8_t r = r_value[static_cast<size_t>((i >> 4) * 4 + (i & 3))];
+            b += f << r | f >> (32 - r);
         }
-        h[0] += A;
-        h[1] += B;
-        h[2] += C;
-        h[3] += D;
+        h[0] += a;
+        h[1] += b;
+        h[2] += c;
+        h[3] += d;
         if (last)
             break;
     }

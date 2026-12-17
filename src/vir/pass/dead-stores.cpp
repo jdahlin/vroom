@@ -35,20 +35,20 @@ struct State {
     int64_t *read_low, *read_high;
 };
 
-thread_local State S;
+thread_local State state;
 
 /* each buffer on its own: a job that failed between two reservations leaves the others
    unset, for the next job on the thread to make */
 void state_reserve()
 {
-    if (!S.escaped)
-        S.escaped = static_cast<uint8_t *>(
+    if (!state.escaped)
+        state.escaped = static_cast<uint8_t *>(
             port::vreserve(VIR_MAX_SLOT, "vir: dead-stores"));
-    if (!S.read_low)
-        S.read_low = static_cast<int64_t *>(
+    if (!state.read_low)
+        state.read_low = static_cast<int64_t *>(
             port::vreserve(VIR_MAX_SLOT * sizeof(int64_t), "vir: dead-stores"));
-    if (!S.read_high)
-        S.read_high = static_cast<int64_t *>(
+    if (!state.read_high)
+        state.read_high = static_cast<int64_t *>(
             port::vreserve(VIR_MAX_SLOT * sizeof(int64_t), "vir: dead-stores"));
 }
 
@@ -107,25 +107,25 @@ namespace vir
 
 bool dead_stores_run(vir::Function *f, vir::PassContext *ctx)
 {
-    using vir::dead_stores::S;
+    using vir::dead_stores::state;
     uint32_t removed = 0;
     vir::alias::SlotRange r;
 
     if (!f->slot_count)
         return false;
     vir::dead_stores::state_reserve();
-    vir::alias::slots_escaping(f, S.escaped);
+    vir::alias::slots_escaping(f, state.escaped);
     for (uint32_t s = 0; s < f->slot_count; s++) {
-        S.read_low[s] = INT64_MAX;
-        S.read_high[s] = INT64_MIN;
+        state.read_low[s] = INT64_MAX;
+        state.read_high[s] = INT64_MIN;
     }
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
         if (f->insns[v].op != vir::Op::Load ||
             !vir::alias::slot_access(f, &f->insns[v], &r))
             continue;
-        S.read_low[r.slot] = std::min(S.read_low[r.slot], r.offset);
-        S.read_high[r.slot] =
-            std::max(S.read_high[r.slot], vir::dead_stores::range_end(r));
+        state.read_low[r.slot] = std::min(state.read_low[r.slot], r.offset);
+        state.read_high[r.slot] =
+            std::max(state.read_high[r.slot], vir::dead_stores::range_end(r));
     }
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
         const vir::Insn &in = f->insns[v];
@@ -133,14 +133,14 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx)
         /* (a zero memset is a store of its bytes: slot_access gives its range) */
         if ((in.op != vir::Op::Store && in.op != vir::Op::Memset) ||
             (in.flags & vir::VirInsnFlagVol) ||
-            !vir::alias::slot_access(f, &in, &r) || S.escaped[r.slot] ||
+            !vir::alias::slot_access(f, &in, &r) || state.escaped[r.slot] ||
             (f->slot[r.slot].flags & vir::VirSlotFlagPinned) ||
             /* a stored pointer may be its slot's only exposure, which the function's exposure
                flags (SPEC 6.4, M1) still claim */
             ((f->flags & vir::VirFunctionFlagExposure) &&
              f->insns[in.b].type == vir::Type::Ptr) ||
-            (r.offset < S.read_high[r.slot] &&
-             S.read_low[r.slot] < vir::dead_stores::range_end(r)))
+            (r.offset < state.read_high[r.slot] &&
+             state.read_low[r.slot] < vir::dead_stores::range_end(r)))
             continue;
         f->insns[v] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
         removed++;

@@ -5628,7 +5628,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
        and column (as the members hold them) give the same address */
     for (uint32_t i = 0; i < state.objects.size(); i++) {
         const ConstantEvaluation::Object &seen = state.objects[i];
-        if (!seen.SourceLocation || !seen.tree ||
+        if (!seen.source_location || !seen.tree ||
             semantics[seen.tree].entity_b() != function ||
             semantics[seen.tree].type.unqualified() != pointer.unqualified())
             continue;
@@ -5658,7 +5658,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
         state.elements[o.first + slot[n]] = made[n];
     ConstantEvaluation::Object object;
     object.read_only = true;
-    object.SourceLocation = true;
+    object.source_location = true;
     object.value = o;
     /* (its address as the lowering emits it, data of its own) */
     ExpressionMeaning m;
@@ -10926,7 +10926,7 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
         return CONST_UNKNOWN;
     /* [ext:clang_source_location] __builtin_source_location()'s object
        is of static storage duration */
-    if (state.objects[place].SourceLocation ||
+    if (state.objects[place].source_location ||
         (state.objects[place].extended_static && state.objects[place].tree) ||
         (state.objects[place].inactive_union && state.objects[place].tree))
         return Constness::Constant;
@@ -11094,7 +11094,7 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
         }
         /* [ext:clang_source_location] __builtin_source_location()'s
            object */
-        if ((o.SourceLocation || o.extended_static) && o.tree &&
+        if ((o.source_location || o.extended_static) && o.tree &&
             semantics[o.tree].type.unqualified() == t.unqualified())
             return o.tree;
         /* the variable under initialization: `this` in its constructor */
@@ -11517,7 +11517,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
         if (!value_kept_exactly(t, v)) {
             if (v.kind != ConstantValue::Kind::Integer || !wide_integer(f))
                 return {};
-            QualifiedType UInt128 = QualifiedType::make(
+            QualifiedType uint128 = QualifiedType::make(
                 type_table.fundamental(FundamentalType::UnsignedInt128),
                 cv_none);
             QualifiedType ull = QualifiedType::make(
@@ -11541,20 +11541,20 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
             auto bin_node = [&](SemanticIndex lhs, SemanticIndex rhs,
                                 PreprocessingOpOrPunc op) {
                 ExpressionMeaning nm = m;
-                nm.type = UInt128;
+                nm.type = uint128;
                 nm.evaluation = Constness::Unknown;
                 return expression_node(SemanticNode::Kind::Binary, nm, at, lhs,
                                        rhs, static_cast<uint8_t>(op));
             };
             SemanticIndex high = cast_node(
-                UInt128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
+                uint128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
             SemanticIndex shifted = bin_node(high, int_node(int_t, 64),
                                              PreprocessingOpOrPunc::LessLess);
             SemanticIndex low = cast_node(
-                UInt128, int_node(ull, static_cast<uint64_t>(v.integer)));
+                uint128, int_node(ull, static_cast<uint64_t>(v.integer)));
             SemanticIndex combined =
                 bin_node(shifted, low, PreprocessingOpOrPunc::Bar);
-            if (m.type.unqualified() == UInt128.unqualified())
+            if (m.type.unqualified() == uint128.unqualified())
                 return combined;
             return cast_node(m.type, combined);
         }

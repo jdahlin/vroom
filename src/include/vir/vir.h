@@ -459,7 +459,7 @@ static_assert(sizeof(vir::Slot) == 24, "vir_slot is 24 bytes");
 /* 22.7: a run of instructions with one source location (loc: the compiler's id) */
 struct Location {
     uint32_t first; /* first instruction index of the run */
-    uint32_t SourceLocation;
+    uint32_t source_location;
 };
 
 /* PLAN-debuginfo D5a: from instruction `before` on, the source variable `variable` (the

@@ -1070,7 +1070,7 @@ static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
         if (b && cc::token_is(c, lex::LexTokenLeftParen))
             return cc::builtin_call_build(c, b, loc);
     }
-    if (id == c->id_func || id == c->id_FUNCTION || id == c->id_PRETTY)
+    if (id == c->id_func || id == c->id_function || id == c->id_pretty)
         return cc::function_name_build(c, loc);
     {
         uint32_t s = 0;
