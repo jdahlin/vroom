@@ -60,8 +60,8 @@ bool SemanticAnalysis::array_from_array(
    the destructor can throw ([except.spec]) */
 bool SemanticAnalysis::class_destructible(sema::Class c, bool &throws) const
 {
-    EntityIndex f = index_of(destructor_of(c));
-    throws |= f && !function_of(f).non_throwing_as_declared();
+    Optional<sema::Function> f = destructor_of(c);
+    throws |= f && !function_of(index_of(f)).non_throwing_as_declared();
     return !temporary_destructor_unusable(c);
 }
 

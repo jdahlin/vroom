@@ -1371,8 +1371,8 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
 bool SemanticAnalysis::redeclares_destructor(sema::Class c,
                                              bool constrained) const
 {
-    EntityIndex f = index_of(destructor_of(c));
-    return f && !constrained && !entity_table[f].trailing_requires;
+    Optional<sema::Function> f = destructor_of(c);
+    return f && !constrained && !entity_table[index_of(f)].trailing_requires;
 }
 
 /* [class.dtor]/4: of class c's prospective destructors overload resolution
@@ -3490,10 +3490,10 @@ bool SemanticAnalysis::implicit_destructor_constexpr(sema::Class c,
 bool SemanticAnalysis::subobject_destructor_inaccessible(sema::Class c,
                                                          sema::Class k) const
 {
-    EntityIndex kd = index_of(destructor_of(k));
+    Optional<sema::Function> kd = destructor_of(k);
     if (!kd)
         return false;
-    Access access = entity_table[kd].access;
+    Access access = entity_table[index_of(kd)].access;
     if (access != Access::Protected) {
         if (access == Access::Public)
             return false;

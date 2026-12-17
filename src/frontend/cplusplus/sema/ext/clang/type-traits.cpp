@@ -597,9 +597,9 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
        invoked: a deleted or (in that unrelated context) non-public one
        makes the return ill-formed */
     if (t.kind == Type::Kind::ClassType) {
-        EntityIndex d = index_of(destructor_of(t.entity));
-        if (d && (entity_table[d].deleted ||
-                  entity_table[d].access != Access::Public))
+        Optional<sema::Function> d = destructor_of(t.entity);
+        if (d && (entity_table[index_of(d)].deleted ||
+                  entity_table[index_of(d)].access != Access::Public))
             return false;
     }
     ExpressionMeaning value = declval_meaning(from);

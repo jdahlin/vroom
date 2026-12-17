@@ -759,7 +759,7 @@ void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
 {
     Optional<const DynamicClass &> dyn = analysis.dynamic_of(of);
     if (dyn && dyn->primary_base && dyn->primary_is_virtual) {
-        EntityIndex p = analysis.base_class_of(dyn->primary_base);
+        sema::Class p = analysis.base_class_of(dyn->primary_base);
         bool claimed = false;
         for (const PrimaryClaim &k : claims)
             claimed = claimed || k.virtual_class == p;

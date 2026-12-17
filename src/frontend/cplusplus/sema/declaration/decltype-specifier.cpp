@@ -243,8 +243,8 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
             e = found.unknown_entity;
         if (!e) {
             /* (lookup leaves a pack's name unknown outside a pattern) */
-            EntityIndex pack = index_of(find_pack(tokens.identifier(t)));
-            if (pack && pack_depends(pack))
+            Optional<sema::Pack> pack = find_pack(tokens.identifier(t));
+            if (pack && pack_depends(index_of(pack)))
                 return true;
             continue;
         }

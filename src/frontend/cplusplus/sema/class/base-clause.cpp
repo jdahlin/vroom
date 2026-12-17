@@ -391,7 +391,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
         if (!bx)
             continue;
         for (EntityIndex v : bx->virtual_bases()) {
-            EntityIndex vc = base_class_of(v);
+            sema::Class vc = base_class_of(v);
             bool seen = false;
             for (EntityIndex o : order)
                 seen = seen || o == vc;

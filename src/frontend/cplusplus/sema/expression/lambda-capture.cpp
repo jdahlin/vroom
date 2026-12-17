@@ -456,13 +456,13 @@ AnalysisResult SemanticAnalysis::pack_capture(SyntaxRef n, LambdaContext &l,
                                               TokenIndex name,
                                               bool by_reference)
 {
-    EntityIndex pack = index_of(find_pack(tokens.identifier(name)));
+    Optional<sema::Pack> pack = find_pack(tokens.identifier(name));
     if (!pack)
         return not_supported_because(
             n, "temp.variadic",
             "a capture pack expansion of a name that is not a pack");
-    auto first = static_cast<uint32_t>(entity_table[pack].value);
-    uint32_t count = entity_table[pack].member_count;
+    auto first = static_cast<uint32_t>(entity_table[index_of(pack)].value);
+    uint32_t count = entity_table[index_of(pack)].member_count;
     for (auto &pack_element : pack_elements.run(first, count)) {
         EntityIndex e = pack_element;
         VTRY(r, variable_capture(n, l, e, name, by_reference));
