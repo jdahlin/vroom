@@ -974,9 +974,15 @@ struct CplusplusPrefix {
     cplusplus::OwnedObject<cplusplus::OwnedArray<cplusplus::NodeIndex>>
         prefix_nodes;
     uint32_t answered = UINT32_MAX;
-    /* the files the prefix read, for each member's depfile: a system flag,
-       then the path and its NUL */
-    cplusplus::OwnedArray<char> dependencies;
+    /* the files the prefix read, for the members' depfiles: each path with
+       its NUL in dependency_paths */
+    struct Dependency {
+        uint64_t device = 0, inode = 0;
+        size_t path = 0;
+        bool system = false;
+    };
+    cplusplus::OwnedArray<Dependency> dependencies;
+    cplusplus::OwnedArray<char> dependency_paths;
     pp::Context *context = {};
 
     CplusplusPrefix(const CplusplusCompileOptions *o, const cc::Options *co)
@@ -1005,10 +1011,15 @@ namespace cplusplus
 static void prefix_dependency(void *prefix, const char *path, bool system)
 {
     auto *built = static_cast<::CplusplusPrefix *>(prefix);
+    port::FileStat st = {};
+    port::path_stat(path, &st);
     size_t length = strlen(path) + 1;
-    char *entry = built->dependencies.extend(length + 1);
-    entry[0] = system;
-    memcpy(entry + 1, path, length);
+    size_t at = built->dependency_paths.size();
+    memcpy(built->dependency_paths.extend(length), path, length);
+    built->dependencies.append({.device = static_cast<uint64_t>(st.st_dev),
+                                .inode = static_cast<uint64_t>(st.st_ino),
+                                .path = at,
+                                .system = system});
     compile_dependency(built->context, path, system);
 }
 
@@ -1151,10 +1162,6 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
     OwnedObject<Preprocessor> pp_object(files, options);
     Preprocessor &pp = *pp_object;
     pp.share_from(*prefix->pp);
-    for (size_t i = 0; i < prefix->dependencies.size();
-         i += strlen(prefix->dependencies.data() + i + 1) + 2)
-        compile_dependency(p, prefix->dependencies.data() + i + 1,
-                           prefix->dependencies.data()[i]);
     /* the prefix's #pragma diagnostic state, and what it warned of */
     diagnostics.share_from(*prefix->diagnostics);
     Optional<cc::Context &> lowered;
@@ -1195,6 +1202,11 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
                                                  .path = o->path,
                                                  .out = out.get(),
                                                  .lowered = lowered});
+        /* the depfile: of the prefix's files, those the unit included */
+        for (const auto &d : prefix->dependencies)
+            if (!pp.still_hidden(d.device, d.inode))
+                compile_dependency(p, prefix->dependency_paths.data() + d.path,
+                                   d.system);
     }
     if (!pass_codegen_and_emit(lowered))
         status = 1;

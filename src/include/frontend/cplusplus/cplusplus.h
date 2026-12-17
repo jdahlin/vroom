@@ -1374,6 +1374,8 @@ struct Preprocessor {
        and what it includes.  A use of what only hidden files declare makes
        the unit refuse the prefix */
     void hide_prefix_files();
+    /* a file of the prefix that the unit has not included */
+    bool still_hidden(uint64_t device, uint64_t inode) const;
     bool hides() const
     {
         return hiding;

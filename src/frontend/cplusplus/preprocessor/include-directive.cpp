@@ -385,6 +385,15 @@ void Preprocessor::hide_prefix_files()
     hiding = true;
 }
 
+bool Preprocessor::still_hidden(uint64_t device, uint64_t inode) const
+{
+    PrefixFile file = {.device = device, .inode = inode};
+    const PrefixFile *f = std::lower_bound(
+        prefix_files.begin(), prefix_files.end(), file, file_before);
+    return hiding && f != prefix_files.end() && !file_before(file, *f) &&
+           hidden_files[f->index];
+}
+
 bool Preprocessor::hidden(SourceLocation location) const
 {
     Optional<const SourceFiles::Entry &> file = files.find(location);

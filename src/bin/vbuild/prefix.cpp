@@ -435,45 +435,6 @@ cached_system_headers(const PrefixGroup &g, const std::set<std::string> &names,
     return files;
 }
 
-// A prefix compile's dependencies name every header of the prefix.  Those the
-// source does not reach by its own includes go, so that editing one rebuilds
-// only the files that include it.
-void narrow_depfile(const std::string &path, const std::string &target,
-                    const std::set<std::string> &prefix,
-                    const std::set<std::string> &reached,
-                    const std::string &header)
-{
-    std::vector<std::string> deps;
-    if (!read_depfile(path, &deps))
-        return;
-    // written beside it and renamed, so that a failed write keeps the
-    // compiler's
-    std::string written = path + ".vbuild-narrow";
-    std::ofstream out(written, std::ios::binary | std::ios::trunc);
-    auto escaped = [](const std::string &s) {
-        std::string r;
-        for (char c : s) {
-            if (c == ' ' || c == '#')
-                r += '\\';
-            if (c == '$')
-                r += '$';
-            r += c;
-        }
-        return r;
-    };
-    out << escaped(target) << ':';
-    for (const std::string &dep : deps) {
-        std::string real = absolute_path(dep);
-        if (real == header || (prefix.count(real) && !reached.count(real)))
-            continue;
-        out << " \\\n  " << escaped(dep);
-    }
-    out << '\n';
-    out.close();
-    if (!out || std::rename(written.c_str(), path.c_str()) != 0)
-        std::remove(written.c_str());
-}
-
 } // namespace
 
 void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
@@ -557,13 +518,6 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
             done(context, i, false, std::string());
         return;
     }
-    // an #include of a macro the command line defines is one the scan does
-    // not follow: the depfile is left whole
-    bool header_define = false;
-    for (const std::string &a : g.common)
-        if (a.find("=\"") != std::string::npos ||
-            a.find("=<") != std::string::npos)
-            header_define = true;
     std::atomic<size_t> next{0};
     std::mutex report_mu;
     size_t nthreads =
@@ -611,11 +565,6 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
             if (errfd >= 0)
                 port::file_close(errfd);
             std::lock_guard<std::mutex> lock(report_mu);
-            std::set<std::string> reached;
-            if (!bad && !m.depfile.empty() && !header_define &&
-                scan.closure(m.source, &reached))
-                narrow_depfile(m.depfile, m.target, prefix, reached,
-                               absolute_path(g.header));
             if (bad)
                 verified.set("!" + m.object, scan.fingerprint(m.source));
             done(context, use[idx], !bad, slurp(log));
