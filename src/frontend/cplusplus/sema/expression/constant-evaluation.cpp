@@ -12336,7 +12336,13 @@ SemanticAnalysis::ConditionAnswer SemanticAnalysis::condition_with_arguments(
     /* (analysis folded the condition as not constant: it read parameters) */
     state.unfolded = condition;
     ConstantValue v;
+    /* [class.temporary]/4: its temporaries are destroyed at its end, by
+       constexpr destructors if it is to be constant */
+    state.temporaries_ok++;
     Constness c = evaluate_node(state, condition, v);
+    state.temporaries_ok--;
+    if (c == Constness::Constant)
+        c = end_full_expression(state, 0, c, v);
     /* [ext:gnu_attributes] a condition that needs the value of an argument
        that is no constant "cannot be constant evaluated": not satisfied */
     bool runtime_argument = false;

@@ -53610,32 +53610,12 @@ D	119:15	int ()
 E	105:10-105:14	prvalue	bool	1
 E	107:15-107:43	lvalue	bool ()
 E	107:15-107:45	prvalue	bool
-E	120:15-120:16	prvalue	int	1
-E	122:10-122:13	lvalue	int
-E	122:10-122:18	prvalue	int
-E	122:10-122:24	prvalue	int
-E	122:16-122:18	prvalue	int	10
-E	122:21-122:24	lvalue	int
-E	124:15-124:28	lvalue	int ()
-E	124:15-124:30	prvalue	int
-E	124:15-124:36	prvalue	bool
-E	124:34-124:36	prvalue	int	12
 @	SemaCXX/cxx2d-defaulted-postfix-operators.cpp	-std=c++17
 D	102:16	bool ()
 D	119:15	int ()
 E	105:10-105:14	prvalue	bool	1
 E	107:15-107:43	lvalue	bool ()
 E	107:15-107:45	prvalue	bool
-E	120:15-120:16	prvalue	int	1
-E	122:10-122:13	lvalue	int
-E	122:10-122:18	prvalue	int
-E	122:10-122:24	prvalue	int
-E	122:16-122:18	prvalue	int	10
-E	122:21-122:24	lvalue	int
-E	124:15-124:28	lvalue	int ()
-E	124:15-124:30	prvalue	int
-E	124:15-124:36	prvalue	bool
-E	124:34-124:36	prvalue	int	12
 @	SemaCXX/cxx2d-defaulted-postfix-operators.cpp	-std=c++20
 D	102:16	bool ()
 D	119:15	int ()
@@ -53644,16 +53624,6 @@ D	162:15	int ()
 E	105:10-105:14	prvalue	bool	1
 E	107:15-107:43	lvalue	bool ()
 E	107:15-107:45	prvalue	bool
-E	120:15-120:16	prvalue	int	1
-E	122:10-122:13	lvalue	int
-E	122:10-122:18	prvalue	int
-E	122:10-122:24	prvalue	int
-E	122:16-122:18	prvalue	int	10
-E	122:21-122:24	lvalue	int
-E	124:15-124:28	lvalue	int ()
-E	124:15-124:30	prvalue	int
-E	124:15-124:36	prvalue	bool
-E	124:34-124:36	prvalue	int	12
 E	142:15-142:16	prvalue	int	1
 E	144:10-144:13	lvalue	int
 E	144:10-144:18	prvalue	int
@@ -53679,10 +53649,6 @@ E	122:10-122:18	prvalue	int
 E	122:10-122:24	prvalue	int
 E	122:16-122:18	prvalue	int	10
 E	122:21-122:24	lvalue	int
-E	124:15-124:28	lvalue	int ()
-E	124:15-124:30	prvalue	int
-E	124:15-124:36	prvalue	bool
-E	124:34-124:36	prvalue	int	12
 E	142:15-142:16	prvalue	int	1
 E	144:10-144:13	lvalue	int
 E	144:10-144:18	prvalue	int
@@ -53708,10 +53674,6 @@ E	122:10-122:18	prvalue	int
 E	122:10-122:24	prvalue	int
 E	122:16-122:18	prvalue	int	10
 E	122:21-122:24	lvalue	int
-E	124:15-124:28	lvalue	int ()
-E	124:15-124:30	prvalue	int
-E	124:15-124:36	prvalue	bool
-E	124:34-124:36	prvalue	int	12
 E	142:15-142:16	prvalue	int	1
 E	144:10-144:13	lvalue	int
 E	144:10-144:18	prvalue	int
@@ -68098,6 +68060,7 @@ E	596:39-596:50	-
 E	596:40-596:49	-
 E	596:45-596:49	-
 E	597:14-597:15	lvalue	float &()
+E	597:14-597:17	lvalue	float
 E	636:24-636:25	prvalue	int	1
 E	641:47-641:65	-
 E	642:3-642:39	prvalue	void
