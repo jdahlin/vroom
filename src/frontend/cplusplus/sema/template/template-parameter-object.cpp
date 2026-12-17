@@ -29,9 +29,9 @@ bool SemanticAnalysis::structural_class(sema::Class c) const
         k.details().destructor ||
         literal_type(k.type) == Constness::NotConstant)
         return false;
-    for (EntityIndex base_index : bases_of(k)) {
-        const Entity &b = entity_table[base_index];
-        if (b.access != Access::Public || !structural_member_type(b.type))
+    for (sema::Base base_index : c.bases()) {
+        if (base_index.access() != Access::Public ||
+            !structural_member_type(base_index.type()))
             return false;
     }
     for (EntityIndex member : members_of(k)) {

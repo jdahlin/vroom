@@ -338,7 +338,7 @@ bool SemanticAnalysis::known_bases(sema::Class c) const
     const Entity &x = entity_table[c];
     if (x.kind != Entity::Kind::ClassType)
         return false;
-    return entity_table[c].details().size || (!x.defined && !x.instantiation);
+    return c.size() || (!x.defined && !x.instantiation);
 }
 
 AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,

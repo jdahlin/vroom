@@ -188,7 +188,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             require_complete(type_table[from.type.unqualified()].entity);
             const sema::Class uc =
                 class_of(type_table[from.type.unqualified()].entity);
-            if (!entity_table[uc].details().size)
+            if (!uc.size())
                 return not_supported_because(n, "dcl.init.ref",
                                              "a reference-temporary trait from "
                                              "a class that has no size");

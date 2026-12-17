@@ -2037,8 +2037,7 @@ bool SemanticAnalysis::has_user_constructor_template(sema::Class c) const
 bool SemanticAnalysis::empty_list_uses_constructors(sema::Class c) const
 {
     /* std::initializer_list<E> itself: [dcl.init.list]/3.6 */
-    if (named(c, "initializer_list") &&
-        std_namespace(entity_table[c].enclosing))
+    if (named(c, "initializer_list") && std_namespace(c.enclosing()))
         return true;
     bool initializer_list_constructor = false;
     for (EntityIndex k : constructors_of(c)) {
@@ -2744,7 +2743,7 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
     OwnedArray<AggregateClassElement> members;
     aggregate_class_elements(c, members);
     uint64_t count = members.size();
-    if (entity_table[c].union_ && count > 1)
+    if (c.is_union() && count > 1)
         count = 1;
     if (arguments.size() > count)
         return ill_formed(at,

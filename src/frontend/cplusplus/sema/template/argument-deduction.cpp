@@ -1309,9 +1309,9 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
     int found = 0;
     OwnedArray<TemplateArgument> result;
     OwnedArray<bool> result_set;
-    for (EntityIndex base : bases_of(x)) {
+    for (sema::Base base : class_of(argument_class).bases()) {
         QualifiedType b =
-            QualifiedType::make(entity_table[base].type.unqualified(), a.cv());
+            QualifiedType::make(base.type().unqualified(), a.cv());
         /* each attempt, direct or through b's bases, starts from the
            values before it: a failed match may have set some */
         OwnedArray<TemplateArgument> values;

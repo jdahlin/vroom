@@ -455,7 +455,7 @@ AnalysisResult SemanticAnalysis::converting_specializations(
                              entity_table[from.entity].details().size) ||
                             (from.kind == Type::Kind::Fundamental &&
                              a.evaluation == Constness::NotConstant)) &&
-                           entity_table[to].details().size;
+                           to.size();
     const RefusedConversion asked = {.to = to,
                                      .from = a.type,
                                      .category = a.category,

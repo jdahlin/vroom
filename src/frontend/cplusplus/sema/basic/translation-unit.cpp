@@ -399,10 +399,8 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
                 class_of(type_table[t.unqualified()].entity)))
             return false;
     }
-    for (EntityIndex base : bases_of(x)) {
-        const Entity &b = entity_table[base];
-        if (!const_default_constructible(
-                class_of(type_table[b.type.unqualified()].entity)))
+    for (sema::Base base : c.bases()) {
+        if (!const_default_constructible(base.cls()))
             return false;
     }
     return true;

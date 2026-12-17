@@ -4466,7 +4466,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         const sema::Class c = class_of(type_table[x.type.unqualified()].entity);
         if (e.kind == Entity::Kind::Variable && empty_class(c) &&
             copy_reads_nothing(c) &&
-            (!e.automatic || !entity_table[c].details().lambda ||
+            (!e.automatic || !c.is_lambda() ||
              tokens.files.behavior.edition >= StandardEdition::Cplusplus17)) {
             v = ConstantValue();
             v.kind = ConstantValue::Kind::ClassObject;
@@ -7551,16 +7551,14 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             if (public_to_root && base_subobjects(dyn_class, dst) == 1) {
                 EntityIndex base_member;
                 auto find_member = [&](auto &self, EntityIndex c_ent) -> void {
-                    const Entity &ck = entity_table[c_ent];
                     /* (bases_of: the members leave the empty ones out) */
-                    for (EntityIndex m : bases_of(ck)) {
+                    for (sema::Base m : class_of(c_ent).bases()) {
                         if (base_member)
                             return;
-                        if (entity_table[m].access != Access::Public)
+                        if (m.access() != Access::Public)
                             continue;
                         EntityIndex bc_ent =
-                            type_table[entity_table[m].type.unqualified()]
-                                .entity;
+                            type_table[m.type().unqualified()].entity;
                         if (bc_ent == dst) {
                             base_member = m;
                             return;
@@ -10994,13 +10992,12 @@ SemanticAnalysis::empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
     auto search = [&](auto &self, EntityIndex c) -> void {
         if (paths > 1)
             return;
-        const Entity &k = entity_table[c];
-        for (EntityIndex b : bases_of(k)) {
-            EntityIndex bc = base_class_of(b);
+        for (sema::Base b : class_of(c).bases()) {
+            EntityIndex bc = b.cls();
             path.append(b);
             if (bc == target.entity) {
                 paths++;
-                if (!entity_table[b].virtual_base && paths == 1) {
+                if (!b.is_virtual() && paths == 1) {
                     found.resize(0);
                     for (EntityIndex step : path)
                         found.append(step);

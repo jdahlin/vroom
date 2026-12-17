@@ -378,8 +378,8 @@ bool SemanticAnalysis::visible_conversion_functions(
     if (templates)
         for (size_t k = templates_first; k < templates_own_end; k++)
             function_template_overloads(templates.value()[k], own_templates);
-    for (EntityIndex base_index : bases_of(c)) {
-        const sema::Class b = base_class_of(base_index);
+    for (sema::Base base_index : c.bases()) {
+        const sema::Class b = base_index.cls();
         if (entity_table[b].kind != Entity::Kind::ClassType)
             return false;
         OwnedArray<EntityIndex> inherited;
@@ -731,8 +731,8 @@ bool SemanticAnalysis::repeated_base_class(sema::Class c) const
         work.resize(work.size() - 1);
         if (entity_table[k].kind != Entity::Kind::ClassType)
             return true;
-        for (EntityIndex base_index : bases_of(entity_table[k])) {
-            EntityIndex b = base_class_of(base_index);
+        for (sema::Base base_index : class_of(k).bases()) {
+            EntityIndex b = base_index.cls();
             for (EntityIndex x : seen)
                 if (x == b)
                     return true;

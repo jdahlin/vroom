@@ -983,7 +983,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = true;
-    entity_table[t].linkage_of_name = entity_table[c].linkage_of_name;
+    entity_table[t].linkage_of_name = c.linkage_of_name();
     entity_table[t].nonstatic_member = !l.static_;
     entity_table[t].member_cv = cv_const;
     if (l.mutable_ || l.static_)

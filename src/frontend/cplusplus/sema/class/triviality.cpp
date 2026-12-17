@@ -63,7 +63,7 @@ bool SemanticAnalysis::copies_bytes(sema::Class c) const
  */
 bool SemanticAnalysis::destroys(sema::Class c) const
 {
-    return static_cast<bool>(entity_table[c].details().destructor);
+    return static_cast<bool>(c.destructor());
 }
 
 /* [class.temporary]/3: a class with a copy or move constructor that is not
@@ -99,7 +99,7 @@ bool SemanticAnalysis::trivial_special_members(sema::Class c) const
           ImplicitMember::MoveConstructor, ImplicitMember::CopyAssignment,
           ImplicitMember::MoveAssignment})
         special_members(c, kind, members);
-    bool trivial = !entity_table[c].details().dynamic && !destroys(c);
+    bool trivial = !c.dynamic() && !destroys(c);
     for (EntityIndex f : members)
         trivial &= entity_table[f].trivial;
     return trivial;

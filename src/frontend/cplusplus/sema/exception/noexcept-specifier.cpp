@@ -176,7 +176,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
     if (defining_class && defining_class != c &&
         entity_table[scope_of(defining_class)].kind ==
             Entity::Kind::ClassType &&
-        entity_table[c].enclosing == scope_of(defining_class))
+        c.enclosing() == scope_of(defining_class))
         return result;
     /* this class's entries leave the list first: analysing one may
        instantiate a class, whose own run would edit it under the loop */
@@ -228,7 +228,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
         if (named(p.function, "swap") &&
             !p.specifier.dynamic_exception_specification() &&
             in_system_header(p.specifier.first_token())) {
-            EntityIndex home = entity_table[c].enclosing;
+            EntityIndex home = c.enclosing();
             while (home &&
                    entity_table[home].kind == Entity::Kind::NamespaceEntity &&
                    entity_table[home].inline_)

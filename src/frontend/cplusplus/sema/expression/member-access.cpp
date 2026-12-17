@@ -1471,7 +1471,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     if (accessors.property && !accessor)
         return ill_formed(n, "no getter (get=) is defined for the property",
                           "ext.gnu");
-    if (accessors.property && entity_table[c].defined &&
+    if (accessors.property && c.defined() &&
         !lookup_qualified(c, accessor, LookupFilter::Any).entity &&
         !lookup_qualified(c, accessor, LookupFilter::Any).unknown)
         return ill_formed(n,
@@ -1485,7 +1485,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
          Op::PercentEqual, Op::AmpersandEqual, Op::BarEqual, Op::CaretEqual,
          Op::LessLessEqual, Op::GreaterGreaterEqual, Op::PlusPlus,
          Op::MinusMinus});
-    bool read = !written && entity_table[c].defined;
+    bool read = !written && c.defined();
     for (Op op : modifying)
         if (is_operator(tokens[end], op) ||
             (first.index() > 0 &&
@@ -1498,7 +1498,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
        operand or 1; the result is the put= call's, a postfix
        increment's the old value */
     PropertyWrite w = property_write;
-    bool operand = w.expression && entity_table[c].defined &&
+    bool operand = w.expression && c.defined() &&
                    SyntaxChild(w.operand).bits == SyntaxChild(name).bits;
     /* (a compound assignment, increment or decrement calls both) */
     if (w.expression && accessors.property && w.op != Op::Equal &&

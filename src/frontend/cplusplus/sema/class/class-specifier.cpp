@@ -2324,9 +2324,8 @@ bool SemanticAnalysis::is_aggregate(sema::Class c) const
        classes" (C++17); "no base classes" before */
     if (x.details().base_count && !b.has(LanguageFeature::AggregatesWithBases))
         return false;
-    for (EntityIndex base_index : bases_of(x)) {
-        const Entity &b2 = entity_table[base_index];
-        if (b2.virtual_base || b2.access != Access::Public)
+    for (sema::Base base_index : c.bases()) {
+        if (base_index.is_virtual() || base_index.access() != Access::Public)
             return false;
     }
     /* (a base's access is the base-specifier's, checked above) */
@@ -2423,8 +2422,8 @@ bool SemanticAnalysis::accessible(EntityIndex member,
         const Entity &c = entity_table[k];
         if (c.kind != Entity::Kind::ClassType)
             break;
-        for (EntityIndex base_index : bases_of(c))
-            if (entity_table[base_index].dependent_base)
+        for (sema::Base base_index : class_of(k).bases())
+            if (base_index.dependent())
                 argument_named = true;
     }
     return false;
@@ -2620,14 +2619,12 @@ bool SemanticAnalysis::accessible_named_in(EntityIndex naming,
         return true;
     if (naming == declared)
         return false;
-    const Entity &n = entity_table[naming];
-    for (EntityIndex base_index : bases_of(n)) {
-        const Entity &b = entity_table[base_index];
-        EntityIndex of = type_table[b.type.unqualified()].entity;
+    for (sema::Base base_index : class_of(naming).bases()) {
+        EntityIndex of = type_table[base_index.type().unqualified()].entity;
         bool ambiguous = false;
         if (of != declared && !base_step(of, class_of(declared), ambiguous))
             continue;
-        if (accessible_at_here(class_of(naming), b.access) &&
+        if (accessible_at_here(class_of(naming), base_index.access()) &&
             accessible_named_in(of, declared, access))
             return true;
     }
@@ -2645,10 +2642,8 @@ Access SemanticAnalysis::access_as_member_of(EntityIndex naming,
     if (naming == declared)
         return access;
     Access best = Access::Inaccessible;
-    const Entity &n = entity_table[naming];
-    for (EntityIndex base_index : bases_of(n)) {
-        const Entity &b = entity_table[base_index];
-        EntityIndex of = type_table[b.type.unqualified()].entity;
+    for (sema::Base base_index : class_of(naming).bases()) {
+        EntityIndex of = type_table[base_index.type().unqualified()].entity;
         bool ambiguous = false;
         if (of != declared && !base_step(of, class_of(declared), ambiguous))
             continue;
@@ -2670,8 +2665,8 @@ Access SemanticAnalysis::access_as_member_of(EntityIndex naming,
         Access through = Access::Inaccessible;
         if (inner < Access::Private)
             through = inner;
-        if (inner < Access::Private && b.access > inner)
-            through = b.access;
+        if (inner < Access::Private && base_index.access() > inner)
+            through = base_index.access();
         common::keep_min(best, through);
     }
     return best;
@@ -2684,8 +2679,8 @@ bool SemanticAnalysis::friend_of_using_class(EntityIndex naming,
                                              EntityIndex declared,
                                              uint32_t name) const
 {
-    for (EntityIndex base_index : bases_of(entity_table[naming])) {
-        const sema::Class of = base_class_of(base_index);
+    for (sema::Base base_index : class_of(naming).bases()) {
+        const sema::Class of = base_index.cls();
         bool ambiguous = false;
         if (of == declared || !base_step(of, class_of(declared), ambiguous))
             continue;
@@ -2805,7 +2800,7 @@ bool SemanticAnalysis::nested_class_awaits(sema::Class c, SyntaxRef declaration,
     StandardKeyword key = leading_keyword(head);
     if (!is_class_key(key))
         return false;
-    uint32_t self = entity_table[c].name;
+    uint32_t self = c.name();
     bool own_type = false;
     for (auto member :
          only.class_specifier().member_specification().elements()) {
@@ -2838,7 +2833,7 @@ bool SemanticAnalysis::nested_class_awaits(sema::Class c, SyntaxRef declaration,
     if (entity_table.find(c, name))
         return false;
     EntityIndex e = entity_table.make(Entity::Kind::ClassType, name, c);
-    entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
+    entity_table[e].linkage_of_name = c.linkage_of_name();
     entity_table[e].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, e), cv_none);
     entity_table[e].union_ = key == StandardKeyword::Union;
@@ -3009,7 +3004,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     if (node.is(SyntaxKind::FunctionDefinition,
                 SyntaxKind::MemberDeclaration) &&
         abbreviated_function(node)) {
-        EntityIndex top = entity_table[c].enclosing;
+        EntityIndex top = c.enclosing();
         while (top && entity_table[top].kind == Entity::Kind::ClassType)
             top = entity_table[top].enclosing;
         if (is_namespace(top))
@@ -3704,7 +3699,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                 d, "class.abstract",
                 "an initializer on a member declaration that declares no "
                 "variable");
-        if (entity_table[c].union_) {
+        if (c.is_union()) {
             /* [class.union]/2: "At most one variant member of a union may
                have a default member initializer" */
             const Entity &x = entity_table[c];
@@ -4019,7 +4014,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
        member of class T; every member function of class T ...; every
        member of class T that is itself a type ..." (and [class.mem]/21 a
        non-static data member, when the class has a constructor) */
-    if (name == entity_table[c].name && (is_function || is_static))
+    if (name == c.name() && (is_function || is_static))
         return ill_formed_at_token(m.id,
                                    "a member function or static data member "
                                    "of a class shall have a name different "
@@ -4253,7 +4248,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
            time, which passes the site's __builtin_source_location() */
         if (entity_table[e].name && named(e, "current") &&
             named(c, "source_location")) {
-            EntityIndex around = entity_table[c].enclosing;
+            EntityIndex around = c.enclosing();
             while (around && entity_table[around].inline_)
                 around = entity_table[around].enclosing;
             if (std_namespace(around))
@@ -4387,7 +4382,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                        "dcl.inline");
         /* a copy: size_of_type and define_class_instantiation can grow type_table */
         const struct Type record = type_table[type.unqualified()];
-        if (entity_table[c].union_ &&
+        if (c.is_union() &&
             (record.kind == Type::Kind::LvalueReference ||
              record.kind == Type::Kind::RvalueReference) &&
             !tokens.files.behavior.microsoft_extensions)
@@ -4533,7 +4528,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             !tokens.files.behavior.microsoft_abi &&
             (s.gnu_flags | m.gnu_flags).has(GnuFlag::NoUniqueAddress);
     }
-    entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
+    entity_table[e].linkage_of_name = c.linkage_of_name();
     entity_table[e].access = access;
     entity_table.add_declaration(e, declaration);
     entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
@@ -4581,7 +4576,7 @@ AnalysisResult SemanticAnalysis::member_typedef(sema::Class c,
     TokenIndex id = t.name;
     QualifiedType type = t.type;
     uint32_t name = tokens.identifier(id);
-    if (name == entity_table[c].name)
+    if (name == c.name())
         return ill_formed_at_token(id,
                                    "every member of a class that is itself "
                                    "a type shall have a name different from "
@@ -4638,7 +4633,7 @@ AnalysisResult SemanticAnalysis::member_typedef(sema::Class c,
         if (!named.name && !named.details().linkage_name &&
             named.enclosing == c && !named.details().lambda) {
             entity_table.set(named, &EntityDetails::linkage_name, name);
-            named.linkage_of_name = entity_table[c].linkage_of_name;
+            named.linkage_of_name = c.linkage_of_name();
         }
     }
     return AnalysisResult::WellFormed;

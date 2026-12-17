@@ -586,7 +586,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     if (m.destructor)
-        return entity_table[s].details().destructor;
+        return s.destructor();
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
         return overload_of_type(own_conversion_functions(s), type, cv, ref);

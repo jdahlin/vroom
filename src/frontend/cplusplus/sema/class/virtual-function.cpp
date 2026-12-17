@@ -214,7 +214,7 @@ Optional<bool> SemanticAnalysis::returned_at_start(EntityIndex k,
 {
     if (k == base)
         return true;
-    if (!entity_table[base].details().dynamic) {
+    if (!base.dynamic()) {
         if (k == c) {
             /* (an empty base of a dynamic class shares its offset 0) */
             if (empty_class(base))
@@ -260,9 +260,8 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
     EntityIndex overridden = {};
     /* [class.virtual]/17 holds against every function overridden */
     bool overrides_deleted = false, overrides_live = false;
-    const Entity &x = entity_table[c];
-    for (EntityIndex base_index : bases_of(x)) {
-        EntityIndex b = base_class_of(base_index);
+    for (sema::Base base_index : c.bases()) {
+        EntityIndex b = base_index.cls();
         Optional<const DynamicClass &> d = dynamic_of(b);
         if (!d)
             continue;
@@ -322,7 +321,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
          entity_table[e].details().implemented ==
              PreprocessingOpOrPunc::EqualEqual &&
          declared_defaulted(e)) ||
-        entity_table[c].union_)
+        c.is_union())
         /* a defaulted virtual operator==, which a defaulted operator<=>
            declares again ([class.compare.default]/4), [class.union]/2's "A
            union shall not have virtual functions": not analysed (a
@@ -735,7 +734,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        destructor, its destructor (whether user- or implicitly-declared)
        is virtual": the implicit one declared here, before the virtual
        table that has it ([class.dtor]/4) */
-    EntityIndex written = entity_table[c].details().destructor;
+    EntityIndex written = c.destructor();
     if (!written ||
         (entity_table[written].implicit && !entity_table[written].virtual_)) {
         bool virtual_destructor = false;
@@ -771,7 +770,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         if (!(subobject_destructor_inaccessible(c, class_of(k)) ||
               (kd && entity_table[kd].deleted)))
             continue;
-        EntityIndex own = entity_table[c].details().destructor;
+        EntityIndex own = c.destructor();
         /* (a user-provided destructor's subobject destructions are checked
            where it is defined, [class.dtor]/13) */
         if (own && !entity_table[own].implicit && !declared_defaulted(own))
@@ -811,9 +810,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             /* (the functions it overrides are its direct bases'
                destructors, [class.virtual]/2: an indirect base's is
                overridden through them) */
-            for (EntityIndex base : bases_of(c)) {
-                EntityIndex bd =
-                    entity_table[base_class_of(base)].details().destructor;
+            for (sema::Base base : c.bases()) {
+                EntityIndex bd = entity_table[base.cls()].details().destructor;
                 /* ([impl.clang] the class is complete all the same: its
                    later uses are analysed) */
                 if (bd && entity_table[bd].virtual_ &&
@@ -838,7 +836,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         }
         break;
     }
-    EntityIndex destructor = entity_table[c].details().destructor;
+    EntityIndex destructor = c.destructor();
     DynamicClass d;
     d.primary_base = primary;
     d.primary_is_virtual = primary_virtual;
@@ -1276,7 +1274,7 @@ bool SemanticAnalysis::abstract_class(QualifiedType t) const
 SemanticIndex SemanticAnalysis::vtable_pointer_store(sema::Class c,
                                                      TokenIndex at)
 {
-    if (!entity_table[c].details().dynamic)
+    if (!c.dynamic())
         return {};
     ExpressionMeaning self;
     if (this_pointer(at, self) != AnalysisResult::WellFormed)

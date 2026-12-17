@@ -145,7 +145,7 @@ AnalysisResult SemanticAnalysis::called_destructor(TokenIndex at, sema::Class c,
                                   "the class in which it is declared",
                                   "class.access"));
     }
-    destructor = entity_table[c].details().destructor;
+    destructor = c.destructor();
     if (!destructor)
         return AnalysisResult::WellFormed;
     return deleted_use(at, destructor);

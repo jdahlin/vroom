@@ -112,7 +112,7 @@ EntityIndex SemanticAnalysis::declare_assignment(sema::Class c,
     f.inline_ = true;
     f.defined = true;
     f.implicit = true;
-    f.linkage_of_name = entity_table[c].linkage_of_name;
+    f.linkage_of_name = c.linkage_of_name();
     EntityIndex head = entity_table.find(c, name);
     if (head && entity_table[head].kind == Entity::Kind::None &&
         entity_table[head].enclosing == c &&
@@ -147,8 +147,7 @@ bool SemanticAnalysis::implicit_is_bytewise(sema::Class c,
                                             bool constructs) const
 {
     const Entity &x = entity_table[c];
-    if (entity_table[c].details().dynamic ||
-        entity_table[c].details().virtual_base_count ||
+    if (c.dynamic() || entity_table[c].details().virtual_base_count ||
         x.closure_assignment_deleted)
         return false;
     for (EntityIndex e : members_of(x)) {

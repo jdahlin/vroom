@@ -1142,7 +1142,7 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
                         instantiations[wc.instantiation].template_entity ==
                             other)
                         among = true;
-                    for (EntityIndex base : bases_of(wc))
+                    for (sema::Base base : class_of(w).bases())
                         work.append(base);
                 }
                 if (other != primary && !among)

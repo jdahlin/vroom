@@ -1356,7 +1356,7 @@ bool SemanticAnalysis::implicitly_declares(sema::Class k, bool destructor,
                                            bool assignment, QualifiedType type)
 {
     const Entity &x = entity_table[k];
-    EntityIndex dtor = entity_table[k].details().destructor;
+    EntityIndex dtor = k.destructor();
     bool user_destructor = dtor && !entity_table[dtor].implicit;
     if (destructor)
         return !user_destructor &&

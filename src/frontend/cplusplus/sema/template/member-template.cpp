@@ -370,7 +370,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
     EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = defines;
-    entity_table[t].linkage_of_name = entity_table[c].linkage_of_name;
+    entity_table[t].linkage_of_name = c.linkage_of_name();
     entity_table[t].nonstatic_member = !s.static_;
     entity_table[t].explicit_object = explicit_object;
     if (explicit_object && defines) {

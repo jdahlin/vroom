@@ -81,8 +81,8 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
             throws = implicit_constructor_throws(inherited, known);
         if (throws || !known)
             return throws;
-        for (EntityIndex b : bases_of(c))
-            if (scope_of(element_class(entity_table[b].type)) ==
+        for (sema::Base b : c.bases())
+            if (scope_of(element_class(b.type())) ==
                 entity_table[inherited].enclosing)
                 from = b;
     }
@@ -119,8 +119,7 @@ bool SemanticAnalysis::default_initializer_pending(sema::Class c) const
     }
     if (!has)
         return false;
-    for (EntityIndex e = entity_table[c].enclosing; e;
-         e = entity_table[e].enclosing) {
+    for (EntityIndex e = c.enclosing(); e; e = entity_table[e].enclosing) {
         Optional<sema::Class> enc = as_class(e);
         if (!enc)
             break;

@@ -50,15 +50,72 @@ inline ConstructorChain Class::constructors() const
 {
     return analysis->constructors_of(entity());
 }
-inline BaseRun Class::bases() const
+inline const Entity &Base::entity() const
 {
-    return analysis->bases_of(entity());
+    return analysis->entity_table[id];
 }
-inline BaseRun Class::virtual_bases() const
+inline Class Base::cls() const
+{
+    return analysis->base_class_of(id);
+}
+inline bool Base::is_virtual() const
+{
+    return entity().virtual_base;
+}
+inline bool Base::dependent() const
+{
+    return entity().dependent_base;
+}
+inline Access Base::access() const
+{
+    return entity().access;
+}
+inline QualifiedType Base::type() const
+{
+    return entity().type;
+}
+inline Base BaseSteps::value(const Source &s, Position p)
+{
+    return {s, s.class_bases[p]};
+}
+inline Base VirtualBaseSteps::value(const Source &s, Position p)
+{
+    return {s, s.class_virtual_bases[p]};
+}
+inline Bases Class::bases() const
 {
     const EntityDetails &d = entity().details();
-    return {analysis->class_virtual_bases, d.first_virtual_base,
+    return {*analysis, d.first_base, d.first_base + d.base_count};
+}
+inline VirtualBases Class::virtual_bases() const
+{
+    const EntityDetails &d = entity().details();
+    return {*analysis, d.first_virtual_base,
             d.first_virtual_base + d.virtual_base_count};
+}
+inline uint32_t Class::name() const
+{
+    return entity().name;
+}
+inline EntityIndex Class::enclosing() const
+{
+    return entity().enclosing;
+}
+inline Entity::Linkage Class::linkage_of_name() const
+{
+    return entity().linkage_of_name;
+}
+inline bool Class::instantiated() const
+{
+    return static_cast<bool>(entity().instantiation);
+}
+inline bool Class::is_lambda() const
+{
+    return static_cast<bool>(entity().details().lambda);
+}
+inline Optional<const DynamicClass &> Class::dynamic_record() const
+{
+    return analysis->dynamic_of(id);
 }
 inline MemberRun Class::members() const
 {

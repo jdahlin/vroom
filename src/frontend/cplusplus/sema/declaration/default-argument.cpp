@@ -345,7 +345,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
     if (defining_class && defining_class != c &&
         entity_table[scope_of(defining_class)].kind ==
             Entity::Kind::ClassType &&
-        entity_table[c].enclosing == scope_of(defining_class))
+        c.enclosing() == scope_of(defining_class))
         return AnalysisResult::WellFormed;
     /* (an argument's analysis may complete a specialization, which defers
        its own and drains them here again: the entries are copied, claimed

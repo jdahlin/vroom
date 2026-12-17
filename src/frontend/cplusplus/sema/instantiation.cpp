@@ -1178,13 +1178,13 @@ bool SemanticAnalysis::argument_being_defined(EntityIndex specialization) const
 bool SemanticAnalysis::specializes_with_member_class(SyntaxRef specifier,
                                                      sema::Class c) const
 {
-    EntityIndex outer = entity_table[c].enclosing;
+    EntityIndex outer = c.enclosing();
     while (outer && entity_table[outer].kind == Entity::Kind::ClassType &&
            !entity_table[outer].instantiation)
         outer = entity_table[outer].enclosing;
     if (!outer || entity_table[outer].kind != Entity::Kind::ClassType)
         return false;
-    uint32_t name = entity_table[c].name;
+    uint32_t name = c.name();
     auto punctuator = [&](TokenIndex t, PreprocessingOpOrPunc a,
                           PreprocessingOpOrPunc b) {
         if (tokens[t].kind != TokenKind::OperatorOrPunctuator)
@@ -1223,7 +1223,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
     if (at == deferred_member_classes.size())
         return false;
     const DeferredMemberClass d = deferred_member_classes[at];
-    EntityIndex outer = entity_table[c].enclosing;
+    EntityIndex outer = c.enclosing();
     if (!required && argument_being_defined(outer))
         return true;
     deferred_member_classes[at] =
@@ -1254,7 +1254,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
     /* [temp.mem]/1, [temp.inst]/2: attach any out-of-class member template
        definitions of this member class that were skipped while it was
        deferred. */
-    if (entity_table[c].defined && entity_table[outer].instantiation) {
+    if (c.defined() && entity_table[outer].instantiation) {
         uint32_t outer_index = entity_table[outer].instantiation.index();
         const InstantiationRecord outer_rec =
             instantiations.at_index(outer_index);
@@ -1269,7 +1269,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
             if (nested && nested.size() == 4)
                 member = first_element(nested.elements(2));
             if (member && member.is_identifier() &&
-                tokens.identifier(member.token()) == entity_table[c].name)
+                tokens.identifier(member.token()) == c.name())
                 (void)define_member_template(m, outer_index, false);
         }
     }

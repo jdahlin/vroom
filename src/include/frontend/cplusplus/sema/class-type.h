@@ -66,6 +66,55 @@ struct BaseClassSteps {
     static Position first_from(const Source &s, Position p);
     static EntityIndex class_at(const Source &s, Position p);
 };
+/*
+ * [class.derived]: one base class subobject of a class, as its
+ * base-specifier declared it (a virtual base once, [class.mi]/4).  A base is
+ * an entity wherever one is taken.
+ */
+class Base
+{
+  public:
+    Base(const SemanticAnalysis &context, EntityIndex specifier)
+        : analysis(&context), id(specifier)
+    {
+    }
+    operator EntityIndex() const
+    {
+        return id;
+    }
+    /* its class; a dependent base names none to ask for */
+    Class cls() const;
+    bool is_virtual() const;
+    bool dependent() const;
+    Access access() const;
+    QualifiedType type() const;
+
+  private:
+    const Entity &entity() const;
+    const SemanticAnalysis *analysis;
+    EntityIndex id;
+};
+struct BaseSteps {
+    using Source = SemanticAnalysis;
+    using Position = uint32_t;
+    static Base value(const Source &s, Position p);
+    static Position step(const Source &, Position p)
+    {
+        return p + 1;
+    }
+};
+struct VirtualBaseSteps {
+    using Source = SemanticAnalysis;
+    using Position = uint32_t;
+    static Base value(const Source &s, Position p);
+    static Position step(const Source &, Position p)
+    {
+        return p + 1;
+    }
+};
+using Bases = EntityRange<BaseSteps>;
+using VirtualBases = EntityRange<VirtualBaseSteps>;
+
 using DirectSubobjects = EntityRange<SubobjectSteps>;
 using DataMembers = EntityRange<DataMemberSteps>;
 using BaseClasses = EntityRange<BaseClassSteps>;
@@ -97,6 +146,15 @@ class Class
         return a.id == b.id;
     }
     /* the entity's own facts (inline below) */
+    uint32_t name() const;
+    /* the class or namespace it is a member of */
+    EntityIndex enclosing() const;
+    Entity::Linkage linkage_of_name() const;
+    /* [temp.spec]: it was instantiated from a template */
+    bool instantiated() const;
+    bool is_lambda() const;
+    /* the virtual table and layout facts of a dynamic class, else none */
+    Optional<const DynamicClass &> dynamic_record() const;
     /* false for one given up after an error */
     bool declared() const;
     bool defined() const;
@@ -136,8 +194,8 @@ class Class
     BaseClasses virtual_base_classes() const;
     /* the base class subobjects themselves: their access, offset and whether
        they are virtual */
-    BaseRun bases() const;
-    BaseRun virtual_bases() const;
+    Bases bases() const;
+    VirtualBases virtual_bases() const;
     /* [intro.object]/2: the direct base class subobjects, then the
        non-static data members, in declaration order.  A base with storage
        is among the members too and comes once; an unnamed bit-field is no

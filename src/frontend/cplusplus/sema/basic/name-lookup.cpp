@@ -905,11 +905,8 @@ SemanticAnalysis::lookup_qualified(EntityIndex scope, uint32_t name,
                     e = c;
                     break;
                 }
-                const Entity &cx = entity_table[c];
-                for (EntityIndex base : bases_of(cx))
-                    work.append(
-                        type_table[entity_table[base].type.unqualified()]
-                            .entity);
+                for (sema::Base base : class_of(c).bases())
+                    work.append(type_table[base.type().unqualified()].entity);
             }
             if (e) {
                 found_also(r, e, entity_table[e].enclosing);
@@ -1049,11 +1046,8 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
             if (!seen)
                 classes.append(x);
             add_namespace(entity_table[x].enclosing);
-            const Entity &cx = entity_table[x];
-            for (EntityIndex base_index : bases_of(cx))
-                work.append(
-                    type_table[entity_table[base_index].type.unqualified()]
-                        .entity);
+            for (sema::Base base_index : class_of(x).bases())
+                work.append(type_table[base_index.type().unqualified()].entity);
         }
         /* "the class of which it is a member, if any" */
         EntityIndex outer = entity_table[c].enclosing;
@@ -1681,7 +1675,7 @@ bool SemanticAnalysis::undefined_specialization(sema::Class c) const
 {
     const Entity &x = entity_table[c];
     if (x.kind != Entity::Kind::ClassType || !x.instantiation || x.defined ||
-        entity_table[c].details().size)
+        c.size())
         return false;
     const InstantiationRecord &record = instantiations[x.instantiation];
     if (record.defining || record.lazy || record.has_failure ||
