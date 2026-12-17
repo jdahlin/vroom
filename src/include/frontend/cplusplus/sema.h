@@ -2730,6 +2730,13 @@ struct MemberTail {
     }
 };
 
+} // namespace cplusplus
+
+#include "frontend/cplusplus/sema/class-type.h"
+
+namespace cplusplus
+{
+
 class SemanticAnalysis
 {
   public:
