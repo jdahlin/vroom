@@ -1279,6 +1279,18 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     bool hides = alone && !names.declares_itself(name) &&
                  (names.declaring_scope() == names.current() ||
                   names.searches_other_scopes());
+    /* [ext.microsoft] friend class X; of no declared X declares it, visible,
+       in the innermost enclosing namespace */
+    if (!qualifier && !template_id && facts.friend_ &&
+        at(PreprocessingOpOrPunc::Semicolon) &&
+        found == NameKind::NotDeclared &&
+        tokens.files.behavior.microsoft_compatibility) {
+        ScopeIndex outer = names.current();
+        ScopeIndex region = names.enter(ScopeKind::Class);
+        names.reenter(outer);
+        names.declare_in(names.nearest_namespace_or_block(), name,
+                         NameKind::TypeName, region);
+    }
     if (!qualifier && !template_id && !facts.friend_ &&
         ((found != NameKind::TypeName && found != NameKind::TemplateName) ||
          hides)) {
