@@ -7558,6 +7558,7 @@ class SemanticAnalysis
     EntityIndex pointed_variable(const ConstantEvaluation &state,
                                  const ConstantValue &p, uint64_t &offset,
                                  uint64_t &step) const;
+    SemanticIndex without_address_casts(SemanticIndex node) const;
     Constness evaluate_pointer_binary(ConstantEvaluation &state,
                                       SemanticIndex node, ConstantValue &v);
     /* [expr.rel]/4: the order of the places a and b, designated parts of

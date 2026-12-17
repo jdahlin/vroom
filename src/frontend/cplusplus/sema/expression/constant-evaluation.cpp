@@ -6082,6 +6082,36 @@ EntityIndex SemanticAnalysis::pointed_variable(const ConstantEvaluation &state,
     return e;
 }
 
+/* a pointer operand, the conversions that keep its address taken off */
+SemanticIndex SemanticAnalysis::without_address_casts(SemanticIndex node) const
+{
+    auto peeled = [this](SemanticIndex n) {
+        while (semantics[n].kind == SemanticNode::Kind::Conversion) {
+            ConversionKind k = semantics[n].conversion();
+            if (k != ConversionKind::PointerCast &&
+                k != ConversionKind::Pointer &&
+                k != ConversionKind::PointerToIntegral &&
+                k != ConversionKind::IntegralToPointer &&
+                k != ConversionKind::QualificationCast &&
+                k != ConversionKind::DynamicCast)
+                break;
+            n = semantics[n].as<SemanticNode::Kind::Conversion>().operand();
+        }
+        return n;
+    };
+    node = peeled(node);
+    /* &(U &)*p, a reference cast of an indirection: p */
+    if (semantics[node].kind == SemanticNode::Kind::Address) {
+        SemanticIndex object =
+            peeled(semantics[node].as<SemanticNode::Kind::Address>().operand());
+        if (semantics[object].kind == SemanticNode::Kind::Indirection)
+            return peeled(semantics[object]
+                              .as<SemanticNode::Kind::Indirection>()
+                              .operand());
+    }
+    return node;
+}
+
 /*
  * [expr.add]/4, /5, [expr.rel]/4 and [expr.eq]/3 on pointers into one
  * array (or null): P + J, J + P, P - J, P - Q and the comparisons.  Pointers
@@ -6103,20 +6133,39 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
         type_table[semantics[x.as<SemanticNode::Kind::Binary>().right()]
                        .type.unqualified()]
             .kind == Type::Kind::Pointer;
+    SemanticIndex left = x.as<SemanticNode::Kind::Binary>().left();
+    SemanticIndex right = x.as<SemanticNode::Kind::Binary>().right();
+    /* [ext:clang_vla] folded: whether two addresses are equal is not
+       changed by the casts around them, so an operand whose casts do not
+       fold is compared without them */
+    bool folded_equality = state.folding &&
+                           (op == PreprocessingOpOrPunc::EqualEqual ||
+                            op == PreprocessingOpOrPunc::ExclamationEqual) &&
+                           left_pointer && right_pointer;
     ConstantValue p, q;
     bool outer_member_call = state.member_call_object;
     state.member_call_object = false;
-    Constness c =
-        evaluate_node(state, x.as<SemanticNode::Kind::Binary>().left(), p);
+    Constness c = evaluate_node(state, left, p);
+    if (folded_equality && c != Constness::Constant)
+        c = evaluate_node(state, without_address_casts(left), p);
     if (c != Constness::Constant) {
         state.member_call_object = outer_member_call;
         return c;
     }
-    c = evaluate_node(state, x.as<SemanticNode::Kind::Binary>().right(), q);
+    c = evaluate_node(state, right, q);
+    if (folded_equality && c != Constness::Constant)
+        c = evaluate_node(state, without_address_casts(right), q);
     state.member_call_object = outer_member_call;
     if (c != Constness::Constant)
         return c;
     FundamentalType result = evaluated_type(x.type);
+    /* (integers converted to pointers) */
+    if (folded_equality && p.kind == ConstantValue::Kind::Integer &&
+        q.kind == ConstantValue::Kind::Integer) {
+        v = value_of(result, (p.integer == q.integer) ==
+                                 (op == PreprocessingOpOrPunc::EqualEqual));
+        return Constness::Constant;
+    }
     if (op == PreprocessingOpOrPunc::Plus ||
         op == PreprocessingOpOrPunc::Minus) {
         if (left_pointer && right_pointer) {

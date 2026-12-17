@@ -16755,6 +16755,20 @@ E	331:16-331:17	lvalue	int
 E	331:21-331:23	prvalue	int *
 E	331:22-331:23	lvalue	int
 E	336:26-336:56	prvalue	bool
+E	340:11-340:59	prvalue	bool
+E	343:11-343:67	prvalue	bool
+E	346:11-346:47	prvalue	bool
+E	346:15-346:27	prvalue	long
+E	346:35-346:47	prvalue	long
+E	349:11-349:31	prvalue	bool
+E	349:15-349:19	prvalue	int	42
+E	349:16-349:18	prvalue	int	42
+E	349:27-349:31	prvalue	int	42
+E	349:28-349:30	prvalue	int	42
+E	352:11-352:39	prvalue	bool
+E	355:11-355:39	prvalue	bool
+E	358:11-358:36	prvalue	bool
+E	358:15-358:28	prvalue	void *
 E	365:15-365:16	prvalue	int	0
 E	365:15-365:25	prvalue	bool
 E	365:20-365:25	lvalue	const char[4]
@@ -19853,6 +19867,20 @@ E	331:16-331:17	lvalue	int
 E	331:21-331:23	prvalue	int *
 E	331:22-331:23	lvalue	int
 E	336:26-336:56	prvalue	bool
+E	340:11-340:59	prvalue	bool
+E	343:11-343:67	prvalue	bool
+E	346:11-346:47	prvalue	bool
+E	346:15-346:27	prvalue	long
+E	346:35-346:47	prvalue	long
+E	349:11-349:31	prvalue	bool
+E	349:15-349:19	prvalue	int	42
+E	349:16-349:18	prvalue	int	42
+E	349:27-349:31	prvalue	int	42
+E	349:28-349:30	prvalue	int	42
+E	352:11-352:39	prvalue	bool
+E	355:11-355:39	prvalue	bool
+E	358:11-358:36	prvalue	bool
+E	358:15-358:28	prvalue	void *
 E	365:15-365:16	prvalue	int	0
 E	365:15-365:25	prvalue	bool
 E	365:20-365:25	lvalue	const char[4]
@@ -22938,6 +22966,20 @@ E	331:16-331:17	lvalue	int
 E	331:21-331:23	prvalue	int *
 E	331:22-331:23	lvalue	int
 E	336:26-336:56	prvalue	bool
+E	340:11-340:59	prvalue	bool
+E	343:11-343:67	prvalue	bool
+E	346:11-346:47	prvalue	bool
+E	346:15-346:27	prvalue	long
+E	346:35-346:47	prvalue	long
+E	349:11-349:31	prvalue	bool
+E	349:15-349:19	prvalue	int	42
+E	349:16-349:18	prvalue	int	42
+E	349:27-349:31	prvalue	int	42
+E	349:28-349:30	prvalue	int	42
+E	352:11-352:39	prvalue	bool
+E	355:11-355:39	prvalue	bool
+E	358:11-358:36	prvalue	bool
+E	358:15-358:28	prvalue	void *
 E	365:15-365:16	prvalue	int	0
 E	365:15-365:25	prvalue	bool
 E	365:20-365:25	lvalue	const char[4]
