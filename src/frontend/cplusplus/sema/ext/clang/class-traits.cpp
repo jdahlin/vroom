@@ -1694,9 +1694,8 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         known = false;
         return false;
     }
-    EntityIndex c = record.entity;
-    require_complete(c);
-    Optional<sema::Class> cls = as_class(c);
+    require_complete(record.entity);
+    Optional<sema::Class> cls = as_class(record.entity);
     if (!cls || !cls->size()) {
         known = false;
         return false;
@@ -1705,26 +1704,26 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         return false;
     /* [impl.clang] clang's own rule: a class it passes in registers by
        its trivial_abi */
-    if (!cpp26 && entity_table[c].trivial_abi_attribute &&
-        passes_in_registers(class_of(c)))
+    if (!cpp26 && entity_table[cls->index()].trivial_abi_attribute &&
+        passes_in_registers(cls.value()))
         return true;
     if (cls->dynamic() && !cpp26)
         return false;
     /* a user-declared move assignment operator: user-provided or deleted */
     if (cpp26 &&
-        user_declared_member(class_of(c), ImplicitMember::MoveAssignment) &&
-        !defaults_member(class_of(c), ImplicitMember::MoveAssignment))
+        user_declared_member(cls.value(), ImplicitMember::MoveAssignment) &&
+        !defaults_member(cls.value(), ImplicitMember::MoveAssignment))
         return false;
     if (cls->is_union()) {
         /* a union of members that copy as bytes */
-        known = class_trivially_copyable(class_of(c));
+        known = class_trivially_copyable(cls.value());
         return known;
     }
     if (cls->destructor() && !entity_table[cls->destructor()].implicit)
         return false;
     for (EntityIndex k : cls->constructors())
         if (!entity_table[k].implicit &&
-            copy_or_move_constructor(class_of(c), k))
+            copy_or_move_constructor(cls.value(), k))
             return false;
     /* (a constructor template changes nothing: the class has no
        user-declared copy or move constructor, so its implicit move
@@ -1736,7 +1735,7 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
        ([class.copy.ctor]/6, [class.copy.assign]/2) unless that is
        defaulted too (deletion by a base or member is theirs to answer,
        below) */
-    const sema::Class cls3 = class_of(c);
+    const sema::Class cls3 = cls.value();
     const sema::Class cls2 = cls3;
     const bool moves = defaults_member(cls2, ImplicitMember::MoveConstructor);
     const bool copies = defaults_member(cls2, ImplicitMember::CopyConstructor);

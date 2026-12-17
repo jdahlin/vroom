@@ -2083,20 +2083,21 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
     QualifiedType type, bool direct, InitializedValue &result)
 {
-    EntityIndex c = type_table[type.unqualified()].entity;
+    const EntityIndex named_entity = type_table[type.unqualified()].entity;
     /* [temp.inst]/2: a specialization named where no complete type was
        needed is defined by the initialization of an object of it */
-    require_complete(c);
-    if (entity_table[c].kind != Entity::Kind::ClassType)
+    require_complete(named_entity);
+    const Optional<sema::Class> cls = as_class(named_entity);
+    if (!cls)
         return not_supported_because(
             list, "class.pre",
             "list-initialization of a class that was not analysed");
+    const sema::Class c = cls.value();
     /* [dcl.init.list]/3.6: "Otherwise, if T is a specialization of
        std::initializer_list<E>, the object is constructed as described
        below" */
-    if (named(c, "initializer_list") &&
-        std_namespace(entity_table[c].enclosing)) {
-        if (!entity_table[c].instantiation)
+    if (named(c, "initializer_list") && std_namespace(c.enclosing())) {
+        if (!c.instantiated())
             return not_supported_because(
                 list, "dcl.init.list",
                 "an initializer_list that is no specialization");
@@ -2201,22 +2202,22 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     /* a member class of a specialization whose argument is being defined
        (CRTP: AbstractManglingParser<Derived, ...>::OperatorInfo in libc++abi)
        waits for it, unless an object of it is made, as here */
-    if (!entity_table[c].details().size && !entity_table[c].instantiation)
-        define_deferred_member_class(class_of(c), true);
-    if (!entity_table[c].details().size)
+    if (!c.size() && !c.instantiated())
+        define_deferred_member_class(c, true);
+    if (!c.size())
         /* [dcl.init.list]/3: list-initialization of an incomplete class:
            clang's "incomplete type" error */
         return not_supported_because(
             list, "dcl.init.list",
             "list-initialization of an incomplete class");
-    if (!is_aggregate(class_of(c))) {
+    if (!is_aggregate(c)) {
         /* (3.5): "Otherwise, if the initializer list has no elements and T
            is a class type with a default constructor, the object is
            value-initialized"; [dcl.init]/8.1: "if T is a (possibly
            cv-qualified) class type with ... a user-provided ... default
            constructor, then the object is default-initialized" */
         if (clauses.empty() && entity_table[c].details().first_constructor &&
-            empty_list_uses_constructors(class_of(c)))
+            empty_list_uses_constructors(c))
             return constructor_list_initialization(list, clauses, type, direct,
                                                    result);
         if (clauses.empty()) {
@@ -2225,7 +2226,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             if (r == AnalysisResult::WellFormed)
                 result.node = mark_value_initialization(result.node);
             if (r == AnalysisResult::WellFormed && !direct &&
-                explicit_default_constructor(class_of(c)))
+                explicit_default_constructor(c))
                 /* [over.match.list]/1 */
                 return ill_formed(list,
                                   "In copy-list-initialization, if an explicit "
@@ -2243,7 +2244,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
         ExpressionMeaning e;
         VTRY(r, clause_expression(clauses, 0, e));
         if (e.type.unqualified() == type.unqualified() ||
-            same_or_derived_class(e, class_of(c)))
+            same_or_derived_class(e, c))
             return initialize_with(list, e, type,
                                    initialization_form(direct, true))
                 .into(result);

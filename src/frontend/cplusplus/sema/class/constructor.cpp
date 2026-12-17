@@ -1955,19 +1955,21 @@ AnalysisResult SemanticAnalysis::construct(
     Optional<const OwnedArray<SyntaxElement> &> written_arguments,
     bool nested_list)
 {
-    EntityIndex c = type_table[type.unqualified()].entity;
-    /* (a copy: instantiating a constructor template can move the table) */
-    const Entity x = entity_table[c];
-    if (x.kind != Entity::Kind::ClassType)
+    const Optional<sema::Class> target =
+        as_class(type_table[type.unqualified()].entity);
+    if (!target)
         return not_supported_because(
             at, "class.pre",
             "a construction of a type that is not known to be a class");
+    const sema::Class c = target.value();
+    /* (a copy: instantiating a constructor template can move the table) */
+    const Entity x = entity_table[c];
     /* [class.abstract]/2 (Note 3): "no objects of an abstract class can be
        created except as subobjects of a class derived from it" */
     if (abstract_class(type) && !constructing_base) {
         /* [class.abstract]/4's final overrider along every path of a
            virtual base is not what makes the class abstract here */
-        if (entity_table[c].details().virtual_base_count)
+        if (c.has_virtual_bases())
             return not_supported_because(
                 at, "class.abstract",
                 "a construction of an abstract class with virtual bases");
@@ -1977,7 +1979,7 @@ AnalysisResult SemanticAnalysis::construct(
                           "class.abstract");
     }
     if (x.bytewise_construction && !x.details().first_uncalled_constructor)
-        declare_implicit_constructors(class_of(c));
+        declare_implicit_constructors(c);
     /* [temp.mem]/1: a constructor template only declared is a candidate
        too (member_template_declaration) */
     if (x.details().constructor_template)
@@ -1989,7 +1991,7 @@ AnalysisResult SemanticAnalysis::construct(
        constructors of the class of the object being initialized" */
     OwnedArray<OverloadCandidate> candidates;
     OwnedArray<EntityIndex> constructors;
-    const sema::Class cls = class_of(c);
+    const sema::Class cls = c;
     every_constructor(cls, constructors);
     for (EntityIndex k : constructors) {
         /* [over.match.ctor]/1: "For copy-initialization (including
