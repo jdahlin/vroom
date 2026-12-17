@@ -705,10 +705,10 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        a non-virtual base's primary chain is allocated with that base (an
        indirect primary base): it has no virtual table of its own in c's */
     auto primary_of_nonvirtual_base = [&](sema::Class v) {
-        for (EntityIndex specifier : bases_of(x)) {
-            if (entity_table[specifier].virtual_base)
+        for (sema::Base specifier : c.bases()) {
+            if (specifier.is_virtual())
                 continue;
-            EntityIndex k = base_class_of(specifier);
+            EntityIndex k = specifier.cls();
             for (Optional<const DynamicClass &> bd = dynamic_of(k);
                  bd && bd->primary_base; bd = dynamic_of(k)) {
                 EntityIndex next = type_table[entity_table[bd->primary_base]
@@ -738,8 +738,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     if (!written ||
         (entity_table[written].implicit && !entity_table[written].virtual_)) {
         bool virtual_destructor = false;
-        for (EntityIndex base_index : bases_of(x)) {
-            EntityIndex b = base_class_of(base_index);
+        for (sema::Base base_index : c.bases()) {
+            EntityIndex b = base_index.cls();
             EntityIndex bd = entity_table[b].details().destructor;
             if (bd && entity_table[bd].virtual_)
                 virtual_destructor = true;
@@ -1008,10 +1008,10 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     };
     if (pd)
         secondary(primary, {}, *pd, 1);
-    for (EntityIndex base : bases_of(x)) {
-        if (base == primary || entity_table[base].virtual_base)
+    for (sema::Base base : c.bases()) {
+        if (base == primary || base.is_virtual())
             continue;
-        Optional<const DynamicClass &> bd = dynamic_of(base_class_of(base));
+        Optional<const DynamicClass &> bd = dynamic_of(base.cls());
         if (bd)
             secondary(base, {}, *bd, 0);
     }

@@ -549,21 +549,19 @@ bool SemanticAnalysis::in_dependent_base_only(sema::Class c, uint32_t name,
     unknown = false;
     const Entity x = entity_table[c];
     bool dependent = false;
-    for (EntityIndex base_index : bases_of(x))
-        if (entity_table[base_index].dependent_base)
+    for (sema::Base base_index : c.bases())
+        if (base_index.dependent())
             dependent = true;
     if (!dependent || entity_table.find(c, name))
         return false;
     bool in_dependent = false, in_other = false;
-    for (EntityIndex base : bases_of(x)) {
-        const Entity &b = entity_table[base];
-        const sema::Class of =
-            class_of(type_table[b.type.unqualified()].entity);
+    for (sema::Base base : c.bases()) {
+        const sema::Class of = base.cls();
         bool ambiguous = false;
         EntityIndex e = class_member_lookup(of, name, ambiguous);
         if (!e && !ambiguous)
             continue;
-        if (b.dependent_base)
+        if (base.dependent())
             in_dependent = true;
         else
             in_other = true;

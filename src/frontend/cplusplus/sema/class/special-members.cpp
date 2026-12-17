@@ -422,7 +422,7 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
     for (EntityIndex e : order)
         variant_initialized |=
             union_ && entity_table[e].details().default_initializer;
-    Optional<const DynamicClass &> dynamic = dynamic_of(c);
+    Optional<const DynamicClass &> dynamic = c.dynamic_record();
     const bool abstract = dynamic && dynamic->abstract;
     for (EntityIndex e : order) {
         const Entity &member = entity_table[e];

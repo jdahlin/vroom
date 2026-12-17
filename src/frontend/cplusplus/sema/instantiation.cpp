@@ -2053,7 +2053,7 @@ bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
 bool SemanticAnalysis::deleting_destructor_needs(sema::Class c,
                                                  EntityIndex destructor)
 {
-    Optional<const DynamicClass &> d = dynamic_of(c);
+    Optional<const DynamicClass &> d = c.dynamic_record();
     /* (a destructor defined here is emitted with its deleting destructor,
        the table's or not: squirrel's SQCollectable, whose table waits for
        the unit with its key function) */

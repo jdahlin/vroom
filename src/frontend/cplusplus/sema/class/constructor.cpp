@@ -3119,7 +3119,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             continue;
         if (union_member_designated && i != union_default)
             continue;
-        Optional<const DynamicClass &> dynamic = dynamic_of(c);
+        Optional<const DynamicClass &> dynamic = c.dynamic_record();
         if (entity_table[subobjects[i]].virtual_base && dynamic &&
             dynamic->abstract)
             /* [class.base.init]/9 (Note): "An abstract class is never a
@@ -4391,7 +4391,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
     /* (read once: a virtual base's construct may add a dynamic class and
        move the table) */
     bool abstract_class = false;
-    if (Optional<const DynamicClass &> dynamic = dynamic_of(c))
+    if (Optional<const DynamicClass &> dynamic = c.dynamic_record())
         abstract_class = dynamic->abstract;
     for (EntityIndex e : order) {
         /* [special]/7 (cwg1658): "For an abstract class, the virtual base
