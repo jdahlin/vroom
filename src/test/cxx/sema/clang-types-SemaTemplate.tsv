@@ -3657,6 +3657,10 @@ E	58:15-58:30	prvalue	int	2
 E	58:15-58:35	prvalue	bool	1
 E	58:24-58:27	-
 E	58:34-58:35	prvalue	int	2
+E	76:15-76:25	prvalue	int	2
+E	76:15-76:30	prvalue	bool	1
+E	76:19-76:22	-
+E	76:29-76:30	prvalue	int	2
 @	SemaTemplate/instantiate-template-template-parm.cpp	-std=gnu++17
 D	17:5	int
 D	18:31	int *

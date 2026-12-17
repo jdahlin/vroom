@@ -493,6 +493,41 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
             operands.first.is(PreprocessingOpOrPunc::LeftParenthesis))
             return constraint_satisfied(operands.second, scope, horizon,
                                         satisfied);
+        /* [temp.constr.fold] (C++26): a disjunction fold is satisfied by
+           the first element that is, a substitution failure in one its own
+           (a conjunction's fails the whole expression as it is); a binary
+           fold is its two sides in order */
+        if (tokens.files.behavior.edition >= StandardEdition::Cplusplus26 &&
+            e.is(SyntaxKind::FoldExpression) &&
+            (e.size() == 5 || e.size() == 7)) {
+            OwnedArray<SyntaxElement> parts;
+            for (SyntaxElement x : e.elements())
+                parts.append(x);
+            if (parts[2].is(PreprocessingOpOrPunc::BarBar)) {
+                for (size_t i = 1; i + 1 < parts.size() && !satisfied; i += 2) {
+                    const SyntaxElement side = parts[i];
+                    if (side.is(PreprocessingOpOrPunc::Ellipsis))
+                        continue;
+                    uint32_t count = 0;
+                    bool pack = false;
+                    {
+                        ScopedValue in_scope(current_scope, scope);
+                        pack = expansion_count(first_token(side),
+                                               element_end(side), count);
+                    }
+                    if (!pack)
+                        count = 1;
+                    for (uint32_t k = 0; k < count && !satisfied; k++) {
+                        ExpansionScope one(*this, pack, k);
+                        AnalysisResult r = constraint_satisfied(
+                            side, scope, horizon, satisfied);
+                        if (r != AnalysisResult::WellFormed)
+                            return r;
+                    }
+                }
+                return AnalysisResult::WellFormed;
+            }
+        }
     }
     /* [temp.constr.atomic]/3: "To determine if an atomic constraint is
        satisfied, the parameter mapping and template arguments are first

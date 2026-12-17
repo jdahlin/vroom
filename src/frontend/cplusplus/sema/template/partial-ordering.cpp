@@ -1045,7 +1045,7 @@ void SemanticAnalysis::conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom)
 /* [temp.constr.order]: p subsumes q where each disjunctive clause of p
    holds all the atoms of some clause of q */
 bool SemanticAnalysis::atoms_subsume(const OwnedArray<uint64_t> &p,
-                                     const OwnedArray<uint64_t> &q)
+                                     const OwnedArray<uint64_t> &q) const
 {
     size_t start = 0;
     for (size_t end = 0; end <= p.size(); end++) {
@@ -1060,13 +1060,72 @@ bool SemanticAnalysis::atoms_subsume(const OwnedArray<uint64_t> &p,
             }
             bool found = false;
             for (size_t i = start; i < end; i++)
-                found |= p[i] == q[k];
+                found |= p[i] == q[k] || fold_subsumes(p[i], q[k]);
             all &= found;
         }
         if (!some)
             return false;
         start = end + 1;
     }
+    return true;
+}
+
+/* [temp.constr.order] (C++26): a fold expanded constraint subsumes
+   another of the same fold operator whose pattern its own subsumes */
+bool SemanticAnalysis::fold_subsumes(uint64_t p, uint64_t q) const
+{
+    for (const FoldAtom &a : fold_atoms) {
+        if (a.atom != p)
+            continue;
+        for (const FoldAtom &b : fold_atoms) {
+            if (b.atom != q || a.conjunction != b.conjunction)
+                continue;
+            OwnedArray<uint64_t> first, second;
+            for (uint32_t i = 0; i < a.count; i++)
+                first.append(fold_patterns[a.first + i]);
+            for (uint32_t i = 0; i < b.count; i++)
+                second.append(fold_patterns[b.first + i]);
+            return atoms_subsume(first, second);
+        }
+    }
+    return false;
+}
+
+/* [temp.constr.normal]/1.4 (C++26): a unary fold over && or || is one
+   fold expanded constraint of its pattern's normal form */
+bool SemanticAnalysis::fold_atom(SyntaxElement e, EntityIndex scope,
+                                 const OwnedArray<ConstraintBinding> &env,
+                                 OwnedArray<uint64_t> &atoms, unsigned depth)
+{
+    if (tokens.files.behavior.edition < StandardEdition::Cplusplus26 ||
+        !e.is(SyntaxKind::FoldExpression) || e.size() != 5 || depth >= 32)
+        return false;
+    OwnedArray<SyntaxElement> parts;
+    for (SyntaxElement x : e.elements())
+        parts.append(x);
+    /* ( E op ... ) or ( ... op E ) */
+    const bool left = parts[1].is(PreprocessingOpOrPunc::Ellipsis);
+    size_t written = 1;
+    if (left)
+        written = 3;
+    const bool conjunction =
+        parts[2].is(PreprocessingOpOrPunc::AmpersandAmpersand);
+    if (!conjunction && !parts[2].is(PreprocessingOpOrPunc::BarBar))
+        return false;
+    OwnedArray<uint64_t> pattern;
+    constraint_atoms(parts[written], scope, env, pattern, depth + 1);
+    uint64_t atom = 0x84222325cbf29ce4ull;
+    if (conjunction)
+        atom = 0x9ce484222325cbf2ull;
+    for (uint64_t x : pattern)
+        atom = (atom ^ x) * 0x100000001b3ull;
+    fold_atoms.append(FoldAtom{.atom = atom,
+                               .conjunction = conjunction,
+                               .first = fold_patterns.size(),
+                               .count = pattern.size()});
+    for (uint64_t x : pattern)
+        fold_patterns.append(x);
+    conjoin_atom(atoms, atom);
     return true;
 }
 
@@ -1117,6 +1176,8 @@ void SemanticAnalysis::constraint_atoms(
             return;
         }
     }
+    if (fold_atom(e, scope, env, atoms, depth))
+        return;
     SyntaxElement id = e;
     Optional<sema::Scope> from = optional_scope(scope);
     while (id.is_node() && !id.is(SyntaxKind::SimpleTemplateId) && id.size()) {

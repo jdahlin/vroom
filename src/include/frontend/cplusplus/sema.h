@@ -10563,15 +10563,28 @@ class SemanticAnalysis
                              Qualifiers cv, RefQualifier ref);
     /* a constraint's atoms in disjunctive normal form: the clauses of
        conjoined atoms, clause_end between them; none is one empty clause */
-    static constexpr uint64_t clause_end = ~uint64_t{0};
-    static void conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom);
-    static bool atoms_subsume(const OwnedArray<uint64_t> &p,
-                              const OwnedArray<uint64_t> &q);
-    void function_template_atoms(TemplateRef f, OwnedArray<uint64_t> &atoms);
     struct ConstraintBinding {
         uint32_t name = 0;
         uint64_t value = 0;
     };
+    static constexpr uint64_t clause_end = ~uint64_t{0};
+    static void conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom);
+    bool atoms_subsume(const OwnedArray<uint64_t> &p,
+                       const OwnedArray<uint64_t> &q) const;
+    /* [temp.constr.fold] (C++26): each fold expanded constraint met, its
+       atom and its pattern's, fold_patterns[first, first + count) */
+    struct FoldAtom {
+        uint64_t atom = 0;
+        bool conjunction = false;
+        uint32_t first = 0, count = 0;
+    };
+    OwnedArray<FoldAtom> fold_atoms;
+    OwnedArray<uint64_t> fold_patterns;
+    bool fold_subsumes(uint64_t p, uint64_t q) const;
+    bool fold_atom(SyntaxElement e, EntityIndex scope,
+                   const OwnedArray<ConstraintBinding> &env,
+                   OwnedArray<uint64_t> &atoms, unsigned depth);
+    void function_template_atoms(TemplateRef f, OwnedArray<uint64_t> &atoms);
     /* the disjunctions constraint_atoms has split into clauses, bounded
        because each doubles them */
     uint32_t disjunctions_expanded = 0;
