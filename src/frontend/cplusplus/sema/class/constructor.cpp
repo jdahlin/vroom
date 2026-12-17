@@ -3320,8 +3320,8 @@ void SemanticAnalysis::construction_order(sema::Class c,
     for (EntityIndex base_index : cls->bases())
         if (!entity_table[base_index].virtual_base)
             order.append(base_index);
-    for (EntityIndex member : cls->data_members())
-        order.append(member);
+    for (sema::Field field : cls->data_members())
+        order.append(field);
 }
 
 SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
@@ -3453,8 +3453,8 @@ void SemanticAnalysis::subobject_classes(sema::Class c,
     for (sema::Base base : cls->bases())
         if (!base.is_virtual() && is_class_entity(base.cls()))
             out.append(base.cls());
-    for (EntityIndex member : cls->data_members()) {
-        QualifiedType t = entity_table[member].type;
+    for (sema::Field field : cls->data_members()) {
+        QualifiedType t = field.type();
         bool empty = false;
         while (type_table[t.unqualified()].kind == Type::Kind::Array) {
             const struct Type &dim = type_table[t.unqualified()];
@@ -3514,8 +3514,8 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(sema::Class c,
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return false;
-    for (EntityIndex member : cls->data_members())
-        if (element_class(entity_table[member].type) == k)
+    for (sema::Field field : cls->data_members())
+        if (element_class(field.type()) == k)
             return true;
     return false;
 }

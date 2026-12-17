@@ -1303,8 +1303,8 @@ bool SemanticAnalysis::destructor_vtable_store_unneeded(sema::Class c)
     const Entity &x = entity_table[c];
     if (x.final_)
         return true;
-    for (EntityIndex member : c.data_members()) {
-        Optional<sema::Class> k = element_class(entity_table[member].type);
+    for (sema::Field field : c.data_members()) {
+        Optional<sema::Class> k = element_class(field.type());
         if (k && entity_table[k.value()].kind == Entity::Kind::ClassType &&
             destroys(k.value()))
             return false;

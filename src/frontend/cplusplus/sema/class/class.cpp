@@ -13,9 +13,9 @@ bool Class::empty() const
 {
     if (is_union() || dynamic() || has_virtual_bases())
         return false;
-    for (EntityIndex member : data_members()) {
-        const Entity &m = analysis->entity_table[member];
-        /* [impl.clang] a [[no_unique_address]] member of an empty class
+    for (sema::Field field : data_members()) {
+        const Entity &m = analysis->entity_table[field];
+        /* [impl.clang] a [[no_unique_address]] field of an empty class
            type leaves the class empty (clang's CXXRecordDecl::isEmpty,
            whatever the class's size; libc++'s _LIBCPP_COMPRESSED_ELEMENT
            and __is_empty of __map_value_compare<K, V, less<K>>) */

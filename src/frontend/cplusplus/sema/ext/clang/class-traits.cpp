@@ -32,9 +32,8 @@ bool SemanticAnalysis::copy_reads_nothing(sema::Class c,
     if (!cls || (cls->is_union() && !empty_unions) || cls->dynamic() ||
         cls->has_virtual_bases())
         return false;
-    for (EntityIndex member_index : cls->data_members()) {
-        const Entity &m = entity_table[member_index];
-        Optional<sema::Class> field_cls = as_class(m.type);
+    for (sema::Field field : cls->data_members()) {
+        Optional<sema::Class> field_cls = as_class(field.type());
         if (cls->is_union() || !field_cls ||
             !copy_reads_nothing(field_cls.value(), empty_unions))
             return false;
@@ -720,8 +719,8 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
     };
     sema::Class cls = c;
     if (cls.is_union()) {
-        for (EntityIndex member : cls.data_members())
-            add(add, entity_table[member].type);
+        for (sema::Field field : cls.data_members())
+            add(add, field.type());
         return;
     }
     EntityIndex owner = 0;
@@ -733,14 +732,13 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
        size ([[no_unique_address]] of an empty class) may be at offset zero
        wherever it is declared, and is in M(X) too (clang's IsZeroSize) */
     bool first = true;
-    for (EntityIndex member_index : class_of(owner).data_members()) {
-        const Entity &m = entity_table[member_index];
-        if (m.bit_field && !m.name)
+    for (sema::Field field : class_of(owner).data_members()) {
+        if (field.unnamed_bit_field())
             continue;
-        Optional<sema::Class> of = as_class(m.type);
-        bool zero_size = m.no_unique_address && of && of->empty();
+        Optional<sema::Class> of = as_class(field.type());
+        bool zero_size = field.no_unique_address() && of && of->empty();
         if (first || zero_size)
-            add(add, m.type);
+            add(add, field.type());
         first = false;
     }
 }
@@ -760,20 +758,19 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
     if (cls->dynamic() || cls->has_virtual_bases())
         return true;
     Optional<Access> first_access;
-    for (EntityIndex member_index : cls->data_members()) {
-        const Entity &m = entity_table[member_index];
-        Type::Kind mk = type_table[m.type.unqualified()].kind;
+    for (sema::Field field : cls->data_members()) {
+        Type::Kind mk = type_table[field.type().unqualified()].kind;
         if (mk == Type::Kind::LvalueReference ||
             mk == Type::Kind::RvalueReference)
             return true;
         if (!first_access)
-            first_access = m.access;
-        else if (m.access != first_access.value())
+            first_access = field.access();
+        else if (field.access() != first_access.value())
             return true;
         bool sub = false;
         if (!class_property_trait(
-                static_cast<int>(UnaryTraitKind::IsStandardLayout), m.type,
-                sub))
+                static_cast<int>(UnaryTraitKind::IsStandardLayout),
+                field.type(), sub))
             return false;
         if (!sub)
             return true;
@@ -811,8 +808,8 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
                 if (entity_table[k].type.unqualified() == f)
                     return true;
         for (EntityIndex k : classes)
-            for (EntityIndex member : class_of(k).data_members()) {
-                Access access = entity_table[member].access;
+            for (sema::Field field : class_of(k).data_members()) {
+                Access access = field.access();
                 if (!first_access)
                     first_access = access;
                 else if (access != first_access.value())
@@ -963,8 +960,8 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     OwnedArray<QualifiedType> subobjects;
     for (sema::Base base : c.bases())
         subobjects.append(base.type());
-    for (EntityIndex member : cls->data_members())
-        subobjects.append(entity_table[member].type);
+    for (sema::Field field : cls->data_members())
+        subobjects.append(field.type());
     for (QualifiedType t : subobjects) {
         while (type_table[t.unqualified()].kind == Type::Kind::Array)
             t = type_table[t.unqualified()].operand;
@@ -1113,8 +1110,8 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
             return true;
         pieces.append(Piece{.offset = 8 * b.details().offset, .size = covered});
     }
-    for (EntityIndex member_index : cls->data_members()) {
-        const Entity &m = entity_table[member_index];
+    for (sema::Field field : cls->data_members()) {
+        const Entity &m = entity_table[field];
         /* an unnamed bit-field is padding */
         if (m.bit_field && !m.name)
             continue;
@@ -1205,8 +1202,8 @@ void SemanticAnalysis::member_declaring_fields(
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return;
-    for (EntityIndex member : cls->data_members())
-        out.append(member);
+    for (sema::Field field : cls->data_members())
+        out.append(field);
     for (sema::Class base : cls->base_classes()) {
         if (!out.empty())
             return;
@@ -1771,9 +1768,8 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         if (!relocatable_type(b.type, cpp26, known) || !known)
             return false;
     }
-    for (EntityIndex member_index : cls->data_members()) {
-        const Entity &m = entity_table[member_index];
-        QualifiedType f = m.type;
+    for (sema::Field field : cls->data_members()) {
+        QualifiedType f = field.type();
         bool constant = f.cv().has(cv_const);
         while (type_table[f.unqualified()].kind == Type::Kind::Array) {
             f = type_table[f.unqualified()].operand;

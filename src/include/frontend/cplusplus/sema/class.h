@@ -122,9 +122,9 @@ inline MemberRun Class::members() const
     return analysis->members_of(entity());
 }
 
-inline EntityIndex DataMemberSteps::value(const Source &s, Position p)
+inline Field DataMemberSteps::value(const Source &s, Position p)
 {
-    return s.class_members[p.at];
+    return {s, s.class_members[p.at]};
 }
 inline FilteredPosition DataMemberSteps::first_from(const Source &s, Position p)
 {

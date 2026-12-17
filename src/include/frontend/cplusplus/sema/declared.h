@@ -228,6 +228,18 @@ inline Class::operator Scope() const
 {
     return {*analysis, id};
 }
+inline bool Field::unnamed_bit_field() const
+{
+    return bit_field() && !name();
+}
+inline bool Field::no_unique_address() const
+{
+    return entity().no_unique_address;
+}
+inline bool Field::has_default_initializer() const
+{
+    return static_cast<bool>(entity().details().default_initializer);
+}
 inline bool Field::bit_field() const
 {
     return entity().bit_field;

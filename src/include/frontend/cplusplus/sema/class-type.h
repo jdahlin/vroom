@@ -45,7 +45,7 @@ struct FilteredPosition {
 struct DataMemberSteps {
     using Source = SemanticAnalysis;
     using Position = FilteredPosition;
-    static EntityIndex value(const Source &s, Position p);
+    static Field value(const Source &s, Position p);
     static Position step(const Source &s, Position p)
     {
         return first_from(s, {p.at + 1, p.end});

@@ -120,13 +120,12 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
         result = both(result, subobject_class(b->index()));
     }
     bool union_initialized = false;
-    for (EntityIndex member : cls->data_members()) {
-        const Entity &m = entity_table[member];
-        if (m.details().default_initializer) {
+    for (sema::Field field : cls->data_members()) {
+        if (field.has_default_initializer()) {
             union_initialized = true;
             continue;
         }
-        QualifiedType t = m.type;
+        QualifiedType t = field.type();
         while (type_table[t.unqualified()].kind == Type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         const struct Type &mk = type_table[t.unqualified()];
@@ -250,8 +249,8 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
         members = Constness::NotConstant;
     /* (a base is judged below: once, or a tuple of n elements, a chain of n
        bases, takes 2^n steps) */
-    for (EntityIndex member_index : cls->data_members()) {
-        QualifiedType m = entity_table[member_index].type;
+    for (sema::Field field : cls->data_members()) {
+        QualifiedType m = field.type();
         Constness literal = Constness::NotConstant;
         if (!m.cv().has(cv_volatile))
             literal = literal_type(m);

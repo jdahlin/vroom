@@ -2324,13 +2324,12 @@ bool SemanticAnalysis::is_aggregate(sema::Class c) const
             return false;
     }
     /* (a base's access is the base-specifier's, checked above) */
-    for (EntityIndex member : cls->data_members()) {
-        const Entity &m = entity_table[member];
-        if (m.access != Access::Public)
+    for (sema::Field field : cls->data_members()) {
+        if (field.access() != Access::Public)
             return false;
         /* C++11's [dcl.init.aggr]/1: "no brace-or-equal-initializers for
            non-static data members" */
-        if (m.details().default_initializer &&
+        if (field.has_default_initializer() &&
             !b.has(LanguageFeature::AggregatesWithDefaultMemberInitializers))
             return false;
     }

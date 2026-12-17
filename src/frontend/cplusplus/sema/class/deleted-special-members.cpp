@@ -84,10 +84,9 @@ bool SemanticAnalysis::destructor_deleted_in(
     /* [class.dtor]/7: a union-like class (a union, or a class with an
        anonymous union) that has a variant member with a non-trivial
        destructor */
-    for (EntityIndex member : c.data_members()) {
+    for (sema::Field field : c.data_members()) {
         sema::Class owner = c;
-        const struct Type &t =
-            type_table[entity_table[member].type.unqualified()];
+        const struct Type &t = type_table[field.type().unqualified()];
         if (t.kind == Type::Kind::ClassType) {
             const sema::Class inner = class_of(t.entity);
             if (inner.is_anonymous() && inner.is_union())
@@ -95,9 +94,8 @@ bool SemanticAnalysis::destructor_deleted_in(
         }
         if (owner == c && !c.is_union())
             continue;
-        for (EntityIndex variant : owner.data_members()) {
-            Optional<sema::Class> vk =
-                element_class(entity_table[variant].type);
+        for (sema::Field variant : owner.data_members()) {
+            Optional<sema::Class> vk = element_class(variant.type());
             if (vk && destroys(vk.value()))
                 return true;
         }
