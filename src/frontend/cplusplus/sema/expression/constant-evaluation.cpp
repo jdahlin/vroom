@@ -2311,7 +2311,7 @@ void SemanticAnalysis::retire_element(ConstantEvaluation &state,
     state.elements[element] = retired;
 }
 
-uint32_t SemanticAnalysis::union_member_slot(EntityIndex union_class,
+uint32_t SemanticAnalysis::union_member_slot(sema::Class union_class,
                                              EntityIndex member) const
 {
     const Entity &u = entity_table[union_class];
@@ -2329,7 +2329,7 @@ void SemanticAnalysis::activate_union_member(ConstantEvaluation &state,
 {
     const ConstantValue held = place_value(state, place);
     const uint32_t slot =
-        held.base + union_member_slot(held.designator, member);
+        held.base + union_member_slot(class_of(held.designator), member);
     retire_element(state, held.first);
     state.elements[slot] = ConstantValue();
     ConstantValue &v = place_value(state, place);
@@ -2457,7 +2457,7 @@ Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
     const struct Type &object = type_table[pointer.operand.unqualified()];
     /* (a variant member of an anonymous union: its object's member,
        which the object's value does not list) */
-    EntityIndex holder = entity_table[p.designator].enclosing;
+    const sema::Class holder = class_of(entity_table[p.designator].enclosing);
     if (object.kind != Type::Kind::ClassType ||
         entity_table[p.designator].virtual_ ||
         (entity_table[holder].kind == Entity::Kind::ClassType &&
@@ -3606,7 +3606,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                     if (state.designating) {
                         object =
                             element_place |
-                            (o.base + union_member_slot(o.designator,
+                            (o.base + union_member_slot(class_of(o.designator),
                                                         member_node.member()));
                         return Constness::Constant;
                     }
@@ -4910,7 +4910,7 @@ Constness SemanticAnalysis::downcast_static_base(
             Type::Kind::LvalueReference ||
         type_table[var_type.unqualified()].kind == Type::Kind::RvalueReference)
         var_type = type_table[var_type.unqualified()].operand;
-    EntityIndex target = entity_table[base].enclosing;
+    const sema::Class target = class_of(entity_table[base].enclosing);
     Optional<sema::Class> dynamic = as_class(var_type), to = as_class(target);
     if (!dynamic || !to)
         return CONST_UNKNOWN;
@@ -10504,8 +10504,8 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                 if (!state.potential &&
                     !entity_table[x.entity_b()].definition &&
                     !entity_table[x.entity_b()].details().held_because[0]) {
-                    EntityIndex ctor_class =
-                        entity_table[x.entity_b()].enclosing;
+                    const sema::Class ctor_class =
+                        class_of(entity_table[x.entity_b()].enclosing);
                     if (initialized_member &&
                         entity_table[initialized_member].enclosing ==
                             ctor_class)
@@ -10600,12 +10600,12 @@ SemanticAnalysis::ordering_values(EntityIndex category)
         return *known;
     OrderingCategory record;
     record.category = category;
-    record.known = ordering_values_evaluated(category, record.values);
+    record.known = ordering_values_evaluated(class_of(category), record.values);
     ordering_categories.append(record);
     return ordering_categories[ordering_categories.size() - 1];
 }
 
-bool SemanticAnalysis::ordering_values_evaluated(EntityIndex category,
+bool SemanticAnalysis::ordering_values_evaluated(sema::Class category,
                                                  int8_t (&values)[4])
 {
     static std::array<const char *const, 4> names = {"less", "equivalent",
@@ -11593,7 +11593,8 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
         if (!v.designator)
             return {};
         EntityIndex target = type_table[t.unqualified()].entity;
-        EntityIndex owner = entity_table[v.designator].enclosing;
+        const sema::Class owner =
+            class_of(entity_table[v.designator].enclosing);
         if (target == owner)
             return expression_node(SemanticNode::Kind::MemberPointer, m, at,
                                    v.designator.index());

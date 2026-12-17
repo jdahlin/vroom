@@ -567,7 +567,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member && cls &&
             !entity_table[cls].details().lambda &&
-            lexically_enclosed_in(cls, member_of))
+            lexically_enclosed_in(class_of(cls), class_of(member_of)))
             return ill_formed_at_token(
                 at,
                 "a non-static data member can be used only as part of a "
@@ -607,7 +607,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             entity_table[e].nonstatic_member &&
             !entity_table[e].details().next_overload && cls &&
             !entity_table[cls].details().lambda &&
-            lexically_enclosed_in(cls, member_of) &&
+            lexically_enclosed_in(class_of(cls), class_of(member_of)) &&
             !derived_from(class_of(cls), class_of(member_of)))
             return ill_formed_at_token(
                 at,
@@ -1186,11 +1186,10 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
 }
 
 /* whether class inner is a member (at any depth) of class outer */
-bool SemanticAnalysis::lexically_enclosed_in(EntityIndex inner,
-                                             EntityIndex outer) const
+bool SemanticAnalysis::lexically_enclosed_in(sema::Class inner,
+                                             sema::Class outer) const
 {
-    for (EntityIndex c = entity_table[inner].enclosing; c;
-         c = entity_table[c].enclosing)
+    for (EntityIndex c = inner.enclosing(); c; c = entity_table[c].enclosing)
         if (c == outer)
             return true;
     return false;

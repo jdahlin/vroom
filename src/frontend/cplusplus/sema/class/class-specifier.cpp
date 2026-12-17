@@ -345,7 +345,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     class_members.append(e);
     entity_table[c].member_count++;
     entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
-    if (!entity_table[u].union_) {
+    if (!u.is_union()) {
         VTRY(struct_members, cxx03_union_members(class_of(u), n));
     }
     if (entity_table[c].union_ && variant_initialized(e))
@@ -2405,9 +2405,9 @@ bool SemanticAnalysis::accessible(EntityIndex member,
         return true;
     if (!instantiation_depth)
         return false;
-    EntityIndex naming = entity_table[member].enclosing;
+    const sema::Class naming = class_of(entity_table[member].enclosing);
     if ((entity_table[naming].kind == Entity::Kind::ClassType &&
-         entity_table[naming].instantiation) ||
+         naming.instantiated()) ||
         (object_class && object_class->instantiated()))
         argument_named = true;
     for (EntityIndex k = scope_of(current_class()); k;
@@ -2615,12 +2615,13 @@ bool SemanticAnalysis::accessible_named_in(sema::Class naming,
     if (naming == declared)
         return false;
     for (sema::Base base_index : naming.bases()) {
-        EntityIndex of = type_table[base_index.type().unqualified()].entity;
+        const sema::Class of =
+            class_of(type_table[base_index.type().unqualified()].entity);
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;
         if (accessible_at_here(naming, base_index.access()) &&
-            accessible_named_in(class_of(of), declared, access))
+            accessible_named_in(of, declared, access))
             return true;
     }
     return false;
@@ -2638,7 +2639,8 @@ Access SemanticAnalysis::access_as_member_of(sema::Class naming,
         return access;
     Access best = Access::Inaccessible;
     for (sema::Base base_index : naming.bases()) {
-        EntityIndex of = type_table[base_index.type().unqualified()].entity;
+        const sema::Class of =
+            class_of(type_table[base_index.type().unqualified()].entity);
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;
@@ -2650,7 +2652,7 @@ Access SemanticAnalysis::access_as_member_of(sema::Class naming,
             entity_table.bound_by_using_access(of, name, by_using))
             inner = by_using;
         else
-            inner = access_as_member_of(class_of(of), declared, access, name);
+            inner = access_as_member_of(of, declared, access, name);
         /* "If a class is declared to be a base class for another class
            using the public access specifier, the public members of the
            base class are accessible as public members of the derived class
@@ -2830,7 +2832,8 @@ bool SemanticAnalysis::nested_class_awaits(sema::Class c, SyntaxRef declaration,
     uint32_t name = tokens.identifier(head.identifier().token());
     if (entity_table.find(c, name))
         return false;
-    EntityIndex e = entity_table.make(Entity::Kind::ClassType, name, c);
+    const sema::Class e =
+        class_of(entity_table.make(Entity::Kind::ClassType, name, c));
     entity_table[e].linkage_of_name = c.linkage_of_name();
     entity_table[e].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, e), cv_none);

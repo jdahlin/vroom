@@ -936,7 +936,7 @@ int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
         return 0;
     OwnedArray<uint64_t> a, b;
     OwnedArray<ConstraintBinding> env;
-    EntityIndex scope = entity_table[f].enclosing;
+    const sema::Class scope = class_of(entity_table[f].enclosing);
     disjunctions_expanded = 0;
     constraint_atoms_truncated = false;
     constraint_atoms(first_element(cf.elements(1)), scope, env, a, 0);

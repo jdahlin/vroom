@@ -83,7 +83,7 @@ void SemanticAnalysis::befriend_template(sema::Class c, EntityIndex t)
 
 AnalysisResult SemanticAnalysis::closure_member_friend(SyntaxRef n,
                                                        sema::Class c,
-                                                       EntityIndex closure)
+                                                       sema::Class closure)
 {
     for (TokenIndex t = n.first_token(); t + 2 < n.end_token(); t = t + 1)
         if (tokens[t].kind == TokenKind::Keyword &&
@@ -1499,7 +1499,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
        is a friend's target */
     if (k && entity_table[k].kind == Entity::Kind::ClassType &&
         entity_table[k].details().lambda)
-        return closure_member_friend(n, c, k);
+        return closure_member_friend(n, c, class_of(k));
     if ((m.operator_function && m.allocation != AllocationFunction::None) ||
         m.literal_operator ||
         (m.conversion_function && !friend_conversion_known(k)) || m.aligned ||

@@ -195,11 +195,11 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     if (m.type.cv().without(referenced.cv()))
         return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                           "expr.dynamic.cast");
-    EntityIndex src = type_table[m.type.unqualified()].entity;
+    const sema::Class src = class_of(type_table[m.type.unqualified()].entity);
     EntityIndex dst = type_table[referenced.unqualified()].entity;
     require_complete(src);
     require_complete(dst);
-    if (!entity_table[src].defined || !entity_table[dst].defined)
+    if (!src.defined() || !entity_table[dst].defined)
         return ill_formed(n, "a dynamic_cast to or from an incomplete class",
                           "expr.dynamic.cast");
     bool ambiguous = false;
@@ -350,7 +350,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                           "use of typeid",
                           "expr.typeid");
     /* /5: "the top-level cv-qualifiers of the glvalue ... are ignored" */
-    EntityIndex object = typeid_object(operand, info);
+    EntityIndex object = typeid_object(operand, class_of(info));
     m = ExpressionMeaning();
     m.type = entity_table[object].type;
     m.category = ValueCategory::Lvalue;
@@ -371,7 +371,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
 }
 
 EntityIndex SemanticAnalysis::typeid_object(QualifiedType type,
-                                            EntityIndex info)
+                                            sema::Class info)
 {
     TypeIndex named = type.unqualified();
     for (EntityIndex e : typeid_objects)
@@ -1063,7 +1063,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
  * stands for the class's first, which has no default.
  */
 bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
-                                           EntityIndex argument_class)
+                                           sema::Class argument_class)
 {
     EntityIndex primary = function_templates[ct].entity;
     TemplateParameterParts form;
@@ -1135,14 +1135,14 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
                 OwnedArray<EntityIndex> work;
                 work.append(argument_class);
                 while (!work.empty() && !among) {
-                    EntityIndex w = work.back();
+                    const sema::Class w = class_of(work.back());
                     work.resize(work.size() - 1);
                     const Entity &wc = entity_table[w];
                     if (wc.instantiation &&
                         instantiations[wc.instantiation].template_entity ==
                             other)
                         among = true;
-                    for (sema::Base base : class_of(w).bases())
+                    for (sema::Base base : w.bases())
                         work.append(base);
                 }
                 if (other != primary && !among)
@@ -1458,7 +1458,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                     n, "over.match.class.deduct",
                     "class template argument deduction from a specialization "
                     "of itself that is not a parameter");
-            if (copy_candidate_wins(ct, argument.entity)) {
+            if (copy_candidate_wins(ct, class_of(argument.entity))) {
                 expressions.resize(expressions_before);
                 name_uses.resize(uses_before);
                 c = argument.entity;
@@ -1496,8 +1496,8 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 require_complete(classes[i]);
                 /* (a virtual diamond names a base many times: once each) */
                 for (EntityIndex b : bases_of(entity_table[classes[i]])) {
-                    EntityIndex base =
-                        type_table[entity_table[b].type.unqualified()].entity;
+                    const sema::Class base = class_of(
+                        type_table[entity_table[b].type.unqualified()].entity);
                     bool seen = false;
                     for (size_t j = 0; j < classes.size() && !seen; j++)
                         seen = classes[j] == base;

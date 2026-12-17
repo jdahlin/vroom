@@ -647,7 +647,7 @@ bool SemanticAnalysis::member_designated(
 }
 
 AnalysisResult SemanticAnalysis::anonymous_member_initializers(
-    TokenIndex at, EntityIndex anonymous,
+    TokenIndex at, sema::Class anonymous,
     const OwnedArray<DesignatedInitialization> &designated,
     SemanticIndex &statement)
 {
@@ -657,7 +657,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
     /* [class.base.init]/9: no other variant member is initialized when
        one is designated */
     bool variant_designated = false;
-    if (entity_table[anonymous].union_)
+    if (anonymous.is_union())
         for (auto &member : class_members.run(first, count))
             if (member_designated(member, designated))
                 variant_designated = true;
@@ -685,7 +685,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
         if (entity_table[m].details().default_initializer &&
             !partly_designated) {
             SyntaxRef init = entity_table[m].details().default_initializer;
-            if (!entity_table[anonymous].union_)
+            if (!anonymous.is_union())
                 for (TokenIndex t = init.first_token(); t < init.end_token();
                      t++)
                     /* [expr.prim.this]: the address of the enclosing
@@ -699,11 +699,12 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
                             "of an anonymous struct");
             VTRY(r, default_member_initializer(at, m, made));
         } else if (inner) {
-            VTRY(r, anonymous_member_initializers(at, inner, designated, made));
+            VTRY(r, anonymous_member_initializers(at, class_of(inner),
+                                                  designated, made));
         } else if (record.kind == Type::Kind::ClassType &&
                    has_constructors(class_of(record.entity)) &&
                    !constructs_nothing(class_of(record.entity)) &&
-                   !entity_table[anonymous].union_) {
+                   !anonymous.is_union()) {
             /* [class.base.init]/9.3: default-initialized, constructed in
                place as an ordinary member is (clang's unnamed struct) */
             ExpressionMeaning object;
@@ -714,7 +715,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
                                object.node, value));
             made = statement_node(SemanticNode::Kind::ExpressionStatement, at,
                                   value.node);
-        } else if (!entity_table[anonymous].union_) {
+        } else if (!anonymous.is_union()) {
             VTRY(r, default_array_initialization(at, m, made));
         }
         if (made)
@@ -3084,8 +3085,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             entity_table[record.entity].details().anonymous_object !=
                 subobjects[i])
             continue;
-        VTRY(r, anonymous_member_initializers(at, record.entity, designated,
-                                              initialized[i]));
+        VTRY(r, anonymous_member_initializers(at, class_of(record.entity),
+                                              designated, initialized[i]));
     }
     /* [class.base.init]/9: "In a non-delegating constructor, if a given
        potentially constructed subobject is not designated by a
@@ -3220,8 +3221,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                             "a constexpr constructor that leaves an anonymous "
                             "union uninitialized before C++20");
                 }
-            VTRY(r, anonymous_member_initializers(at, record.entity, designated,
-                                                  initialized[i]));
+            VTRY(r, anonymous_member_initializers(at, class_of(record.entity),
+                                                  designated, initialized[i]));
             continue;
         }
         /* [class.default.ctor]/3: default-initialized through a trivial

@@ -472,7 +472,7 @@ QualifiedType SemanticAnalysis::qualification_deduced_argument(QualifiedType p,
         at.kind == Type::Kind::PointerToMember && at.entity &&
         type_table[pt.operand.unqualified()].non_throwing &&
         type_table[at.operand.unqualified()].kind == Type::Kind::Function) {
-        const EntityIndex in = at.entity;
+        const sema::Class in = class_of(at.entity);
         const QualifiedType function = with_non_throwing(at.operand, true);
         return QualifiedType::make(type_table.pointer_to_member(in, function),
                                    a.cv());
@@ -595,10 +595,11 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 bool defaulted = false;
                 for (bool s : set)
                     defaulted |= !s;
-                EntityIndex owner = entity_table[ft.entity].enclosing;
+                const sema::Class owner =
+                    class_of(entity_table[ft.entity].enclosing);
                 if (defaulted && instantiation_depth &&
                     entity_table[owner].kind == Entity::Kind::ClassType &&
-                    !entity_table[owner].details().size)
+                    !owner.size())
                     continue;
             }
             EntityIndex spec = 0;
@@ -728,12 +729,12 @@ bool SemanticAnalysis::repeated_base_class(sema::Class c) const
     OwnedArray<EntityIndex> seen, work;
     work.append(c);
     while (!work.empty()) {
-        EntityIndex k = work.back();
+        const sema::Class k = class_of(work.back());
         work.resize(work.size() - 1);
         if (entity_table[k].kind != Entity::Kind::ClassType)
             return true;
-        for (sema::Base base_index : class_of(k).bases()) {
-            EntityIndex b = base_index.cls();
+        for (sema::Base base_index : k.bases()) {
+            const sema::Class b = class_of(base_index.cls());
             for (EntityIndex x : seen)
                 if (x == b)
                     return true;

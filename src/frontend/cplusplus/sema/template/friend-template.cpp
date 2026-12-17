@@ -424,7 +424,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
         if (instantiations.at_index(i).template_entity == f.template_entity &&
             s && entity_table[s].kind == Entity::Kind::ClassType &&
             entity_table[s].defined)
-            befriend_member(added, s);
+            befriend_member(added, class_of(s));
     }
     return AnalysisResult::WellFormed;
 }
@@ -435,7 +435,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
    declarations, analysed inside s's, are in a friend (friend_names finds
    it by name in s); a member function when s is complete and its members
    are declared. */
-void SemanticAnalysis::member_friends_of(EntityIndex s, bool complete)
+void SemanticAnalysis::member_friends_of(sema::Class s, bool complete)
 {
     uint32_t i = entity_table[s].instantiation.number();
     if (!i || member_friends.empty())
@@ -456,7 +456,7 @@ void SemanticAnalysis::member_friends_of(EntityIndex s, bool complete)
  * no member of s is no redeclaration and makes nothing a friend: what its
  * analysis diagnosed or refused is taken back.
  */
-void SemanticAnalysis::befriend_member(uint32_t k, EntityIndex s)
+void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
 {
     MemberFriend f = member_friends[k];
     uint32_t record = entity_table[s].instantiation.index();
@@ -522,7 +522,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, EntityIndex s)
         if (f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
             member_class = redeclares_member_class(f.member, s);
         else
-            member = redeclared_member_function(f.member, class_of(s));
+            member = redeclared_member_function(f.member, s);
     }
     diagnostics.discard_since(issued);
     unsupported.resize(refused);
@@ -538,7 +538,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, EntityIndex s)
    that it would redeclare s's member class B (declared later in s's
    definition, or before) */
 bool SemanticAnalysis::redeclares_member_class(SyntaxElement elaborated,
-                                               EntityIndex s)
+                                               sema::Class s)
 {
     if (elaborated.size() != 3 ||
         !first_element(elaborated.elements(2)).is_identifier())
@@ -779,7 +779,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                 if (!in_namespace &&
                     entity_table[target].kind == Entity::Kind::ClassType &&
                     entity_table[target].details().lambda)
-                    return closure_member_friend(n, c, target);
+                    return closure_member_friend(n, c, class_of(target));
                 uint32_t number = 0, first = 0;
                 EntityIndex scope = 0;
                 VTRY(tr, template_parameter_scope(n, parameters, target, 0,

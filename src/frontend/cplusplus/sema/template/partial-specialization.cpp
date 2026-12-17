@@ -614,7 +614,7 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
     }
     /* (the template's definition waiting for it, of a scoped one,
        replaced: define_waiting_members) */
-    define_waiting_members(ns.entity, id, false);
+    define_waiting_members(class_of(ns.entity), id, false);
     if (opaque) {
         /* [dcl.enum]/3: a redeclaration has the same enum-key and
            underlying type (a scoped one's is int unless given) */

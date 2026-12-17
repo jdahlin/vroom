@@ -261,7 +261,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
     /* [class.virtual]/17 holds against every function overridden */
     bool overrides_deleted = false, overrides_live = false;
     for (sema::Base base_index : c.bases()) {
-        EntityIndex b = base_index.cls();
+        const sema::Class b = class_of(base_index.cls());
         Optional<const DynamicClass &> d = dynamic_of(b);
         if (!d)
             continue;
@@ -711,9 +711,10 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             EntityIndex k = specifier.cls();
             for (Optional<const DynamicClass &> bd = dynamic_of(k);
                  bd && bd->primary_base; bd = dynamic_of(k)) {
-                EntityIndex next = type_table[entity_table[bd->primary_base]
-                                                  .type.unqualified()]
-                                       .entity;
+                const sema::Class next =
+                    class_of(type_table[entity_table[bd->primary_base]
+                                            .type.unqualified()]
+                                 .entity);
                 if (bd->primary_is_virtual && next == v.index())
                     return true;
                 k = next;
@@ -739,8 +740,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         (entity_table[written].implicit && !entity_table[written].virtual_)) {
         bool virtual_destructor = false;
         for (sema::Base base_index : c.bases()) {
-            EntityIndex b = base_index.cls();
-            EntityIndex bd = entity_table[b].details().destructor;
+            const sema::Class b = class_of(base_index.cls());
+            EntityIndex bd = b.destructor();
             if (bd && entity_table[bd].virtual_)
                 virtual_destructor = true;
         }
@@ -855,7 +856,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        overrides none of the primary base's functions */
     Optional<const DynamicClass &> pd;
     if (primary) {
-        EntityIndex b = base_class_of(primary);
+        const sema::Class b = base_class_of(primary);
         pd = dynamic_of(b);
         for (uint32_t k = 0; k < pd->slot_count; k++)
             copy(pd->first_slot + k);

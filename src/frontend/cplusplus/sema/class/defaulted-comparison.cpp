@@ -355,8 +355,8 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return 0;
-    EntityIndex c = k.entity;
-    EntityIndex scope = entity_table[c].enclosing;
+    const sema::Class c = class_of(k.entity);
+    EntityIndex scope = c.enclosing();
     uint32_t std_name = tokens.pp.identifier("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
     while (scope && is_namespace(scope) && entity_table[scope].name &&
@@ -364,7 +364,7 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
         scope = entity_table[scope].enclosing;
     if (!scope || !is_namespace(scope))
         return 0;
-    uint32_t n = entity_table[c].name;
+    uint32_t n = c.name();
     if (n == tokens.pp.identifier("strong_ordering", 15) + 1)
         return 1;
     if (n == tokens.pp.identifier("weak_ordering", 13) + 1 ||

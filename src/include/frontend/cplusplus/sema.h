@@ -3740,7 +3740,7 @@ class SemanticAnalysis
     /* [over.match.class.deduct]/1.1: the implicit guides of the class
        template ct made from its constructors (once) */
     void implicit_deduction_guides(TemplateRef ct);
-    bool copy_candidate_wins(TemplateRef ct, EntityIndex argument_class);
+    bool copy_candidate_wins(TemplateRef ct, sema::Class argument_class);
     AnalysisResult implicit_guide_member(TemplateRef ct, SyntaxElement member);
     /* [over.match.class.deduct]/1, [dcl.type.class.deduct]/2: the class
        template specialization the placeholder for a deduced class type
@@ -4312,7 +4312,7 @@ class SemanticAnalysis
     /* [temp.param]/8: the template parameter objects, one per type and
        value (template-parameter-object.cpp) */
     OwnedArray<EntityIndex> parameter_objects;
-    EntityIndex typeid_object(QualifiedType type, EntityIndex info);
+    EntityIndex typeid_object(QualifiedType type, sema::Class info);
     /* [class.friend]/1: a class's friends.  A friend class not declared
        yet ([namespace.memdef]/3: the elaborated-type-specifier declares it
        in the innermost enclosing namespace, where ordinary lookup does
@@ -4387,14 +4387,14 @@ class SemanticAnalysis
     AnalysisResult dependent_member_friend(sema::Class c, TemplateDeclaration n,
                                            SyntaxElement declaration,
                                            SyntaxElement id);
-    void member_friends_of(EntityIndex s, bool complete);
+    void member_friends_of(sema::Class s, bool complete);
     /* function_template_definition declares a new template whatever the
        namespace has ([temp.friend]/9) */
     bool distinct_friend_template = false;
     bool constraint_names_enclosing_parameter(sema::Class c,
                                               TemplateDeclaration n) const;
-    void befriend_member(uint32_t k, EntityIndex s);
-    bool redeclares_member_class(SyntaxElement elaborated, EntityIndex s);
+    void befriend_member(uint32_t k, sema::Class s);
+    bool redeclares_member_class(SyntaxElement elaborated, sema::Class s);
     EntityIndex redeclared_member_function(SyntaxElement inner, sema::Class s);
     AnalysisResult friend_member_template(sema::Class c, TemplateDeclaration n,
                                           SyntaxElement elaborated);
@@ -4416,7 +4416,7 @@ class SemanticAnalysis
        an error, and its friendship granted all the same: of the call
        operator, when the declaration names it */
     AnalysisResult closure_member_friend(SyntaxRef n, sema::Class c,
-                                         EntityIndex closure);
+                                         sema::Class closure);
     /* [class.local]: the block scope around class c, 0 if it is not a
        local class or nested in one */
     EntityIndex local_scope_of(sema::Class c) const;
@@ -7176,7 +7176,7 @@ class SemanticAnalysis
     Optional<sema::Class> evaluated_class(QualifiedType t) const;
     /* a copy of v whose elements (an array's, a class object's) are new */
     void retire_element(ConstantEvaluation &state, uint32_t element);
-    uint32_t union_member_slot(EntityIndex union_class,
+    uint32_t union_member_slot(sema::Class union_class,
                                EntityIndex member) const;
     void activate_union_member(ConstantEvaluation &state, uint32_t place,
                                EntityIndex member);
@@ -7206,7 +7206,7 @@ class SemanticAnalysis
        first call */
     OwnedArray<OrderingCategory> ordering_categories;
     const OrderingCategory &ordering_values(EntityIndex category);
-    bool ordering_values_evaluated(EntityIndex category, int8_t (&values)[4]);
+    bool ordering_values_evaluated(sema::Class category, int8_t (&values)[4]);
     /* [expr.spaceship]/4-7: the category object of a built-in p <=> q */
     Constness evaluate_spaceship(ConstantEvaluation &state,
                                  const SemanticNode &x, FundamentalType t,
@@ -7792,7 +7792,7 @@ class SemanticAnalysis
                            uint32_t to) const;
     /* the glvalue m of a class derived from base converted to its base
        class subobject ([expr.ref]/6.2 through [class.derived]/1) */
-    bool lexically_enclosed_in(EntityIndex inner, EntityIndex outer) const;
+    bool lexically_enclosed_in(sema::Class inner, sema::Class outer) const;
     AnalysisResult to_base(TokenIndex at, sema::Class base,
                            ExpressionMeaning &m, bool check_access = true,
                            bool ambiguity_error = false);
@@ -7871,7 +7871,7 @@ class SemanticAnalysis
     bool variant_initialized(EntityIndex m) const;
     bool default_initializer_names_later_member(sema::Class c) const;
     AnalysisResult anonymous_member_initializers(
-        TokenIndex at, EntityIndex anonymous,
+        TokenIndex at, sema::Class anonymous,
         const OwnedArray<DesignatedInitialization> &designated,
         SemanticIndex &statement);
     AnalysisResult default_member_initializer(TokenIndex at, EntityIndex e,
@@ -10415,7 +10415,7 @@ class SemanticAnalysis
                                     TokenIndex name);
     uint32_t member_definition_lookup_id(const TemplateMemberDefinition &o,
                                          TokenIndex name);
-    void define_waiting_members(EntityIndex scope, TokenIndex name,
+    void define_waiting_members(sema::Class scope, TokenIndex name,
                                 bool define = true, uint32_t operator_id = 0);
     AnalysisResult defer_or_define_member(uint32_t m, uint32_t index,
                                           bool recorded = true);
@@ -11332,7 +11332,7 @@ class SemanticAnalysis
     /* the member classes whose deferred definition was ill-formed (no
        refusal in it): a use that needs them complete is ill-formed */
     OwnedArray<EntityIndex> ill_formed_member_classes;
-    bool argument_being_defined(EntityIndex specialization) const;
+    bool argument_being_defined(sema::Class specialization) const;
     bool define_deferred_member_class(sema::Class c, bool required = false);
     bool specializes_with_member_class(SyntaxRef specifier,
                                        sema::Class c) const;

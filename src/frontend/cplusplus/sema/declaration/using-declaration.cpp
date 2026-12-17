@@ -908,7 +908,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             n, "namespace.udecl",
             "a using-declaration qualified by neither a namespace nor a class");
     if (defining_class) {
-        EntityIndex c = scope_of(defining_class);
+        const sema::Class c = class_of(scope_of(defining_class));
         /* [namespace.udecl]/3: "In a using-declaration used as a
            member-declaration, each using-declarator shall either name an
            enumerator or have a nested-name-specifier naming a base class
@@ -931,7 +931,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                        "namespace.udecl");
         bool ambiguous = false;
         bool dependent_bases = false;
-        for (sema::Base base_index : class_of(c).bases())
+        for (sema::Base base_index : c.bases())
             if (base_index.dependent())
                 dependent_bases = true;
         if (!base_step(c, class_of(q.entity), ambiguous) && !dependent_bases &&
@@ -1041,7 +1041,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                      templates);
                     if (entity_table[e].details().member_templates)
                         introduce_member_templates(
-                            class_of(c), head,
+                            c, head,
                             entity_table[e].details().member_templates);
                     entity_table.bind(c, name, head, true, declaration_access);
                 }
@@ -1071,8 +1071,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                              e);
             if (entity_table[e].details().member_templates)
                 introduce_member_templates(
-                    class_of(c), own,
-                    entity_table[e].details().member_templates);
+                    c, own, entity_table[e].details().member_templates);
             used(t, e);
             return AnalysisResult::WellFormed;
         }

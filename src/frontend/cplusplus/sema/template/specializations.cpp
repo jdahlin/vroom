@@ -589,8 +589,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     EntityIndex e = entity_table.find(m.qualifier, lookup_id);
                     if (e && entity_table[e].kind == Entity::Kind::Function &&
                         !entity_table[e].details().next_overload)
-                        define_waiting_members(m.qualifier, m.id, false,
-                                               operator_id);
+                        define_waiting_members(class_of(m.qualifier), m.id,
+                                               false, operator_id);
                     match = overload_of_type(e, type, cv, ref);
                     match = most_constrained_of_type(e, match, type, cv, ref);
                 }
@@ -601,7 +601,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     /* the template's definitions of the constructors,
                        waiting with the class: made now, so the one
                        specialized here is replaced */
-                    define_waiting_members(m.qualifier, m.id, true);
+                    define_waiting_members(class_of(m.qualifier), m.id, true);
                     if (m.destructor) {
                         match = destructor_of(m.qualifier);
                         if (match && !same_signature(match, type))
@@ -699,7 +699,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                      .into(ns));
             EntityIndex v = 0;
             if (is_class_entity(ns.entity)) {
-                define_waiting_members(ns.entity, member_name, false);
+                define_waiting_members(class_of(ns.entity), member_name, false);
                 v = entity_table.find(ns.entity,
                                       tokens.identifier(member_name));
             }
@@ -2582,7 +2582,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
         return not_supported_because(
             n, "temp.explicit",
             "a class instantiation whose template-id names no class type");
-    EntityIndex c = ty.entity;
+    const sema::Class c = class_of(ty.entity);
     /* [temp.explicit]: an explicit instantiation of a class that was
        explicitly specialized, declared only or defined, has no effect
        (clang warns, -Winstantiation-after-specialization) */
@@ -3031,7 +3031,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
         uint32_t operator_id = 0;
         if (m.operator_function)
             operator_id = operator_name(m.implemented);
-        define_waiting_members(m.qualifier, m.id, true, operator_id);
+        define_waiting_members(class_of(m.qualifier), m.id, true, operator_id);
     }
     if (variable) {
         /* an explicit instantiation declaration: the member is defined

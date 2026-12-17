@@ -784,8 +784,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                 tr.kind == Type::Kind::LvalueReference ||
                                 tr.kind == Type::Kind::RvalueReference;
                             bool bound_to_element = false;
-                            EntityIndex to_class =
-                                type_table[list_target.unqualified()].entity;
+                            const sema::Class to_class = class_of(
+                                type_table[list_target.unqualified()].entity);
                             if (list_is_identity(written_arguments.value()[k],
                                                  to_class)) {
                                 /* [over.ics.list]/2: "the one required to

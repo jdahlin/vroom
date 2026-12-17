@@ -1125,7 +1125,7 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
            so: the argument's definition ends first.  An argument that is
            merely incomplete does not hold it back, [temp.inst]/2: V8's
            OffHeapCompressedObjectSlot<V8HeapCompressionScheme>) */
-        if (argument_being_defined(c))
+        if (argument_being_defined(class_of(c)))
             return;
         OwnedArray<TemplateArgument> again;
         for (const auto &argument : template_arguments.run(
@@ -1152,9 +1152,9 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
 
 /* whether a type template argument of the specialization is a class whose
    member-specification is being analysed */
-bool SemanticAnalysis::argument_being_defined(EntityIndex specialization) const
+bool SemanticAnalysis::argument_being_defined(sema::Class specialization) const
 {
-    if (!entity_table[specialization].instantiation)
+    if (!specialization.instantiated())
         return false;
     const InstantiationRecord &record = instantiations.at_index(
         entity_table[specialization].instantiation.index());
@@ -1741,7 +1741,7 @@ void SemanticAnalysis::complete_static_member_array(EntityIndex e)
 /* [temp.explicit]/10: an explicit instantiation of a member names it: the
    definitions waiting for it are made now; [temp.expl.spec]/7: an explicit
    specialization of it replaces them (define false) */
-void SemanticAnalysis::define_waiting_members(EntityIndex scope,
+void SemanticAnalysis::define_waiting_members(sema::Class scope,
                                               TokenIndex name, bool define,
                                               uint32_t operator_id)
 {
