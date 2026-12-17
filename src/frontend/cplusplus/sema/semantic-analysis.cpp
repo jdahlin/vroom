@@ -646,9 +646,8 @@ bool SemanticAnalysis::in_main_file(TokenIndex at) const
 {
     if (!diagnostics.files)
         return true;
-    Optional<const SourceFiles::Entry &> file = diagnostics.files->find(
-        tokens.location(at) + diagnostics.location_base);
-    return !file || file->main;
+    return diagnostics.files->in_main_file(tokens.location(at) +
+                                           diagnostics.location_base);
 }
 
 bool SemanticAnalysis::parsed_completely(SyntaxRef n) const

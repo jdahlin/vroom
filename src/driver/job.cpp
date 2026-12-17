@@ -202,18 +202,23 @@ static void job_pp_options_finish(driver::Job *job,
     job->pp_options.imacros = job->include_macros_text.length != 0;
     driver::buffer_append(&job->predefines, "", 1);
     job->pp_options.predef = job->predefines.data;
-    if (job->stdin_src) {
+    /* (a named pipe's bytes are in stdin_src too; it keeps its name, so a
+       quoted include is looked for beside it) */
+    if (job->stdin_src && !strcmp(job->main_file, "-")) {
         job->pp_options.main = "<stdin>";
     } else {
         job->pp_options.main = job->main_file;
     }
     job->pp_options.main_src = job->stdin_src,
     job->pp_options.main_len = job->stdin_len;
-    if (job->cxx && job->syntax_only) {
+    if (job->cxx && job->syntax_only &&
+        !cplusplus_reads_c_preprocessor(job->cxx_arguments,
+                                        job->cxx_argument_count)) {
         /* a C++ compile: the C++ front end reads the file and the
            predefines itself (driver_job_compile_cplusplus); C's
            preprocessor only reports the code generator's diagnostics, so it
-           reads neither (a C rule must not end the C++ job) */
+           reads neither (a C rule must not end the C++ job); unless it
+           parses this preprocessor's tokens */
         job->pp_options.predef = "";
         job->pp_options.main_src = "";
         job->pp_options.main_len = 0;

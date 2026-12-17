@@ -952,6 +952,8 @@ class SourceFiles
        one, or a line marker's flag 3 made the lines after it one ([GNU cpp
        manual 9, Preprocessor Output]) */
     bool in_system_header(SourceLocation location) const;
+    /* not a header's nor the predefines' */
+    bool in_main_file(SourceLocation location) const;
     /* a line marker at location, its flags 3 or not */
     void mark_system_header(SourceLocation location, bool system);
     Entry &operator[](size_t i)
@@ -1186,6 +1188,9 @@ struct StatMemo {
 
 struct Preprocessor {
   public:
+    /* a pragma the C preprocessor passed on, the text after #pragma: the
+       same handlers act on it */
+    void pragma_text(const char *text, size_t length);
     Preprocessor(SourceFiles &files, const PreprocessorOptions &options);
     Preprocessor(const Preprocessor &) = delete;
     Preprocessor &operator=(const Preprocessor &) = delete;

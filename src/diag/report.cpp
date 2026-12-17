@@ -120,6 +120,15 @@ void diag_report_extended_va(pp::Context *p, const pp::DiagInfo *di,
     pp::diag_record_emit(p, d);
 }
 
+void diag_report_placeless_va(pp::Context *p, const char *fmt, va_list ap)
+{
+    pp::DiagRecord *d =
+        pp::diag_record_begin_va(p, pp::DiagLevelError, 0, fmt, ap);
+
+    d->no_snippet = 1;
+    pp::diag_record_emit(p, d);
+}
+
 void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
                     const char *fmt, va_list ap)
 {

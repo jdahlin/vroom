@@ -66,6 +66,10 @@ struct CplusplusCompileOptions {
     void *probe_context;
 };
 
+/* whether a compile with these -fcxx- arguments parses the C preprocessor's
+   tokens: all but -fcxx-dump= and -fcxx-prefix=, not yet moved to it */
+bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count);
+
 /* 0 if the translation unit compiled; 1 after an error, a diagnostic on
    errfd (also for a construct lowering has no rule for yet).  With
    -fcxx-dump= the outputs asked for go to co->outfd, the translation unit

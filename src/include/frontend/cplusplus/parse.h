@@ -22,6 +22,7 @@
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/flags.h"
 #include "port/cpu.h"
+#include "frontend/pp/cxx.h"
 #include <array>
 
 namespace cplusplus
@@ -47,6 +48,13 @@ class TokenStream
     explicit TokenStream(Preprocessor &pp);
     TokenStream(const TokenStream &) = delete;
     TokenStream &operator=(const TokenStream &) = delete;
+    /* the tokens come from the C preprocessor; before the first one is
+       asked for */
+    void read_c_preprocessor(pp::Context &p)
+    {
+        c_source = p;
+        files.c_preprocessor = p;
+    }
 
     /* the token at i; every index from the end of the translation unit on is
        the end_of_file token */
@@ -62,6 +70,8 @@ class TokenStream
     SourcePosition position(TokenIndex i);
     /* the spelling of the token, its pieces separated by one space */
     size_t spelling(TokenIndex i, common::Buffer *out);
+    /* ... of its piece k alone ([lex.phases]/1.6), of pieces()'s count */
+    void piece_spelling(TokenIndex i, size_t k, common::Buffer *out);
     /* the number of the token's identifier (the preprocessor's, so equal
        spellings are equal numbers), 0 if it is no identifier */
     uint32_t identifier(TokenIndex i);
@@ -162,6 +172,18 @@ class TokenStream
             make_more(i);
     }
     void make_more(TokenIndex i);
+    void make_more_c(TokenIndex i);
+    void note_pragma_changes();
+    pp::CxxToken read_c();
+    void add_c_spelling(const pp::CxxToken *pieces, size_t count);
+    Optional<pp::Context &> c_source;
+    /* the spellings, a space between a token's pieces: piece k's is from
+       c_piece_end[k - 1] to [k], token i's pieces end at c_token_end[i] */
+    OwnedArray<char> c_spellings;
+    OwnedArray<uint32_t> c_piece_end;
+    OwnedArray<uint32_t> c_token_end;
+    pp::CxxToken c_ahead = {};
+    bool c_has_ahead = false;
 };
 
 /* ---- the syntax tree ---------------------------------------------------- */

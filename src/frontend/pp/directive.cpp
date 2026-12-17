@@ -165,10 +165,13 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
                                pp::Macro *m, void *(*mem)(void *, size_t),
                                void *mc, uint32_t *eoff)
 {
-    std::array<uint32_t, 256> params;
+    /* (C++ asks for 256, [implimits]; clang has no limit) */
+    std::array<uint32_t, 256> few;
+    uint32_t *params = few.data();
+    uint32_t room = few.size();
     uint32_t np = 0;
     uint32_t i = b + 1;
-    uint8_t *pidx = nullptr;
+    uint32_t *pidx = nullptr;
     bool va = false;
 
     memset(m, 0, sizeof(*m));
@@ -185,11 +188,19 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
             for (;;) {
                 if (i >= e)
                     return "invalid macro parameter list";
+                if (np == room) {
+                    auto *more = static_cast<uint32_t *>(
+                        mem(mc, 2 * sizeof(uint32_t) * room));
+
+                    memcpy(more, params, sizeof(uint32_t) * room);
+                    params = more;
+                    room *= 2;
+                }
                 if (vt[i].kind == lex::LexTokenEllipsis) {
                     params[np++] = cc::KwVaArgs;
                     va = true;
                     i++;
-                } else if (vt[i].kind == lex::LexTokenIdentifier && np < 256) {
+                } else if (vt[i].kind == lex::LexTokenIdentifier) {
                     params[np++] = vt[i++].id;
                     if (i < e && vt[i].kind == lex::LexTokenEllipsis) {
                         va = true; /* GNU named variadic */
@@ -210,15 +221,9 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
     m->body_count = e - i;
     if (m->kind == pp::PpMacroFunctionLike) {
         m->parameter_list = vt + b + 1;
-        uint16_t selected;
-        if (i - b - 1 < 0xffff) {
-            selected = static_cast<uint16_t>(i - b - 1);
-        } else {
-            selected = 0;
-        }
-        m->parameter_list_count = static_cast<uint16_t>(selected);
+        m->parameter_list_count = i - b - 1;
     }
-    m->parameter_count = static_cast<uint16_t>(np);
+    m->parameter_count = np;
     if (va)
         m->flags |= pp::PpMacroFlagVariadic;
     for (uint32_t j = i; j < e; j++) {
@@ -236,14 +241,15 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
          m->body[m->body_count - 1].kind == lex::LexTokenHashHash))
         return "'##' cannot appear at either end of a macro expansion";
     if (np) {
-        pidx = static_cast<uint8_t *>(mem(mc, m->body_count + 1));
+        pidx = static_cast<uint32_t *>(
+            mem(mc, sizeof(uint32_t) * (m->body_count + 1)));
         for (uint32_t j = 0; j < m->body_count; j++) {
             pidx[j] = 0;
             if (m->body[j].kind != lex::LexTokenIdentifier)
                 continue;
             for (uint32_t k = 0; k < np; k++)
                 if (params[k] == m->body[j].id) {
-                    pidx[j] = static_cast<uint8_t>(k + 1);
+                    pidx[j] = k + 1;
                     break;
                 }
         }

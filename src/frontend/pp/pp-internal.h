@@ -169,11 +169,11 @@ struct Macro {
     const lex::Token *
         parameter_list; /* function-like: "(" ... ")" (plist[0, nplist)), for -dM */
     const char *source;
-    const uint8_t
+    const uint32_t
         *parameter_indices; /* per body token: parameter index + 1, or 0 */
     uint32_t body_count, name;
     uint32_t hash; /* pp_macro_canonical_get */
-    uint16_t parameter_count, parameter_list_count;
+    uint32_t parameter_count, parameter_list_count;
     uint8_t kind, flags, builtin;
 };
 

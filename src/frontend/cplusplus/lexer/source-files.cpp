@@ -420,6 +420,14 @@ void SourceFiles::mark_system_header(SourceLocation location, bool system)
     system_markers.append(m);
 }
 
+bool SourceFiles::in_main_file(SourceLocation location) const
+{
+    if (c_preprocessor)
+        return pp::location_is_in_main_file(&*c_preprocessor, location);
+    Optional<const Entry &> file = find(location);
+    return !file || file->main;
+}
+
 bool SourceFiles::in_system_header(SourceLocation location) const
 {
     if (c_preprocessor)

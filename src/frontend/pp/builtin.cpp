@@ -268,6 +268,13 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
          b == pp::PpBuiltinHasCppAttribute) &&
         pp::convention_not_had(p, name))
         return 0;
+    /* C++: clang::musttail only where Skia's stages were checked to be jumps
+       (as the C++ front end's claims_musttail) */
+    if (p->options->cxx &&
+        (b == pp::PpBuiltinHasAttribute || b == pp::PpBuiltinHasCppAttribute) &&
+        (!strcmp(name, "clang::musttail") || !strcmp(name, "musttail")))
+        return p->options->target == pp::PpLinuxX8664 &&
+               (b == pp::PpBuiltinHasAttribute || name[0] == 'c');
     if (b == pp::PpBuiltinBuildingModule)
         return 0; /* no modules */
     if (b == pp::PpBuiltinHasConstexprBuiltin) {

@@ -809,7 +809,7 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
                                         bool *ngsp)
 {
     const lex::Token *body = m->body;
-    const uint8_t *pidx = m->parameter_indices;
+    const uint32_t *pidx = m->parameter_indices;
     uint32_t np = m->parameter_count;
     bool ngs = *ngsp, va = m->flags & pp::PpMacroFlagVariadic;
     pp::Ptok t;
@@ -1108,7 +1108,7 @@ static void macro_body_substitute_simple(pp::Context *p, const pp::Macro *m,
                                          uint32_t eloc)
 {
     const lex::Token *body = m->body;
-    const uint8_t *pidx = m->parameter_indices;
+    const uint32_t *pidx = m->parameter_indices;
     const char *src = m->source;
     uint32_t nb = m->body_count, n = 0;
     bool ngs = false;
@@ -1194,7 +1194,7 @@ static int macro_body_substitute(pp::Context *p, const pp::Macro *m,
                                  uint32_t eloc)
 {
     const lex::Token *body = m->body;
-    const uint8_t *pidx = m->parameter_indices;
+    const uint32_t *pidx = m->parameter_indices;
     uint32_t nb = m->body_count, n;
     uint8_t nf = name->flags &
                  (lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore);

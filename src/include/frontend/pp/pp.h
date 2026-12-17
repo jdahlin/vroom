@@ -184,6 +184,8 @@ int location_is_in_main_file(const pp::Context *p, uint32_t loc);
 int location_describe(const pp::Context *p, uint32_t loc, const char **name,
                       uint32_t *namelen, uint32_t *line, uint32_t *col);
 /* a diagnostic at loc ("error", "warning", "note", "fatal error": longjmp/exit) */
+/* an error whose text has no place in the source */
+void diag_report_placeless_va(pp::Context *p, const char *fmt, va_list ap);
 void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
                     const char *fmt, va_list ap);
 
@@ -310,6 +312,9 @@ struct DiagRecord {
     uint8_t
         level; /* VDL_* as rendered (a -Werror warning is DIAG_LEVEL_ERROR) */
     uint8_t werror; /* a warning promoted by -Werror */
+    /* the text has no place in the source (the assembler's): loc names the
+       file, and no line of it shows */
+    uint8_t no_snippet;
     uint8_t emitted;
     uint8_t
         dup; /* a header warning another TU of this build printed: not rendered */

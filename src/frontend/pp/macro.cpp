@@ -21,11 +21,12 @@ static uint32_t macro_hash(const pp::Macro *m)
     for (uint32_t j = 0; j < m->body_count; j++) {
         const lex::Token *v = &m->body[j];
         auto x = static_cast<uint32_t>(
-            v->kind |
-            (v->flags &
-             (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagSpliced))
-                << 8 |
-            (m->parameter_indices ? m->parameter_indices[j] : 0) << 16);
+            v->kind | (v->flags & (lex::LexTokenFlagSpaceBefore |
+                                   lex::LexTokenFlagSpliced))
+                          << 8);
+
+        if (m->parameter_indices)
+            x |= m->parameter_indices[j] << 16;
 
         h = (h ^ x) * 0x100000001B3ull;
         h = (h ^ common::intern_hash(m->source + v->off, v->len)) *
@@ -112,10 +113,11 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
                     c->parameter_list = q;
                 }
                 if (m->parameter_indices) {
-                    auto *x = static_cast<uint8_t *>(
-                        pp::shared_allocate(m->body_count + 1));
+                    auto *x = static_cast<uint32_t *>(pp::shared_allocate(
+                        sizeof(uint32_t) * (m->body_count + 1)));
 
-                    memcpy(x, m->parameter_indices, m->body_count);
+                    memcpy(x, m->parameter_indices,
+                           sizeof(uint32_t) * m->body_count);
                     c->parameter_indices = x;
                 }
             }
@@ -249,13 +251,18 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                 pp::token_invalid_report(p, c->source + vt[i].off, vt[i].len,
                                          c->location + vt[i].off);
     if (!m) {
+        /* a cached header's record knows a definition by its address: one
+           shared by its site, or one no later TU's can have.  C makes the
+           others canonical below; C++ keeps its own (where they are written)
+           and allocates them shared */
+        bool shared = site || p->options->cxx;
         auto *n = static_cast<pp::Macro *>(
-            site
+            shared
                 ? pp::shared_allocate(sizeof(pp::Macro))
                 : common::arena_alloc(&p->permanent_region, sizeof(pp::Macro)));
 
         void *(*selected)(void *, size_t);
-        if (site) {
+        if (shared) {
             selected = pp::memory_shared_allocate;
         } else {
             selected = pp::memory_permanent_allocate;

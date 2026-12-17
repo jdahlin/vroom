@@ -440,7 +440,7 @@ static void codegen_assembler_error_report(cc::Context *c, const char *fmt, ...)
     va_list ap;
 
     va_start(ap, fmt);
-    pp::diag_report_va(c->p, 0, "error", fmt, ap);
+    pp::diag_report_placeless_va(c->p, fmt, ap);
     va_end(ap);
 }
 

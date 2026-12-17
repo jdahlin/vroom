@@ -37,16 +37,30 @@ static void cxx_read(pp::Context *p, pp::Ptok *t)
     pp::token_next(p, t);
 }
 
+/* whether the last token came from a cached header's record: its spellings
+   are copies, so only the locations say which tokens touch */
+static bool cxx_replayed(const pp::Context *p)
+{
+    return p->context_depth &&
+           p->contexts[p->context_depth - 1].type == pp::PpContextServed;
+}
+
 /* the token after t, if it starts where t ends; it stays ahead */
 static const pp::Ptok *cxx_touching(pp::Context *p, const pp::Ptok *t)
 {
+    int held = p->temporary_held;
+    bool replayed = pp::cxx_replayed(p);
+
     pp::temporary_hold(p, 1); /* t's spelling stays */
     pp::cxx_read(p, &p->cxx_ahead);
-    pp::temporary_hold(p, 0);
+    pp::temporary_hold(p, held);
     p->cxx_has_ahead = true;
-    if (p->cxx_ahead.s != t->s + t->len ||
-        (p->cxx_ahead.flags &
-         (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart)))
+    bool apart = p->cxx_ahead.s != t->s + t->len;
+
+    if (replayed)
+        apart = p->cxx_ahead.loc != t->loc + t->len;
+    if (apart || (p->cxx_ahead.flags &
+                  (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart)))
         return nullptr;
     return &p->cxx_ahead;
 }
@@ -73,16 +87,16 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
 
     switch (k->kind) {
     case lex::LexTokenLessEqual:
-        if (*end == '>' && (n = pp::cxx_touching(p, k)) &&
-            n->kind == lex::LexTokenGreater) {
+        if ((*end == '>' || pp::cxx_replayed(p)) &&
+            (n = pp::cxx_touching(p, k)) && n->kind == lex::LexTokenGreater) {
             t->punct = CxxPunct::Spaceship;
             pp::cxx_join(p, k);
         }
         return;
     case lex::LexTokenPeriod:
     case lex::LexTokenArrow:
-        if (*end == '*' && (n = pp::cxx_touching(p, k)) &&
-            n->kind == lex::LexTokenStar) {
+        if ((*end == '*' || pp::cxx_replayed(p)) &&
+            (n = pp::cxx_touching(p, k)) && n->kind == lex::LexTokenStar) {
             if (k->kind == lex::LexTokenPeriod)
                 t->punct = CxxPunct::PeriodStar;
             else
@@ -108,7 +122,8 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     }
     if (k->kind < lex::LexTokenCharacter ||
         k->kind > lex::LexTokenUtf32String ||
-        !pp::character_is_identifier(static_cast<unsigned char>(*end)) ||
+        (!pp::character_is_identifier(static_cast<unsigned char>(*end)) &&
+         !pp::cxx_replayed(p)) ||
         !(n = pp::cxx_touching(p, k)) || n->kind != lex::LexTokenIdentifier)
         return;
     if (n->s[0] != '_' && !pp::library_suffix(n->s, n->len))

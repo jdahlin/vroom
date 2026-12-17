@@ -231,6 +231,8 @@ class Reporter
        reported in (0, its start, for one the front end has no file for) */
     uint32_t place(SourceLocation location)
     {
+        if (files.c_preprocessor)
+            return location; /* the engine's own */
         Optional<const SourceFiles::Entry &> e = files.find(location);
         if (!e)
             return 0;
@@ -869,7 +871,9 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
 
     OwnedObject<Preprocessor> pp_object(files, options);
     Preprocessor &pp = *pp_object;
-    if (!pp.start(o->path)) {
+    bool c_preprocessor =
+        cplusplus_reads_c_preprocessor(o->arguments, o->argument_count);
+    if (!c_preprocessor && !pp.start(o->path)) {
         dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);
         return 1;
     }
@@ -880,6 +884,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         {
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;
+            if (c_preprocessor)
+                tokens.read_c_preprocessor(*p);
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());
@@ -943,6 +949,16 @@ int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
 }
 
 } // namespace cplusplus
+
+bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count)
+{
+    bool reads = true;
+
+    for (int i = 0; i < count; i++)
+        reads &= strncmp(arguments[i], "-fcxx-dump=", 11) &&
+                 strncmp(arguments[i], "-fcxx-prefix=", 13);
+    return reads;
+}
 
 int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
                       const cc::Options *co)
