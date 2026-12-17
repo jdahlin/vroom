@@ -37,6 +37,11 @@ namespace port
 struct FileStat;
 } // namespace port
 
+namespace pp
+{
+struct Context;
+} // namespace pp
+
 namespace cplusplus
 {
 
@@ -829,6 +834,9 @@ const char *clang_token_name(const Lexer &l, const Token &token);
 class SourceFiles
 {
   public:
+    /* when set, the translation unit's locations are the C preprocessor's,
+       and position and in_system_header ask it */
+    Optional<const pp::Context &> c_preprocessor;
     struct Entry {
         Entry(const ImplementationDefinedBehavior &behavior,
               DiagnosticConsumer &diagnostics, LexerOptions options)

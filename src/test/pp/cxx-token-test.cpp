@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "frontend/cplusplus/cplusplus.h"
 #include "frontend/pp/cxx.h"
 
 namespace pp
@@ -134,6 +135,50 @@ static int pragmas(pp::Opts o)
     return 0;
 }
 
+/* the front end's position queries, answered by this preprocessor */
+static int positions(pp::Opts o)
+{
+    static constexpr const char *source = "a\n"
+                                          "#line 40 \"other.h\"\n"
+                                          "  b\n"
+                                          "# 7 \"sys.h\"\n"
+                                          "c\n";
+    static constexpr const char *expected =
+        "a cxx-token-test.cpp:1:1 0 b other.h:40:3 0 c sys.h:7:1 0 ";
+    o.main_src = source;
+    o.main_len = strlen(source);
+    pp::Context *p = pp::pp_open(&o);
+    if (!p)
+        return 2;
+    cplusplus::ImplementationDefinedBehavior behavior;
+    cplusplus::DiagnosticOptions options;
+    cplusplus::OwnedObject<cplusplus::DiagnosticConsumer> diagnostics(options);
+    cplusplus::OwnedObject<cplusplus::SourceFiles> files(behavior,
+                                                         *diagnostics);
+    cplusplus::SourceFiles &sources = *files;
+    sources.c_preprocessor = *p;
+    std::array<char, 512> out{};
+    size_t n = 0;
+    for (;;) {
+        pp::CxxToken t{};
+        pp::cxx_token_next(p, &t);
+        if (t.token.kind == lex::LexTokenEof)
+            break;
+        cplusplus::SourcePosition at = sources.position(t.token.loc);
+        n += static_cast<size_t>(snprintf(
+            out.data() + n, out.size() - n, "%.*s %s:%u:%u %d ",
+            static_cast<int>(t.token.len), t.token.s, at.file_name, at.line,
+            at.column,
+            static_cast<int>(sources.in_system_header(t.token.loc))));
+    }
+    pp::pp_close(p);
+    if (strcmp(out.data(), expected)) {
+        fprintf(stderr, "got:      %s\nexpected: %s\n", out.data(), expected);
+        return 1;
+    }
+    return 0;
+}
+
 } // namespace pp
 
 int main()
@@ -184,5 +229,8 @@ int main()
     failed = pp::spellings(o);
     if (failed)
         return failed;
-    return pp::pragmas(o);
+    failed = pp::pragmas(o);
+    if (failed)
+        return failed;
+    return pp::positions(o);
 }

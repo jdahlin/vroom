@@ -534,6 +534,7 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
                 i++;
             *w++ = s[i];
         }
+        *w = '\0';
         m->name_length = static_cast<uint32_t>(w - m->name);
         if (expand_line) {
             pp::Ptok x;
