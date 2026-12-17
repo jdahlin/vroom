@@ -9820,6 +9820,7 @@ E	33:38-33:53	prvalue	unsigned long	16
 E	33:42-33:53	prvalue	unsigned long	4
 @	src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization-in-instantiation.cpp	-std=c++98
 D	8:6	void ()
+E	8:12-8:18	prvalue	void
 @	src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization.cpp	-std=c++98
 D	7:6	void ()
 @	src/test/cxx/sema/gram/temp.inst.argument-dependent-use.cpp	-std=c++17

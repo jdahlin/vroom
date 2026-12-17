@@ -4510,13 +4510,17 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                        "the type of a non-static data member "
                                        "shall not be an abstract class type",
                                        "basic.def");
-        if (is_void)
+        if (is_void) {
             /* [class.mem]/15: "The type of a non-static data member shall
-               not be an incomplete type" */
-            return ill_formed_at_token(m.id,
-                                       "the type of a non-static data member "
-                                       "shall not be an incomplete type",
-                                       "class.mem");
+               not be an incomplete type"; clang drops the member and
+               goes on with the class (an explicit instantiation's error
+               is its own) */
+            const char *rule = "the type of a non-static data member shall "
+                               "not be an incomplete type";
+            if (explicitly_instantiating)
+                return ill_formed_at_token(m.id, rule, "class.mem");
+            return recovered_error_at(m.id, rule, "class.mem");
+        }
         /* (an array of unknown bound, clang's and GCC's flexible array
            member, and an array of zero elements, their extension
            (declarator_meaning warns of it), take no bytes: glibc's struct

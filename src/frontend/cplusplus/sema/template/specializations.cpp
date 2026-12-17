@@ -2762,7 +2762,10 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
                                          "of an unsuitable specialization");
     }
     /* [temp.explicit]/10: an explicit instantiation defines the class */
-    require_complete(c);
+    {
+        ScopedValue<bool> hard(explicitly_instantiating, !extern_);
+        require_complete(c);
+    }
     const Entity &k = entity_table[c];
     /* a definition that failed when the explicit instantiation completed
        it ([temp.inst]/2: a lazy one is defined here first) */

@@ -71852,6 +71852,7 @@ E	219:12-219:22	prvalue	bool
 E	219:14-219:15	lvalue	int
 E	219:17-219:18	lvalue	int
 E	219:20-219:21	lvalue	int
+E	459:3-459:11	prvalue	void
 E	565:19-565:21	prvalue	int	18
 E	635:19-635:21	prvalue	int	10
 E	636:5-636:26	prvalue	void
@@ -71913,6 +71914,7 @@ E	219:12-219:22	prvalue	bool
 E	219:14-219:15	lvalue	int
 E	219:17-219:18	lvalue	int
 E	219:20-219:21	lvalue	int
+E	459:3-459:11	prvalue	void
 E	565:19-565:21	prvalue	int
 E	635:19-635:21	prvalue	int
 E	636:5-636:26	prvalue	void
@@ -71985,6 +71987,7 @@ E	219:12-219:22	prvalue	bool
 E	219:14-219:15	lvalue	int
 E	219:17-219:18	lvalue	int
 E	219:20-219:21	lvalue	int
+E	459:3-459:11	prvalue	void
 E	565:19-565:21	prvalue	int	18
 E	635:19-635:21	prvalue	int	10
 E	636:5-636:26	prvalue	void
@@ -72062,6 +72065,7 @@ E	219:12-219:22	prvalue	bool
 E	219:14-219:15	lvalue	int
 E	219:17-219:18	lvalue	int
 E	219:20-219:21	lvalue	int
+E	459:3-459:11	prvalue	void
 E	565:19-565:21	prvalue	int	18
 E	635:19-635:21	prvalue	int	10
 E	636:5-636:26	prvalue	void
@@ -87269,6 +87273,7 @@ E	196:15-197:64	prvalue	bool	?
 E	211:15-211:111	prvalue	bool	?
 E	218:15-218:79	prvalue	bool	?
 E	226:15-226:93	prvalue	bool	?
+E	244:15-244:92	prvalue	bool	?
 @	SemaCXX/type-trait-common-type.cpp	-std=c++20 -Wno-vla-cxx-extension
 D	10:6	void ()
 D	29:6	void ()
@@ -87319,6 +87324,7 @@ E	196:15-197:64	prvalue	bool	?
 E	211:15-211:111	prvalue	bool	?
 E	218:15-218:79	prvalue	bool	?
 E	226:15-226:93	prvalue	bool	?
+E	244:15-244:92	prvalue	bool	?
 @	SemaCXX/type-trait-eval-crash-issue-57008.cpp	-std=gnu++17
 D	6:6	bool
 @	SemaCXX/type-trait-synthesizes-from-spaceship.cpp	-std=c++20
