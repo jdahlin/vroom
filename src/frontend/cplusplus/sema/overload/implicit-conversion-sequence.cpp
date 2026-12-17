@@ -484,22 +484,23 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
                                  bool user_defined)
 {
     const struct Type t = type_table[to.unqualified()];
-    EntityIndex c1 = t.entity;
-    if (entity_table[c1].kind != Entity::Kind::ClassType)
+    const Optional<sema::Class> c1_class = as_class(t.entity);
+    if (!c1_class)
         return of_form(Sequence::Form::Unknown);
+    const sema::Class c1 = c1_class.value();
     const struct Type y = type_table[a.type.unqualified()];
     if (y.kind == Type::Kind::ClassType) {
-        EntityIndex c2 = y.entity;
-        if (entity_table[c2].kind != Entity::Kind::ClassType)
+        const Optional<sema::Class> c2_class = as_class(y.entity);
+        if (!c2_class)
             return of_form(Sequence::Form::Unknown);
+        const sema::Class c2 = c2_class.value();
         Sequence s = of_form(Sequence::Form::Standard);
         s.target = QualifiedType::make(to.unqualified(), cv_none);
         if (c1 == c2)
             return s;
         bool ambiguous = false;
         require_complete(c2);
-        if (entity_table[c2].details().size &&
-            base_step(c2, class_of(c1), ambiguous)) {
+        if (entity_table[c2].details().size && base_step(c2, c1, ambiguous)) {
             /* /6: the sequence all the same; ill-formed once selected */
             s.ambiguous_base = ambiguous;
             s.identity = false;

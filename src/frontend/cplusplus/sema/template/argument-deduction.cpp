@@ -1299,9 +1299,8 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
     const sema::Class argument_class = class_of(ar.entity);
     if (!argument_class.defined() && argument_class.instantiated())
         require_complete(argument_class);
-    const Entity &x = entity_table[argument_class];
-    if (!x.defined) {
-        if (!x.instantiation && !argument_class.size())
+    if (!argument_class.defined()) {
+        if (!argument_class.instantiated() && !argument_class.size())
             return 0;
         return -1;
     }

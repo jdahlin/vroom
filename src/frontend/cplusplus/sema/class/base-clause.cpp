@@ -824,8 +824,8 @@ EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
         /* (a base's injected-class-name is a member of it, [class.pre]/2,
            as base_member_merge has it) */
         const Entity &bx = entity_table[of];
-        if (bx.name == name && bx.kind == Entity::Kind::ClassType &&
-            !bx.instantiation)
+        if (of.name() == name && bx.kind == Entity::Kind::ClassType &&
+            !of.instantiated())
             declares[i] = of;
     }
     EntityIndex found = {};
@@ -901,8 +901,8 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
         const Entity &b = entity_table[of];
-        if (!one && b.name == name && b.kind == Entity::Kind::ClassType &&
-            !b.instantiation)
+        if (!one && of.name() == name && b.kind == Entity::Kind::ClassType &&
+            !of.instantiated())
             one = of;
         /* [temp.local]/1: the injected-class-names of two specializations
            of one class template, as the template-name of a template-id,
@@ -960,8 +960,8 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
        name in C, so a base's of the same spelling is hidden (it is not
        bound in C's table; without such a base the enclosing scope finds
        the class) */
-    if (found && found != c && x.name == name &&
-        x.kind == Entity::Kind::ClassType && !x.instantiation) {
+    if (found && found != c && c.name() == name &&
+        x.kind == Entity::Kind::ClassType && !c.instantiated()) {
         ambiguous = false;
         return c;
     }

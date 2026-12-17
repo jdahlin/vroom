@@ -971,9 +971,10 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
     const struct Type &record = type_table[t.unqualified()];
     switch (record.kind) {
     case Type::Kind::ClassType: {
-        EntityIndex c = record.entity;
-        if (entity_table[c].kind != Entity::Kind::ClassType)
+        const Optional<sema::Class> c_class = as_class(record.entity);
+        if (!c_class)
             return false;
+        const sema::Class c = c_class.value();
         /* ([temp.inst]/1: its bases and friends are those of the specialization
            once defined: one named where no complete type was needed is
            defined now) */
@@ -1674,7 +1675,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
 bool SemanticAnalysis::undefined_specialization(sema::Class c) const
 {
     const Entity &x = entity_table[c];
-    if (x.kind != Entity::Kind::ClassType || !x.instantiation || x.defined ||
+    if (x.kind != Entity::Kind::ClassType || !c.instantiated() || c.defined() ||
         c.size())
         return false;
     const InstantiationRecord &record = instantiations[x.instantiation];

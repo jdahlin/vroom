@@ -338,11 +338,13 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
                           "no operator function for a compound assignment to "
                           "a class",
                           "over.match.oper");
-    EntityIndex c = type_table[left.type.unqualified()].entity;
-    if (entity_table[c].kind != Entity::Kind::ClassType)
+    const Optional<sema::Class> c_class =
+        as_class(type_table[left.type.unqualified()].entity);
+    if (!c_class)
         return not_supported_because(
             n, "class.pre",
             "an assignment to a class type whose entity is not a class");
+    const sema::Class c = c_class.value();
     require_complete(c);
     if (!entity_table[c].details().size)
         return ill_formed(n,
@@ -364,10 +366,10 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
         if (type_table[right.type.unqualified()].kind == Type::Kind::ClassType)
             derived = type_table[right.type.unqualified()].entity;
         if (right.category != ValueCategory::Prvalue && derived &&
-            derived_from(class_of(derived), class_of(c))) {
+            derived_from(class_of(derived), c)) {
             /* [dcl.init.ref]/5: the parameter binds the base subobject of a
                derived glvalue; no copy is made */
-            VTRY(r, to_base(n.first_token(), class_of(c), right));
+            VTRY(r, to_base(n.first_token(), c, right));
         } else {
             VTRY_VALUE(converted,
                        initialize_with(n, right,
@@ -386,7 +388,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
                           "overload resolution fails when there is no viable "
                           "function, and the invocation is ill-formed",
                           "over.match");
-    static_cast<void>(cxx03_assignment_used(class_of(c)));
+    static_cast<void>(cxx03_assignment_used(c));
     /* [over.match.viable]: the implicit object parameter of the copy
        assignment operator, which is not const, binds only to a non-const
        object; an rvalue binds to it too ([over.match.funcs]/5) */

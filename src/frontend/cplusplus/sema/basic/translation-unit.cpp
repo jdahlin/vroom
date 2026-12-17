@@ -370,7 +370,7 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
         if (required <= f.default_arguments)
             return true;
     }
-    if (x.union_ && x.member_count)
+    if (c.is_union() && x.member_count)
         return false;
     for (EntityIndex member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
@@ -379,11 +379,11 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
             continue;
         /* (7.4): "each direct non-variant non-static data member
            M of T has a default member initializer or ..." */
-        if (m.details().default_initializer && !x.union_)
+        if (m.details().default_initializer && !c.is_union())
             continue;
         EntityIndex member = member_index;
         const struct Type &own = type_table[m.type.unqualified()];
-        if (!x.union_ && own.kind == Type::Kind::ClassType &&
+        if (!c.is_union() && own.kind == Type::Kind::ClassType &&
             entity_table[own.entity].details().anonymous_object == member &&
             entity_table[own.entity].union_) {
             /* (7.6): an anonymous union member has an initialized member */

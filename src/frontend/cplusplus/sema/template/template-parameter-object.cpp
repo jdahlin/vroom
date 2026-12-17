@@ -25,9 +25,8 @@ bool SemanticAnalysis::structural_class(sema::Class c) const
     if (!require_complete(c))
         return false;
     const Entity &k = entity_table[c];
-    if (!k.defined || k.details().dynamic || k.details().virtual_base_count ||
-        k.details().destructor ||
-        literal_type(k.type) == Constness::NotConstant)
+    if (!c.defined() || c.dynamic() || c.has_virtual_bases() ||
+        c.destructor() || literal_type(k.type) == Constness::NotConstant)
         return false;
     for (sema::Base base_index : c.bases()) {
         if (base_index.access() != Access::Public ||

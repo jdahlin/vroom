@@ -928,7 +928,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     if (cls->is_union())
         return true;
     const Entity &x = entity_table[c];
-    if (x.details().lambda) {
+    if (c.is_lambda()) {
         answer = cls->empty();
         return true;
     }
@@ -1497,7 +1497,7 @@ bool SemanticAnalysis::passes_by_dropped_trivial_abi(sema::Class c) const
     const Entity &x = entity_table[c];
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
-    if (x.trivial_abi_attribute && x.instantiation && !x.trivial_abi &&
+    if (x.trivial_abi_attribute && c.instantiated() && !x.trivial_abi &&
         passes_in_registers(c))
         for (EntityIndex k : classes)
             if (!passes_in_registers(class_of(k)))
