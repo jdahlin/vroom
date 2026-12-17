@@ -192,7 +192,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        destructor has its count before its elements */
     uint64_t cookie = 0;
     if (array) {
-        VTRY_SET(r, array_cookie(n, c, object_type, global, cookie));
+        VTRY_SET(
+            r, array_cookie(n, class_or_none(c), object_type, global, cookie));
     }
     /* [expr.delete]/10: "If any of the deallocation functions is a
        destroying operator delete, all deallocation functions that are not
@@ -202,8 +203,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     if (c && !global && !array) {
         OwnedArray<EntityIndex> set;
         bool in_class = false;
-        VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete, c, set,
-                                         in_class));
+        VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete,
+                                         class_or_none(c), set, in_class));
         for (EntityIndex f : set) {
             const sema::FunctionType ft = signature(f);
             if (in_class && ft.parameter_count() == 2 &&
@@ -277,8 +278,9 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             .with(Deallocation::Cookie, cookie != 0)
             .with(Deallocation::OverAligned, over_aligned)
             .with(Deallocation::UnsizedOnly, incomplete);
-    VTRY_SET(r, usual_deallocation(n, c, how, function, sized));
-    VTRY_SET(r, member_access_allowed(at, declared_of(function), c));
+    VTRY_SET(r, usual_deallocation(n, class_or_none(c), how, function, sized));
+    VTRY_SET(
+        r, member_access_allowed(at, declared_of(function), class_or_none(c)));
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(deleted);
     if (sized)
@@ -371,14 +373,15 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
  * two, the one without the size is selected; of the global ones, clang
  * selects the unsized one for an array without a cookie).
  */
-AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
+AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n,
+                                              Optional<sema::Class> c,
                                               QualifiedType element,
                                               bool global, uint64_t &cookie)
 {
     cookie = 0;
     if (!c)
         return AnalysisResult::WellFormed;
-    bool needed = destroys(class_of(c));
+    bool needed = destroys(class_of(index_of(c)));
     if (!needed && !global) {
         OwnedArray<EntityIndex> set;
         bool in_class = false;
@@ -413,7 +416,8 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
  * class c (0: not a class) calls, ::delete when global, delete[] when
  * array; sized when it takes the size.
  */
-AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
+AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n,
+                                                    Optional<sema::Class> c,
                                                     DeallocationLookup how,
                                                     EntityIndex &function,
                                                     bool &is_sized)
@@ -430,11 +434,12 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
         kind = AllocationFunction::DeleteArray;
     OwnedArray<EntityIndex> set;
     bool in_class = false;
-    Optional<sema::Scope> scope = optional_scope(c);
+    Optional<sema::Scope> scope = optional_scope(index_of(c));
     if (how.has(Deallocation::Global))
         scope = {};
-    VTRY(r, allocation_functions(n, kind, index_of(scope), set, in_class,
-                                 how.has(Deallocation::ClassComplete)));
+    VTRY(r,
+         allocation_functions(n, kind, class_or_none(index_of(scope)), set,
+                              in_class, how.has(Deallocation::ClassComplete)));
     /* [basic.stc.dynamic.deallocation]/3: "A usual deallocation function
        is a deallocation function whose parameters after the first are ...
        optionally, a parameter of type std::size_t" (the other forms are

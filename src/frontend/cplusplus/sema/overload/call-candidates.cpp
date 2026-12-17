@@ -220,8 +220,8 @@ AnalysisResult SemanticAnalysis::resolve_call(
             sema::Scope in = scope_at(entity_table[e].enclosing);
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||
-                (in != from->index() &&
-                 !base_step(from->index(), class_of(in), ambiguous)) ||
+                (in != from->index() && !base_step(class_or_none(from->index()),
+                                                   class_of(in), ambiguous)) ||
                 ambiguous)
                 continue;
             ExpressionMeaning self;
@@ -299,7 +299,8 @@ AnalysisResult SemanticAnalysis::resolve_call(
         entity_table[object_class].kind == Entity::Kind::ClassType) {
         bool ambiguous = false;
         if (entity_table[object_class].details().size &&
-            base_step(object_class, class_of(x.enclosing), ambiguous) &&
+            base_step(class_or_none(object_class), class_of(x.enclosing),
+                      ambiguous) &&
             ambiguous)
             return ill_formed(n,
                               "the implicit object argument converts to the "
@@ -323,8 +324,9 @@ AnalysisResult SemanticAnalysis::resolve_call(
         access_class_of = scope_of(using_naming_class(callee_at));
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed, member_access_allowed(n.first_token(), declared_of(c),
-                                        index_of(access_class_of)));
+    VTRY(allowed,
+         member_access_allowed(n.first_token(), declared_of(c),
+                               class_or_none(index_of(access_class_of))));
     /* [dcl.fct.def.delete]/2: "If a function is overloaded, it is
        referenced only if the function is selected by overload
        resolution." */

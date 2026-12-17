@@ -804,7 +804,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                     ScopedValue no_class(defining_class, {});
                     ScopedValue allowed(friend_allowed, true);
                     dr = function_template_declarator(
-                        inner, lead, index_of(member_of), scope, s, m, type);
+                        inner, lead, class_or_none(index_of(member_of)), scope,
+                        s, m, type);
                     cv = function_cv;
                     ref = function_ref;
                 }

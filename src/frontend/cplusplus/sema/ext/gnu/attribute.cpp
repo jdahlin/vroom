@@ -1229,7 +1229,7 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
             "a cleanup attribute naming something that is not a usable "
             "non-member function");
     OwnedArray<EntityIndex> set;
-    overload_set(found.entity, set);
+    overload_set(function_or_none(found.entity), set);
     if (set.size() != 1)
         return not_supported_because(
             at, "ext.gnu", "a cleanup attribute naming an overloaded function");

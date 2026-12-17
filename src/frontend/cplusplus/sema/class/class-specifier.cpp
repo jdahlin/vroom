@@ -2482,14 +2482,15 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
         if (access != Access::Protected)
             return false;
         bool ambiguous = false;
-        if (!base_step(member_class, class_of(naming_class), ambiguous))
+        if (!base_step(class_or_none(member_class), class_of(naming_class),
+                       ambiguous))
             return false;
         /* (an implicit special member's subobject is one of its own class) */
         if (!object_class || !x.nonstatic_member || special_member_of_base ||
             object_class->index() == member_class)
             return true;
-        return base_step(object_class->index(), class_of(member_class),
-                         ambiguous) != EntityIndex{};
+        return base_step(class_or_none(object_class->index()),
+                         class_of(member_class), ambiguous) != EntityIndex{};
     };
     /* [class.friend]/2, [class.access]/6: the template-head of a friend
        class template belongs to the befriended entity */
@@ -2573,12 +2574,12 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
         bool ambiguous = false;
         if (r.member != member || !object_class ||
             (object_class->index() != r.c &&
-             !base_step(object_class->index(), r.c, ambiguous)))
+             !base_step(class_or_none(object_class->index()), r.c, ambiguous)))
             continue;
         const Optional<sema::Class> here = current_class();
         if (r.access == Access::Public ||
             (here && (here->index() == r.c ||
-                      base_step(here->index(), r.c, ambiguous))))
+                      base_step(class_or_none(here->index()), r.c, ambiguous))))
             return true;
     }
     return false;
@@ -2712,7 +2713,8 @@ bool SemanticAnalysis::accessible_through(
         object_class->index() == x.enclosing ||
         entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
         !object_class->declared() ||
-        !base_step(object_class->index(), class_of(x.enclosing), ambiguous))
+        !base_step(class_or_none(object_class->index()), class_of(x.enclosing),
+                   ambiguous))
         return true;
     Access by_using = Access::Public;
     if (entity_table.bound_by_using_access(object_class->index(), x.name,
@@ -2741,7 +2743,8 @@ bool SemanticAnalysis::accessible_through(
              here = here.parent())
             if (entity_table[here].kind == Entity::Kind::ClassType &&
                 ((object_class && here == object_class->index()) ||
-                 base_step(object_class->index(), class_of(here), ambiguous)))
+                 base_step(class_or_none(object_class->index()), class_of(here),
+                           ambiguous)))
                 return true;
     return false;
 }
@@ -2771,7 +2774,7 @@ bool SemanticAnalysis::accessible_at_here(sema::Class naming,
                 return true;
             bool ambiguous = false;
             if (access == Access::Protected &&
-                base_step(here, naming, ambiguous))
+                base_step(class_or_none(here), naming, ambiguous))
                 return true;
         }
     return false;

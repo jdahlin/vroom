@@ -794,7 +794,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
 {
     sema::Scope c = scope_at(type_table[m.type.unqualified()].entity);
     const QualifiedType to = conversion_function_result(f).type;
-    VTRY(allowed, member_access_allowed(at.first_token(), f, c));
+    VTRY(allowed, member_access_allowed(at.first_token(), f, class_or_none(c)));
     TokenIndex t = at.first_token();
     VTRY(r, deleted_use(t, f));
     VTRY_SET(r, need_specialization_definition(at, f));
@@ -894,12 +894,13 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
         for (const UsingAccess &u : using_accesses) {
             bool twice = false;
             if (u.member == f &&
-                (u.c == c || base_step(c, u.c, twice) != EntityIndex{}))
+                (u.c == c ||
+                 base_step(class_or_none(c), u.c, twice) != EntityIndex{}))
                 introduced = true;
         }
         bool repeated = false;
         const sema::Class owner_class = owner;
-        base_step(c, owner_class, repeated);
+        base_step(class_or_none(c), owner_class, repeated);
         if (introduced && !repeated &&
             nonvirtual_subobjects(class_of(c), owner_class)) {
             VTRY_SET(r, pointer_along_path(t, class_of(c), owner_class,

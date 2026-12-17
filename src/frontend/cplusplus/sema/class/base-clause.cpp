@@ -613,10 +613,10 @@ bool SemanticAnalysis::member_class_dependent_base(sema::Class c,
  * reached; ambiguous ([class.member.lookup]/6, [conv.ptr]/3) when two of
  * them lead to it.
  */
-EntityIndex SemanticAnalysis::base_step(EntityIndex c, sema::Class base,
-                                        bool &ambiguous) const
+EntityIndex SemanticAnalysis::base_step(Optional<sema::Class> c,
+                                        sema::Class base, bool &ambiguous) const
 {
-    Optional<sema::Class> derived = as_class(c), to = as_class(base);
+    Optional<sema::Class> derived = c, to = as_class(base);
     if (!derived || !to)
         return {};
     EntityIndex found = {};
@@ -984,7 +984,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
         if (c == base)
             return AnalysisResult::WellFormed;
         bool ambiguous = false;
-        EntityIndex step = base_step(c, base, ambiguous);
+        EntityIndex step = base_step(class_or_none(c), base, ambiguous);
         /* [expr.ref]/6, [class.member.lookup]: a member of a complete
            class that c (complete) does not derive from is no member of c
            (a.bad::x() for an A a) */
@@ -1043,7 +1043,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             bool derived_ambiguous = false;
             if (!accessible && cur &&
                 entity_table[step].access == Access::Protected &&
-                base_step(cur->index(), cls, derived_ambiguous) &&
+                base_step(class_or_none(cur->index()), cls,
+                          derived_ambiguous) &&
                 !derived_ambiguous)
                 accessible = true;
             if (!accessible) {

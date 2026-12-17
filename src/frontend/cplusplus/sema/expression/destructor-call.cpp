@@ -358,7 +358,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             const struct Type &base = type_table[qualifier];
             bool ambiguous = false;
             if (base.kind != Type::Kind::ClassType || !c ||
-                !base_step(c, class_of(base.entity), ambiguous))
+                !base_step(class_or_none(c), class_of(base.entity), ambiguous))
                 return not_supported_because(
                     n, "expr.ref",
                     "a destructor name that does not match the object's "

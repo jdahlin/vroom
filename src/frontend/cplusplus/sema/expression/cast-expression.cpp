@@ -831,9 +831,11 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
     const sema::Class tp_class = class_of(tp.entity);
-    bool upward = base_step(fp.entity, tp_class, ambiguous) != EntityIndex{};
-    bool to_derived = !upward && base_step(tp.entity, class_of(fp.entity),
-                                           ambiguous) != EntityIndex{};
+    bool upward = base_step(class_or_none(fp.entity), tp_class, ambiguous) !=
+                  EntityIndex{};
+    bool to_derived =
+        !upward && base_step(class_or_none(tp.entity), class_of(fp.entity),
+                             ambiguous) != EntityIndex{};
     if (!upward && !to_derived)
         return AnalysisResult::WellFormed;
     handled = true;
@@ -1173,8 +1175,10 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
                instantiated, whose bases say whether they are related */
             require_complete(source);
             require_complete(destination);
-            related = base_step(source, class_of(destination), ambiguous) ||
-                      base_step(destination, class_of(source), ambiguous);
+            related = base_step(class_or_none(source), class_of(destination),
+                                ambiguous) ||
+                      base_step(class_or_none(destination), class_of(source),
+                                ambiguous);
         }
         /* [expr.static.cast]/4: "T t(E);" binds the reference to a
            temporary of the implicitly converted value */

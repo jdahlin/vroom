@@ -1198,20 +1198,21 @@ bool SemanticAnalysis::note_preferred_names(sema::TemplateName t,
     return !found_names.empty();
 }
 
-EntityIndex SemanticAnalysis::function_around_block(EntityIndex f) const
+EntityIndex
+SemanticAnalysis::function_around_block(Optional<sema::Function> f) const
 {
     /* (a nested block's record follows the one around it, so one walk
        from the end reaches the function) */
-    EntityIndex at = f;
+    EntityIndex at = index_of(f);
     for (uint32_t i = block_functions.size(); i > 0; i--)
         if (block_functions[i - 1].call == at)
             at = block_functions[i - 1].outer;
-    if (at == f)
+    if (at == index_of(f))
         return EntityIndex();
     return at;
 }
 
-bool SemanticAnalysis::predefined_name_text(EntityIndex f,
+bool SemanticAnalysis::predefined_name_text(Optional<sema::Function> f,
                                             PredefinedNameForm form,
                                             OwnedBuffer &out,
                                             TokenIndex at) const
@@ -1232,21 +1233,21 @@ bool SemanticAnalysis::predefined_name_text(EntityIndex f,
     /* [ext.clang] blocks: clang's name in a block is the function's around it,
        then "_block_invoke" */
     if (EntityIndex outer = function_around_block(f)) {
-        if (!predefined_name_text(outer, form, out, at))
+        if (!predefined_name_text(function_or_none(outer), form, out, at))
             return false;
         common::buffer_append(out.get(), "_block_invoke", 13);
         return true;
     }
     if (form == PredefinedNameForm::Pretty) {
         for (const PrettyText &p : pretty_texts)
-            if (p.function == f) {
+            if (p.function == index_of(f)) {
                 common::buffer_append(
                     out.get(), pretty_characters.data() + p.first, p.length);
                 return true;
             }
         return false;
     }
-    unqualified_function_name(lazy(), f, out);
+    unqualified_function_name(lazy(), index_of(f), out);
     return true;
 }
 
@@ -1334,7 +1335,7 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
         form = PredefinedNameForm::Pretty;
     EntityIndex f = index_of(function_state.function);
     EntityIndex named = f;
-    if (EntityIndex outer = function_around_block(f))
+    if (EntityIndex outer = function_around_block(function_or_none(f)))
         named = outer;
     if (f && form == PredefinedNameForm::Pretty &&
         !keep_pretty_function(function_of(named)))
@@ -1342,7 +1343,7 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
                                      "__PRETTY_FUNCTION__ in a function whose "
                                      "printed name cannot be formed");
     OwnedBuffer text;
-    if (!predefined_name_text(f, form, text, t))
+    if (!predefined_name_text(function_or_none(f), form, text, t))
         return not_supported_because(
             current_declaration, "ext.clang",
             "a predefined function name whose text is not available");

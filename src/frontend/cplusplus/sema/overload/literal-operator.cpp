@@ -222,7 +222,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         !lookup_horizon && functions_of_several_namespaces(found, declared);
     if (several) {
         for (EntityIndex d : declared)
-            overload_set(d, set);
+            overload_set(function_or_none(d), set);
         /* [over.match.best]/3: two functions of the same parameters (of
            different namespaces) are equally good for every literal: the
            call is ambiguous */
@@ -268,7 +268,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a literal operator that is not a namespace-scope function");
-        overload_set(found.entity, set);
+        overload_set(function_or_none(found.entity), set);
     }
     OwnedArray<ExpressionMeaning> arguments;
     EntityIndex chosen = 0;

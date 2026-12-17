@@ -282,7 +282,9 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             entity_table[shadow] = copy;
             /* each of the base's overloads, not only the first */
             OwnedArray<EntityIndex> rest;
-            overload_set(entity_table[prior].details().next_overload, rest);
+            overload_set(
+                function_or_none(entity_table[prior].details().next_overload),
+                rest);
             EntityIndex last = shadow;
             for (EntityIndex introduced : rest) {
                 Entity other = entity_table[introduced];
@@ -521,8 +523,8 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
                         bool ambiguous = false;
                         if (o.kind == Type::Kind::ClassType &&
                             (o.entity == inherited_from ||
-                             base_step(o.entity, class_of(inherited_from),
-                                       ambiguous)) &&
+                             base_step(class_or_none(o.entity),
+                                       class_of(inherited_from), ambiguous)) &&
                             (o.entity == c ||
                              base_step(c, class_of(o.entity), ambiguous)))
                             excluded = true;
@@ -671,7 +673,7 @@ uint32_t SemanticAnalysis::explicit_object_members(EntityIndex held)
     }
     if (entity_table[held].kind == Entity::Kind::Function) {
         OwnedArray<EntityIndex> functions;
-        overload_set(held, functions);
+        overload_set(function_or_none(held), functions);
         for (EntityIndex fn : functions) {
             if (entity_table[fn].explicit_object)
                 explicit_object = true;
@@ -709,7 +711,7 @@ AnalysisResult SemanticAnalysis::explicit_member_template_call(
         syntax.append(a);
     ScopedValue<bool> pending(explicit_object_pending, true);
     return member_template_call(n, held, none_value, syntax, all, written,
-                                written_at, m, through);
+                                written_at, m, class_or_none(through));
 }
 
 AnalysisResult SemanticAnalysis::member_template_call(
@@ -717,7 +719,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
     const OwnedArray<SyntaxElement> &arguments,
     OwnedArray<ExpressionMeaning> &early,
     Optional<const OwnedArray<SyntaxElement> &> written, SyntaxRef written_at,
-    ExpressionMeaning &m, EntityIndex through)
+    ExpressionMeaning &m, Optional<sema::Class> through)
 {
     bool braced = false;
     if (early.empty())
@@ -755,9 +757,9 @@ AnalysisResult SemanticAnalysis::member_template_call(
                 "an explicit object member function beside implicit ones or "
                 "called with a braced argument");
         if (kind)
-            return explicit_member_template_call(n, held, object.value(),
-                                                 arguments, early, written,
-                                                 written_at, m, through);
+            return explicit_member_template_call(
+                n, held, object.value(), arguments, early, written, written_at,
+                m, index_of(through));
     }
     OwnedArray<OverloadCandidate> candidates;
     OwnedArray<uint32_t> first_arguments;
@@ -769,7 +771,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
     EntityIndex templates = member_templates_of(held);
     if (!written && entity_table[held].kind == Entity::Kind::Function) {
         OwnedArray<EntityIndex> functions;
-        overload_set(held, functions);
+        overload_set(function_or_none(held), functions);
         /* [dcl.spec.auto]/12: the return type of the function chosen is
            deduced from its body, below; a candidate's body is not
            instantiated by the call that does not choose it */
@@ -887,12 +889,11 @@ AnalysisResult SemanticAnalysis::member_template_call(
  * through an object expression "evaluated" and then discarded
  * ([over.match.funcs]/4), or by name alone: a comma's left operand.
  */
-AnalysisResult
-SemanticAnalysis::static_member_call(SyntaxRef n, sema::Function f,
-                                     Optional<const ExpressionMeaning &> object,
-                                     const OwnedArray<SyntaxElement> &arguments,
-                                     OwnedArray<ExpressionMeaning> &early,
-                                     ExpressionMeaning &m, EntityIndex through)
+AnalysisResult SemanticAnalysis::static_member_call(
+    SyntaxRef n, sema::Function f, Optional<const ExpressionMeaning &> object,
+    const OwnedArray<SyntaxElement> &arguments,
+    OwnedArray<ExpressionMeaning> &early, ExpressionMeaning &m,
+    Optional<sema::Class> through)
 {
     TokenIndex at = n.first_token();
     EntityIndex object_class = {};
@@ -900,10 +901,11 @@ SemanticAnalysis::static_member_call(SyntaxRef n, sema::Function f,
         object_class = type_table[object.value().type.unqualified()].entity;
     Optional<sema::Scope> named_in = optional_scope(object_class);
     if (through)
-        named_in = optional_scope(through);
+        named_in = optional_scope(index_of(through));
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed, member_access_allowed(at, f, index_of(named_in)));
+    VTRY(allowed,
+         member_access_allowed(at, f, class_or_none(index_of(named_in))));
     if (object && object.value().category == ValueCategory::Prvalue &&
         entity_table[object_class].details().destructor)
         /* the temporary's destruction ([class.temporary]/4) */
@@ -922,7 +924,7 @@ SemanticAnalysis::static_member_call(SyntaxRef n, sema::Function f,
     if (object)
         callee.node = expression_node(SemanticNode::Kind::Comma, callee, at,
                                       object.value().node, callee.node);
-    return call_with(n, callee, entity_table[f].type, {}, 0, arguments, early,
+    return call_with(n, callee, entity_table[f].type, {}, {}, arguments, early,
                      m);
 }
 
@@ -946,12 +948,11 @@ bool SemanticAnalysis::has_this_object()
 
 /* member function f called on object (of its class or a class derived
    from it) with the arguments: [expr.call]/2's class member access */
-AnalysisResult
-SemanticAnalysis::bound_member_call(SyntaxRef n, sema::Function f,
-                                    const ExpressionMeaning &object,
-                                    const OwnedArray<SyntaxElement> &arguments,
-                                    OwnedArray<ExpressionMeaning> &early,
-                                    ExpressionMeaning &m, EntityIndex through)
+AnalysisResult SemanticAnalysis::bound_member_call(
+    SyntaxRef n, sema::Function f, const ExpressionMeaning &object,
+    const OwnedArray<SyntaxElement> &arguments,
+    OwnedArray<ExpressionMeaning> &early, ExpressionMeaning &m,
+    Optional<sema::Class> through)
 {
     TokenIndex at = n.first_token();
     ExpressionMeaning e = object;
@@ -959,7 +960,7 @@ SemanticAnalysis::bound_member_call(SyntaxRef n, sema::Function f,
     const Entity x = entity_table[f];
     EntityIndex named_in = object_class;
     if (through)
-        named_in = through;
+        named_in = index_of(through);
     /* [class.protected]: a protected member named through a base class
        (I::f, naming class I) is used on an object of the using class's
        type: the object's class is the one the access is checked for */
@@ -967,7 +968,7 @@ SemanticAnalysis::bound_member_call(SyntaxRef n, sema::Function f,
         named_in = object_class;
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed, member_access_allowed(at, f, named_in));
+    VTRY(allowed, member_access_allowed(at, f, class_or_none(named_in)));
     if (x.enclosing != object_class) {
         /* [class.access.base]/6: the object converts to the naming class;
            access to the member through it was checked above (a public

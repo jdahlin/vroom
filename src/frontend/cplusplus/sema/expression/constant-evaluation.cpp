@@ -4127,9 +4127,9 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
            that a constant expression reads them (cppgc's GetTypename
            compares __PRETTY_FUNCTION__ with __builtin_strncmp) */
         OwnedBuffer text;
-        if (!predefined_name_text(predefined_name_node.function(),
-                                  static_cast<PredefinedNameForm>(x.op), text,
-                                  x.at) ||
+        if (!predefined_name_text(
+                function_or_none(predefined_name_node.function()),
+                static_cast<PredefinedNameForm>(x.op), text, x.at) ||
             text.size() + 1 > constant_full_expression_limit)
             return CONST_UNKNOWN;
         object = text_object(state, text.data(), text.size());
@@ -5522,7 +5522,8 @@ Constness SemanticAnalysis::evaluate_source_location(ConstantEvaluation &state,
     EntityIndex function = x.entity_b();
     auto which = static_cast<SourceLocationBuiltin>(x.op);
     if (which == SourceLocationBuiltin::PlacedObject)
-        return source_location_object(state, at, function, x.type, v);
+        return source_location_object(state, at, function_or_none(function),
+                                      x.type, v);
     if (state.call_site_at) {
         at = state.call_site_at;
         function = state.call_site_function;
@@ -5548,7 +5549,8 @@ Constness SemanticAnalysis::evaluate_source_location(ConstantEvaluation &state,
             common::buffer_append(text.get(), name, length);
         }
     } else if (which == SourceLocationBuiltin::Object) {
-        return source_location_object(state, at, function, x.type, v);
+        return source_location_object(state, at, function_or_none(function),
+                                      x.type, v);
     } else {
         const char *name = "";
         if (p.file_name)
@@ -5568,11 +5570,9 @@ Constness SemanticAnalysis::evaluate_source_location(ConstantEvaluation &state,
    of a read-only std::source_location::__impl holding the file name, the
    function's name as __PRETTY_FUNCTION__ has it, the line and the column,
    its members found by their names (the ones clang requires) */
-Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
-                                                   TokenIndex at,
-                                                   EntityIndex function,
-                                                   QualifiedType pointer,
-                                                   ConstantValue &v)
+Constness SemanticAnalysis::source_location_object(
+    ConstantEvaluation &state, TokenIndex at, Optional<sema::Function> function,
+    QualifiedType pointer, ConstantValue &v)
 {
     QualifiedType impl_type = type_table[pointer.unqualified()].operand;
     const struct Type &impl = type_table[impl_type.unqualified()];
@@ -5580,7 +5580,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
         return CONST_UNKNOWN;
     const Entity &k = entity_table[impl.entity];
     OwnedBuffer function_text;
-    if (function && (!keep_pretty_function(function_of(function)) ||
+    if (function && (!keep_pretty_function(function_of(index_of(function))) ||
                      !predefined_name_text(function, PredefinedNameForm::Pretty,
                                            function_text, at)))
         return CONST_UNKNOWN;
@@ -5638,7 +5638,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
     for (uint32_t i = 0; i < state.objects.size(); i++) {
         const ConstantEvaluation::Object &seen = state.objects[i];
         if (!seen.source_location || !seen.tree ||
-            semantics[seen.tree].entity_b() != function ||
+            semantics[seen.tree].entity_b() != index_of(function) ||
             semantics[seen.tree].type.unqualified() != pointer.unqualified())
             continue;
         const char *seen_file =
@@ -5674,7 +5674,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
     m.type = QualifiedType::make(pointer.unqualified(), cv_none);
     m.category = ValueCategory::Prvalue;
     object.tree = expression_node(
-        SemanticNode::Kind::SourceLocation, m, at, 0, function.index(),
+        SemanticNode::Kind::SourceLocation, m, at, 0, index_of(function),
         static_cast<uint8_t>(SourceLocationBuiltin::PlacedObject));
     auto place = state.objects.size();
     append_object(state, object);

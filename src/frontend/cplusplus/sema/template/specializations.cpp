@@ -592,7 +592,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         define_waiting_members(class_of(m.qualifier), m.id,
                                                false, operator_id);
                     match = overload_of_type(e, type, cv, ref);
-                    match = most_constrained_of_type(e, match, type, cv, ref);
+                    match = most_constrained_of_type(e, function_or_none(match),
+                                                     type, cv, ref);
                 }
                 /* a constructor or destructor: the class's own, found by
                    its parameters ([temp.expl.spec]/1 has no return type
@@ -3016,7 +3017,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
         OwnedArray<EntityIndex> functions;
         if (EntityIndex named =
                 entity_table.find(m.qualifier, tokens.identifier(m.id)))
-            overload_set(named, functions);
+            overload_set(function_or_none(named), functions);
         bool plain = !functions.empty();
         for (EntityIndex g : functions)
             if (entity_table[g].kind != Entity::Kind::Function ||
@@ -3211,11 +3212,9 @@ SemanticAnalysis::overload_of_type(EntityIndex first, QualifiedType type,
  * one an explicit specialization names is the most constrained (as
  * clang); match (overload_of_type's) when none is satisfied
  */
-EntityIndex SemanticAnalysis::most_constrained_of_type(EntityIndex first,
-                                                       EntityIndex match,
-                                                       QualifiedType type,
-                                                       Qualifiers cv,
-                                                       RefQualifier ref)
+EntityIndex SemanticAnalysis::most_constrained_of_type(
+    EntityIndex first, Optional<sema::Function> match, QualifiedType type,
+    Qualifiers cv, RefQualifier ref)
 {
     EntityIndex best{};
     for (EntityIndex o = first;
@@ -3234,7 +3233,7 @@ EntityIndex SemanticAnalysis::most_constrained_of_type(EntityIndex first,
             best = o;
     }
     if (!best)
-        return match;
+        return index_of(match);
     return best;
 }
 

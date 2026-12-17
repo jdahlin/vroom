@@ -309,7 +309,8 @@ bool SemanticAnalysis::reference_related(QualifiedType t1, QualifiedType t2,
     return x.kind == Type::Kind::ClassType && y.kind == Type::Kind::ClassType &&
            entity_table[x.entity].kind == Entity::Kind::ClassType &&
            entity_table[y.entity].kind == Entity::Kind::ClassType &&
-           base_step(y.entity, class_of(x.entity), ambiguous) != EntityIndex{};
+           base_step(class_or_none(y.entity), class_of(x.entity), ambiguous) !=
+               EntityIndex{};
 }
 
 /* [dcl.init.ref]/4: ""cv1 T1" is reference-compatible with "cv2 T2" if a
@@ -1088,9 +1089,10 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
             at, "dcl.init", "a class initialized from an unknown type");
     const bool same = m.type.unqualified() == type.unqualified();
     bool ambiguous = false;
-    const bool related = !same && source.kind == Type::Kind::ClassType &&
-                         base_step(source.entity, class_of(target.entity),
-                                   ambiguous) != EntityIndex{};
+    const bool related =
+        !same && source.kind == Type::Kind::ClassType &&
+        base_step(class_or_none(source.entity), class_of(target.entity),
+                  ambiguous) != EntityIndex{};
     const bool before17 =
         tokens.files.behavior.edition < StandardEdition::Cplusplus17;
     /* before C++17 a prvalue of the class initializes the object by its
@@ -2693,7 +2695,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
             if (!arraylike)
                 default_initializer = members[i].default_initializer;
             VTRY(r, omitted_element_value(list, element, default_initializer,
-                                          target.entity, one));
+                                          class_or_none(target.entity), one));
         }
         all = combined_constness(all, one.evaluation);
         elements.append(one.node);
@@ -3085,7 +3087,7 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
 /* the value of an element no clause initializes ([dcl.init.aggr]/5) */
 AnalysisResult SemanticAnalysis::omitted_element_value(
     SyntaxRef list, QualifiedType element, SyntaxRef default_initializer,
-    EntityIndex owner, InitializedValue &one)
+    Optional<sema::Class> owner, InitializedValue &one)
 {
     if (default_initializer) {
         /* (5.1): "If the element has a default member initializer
@@ -3098,8 +3100,9 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         /* [abi:closure-types] a lambda in it is the data member's, one
            closure type with the constructors' */
         EntityIndex initialized = {};
-        if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
-            for (EntityIndex k : members_of(class_of(owner))) {
+        if (owner &&
+            entity_table[index_of(owner)].kind == Entity::Kind::ClassType)
+            for (EntityIndex k : members_of(class_of(index_of(owner)))) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)
                     initialized = k;
@@ -3108,9 +3111,8 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         if (initializer_names_nothing(default_initializer)) {
             VTRY(r, initializer(default_initializer, member_type, one));
         } else {
-            VTRY(r, member_default_in_aggregate(list, as_class(owner),
-                                                default_initializer,
-                                                member_type, one));
+            VTRY(r, member_default_in_aggregate(
+                        list, owner, default_initializer, member_type, one));
         }
         /* (one that names members is wrapped, with the aggregate as its
            `this`: what it initializes with is the wrapped value) */
@@ -3685,7 +3687,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
         VTRY(r, omitted_element_checks(list, element,
                                        static_cast<bool>(default_initializer)));
         VTRY_SET(r, omitted_element_value(list, element, default_initializer,
-                                          target.entity, one));
+                                          class_or_none(target.entity), one));
         all = combined_constness(all, one.evaluation);
         elements.append(one.node);
     }

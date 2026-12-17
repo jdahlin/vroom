@@ -321,7 +321,8 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
     bool ambiguous = false;
     if (!defining_class || is_namespace(q.entity) ||
         entity_table[q.entity].kind != Entity::Kind::ClassType ||
-        !base_step(defining_class->index(), class_of(q.entity), ambiguous))
+        !base_step(class_or_none(defining_class->index()), class_of(q.entity),
+                   ambiguous))
         return not_supported_because(
             n, "namespace.udecl",
             "a using of a conversion function of a class not found as a base");
@@ -670,7 +671,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         !function_template_of(held) &&
         (class_template_of(held) || alias_template_of(held))) {
         bool amb = false;
-        if (base_step(scope_of(defining_class), class_of(q.entity), amb)) {
+        if (base_step(class_or_none(scope_of(defining_class)),
+                      class_of(q.entity), amb)) {
             if (name == entity_table[scope_of(defining_class)].name)
                 return ill_formed(n,
                                   "a member shall not have the name of its "
@@ -704,7 +706,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         entity_table[q.entity].kind == Entity::Kind::ClassType &&
         member_function_template_of(held)) {
         bool amb = false;
-        if (base_step(scope_of(defining_class), class_of(q.entity), amb))
+        if (base_step(class_or_none(scope_of(defining_class)),
+                      class_of(q.entity), amb))
             class_base_template_using = true;
     }
     if (found.unknown && !found.ambiguous && held &&
@@ -741,7 +744,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 /* (as function_template_definition holds the name of
                    functions declared before a template) */
                 OwnedArray<EntityIndex> functions;
-                overload_set(prior, functions);
+                overload_set(function_or_none(prior), functions);
                 prior = entity_table.make(Entity::Kind::None, name, scope);
                 entity_table[prior].held_by_template = true;
                 entity_table.bind(scope, name, prior, true);
@@ -1007,7 +1010,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                    functions so the templates join the overload set without
                    mutating the base's bindings */
                 OwnedArray<EntityIndex> introduced;
-                overload_set(e, introduced);
+                overload_set(function_or_none(e), introduced);
                 EntityIndex head{};
                 EntityIndex last{};
                 for (EntityIndex f : introduced) {
@@ -1126,7 +1129,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             entity_table[prior].held_by_template && is_namespace(scope) &&
             function_template_of(prior)) {
             OwnedArray<EntityIndex> functions;
-            overload_set(e, functions);
+            overload_set(function_or_none(e), functions);
             for (EntityIndex f : functions) {
                 bool present = false;
                 for (const TemplateNameFunction &x : template_name_functions)

@@ -128,7 +128,8 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
                     n, "expr.dynamic.cast",
                     "a dynamic_cast involving an incomplete class");
             bool ambiguous = false;
-            if (src == dst || base_step(src, class_of(dst), ambiguous))
+            if (src == dst ||
+                base_step(class_or_none(src), class_of(dst), ambiguous))
                 return explicit_conversion(n, to, m, CastKind::Static);
         }
         Optional<sema::Class> source = as_class(src);
@@ -203,7 +204,7 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
         return ill_formed(n, "a dynamic_cast to or from an incomplete class",
                           "expr.dynamic.cast");
     bool ambiguous = false;
-    if (src == dst || base_step(src, class_of(dst), ambiguous))
+    if (src == dst || base_step(class_or_none(src), class_of(dst), ambiguous))
         return explicit_conversion(n, to, m, CastKind::Static);
     Optional<sema::Class> source = as_class(src);
     if (!source || !source->polymorphic())
@@ -2036,8 +2037,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                is no object, and only a static member function can be
                called ([class.static.mfct]/2) */
             bool related = from && (named_in == from->index() ||
-                                    base_step(from->index(), class_of(named_in),
-                                              ambiguous));
+                                    base_step(class_or_none(from->index()),
+                                              class_of(named_in), ambiguous));
             if (ambiguous)
                 return not_supported_because(
                     n, "temp.mem",
@@ -2060,7 +2061,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                gave the member its access) */
             return member_template_call(n, held, implied, arguments, early,
                                         as_written, written_at, m,
-                                        qualified_in);
+                                        class_or_none(qualified_in));
         }
         adl_template_found = false;
         {
@@ -2191,7 +2192,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                     "argument-dependent lookup that failed or found nothing "
                     "for a name");
             for (EntityIndex e : set)
-                overload_set(e, found_by_adl);
+                overload_set(function_or_none(e), found_by_adl);
             if (several) {
                 r = with_value(overloaded_callee, t,
                                [&] { return named_entity(t, set[0], f); });
@@ -2323,7 +2324,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             /* the functions of the sets found: [over.call.func]/3's
                candidate functions */
             for (EntityIndex e : set)
-                overload_set(e, found_by_adl);
+                overload_set(function_or_none(e), found_by_adl);
             if (first_early) {
                 /* the callee named here: its own lookup would not tell
                    the later declarations apart */
@@ -2421,7 +2422,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         qualified_callee_functions.clear();
         r = expression(callee, f);
         for (EntityIndex e : qualified_callee_functions)
-            overload_set(e, found_by_adl);
+            overload_set(function_or_none(e), found_by_adl);
         qualified_callee_functions.clear();
     }
     if (EntityIndex held = member_template_name) {
@@ -2441,7 +2442,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         if (written_at)
             as_written = written;
         return member_template_call(n, held, object, arguments, early,
-                                    as_written, written_at, m, through);
+                                    as_written, written_at, m,
+                                    class_or_none(through));
     }
     if (r != AnalysisResult::WellFormed)
         return r;
@@ -2570,9 +2572,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     if (named && entity_table[named].conversion_function)
         set.append(named);
     else if (named)
-        overload_set(named, set);
+        overload_set(function_or_none(named), set);
     for (EntityIndex e : found_by_adl)
-        overload_set(e, set);
+        overload_set(function_or_none(e), set);
     if (hiding_late) {
         size_t kept = 0;
         for (EntityIndex e : set)
@@ -2588,7 +2590,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         const sema::Class in = class_of(entity_table[set[0]].enclosing);
         bool ambiguous = false;
         if (from &&
-            (in == from->index() || base_step(from->index(), in, ambiguous)) &&
+            (in == from->index() ||
+             base_step(class_or_none(from->index()), in, ambiguous)) &&
             !ambiguous) {
             ExpressionMeaning self;
             VTRY_SET(r, this_pointer(semantics[f.node].at, self));
@@ -2650,7 +2653,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             VTRY(du, unavailable_use(semantics[f.node].at, set[0]));
         }
     }
-    return call_with(n, f, function_type, object, member, arguments, early, m);
+    return call_with(n, f, function_type, object, function_or_none(member),
+                     arguments, early, m);
 }
 
 /*
@@ -3715,7 +3719,7 @@ AnalysisResult SemanticAnalysis::template_call(
     if (!template_id)
         for (EntityIndex head : others) {
             OwnedArray<EntityIndex> overloads;
-            overload_set(head, overloads);
+            overload_set(function_or_none(head), overloads);
             for (EntityIndex e : overloads) {
                 bool present = false;
                 for (EntityIndex g : functions)
@@ -4018,7 +4022,7 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
 AnalysisResult
 SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                             QualifiedType function_type, SemanticIndex object,
-                            EntityIndex member,
+                            Optional<sema::Function> member,
                             const OwnedArray<SyntaxElement> &arguments,
                             const OwnedArray<ExpressionMeaning> &early,
                             ExpressionMeaning &m, bool operator_expression)
@@ -4033,7 +4037,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        function exists and is unique, overload resolution succeeds ...
        Otherwise overload resolution fails and the invocation is
        ill-formed." */
-    EntityIndex called = member;
+    EntityIndex called = index_of(member);
     if (!called && f.entity &&
         entity_table[f.entity].kind == Entity::Kind::Function)
         called = f.entity;
@@ -4227,7 +4231,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
             argument_nodes.append(e.node);
             continue;
         }
-        VTRY(passed, ellipsis_argument(n, e, called));
+        VTRY(passed, ellipsis_argument(n, e, function_or_none(called)));
         argument_nodes.append(e.node);
     }
     /* [expr.call]/7: "If there is no corresponding argument, the default
@@ -4328,14 +4332,14 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         named.type = function_type;
         named.category = ValueCategory::Lvalue;
         named.evaluation = Constness::Constant;
-        named.entity = member;
+        named.entity = index_of(member);
         callee = expression_node(SemanticNode::Kind::Entity, named,
-                                 n.first_token(), member.index());
+                                 n.first_token(), index_of(member));
     }
     /* [class.virtual]/16: "Explicit qualification with the scope operator
        ([expr.prim.id.qual]) suppresses the virtual call mechanism" */
     bool dispatched = false;
-    if (member && entity_table[member].virtual_)
+    if (member && entity_table[index_of(member)].virtual_)
         /* [over.match.oper]/2: an operator expression is the call of
            x.operator@(y), a call of an unqualified name */
         dispatched = operator_expression || !callee_is_qualified(n);
@@ -4357,9 +4361,9 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
 
 /* [expr.call]/12 of the argument m passed for an ellipsis, after the lvalue
    conversions: its type checked and promoted */
-AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
-                                                   ExpressionMeaning &e,
-                                                   EntityIndex called)
+AnalysisResult
+SemanticAnalysis::ellipsis_argument(SyntaxRef n, ExpressionMeaning &e,
+                                    Optional<sema::Function> called)
 {
     promote_enumeration(e);
     FundamentalType passed = fundamental_of(e.type);
@@ -4387,7 +4391,7 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
         /* (a builtin's own argument checks are its own: clang's builtins
            take no class through the ellipsis) */
         bool builtin_call =
-            called && (entity_table[called].gnu_flags &
+            called && (entity_table[index_of(called)].gnu_flags &
                        (GnuFlag::CompilerBuiltin | GnuFlag::LibraryFunction));
         /* [expr.call]/12 restricts a "potentially-evaluated argument of
            class type": one in an operand of decltype, sizeof or typeid is

@@ -2023,7 +2023,8 @@ AnalysisResult SemanticAnalysis::construct(
                 bool ambiguous = false;
                 if (o.kind == Type::Kind::ClassType &&
                     (o.entity == from ||
-                     base_step(o.entity, class_of(from), ambiguous)) &&
+                     base_step(class_or_none(o.entity), class_of(from),
+                               ambiguous)) &&
                     (o.entity == c ||
                      base_step(c, class_of(o.entity), ambiguous)))
                     continue;
@@ -2101,7 +2102,7 @@ AnalysisResult SemanticAnalysis::construct(
          best_viable_function(at, candidates, none_value, arguments, best,
                               no_viable_out,
                               (!copy || same_class_copy) && !second_conversion,
-                              written_arguments, list_class));
+                              written_arguments, class_or_none(list_class)));
     if (no_viable)
         return parenthesized_aggregate_initialization(at, type, arguments,
                                                       result);
@@ -2143,7 +2144,7 @@ AnalysisResult SemanticAnalysis::construct(
     if (constructing_base)
         object_class = {};
     VTRY(allowed, member_access_allowed(at.first_token(), declared_of(chosen),
-                                        object_class));
+                                        class_or_none(object_class)));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
     if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
         ((arguments.empty() && cxx03_default_used(cls)) ||
@@ -2179,7 +2180,7 @@ AnalysisResult SemanticAnalysis::construct(
         bool ambiguous = false;
         EntityIndex from = type_table[arguments[0].type.unqualified()].entity;
         if (from != c) {
-            if (base_step(from, cls, ambiguous)) {
+            if (base_step(class_or_none(from), cls, ambiguous)) {
                 /* its const X& bound to the base class subobject */
                 VTRY(r, to_base(at.first_token(), cls, arguments[0]));
             } else {

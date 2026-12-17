@@ -315,7 +315,8 @@ bool SemanticAnalysis::list_is_identity(SyntaxElement list, EntityIndex x)
     if (t.kind != Type::Kind::ClassType)
         return false;
     bool ambiguous = false;
-    return t.entity == x || base_step(t.entity, class_of(x), ambiguous);
+    return t.entity == x ||
+           base_step(class_or_none(t.entity), class_of(x), ambiguous);
 }
 
 /*
@@ -555,22 +556,22 @@ bool SemanticAnalysis::declared_past_horizon(sema::Function e,
            entity_table.declaration(d).node.first_token() > lookup_horizon;
 }
 
-void SemanticAnalysis::overload_set(EntityIndex e,
+void SemanticAnalysis::overload_set(Optional<sema::Function> e,
                                     OwnedArray<EntityIndex> &out) const
 {
     size_t first = out.size();
-    for (EntityIndex overload : overloads_of(e)) {
+    for (EntityIndex overload : overloads_of(index_of(e))) {
         /* a class's copy of a base's function stands for it, and a copy of
            a copy (a class template's specialization of its pattern's) too:
            the function at the end of the chain, which is the one defined
            (V8's TracedReference<T>::Reset() chose a copy: a symbol nothing
            defined, called at address 0) */
-        e = overload;
-        while (entity_table[e].details().using_shadow_of)
-            e = entity_table[e].details().using_shadow_of;
+        EntityIndex current = overload;
+        while (entity_table[current].details().using_shadow_of)
+            current = entity_table[current].details().using_shadow_of;
         bool seen = false;
         for (EntityIndex other : out)
-            if (other == e)
+            if (other == current)
                 seen = true;
         /* [namespace.udecl]/15 (C++20 /14): "When a using-declarator brings
            declarations from a base class into a derived class, member
@@ -581,7 +582,7 @@ void SemanticAnalysis::overload_set(EntityIndex e,
            ends with the base's functions its using-declaration introduced,
            after the class's own, and one of them with the signature of a
            function before it in the chain is hidden */
-        const Entity &x = entity_table[e];
+        const Entity &x = entity_table[current];
         if (x.kind == Entity::Kind::Function &&
             entity_table[x.enclosing].kind == Entity::Kind::ClassType)
             for (size_t i = first; i < out.size() && !seen; i++) {
@@ -594,7 +595,7 @@ void SemanticAnalysis::overload_set(EntityIndex e,
                     seen = true;
             }
         if (!seen)
-            out.append(e);
+            out.append(current);
     }
 }
 
@@ -614,7 +615,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
     const OwnedArray<ExpressionMeaning> &arguments, size_t &chosen,
     Optional<bool &> none_viable, bool user_defined,
     Optional<const OwnedArray<SyntaxElement> &> written_arguments,
-    EntityIndex list_class)
+    Optional<sema::Class> list_class)
 {
     size_t n = arguments.size();
     /* each candidate's conversion sequences: the implicit object
@@ -722,9 +723,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                type_table[list_target.unqualified()].kind ==
                                    Type::Kind::ClassType &&
                                type_table[list_target.unqualified()].entity ==
-                                   list_class &&
+                                   index_of(list_class) &&
                                !list_is_identity(written_arguments.value()[k],
-                                                 list_class)) {
+                                                 index_of(list_class))) {
                         /* [over.best.ics]/4: "user-defined conversion
                            sequences are not considered" for this
                            parameter, of a copy or move constructor */

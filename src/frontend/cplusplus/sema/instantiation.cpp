@@ -148,7 +148,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             r = deduction_guide_type(ft.declarator, lambda_type);
         } else if (lambda) {
             stage = LambdaStage;
-            r = lambda_specialization(ft.declarator, false, lambda_type, 0);
+            r = lambda_specialization(ft.declarator, false, lambda_type, {});
         } else if (constructor && specifiers) {
             stage = ConstructorStage;
             r = constructor_specifiers(first_element(d_syntax.elements(d_skip)),
@@ -643,7 +643,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         QualifiedType type;
         r = lambda_specialization(
             ft.definition, true, type,
-            instantiations.at_index(index).specialization);
+            function_or_none(instantiations.at_index(index).specialization));
     } else {
         ScopedValue saved_friend(friend_allowed, ft.friend_class != 0);
         /* (its declarator again, in the template's context, as when the

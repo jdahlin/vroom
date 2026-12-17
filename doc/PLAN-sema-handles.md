@@ -69,7 +69,7 @@ entity in one of its cases.
 | H1 | `declared_of()` and `sema::Declared` for four or more kinds | 48 | 29 done; those that may be none or are tested for none are left |
 | H2 | `sema::TemplateName` | 30 | 28 done; two that test for none are left |
 | H3 | Pair classes: Function/Variable, StructuredBinding/Variable, Field/Function | 16 | 14 done (sema/pair-type.h); two that test for none are left |
-| H4 | `Optional<sema::Class>` and `Optional<sema::Function>` | 25 | |
+| H4 | `Optional<sema::Class>` and `Optional<sema::Function>` | 25 | 26 done; their bodies and callers still convert with index_of() and class_or_none() |
 | H5 | What remains, read one by one (scopes, types' entities, `Kind::None`) | rest | |
 
 H1 first: it is mechanical, and narrowing a `Declared` parameter to a pair or

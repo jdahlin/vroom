@@ -146,15 +146,15 @@ bool SemanticAnalysis::parenthesized_array_type_id(SyntaxElement n,
 }
 
 AnalysisResult SemanticAnalysis::allocation_functions(
-    SyntaxRef n, AllocationFunction kind, EntityIndex c,
+    SyntaxRef n, AllocationFunction kind, Optional<sema::Class> c,
     OwnedArray<EntityIndex> &set, bool &in_class, bool class_complete,
     Optional<EntityIndex &> templates)
 {
     implicit_allocation_functions();
     uint32_t name = allocation_function_name(kind);
     in_class = false;
-    require_complete(c);
-    if (c && !class_complete && !entity_table[c].details().size &&
+    require_complete(index_of(c));
+    if (c && !class_complete && !entity_table[index_of(c)].details().size &&
         allocation_names_spelled() != allocation_declarations_analysed)
         /* Before its layout, the class may declare one analysis has not
            followed. A class with a size has had its members and bases
@@ -164,7 +164,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
             "an allocation function lookup in a class not yet fully analysed");
     if (c) {
         LookupResult found =
-            lookup_qualified(scope_at(c), name, LookupFilter::Any);
+            lookup_qualified(scope_at(index_of(c)), name, LookupFilter::Any);
         if (templates && found.unknown && !found.ambiguous && !found.entity &&
             member_function_template_of(found.unknown_entity)) {
             /* only member function templates of the name: [class.free]/1,
@@ -198,7 +198,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
                 if (templates)
                     templates.value() = member_templates_of(found.entity);
             }
-            overload_set(found.entity, set);
+            overload_set(function_or_none(found.entity), set);
             /* [impl.clang] one whose declaration was in error takes no
                part: when none is left, the global ones are looked up */
             size_t kept = 0;
@@ -237,7 +237,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
         return not_supported_because(
             n, "basic.stc.dynamic",
             "no usable global allocation or deallocation function found");
-    overload_set(found.entity, set);
+    overload_set(function_or_none(found.entity), set);
     return AnalysisResult::WellFormed;
 }
 
@@ -265,8 +265,8 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
     OwnedArray<EntityIndex> set;
     bool in_class = false;
     EntityIndex templates;
-    VTRY(r,
-         allocation_functions(n, kind, scope, set, in_class, true, templates));
+    VTRY(r, allocation_functions(n, kind, class_or_none(scope), set, in_class,
+                                 true, templates));
     TypeIndex wanted = entity_table[allocation].type.unqualified();
     auto matches = [&](QualifiedType t) {
         const struct Type &f = type_table[t.unqualified()];
@@ -659,15 +659,15 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         }
         /* the class's operator delete[], [impl.clang] as clang looks it up,
            ::new or not */
-        VTRY_SET(r, array_cookie(n, c, type, false, cookie));
+        VTRY_SET(r, array_cookie(n, class_or_none(c), type, false, cookie));
         if (value_initialized && c) {
             /* [class.free]: an ambiguous operator delete[] of the class is
                found here too (the lookup refuses it) */
             OwnedArray<EntityIndex> deallocations;
             bool in_class_delete = false;
-            VTRY_SET(r,
-                     allocation_functions(n, AllocationFunction::DeleteArray, c,
-                                          deallocations, in_class_delete));
+            VTRY_SET(r, allocation_functions(n, AllocationFunction::DeleteArray,
+                                             class_or_none(c), deallocations,
+                                             in_class_delete));
         }
     }
     /* [expr.new]/(array of class type): the destructor is potentially
@@ -812,8 +812,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     if (global)
         scope = global_scope();
     EntityIndex templates = 0;
-    VTRY_SET(r, allocation_functions(n, kind, scope, set, in_class, false,
-                                     templates));
+    VTRY_SET(r, allocation_functions(n, kind, class_or_none(scope), set,
+                                     in_class, false, templates));
     OwnedArray<OverloadCandidate> candidates;
     OwnedArray<uint32_t> first_arguments;
     OwnedArray<TemplateArgument> all;
@@ -889,8 +889,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        "'operator new[]' is unavailable") */
     VTRY_SET(r, unavailable_use(n.first_token(), function));
     /* [expr.new]/24: "... access and ambiguity control are done" */
-    VTRY_SET(r,
-             member_access_allowed(n.first_token(), declared_of(function), c));
+    VTRY_SET(r, member_access_allowed(n.first_token(), declared_of(function),
+                                      class_or_none(c)));
     if (candidates[chosen].template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated */
@@ -917,8 +917,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 free_kind = AllocationFunction::DeleteArray;
             OwnedArray<EntityIndex> deallocations;
             bool in_class_delete = false;
-            VTRY_SET(r, allocation_functions(n, free_kind, c, deallocations,
-                                             in_class_delete, true));
+            VTRY_SET(r, allocation_functions(n, free_kind, class_or_none(c),
+                                             deallocations, in_class_delete,
+                                             true));
             /* with an unsized usual deallocation function in the class, the
                (void*, std::size_t) one is the placement form (clang) */
             bool unsized_usual = false;
@@ -1217,7 +1218,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            error of the new-expression, clang's too */
         /* (before C++11 clang requires the destructor's operator delete
            here: reported) */
-        r = usual_deallocation(n, c, how, deallocation, sized);
+        r = usual_deallocation(n, class_or_none(c), how, deallocation, sized);
         if (r != AnalysisResult::WellFormed)
             return r;
         if (!deallocation &&
@@ -1225,7 +1226,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             return AnalysisResult::WellFormed;
         if (deallocation)
             VTRY_SET(r, member_access_allowed(n.first_token(),
-                                              declared_of(deallocation), c));
+                                              declared_of(deallocation),
+                                              class_or_none(c)));
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
         if (array && deallocation && entity_table[deallocation].deleted)

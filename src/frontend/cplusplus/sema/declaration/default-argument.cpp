@@ -463,10 +463,11 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
 
 void SemanticAnalysis::defer_default_arguments(
     sema::Function f, SyntaxRef declaration,
-    const OwnedArray<ParameterMeaning> &list, EntityIndex complete_class)
+    const OwnedArray<ParameterMeaning> &list,
+    Optional<sema::Class> complete_class)
 {
     PendingDefaultArguments p;
-    p.complete_class = complete_class;
+    p.complete_class = index_of(complete_class);
     p.function = function_of(f);
     p.declaration = declaration;
     p.first = member_default_parameters.size();

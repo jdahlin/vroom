@@ -267,8 +267,8 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
         alone = a.first_token();
     if (alone)
         if (SyntaxElement alias_type_id =
-                analysis.constraint_member_alias_type_id(constraint_members,
-                                                         alone))
+                analysis.constraint_member_alias_type_id(
+                    analysis.class_or_none(constraint_members), alone))
             return constraint_written_type(t, alias_type_id);
     if (!a.is_token()) {
         if (constraint_written_type(t, written))
@@ -282,8 +282,9 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     EntityIndex pe =
         analysis.constraint_parameter(analysis.template_name_of(t), a.token());
     if (!pe)
-        pe = analysis.constraint_alias_parameter(analysis.template_name_of(t),
-                                                 a.token(), constraint_members);
+        pe = analysis.constraint_alias_parameter(
+            analysis.template_name_of(t), a.token(),
+            analysis.class_or_none(constraint_members));
     if (pe)
         return emit_param(pe);
     /* a fundamental type keyword (int, long, char, ...) */

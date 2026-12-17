@@ -1424,7 +1424,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
         entity_table[scope].kind != Entity::Kind::ClassType)
         home = scope.innermost_namespace();
     OwnedArray<EntityIndex> introduced;
-    overload_set(prior, introduced);
+    overload_set(function_or_none(prior), introduced);
     for (EntityIndex f : introduced)
         if (entity_table[f].kind == Entity::Kind::Function &&
             entity_table[f].enclosing != home &&
@@ -1622,7 +1622,7 @@ AnalysisResult SemanticAnalysis::constexpr_redeclaration(TokenIndex id,
 
 /* the function of type's parameters among those first names and those only
    blocks or friends have declared, that is the namespace space's */
-EntityIndex SemanticAnalysis::linked_function(EntityIndex first,
+EntityIndex SemanticAnalysis::linked_function(Optional<sema::Function> first,
                                               sema::Scope space, uint32_t name,
                                               QualifiedType type,
                                               bool enable_if) const
@@ -1784,11 +1784,12 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                still what a declaration of its signature would redeclare */
             target = visible.entity;
             if (kind == Entity::Kind::Function) {
-                target = linked_function(visible.entity, space, name, type,
-                                         enable_if);
+                target = linked_function(function_or_none(visible.entity),
+                                         space, name, type, enable_if);
                 if (!target)
-                    target = linked_function(entity_table.find(space, name),
-                                             space, name, type, enable_if);
+                    target = linked_function(
+                        function_or_none(entity_table.find(space, name)), space,
+                        name, type, enable_if);
             }
             overloading = !target;
         } else if (visible.found_in == space && has_linkage &&
@@ -1839,7 +1840,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             }
         if (!target && functions) {
             /* (a function of another signature is an overload) */
-            target = linked_function(member, space, name, type, enable_if);
+            target = linked_function(function_or_none(member), space, name,
+                                     type, enable_if);
             overloading = !target;
         }
         /* the variable the block declares is the namespace's, declared

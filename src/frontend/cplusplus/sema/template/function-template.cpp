@@ -39,14 +39,14 @@ static bool conversion_has_placeholder(SyntaxRef id)
  * ([class.ctor]/4), its decl-specifier-seq optional.
  */
 AnalysisResult SemanticAnalysis::function_template_declarator(
-    SyntaxRef definition, uint32_t lead, EntityIndex member_of,
+    SyntaxRef definition, uint32_t lead, Optional<sema::Class> member_of,
     sema::Scope scope, Specified &s, DeclaratorMeaning &m, QualifiedType &type)
 {
     bool specifiers = first_element(definition.elements(lead))
                           .is(SyntaxKind::DeclSpecifierSeq);
     bool constructor =
         member_of && declares_special_member(
-                         class_of(member_of),
+                         class_of(index_of(member_of)),
                          first_element(definition.elements(lead + specifiers)));
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
@@ -153,7 +153,8 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
         if (member_of)
             member_template_declarator(0);
         if (r == AnalysisResult::WellFormed)
-            r = misplaced_function_qualifiers(definition, type, member_of != 0);
+            r = misplaced_function_qualifiers(definition, type,
+                                              member_of.has_value());
     }
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
@@ -276,7 +277,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                                       "temp.decls");
     }
     VTRY(r,
-         function_template_declarator(definition, lead, 0, scope, s, m, type));
+         function_template_declarator(definition, lead, {}, scope, s, m, type));
     /* an operator function template (libc++'s byte& operator<<=(byte&,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
@@ -723,7 +724,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         (used_here || (entity_table[prior].enclosing == outer &&
                        !entity_table.bound_by_using(outer, name))) &&
         !entity_table[prior].nonstatic_member) {
-        overload_set(prior, functions);
+        overload_set(function_or_none(prior), functions);
         prior = make_held_name(name, scope_at(outer));
         entity_table.bind(outer, name, prior);
     }

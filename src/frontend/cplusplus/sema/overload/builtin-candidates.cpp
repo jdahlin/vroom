@@ -367,7 +367,8 @@ void SemanticAnalysis::binary_builtin_candidates(
                 bool ambiguous = false;
                 if (pointee.kind == Type::Kind::ClassType &&
                     (pointee.entity == of ||
-                     base_step(pointee.entity, class_of(of), ambiguous)))
+                     base_step(class_or_none(pointee.entity), class_of(of),
+                               ambiguous)))
                     add_builtin_candidate(p, member, candidates);
             }
 }

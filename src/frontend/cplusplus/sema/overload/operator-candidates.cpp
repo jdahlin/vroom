@@ -317,7 +317,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                         n, "over.match.oper",
                         "a member operator name that is not a usable member "
                         "function");
-                overload_set(found.entity, members);
+                overload_set(function_or_none(found.entity), members);
                 if (op == PreprocessingOpOrPunc::Equal)
                     remove_hidden_assignments(c, members);
             }
@@ -490,7 +490,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             candidates.resize(kept);
         }
         for (EntityIndex e : set)
-            overload_set(e, others);
+            overload_set(function_or_none(e), others);
         /* [temp.dep.candidate]/1: of the functions declared after the
            template, only argument-dependent lookup's are candidates, and
            only for a dependent expression.  Whether this one was is not
@@ -814,7 +814,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */
         VTRY(allowed, member_access_allowed(n.first_token(), declared_of(f),
-                                            object_class));
+                                            class_or_none(object_class)));
     }
     /* [dcl.fct.def.delete]/2 */
     VTRY_SET(r, deleted_use(at, function_of(f)));
@@ -903,8 +903,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 });
     }
     ScopedValue<EntityIndex> callee_scope(explicit_object_callee, f);
-    VTRY_SET(r, call_with(n, callee, entity_table[f].type, object, member,
-                          call_syntax, call_arguments, m, true));
+    VTRY_SET(r, call_with(n, callee, entity_table[f].type, object,
+                          function_or_none(member), call_syntax, call_arguments,
+                          m, true));
     if (from_three_way) {
         /* /8: "If a rewritten operator<=> candidate is selected by overload
            resolution for an operator @, x @ y is interpreted as 0 @ (y <=>
@@ -1086,7 +1087,7 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
     }
     OwnedArray<EntityIndex> functions;
     if (entity_table[g].kind == Entity::Kind::Function)
-        overload_set(g, functions);
+        overload_set(function_or_none(g), functions);
     for (const TemplateNameFunction &named : template_name_functions)
         if (named.name == g)
             functions.append(named.function);

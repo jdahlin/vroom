@@ -1300,7 +1300,7 @@ void SemanticAnalysis::inline_set_functions(EntityIndex held,
             continue;
         if (entity_table[e].kind == Entity::Kind::Function) {
             OwnedArray<EntityIndex> chain;
-            overload_set(e, chain);
+            overload_set(function_or_none(e), chain);
             for (EntityIndex f : chain)
                 add(f);
         } else if (entity_table[e].kind == Entity::Kind::None)
@@ -1928,8 +1928,9 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
        (A<short>::C::B<int*>) is access-checked like any member's name */
     if (qualified && named && !scope.global() && !is_namespace(scope) &&
         entity_table[scope].kind == Entity::Kind::ClassType) {
-        VTRY(allowed, member_access_allowed(template_name.token(),
-                                            declared_of(named), scope));
+        VTRY(allowed,
+             member_access_allowed(template_name.token(), declared_of(named),
+                                   class_or_none(scope)));
     }
     if (!named && !qualified && is_builtin_common_type(name))
         return builtin_common_type(id, type);

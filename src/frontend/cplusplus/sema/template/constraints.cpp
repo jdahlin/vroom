@@ -720,15 +720,14 @@ bool SemanticAnalysis::constraint_parameter_is_own(sema::TemplateName t,
 /* the template parameter that the typedef-name token i spells there is
    declared as alone (using element_type = T;): clang mangles the
    parameter (0: another) */
-EntityIndex
-SemanticAnalysis::constraint_alias_parameter(sema::TemplateName t, TokenIndex i,
-                                             EntityIndex members) const
+EntityIndex SemanticAnalysis::constraint_alias_parameter(
+    sema::TemplateName t, TokenIndex i, Optional<sema::Class> members) const
 {
     /* (a member of a class template's specialization: the alias is one of
        its members, using B = V;) */
     EntityIndex e{};
     if (members)
-        e = entity_table.find(members, tokens.identifier(i));
+        e = entity_table.find(index_of(members), tokens.identifier(i));
     if (!e)
         e = constraint_name(declaring_scope(t), i);
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
@@ -787,12 +786,12 @@ SemanticAnalysis::constraint_own_value_parameter(sema::TemplateName t,
 }
 
 SyntaxElement
-SemanticAnalysis::constraint_member_alias_type_id(EntityIndex members,
+SemanticAnalysis::constraint_member_alias_type_id(Optional<sema::Class> members,
                                                   TokenIndex i) const
 {
     if (!members)
         return {};
-    EntityIndex e = entity_table.find(members, tokens.identifier(i));
+    EntityIndex e = entity_table.find(index_of(members), tokens.identifier(i));
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
         return {};
@@ -1510,7 +1509,8 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         substituting++;
         SubstitutionMark mark = mark_substitution();
         AnalysisResult pr = function_template_declarator(
-            ft.declarator, lead, member_of, scope_at(scope), s, m, type);
+            ft.declarator, lead, class_or_none(member_of), scope_at(scope), s,
+            m, type);
         substituting--;
         if (pr == AnalysisResult::WellFormed) {
             open_parameter_scope();

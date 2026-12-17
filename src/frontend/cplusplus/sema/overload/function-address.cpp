@@ -86,7 +86,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
        template being instantiated are told apart only for a call */
     if (!lookup_horizon && functions_of_several_namespaces(found, declared)) {
         for (EntityIndex d : declared)
-            overload_set(d, out.functions);
+            overload_set(function_or_none(d), out.functions);
         return true;
     }
     if (found.unknown) {
@@ -104,7 +104,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
         out.templates = static_cast<OwnedArray<TemplateRef> &&>(visible);
         inline_set_functions(found.unknown_entity, out.functions);
         if (found.entity)
-            overload_set(found.entity, out.functions);
+            overload_set(function_or_none(found.entity), out.functions);
         return true;
     }
     if (!found.entity)
@@ -112,7 +112,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
     const Entity &first = entity_table[found.entity];
     if (first.kind != Entity::Kind::Function || !first.details().next_overload)
         return false;
-    overload_set(found.entity, out.functions);
+    overload_set(function_or_none(found.entity), out.functions);
     return true;
 }
 
@@ -311,7 +311,7 @@ bool SemanticAnalysis::scoped_function_set(EntityIndex c, TokenIndex at,
         function_template_overloads(found.unknown_entity, out.templates);
         inline_set_functions(found.unknown_entity, out.functions);
         if (found.entity)
-            overload_set(found.entity, out.functions);
+            overload_set(function_or_none(found.entity), out.functions);
         return !out.templates.empty() || !out.functions.empty();
     }
     if (!found.entity)
@@ -321,7 +321,7 @@ bool SemanticAnalysis::scoped_function_set(EntityIndex c, TokenIndex at,
         return false;
     if (!first.details().next_overload && !first.details().member_templates)
         return false;
-    overload_set(found.entity, out.functions);
+    overload_set(function_or_none(found.entity), out.functions);
     if (first.details().member_templates)
         function_template_overloads(first.details().member_templates,
                                     out.templates);
@@ -374,7 +374,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
     SyntaxRef at, const FunctionSet &set, QualifiedType ft, SetSelection &how,
     EntityIndex &function, TemplateRef &template_index,
     OwnedArray<TemplateArgument> &deduced, const char *&why,
-    EntityIndex member_class)
+    Optional<sema::Class> member_class)
 {
     how = SetSelection::None;
     function = 0;
@@ -789,8 +789,9 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
     TemplateRef template_index;
     OwnedArray<TemplateArgument> deduced;
     const char *why = "";
-    AnalysisResult r = select_for_target(
-        0, set, ft, how, function, template_index, deduced, why, member_class);
+    AnalysisResult r =
+        select_for_target(0, set, ft, how, function, template_index, deduced,
+                          why, class_or_none(member_class));
     if (r != AnalysisResult::WellFormed || how == SetSelection::Unknown ||
         how == SetSelection::Ambiguous) {
         s.kind = ConversionSequence::Form::Unknown;
@@ -882,7 +883,7 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     OwnedArray<TemplateArgument> deduced;
     const char *why = "";
     VTRY(r, select_for_target(at, set, ft, how, chosen, template_index, deduced,
-                              why, member_class));
+                              why, class_or_none(member_class)));
     if (how == SetSelection::Ambiguous)
         return ill_formed_at_token(set.at,
                                    "several function template "

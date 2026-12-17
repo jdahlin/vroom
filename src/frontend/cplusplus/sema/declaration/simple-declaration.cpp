@@ -1633,7 +1633,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (found.entity &&
             entity_table[found.entity].kind == Entity::Kind::Function) {
             OwnedArray<EntityIndex> set;
-            overload_set(found.entity, set);
+            overload_set(function_or_none(found.entity), set);
             for (EntityIndex f : set)
                 entity_table[f].unknown_defaults = true;
         }

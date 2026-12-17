@@ -1052,8 +1052,10 @@ uint32_t SemanticAnalysis::invented_parameter_count(SyntaxRef n) const
  * template-parameters' names are the arguments; with body, its
  * compound-statement too, as specialization's body.
  */
-AnalysisResult SemanticAnalysis::lambda_specialization(
-    SyntaxRef n, bool body, QualifiedType &type, EntityIndex specialization)
+AnalysisResult
+SemanticAnalysis::lambda_specialization(SyntaxRef n, bool body,
+                                        QualifiedType &type,
+                                        Optional<sema::Function> specialization)
 {
     SyntaxRef declarator = 0;
     for (SyntaxElement x : n.elements(1))
@@ -1065,7 +1067,7 @@ AnalysisResult SemanticAnalysis::lambda_specialization(
     while (entity_table[around].kind != Entity::Kind::ClassType)
         around = entity_table[around].enclosing;
     l.closure = class_of(around);
-    l.call = specialization;
+    l.call = index_of(specialization);
     l.first_capture = lambda_captures.size();
     /* the closure's captures, made where the lambda-expression is */
     uint32_t made = 0;

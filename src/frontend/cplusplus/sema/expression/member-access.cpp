@@ -183,9 +183,10 @@ bool SemanticAnalysis::overload_set_called(TokenIndex t, sema::Declared e) const
  * [expr.ref]/6.2 and /6.3: the member e of the object m, a glvalue (or a
  * prvalue, materialized: [basic.lval]/7) of the member's class.
  */
-AnalysisResult SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
-                                               ExpressionMeaning &m,
-                                               EntityIndex written_class)
+AnalysisResult
+SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
+                                ExpressionMeaning &m,
+                                Optional<sema::Class> written_class)
 {
     /* E1.E2 names no structured binding, whatever E1 does */
     m.binding = 0;
@@ -225,9 +226,10 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
        the base subobject a qualified name converted it to */
     EntityIndex accessed_through = object_class;
     if (written_class)
-        accessed_through = written_class;
+        accessed_through = index_of(written_class);
     if (!overload_set_called(at, e)) {
-        VTRY(allowed, member_access_allowed(at, e, accessed_through));
+        VTRY(allowed,
+             member_access_allowed(at, e, class_or_none(accessed_through)));
     }
     /* a copy: a node's types are completed ([temp.inst]/2), and what that
        instantiates moves the entities */
@@ -245,7 +247,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
     if (x.kind == Entity::Kind::Function && next_overload &&
         at == overloaded_callee) {
         OwnedArray<EntityIndex> set;
-        overload_set(e, set);
+        overload_set(function_or_none(e), set);
         for (EntityIndex f : set)
             if (entity_table[f].enclosing != entity_table[set[0]].enclosing)
                 from_several_classes = true;
@@ -463,10 +465,10 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
  * transformed into a class member access expression using (*this) as the
  * postfix-expression to the left of the . operator."
  */
-AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
-                                                        sema::FieldOrFunction e,
-                                                        ExpressionMeaning &m,
-                                                        EntityIndex naming)
+AnalysisResult
+SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
+                                         ExpressionMeaning &m,
+                                         Optional<sema::Class> naming)
 {
     bool ambiguous = false;
     /* [class.union.anon]/1: a member of an anonymous union is one of the
@@ -489,9 +491,9 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
     Optional<sema::Class> cls = current_class();
     if (!cls)
         cls = defining_class;
-    bool of_current =
-        cls && (member_of == cls->index() ||
-                base_step(cls->index(), class_of(member_of), ambiguous));
+    bool of_current = cls && (member_of == cls->index() ||
+                              base_step(class_or_none(cls->index()),
+                                        class_of(member_of), ambiguous));
     ExpressionMeaning object;
     /* (a local class's member declaration has no this: [expr.prim.this]/3) */
     if ((!has_this_object() || !of_current || this_outside_local_class()) &&
@@ -682,12 +684,13 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
        though A is an ambiguous base of the class (LLVM's
        MirroringOutputBackend calling ProxyOutputBackend1::createFileImpl) */
     EntityIndex written_class = {};
-    if (naming && naming != member_of &&
-        type_table[object.type.unqualified()].entity != naming) {
+    if (naming && index_of(naming) != member_of &&
+        type_table[object.type.unqualified()].entity != index_of(naming)) {
         bool through_ambiguous = false;
         bool member_ambiguous = false;
-        if (base_step(type_table[object.type.unqualified()].entity,
-                      class_of(naming), through_ambiguous) &&
+        if (base_step(
+                class_or_none(type_table[object.type.unqualified()].entity),
+                class_of(index_of(naming)), through_ambiguous) &&
             !through_ambiguous &&
             base_step(naming, class_of(member_of), member_ambiguous) &&
             !member_ambiguous) {
@@ -695,7 +698,8 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
                of *this) */
             written_class = type_table[object.type.unqualified()].entity;
             ScopedValue<bool> to_naming(implicit_member_object, true);
-            VTRY_SET(r, to_base(at, class_of(naming), object, false, true));
+            VTRY_SET(r, to_base(at, class_of(index_of(naming)), object, false,
+                                true));
         }
     }
     /* [class.member.lookup]/6: a non-static data member found in several
@@ -706,8 +710,9 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         entity_table[e].nonstatic_member &&
         type_table[object.type.unqualified()].entity != member_of) {
         bool several = false;
-        (void)base_step(type_table[object.type.unqualified()].entity,
-                        class_of(member_of), several);
+        (void)base_step(
+            class_or_none(type_table[object.type.unqualified()].entity),
+            class_of(member_of), several);
         if (several)
             return ill_formed_at_token(
                 at,
@@ -716,7 +721,8 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
                 "class.member.lookup");
     }
     ScopedValue<bool> through_this(implicit_member_object, true);
-    VTRY_SET(r, member_access(at, declared_of(e), object, written_class));
+    VTRY_SET(r, member_access(at, declared_of(e), object,
+                              class_or_none(written_class)));
     m = object;
     return AnalysisResult::WellFormed;
 }
@@ -1081,7 +1087,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                          "single exactly matching function");
         VTRY_SET(r, need_specialization_definition(n, function_of(f)));
         return member_access(member.first_token(), declared_of(f), m,
-                             written_class);
+                             class_or_none(written_class));
     }
     Optional<sema::Scope> lookup_class = optional_scope(c);
     if (qual_class) {
@@ -1182,7 +1188,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     EntityIndex written_class = {};
     if (qual_class)
         written_class = c;
-    return member_access(name, declared_of(e), m, written_class);
+    return member_access(name, declared_of(e), m, class_or_none(written_class));
 }
 
 /* whether class inner is a member (at any depth) of class outer */

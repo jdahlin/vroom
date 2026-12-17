@@ -192,7 +192,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                      .as<SemanticNode::Kind::BoundMemberFunction>()
                      .object();
         chosen = semantics[f.node].entity_b();
-        overload_set(chosen, set);
+        overload_set(function_or_none(chosen), set);
     } else {
         /* "where begin and end are looked up in the associated namespaces
            ([basic.lookup.argdep]).  [Note 1: Ordinary unqualified lookup
@@ -220,7 +220,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             }
             OwnedArray<EntityIndex> functions;
             for (EntityIndex e : found)
-                overload_set(e, functions);
+                overload_set(function_or_none(e), functions);
             for (EntityIndex held : templates)
                 inline_set_functions(held, functions);
             OwnedArray<OverloadCandidate> candidates;
@@ -256,7 +256,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             return call_with(n, f, f.type, {}, {}, arguments, early, m);
         }
         for (EntityIndex e : found)
-            overload_set(e, set);
+            overload_set(function_or_none(e), set);
         if (set.empty())
             return ill_formed(n,
                               "begin-expr and end-expr are begin(range) and "
@@ -275,7 +275,8 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
         if (member)
             chosen = semantics[f.node].entity_b();
     }
-    return call_with(n, f, f.type, object, chosen, arguments, early, m);
+    return call_with(n, f, f.type, object, function_or_none(chosen), arguments,
+                     early, m);
 }
 
 /*
