@@ -118,7 +118,7 @@ bool SemanticAnalysis::bound_pack_is_dependent(EntityIndex e) const
 
 /* [temp.arg.template]/1: the name of the class or alias template a
    template_name argument gives, or none */
-EntityIndex
+sema::EntityRef
 SemanticAnalysis::template_name_of_argument(const TemplateArgument &a) const
 {
     sema::EntityRef e = entity_ref(entity_index_in(a.value));
@@ -129,9 +129,9 @@ SemanticAnalysis::template_name_of_argument(const TemplateArgument &a) const
         const FunctionTemplate &t =
             function_templates[TemplateRef::from_number(r)];
         if (t.entity == e && (t.is_class || t.is_alias) && !t.primary)
-            return t.name;
+            return entity_ref(t.name);
     }
-    return 0;
+    return {};
 }
 
 /* the kind of the entity a non-type argument of type t, not of class type,
@@ -356,7 +356,7 @@ sema::Scope SemanticAnalysis::argument_scope(
    expression as written, with the names an alias template's instantiation
    bound in it, a DependentWritten type the entity's type, which mangling
    spells; one entity for equivalent expressions */
-EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
+sema::EntityRef SemanticAnalysis::dependent_value_entity(SyntaxElement written)
 {
     while (SyntaxElement inner =
                written.parenthesized_or_this().parenthesized().expression())
@@ -371,7 +371,7 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
                         .entity;
                 bound &&
                 entity_table[bound].kind == Entity::Kind::DependentValue)
-                return bound;
+                return entity_ref(bound);
         if (written.is_identifier())
             return new_dependent_value(0, global_scope());
     }
@@ -414,13 +414,13 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
     if (written.is_token())
         entity_table[e].value = written.token().index();
     if (!structure)
-        return e;
+        return entity_ref(e);
     if (of_value)
         entity_table.set(entity_table[e], &EntityDetails::expression,
                          structure);
     entity_table[e].name = structure;
     dependent_values.append(e);
-    return e;
+    return entity_ref(e);
 }
 
 /* whether dependent value e names a parameter an alias template's
@@ -463,8 +463,8 @@ bool SemanticAnalysis::distinct_dependent_structures(EntityIndex e,
    starting at first names, if naming it makes the expression
    value-dependent: a template parameter, or an entity whose type depends
    on one (0 if it does not) */
-EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
-                                                     TokenIndex first)
+sema::EntityRef SemanticAnalysis::dependent_entity_named(TokenIndex t,
+                                                         TokenIndex first)
 {
     LookupResult x =
         lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
@@ -476,7 +476,7 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
     if (!e)
         e = entity_ref(find_pack(tokens.identifier(t)));
     if (!e)
-        return 0;
+        return {};
     /* [temp.dep.constexpr]/2 with [expr.sizeof]/5: sizeof...(P) of a pack
        an instantiation bound is its number of elements, whatever they are:
        no dependence ([impl.clang] folded, sizeof...(_Args) != 0 in
@@ -490,7 +490,7 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
             PreprocessingOpOrPunc::Ellipsis &&
         this->syntax_parser.keyword_of(tokens[t - 3]) ==
             StandardKeyword::Sizeof)
-        return 0;
+        return {};
     const Entity &named = entity_table[e];
     /* (or an alias template's parameter bound to such an argument) */
     if ((named.kind == Entity::Kind::None && named.template_record &&
@@ -502,18 +502,18 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
     if (named.kind != Entity::Kind::None &&
         depends_on_template_parameter(named.type))
         return e;
-    return 0;
+    return {};
 }
 
 /* the scope around a template's own parameters: [temp.friend]/2, a friend
    template of a class is in the lexical scope of the class, whose names (a
    class template's arguments) its parameters see */
-EntityIndex
+sema::EntityRef
 SemanticAnalysis::template_lexical_outer(const FunctionTemplate &ft) const
 {
     if (ft.friend_class)
-        return ft.friend_class;
-    return entity_table[ft.entity].enclosing;
+        return entity_ref(ft.friend_class);
+    return entity_ref(entity_table[ft.entity].enclosing);
 }
 
 AnalysisResult SemanticAnalysis::substituted_parameter_type(

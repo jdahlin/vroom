@@ -1429,7 +1429,8 @@ bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
  */
 /* [ext:microsoft_declspec] a property's get= or put= function named,
    one non-template function of its class (none otherwise) */
-EntityIndex SemanticAnalysis::property_accessor(sema::Class c, uint32_t name)
+sema::EntityRef SemanticAnalysis::property_accessor(sema::Class c,
+                                                    uint32_t name)
 {
     if (!name)
         return {};
@@ -1438,7 +1439,7 @@ EntityIndex SemanticAnalysis::property_accessor(sema::Class c, uint32_t name)
         entity_table[f].details().next_overload ||
         entity_table[f].template_record)
         return {};
-    return f;
+    return entity_ref(f);
 }
 
 AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,

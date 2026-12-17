@@ -1617,10 +1617,11 @@ AnalysisResult SemanticAnalysis::constexpr_redeclaration(TokenIndex id,
 
 /* the function of type's parameters among those first names and those only
    blocks or friends have declared, that is the namespace space's */
-EntityIndex SemanticAnalysis::linked_function(EntityIndex first,
-                                              sema::Scope space, uint32_t name,
-                                              QualifiedType type,
-                                              bool enable_if) const
+sema::EntityRef SemanticAnalysis::linked_function(EntityIndex first,
+                                                  sema::Scope space,
+                                                  uint32_t name,
+                                                  QualifiedType type,
+                                                  bool enable_if) const
 {
     OwnedArray<EntityIndex> functions;
     if (first)
@@ -1628,7 +1629,7 @@ EntityIndex SemanticAnalysis::linked_function(EntityIndex first,
     for (EntityIndex f : functions)
         if (entity_table[f].enclosing == space && same_signature(f, type) &&
             entity_table[f].gnu_flags.has(GnuFlag::EnableIf) == enable_if)
-            return f;
+            return entity_ref(f);
     return declared_unbound(space, name, type);
 }
 

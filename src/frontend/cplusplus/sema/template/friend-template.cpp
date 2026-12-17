@@ -555,14 +555,14 @@ bool SemanticAnalysis::redeclares_member_class(SyntaxElement elaborated,
    it redeclares, by name, parameter-type-list, cv-qualifiers and (but for
    a constructor or destructor) return type ([over.load]/2, [class.mem]/5);
    a conversion function by its type and cv-qualifiers */
-EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
-                                                         sema::Class s)
+sema::EntityRef
+SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
 {
     uint32_t lead = leading_gnu_attributes(inner);
     Specified sp;
     if (decl_specifier_seq(first_element(inner.elements(lead)), sp, false) !=
         AnalysisResult::WellFormed)
-        return 0;
+        return {};
     QualifiedType type = sp.type;
     bool no_type = !sp.has_type;
     if (no_type)
@@ -573,7 +573,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     SyntaxRef conversion = conversion_function_id_of(inner);
     if (conversion && qualified_conversion_type(inner, conversion, type) !=
                           AnalysisResult::WellFormed)
-        return 0;
+        return {};
     DeclaratorMeaning m;
     function_cv = cv_none;
     function_ref = RefQualifier::None;
@@ -584,14 +584,15 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     friend_declarator = false;
     if (r != AnalysisResult::WellFormed || m.qualifier != s || !m.has_id ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
-        return 0;
+        return {};
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     if (m.destructor)
-        return s.destructor();
+        return entity_ref(s.destructor());
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
-        return overload_of_type(own_conversion_functions(s), type, cv, ref);
+        return entity_ref(
+            overload_of_type(own_conversion_functions(s), type, cv, ref));
     sema::EntityRef member = entity_ref({});
     if (no_type)
         return constructor_with_parameters(s, type);

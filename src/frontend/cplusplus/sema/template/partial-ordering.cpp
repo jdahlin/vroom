@@ -986,8 +986,8 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 
 /* the scope the nested-name-specifier q nominates, from scope (its names
    looked up as members, through inline namespaces), scope if unknown */
-EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
-                                                   SyntaxElement q)
+sema::EntityRef SemanticAnalysis::constraint_qualifier(sema::Scope scope,
+                                                       SyntaxElement q)
 {
     sema::EntityRef from = entity_ref({});
     for (SyntaxElement x : q.elements()) {
@@ -1010,8 +1010,8 @@ EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
     return from;
 }
 
-EntityIndex SemanticAnalysis::constraint_member_concept(sema::Scope scope,
-                                                        TokenIndex i)
+sema::EntityRef SemanticAnalysis::constraint_member_concept(sema::Scope scope,
+                                                            TokenIndex i)
 {
     EntityIndex e = constraint_concept(scope, i);
     if (!e)
@@ -1021,8 +1021,8 @@ EntityIndex SemanticAnalysis::constraint_member_concept(sema::Scope scope,
     if (!e || !concept_of(e))
         e = constraint_member(scope, i);
     if (e && concept_of(e))
-        return e;
-    return 0;
+        return entity_ref(e);
+    return {};
 }
 
 void SemanticAnalysis::conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom)

@@ -3144,8 +3144,9 @@ bool SemanticAnalysis::member_definition_written(TokenIndex name,
 /* the class template whose specialization c declares f, f the only
    member named name (no overload, whose choice the definition might
    make); 0 otherwise */
-EntityIndex SemanticAnalysis::sole_member_pattern(EntityIndex f, sema::Class c,
-                                                  TokenIndex name)
+sema::EntityRef SemanticAnalysis::sole_member_pattern(EntityIndex f,
+                                                      sema::Class c,
+                                                      TokenIndex name)
 {
     EntityIndex found = entity_table.find(c, tokens.identifier(name));
     if (found != f || entity_table[f].details().next_overload)
@@ -3214,11 +3215,11 @@ SemanticAnalysis::overload_of_type(EntityIndex first, QualifiedType type,
  * one an explicit specialization names is the most constrained (as
  * clang); match (overload_of_type's) when none is satisfied
  */
-EntityIndex SemanticAnalysis::most_constrained_of_type(EntityIndex first,
-                                                       EntityIndex match,
-                                                       QualifiedType type,
-                                                       Qualifiers cv,
-                                                       RefQualifier ref)
+sema::EntityRef SemanticAnalysis::most_constrained_of_type(EntityIndex first,
+                                                           EntityIndex match,
+                                                           QualifiedType type,
+                                                           Qualifiers cv,
+                                                           RefQualifier ref)
 {
     EntityIndex best{};
     for (EntityIndex o = first;
@@ -3236,8 +3237,8 @@ EntityIndex SemanticAnalysis::most_constrained_of_type(EntityIndex first,
             best = o;
     }
     if (!best)
-        return match;
-    return best;
+        return entity_ref(match);
+    return entity_ref(best);
 }
 
 /* whether the first declaration of the static data member v, named
@@ -3264,13 +3265,13 @@ bool SemanticAnalysis::declared_unknown_bound(EntityIndex v,
     return false;
 }
 
-EntityIndex SemanticAnalysis::explicit_instantiation_target(
+sema::EntityRef SemanticAnalysis::explicit_instantiation_target(
     const Entity &c, const DeclaratorMeaning &m, QualifiedType type,
     Qualifiers cv, RefQualifier ref, bool has_specifiers, bool variable)
 {
     sema::EntityRef f = entity_ref({});
     if (m.destructor)
-        return c.details().destructor;
+        return entity_ref(c.details().destructor);
     if (!has_specifiers && !m.conversion_function) {
         /* a constructor */
         for (EntityIndex k : constructors_of(c))
@@ -3289,11 +3290,11 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
         if (f && entity_table[f].kind == Entity::Kind::Variable &&
             entity_table[f].type == type)
             return f;
-        return 0;
+        return {};
     }
     f = entity_ref(overload_of_type(f, type, cv, ref, true));
     if (f && entity_table[f].special != Entity::SpecialMember::None)
-        return 0;
+        return {};
     return f;
 }
 

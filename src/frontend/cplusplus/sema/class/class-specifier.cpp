@@ -2492,7 +2492,7 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
             object_class->index() == member_class)
             return true;
         return base_step(object_class->index(), class_of(member_class),
-                         ambiguous) != 0;
+                         ambiguous) != EntityIndex{};
     };
     /* [class.friend]/2, [class.access]/6: the template-head of a friend
        class template belongs to the befriended entity */
@@ -4899,8 +4899,8 @@ SemanticAnalysis::member_function_definition(sema::Class c,
  * defaulted <=> body that defines it may wait, a CRTP base's for the end of
  * the translation unit); 0 when c declares its own == or it is defined.
  */
-EntityIndex SemanticAnalysis::implicit_member_equality(sema::Class c,
-                                                       EntityIndex fn)
+sema::EntityRef SemanticAnalysis::implicit_member_equality(sema::Class c,
+                                                           EntityIndex fn)
 {
     if (entity_table[fn].details().implemented !=
         PreprocessingOpOrPunc::Spaceship)
@@ -4910,7 +4910,7 @@ EntityIndex SemanticAnalysis::implicit_member_equality(sema::Class c,
         const Entity &p = entity_table[prior];
         if (p.implicit && p.kind == Entity::Kind::Function && !p.definition &&
             p.details().implemented == PreprocessingOpOrPunc::EqualEqual)
-            return prior;
+            return entity_ref(prior);
         return {};
     }
     TypeIndex fn_t = entity_table[fn].type.unqualified();

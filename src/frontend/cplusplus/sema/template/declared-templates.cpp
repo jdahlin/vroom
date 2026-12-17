@@ -53,24 +53,24 @@ static void qualifier_form(SyntaxRef nested, char (&out)[16])
    not using the template<> syntax": the explicit specialization that the
    nested-name-specifier of a member template's definition, t, names, or 0.
    A specifier that uses a name of t's template-head names no such class */
-EntityIndex
+sema::EntityRef
 SemanticAnalysis::explicit_specialization_nominated(TemplateDeclaration t,
                                                     SyntaxRef nested)
 {
     SyntaxRef head = t.template_head();
     if (!head)
-        return 0;
+        return {};
     for (TokenIndex i = nested.first_token(); i < nested.end_token(); i++) {
         if (tokens[i].kind != TokenKind::Identifier)
             continue;
         for (TokenIndex k = head.first_token(); k < head.end_token(); k++)
             if (tokens[k].kind == TokenKind::Identifier &&
                 tokens.identifier(k) == tokens.identifier(i))
-                return 0;
+                return {};
     }
     Optional<sema::Class> c = plain_class_nominated(nested);
     if (!c || !is_explicit_specialization(c.value()))
-        return 0;
+        return {};
     return c.value();
 }
 
@@ -1187,16 +1187,16 @@ bool SemanticAnalysis::nonstatic_member_templates_alone(EntityIndex e) const
     return !static_ones;
 }
 
-EntityIndex SemanticAnalysis::member_templates_of(EntityIndex e) const
+sema::EntityRef SemanticAnalysis::member_templates_of(EntityIndex e) const
 {
     if (!e)
-        return 0;
+        return {};
     if (entity_table[e].kind == Entity::Kind::Function)
-        return entity_table[e].details().member_templates;
+        return entity_ref(entity_table[e].details().member_templates);
     if (entity_table[e].kind == Entity::Kind::None &&
         member_function_template_of(e))
-        return e;
-    return 0;
+        return entity_ref(e);
+    return {};
 }
 
 void SemanticAnalysis::function_template_overloads(

@@ -86,9 +86,9 @@ bool sema::Function::deleted_as_declared() const
  * source_cv) or X& operator=(X&&), as the implicit one is: the last of c's
  * own, before a base's functions a using-declaration brought in.
  */
-EntityIndex SemanticAnalysis::declare_assignment(sema::Class c,
-                                                 ImplicitMember kind,
-                                                 Qualifiers source_cv)
+sema::EntityRef SemanticAnalysis::declare_assignment(sema::Class c,
+                                                     ImplicitMember kind,
+                                                     Qualifiers source_cv)
 {
     TypeIndex self = entity_table[c].type.unqualified();
     TypeIndex source =
@@ -181,10 +181,10 @@ bool SemanticAnalysis::old_microsoft_moves() const
 bool SemanticAnalysis::copy_deleted_by_move(sema::Class c,
                                             ImplicitMember kind) const
 {
-    bool constructor =
-        user_declared_member(c, ImplicitMember::MoveConstructor) != 0;
-    bool assignment =
-        user_declared_member(c, ImplicitMember::MoveAssignment) != 0;
+    bool constructor = user_declared_member(
+                           c, ImplicitMember::MoveConstructor) != EntityIndex{};
+    bool assignment = user_declared_member(c, ImplicitMember::MoveAssignment) !=
+                      EntityIndex{};
     if (old_microsoft_moves()) {
         constructor &= kind == ImplicitMember::CopyConstructor;
         assignment = false;

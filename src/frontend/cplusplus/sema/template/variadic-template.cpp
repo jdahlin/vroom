@@ -315,7 +315,7 @@ SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
     return a;
 }
 
-EntityIndex
+sema::EntityRef
 SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
                                   CheckedSpan<const EntityIndex> elements)
 {
@@ -329,10 +329,10 @@ SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
     for (EntityIndex element : elements)
         pack_elements.append(element);
     entity_table.bind(scope, name, e);
-    return e;
+    return entity_ref(e);
 }
 
-EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
+sema::EntityRef SemanticAnalysis::find_pack(uint32_t name) const
 {
     /* (as lookup_unqualified: a member-specification's names first) */
     sema::Scope start = current_scope;
@@ -351,13 +351,13 @@ EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
         EntityIndex e = entity_table.find(s, name);
         if (e) {
             if (entity_table[e].kind != Entity::Kind::Pack)
-                return 0;
+                return {};
             if (entity_table[e].argument_bound)
                 argument_named = true;
-            return e;
+            return entity_ref(e);
         }
         if (s.global())
-            return 0;
+            return {};
     }
 }
 

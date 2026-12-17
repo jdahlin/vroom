@@ -496,13 +496,13 @@ bool SemanticAnalysis::collect_written_expansion(
    not analyse is left out (the mangler then has no encoding) */
 /* the class template a simple-type-specifier with no template arguments
    names, C or N::C; none for another form */
-EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
-                                                         bool alias)
+sema::EntityRef SemanticAnalysis::placeholder_template_named(SyntaxElement x,
+                                                             bool alias)
 {
     LookupResult named;
     if (x.is_token()) {
         if (!x.is_identifier())
-            return 0;
+            return {};
         named =
             lookup_unqualified(tokens.identifier(x.token()), LookupFilter::Any);
     } else {
@@ -513,13 +513,13 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
         }
         if (!qualifier || !qualifier.is(SyntaxKind::NestedNameSpecifier) ||
             !name.is_token() || !name.is_identifier())
-            return 0;
+            return {};
         NominatedScope scope;
         size_t unsupported_before = unsupported.size();
         AnalysisResult r = nested_name_specifier(qualifier, false).into(scope);
         unsupported.resize(unsupported_before);
         if (r != AnalysisResult::WellFormed || scope.entity.global())
-            return 0;
+            return {};
         named = lookup_qualified(scope.entity, tokens.identifier(name.token()),
                                  LookupFilter::Any);
     }
@@ -530,12 +530,12 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
     if (!ct && alias)
         ct = alias_template_of(e);
     if (named.ambiguous || !ct || (!alias && function_templates[ct].is_alias))
-        return 0;
+        return {};
     /* (the template's name, not a specialization's) */
     const Entity &k = entity_table[e];
     if (k.kind == Entity::Kind::ClassType && k.instantiation)
-        return 0;
-    return function_templates[ct].entity;
+        return {};
+    return entity_ref(function_templates[ct].entity);
 }
 
 void SemanticAnalysis::collect_written_casts(SyntaxElement x,

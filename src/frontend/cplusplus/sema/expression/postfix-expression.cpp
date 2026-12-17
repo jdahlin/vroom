@@ -374,13 +374,13 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     return AnalysisResult::WellFormed;
 }
 
-EntityIndex SemanticAnalysis::typeid_object(QualifiedType type,
-                                            sema::Class info)
+sema::EntityRef SemanticAnalysis::typeid_object(QualifiedType type,
+                                                sema::Class info)
 {
     TypeIndex named = type.unqualified();
     for (EntityIndex e : typeid_objects)
         if (entity_table[e].details().typeinfo_of == named)
-            return e;
+            return entity_ref(e);
     const sema::VariableDeclaration e = new_variable(0, {});
     e.declare_type(
         QualifiedType::make(entity_table[info].type.unqualified(), cv_const));

@@ -309,7 +309,7 @@ bool SemanticAnalysis::reference_related(QualifiedType t1, QualifiedType t2,
     return x.kind == Type::Kind::ClassType && y.kind == Type::Kind::ClassType &&
            entity_table[x.entity].kind == Entity::Kind::ClassType &&
            entity_table[y.entity].kind == Entity::Kind::ClassType &&
-           base_step(y.entity, class_of(x.entity), ambiguous) != 0;
+           base_step(y.entity, class_of(x.entity), ambiguous) != EntityIndex{};
 }
 
 /* [dcl.init.ref]/4: ""cv1 T1" is reference-compatible with "cv2 T2" if a
@@ -1087,9 +1087,9 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
             at, "dcl.init", "a class initialized from an unknown type");
     const bool same = m.type.unqualified() == type.unqualified();
     bool ambiguous = false;
-    const bool related =
-        !same && source.kind == Type::Kind::ClassType &&
-        base_step(source.entity, class_of(target.entity), ambiguous) != 0;
+    const bool related = !same && source.kind == Type::Kind::ClassType &&
+                         base_step(source.entity, class_of(target.entity),
+                                   ambiguous) != EntityIndex{};
     const bool before17 =
         tokens.files.behavior.edition < StandardEdition::Cplusplus17;
     /* before C++17 a prvalue of the class initializes the object by its

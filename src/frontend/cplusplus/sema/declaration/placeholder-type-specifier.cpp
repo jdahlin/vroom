@@ -46,12 +46,13 @@ SemanticAnalysis::class_placeholder_type(EntityIndex named_template)
         cv_none);
 }
 
-EntityIndex SemanticAnalysis::placeholder_class_template(QualifiedType t) const
+sema::EntityRef
+SemanticAnalysis::placeholder_class_template(QualifiedType t) const
 {
     const struct Type &r = type_table[t.unqualified()];
     if (r.kind != Type::Kind::Placeholder || (r.entity.index() & 3) != 3)
-        return 0;
-    return EntityIndex{r.entity.index() >> 2};
+        return {};
+    return entity_ref(EntityIndex{r.entity.index() >> 2});
 }
 
 bool SemanticAnalysis::specializes_placeholder_template(

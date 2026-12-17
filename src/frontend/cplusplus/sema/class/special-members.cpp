@@ -139,8 +139,8 @@ void SemanticAnalysis::yield_if_ignored(
 
 /* class c's special member of that kind as the program declared it, defaulted
    or not; 0 for none */
-EntityIndex SemanticAnalysis::user_declared_member(sema::Class c,
-                                                   ImplicitMember kind) const
+sema::EntityRef
+SemanticAnalysis::user_declared_member(sema::Class c, ImplicitMember kind) const
 {
     OwnedArray<EntityIndex> members;
     declared_special_members(c, kind, members);
@@ -151,7 +151,7 @@ EntityIndex SemanticAnalysis::user_declared_member(sema::Class c,
             (!found || (entity_table[found].constraint_unsatisfied &&
                         !entity_table[f].constraint_unsatisfied)))
             found = f;
-    return found;
+    return entity_ref(found);
 }
 
 /* whether class c declares a copy assignment operator neither defaulted nor

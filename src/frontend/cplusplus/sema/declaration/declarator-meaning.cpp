@@ -335,10 +335,10 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
 
 /* [temp.dep.constexpr]/2: in a template's own declaration, the non-type
    template-parameter e names (0 if e is no such name) */
-EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
+sema::EntityRef SemanticAnalysis::value_parameter_named(SyntaxElement e)
 {
     if (!e.is_token() || tokens[e.token()].kind != TokenKind::Identifier)
-        return 0;
+        return {};
     LookupResult x =
         lookup_unqualified(tokens.identifier(e.token()), LookupFilter::Any);
     sema::EntityRef named = entity_ref(x.entity);
@@ -348,16 +348,16 @@ EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
         entity_table[named].template_record &&
         !entity_table[named].held_by_template)
         return named;
-    return 0;
+    return {};
 }
 
 /* [temp.dep.constexpr]/2: the first non-type template-parameter an
    expression e (a node, not a bare name) names in a template's own
    declaration (0 if none); a name after "::", "." or "->" is a member's */
-EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
+sema::EntityRef SemanticAnalysis::value_parameter_in(SyntaxElement e)
 {
     if (e.is_token())
-        return 0;
+        return {};
     SyntaxRef n = e;
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
@@ -373,19 +373,19 @@ EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
         }
         if (EntityIndex named =
                 value_parameter_named(SyntaxElement::from_token(t)))
-            return named;
+            return entity_ref(named);
     }
-    return 0;
+    return {};
 }
 
 /* [temp.dep.constexpr]/1-3: the first entity an expression e (a node)
    names that makes it value-dependent (dependent_entity_named: a type
    template-parameter, a function parameter of a dependent type; 0 if
    none); a name after "::", "." or "->" is a member's */
-EntityIndex SemanticAnalysis::dependent_entity_in(SyntaxElement e)
+sema::EntityRef SemanticAnalysis::dependent_entity_in(SyntaxElement e)
 {
     if (e.is_token())
-        return 0;
+        return {};
     SyntaxRef n = e;
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
@@ -400,9 +400,9 @@ EntityIndex SemanticAnalysis::dependent_entity_in(SyntaxElement e)
                 continue;
         }
         if (EntityIndex named = dependent_entity_named(t, n.first_token()))
-            return named;
+            return entity_ref(named);
     }
-    return 0;
+    return {};
 }
 
 /* [temp.over.link]/5: the node of tag and its operands, made once:
@@ -528,7 +528,8 @@ uint32_t SemanticAnalysis::type_structure(QualifiedType t)
                 expression_node_make(TagChildren, 0, argument, arguments);
         }
         of = expression_node_make(
-            TagEntity, 0, specialized_template(r.entity).index(), arguments);
+            TagEntity, 0, EntityIndex(specialized_template(r.entity)).index(),
+            arguments);
     }
     if (!of || (r.kind == Type::Kind::TemplateParameter && !t.cv()))
         return of;

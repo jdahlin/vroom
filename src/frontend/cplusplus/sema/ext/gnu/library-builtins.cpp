@@ -177,7 +177,7 @@ bool SemanticAnalysis::library_type(const char *&p, QualifiedType &t)
 
 /* the function name names, declared at its first use with C language
    linkage and the GNU flags given */
-EntityIndex SemanticAnalysis::declare_builtin(
+sema::EntityRef SemanticAnalysis::declare_builtin(
     uint32_t name, uint32_t symbol, QualifiedType result,
     CheckedSpan<const QualifiedType> parameters, bool variadic, GnuFlags flags,
     bool non_throwing)
@@ -355,9 +355,9 @@ bool SemanticAnalysis::builtin_signature_next(const char *&s, QualifiedType &t)
    with arguments of any type is checked.  A signature with a parameter
    this front end has no type for (a vector, a va_list) is declared as a
    function of the form `unsupported`: a call is refused naming it. */
-EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
-                                               const char *spelling,
-                                               size_t length)
+sema::EntityRef SemanticAnalysis::compiler_builtin(uint32_t name,
+                                                   const char *spelling,
+                                                   size_t length)
 {
     /* (an x86 builtin elsewhere: undeclared, as clang) */
     bool foreign = length > 15 && !memcmp(spelling, "__builtin_ia32_", 15) &&
@@ -371,12 +371,12 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
     Optional<const GnuBuiltin &> registered =
         gnu_builtin_find(spelling, length, row);
     if ((!signature && !registered) || foreign)
-        return 0;
+        return {};
     /* (a builtin of this front end alone has its own prototype) */
     if (registered && registered->proto[0])
         signature = registered->proto;
     if (registered && registered->form == BuiltinForm::Library)
-        return 0;
+        return {};
     QualifiedType void_type = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
     GnuFlags flags = GnuFlag::CompilerBuiltin;
@@ -491,15 +491,15 @@ bool SemanticAnalysis::builtin_spelled(uint32_t name) const
  * front end has no types for is declared as a function of the form
  * `unsupported`.
  */
-EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
-                                                       const char *spelling,
-                                                       size_t length)
+sema::EntityRef SemanticAnalysis::library_function_builtin(uint32_t name,
+                                                           const char *spelling,
+                                                           size_t length)
 {
     const char *signature = "", *symbol = "";
     bool clang_encoding = false;
     if (!cc::ast_builder_library_builtin(spelling + 10, length - 10, &signature,
                                          &clang_encoding, &symbol))
-        return 0;
+        return {};
     OwnedArray<QualifiedType> types_of;
     bool variadic = false, known = true;
     const char *p = signature;
@@ -524,7 +524,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
                             {}, true, GnuFlag::CompilerBuiltin);
         entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row,
                          gnu_builtin_unsupported_row);
-        return e;
+        return entity_ref(e);
     }
     GnuFlags flags = GnuFlag::LibraryFunction;
     /* (C17 7.22.4.1, 7.22.4.4, 7.22.4.5, 7.22.4.7) */
@@ -573,13 +573,13 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
                                     variadic, flags, true);
     if (has_row)
         entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row, row);
-    return e;
+    return entity_ref(e);
 }
 
-EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
+sema::EntityRef SemanticAnalysis::library_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
-        return 0;
+        return {};
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
     const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
@@ -628,7 +628,7 @@ EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
         }
     }
     if (EntityIndex e = compiler_builtin(name, spelling, length))
-        return e;
+        return entity_ref(e);
     return library_function_builtin(name, spelling, length);
 }
 

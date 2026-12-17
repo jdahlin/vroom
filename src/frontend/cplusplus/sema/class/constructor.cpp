@@ -4133,9 +4133,9 @@ void SemanticAnalysis::append_constructor(sema::Class c, EntityIndex f,
 /* an implicitly-declared constructor (a copy one of a non-const source when
    nonconst) or destructor of class c, public and inline.  A constructor is
    not called until it is judged (implicit_constructors) */
-EntityIndex SemanticAnalysis::declare_implicit(sema::Class c,
-                                               ImplicitMember kind,
-                                               bool nonconst)
+sema::EntityRef SemanticAnalysis::declare_implicit(sema::Class c,
+                                                   ImplicitMember kind,
+                                                   bool nonconst)
 {
     QualifiedType v = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);

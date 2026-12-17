@@ -897,9 +897,9 @@ void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s, EntityIndex f,
         function_state.this_entity = synthesized_variable(s, this_type, true);
 }
 
-EntityIndex SemanticAnalysis::make_automatic_variable(sema::Scope scope,
-                                                      uint32_t name,
-                                                      QualifiedType type)
+sema::EntityRef SemanticAnalysis::make_automatic_variable(sema::Scope scope,
+                                                          uint32_t name,
+                                                          QualifiedType type)
 {
     const sema::VariableDeclaration v = new_variable(name, scope);
     v.declare_type(type);
@@ -908,14 +908,14 @@ EntityIndex SemanticAnalysis::make_automatic_variable(sema::Scope scope,
     return v;
 }
 
-EntityIndex SemanticAnalysis::synthesized_variable(SynthesizedFunction &s,
-                                                   QualifiedType t,
-                                                   bool parameter)
+sema::EntityRef SemanticAnalysis::synthesized_variable(SynthesizedFunction &s,
+                                                       QualifiedType t,
+                                                       bool parameter)
 {
     EntityIndex v = make_automatic_variable(scope_at(s.scope), 0, t);
     if (parameter)
         s.parameters.append(v.index());
-    return v;
+    return entity_ref(v);
 }
 
 void SemanticAnalysis::finish_synthesized(SynthesizedFunction &s,

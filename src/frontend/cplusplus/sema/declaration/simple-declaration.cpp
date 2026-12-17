@@ -282,9 +282,9 @@ void SemanticAnalysis::set_typedef_alignment(EntityIndex declared,
                          alignment);
 }
 
-EntityIndex SemanticAnalysis::make_typedef_name(sema::Scope scope,
-                                                uint32_t name,
-                                                QualifiedType type)
+sema::EntityRef SemanticAnalysis::make_typedef_name(sema::Scope scope,
+                                                    uint32_t name,
+                                                    QualifiedType type)
 {
     const sema::TypedefDeclaration e = new_typedef(name, scope);
     e.declare_type(type);

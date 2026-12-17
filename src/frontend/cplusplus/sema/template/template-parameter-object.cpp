@@ -56,8 +56,8 @@ bool SemanticAnalysis::structural_member_type(QualifiedType t) const
 
 /* the template parameter object of type that written, one name, denotes:
    0 where it is something else */
-EntityIndex SemanticAnalysis::named_parameter_object(SyntaxElement written,
-                                                     QualifiedType type)
+sema::EntityRef SemanticAnalysis::named_parameter_object(SyntaxElement written,
+                                                         QualifiedType type)
 {
     TokenIndex first{}, end{};
     if (written.is_token()) {
@@ -68,13 +68,13 @@ EntityIndex SemanticAnalysis::named_parameter_object(SyntaxElement written,
         end = tree[written.index()].end_token;
     }
     if (end != first + 1 || tokens[first].kind != TokenKind::Identifier)
-        return 0;
+        return {};
     EntityIndex e =
         lookup_unqualified(tokens.identifier(first), LookupFilter::Any).entity;
     if (e && entity_table[e].details().template_parameter_object &&
         entity_table[e].type.unqualified() == type.unqualified())
-        return e;
-    return 0;
+        return entity_ref(e);
+    return {};
 }
 
 /*
@@ -282,14 +282,14 @@ bool SemanticAnalysis::equivalent_object_values(SemanticIndex a,
 
 /* [temp.param]/8: "All such template parameters in the program of the same
    type with the same value denote the same template parameter object" */
-EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
-                                                        SemanticIndex node)
+sema::EntityRef SemanticAnalysis::template_parameter_object(QualifiedType type,
+                                                            SemanticIndex node)
 {
     QualifiedType constant = QualifiedType::make(type.unqualified(), cv_const);
     for (EntityIndex e : parameter_objects)
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
-            return e;
+            return entity_ref(e);
     const sema::VariableDeclaration e = new_variable(0, {});
     Entity &x = entity_table[e];
     e.declare_type(constant);

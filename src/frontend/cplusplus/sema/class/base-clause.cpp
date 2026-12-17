@@ -435,13 +435,13 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
     return AnalysisResult::WellFormed;
 }
 
-EntityIndex SemanticAnalysis::virtual_base_of(sema::Class c,
-                                              sema::Class v) const
+sema::EntityRef SemanticAnalysis::virtual_base_of(sema::Class c,
+                                                  sema::Class v) const
 {
     for (EntityIndex b : c.virtual_bases())
         if (base_class_of(b) == v.index())
-            return b;
-    return 0;
+            return entity_ref(b);
+    return {};
 }
 
 /* [abi:class-types] III "in inheritance graph order": each direct base in
@@ -613,12 +613,12 @@ bool SemanticAnalysis::member_class_dependent_base(sema::Class c,
  * reached; ambiguous ([class.member.lookup]/6, [conv.ptr]/3) when two of
  * them lead to it.
  */
-EntityIndex SemanticAnalysis::base_step(EntityIndex c, sema::Class base,
-                                        bool &ambiguous) const
+sema::EntityRef SemanticAnalysis::base_step(EntityIndex c, sema::Class base,
+                                            bool &ambiguous) const
 {
     Optional<sema::Class> derived = as_class(c), to = as_class(base);
     if (!derived || !to)
-        return 0;
+        return {};
     sema::EntityRef found = entity_ref({});
     for (EntityIndex b : derived->bases()) {
         Optional<sema::Class> of = as_class(base_class_of(b));
@@ -786,9 +786,9 @@ bool SemanticAnalysis::subobject_reaches(const OwnedArray<SubobjectNode> &nodes,
     return false;
 }
 
-EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
-                                              bool &proven,
-                                              LookupFilter filter) const
+sema::EntityRef SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
+                                                  bool &proven,
+                                                  LookupFilter filter) const
 {
     OwnedArray<SubobjectNode> nodes;
     OwnedArray<uint32_t> edges;
@@ -1230,7 +1230,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
    direct base ... is a Microsoft extension", a warning): the direct base
    subobject (a virtual base's entity of class from for a virtual one), 0
    when there is none or no such extension */
-EntityIndex
+sema::EntityRef
 SemanticAnalysis::direct_base_by_microsoft_extension(sema::Class from,
                                                      sema::Class to) const
 {
@@ -1244,7 +1244,7 @@ SemanticAnalysis::direct_base_by_microsoft_extension(sema::Class from,
             return {};
         if (entity_table[b].virtual_base)
             return virtual_base_of(from, to);
-        return b;
+        return entity_ref(b);
     }
     return {};
 }
@@ -1415,8 +1415,8 @@ bool SemanticAnalysis::single_nonvirtual_path(sema::Class c,
 
 /* the direct non-virtual base of c through which a non-virtual path leads
    to base */
-EntityIndex SemanticAnalysis::nonvirtual_step(sema::Class c,
-                                              sema::Class base) const
+sema::EntityRef SemanticAnalysis::nonvirtual_step(sema::Class c,
+                                                  sema::Class base) const
 {
     for (EntityIndex b : c.bases()) {
         if (entity_table[b].virtual_base)
@@ -1424,9 +1424,9 @@ EntityIndex SemanticAnalysis::nonvirtual_step(sema::Class c,
         Optional<sema::Class> of = as_class(base_class_of(b));
         if (of &&
             (of.value() == base || nonvirtual_subobjects(of.value(), base)))
-            return b;
+            return entity_ref(b);
     }
-    return 0;
+    return {};
 }
 
 /* the virtual base of c that is base or has base among its non-virtual

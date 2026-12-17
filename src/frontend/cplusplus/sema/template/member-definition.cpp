@@ -1373,21 +1373,21 @@ AnalysisResult SemanticAnalysis::define_plain_member_template(
 /* [class.ctor]/1, [class.dtor]/1: the constructor or destructor of the
    specialization that a definition outside the class defines (they are not
    found by name); 0 for any other member */
-EntityIndex
+sema::EntityRef
 SemanticAnalysis::defined_special_member(EntityIndex specialization,
                                          const TemplateMemberDefinition &o,
                                          TokenIndex name)
 {
     if (tokens.identifier(name) != entity_table[specialization].name)
-        return 0;
+        return {};
     sema::EntityRef d =
         entity_ref(entity_table[specialization].details().destructor);
     if (d && (declared_by(d, o.definition) || declared_by(d, o.declaration)))
         return d;
     for (EntityIndex k : constructors_of(specialization))
         if (declared_by(k, o.definition) || declared_by(k, o.declaration))
-            return k;
-    return 0;
+            return entity_ref(k);
+    return {};
 }
 
 /*
@@ -1468,14 +1468,14 @@ SemanticAnalysis::member_class_holder(SyntaxRef only,
    specialization of the class template: the specialization itself, or for
    a member of a member class, X<T>::Y::f, Y of the specialization (0 when
    the specialization has no such class) */
-EntityIndex
+sema::EntityRef
 SemanticAnalysis::member_definition_owner(const TemplateMemberDefinition &o,
                                           EntityIndex specialization)
 {
     SyntaxRef qualifier = out_of_class_nested(o.definition);
     Qualification path(qualifier);
     if (o.inner || !path.member_classes)
-        return specialization;
+        return entity_ref(specialization);
     return scope_of(nested_member_class(qualifier, specialization));
 }
 

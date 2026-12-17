@@ -1644,16 +1644,17 @@ bool SemanticAnalysis::initializer_member(EntityIndex member) const
     return !(m.bit_field && !m.name);
 }
 
-EntityIndex SemanticAnalysis::element_destructor(QualifiedType type,
-                                                 QualifiedType &element) const
+sema::EntityRef
+SemanticAnalysis::element_destructor(QualifiedType type,
+                                     QualifiedType &element) const
 {
     element = type;
     element = element_type(element);
     if (type_table[element.unqualified()].kind != Type::Kind::ClassType)
         return {};
-    return entity_table[type_table[element.unqualified()].entity]
-        .details()
-        .destructor;
+    return entity_ref(entity_table[type_table[element.unqualified()].entity]
+                          .details()
+                          .destructor);
 }
 
 /* [stmt.dcl]/2, [expr.call]/8: the object just made (the last of the
@@ -4207,7 +4208,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
        the full-expression, which a statement that makes its own ends
        (temporaries_ok) does */
     QualifiedType destroyed;
-    bool destructor = element_destructor(x.type, destroyed) != 0;
+    bool destructor = element_destructor(x.type, destroyed) != EntityIndex{};
     if (destructor && !state.temporaries_ok)
         return CONST_UNKNOWN;
     ConstantValue v;
@@ -6015,10 +6016,10 @@ bool SemanticAnalysis::declaration_well_formed(SyntaxRef node) const
    in it and the size of the elements p steps over (the variable's own
    size for a pointer to it).  0 for any other object (a temporary, a
    literal, an array that is a member) */
-EntityIndex SemanticAnalysis::pointed_variable(const ConstantEvaluation &state,
-                                               const ConstantValue &p,
-                                               uint64_t &offset,
-                                               uint64_t &step) const
+sema::EntityRef
+SemanticAnalysis::pointed_variable(const ConstantEvaluation &state,
+                                   const ConstantValue &p, uint64_t &offset,
+                                   uint64_t &step) const
 {
     if (p.kind != ConstantValue::Kind::Pointer || !p.count || p.literal)
         return {};

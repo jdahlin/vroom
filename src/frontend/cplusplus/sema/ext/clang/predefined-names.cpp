@@ -1198,7 +1198,7 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
     return !found_names.empty();
 }
 
-EntityIndex SemanticAnalysis::function_around_block(EntityIndex f) const
+sema::EntityRef SemanticAnalysis::function_around_block(EntityIndex f) const
 {
     /* (a nested block's record follows the one around it, so one walk
        from the end reaches the function) */
@@ -1207,7 +1207,7 @@ EntityIndex SemanticAnalysis::function_around_block(EntityIndex f) const
         if (block_functions[i - 1].call == at)
             at = entity_ref(block_functions[i - 1].outer);
     if (at == f)
-        return EntityIndex();
+        return entity_ref(EntityIndex());
     return at;
 }
 

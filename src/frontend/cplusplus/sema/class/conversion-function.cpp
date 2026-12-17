@@ -243,19 +243,19 @@ SyntaxRef SemanticAnalysis::conversion_function_id_of(SyntaxRef n) const
     return id;
 }
 
-EntityIndex SemanticAnalysis::own_conversion_functions(sema::Class c) const
+sema::EntityRef SemanticAnalysis::own_conversion_functions(sema::Class c) const
 {
-    return entity_table.find(c, conversion_function_name());
+    return entity_ref(entity_table.find(c, conversion_function_name()));
 }
 
-EntityIndex
+sema::EntityRef
 SemanticAnalysis::conversion_function_declared_by(sema::Class c,
                                                   SyntaxRef definition)
 {
     for (EntityIndex overload : overloads_of(own_conversion_functions(c)))
         if (declared_by(overload, definition))
-            return overload;
-    return 0;
+            return entity_ref(overload);
+    return {};
 }
 
 /*
@@ -691,7 +691,7 @@ bool SemanticAnalysis::implicit_conversion_template(EntityIndex held)
     return false;
 }
 
-EntityIndex
+sema::EntityRef
 SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
                                           QualifiedType to, bool direct,
                                           bool &ambiguous, bool &unknown)
@@ -703,7 +703,7 @@ SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
         s = chosen_conversion(m, to, candidates);
     unknown = unknown || s.kind == ConversionSequence::Form::Unknown;
     ambiguous = s.ambiguous;
-    return s.function;
+    return entity_ref(s.function);
 }
 
 bool SemanticAnalysis::result_destructible(QualifiedType t) const
@@ -893,7 +893,8 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
         for (const UsingAccess &u : using_accesses) {
             bool twice = false;
             if (u.member == f &&
-                (u.c == c || base_step(c, class_of(u.c), twice) != 0))
+                (u.c == c ||
+                 base_step(c, class_of(u.c), twice) != EntityIndex{}))
                 introduced = true;
         }
         bool repeated = false;

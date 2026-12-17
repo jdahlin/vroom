@@ -1150,12 +1150,12 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     bool source_class = source.kind == Type::Kind::ClassType;
     bool target_class = target.kind == Type::Kind::ClassType;
     bool ambiguous = false;
-    bool to_is_base =
-        source_class && target_class &&
-        base_step(source.entity, class_of(target.entity), ambiguous) != 0;
-    bool from_is_base =
-        source_class && target_class &&
-        base_step(target.entity, class_of(source.entity), ambiguous) != 0;
+    bool to_is_base = source_class && target_class &&
+                      base_step(source.entity, class_of(target.entity),
+                                ambiguous) != EntityIndex{};
+    bool from_is_base = source_class && target_class &&
+                        base_step(target.entity, class_of(source.entity),
+                                  ambiguous) != EntityIndex{};
     bool cv_included = !from.type.cv().without(to.type.cv());
     if (ambiguous)
         return not_supported_because(

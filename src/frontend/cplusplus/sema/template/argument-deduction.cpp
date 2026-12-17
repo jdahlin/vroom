@@ -936,21 +936,21 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
 
 /* the template parameter pack a function parameter pack's pattern names
    through references, pointers and cv (P in const P&...), or none */
-EntityIndex
+sema::EntityRef
 SemanticAnalysis::pack_pattern_parameter(QualifiedType pattern) const
 {
     for (;;) {
         const struct Type &t = type_table[pattern.unqualified()];
         switch (t.kind) {
         case Type::Kind::TemplateParameter:
-            return t.entity;
+            return entity_ref(t.entity);
         case Type::Kind::LvalueReference:
         case Type::Kind::RvalueReference:
         case Type::Kind::Pointer:
             pattern = t.operand;
             break;
         default:
-            return EntityIndex{};
+            return entity_ref(EntityIndex{});
         }
     }
 }

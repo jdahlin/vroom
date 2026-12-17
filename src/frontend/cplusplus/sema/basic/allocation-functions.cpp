@@ -190,10 +190,10 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
  * for the forms the program declares, such as std::align_val_t's); a class's
  * own operator is not considered.  The name of any other spelling is 0.
  */
-EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
+sema::EntityRef SemanticAnalysis::allocation_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
-        return 0;
+        return {};
     size_t length = 0;
     const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
     AllocationFunction kind{};
@@ -202,7 +202,7 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
     else if (length == 25 && !memcmp(spelling, "__builtin_operator_delete", 25))
         kind = AllocationFunction::Delete;
     else
-        return 0;
+        return {};
     implicit_allocation_functions();
     implicit_aligned_allocation_functions();
     EntityIndex found = entity_table.find(0, allocation_function_name(kind));
@@ -215,9 +215,9 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
         inline_set_functions(found, functions);
         if (functions.empty())
             return {};
-        return functions[0];
+        return entity_ref(functions[0]);
     }
-    return found;
+    return entity_ref(found);
 }
 
 /* [ext:gnu_library_builtins] the function a __builtin_operator_new or

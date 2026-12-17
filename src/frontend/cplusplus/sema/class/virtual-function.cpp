@@ -588,11 +588,11 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, EntityIndex e,
  * bases' groups for v (other than v itself); v's own function if none
  * overrides it, ambiguous when two bases have different overriders.
  */
-EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
-                                                     sema::Class v,
-                                                     const VtableGroup &bg,
-                                                     uint32_t k,
-                                                     bool &ambiguous) const
+sema::EntityRef SemanticAnalysis::virtual_base_overrider(sema::Class c,
+                                                         sema::Class v,
+                                                         const VtableGroup &bg,
+                                                         uint32_t k,
+                                                         bool &ambiguous) const
 {
     sema::EntityRef own = entity_ref(vtable_slots[bg.first_slot + k]);
     sema::EntityRef found = entity_ref(own);
@@ -619,16 +619,16 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
 
 /* [abi:class-types] I: the primary base, "the first non-virtual dynamic
    base class" (its subobject), 0 if none */
-EntityIndex SemanticAnalysis::primary_base_choice(sema::Class c) const
+sema::EntityRef SemanticAnalysis::primary_base_choice(sema::Class c) const
 {
     for (EntityIndex specifier : c.bases()) {
         if (entity_table[specifier].virtual_base)
             continue;
         Optional<sema::Class> base = as_class(base_class_of(specifier));
         if (base && base->dynamic())
-            return specifier;
+            return entity_ref(specifier);
     }
-    return 0;
+    return {};
 }
 
 bool SemanticAnalysis::primary_chain_has(sema::Class k, sema::Class v) const
