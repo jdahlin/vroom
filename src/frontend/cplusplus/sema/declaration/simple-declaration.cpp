@@ -1746,7 +1746,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             scope = saved;
         }
     } restore = {.scope = current_scope, .saved = current_scope};
-    EntityIndex declared_in_scope = current_scope;
+    sema::Scope declared_in_scope = scope_at(current_scope);
     if (!m.qualifier.global() && instantiating &&
         type_table[type.unqualified()].kind == Type::Kind::Function) {
         /* [temp.mem]/1: the definition outside the class of a member

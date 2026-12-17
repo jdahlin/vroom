@@ -419,7 +419,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     OwnedArray<VisibleNamespace> visible;
     /* [basic.scope.class]: in a member-specification, the names its
        members declared before */
-    EntityIndex first = current_scope;
+    sema::Scope first = scope_at(current_scope);
     if ((is_namespace(first) ||
          (first == template_member_scope &&
           is_namespace(entity_table[first].enclosing))) &&
@@ -743,7 +743,7 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
     OwnedArray<EntityIndex> work;
     work.append(n);
     while (!work.empty()) {
-        EntityIndex x = work.back();
+        sema::Scope x = scope_at(work.back());
         work.resize(work.size() - 1);
         bool again = false;
         for (EntityIndex other : searched)
@@ -755,7 +755,7 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
         size_t first = searched.size();
         searched.append(x);
         for (size_t i = first; i < searched.size(); i++) {
-            EntityIndex y = searched[i];
+            sema::Scope y = scope_at(searched[i]);
             if (!entity_table[y].has_using_directive)
                 continue;
             for (const UsingDirectiveRecord &u : using_directives) {
@@ -789,7 +789,7 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
         if (found)
             continue;
         for (size_t i = first; i < searched.size(); i++) {
-            EntityIndex y = searched[i];
+            sema::Scope y = scope_at(searched[i]);
             if (!entity_table[y].has_using_directive)
                 continue;
             for (const UsingDirectiveRecord &u : using_directives)
@@ -936,7 +936,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                                        bool complete) const
 {
     auto add_namespace = [&](EntityIndex scope) {
-        EntityIndex n = scope_at(scope).innermost_namespace();
+        sema::Scope n = scope_at(scope).innermost_namespace();
         for (EntityIndex other : namespaces)
             if (other == n)
                 return;
@@ -1039,7 +1039,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         return true;
     }
     case Type::Kind::Enumeration: {
-        EntityIndex e = record.entity;
+        sema::Scope e = scope_at(record.entity);
         if (entity_table[e].kind != Entity::Kind::Enumeration)
             return false;
         add_namespace(entity_table[e].enclosing);

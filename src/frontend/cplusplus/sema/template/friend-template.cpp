@@ -809,7 +809,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                 }
                 if (dr != AnalysisResult::WellFormed)
                     return dr;
-                EntityIndex named_in = m.qualifier;
+                sema::Scope named_in = scope_at(m.qualifier);
                 if (in_namespace)
                     named_in = m.namespace_qualifier;
                 if (!m.has_id || named_in != target)

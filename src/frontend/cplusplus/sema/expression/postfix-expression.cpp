@@ -2025,7 +2025,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             /* [class.access.base]/5: only a qualified name has a naming
                class of its own; an unqualified one is named where the
                lookup found it, as before */
-            EntityIndex qualified_in = named_in;
+            sema::Scope qualified_in = scope_at(named_in);
             if (!named_in)
                 named_in = entity_table[held].enclosing;
             /* (*this) is the object where this class is, or is derived
@@ -2427,7 +2427,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         if (r != AnalysisResult::WellFormed)
             return r;
         ExpressionMeaning object = member_template_object;
-        EntityIndex through = member_template_through;
+        sema::Scope through = scope_at(member_template_through);
         member_template_through = {};
         OwnedArray<SyntaxElement> written;
         for (SyntaxElement w : member_template_written)
@@ -3989,7 +3989,7 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
     if (pointer.kind != Type::Kind::Pointer)
         return AnalysisResult::WellFormed;
     EntityIndex from = type_table[pointer.operand.unqualified()].entity;
-    EntityIndex to = entity_table[member].enclosing;
+    sema::Scope to = scope_at(entity_table[member].enclosing);
     if (!from || !is_class_entity(from) || from == to || !is_class_entity(to))
         return AnalysisResult::WellFormed;
     ExpressionMeaning m;

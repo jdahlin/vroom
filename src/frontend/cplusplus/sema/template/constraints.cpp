@@ -1497,7 +1497,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         ScopedValue<sema::Scope> saved_scope(current_scope, scope_at(scope));
         ScopedValue<TokenIndex> saved_horizon(lookup_horizon,
                                               horizon_of(ft.declaration));
-        EntityIndex owner = entity_table[ft.entity].enclosing;
+        sema::Scope owner = scope_at(entity_table[ft.entity].enclosing);
         EntityIndex member_of = {};
         if (is_class_entity(owner))
             member_of = owner;

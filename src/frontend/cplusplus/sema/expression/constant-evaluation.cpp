@@ -2605,7 +2605,7 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
                                                EntityIndex member,
                                                uint32_t &out) const
 {
-    EntityIndex target = entity_table[member].enclosing;
+    sema::Scope target = scope_at(entity_table[member].enclosing);
     /* (a static object whose value is not loaded: its declared class) */
     if (!(place & element_place) && state.objects[place].opaque &&
         state.objects[place].entity) {
@@ -4901,7 +4901,7 @@ Constness SemanticAnalysis::downcast_static_base(
              .entity_a()];
     QualifiedType var_type = variable.type;
     var_type = referenced_type(var_type);
-    const EntityIndex target = entity_table[base].enclosing;
+    const sema::Scope target = scope_at(entity_table[base].enclosing);
     Optional<sema::Class> dynamic = as_class(var_type), to = as_class(target);
     if (!dynamic || !to)
         return CONST_UNKNOWN;
@@ -9501,7 +9501,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
        static member function of a class template's specialization being
        instantiated is defined on demand from the template's definition
        (Highway's using LargerD = CappedTag<LargerT, MaxUnitLanes()>) */
-    EntityIndex of = entity_table[f].enclosing;
+    sema::Scope of = scope_at(entity_table[f].enclosing);
     bool on_demand = !entity_table[f].nonstatic_member &&
                      entity_table[of].kind == Entity::Kind::ClassType &&
                      entity_table[of].instantiation;
@@ -9601,7 +9601,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
         if (b.implicit) {
             /* (a friend's defaulted comparison is of the class that names
                it, not of the namespace it is in) */
-            EntityIndex owner = entity_table[f].enclosing;
+            sema::Scope owner = scope_at(entity_table[f].enclosing);
             if (entity_table[owner].kind != Entity::Kind::ClassType &&
                 function_of(f).defaulted_as_declared())
                 owner = scope_of(defaulted_comparison_class(f));
@@ -10972,7 +10972,7 @@ SemanticAnalysis::empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
             return;
         const auto walked_class = class_of(c);
         for (sema::Base b : walked_class.bases()) {
-            EntityIndex bc = b.cls();
+            sema::Scope bc = scope_at(b.cls());
             path.append(b);
             if (bc == target.entity) {
                 paths++;

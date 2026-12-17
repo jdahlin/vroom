@@ -1718,7 +1718,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
                                    "of the namespace",
                                    "dcl.meaning");
     EntityIndex prior = found.entity;
-    EntityIndex in = entity_table[prior].enclosing;
+    sema::Scope in = scope_at(entity_table[prior].enclosing);
     /* [dcl.link]/7: the extern "C" functions of one name in two
        namespaces are one function, whichever declared it first */
     if (entity_table[prior].kind == Entity::Kind::Function &&

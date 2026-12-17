@@ -216,7 +216,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
         has_this_object()) {
         const Optional<sema::Class> from = current_class();
         for (EntityIndex e : set) {
-            EntityIndex in = entity_table[e].enclosing;
+            sema::Scope in = scope_at(entity_table[e].enclosing);
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||
                 (in != from->index() &&

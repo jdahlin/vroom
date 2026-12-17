@@ -980,7 +980,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
                                          bool ambiguity_error)
 {
     for (;;) {
-        EntityIndex c = type_table[m.type.unqualified()].entity;
+        sema::Scope c = scope_at(type_table[m.type.unqualified()].entity);
         if (c == base)
             return AnalysisResult::WellFormed;
         bool ambiguous = false;
@@ -1074,7 +1074,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
 AnalysisResult SemanticAnalysis::base_subobject_of(TokenIndex at, EntityIndex e,
                                                    ExpressionMeaning &m)
 {
-    const EntityIndex c = type_table[m.type.unqualified()].entity;
+    const sema::Scope c = scope_at(type_table[m.type.unqualified()].entity);
     /* (the class's own virtual base, which its constructors and implicit
        members initialize and destroy whatever the path's access) */
     Optional<sema::Class> derived = as_class(c),
@@ -1354,7 +1354,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
             /* the class the pointer reaches before the next such step:
                that step's derived class going up, its base going down */
             EntityIndex next = steps[shifts[k + 1]];
-            EntityIndex reached = entity_table[next].enclosing;
+            sema::Scope reached = scope_at(entity_table[next].enclosing);
             if (to_derived)
                 reached = base_class_of(next);
             m.type = QualifiedType::make(

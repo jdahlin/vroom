@@ -791,7 +791,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
                                                           EntityIndex f,
                                                           bool direct)
 {
-    EntityIndex c = type_table[m.type.unqualified()].entity;
+    sema::Scope c = scope_at(type_table[m.type.unqualified()].entity);
     const QualifiedType to = conversion_function_result(f).type;
     VTRY(allowed, member_access_allowed(at.first_token(), f, c));
     TokenIndex t = at.first_token();

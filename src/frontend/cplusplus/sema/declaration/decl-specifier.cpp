@@ -1449,7 +1449,7 @@ AnalysisResult
 SemanticAnalysis::base_member_type_access(TokenIndex t, EntityIndex e,
                                           const LookupResult &found)
 {
-    EntityIndex naming = found.naming_class;
+    sema::Scope naming = scope_at(found.naming_class);
     EntityIndex declared = found.found_in;
     Access access = entity_table[e].access;
     bool ambiguous = false;

@@ -1414,7 +1414,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
     /* ([basic.link]/6: a block's function declaration declares a function
        of the innermost enclosing namespace, the same function as that
        namespace's) */
-    EntityIndex home = scope;
+    sema::Scope home = scope_at(scope);
     if (!is_namespace(scope) &&
         entity_table[scope].kind != Entity::Kind::ClassType)
         home = scope.innermost_namespace();

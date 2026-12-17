@@ -94,7 +94,7 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
    a friend of the step's class */
 bool SemanticAnalysis::base_step_accessible(EntityIndex step)
 {
-    EntityIndex c = entity_table[step].enclosing;
+    sema::Scope c = scope_at(entity_table[step].enclosing);
     return entity_table[step].access == Access::Public ||
            scope_of(current_class()) == c || in_friend_of(class_of(c));
 }
@@ -722,7 +722,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         for (sema::Base specifier : c.bases()) {
             if (specifier.is_virtual())
                 continue;
-            EntityIndex k = specifier.cls();
+            sema::Scope k = scope_at(specifier.cls());
             for (Optional<const DynamicClass &> bd = dynamic_of(k);
                  bd && bd->primary_base; bd = dynamic_of(k)) {
                 const sema::Class next =
@@ -1057,7 +1057,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     if (!virtual_order.empty())
         subobject_graph(c, graph, graph_edges);
     for (sema::Class virtual_base : virtual_order) {
-        EntityIndex v = virtual_base.index();
+        sema::Scope v = scope_at(virtual_base.index());
         for (const DeclaredVirtual &dv : declared_virtuals) {
             if (dv.c != v || declares_overrider(c, dv.f))
                 continue;

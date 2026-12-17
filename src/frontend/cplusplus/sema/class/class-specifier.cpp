@@ -126,7 +126,7 @@ AnalysisResult SemanticAnalysis::class_specifier(ClassSpecifier n,
        scope it would be declared in, so that a later
        elaborated-type-specifier or class-name does not find (or declare)
        another class */
-    EntityIndex held_in = current_scope;
+    sema::Scope held_in = scope_at(current_scope);
     if (defining_class)
         held_in = scope_of(defining_class);
     for (auto c : head.elements(1)) {
@@ -479,7 +479,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     bool postpone = postpone_member_bodies;
     postpone_member_bodies = false;
     ScopedValue<bool> postponed_class(defining_class_postponed, postpone);
-    EntityIndex postponed_scope = current_scope;
+    sema::Scope postponed_scope = scope_at(current_scope);
     SyntaxRef postponed_declaration = current_declaration;
     /* (one instantiated while a member's declarator is analysed: that
        member's virt-specifiers and pure-specifier are not its members') */
@@ -800,7 +800,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             /* [ext:using-declared class] [impl.clang]: one a
                using-declaration binds in the nominated namespace is defined
                as the class it names, from a namespace enclosing it */
-            EntityIndex nominated = q.entity;
+            sema::Scope nominated = scope_at(q.entity);
             if (found.entity &&
                 entity_table[found.entity].kind == Entity::Kind::ClassType &&
                 entity_table[found.entity].enclosing != found.found_in &&

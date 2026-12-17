@@ -2137,7 +2137,7 @@ AnalysisResult SemanticAnalysis::construct(
     }
     /* [class.protected]/1: a derived class's own code constructs its base
        class subobjects alone */
-    EntityIndex object_class = c;
+    sema::Scope object_class = scope_at(c);
     if (constructing_base)
         object_class = {};
     VTRY(allowed,

@@ -247,7 +247,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             "a function template declaration of an unhandled form");
     uint32_t index = 0, first = 0;
     sema::Scope scope;
-    EntityIndex lookup_outer = outer;
+    sema::Scope lookup_outer = scope_at(outer);
     if (defining_class)
         lookup_outer = scope_of(defining_class);
     VTRY(declared,
