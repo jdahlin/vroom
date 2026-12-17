@@ -895,7 +895,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
         } else {
             /* the parameter's type, in the scope of those before it */
             EntityIndex saved = current_scope;
-            current_scope = scope;
+            current_scope = scope_at(scope);
             uint32_t pack_count = 0;
             bool expanded_pack =
                 form.pack &&
@@ -931,14 +931,14 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                                 "with an unhandled declarator");
                     }
                     if (r != AnalysisResult::WellFormed) {
-                        current_scope = saved;
+                        current_scope = scope_at(saved);
                         return r;
                     }
                     if (type_table[type.unqualified()].kind ==
                             Type::Kind::Fundamental &&
                         type_table[type.unqualified()].fundamental ==
                             FundamentalType::Void) {
-                        current_scope = saved;
+                        current_scope = scope_at(saved);
                         return ill_formed(
                             node,
                             "a non-type template-parameter cannot be "
@@ -950,7 +950,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                         !made_of_template_parameter(type_table, type) &&
                         tokens.files.behavior.edition <
                             StandardEdition::Cplusplus20) {
-                        current_scope = saved;
+                        current_scope = scope_at(saved);
                         return ill_formed(
                             node,
                             "a non-type template-parameter of class type "
@@ -958,7 +958,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                             "temp.param");
                     }
                 }
-                current_scope = saved;
+                current_scope = scope_at(saved);
                 e = entity_table.make(Entity::Kind::None, name, scope);
                 entity_table[e].type = QualifiedType::make(
                     type_table.of_entity(Type::Kind::Dependent, e), cv_none);
@@ -982,7 +982,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                             "a non-type template parameter "
                             "with an unhandled declarator");
                 }
-                current_scope = saved;
+                current_scope = scope_at(saved);
                 if (r != AnalysisResult::WellFormed)
                     return r;
                 /* [dcl.type]/3: a template-parameter's type-specifiers shall
@@ -1562,9 +1562,9 @@ AnalysisResult SemanticAnalysis::template_id_arguments_in(
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     EntityIndex saved_scope = current_scope;
-    current_scope = scope;
+    current_scope = scope_at(scope);
     AnalysisResult r = template_id_arguments(id, ct, arguments);
-    current_scope = saved_scope;
+    current_scope = scope_at(saved_scope);
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
     return r;

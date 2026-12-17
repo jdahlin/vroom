@@ -504,7 +504,7 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
     ScopedValue<TokenIndex> first_of_atom(atom_first, first_token(e));
     ScopedValue<TokenIndex> end_of_atom(atom_end, element_end(e));
     {
-        ScopedValue in_scope(current_scope, scope);
+        ScopedValue in_scope(current_scope, scope_at(scope));
         ScopedValue at_horizon(lookup_horizon, horizon);
         substituting++;
         /* [temp.constr.atomic]/3: its parameter mapping names a parameter
@@ -933,7 +933,7 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    ScopedValue in_scope(current_scope, scope);
+    ScopedValue in_scope(current_scope, scope_at(scope));
     /* an enclosing template's parameter, bound in the specialization to
        its argument: shadowed in a temporary scope without mutating entities */
     EntityIndex rebind_scope = {};
@@ -1074,8 +1074,9 @@ bool SemanticAnalysis::constraint_partial_member_alias(
     size_t unsupported_before = unsupported.size();
     ScopedValue in_partial(
         self.current_scope,
-        entity_table[template_parameter_entities[partial.first_parameter]]
-            .enclosing);
+        self.scope_at(
+            entity_table[template_parameter_entities[partial.first_parameter]]
+                .enclosing));
     Specified spelled;
     AnalysisResult r = self.decl_specifier_seq(
         first_element(aliased.elements()), spelled, false);
@@ -1109,7 +1110,7 @@ bool SemanticAnalysis::constraint_requirement_parameters_in(
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    ScopedValue in_scope(current_scope, scope);
+    ScopedValue in_scope(current_scope, scope_at(scope));
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         FunctionParameterGuard saved(*this);
@@ -1346,9 +1347,10 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                                                  horizon_of(ft.declaration));
         if (parts >= 2 && written.first.is(SyntaxKind::NestedNameSpecifier)) {
             NominatedScope ns;
-            AnalysisResult nr = with_value(current_scope, lookup_scope, [&] {
-                return nested_name_specifier(written.first).into(ns);
-            });
+            AnalysisResult nr =
+                with_value(current_scope, scope_at(lookup_scope), [&] {
+                    return nested_name_specifier(written.first).into(ns);
+                });
             if (nr != AnalysisResult::WellFormed)
                 return nr;
             if (!is_namespace(ns.entity))
@@ -1466,7 +1468,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         /* [basic.scope.param]/1: the lambda-declarator's parameters are in
            scope in its requires-clause */
         FunctionParameterGuard saved(*this);
-        ScopedValue<EntityIndex> saved_scope(current_scope, scope);
+        ScopedValue<sema::Scope> saved_scope(current_scope, scope_at(scope));
         substituting++;
         SubstitutionMark mark = mark_substitution();
         QualifiedType type = QualifiedType::make(
@@ -1488,7 +1490,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         /* [basic.scope.param]/1: function parameters are in scope in a
            trailing requires-clause */
         FunctionParameterGuard saved(*this);
-        ScopedValue<EntityIndex> saved_scope(current_scope, scope);
+        ScopedValue<sema::Scope> saved_scope(current_scope, scope_at(scope));
         ScopedValue<TokenIndex> saved_horizon(lookup_horizon,
                                               horizon_of(ft.declaration));
         EntityIndex owner = entity_table[ft.entity].enclosing;
@@ -1609,7 +1611,8 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
             if (a.kind != TemplateArgument::KindT::Type ||
                 depends_on_template_parameter(a.type))
                 continue;
-            ScopedValue<EntityIndex> saved_scope(current_scope, scope);
+            ScopedValue<sema::Scope> saved_scope(current_scope,
+                                                 scope_at(scope));
             VTRY(checked,
                  type_constraint_satisfied(form.constraint, a.type, satisfied));
         }

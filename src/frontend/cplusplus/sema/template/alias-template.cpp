@@ -60,7 +60,7 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
             "argument, each subsequent template-parameter shall have one",
             "temp.param");
     size_t unsupported_before = unsupported.size();
-    r = with_value(current_scope, scope,
+    r = with_value(current_scope, scope_at(scope),
                    [&] { return alias_type(alias).result(); });
     /* a type analysis cannot follow with the parameters unbound (T...
        where the template named takes a parameter before its pack,
@@ -160,8 +160,8 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
                     .name)
             return 0;
     }
-    ScopedValue<EntityIndex> declared_in(current_scope,
-                                         entity_table[ft.entity].enclosing);
+    ScopedValue<sema::Scope> declared_in(
+        current_scope, scope_at(entity_table[ft.entity].enclosing));
     LookupResult x;
     EntityIndex named = 0;
     if (!template_id_name(target, x, named) || x.ambiguous)
@@ -424,7 +424,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();
     Analysed<TypedefMeaning> expansion = [&] {
-        ScopedValue in_scope(current_scope, scope);
+        ScopedValue in_scope(current_scope, scope_at(scope));
         ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
         ScopedValue not_expanding(expanding, false);
         ScopedValue<AliasLocus> locus(
@@ -454,7 +454,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     }
     if (kept.template_id && alias_keeps_arguments(kept)) {
         size_t refusals = unsupported.size();
-        ScopedValue in_scope(current_scope, scope);
+        ScopedValue in_scope(current_scope, scope_at(scope));
         ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
         ScopedValue not_expanding(expanding, false);
         ScopedValue<AliasLocus> locus(

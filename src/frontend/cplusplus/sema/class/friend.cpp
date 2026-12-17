@@ -1451,7 +1451,7 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
         scope = enclosing_namespace(c);
         in_class = {};
     }
-    ScopedValue<EntityIndex> looked_in(current_scope, scope);
+    ScopedValue<sema::Scope> looked_in(current_scope, scope_at(scope));
     ScopedValue<Optional<sema::Class>> past_class(defining_class, in_class);
     VTRY(r, named_specialization(n, n, lead, false, true, named, index, c));
     FriendRecord f;
@@ -1965,7 +1965,7 @@ AnalysisResult SemanticAnalysis::friend_function_body(
     sema::Class c, FunctionDefinition definition, EntityIndex f)
 {
     current_declaration = definition;
-    ScopedValue in_class(current_scope, c);
+    ScopedValue in_class(current_scope, scope_at(c));
     ScopedValue<Optional<sema::Class>> grant_class(defining_class,
                                                    class_or_none(c));
     Specified s;

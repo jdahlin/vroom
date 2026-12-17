@@ -120,7 +120,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     result = worse(result, substatement(n.body(), statement_scope, body));
     function_state.loops--;
     function_state.breakable--;
-    current_scope = outer;
+    current_scope = scope_at(outer);
     if (k == StandardKeyword::While)
         built = statement_node(SemanticNode::Kind::WhileStatement, at, m.node,
                                body);

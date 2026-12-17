@@ -94,7 +94,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
         size_t expressions_before = expressions.size();
         size_t uses_before = name_uses.size();
-        current_scope = instantiations.at_index(index).scope;
+        current_scope = scope_at(instantiations.at_index(index).scope);
         /* [temp.res]/10: the declaration's names that do not depend on a
            parameter are those in scope at the template's declaration, not
            at the call (or the constraint) that asks for the
@@ -294,7 +294,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                 !incomplete)
                 entity_table[e].defaults_ill_formed = true;
         }
-        current_scope = saved_scope;
+        current_scope = scope_at(saved_scope);
         lookup_horizon = saved_horizon;
         analysing = saved_analysing;
         expanding = saved_expanding;
@@ -2746,7 +2746,7 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
     linkage_without_braces = false;
     linkage_direct_specifiers = false;
     argument_named = false;
-    current_scope = scope;
+    current_scope = scope_at(scope);
     current_declaration = declaration;
     lookup_horizon = horizon_of(declaration);
     defining_class = {};
@@ -2782,7 +2782,7 @@ void SemanticAnalysis::leave_instantiation(InstantiationContext &c)
     dmi_enclosing_function = c.dmi_enclosing_function;
     closure_reuse = c.closure_reuse;
     skip_unneeded_member_body = c.skip_unneeded_member_body;
-    current_scope = c.scope;
+    current_scope = scope_at(c.scope);
     defining_class = class_or_none(c.defining_class);
     explicit_declaration_names = c.explicit_declaration_names;
     last_declared = c.last_declared;

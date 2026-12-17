@@ -230,7 +230,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_type(
     if (!is_class_entity(ns.entity))
         return r;
     unsupported.resize(unsupported_before);
-    ScopedValue saved(current_scope, ns.entity);
+    ScopedValue saved(current_scope, scope_at(ns.entity));
     r = conversion_type(conversion, type);
     return r;
 }

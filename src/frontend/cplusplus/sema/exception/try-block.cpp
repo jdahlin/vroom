@@ -269,7 +269,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
     if (result == AnalysisResult::WellFormed) {
         /* [basic.scope.block]/2: the handler's outermost block shall not redeclare the exception-declaration's name */
         EntityIndex handler_scope = current_scope;
-        current_scope = handler_scope;
+        current_scope = scope_at(handler_scope);
         result = worse(
             result,
             compound_statement(CompoundStatement(last_element(n.elements())),

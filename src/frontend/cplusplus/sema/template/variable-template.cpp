@@ -68,7 +68,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     EntityIndex saved_scope = current_scope;
     Qualifiers saved_cv = function_cv;
     RefQualifier saved_ref = function_ref;
-    current_scope = scope;
+    current_scope = scope_at(scope);
     ScopedValue<EntityIndex> member_scope(template_member_scope, scope);
     /* [class.access]/6, /7: the decl-specifier-seq and the qualified
        declarator-id of a member's definition outside its class (A::B<T>::m,
@@ -95,7 +95,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         if (r == AnalysisResult::WellFormed)
             r = misplaced_function_qualifiers(declaration, type, false);
     }
-    current_scope = saved_scope;
+    current_scope = scope_at(saved_scope);
     function_cv = saved_cv;
     function_ref = saved_ref;
     if (r != AnalysisResult::WellFormed)

@@ -1213,8 +1213,8 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
         /* [basic.lookup.unqual]/1: the template-id's name is looked up where
            the specialization was declared, a member variable template's in
            its class */
-        ScopedValue<EntityIndex> declared_in(current_scope,
-                                             entity_table[s.entity].enclosing);
+        ScopedValue<sema::Scope> declared_in(
+            current_scope, scope_at(entity_table[s.entity].enclosing));
         /* ... not from the member-specification of a class being defined
            now (a use while a class is instantiated): lookup_unqualified
            would start in that class and not reach the namespace the

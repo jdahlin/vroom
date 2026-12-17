@@ -1899,7 +1899,7 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
     EntityIndex scope = 0;
     AnalysisResult r =
         template_head_parameters(o.inner, parameters, true, true, true, true);
-    current_scope = c;
+    current_scope = scope_at(c);
     if (r == AnalysisResult::WellFormed)
         r = template_parameter_scope(o.inner, parameters, c, 0, number, scope,
                                      first);
@@ -2206,7 +2206,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
                                              refusals_before);
     }
     uint32_t name = tokens.identifier(name_token);
-    current_scope = c;
+    current_scope = scope_at(c);
     /* [temp.class.spec]/5: a partial specialization of the member class
        template, X<U*>: declared in the specialization as one written in
        its class is */
@@ -2341,7 +2341,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
             return member_definition_unsupported(declaration, recorded,
                                                  refusals_before);
         }
-    current_scope = c;
+    current_scope = scope_at(c);
     uint32_t number = 0, first = 0;
     EntityIndex scope = 0;
     Specified s;

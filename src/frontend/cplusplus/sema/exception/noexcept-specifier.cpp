@@ -251,7 +251,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
         if (p.specifier.dynamic_exception_specification()) {
             OwnedArray<uint32_t> types;
             {
-                ScopedValue in_class(current_scope, c);
+                ScopedValue in_class(current_scope, scope_at(c));
                 r = dynamic_exception_types(p.specifier, true, types);
             }
             result = worse(result, r);
@@ -261,7 +261,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
             continue;
         }
         {
-            ScopedValue in_class(current_scope, c);
+            ScopedValue in_class(current_scope, scope_at(c));
             DiagnosticsSuppressedIf hush(diagnostics, specialization);
             /* the parameters the specifier names ([basic.scope.param]) */
             ScopedValue outer(current_scope);
@@ -537,7 +537,7 @@ void SemanticAnalysis::open_parameter_scope(
     /* (a member function's declarator, the class being defined: the
        class's names and its template's parameters are found past it) */
     if (is_namespace(current_scope) && defining_class)
-        current_scope = scope_of(defining_class);
+        current_scope = scope_at(scope_of(defining_class));
     EntityIndex scope = open_scope({}, true);
     OwnedArray<EntityIndex> pack;
     uint32_t pack_name = 0;
@@ -599,7 +599,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
         inside = k == scope_of(defining_class);
     if (member && defining_class && !inside &&
         !entity_table[scope_of(defining_class)].details().size)
-        current_scope = scope_of(defining_class);
+        current_scope = scope_at(scope_of(defining_class));
     open_parameter_scope();
     /* [expr.prim.this]/2: this "between the optional cv-qualifier-seq and
        the end of the function-definition", so also in a member's

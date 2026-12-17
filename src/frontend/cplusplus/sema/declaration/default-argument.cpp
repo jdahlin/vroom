@@ -379,7 +379,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
         for (const auto &default_parameter :
              member_default_parameters.run(p.first, p.count))
             function_parameters.append(default_parameter);
-        ScopedValue in_owner(current_scope, owner);
+        ScopedValue in_owner(current_scope, scope_at(owner));
         analysing_member_defaults = true;
         AnalysisResult r{};
         if (entity_table[owner].instantiation) {

@@ -2368,7 +2368,8 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                 q, "class.dtor", "a destructor qualified by a namespace");
         if (destructor_id) {
             /* (looked up in the class, [basic.lookup.qual]/3) */
-            ScopedValue<EntityIndex> in_class(current_scope, m.qualifier);
+            ScopedValue<sema::Scope> in_class(current_scope,
+                                              scope_at(m.qualifier));
             VTRY_SET(r, destructor_template_id(destructor_id,
                                                class_of(m.qualifier)));
         }
@@ -2395,20 +2396,20 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            member's template-parameters' scope, whose enclosing scope is
            the class's, [temp.local]) */
         if (m.qualifier && entity_table[scope_before].enclosing == m.qualifier)
-            current_scope = scope_before;
+            current_scope = scope_at(scope_before);
         else if (m.qualifier && entity_table[scope_before].template_scope &&
                  entity_table[m.qualifier].instantiation) {
             /* (a member template's definition instantiated for a
                specialization of its class: its template-parameters'
                scope inside that specialization, [temp.local]) */
             entity_table[scope_before].enclosing = m.qualifier;
-            current_scope = scope_before;
+            current_scope = scope_at(scope_before);
         } else if (m.qualifier)
-            current_scope = m.qualifier;
+            current_scope = scope_at(m.qualifier);
         else if (entity_table[scope_before].kind == Entity::Kind::BlockScope &&
                  entity_table[scope_before].enclosing == m.namespace_qualifier)
             /* (a friend template's: its template-parameters' scope) */
-            current_scope = scope_before;
+            current_scope = scope_at(scope_before);
         else if (entity_table[scope_before].template_scope &&
                  is_namespace(entity_table[scope_before].enclosing)) {
             /* [basic.lookup.qual]/3: what follows a function template's
@@ -2416,9 +2417,9 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                namespace, behind the template-parameters: their scope
                is the namespace's inner one */
             entity_table[scope_before].enclosing = m.namespace_qualifier;
-            current_scope = scope_before;
+            current_scope = scope_at(scope_before);
         } else
-            current_scope = m.namespace_qualifier;
+            current_scope = scope_at(m.namespace_qualifier);
     } else if (auto u = qualified.destructor_type_id()) {
         /* [class.dtor]/1: ~ class-name, in its class */
         SyntaxElement class_id;
@@ -2569,7 +2570,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
        the parentheses: (g() throw(U))) */
     if (!suffixes.empty() || !has_head || !head.is(SyntaxKind::NoptrDeclarator))
         in_member_declarator = false;
-    current_scope = scope_before;
+    current_scope = scope_at(scope_before);
     if (!has_head)
         return AnalysisResult::WellFormed;
     AnalysisResult r = declarator(declaration, head, type, m);

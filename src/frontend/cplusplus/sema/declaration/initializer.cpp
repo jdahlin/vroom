@@ -3004,7 +3004,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     this_object_entity.declare_automatic();
     function_state.this_entity = this_object_entity;
     function_state.this_class = class_or_none(owner);
-    current_scope = owner;
+    current_scope = scope_at(owner);
     uint32_t locations_before = source_location_uses;
     SemanticIndex nodes_before(semantics.size());
     member_defaults_analysed.append(default_initializer);
@@ -3015,7 +3015,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     AnalysisResult r = initializer(default_initializer, member_type, one);
     member_defaults_analysed.resize(member_defaults_analysed.size() - 1);
     function_state = std::move(outer);
-    current_scope = outer_scope;
+    current_scope = scope_at(outer_scope);
     if (r != AnalysisResult::WellFormed)
         return r;
     /* [ext:clang_source_location] a builtin in it is the place of the

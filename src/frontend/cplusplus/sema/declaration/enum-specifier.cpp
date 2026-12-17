@@ -407,7 +407,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        own scope, so a later initializer names an earlier enumerator
        unqualified; the enclosing scope again after the list */
     struct ScopeRestore {
-        EntityIndex &current, saved;
+        sema::Scope &current, saved;
         ~ScopeRestore()
         {
             current = saved;
@@ -423,7 +423,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        enum-specifier", and clang 23 and GCC 15 find both namespaces'
        names (ambiguous) */
     if (scoped || qualifier)
-        current_scope = enumeration.index();
+        current_scope = scope_at(enumeration.index());
     EntityIndex context = access_class;
     if (qualifier && !is_namespace(scope))
         context = scope;

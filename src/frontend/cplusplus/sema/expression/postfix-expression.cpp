@@ -1697,7 +1697,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 !ctor.parameters())
                 continue;
             has_constructor = true;
-            current_scope = param_scope;
+            current_scope = scope_at(param_scope);
             defining_class = {};
             function_cv = cv_none;
             function_ref = RefQualifier::None;
@@ -1711,7 +1711,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 fr = function(ctor.parameters(), ctor_type);
             }
             unsupported.resize(unsup_before);
-            current_scope = saved_scope;
+            current_scope = scope_at(saved_scope);
             defining_class = saved_class;
             function_cv = saved_cv;
             function_ref = saved_ref;
@@ -1752,7 +1752,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             name_uses.resize(uses_before);
             return instantiate_class(n, ct, values.data(), values.size(), c);
         }
-        current_scope = saved_scope;
+        current_scope = scope_at(saved_scope);
         defining_class = saved_class;
         function_cv = saved_cv;
         function_ref = saved_ref;

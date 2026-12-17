@@ -701,7 +701,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                   default_argument);
         bool parameter_dependent = argument_named;
         argument_named = named_before || parameter_dependent;
-        current_scope = outer;
+        current_scope = scope_at(outer);
         if (r != AnalysisResult::WellFormed)
             return r;
         if (k == 0 && explicit_object) {

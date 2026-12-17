@@ -227,7 +227,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
     /* [temp.alias]/1: a member alias template, of a class of namespace
        scope: an alias template declared in the class's scope */
     if (inner.is(SyntaxKind::AliasDeclaration) && is_namespace(top)) {
-        ScopedValue saved(current_scope, c);
+        ScopedValue saved(current_scope, scope_at(c));
         return alias_template_definition(n, inner);
     }
     /* [temp.class]/1: a member class template (template<...> struct X
@@ -237,10 +237,10 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         if (only && only.is(SyntaxKind::ClassSpecifier)) {
             EntityIndex saved = current_scope,
                         saved_class = scope_of(defining_class);
-            current_scope = c;
+            current_scope = scope_at(c);
             defining_class = {};
             AnalysisResult r = class_template_definition(n, only);
-            current_scope = saved;
+            current_scope = scope_at(saved);
             defining_class = class_or_none(saved_class);
             /* [class.access.spec]/1: the member class template has the
                access of its member-declaration */
@@ -260,7 +260,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
     }
     /* [temp.deduct.guide]: a deduction guide for a member class template */
     if (inner.is(SyntaxKind::DeductionGuide) && is_namespace(top)) {
-        ScopedValue in_class(current_scope, c);
+        ScopedValue in_class(current_scope, scope_at(c));
         ScopedValue not_defining(defining_class, {});
         return deduction_guide(n.template_declaration(),
                                inner.deduction_guide());
@@ -341,7 +341,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                               "data member template",
                               "temp.pre");
         if (initialized_var || declared_var) {
-            ScopedValue saved(current_scope, c);
+            ScopedValue saved(current_scope, scope_at(c));
             /* [temp.class.spec]/1: a partial specialization of a member
                variable template, its declarator a template-id */
             AnalysisResult r{};
@@ -357,7 +357,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
     if (inner.is(SyntaxKind::MemberDeclaration)) {
         SyntaxRef only = sole_decl_specifier(inner);
         if (only && only.is(SyntaxKind::ElaboratedTypeSpecifier)) {
-            ScopedValue saved(current_scope, c);
+            ScopedValue saved(current_scope, scope_at(c));
             /* (a partial specialization only declared, as a defined one:
                class_specialization_definition, [temp.class.spec]/5) */
             ScopedValue not_defining(defining_class, {});
@@ -2384,7 +2384,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         uint32_t name = tokens.identifier(sole_id.token());
         EntityIndex found = declared_in(c, name, LookupFilter::Any);
         if (!found)
-            found = with_value(current_scope, c, [&] { return lookup(name); });
+            found = with_value(current_scope, scope_at(c),
+                               [&] { return lookup(name); });
         if (found && entity_table[found].kind == Entity::Kind::TypedefName) {
             const struct Type &alias =
                 type_table[entity_table[found].type.unqualified()];
@@ -2562,7 +2563,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 if (!base) {
                     if (!found_name) {
                         /* [class.base.init]/2: skip the parameter scope. */
-                        found_name = with_value(current_scope, c,
+                        found_name = with_value(current_scope, scope_at(c),
                                                 [&] { return lookup(name); });
                         /* a constructor template's own type parameter
                            ([temp.local]), which no class scope holds */
@@ -4949,7 +4950,7 @@ AnalysisResult SemanticAnalysis::added_special_defaults(SyntaxRef n,
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         ScopedValue keep_declared(last_declared, k);
-        ScopedValue<EntityIndex> in_class(current_scope, c);
+        ScopedValue<sema::Scope> in_class(current_scope, scope_at(c));
         ScopedValue<bool> as_member(analysing_member_defaults, true);
         r = default_arguments(n, k, Entity::Kind::Function);
     }

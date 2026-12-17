@@ -743,7 +743,7 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                     placeholder_allowed = true;
                     r = type_id(first_element(part.elements(1))).into(returns);
                 }
-                current_scope = outer;
+                current_scope = scope_at(outer);
                 /* (a claim of what a name's type is there is clang's from
                    outside the lambda: not checkable) */
                 if (declared_view_used)
@@ -855,7 +855,7 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     function_state = std::move(saved.function);
     block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(saved.block_variables);
-    current_scope = saved.scope;
+    current_scope = scope_at(saved.scope);
     last_declared = saved.last_declared;
     current_declaration = saved.declaration;
     claim_place = saved.claim_place;
@@ -928,7 +928,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     size_t uses_before = name_uses.size();
     QualifiedType type;
     OwnedArray<ParameterMeaning> call_parameters;
-    r = with_value(current_scope, scope, [&] {
+    r = with_value(current_scope, scope_at(scope), [&] {
         return lambda_call_type(n, declarator, l, type, call_parameters);
     });
     /* [dcl.fct.default]/4: the trailing parameters with a default

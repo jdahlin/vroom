@@ -1164,7 +1164,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             templated = entity_table[k].instantiation != 0;
         if (head_qualifier && !templated)
             bases_scope = cls.enclosing();
-        ScopedValue<EntityIndex> nominated(current_scope, bases_scope);
+        ScopedValue<sema::Scope> nominated(current_scope,
+                                           scope_at(bases_scope));
         require_complete_class++;
         result = base_clause(cls, head_children[next], key);
         require_complete_class--;
@@ -1726,7 +1727,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     function_state = std::move(*enclosing_function);
     block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(enclosing_block_variables);
-    current_scope = enclosing_scope;
+    current_scope = scope_at(enclosing_scope);
     class_kept_ill_formed =
         bodies_only_ill_formed && result == AnalysisResult::IllFormed;
     if (class_kept_ill_formed)
@@ -2949,7 +2950,7 @@ bool SemanticAnalysis::constraint_unsatisfied_now(EntityIndex f)
         return false;
     SyntaxElement constraint = clause.requires_clause().clause().constraint();
     const sema::Class c = class_of(entity_table[f].enclosing);
-    ScopedValue<EntityIndex> scope(current_scope, c);
+    ScopedValue<sema::Scope> scope(current_scope, scope_at(c));
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     declarator_this =
         QualifiedType::make(type_table.pointer_to(QualifiedType::make(
@@ -4650,7 +4651,7 @@ AnalysisResult SemanticAnalysis::member_function_body(sema::Class c,
     current_declaration = definition;
     /* [basic.scope.class]/1: the declaration is in the class's scope, its
        names (a member type as the return type) found there */
-    AnalysisResult r = with_value(current_scope, c, [&] {
+    AnalysisResult r = with_value(current_scope, scope_at(c), [&] {
         return member_function_definition(c, definition);
     });
     return r;

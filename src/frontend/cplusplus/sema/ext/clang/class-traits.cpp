@@ -863,7 +863,7 @@ bool SemanticAnalysis::selected_equality(sema::Class c, EntityIndex &f)
     /* (as clang: operator== looked up from the translation unit, the
        class's own namespaces through argument-dependent lookup) */
     EntityIndex outer_scope = current_scope;
-    current_scope = EntityIndex();
+    current_scope = scope_at(EntityIndex());
     substituting++;
     unevaluated++;
     AnalysisResult r = binary_operator_function(
@@ -872,7 +872,7 @@ bool SemanticAnalysis::selected_equality(sema::Class c, EntityIndex &f)
         SyntaxElement{}, right, handled, result);
     unevaluated--;
     substituting--;
-    current_scope = outer_scope;
+    current_scope = scope_at(outer_scope);
     if (r == AnalysisResult::IllFormed)
         return undo_substitution(mark);
     if (r != AnalysisResult::WellFormed || !handled) {

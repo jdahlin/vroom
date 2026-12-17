@@ -2117,7 +2117,7 @@ EntityIndex SemanticAnalysis::open_scope(EntityIndex conflicts, bool parameters)
     const sema::ScopeDeclaration s = new_block_scope(current_scope);
     entity_table[s].conflicts = conflicts;
     entity_table[s].parameter_scope = parameters;
-    current_scope = s;
+    current_scope = scope_at(s);
     return s;
 }
 

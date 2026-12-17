@@ -1739,8 +1739,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        static data member, or of a namespace's variable, defined by a qualified
        name is analysed there */
     struct ScopeRestore {
-        EntityIndex &scope;
-        EntityIndex saved;
+        sema::Scope &scope;
+        sema::Scope saved;
         ~ScopeRestore()
         {
             scope = saved;
@@ -1805,7 +1805,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
            scope) */
         EntityIndex defined = last_declared;
         ScopedValue keep_declared(last_declared);
-        ScopedValue<EntityIndex> in_class(current_scope, m.qualifier);
+        ScopedValue<sema::Scope> in_class(current_scope, scope_at(m.qualifier));
         ScopedValue<bool> as_member(analysing_member_defaults, true);
         AnalysisResult added =
             default_arguments(declaration, defined, Entity::Kind::Function);
@@ -2016,7 +2016,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (!entity_table[m.qualifier].instantiation)
             declare_name(declaration, declared_entity, m.id, type,
                          declarations_claimable);
-        current_scope = m.qualifier;
+        current_scope = scope_at(m.qualifier);
     } else if (m.qualifier && (instantiating || variable_instantiating)) {
         bool var_inst = variable_instantiating != 0;
         if (var_inst)
@@ -2026,12 +2026,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             r = declare_specialization(declaration, m.id, type, s, m.exceptions,
                                        declared_entity);
         if (r == AnalysisResult::WellFormed && !var_inst)
-            current_scope = m.qualifier;
+            current_scope = scope_at(m.qualifier);
     } else if (m.qualifier) {
         r = static_member_definition(declaration, m.id, class_of(m.qualifier),
                                      type, s, definition, declared_entity);
         if (r == AnalysisResult::WellFormed)
-            current_scope = m.qualifier;
+            current_scope = scope_at(m.qualifier);
         if (r == AnalysisResult::WellFormed && s.constexpr_ && !s.inline_ &&
             kind == Entity::Kind::Variable &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus17)
@@ -2047,7 +2047,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         declarator_constinit = false;
         qualified_declarator = false;
         if (r == AnalysisResult::WellFormed && m.qualified_namespace)
-            current_scope = entity_table[declared_entity].enclosing;
+            current_scope = scope_at(entity_table[declared_entity].enclosing);
         /* (a function template specialization's definition: its default
            arguments are those instantiate gave it, [temp.inst]/12) */
         if (r == AnalysisResult::WellFormed &&

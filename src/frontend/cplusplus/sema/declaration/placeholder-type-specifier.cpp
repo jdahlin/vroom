@@ -1256,9 +1256,9 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
            declarator-id, the trailing-return-type's among them, are looked
            up in the scope of the member's class or namespace */
         if (m.qualifier && entity_table[current_scope].enclosing != m.qualifier)
-            current_scope = m.qualifier;
+            current_scope = scope_at(m.qualifier);
         else if (!m.qualifier && m.namespace_qualifier)
-            current_scope = m.namespace_qualifier;
+            current_scope = scope_at(m.namespace_qualifier);
         open_parameter_scope();
         /* [expr.prim.this]/2: "the expression this is a prvalue of type
            "pointer to cv-qualifier-seq X" between the optional

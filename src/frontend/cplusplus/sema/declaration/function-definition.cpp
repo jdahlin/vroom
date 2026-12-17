@@ -466,7 +466,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        mem-initializer-id ignores the constructor's function parameter
        scope" (the name is looked up in the class); the expressions are in
        the function parameter scope */
-    current_scope = parameters;
+    current_scope = scope_at(parameters);
     SemanticIndex members = {};
     /* [class.base.init]/9: a constructor without a ctor-initializer
        default-initializes its bases and members as well */
@@ -503,7 +503,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        into the handlers of a function-try-block" */
     SemanticIndex handled = {};
     if (handlers) {
-        current_scope = parameters;
+        current_scope = scope_at(parameters);
         ScopedValue<bool> in_handler(function_state.constructor_handler,
                                      entity_table[f].special ==
                                          Entity::SpecialMember::Constructor);
@@ -845,7 +845,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     result = worse(result, check_indirect_gotos());
     if (!function_state.label_addresses.empty())
         label_address_functions.append(function_state.function);
-    current_scope = outer_scope;
+    current_scope = scope_at(outer_scope);
     function_state.active = false;
     function_state.function = 0;
     function_state.this_entity = 0;
@@ -935,7 +935,7 @@ void SemanticAnalysis::finish_synthesized(SynthesizedFunction &s,
     record.declaration = declaration;
     record.entity = s.function;
     definitions.append(record);
-    current_scope = s.outer_scope;
+    current_scope = scope_at(s.outer_scope);
     function_state = FunctionContext();
 }
 

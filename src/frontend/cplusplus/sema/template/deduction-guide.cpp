@@ -108,8 +108,9 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     VTRY(declared, template_parameter_scope(t, parameters, outer, 0, index,
                                             scope, first));
     QualifiedType type;
-    AnalysisResult r = with_value(
-        current_scope, scope, [&] { return deduction_guide_type(n, type); });
+    AnalysisResult r = with_value(current_scope, scope_at(scope), [&] {
+        return deduction_guide_type(n, type);
+    });
     if (r != AnalysisResult::WellFormed)
         return r;
     if (index != function_templates.size()) {
@@ -158,7 +159,7 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
                                      first);
         QualifiedType type;
         if (r == AnalysisResult::WellFormed)
-            r = with_value(current_scope, scope,
+            r = with_value(current_scope, scope_at(scope),
                            [&] { return deduction_guide_type(n, type); });
         if (r == AnalysisResult::WellFormed) {
             if (index != function_templates.size())
@@ -371,7 +372,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     }
     QualifiedType type = QualifiedType::make(
         dependent_specialization(c.entity, own_arguments), cv_none);
-    current_scope = scope;
+    current_scope = scope_at(scope);
     defining_class = {};
     function_cv = cv_none;
     function_ref = RefQualifier::None;
@@ -434,7 +435,7 @@ SemanticAnalysis::implicit_guide_type(const FunctionTemplate &ft,
         !made_by ||
         !instantiations[InstantiationRef::from_number(made_by)].pattern;
     if (!ft.guide_of_template && from_primary)
-        current_scope = c;
+        current_scope = scope_at(c);
     else if (!from_primary)
         bind_guide_member_types(function_templates[ft.guide_of].definition,
                                 current_scope);

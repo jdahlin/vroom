@@ -2945,6 +2945,12 @@ class SemanticAnalysis
     sema::Namespace declare_namespace(uint32_t name, sema::Scope scope,
                                       bool is_inline);
     void nominate(sema::Scope scope, sema::Namespace nominated, TokenIndex at);
+    /* a scope held as an index, unchecked: a class given up after an error
+       is still the scope its members were declared in */
+    sema::Scope scope_at(EntityIndex e) const
+    {
+        return {*this, e};
+    }
     sema::Template new_template(const FunctionTemplate &record);
     sema::Specialization new_specialization(const InstantiationRecord &record);
     /* none for EntityIndex{} */
@@ -8311,7 +8317,7 @@ class SemanticAnalysis
     SyntaxRef current_declaration = 0;
     /* the scope analysis is in: 0 the global namespace, else a
        block_scope entity */
-    EntityIndex current_scope = 0;
+    sema::Scope current_scope{*this, EntityIndex{}};
     /* the entity the last declarator declared */
     EntityIndex last_declared = 0;
     /* [except.throw]: the first entity made inside the innermost try-block being analysed (an implicitly movable
@@ -10638,7 +10644,7 @@ class SemanticAnalysis
             self.function_state = std::move(enclosing_function);
             self.block_variables = static_cast<OwnedArray<EntityIndex> &&>(
                 enclosing_block_variables);
-            self.current_scope = enclosing_scope;
+            self.current_scope = self.scope_at(enclosing_scope);
             self.current_declaration = enclosing_declaration;
         }
     };

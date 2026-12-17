@@ -271,7 +271,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     bool in_class = member_of != EntityIndex{};
     ScopedValue<Optional<sema::Class>> member_specialization(defining_class,
                                                              defining_class);
-    ScopedValue<EntityIndex> member_scope(current_scope, current_scope);
+    ScopedValue<sema::Scope> member_scope(current_scope,
+                                          scope_at(current_scope));
 
     if (inner && (inner.is(SyntaxKind::SimpleDeclaration) || in_class)) {
         SyntaxRef only = sole_decl_specifier(inner);
@@ -280,7 +281,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             /* (in the class's scope, not its definition's) */
             if (in_class) {
                 defining_class = {};
-                current_scope = member_of;
+                current_scope = scope_at(member_of);
             }
             return class_specialization_definition(n, only, none);
         }
@@ -303,7 +304,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 OwnedArray<SyntaxRef> none;
                 if (in_class) {
                     defining_class = {};
-                    current_scope = member_of;
+                    current_scope = scope_at(member_of);
                 }
                 return class_specialization_definition(n, only, none);
             }
@@ -378,7 +379,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     !explicitly_specialized_class(ns.entity)) {
                     if (in_class) {
                         defining_class = {};
-                        current_scope = member_of;
+                        current_scope = scope_at(member_of);
                     }
                     return define_member_class_template_of(
                         class_of(ns.entity), n, inner, def, false, true);

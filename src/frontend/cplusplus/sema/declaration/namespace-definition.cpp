@@ -211,7 +211,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
         entity_table[scope].gnu_flags -= gnu_visibility_flags;
         entity_table[scope].gnu_flags |= namespace_visibility;
     }
-    ScopedValue<EntityIndex> in_namespace(current_scope, scope);
+    ScopedValue<sema::Scope> in_namespace(current_scope, scope_at(scope));
     /* claims about the expressions of a declaration are placed after it,
        in its namespace */
     ScopedValue claims(claim_scope, scope.index());
