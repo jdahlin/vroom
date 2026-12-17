@@ -426,19 +426,33 @@ AnalysisResult SemanticAnalysis::class_head_abi_tag(SyntaxRef specifier,
     auto head = specifier.class_specifier().class_head();
     if (!head)
         return AnalysisResult::WellFormed;
-    GnuAttributeSet gnu;
+    /* (only an attribute that names it is read: the others are the
+       specializations' definitions') */
+    OwnedArray<SyntaxRef> written;
     for (auto c : head.elements()) {
         if (c.is(SyntaxKind::GnuAttributeSpecifier)) {
-            VTRY(r, gnu_attribute_specifier(c, gnu));
+            written.append(c);
         } else if (c.is(SyntaxKind::AttributeSpecifierSeq)) {
             for (auto each : c.elements())
-                if (each.is(SyntaxKind::GnuAttributeSpecifier)) {
-                    VTRY(r, gnu_attribute_specifier(each, gnu));
-                }
+                if (each.is(SyntaxKind::GnuAttributeSpecifier))
+                    written.append(each);
         }
     }
-    if (gnu.abi_tag)
-        tag = gnu.abi_tag;
+    for (SyntaxRef a : written) {
+        bool names_tag = false;
+        for (TokenIndex t = a.first_token(); t != a.end_token(); ++t) {
+            OwnedBuffer name;
+            tokens.spelling(t, name.get());
+            if (name.size() == 7 && !memcmp(name.data(), "abi_tag", 7))
+                names_tag = true;
+        }
+        if (!names_tag)
+            continue;
+        GnuAttributeSet gnu;
+        VTRY(r, gnu_attribute_specifier(a, gnu));
+        if (gnu.abi_tag)
+            tag = gnu.abi_tag;
+    }
     return AnalysisResult::WellFormed;
 }
 
