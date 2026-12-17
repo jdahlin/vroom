@@ -1619,6 +1619,22 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(sema::Class c,
     in_member_declarator = false;
     if (r != AnalysisResult::WellFormed)
         return r;
+    /* [impl.clang] a defaulted ++ or -- is rejected (the parser's
+       diagnostic) and stays a member, so that its uses are not reported */
+    if (m.has_id && m.operator_function &&
+        (m.implemented == PreprocessingOpOrPunc::PlusPlus ||
+         m.implemented == PreprocessingOpOrPunc::MinusMinus)) {
+        /* (reported in the template, not again for its instantiations) */
+        if (!entity_table[c].instantiation && !instantiation_depth) {
+            VTRY(reported,
+                 recovered_error_at(m.id,
+                                    "only a special member function or a "
+                                    "comparison operator function is "
+                                    "explicitly defaulted",
+                                    "dcl.fct.def.default"));
+        }
+        return member_declarator(c, n, d, s, access, true);
+    }
     if (m.has_id && m.operator_function &&
         m.implemented != PreprocessingOpOrPunc::Equal)
         return not_supported_because(

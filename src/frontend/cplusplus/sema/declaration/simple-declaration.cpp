@@ -612,6 +612,17 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
             entity_table[f].inline_ = declared_inline;
             return defined;
         }
+        /* [impl.clang] a defaulted ++ or -- (rejected by the parser)
+           stays declared */
+        if (entity_table[f].name ==
+                operator_name(PreprocessingOpOrPunc::PlusPlus) ||
+            entity_table[f].name ==
+                operator_name(PreprocessingOpOrPunc::MinusMinus))
+            return recovered_error_at(n.first_token(),
+                                      "only a special member function or a "
+                                      "comparison operator function is "
+                                      "explicitly defaulted",
+                                      "dcl.fct.def.default");
         /* [class.compare.default]/1: "a friend of C" when not a member */
         const Entity &e = entity_table[f];
         if (entity_table[e.enclosing].kind != Entity::Kind::ClassType &&
