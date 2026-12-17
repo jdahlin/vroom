@@ -2891,6 +2891,10 @@ class SemanticAnalysis
     /* e, which is known to be a class (checked) */
     sema::Class class_of(EntityIndex e) const;
     /* the other handles (sema/function.h, variable.h, ...) */
+    sema::EntityRef entity_ref(EntityIndex e) const
+    {
+        return {*this, e};
+    }
     Optional<sema::Function> as_function(EntityIndex e) const;
     sema::Function function_of(EntityIndex e) const;
     Optional<sema::Variable> as_variable(EntityIndex e) const;
@@ -12312,5 +12316,6 @@ struct AbiNames {
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "frontend/cplusplus/sema/compound.h"
+#include "frontend/cplusplus/sema/entity-ref.h"
 
 #endif

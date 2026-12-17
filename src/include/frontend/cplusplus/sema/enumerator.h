@@ -14,10 +14,6 @@ class Enumerator : public Declared
 {
   public:
     Enumerator() = default;
-    friend bool operator==(Enumerator a, Enumerator b)
-    {
-        return a.id == b.id;
-    }
 
   protected:
     using Declared::Declared;

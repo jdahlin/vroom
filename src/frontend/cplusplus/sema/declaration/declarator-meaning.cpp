@@ -193,7 +193,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
                                                   DeclaratorMeaning &m)
 {
     using Punct = PreprocessingOpOrPunc;
-    EntityIndex member_class = 0;
+    sema::EntityRef member_class = entity_ref({});
     TypeIndex member_dependent = 0;
     for (auto c : op.elements()) {
         if (c.gnu_attribute_specifier()) {
@@ -341,9 +341,9 @@ EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
         return 0;
     LookupResult x =
         lookup_unqualified(tokens.identifier(e.token()), LookupFilter::Any);
-    EntityIndex named = x.entity;
+    sema::EntityRef named = entity_ref(x.entity);
     if (!named)
-        named = x.unknown_entity;
+        named = entity_ref(x.unknown_entity);
     if (named && entity_table[named].kind == Entity::Kind::None &&
         entity_table[named].template_record &&
         !entity_table[named].held_by_template)
@@ -478,9 +478,9 @@ uint32_t SemanticAnalysis::size_of_parameter_structure(SyntaxRef n)
         return 0;
     LookupResult x = lookup_unqualified(tokens.identifier(operand.token()),
                                         LookupFilter::Any);
-    EntityIndex named = x.entity;
+    sema::EntityRef named = entity_ref(x.entity);
     if (!named)
-        named = x.unknown_entity;
+        named = entity_ref(x.unknown_entity);
     if (!named || !entity_table[named].template_record ||
         entity_table[named].held_by_template)
         return 0;
@@ -609,9 +609,9 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
         /* (a member of a class template's instantiation, to<N> of
            variant<int, char>, and its pack: another one in each) */
         uint64_t instantiated = 0;
-        EntityIndex named = x.entity;
+        sema::EntityRef named = entity_ref(x.entity);
         if (!named)
-            named = x.unknown_entity;
+            named = entity_ref(x.unknown_entity);
         if (named && is_class_entity(entity_table[named].enclosing) &&
             entity_table[entity_table[named].enclosing].instantiation)
             instantiated = entity_table[named].enclosing.index();
@@ -733,11 +733,11 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
        expression's structure (expression_structure; a non-deduced context,
        [temp.deduct.type]/5.3); each instantiation analyses the declarator
        again */
-    EntityIndex depended = value_parameter_in(bound);
+    sema::EntityRef depended = entity_ref(value_parameter_in(bound));
     /* ... as is one whose value depends on a type ([temp.dep.constexpr]/2's
        sizeof and alignof of a dependent type-id): char p[sizeof(T)] */
     if (!depended)
-        depended = dependent_entity_in(bound);
+        depended = entity_ref(dependent_entity_in(bound));
     /* ... or an alias template's parameter bound to a value-dependent
        argument (template <int V> using Z = int[V]; Z<sizeof(T)>) */
     if (!depended && bound.is_token() &&
@@ -745,7 +745,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
         EntityIndex named =
             dependent_entity_named(bound.token(), bound.token());
         if (named && entity_table[named].kind == Entity::Kind::DependentValue)
-            depended = named;
+            depended = entity_ref(named);
     }
     if (depended) {
         type = QualifiedType::make(
@@ -2444,7 +2444,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         if (class_id) {
             /* (the class whose member-declaration this is: a special
                member's, else the class being defined, = default's) */
-            EntityIndex owner = special_member_class;
+            sema::EntityRef owner = entity_ref(special_member_class);
             if (!owner)
                 owner = scope_of(defining_class);
             VTRY(r, destructor_template_id(class_id, class_of(owner)));

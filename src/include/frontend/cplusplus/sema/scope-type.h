@@ -12,17 +12,15 @@ namespace cplusplus::sema
 
 /* [basic.scope]: a namespace, class, function or block whose names are
    looked up; index 0 is the global namespace */
-class Scope : public Node
+class Scope : public EntityRef
 {
   public:
     /* the global scope */
     Scope() = default;
+    /* the global scope is one too: ask global() */
+    explicit operator bool() const = delete;
     /* 0 of the global scope and of an unnamed one */
     uint32_t name() const;
-    friend bool operator==(Scope a, Scope b)
-    {
-        return a.id == b.id;
-    }
     bool global() const
     {
         return !id;
@@ -51,7 +49,7 @@ class Scope : public Node
     bool in_inline_namespace_set_of(Scope scope) const;
 
   protected:
-    using Node::Node;
+    using EntityRef::EntityRef;
 
   private:
     friend class cplusplus::SemanticAnalysis;

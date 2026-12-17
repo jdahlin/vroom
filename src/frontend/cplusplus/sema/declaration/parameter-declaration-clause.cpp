@@ -615,7 +615,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                 for (auto seq : declarations2[k].elements()) {
                     if (!seq.decl_specifier_seq())
                         continue;
-                    EntityIndex pack = find_pack(invented_parameter_name(seq));
+                    sema::EntityRef pack =
+                        entity_ref(find_pack(invented_parameter_name(seq)));
                     if (pack) {
                         elements = entity_table[pack].member_count;
                         has_pack = true;
@@ -1036,7 +1037,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
     bool dependent_noexcept = false;
-    EntityIndex noexcept_param = 0;
+    sema::EntityRef noexcept_param = entity_ref({});
     if (!tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType)) {
         non_throwing = false;
@@ -1055,8 +1056,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             end--;
         }
         if (first + 1 == end && tokens[first].kind == TokenKind::Identifier)
-            noexcept_param =
-                value_parameter_named(SyntaxElement::from_token(first));
+            noexcept_param = entity_ref(
+                value_parameter_named(SyntaxElement::from_token(first)));
     }
     type = QualifiedType::make(
         type_table.function(type, {list.data(), list.size()}, variadic,
@@ -1343,7 +1344,7 @@ bool SemanticAnalysis::invented_pack(SyntaxRef seq) const
 bool SemanticAnalysis::invented_parameter_type(SyntaxRef seq,
                                                QualifiedType &type) const
 {
-    EntityIndex e = lookup(invented_parameter_name(seq));
+    sema::EntityRef e = entity_ref(lookup(invented_parameter_name(seq)));
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName)
         return false;
     type = entity_table[e].type;
@@ -1370,12 +1371,12 @@ bool SemanticAnalysis::substituted_void(SyntaxRef n)
             continue;
         LookupResult found =
             lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-        EntityIndex e = found.entity;
+        sema::EntityRef e = entity_ref(found.entity);
         if (!e)
             continue;
         if (entity_table[e].argument_bound)
             return true;
-        EntityIndex in = entity_table[e].enclosing;
+        sema::EntityRef in = entity_ref(entity_table[e].enclosing);
         if (entity_table[e].kind == Entity::Kind::TypedefName && in &&
             entity_table[in].kind == Entity::Kind::ClassType &&
             entity_table[in].instantiation)

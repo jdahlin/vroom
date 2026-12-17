@@ -14,10 +14,6 @@ class StructuredBinding : public Declared
 {
   public:
     StructuredBinding() = default;
-    friend bool operator==(StructuredBinding a, StructuredBinding b)
-    {
-        return a.id == b.id;
-    }
 
   protected:
     using Declared::Declared;

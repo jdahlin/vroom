@@ -17,10 +17,6 @@ class Function : public Declared
     Function() = default;
     /* [basic.scope]: the scope it introduces */
     Scope scope() const;
-    friend bool operator==(Function a, Function b)
-    {
-        return a.id == b.id;
-    }
     bool member() const;
     bool nonstatic_member() const;
     /* [class.ctor], [class.dtor] */

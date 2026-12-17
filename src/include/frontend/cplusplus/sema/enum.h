@@ -141,10 +141,6 @@ class Enumeration : public Declared
     Enumeration() = default;
     /* [basic.scope]: the scope it introduces */
     Scope scope() const;
-    friend bool operator==(Enumeration a, Enumeration b)
-    {
-        return a.id == b.id;
-    }
 
   protected:
     using Declared::Declared;

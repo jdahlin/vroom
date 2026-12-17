@@ -319,7 +319,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
         return not_supported_because(
             nested_name_specifier, "dcl.enum",
             "a qualified enum-head-name whose lookup is not concluded");
-    EntityIndex enumeration = found.entity;
+    sema::EntityRef enumeration = entity_ref(found.entity);
     bool refers_to_enumeration = as_enumeration(enumeration).has_value();
 
     /* "previously declared directly in the class or namespace ..., or in
@@ -430,7 +430,7 @@ AnalysisResult SemanticAnalysis::member_access_allowed(TokenIndex t,
                                                        EntityIndex e,
                                                        EntityIndex through)
 {
-    EntityIndex enclosing = entity_table[e].enclosing;
+    sema::EntityRef enclosing = entity_ref(entity_table[e].enclosing);
     if (enclosing && entity_table[enclosing].kind == Entity::Kind::ClassType &&
         (!accessible(e, class_or_none(through)) ||
          !accessible_through(e, class_or_none(through)))) {

@@ -14,10 +14,6 @@ class Field : public Declared
 {
   public:
     Field() = default;
-    friend bool operator==(Field a, Field b)
-    {
-        return a.id == b.id;
-    }
     bool bit_field() const;
     /* [class.bit]/2: padding, and no member */
     bool unnamed_bit_field() const;
