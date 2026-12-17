@@ -3487,6 +3487,8 @@ E	68:11-68:13	-
 D	4:6	void ()
 D	6:8	int **
 D	11:8	int **
+D	20:13	int[4]
+D	21:6	void (int (*)[4], int (*)[4])
 D	49:6	void ()
 D	50:7	int
 D	55:24	int ()
@@ -3495,6 +3497,17 @@ D	57:35	int ()
 E	6:12-6:53	-
 E	6:49-6:50	-
 E	11:13-11:29	-
+E	21:37-21:43	lvalue	int[4]
+E	21:37-21:46	lvalue	int
+E	21:37-21:57	lvalue	int
+E	21:38-21:42	lvalue	int[4]
+E	21:39-21:42	lvalue	int (*)[4]
+E	21:44-21:45	prvalue	int
+E	21:49-21:54	lvalue	int[4]
+E	21:49-21:57	lvalue	int
+E	21:50-21:53	lvalue	int[4]
+E	21:51-21:53	lvalue	int (*)[4]
+E	21:55-21:56	prvalue	int
 E	55:38-55:40	prvalue	int
 E	56:42-56:44	prvalue	int
 E	57:49-57:51	prvalue	int
@@ -3502,6 +3515,8 @@ E	57:49-57:51	prvalue	int
 D	4:6	void ()
 D	6:8	int **
 D	11:8	int **
+D	20:13	int[4]
+D	21:6	void (int (*)[4], int (*)[4])
 D	49:6	void ()
 D	50:7	int
 D	55:24	int ()
@@ -3510,6 +3525,17 @@ D	57:35	int ()
 E	6:12-6:53	-
 E	6:49-6:50	-
 E	11:13-11:29	-
+E	21:37-21:43	lvalue	int[4]
+E	21:37-21:46	lvalue	int
+E	21:37-21:57	lvalue	int
+E	21:38-21:42	lvalue	int[4]
+E	21:39-21:42	lvalue	int (*)[4]
+E	21:44-21:45	prvalue	int	0
+E	21:49-21:54	lvalue	int[4]
+E	21:49-21:57	lvalue	int
+E	21:50-21:53	lvalue	int[4]
+E	21:51-21:53	lvalue	int (*)[4]
+E	21:55-21:56	prvalue	int	0
 E	55:38-55:40	prvalue	int	12
 E	56:42-56:44	prvalue	int	12
 E	57:49-57:51	prvalue	int	12
@@ -105411,6 +105437,7 @@ D	36:8	int &
 D	37:10	float &
 D	248:6	void (bool)
 D	334:12	const int &
+D	337:14	bool
 D	369:6	void ()
 D	508:6	void ()
 D	557:6	void ()
@@ -105526,6 +105553,7 @@ D	36:8	int &
 D	37:10	float &
 D	248:6	void (bool)
 D	334:12	const int &
+D	337:14	bool
 D	369:6	void ()
 D	508:6	void ()
 D	557:6	void ()
@@ -105637,6 +105665,7 @@ D	36:8	int &
 D	37:10	float &
 D	248:6	void (bool)
 D	334:12	const int &
+D	337:14	bool
 D	369:6	void ()
 D	508:6	void ()
 D	557:6	void ()
@@ -105748,6 +105777,7 @@ D	36:8	int &
 D	37:10	float &
 D	248:6	void (bool)
 D	334:12	const int &
+D	337:14	bool
 D	369:6	void ()
 D	508:6	void ()
 D	557:6	void ()
@@ -105872,6 +105902,7 @@ D	36:8	int &
 D	37:10	float &
 D	248:6	void (bool)
 D	334:12	const int &
+D	337:14	bool
 D	369:6	void ()
 D	508:6	void ()
 D	557:6	void ()
@@ -105987,6 +106018,7 @@ D	36:8	int &
 D	37:10	float &
 D	248:6	void (bool)
 D	334:12	const int &
+D	337:14	bool
 D	369:6	void ()
 D	508:6	void ()
 D	557:6	void ()

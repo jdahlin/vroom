@@ -60791,6 +60791,7 @@ Q	1,1,1
 (lambda at ext.gnu-unavailable.ill-formed.cpp:18:43)	1,0,1
 Gone	1,1,1
 @	src/test/cxx/sema/gram/ext.gnu-va-arg-promotable-type.cpp	-std=c++98
+@	src/test/cxx/sema/gram/ext.gnu-vector-invalid-element-still-declares.cpp	-std=c++17
 @	src/test/cxx/sema/gram/ext.gnu-vector-logical-scalar-operand.cpp	-std=c++98
 @	src/test/cxx/sema/gram/ext.gnu-vector-scalar-initialized-in-error.cpp	-std=c++98
 @	src/test/cxx/sema/gram/ext.gnu-vector-scalar-truncation.cpp	-std=c++20

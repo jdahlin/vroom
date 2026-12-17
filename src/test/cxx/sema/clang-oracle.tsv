@@ -4690,6 +4690,7 @@ src/test/cxx/sema/gram/ext.gnu-typeof.cpp	-std=c++20	err=14	syn=
 src/test/cxx/sema/gram/ext.gnu-unavailable-template.ill-formed.cpp	-std=gnu++17	err=5	syn=
 src/test/cxx/sema/gram/ext.gnu-unavailable.ill-formed.cpp	-std=c++20	err=11,14,19	syn=
 src/test/cxx/sema/gram/ext.gnu-va-arg-promotable-type.cpp	-std=c++98	err=17	syn=
+src/test/cxx/sema/gram/ext.gnu-vector-invalid-element-still-declares.cpp	-std=c++17	err=4	syn=
 src/test/cxx/sema/gram/ext.gnu-vector-logical-scalar-operand.cpp	-std=c++98	err=	syn=
 src/test/cxx/sema/gram/ext.gnu-vector-scalar-initialized-in-error.cpp	-std=c++98	err=6,7	syn=
 src/test/cxx/sema/gram/ext.gnu-vector-scalar-truncation.cpp	-std=c++20	err=8	syn=

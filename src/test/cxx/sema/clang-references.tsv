@@ -153095,6 +153095,9 @@
 13:3	13:3
 13:20	6:21
 17:32	16:21
+@	src/test/cxx/sema/gram/ext.gnu-vector-invalid-element-still-declares.cpp	-std=c++17
+5:39	5:30
+5:51	5:18
 @	src/test/cxx/sema/gram/ext.gnu-vector-logical-scalar-operand.cpp	-std=c++98
 8:10	7:35
 8:19	7:53

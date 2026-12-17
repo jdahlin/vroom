@@ -8243,6 +8243,20 @@ E	12:29-12:31	lvalue	std::__va_list
 E	13:3-13:19	prvalue	<builtin fn type>
 E	13:3-13:23	prvalue	void
 E	13:20-13:22	lvalue	std::__va_list
+@	src/test/cxx/sema/gram/ext.gnu-vector-invalid-element-still-declares.cpp	-std=c++17
+D	4:13	int[4]
+D	5:6	void (int (*)[4], int (*)[4])
+E	5:37-5:43	lvalue	int[4]
+E	5:37-5:46	lvalue	int
+E	5:37-5:57	lvalue	int
+E	5:38-5:42	lvalue	int[4]
+E	5:39-5:42	lvalue	int (*)[4]
+E	5:44-5:45	prvalue	int	0
+E	5:49-5:54	lvalue	int[4]
+E	5:49-5:57	lvalue	int
+E	5:50-5:53	lvalue	int[4]
+E	5:51-5:53	lvalue	int (*)[4]
+E	5:55-5:56	prvalue	int	0
 @	src/test/cxx/sema/gram/ext.gnu-vector-logical-scalar-operand.cpp	-std=c++98
 E	5:44-5:45	-
 E	6:44-6:45	-
