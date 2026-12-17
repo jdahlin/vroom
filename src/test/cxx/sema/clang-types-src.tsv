@@ -9260,6 +9260,47 @@ E	8:16-8:17	lvalue	int[2]
 E	9:15-9:21	lvalue	const int
 E	9:15-9:26	prvalue	bool	1
 E	9:25-9:26	prvalue	int	0
+@	src/test/cxx/sema/gram/temp.arg.explicit-expanded-non-type-pack.cpp	-std=c++11
+E	9:15-9:25	prvalue	int	0
+E	9:15-9:30	prvalue	bool	1
+E	9:29-9:30	prvalue	int	0
+E	10:15-10:29	prvalue	int	1
+E	10:15-10:34	prvalue	bool	1
+E	10:25-10:26	-
+E	10:33-10:34	prvalue	int	1
+E	11:15-11:26	prvalue	int	1
+E	11:15-11:31	prvalue	bool	1
+E	11:22-11:23	-
+E	11:30-11:31	prvalue	int	1
+E	12:15-12:28	prvalue	int	2
+E	12:15-12:33	prvalue	bool	1
+E	12:22-12:23	-
+E	12:24-12:25	-
+E	12:32-12:33	prvalue	int	2
+E	13:15-13:29	prvalue	int	10
+E	13:15-13:35	prvalue	bool	1
+E	13:25-13:26	-
+E	13:33-13:35	prvalue	int	10
+E	14:15-14:31	prvalue	int	11
+E	14:15-14:37	prvalue	bool	1
+E	14:25-14:26	-
+E	14:27-14:28	-
+E	14:35-14:37	prvalue	int	11
+E	15:15-15:37	prvalue	int	21
+E	15:15-15:43	prvalue	bool	1
+E	15:29-15:30	-
+E	15:31-15:32	-
+E	15:33-15:34	-
+E	15:41-15:43	prvalue	int	21
+E	19:15-19:26	prvalue	int	1
+E	19:15-19:31	prvalue	bool	1
+E	19:22-19:23	-
+E	19:30-19:31	prvalue	int	1
+E	20:15-20:32	prvalue	int	2
+E	20:15-20:37	prvalue	bool	1
+E	20:25-20:26	-
+E	20:28-20:29	-
+E	20:36-20:37	prvalue	int	2
 @	src/test/cxx/sema/gram/temp.arg.explicit-template-id-incomplete-beside-other.cpp	-std=c++98
 D	11:5	int
 E	11:9-11:19	prvalue	int

@@ -4797,6 +4797,7 @@ src/test/cxx/sema/gram/temp.alias-specialized-or-elaborated-through-template-par
 src/test/cxx/sema/gram/temp.alias-value-dependent-array-bound-qualifier.cpp	-std=c++98 -Wno-c++11-extensions	err=12	syn=
 src/test/cxx/sema/gram/temp.arg-template-template-parameter-argument-count.cpp	-std=c++98	err=8,12,22	syn=
 src/test/cxx/sema/gram/temp.arg.explicit-empty-pack.cpp	-std=c++20	err=	syn=
+src/test/cxx/sema/gram/temp.arg.explicit-expanded-non-type-pack.cpp	-std=c++11	err=	syn=
 src/test/cxx/sema/gram/temp.arg.explicit-template-id-incomplete-beside-other.cpp	-std=c++98	err=	syn=
 src/test/cxx/sema/gram/temp.arg.nontype-dependent-parameter-type.cpp	-std=c++98	err=14,15	syn=
 src/test/cxx/sema/gram/temp.arg.nontype-function-template-id-argument.cpp	-std=c++98	err=	syn=

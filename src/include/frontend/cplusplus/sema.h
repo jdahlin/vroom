@@ -5084,7 +5084,15 @@ class SemanticAnalysis
     bool dependent_base_specifier(sema::Class c, SyntaxElement name) const;
     bool member_class_dependent_base(sema::Class c, SyntaxElement name) const;
     uint32_t own_pack_parameter(uint32_t name) const;
-    uint32_t explicit_argument_position(TemplateRef ft, uint32_t i) const;
+    uint32_t explicit_argument_position(TemplateRef ft, uint32_t i);
+    /* [temp.variadic]/5: whether parameter k of ft is a pack whose type
+       expands an enclosing specialization's pack, of size arguments */
+    bool expanded_pack_size(TemplateRef ft, uint32_t k, uint32_t &size);
+    /* the explicit arguments of each such pack made one pack argument, so
+       that argument i is parameter i's */
+    struct TemplateArgument;
+    void group_expanded_packs(TemplateRef ft,
+                              OwnedArray<TemplateArgument> &arguments);
     AnalysisResult base_class_name(SyntaxElement name, SyntaxRef n,
                                    Optional<sema::Declared> &base,
                                    TokenIndex &id);

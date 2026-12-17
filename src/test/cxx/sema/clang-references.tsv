@@ -153739,6 +153739,17 @@
 8:9	4:37
 8:16	6:5
 9:20	5:54
+@	src/test/cxx/sema/gram/temp.arg.explicit-expanded-non-type-pack.cpp	-std=c++11
+9:22	6:40
+10:26	6:40
+11:23	7:50
+12:25	7:50
+13:26	7:50
+14:28	7:50
+15:34	7:50
+17:64	17:27
+19:23	17:51
+20:29	17:51
 @	src/test/cxx/sema/gram/temp.arg.explicit-template-id-incomplete-beside-other.cpp	-std=c++98
 11:9	7:40
 11:17	8:27

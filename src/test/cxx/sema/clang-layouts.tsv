@@ -61116,6 +61116,12 @@ X	1,1,1
 A<B>	1,1,1
 @	src/test/cxx/sema/gram/temp.arg.explicit-empty-pack.cpp	-std=c++20
 S<>	1,1,1
+@	src/test/cxx/sema/gram/temp.arg.explicit-expanded-non-type-pack.cpp	-std=c++11
+A<>	1,1,1
+A<int, int>	1,1,1
+A<int>	1,1,1
+B<>	1,1,1
+B<int>	1,1,1
 @	src/test/cxx/sema/gram/temp.arg.explicit-template-id-incomplete-beside-other.cpp	-std=c++98
 @	src/test/cxx/sema/gram/temp.arg.nontype-dependent-parameter-type.cpp	-std=c++98
 X<int *, &m>	1,1,1

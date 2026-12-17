@@ -1672,6 +1672,7 @@ src/test/cxx/sema/gram/static-member-no-init.cpp	-std=c++20
 src/test/cxx/sema/gram/stmt.label.attributes.cpp	-std=c++20	_Z1fi
 src/test/cxx/sema/gram/stmt.well-formed.cpp	-std=c++20	_Z1dfl	_Z1gi	_Z1ujh	_Z3addii	_Z3ptrPi	_Z4nesti	_Z4pickv	_Z4terni	_Z5call5v	_Z7throweri	_ZZ1giE1s
 src/test/cxx/sema/gram/temp.arg.explicit-empty-pack.cpp	-std=c++20	_GLOBAL__sub_I_temp.arg.explicit_empty_pack.cpp	_Z5countIJEEii	_Z6count2IJELi2EEiRAT0__i	__cxx_global_var_init	__cxx_global_var_init.1	a	x	y
+src/test/cxx/sema/gram/temp.arg.explicit-expanded-non-type-pack.cpp	-std=c++11
 src/test/cxx/sema/gram/temp.arg.explicit-template-id-incomplete-beside-other.cpp	-std=c++98	_GLOBAL__sub_I_temp.arg.explicit_template_id_incomplete_beside_other.cpp	__cxx_global_var_init	i
 src/test/cxx/sema/gram/temp.arg.nontype-function-template-id-argument.cpp	-std=c++98	ti
 src/test/cxx/sema/gram/temp.arg.nontype-parenthesized-address.cpp	-std=c++98	_GLOBAL__sub_I_temp.arg.nontype_parenthesized_address.cpp	_ZN2A2IXadL_Z4an_XEEE3getEv	__cxx_global_var_init	a	an_X	b	d	p
