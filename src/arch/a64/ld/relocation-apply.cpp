@@ -109,7 +109,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         uint32_t type = static_cast<uint32_t>(rl->r_info),
                  symi = rl->r_info >> 32;
         uint8_t *loc = buf + rl->r_offset;
-        uint64_t P = secva + rl->r_offset;
+        uint64_t p = secva + rl->r_offset;
         if (rl->r_offset >= is->size + (type == ld::RAarch64None)) {
             ld::error_report(ctx, "%s:(%s): relocation offset out of range",
                              o->path, is->name);
@@ -133,7 +133,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         case ld::RAarch64Abs64:
             if (imported && alloc_ && (is->flags & ld::ShfWrite) && dyn) {
                 /* symbolic: the loader's lookup */
-                dyn[nd].r_offset = P;
+                dyn[nd].r_offset = p;
                 dyn[nd].r_info =
                     static_cast<uint64_t>(imported->dynamic_index) << 32 |
                     ld::dyn_reloc_type(ctx, ld::DynRelocKind::Abs64);
@@ -141,7 +141,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 nd++;
                 ld::u64_store(loc, t.address);
             } else if (ctx->relocations.pic && alloc_ && !t.is_absolute) {
-                dyn[nd].r_offset = P;
+                dyn[nd].r_offset = p;
                 dyn[nd].r_info = ld::RAarch64Relative;
                 dyn[nd].r_addend = static_cast<int64_t>(t.address);
                 nd++;
@@ -165,17 +165,17 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         }
         case ld::RAarch64Prel64:
-            ld::u64_store(loc, t.address - P);
+            ld::u64_store(loc, t.address - p);
             break;
         case ld::RAarch64Prel32:
-            v = static_cast<int64_t>(t.address - P);
+            v = static_cast<int64_t>(t.address - p);
             if (!ld::value_fits_signed_or_unsigned(v, 32))
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "out of range", v);
             ld::u32_store(loc, static_cast<uint32_t>(v));
             break;
         case ld::RAarch64Prel16: {
-            v = static_cast<int64_t>(t.address - P);
+            v = static_cast<int64_t>(t.address - p);
             auto x = static_cast<uint16_t>(v);
             memcpy(loc, &x, 2);
             break;
@@ -195,8 +195,8 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 dst = t.address;
             }
             if (t.is_undefined && th == LD_NONE)
-                dst = P + 4; /* undefined weak: next instruction */
-            v = static_cast<int64_t>(dst - P);
+                dst = p + 4; /* undefined weak: next instruction */
+            v = static_cast<int64_t>(dst - p);
             if (v & 3)
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "misaligned branch", v);
@@ -241,7 +241,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     }
                 }
             }
-            v = static_cast<int64_t>((t.address & ~0xfffULL) - (P & ~0xfffULL));
+            v = static_cast<int64_t>((t.address & ~0xfffULL) - (p & ~0xfffULL));
             if (!ld::value_fits_signed(v, 33))
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "out of range", v);
@@ -275,8 +275,8 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     !t.is_absolute && (ldr & 0xffc00000) == 0xf9400000 &&
                     rd == (ldr & 0x1f) && rd == ((ldr >> 5) & 0x1f)) {
                     auto pg = static_cast<int64_t>((t.address & ~0xfffULL) -
-                                                   (P & ~0xfffULL));
-                    auto d = static_cast<int64_t>(t.address - (P + 4));
+                                                   (p & ~0xfffULL));
+                    auto d = static_cast<int64_t>(t.address - (p + 4));
                     if (ld::value_fits_signed(pg, 33)) {
                         if (d >= -1024 * 1024 && d < 1024 * 1024) {
                             ld::u32_store(loc, 0xd503201f);
@@ -323,7 +323,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     static_cast<uint32_t>((slot & 0xfff) >> 3) << 10);
                 break;
             }
-            v = static_cast<int64_t>((slot & ~0xfffULL) - (P & ~0xfffULL));
+            v = static_cast<int64_t>((slot & ~0xfffULL) - (p & ~0xfffULL));
             if (!ld::value_fits_signed(v, 33))
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "out of range", v);
@@ -335,7 +335,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         }
         case ld::RAarch64AdrPrelLo21:
-            v = static_cast<int64_t>(t.address - P);
+            v = static_cast<int64_t>(t.address - p);
             if (!ld::value_fits_signed(v, 21))
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "out of range", v);
@@ -429,7 +429,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         }
         case ld::RAarch64LdPrelLo19:
-            v = static_cast<int64_t>(t.address - P);
+            v = static_cast<int64_t>(t.address - p);
             if (v & 3)
                 ld::a64_ld_relocation_error_report(ctx, o, is, rl,
                                                    "improper alignment", v);

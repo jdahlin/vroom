@@ -71,36 +71,37 @@ bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
 }
 
 /* v's instruction when it is the x86 operator named, in a block; else nullptr */
-const vir::Insn *x86_operator(const Operators &O, uint32_t v, const char *named)
+const vir::Insn *x86_operator(const Operators &operators, uint32_t v,
+                              const char *named)
 {
-    const vir::Insn *in = &O.f->insns[v];
+    const vir::Insn *in = &operators.f->insns[v];
 
-    if (in->op != vir::Op::X86 || v < O.f->constant_count ||
+    if (in->op != vir::Op::X86 || v < operators.f->constant_count ||
         !x64_x86_operator_is(in->c, named))
         return nullptr;
     return in;
 }
 
-void use_moved(Operators &O, uint32_t from, uint32_t to)
+void use_moved(Operators &operators, uint32_t from, uint32_t to)
 {
-    O.uses[from]--;
-    O.uses[to]++;
+    operators.uses[from]--;
+    operators.uses[to]++;
 }
 
-bool minmax_combine(Operators &O, uint32_t q)
+bool minmax_combine(Operators &operators, uint32_t q)
 {
-    vir::Function *f = O.f;
+    vir::Function *f = operators.f;
     vir::Insn in = f->insns[q];
 
     if (!x64_x86_operator_is(in.c, "pxor"))
         return false;
     uint32_t y = in.a;
-    const vir::Insn *chosen = x86_operator(O, in.b, "pand");
+    const vir::Insn *chosen = x86_operator(operators, in.b, "pand");
 
     if (!chosen)
         return false;
-    const vir::Insn *differ = x86_operator(O, chosen->a, "pxor");
-    const vir::Insn *greater = x86_operator(O, chosen->b, "pcmpgtw");
+    const vir::Insn *differ = x86_operator(operators, chosen->a, "pxor");
+    const vir::Insn *greater = x86_operator(operators, chosen->b, "pcmpgtw");
 
     if (!differ || !greater)
         return false;
@@ -118,20 +119,20 @@ bool minmax_combine(Operators &O, uint32_t q)
         mnemonic = "pminsw";
     else
         return false;
-    use_moved(O, in.a, x), use_moved(O, in.b, y);
+    use_moved(operators, in.a, x), use_moved(operators, in.b, y);
     f->insns[q].a = x;
     f->insns[q].b = y;
     f->insns[q].c = x64_x86_operator_code(mnemonic);
     return true;
 }
 
-bool add_reassociate(Operators &O, uint32_t q)
+bool add_reassociate(Operators &operators, uint32_t q)
 {
     static constexpr auto adds =
         std::to_array<const char *>({"paddb", "paddw", "paddd", "paddq"});
     static constexpr auto subs =
         std::to_array<const char *>({"psubb", "psubw", "psubd", "psubq"});
-    vir::Function *f = O.f;
+    vir::Function *f = operators.f;
     vir::Insn in = f->insns[q];
     int width = -1;
 
@@ -146,17 +147,17 @@ bool add_reassociate(Operators &O, uint32_t q)
         if (side)
             d = in.a, x = in.b;
         vir::Insn *difference = &f->insns[d];
-        uint32_t block = block_of(O.f, d);
+        uint32_t block = block_of(operators.f, d);
 
         if (difference->op != vir::Op::X86 ||
             !x64_x86_operator_is(difference->c,
                                  subs[static_cast<size_t>(width)]) ||
             difference->type != in.type || d == x || d < f->constant_count ||
-            block != block_of(O.f, q) || O.uses[d] != 1)
+            block != block_of(operators.f, q) || operators.uses[d] != 1)
             continue;
         /* x before the difference: a constant, from another block (which then dominates it), a
            parameter or earlier in its block */
-        bool before = block_of(O.f, x) != block ||
+        bool before = block_of(operators.f, x) != block ||
                       f->insns[x].op == vir::Op::Bparam || x < d;
         if (!before)
             continue;
@@ -171,10 +172,10 @@ bool add_reassociate(Operators &O, uint32_t q)
         /* load y, load z, sum, difference: z's load goes behind the sum, so that each load is
            next to its only user, which takes it as a memory operand */
         if (f->insns[z].op == vir::Op::Load &&
-            !(f->insns[z].flags & vir::VirInsnFlagVol) && O.uses[z] == 1 &&
-            z + 1 == d && d + 1 == q && block_of(O.f, z) == block &&
-            O.moved_count < 64)
-            O.moved[O.moved_count++] = z;
+            !(f->insns[z].flags & vir::VirInsnFlagVol) &&
+            operators.uses[z] == 1 && z + 1 == d && d + 1 == q &&
+            block_of(operators.f, z) == block && operators.moved_count < 64)
+            operators.moved[operators.moved_count++] = z;
         return true;
     }
     return false;
@@ -182,13 +183,13 @@ bool add_reassociate(Operators &O, uint32_t q)
 
 /* pand with all ones: the other operand (a shift by a constant ANDs its mask of the counts in
    range) */
-bool all_ones_and(Operators &O, uint32_t q)
+bool all_ones_and(Operators &operators, uint32_t q)
 {
-    const vir::Function *f = O.f;
+    const vir::Function *f = operators.f;
     const vir::Insn &in = f->insns[q];
     int64_t k = 0;
 
-    if (!x64_x86_operator_is(in.c, "pand") || O.replaced_count == 64)
+    if (!x64_x86_operator_is(in.c, "pand") || operators.replaced_count == 64)
         return false;
     for (int side = 0; side < 2; side++) {
         uint32_t mask = in.b, kept = in.a;
@@ -199,7 +200,7 @@ bool all_ones_and(Operators &O, uint32_t q)
 
         if (ones.op == vir::Op::Vsplat && integer_constant(f, ones.a, &k) &&
             k == -1 && f->insns[kept].type == in.type) {
-            O.replaced[O.replaced_count++] = {q, kept};
+            operators.replaced[operators.replaced_count++] = {q, kept};
             return true;
         }
     }
@@ -207,9 +208,9 @@ bool all_ones_and(Operators &O, uint32_t q)
 }
 
 /* a shift by a constant in a vector: by an immediate */
-bool shift_immediate(Operators &O, uint32_t q)
+bool shift_immediate(Operators &operators, uint32_t q)
 {
-    vir::Function *f = O.f;
+    vir::Function *f = operators.f;
     vir::Insn in = f->insns[q];
     const vir::Insn &count = f->insns[in.b];
     int64_t k = 0, k2 = 0;
@@ -226,7 +227,7 @@ bool shift_immediate(Operators &O, uint32_t q)
     if (rest.op != vir::Op::Vsplat || !integer_constant(f, rest.a, &k2) || k2 ||
         !x64_x86_shift_immediate_code(in.c, immediate, &code))
         return false;
-    use_moved(O, in.b, in.a);
+    use_moved(operators, in.b, in.a);
     f->insns[q].b = in.a;
     f->insns[q].c = code;
     return true;
@@ -234,13 +235,13 @@ bool shift_immediate(Operators &O, uint32_t q)
 
 /* load z's address is the ptradd right before it, used by it alone: it moves along (the
    lowering folds a ptradd into the access right after it) */
-bool address_goes_along(const Operators &O, uint32_t z)
+bool address_goes_along(const Operators &operators, uint32_t z)
 {
-    const vir::Function *f = O.f;
+    const vir::Function *f = operators.f;
     uint32_t a = f->insns[z].a;
 
     return a + 1 == z && a >= f->constant_count &&
-           f->insns[a].op == vir::Op::Ptradd && O.uses[a] == 1 &&
+           f->insns[a].op == vir::Op::Ptradd && operators.uses[a] == 1 &&
            block_of(f, a) == block_of(f, z);
 }
 
@@ -251,14 +252,15 @@ bool address_goes_along(const Operators &O, uint32_t z)
    on (a hoisted constant): the operands trade places, so the tied first operand is the one that
    dies and no copy is needed (x86's two-address form overwrites it).  A load stays second: it
    folds into the instruction as its memory operand. */
-bool commutative_swap(Operators &O, uint32_t q)
+bool commutative_swap(Operators &operators, uint32_t q)
 {
-    vir::Insn &in = O.f->insns[q];
+    vir::Insn &in = operators.f->insns[q];
 
     if ((in.op != vir::Op::Fadd && in.op != vir::Op::Fmul) ||
-        vir::type_is_vector(in.type) || in.b < O.f->constant_count ||
-        O.uses[in.b] != 1 || O.f->insns[in.b].op == vir::Op::Load ||
-        (in.a >= O.f->constant_count && O.uses[in.a] < 2))
+        vir::type_is_vector(in.type) || in.b < operators.f->constant_count ||
+        operators.uses[in.b] != 1 ||
+        operators.f->insns[in.b].op == vir::Op::Load ||
+        (in.a >= operators.f->constant_count && operators.uses[in.a] < 2))
         return false;
     std::swap(in.a, in.b);
     return true;
@@ -266,11 +268,11 @@ bool commutative_swap(Operators &O, uint32_t q)
 
 VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
 {
-    Operators O{.f = f, .uses = f->scratch};
+    Operators operators{.f = f, .uses = f->scratch};
     uint32_t changed = 0;
 
     for (uint32_t v = 0; v < f->insn_count; v++)
-        O.uses[v] = 0;
+        operators.uses[v] = 0;
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t v = f->blocks[b].first;
              v < f->blocks[b].first + f->blocks[b].insn_count; v++) {
@@ -278,31 +280,31 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
 
             vir::operand_iterator_init(&it, f, &f->insns[v], false);
             for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-                O.uses[*o]++;
+                operators.uses[*o]++;
         }
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
         if (f->insns[q].op == vir::Op::X86 &&
-            (minmax_combine(O, q) || add_reassociate(O, q) ||
-             all_ones_and(O, q) || shift_immediate(O, q)))
+            (minmax_combine(operators, q) || add_reassociate(operators, q) ||
+             all_ones_and(operators, q) || shift_immediate(operators, q)))
             changed++;
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)
-        if (commutative_swap(O, q))
+        if (commutative_swap(operators, q))
             changed++;
     if (!changed)
         return false;
     *changes += changed;
-    if (O.replaced_count || O.moved_count) {
+    if (operators.replaced_count || operators.moved_count) {
         vir::Editor ed(f);
         /* each moved load's block and whether its address goes along, taken before a
            block_restart moves a block's start (block_of reads the starts) */
         std::array<uint32_t, 64> moved_block;
         std::array<bool, 64> moved_along;
 
-        for (uint32_t i = 0; i < O.moved_count; i++) {
-            moved_block[i] = block_of(O.f, O.moved[i]);
-            moved_along[i] = address_goes_along(O, O.moved[i]);
+        for (uint32_t i = 0; i < operators.moved_count; i++) {
+            moved_block[i] = block_of(operators.f, operators.moved[i]);
+            moved_along[i] = address_goes_along(operators, operators.moved[i]);
         }
-        for (uint32_t i = 0; i < O.moved_count; i++) {
+        for (uint32_t i = 0; i < operators.moved_count; i++) {
             uint32_t b = moved_block[i];
             bool again =
                 false; /* (a block with two moved loads is rebuilt once) */
@@ -317,8 +319,8 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
             for (uint32_t v = old.first; v < old.first + old.insn_count; v++) {
                 bool load_moved = false, behind = false, along = false;
 
-                for (uint32_t j = i; j < O.moved_count; j++) {
-                    uint32_t load = O.moved[j];
+                for (uint32_t j = i; j < operators.moved_count; j++) {
+                    uint32_t load = operators.moved[j];
 
                     load_moved = load_moved || load == v ||
                                  (moved_along[j] && load - 1 == v);
@@ -338,8 +340,8 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
         }
         /* (after the copies: a copy maps its value to the copy, which would hide the
            replacement; a replaced value now resolves through its replacement's copy) */
-        for (uint32_t i = 0; i < O.replaced_count; i++)
-            ed.replace(O.replaced[i][0], O.replaced[i][1]);
+        for (uint32_t i = 0; i < operators.replaced_count; i++)
+            ed.replace(operators.replaced[i][0], operators.replaced[i][1]);
         if (!ed.finish())
             return true;
     }

@@ -60,8 +60,8 @@ static bool virbuild_pass_x86_vector_elements(CodegenContext *e)
    again (a slot promoted on VIR has no VIR slot) */
 static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
 {
-    VirbuildContext *V = e->vir_builder;
-    vir::Function *f = &V->f;
+    VirbuildContext *context = e->vir_builder;
+    vir::Function *f = &context->f;
     uint32_t n = 0;
 
     if (!f->slot_count)
@@ -95,9 +95,9 @@ static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
                 d.constant = vir::Insn{};
             }
         }
-    for (uint32_t s = 0; s < V->slot_count; s++)
-        if (V->slots[s].final_slot != VIRBUILD_BLOCK_NONE)
-            V->slots[s].final_slot = to[V->slots[s].final_slot];
+    for (uint32_t s = 0; s < context->slot_count; s++)
+        if (context->slots[s].final_slot != VIRBUILD_BLOCK_NONE)
+            context->slots[s].final_slot = to[context->slots[s].final_slot];
     /* the constant table hashes slotaddr's slot; the renumbering is one to one, so the
        constants stay distinct and the function canonical */
     vir::constants_rehash(f);
@@ -106,15 +106,16 @@ static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
 
 static bool virbuild_pass_canon(CodegenContext *e)
 {
-    VirbuildContext *V = e->vir_builder;
+    VirbuildContext *context = e->vir_builder;
 
     /* (the walker's blocks are in the order it made them) */
-    if (!vir::canon(&V->f, V->is_walked))
-        virbuild_fail(e, V->failure_reason ? V->failure_reason
-                                           : VIRBUILD_FAILURE(build_failed));
-    if (V->is_walked) /* (a slot only unreachable code named) */
+    if (!vir::canon(&context->f, context->is_walked))
+        virbuild_fail(e, context->failure_reason
+                             ? context->failure_reason
+                             : VIRBUILD_FAILURE(build_failed));
+    if (context->is_walked) /* (a slot only unreachable code named) */
         virbuild_pass_slots_drop_unused(e);
-    V->is_walked = false;
+    context->is_walked = false;
     return true;
 }
 
@@ -655,7 +656,8 @@ static const char *virbuild_function_name(CodegenContext *e, char *buf,
                                           size_t n);
 
 /* per TU counters, see below: the instructions a VIR pass rewrote or removed */
-static void vir_count_changes(CodegenUnit *E, uint32_t row, uint64_t changes);
+static void vir_count_changes(CodegenUnit *unit, uint32_t row,
+                              uint64_t changes);
 
 /* vir::PassContext::symbol_owns_storage: a variable defined in this unit (or tentatively), not weak and
  * not an alias, so no other symbol names its bytes */
@@ -773,10 +775,10 @@ static VirbuildPassTu *virbuild_pass_count_units;
 static uint32_t vir_count_n, virbuild_pass_count_capacity;
 
 /* the TU's counters (made on first use); call with virbuild_pass_count_mutex held; NULL: out of memory */
-static VirbuildPassTu *virbuild_pass_counts_find(CodegenUnit *E)
+static VirbuildPassTu *virbuild_pass_counts_find(CodegenUnit *unit)
 {
     for (uint32_t i = 0; i < vir_count_n; i++)
-        if (virbuild_pass_count_units[i].unit == E)
+        if (virbuild_pass_count_units[i].unit == unit)
             return &virbuild_pass_count_units[i];
     if (vir_count_n == virbuild_pass_count_capacity) {
         uint32_t nc = 0;
@@ -793,17 +795,17 @@ static VirbuildPassTu *virbuild_pass_counts_find(CodegenUnit *E)
         virbuild_pass_count_units = t, virbuild_pass_count_capacity = nc;
     }
     virbuild_pass_count_units[vir_count_n] =
-        VCC_LITERAL(VirbuildPassTu, .unit = E);
+        VCC_LITERAL(VirbuildPassTu, .unit = unit);
     return &virbuild_pass_count_units[vir_count_n++];
 }
 
-static void virbuild_pass_count_add(CodegenUnit *E, uint32_t row, bool ran,
+static void virbuild_pass_count_add(CodegenUnit *unit, uint32_t row, bool ran,
                                     bool changed, uint64_t ins, bool checked)
 {
     VirbuildPassTu *t = nullptr;
 
     port::mutex_lock(&virbuild_pass_count_mutex);
-    t = virbuild_pass_counts_find(E);
+    t = virbuild_pass_counts_find(unit);
     if (t) {
         t->c[row].runs += ran;
         t->c[row].changed += changed;
@@ -813,19 +815,19 @@ static void virbuild_pass_count_add(CodegenUnit *E, uint32_t row, bool ran,
     port::mutex_unlock(&virbuild_pass_count_mutex);
 }
 
-static void vir_count_changes(CodegenUnit *E, uint32_t row, uint64_t changes)
+static void vir_count_changes(CodegenUnit *unit, uint32_t row, uint64_t changes)
 {
     VirbuildPassTu *t = nullptr;
 
     port::mutex_lock(&virbuild_pass_count_mutex);
-    t = virbuild_pass_counts_find(E);
+    t = virbuild_pass_counts_find(unit);
     if (t)
         t->c[row].changes += changes;
     port::mutex_unlock(&virbuild_pass_count_mutex);
 }
 
 /* row @build or @lower ran `instructions`, of which the timing of the passes inside it is taken off */
-VPRIV void virbuild_pass_note(CodegenUnit *E, uint32_t row,
+VPRIV void virbuild_pass_note(CodegenUnit *unit, uint32_t row,
                               uint64_t instructions)
 {
     uint64_t o = virbuild_pass_overhead + virbuild_pass_read_cost;
@@ -837,7 +839,7 @@ VPRIV void virbuild_pass_note(CodegenUnit *E, uint32_t row,
     } else {
         selected = 0;
     }
-    virbuild_pass_count_add(E, row, true, false, selected, false);
+    virbuild_pass_count_add(unit, row, true, false, selected, false);
 }
 
 static const char *virbuild_function_name(CodegenContext *e, char *buf,
@@ -1063,15 +1065,15 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
 }
 
 /* -fvir-passes=time or verify with -fvir-stats: the TU's lines (virbuild_statistics_print), then its counters go */
-VPRIV void virbuild_pass_stats_print(CodegenUnit *E)
+VPRIV void virbuild_pass_stats_print(CodegenUnit *unit)
 {
-    const VirbuildPassSwitch *w = &E->vir_pass_switch;
+    const VirbuildPassSwitch *w = &unit->vir_pass_switch;
     VirbuildPassTu *t = nullptr;
 
     if (!w->time && !w->verify)
         return;
     port::mutex_lock(&virbuild_pass_count_mutex);
-    t = virbuild_pass_counts_find(E);
+    t = virbuild_pass_counts_find(unit);
     if (t) {
         for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT + 2; i++) {
             const VirbuildPassCount *c = &t->c[i];

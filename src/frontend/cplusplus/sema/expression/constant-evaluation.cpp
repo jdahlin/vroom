@@ -11541,7 +11541,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
         if (!value_kept_exactly(t, v)) {
             if (v.kind != ConstantValue::Kind::Integer || !wide_integer(f))
                 return {};
-            QualifiedType UInt128 = QualifiedType::make(
+            QualifiedType uint128 = QualifiedType::make(
                 type_table.fundamental(FundamentalType::UnsignedInt128),
                 cv_none);
             QualifiedType ull = QualifiedType::make(
@@ -11565,20 +11565,20 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
             auto bin_node = [&](SemanticIndex lhs, SemanticIndex rhs,
                                 PreprocessingOpOrPunc op) {
                 ExpressionMeaning nm = m;
-                nm.type = UInt128;
+                nm.type = uint128;
                 nm.evaluation = Constness::Unknown;
                 return expression_node(SemanticNode::Kind::Binary, nm, at, lhs,
                                        rhs, static_cast<uint8_t>(op));
             };
             SemanticIndex high = cast_node(
-                UInt128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
+                uint128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
             SemanticIndex shifted = bin_node(high, int_node(int_t, 64),
                                              PreprocessingOpOrPunc::LessLess);
             SemanticIndex low = cast_node(
-                UInt128, int_node(ull, static_cast<uint64_t>(v.integer)));
+                uint128, int_node(ull, static_cast<uint64_t>(v.integer)));
             SemanticIndex combined =
                 bin_node(shifted, low, PreprocessingOpOrPunc::Bar);
-            if (m.type.unqualified() == UInt128.unqualified())
+            if (m.type.unqualified() == uint128.unqualified())
                 return combined;
             return cast_node(m.type, combined);
         }

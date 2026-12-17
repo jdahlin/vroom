@@ -57,29 +57,29 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
     /* (-O0 and -O1, as clang's -O0 instruction selection folds a load into its reader; at -O2
        the loads left are mostly reloads, whose register is a variable's location for -g) */
     bool folds = e->unit->options->opt < 2 && !e->unit->cleanups_disabled;
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
     uint32_t n = 0;
-    Record *o = X->two_address_records;
+    Record *o = context->two_address_records;
 
     uint32_t j = 0;
 
-    X->frame_free = x64_framefree_candidate(e);
+    context->frame_free = x64_framefree_candidate(e);
     /* the indexed loads read once by an addition, from the last: the address registers of a load
        are not written before its reader, and a later load into one of them is folded already */
-    for (uint32_t k = X->record_count; folds && k-- > 0;)
-        if (X->records[k].opcode == X64OpLdx &&
+    for (uint32_t k = context->record_count; folds && k-- > 0;)
+        if (context->records[k].opcode == X64OpLdx &&
             codegen::x64_load_operand_fold_at(e, k))
-            X->records[k].registers[2] = X64IndexedLoadFolded;
-    for (uint32_t k = 0; k < X->record_count; k++) {
-        const Record *i = &X->records[k];
+            context->records[k].registers[2] = X64IndexedLoadFolded;
+    for (uint32_t k = 0; k < context->record_count; k++) {
+        const Record *i = &context->records[k];
 
         if (e->debug_row_count)
             codegen_debug_rows_remap(
                 e, &j, k, n); /* (-g rows: to the first record emitted for k) */
         if (copies && i->opcode == X64OpMov && x64_copy_forward_at(e, k))
             continue;
-        if (X->frame_free && !x64_framefree_record(e, i))
-            X->frame_free = false;
+        if (context->frame_free && !x64_framefree_record(e, i))
+            context->frame_free = false;
         if (x64_indexed_load_is_folded(i))
             continue; /* (its reader reads the memory) */
         if (folds && i->opcode == X64OpLd &&
@@ -130,9 +130,9 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
     }
     if (e->debug_row_count)
         codegen_debug_rows_remap(e, &j, UINT32_MAX, n);
-    X->two_address_records = X->records;
-    X->records = o;
-    X->record_count = n;
+    context->two_address_records = context->records;
+    context->records = o;
+    context->record_count = n;
 }
 
 /* ---------------- printing ---------------- */
@@ -375,10 +375,11 @@ static uint64_t x64w_textregs(const char *p, size_t n)
    prologue saves them; a call writes what its callee's convention does not preserve */
 static uint64_t x64w_saves(CodegenContext *e)
 {
-    X64LoweringContext *X = e->x64_context;
-    uint64_t def = X->csmask;
+    X64LoweringContext *context = e->x64_context;
+    uint64_t def = context->csmask;
 
-    for (const auto &entry : common::vspan(X->records, X->record_count)) {
+    for (const auto &entry :
+         common::vspan(context->records, context->record_count)) {
         const Record *i = &entry;
         RecordEffects f;
 
@@ -394,7 +395,7 @@ static uint64_t x64w_saves(CodegenContext *e)
     }
     if (e->walk_state->frame_alignment > 16)
         def |= XW_BIT(R12); /* the realigned frame base */
-    return def & (X->msfn ? XW_MS_CS : XW_SYSV_CS);
+    return def & (context->msfn ? XW_MS_CS : XW_SYSV_CS);
 }
 
 /* the save area's size: the XMM registers first (16-aligned), then the GPRs */
@@ -413,12 +414,12 @@ static int64_t x64w_area(uint64_t saves)
  * Without seh (an ms_abi function on another OS) the same code without the directives.
  */
 static void x64w_prologue(CodegenContext *e, common::Tbuf *b, uint32_t s,
-                          uint64_t saves, int64_t frame, uint32_t A)
+                          uint64_t saves, int64_t frame, uint32_t a)
 {
     cc::Context *c = e->compile_context;
     bool win = CODEGEN_IS_WIN64(c),
          seh = win && !c->o->no_seh; /* (seh: the unwind directives) */
-    int64_t S = e->x64_context->wsave, off = 0;
+    int64_t s_value = e->x64_context->wsave, off = 0;
 
     (void)s;
     const char *selected = nullptr;
@@ -428,12 +429,12 @@ static void x64w_prologue(CodegenContext *e, common::Tbuf *b, uint32_t s,
         selected = "\tpushq\t%rbp\n";
     }
     common::vtext_string_append(b, selected);
-    if (S) {
+    if (s_value) {
         common::vtext_format_append(b, "\tsubq\t$%lld, %%rsp\n",
-                                    static_cast<long long>(S));
+                                    static_cast<long long>(s_value));
         if (seh)
             common::vtext_format_append(b, "\t.seh_stackalloc %lld\n",
-                                        static_cast<long long>(S));
+                                        static_cast<long long>(s_value));
         for (int r = Xmm0; r <= Xmm15; r++)
             if (saves & XW_BIT(r)) {
                 common::vtext_format_append(
@@ -457,18 +458,18 @@ static void x64w_prologue(CodegenContext *e, common::Tbuf *b, uint32_t s,
                 off += 8;
             }
         common::vtext_format_append(b, "\tleaq\t%lld(%%rsp), %%rbp\n",
-                                    static_cast<long long>(S));
+                                    static_cast<long long>(s_value));
     } else {
         common::vtext_string_append(b, "\tmovq\t%rsp, %rbp\n");
     }
     if (seh)
         common::vtext_format_append(
             b, "\t.seh_setframe %%rbp, %lld\n\t.seh_endprologue\n",
-            static_cast<long long>(S));
-    if (A > 16) {
+            static_cast<long long>(s_value));
+    if (a > 16) {
         common::vtext_format_append(
             b, "\tandq\t$%lld, %%rsp\n\tmovq\t%%rsp, %%r12\n",
-            -static_cast<long long>(A));
+            -static_cast<long long>(a));
     }
     if (win && frame >= 4096) {
         /* a page or more: committed a page at a time (clang's sequence) */
@@ -500,19 +501,19 @@ static void x64w_epilogue(CodegenContext *e, common::Tbuf *b, uint64_t saves,
 {
     bool seh =
         CODEGEN_IS_WIN64(e->compile_context) && !e->compile_context->o->no_seh;
-    int64_t S = e->x64_context->wsave, off = 0;
+    int64_t s = e->x64_context->wsave, off = 0;
 
     for (int r = Xmm0; r <= Xmm15; r++)
         if (saves & XW_BIT(r)) {
             common::vtext_format_append(b, "\tmovaps\t%lld(%%rbp), %%xmm%d\n",
-                                        static_cast<long long>(off - S),
+                                        static_cast<long long>(off - s),
                                         r - Xmm0);
             off += 16;
         }
     for (int r = 0; r < 16; r++)
         if (saves & XW_BIT(r)) {
             common::vtext_format_append(b, "\tmovq\t%lld(%%rbp), %%%s\n",
-                                        static_cast<long long>(off - S),
+                                        static_cast<long long>(off - s),
                                         x64_register_names_64[r]);
             off += 8;
         }
@@ -534,14 +535,14 @@ static void x64w_epilogue(CodegenContext *e, common::Tbuf *b, uint64_t saves,
    decodes .text, and a table there could read as an epilogue */
 static void x64w_tables(CodegenContext *e, common::Tbuf *b, uint32_t s)
 {
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
     bool any = false;
 
-    for (uint32_t k = 0; k < X->record_count; k++) {
-        const Record *i = &X->records[k];
+    for (uint32_t k = 0; k < context->record_count; k++) {
+        const Record *i = &context->records[k];
 
-        if (i->opcode == X64OpLabel && k + 1 < X->record_count &&
-            X->records[k + 1].opcode == X64OpJte) {
+        if (i->opcode == X64OpLabel && k + 1 < context->record_count &&
+            context->records[k + 1].opcode == X64OpJte) {
             if (!any)
                 common::vtext_string_append(b, "\t.section\t.rdata,\"dr\"\n");
             any = true;
@@ -596,19 +597,19 @@ static bool x64_record_uses_xmm(const Record *i)
 static void x64_vector_save_append(CodegenContext *e, common::Tbuf *b, int r,
                                    bool load)
 {
-    X64LoweringContext *X = e->x64_context;
-    int64_t off = X->vector_save_slots[r];
+    X64LoweringContext *context = e->x64_context;
+    int64_t off = context->vector_save_slots[r];
     int base = Rbp;
 
     if (e->walk_state->frame_alignment > 16)
         base = R12;
-    if (X->stack_pointer_frame) {
+    if (context->stack_pointer_frame) {
         base = Rsp;
-        off += X->frame_size - 8;
+        off += context->frame_size - 8;
     }
     const char *move = "movups", *bank = "xmm";
 
-    if (X->vector_save_bytes == 32)
+    if (context->vector_save_bytes == 32)
         move = "vmovups", bank = "ymm";
     common::vtext_format_append(b, "\t%s\t", move);
     if (!load)
@@ -626,7 +627,7 @@ static void x64_vector_save_append(CodegenContext *e, common::Tbuf *b, int r,
 static void x64_epilogue_restores_append(CodegenContext *e, common::Tbuf *b,
                                          uint32_t s, bool cfi)
 {
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
 
     if (e->walk_state->stack_pointer_needed) {
         /* the canary's address: from r12 in a realigned frame */
@@ -634,7 +635,7 @@ static void x64_epilogue_restores_append(CodegenContext *e, common::Tbuf *b,
         const char *base = "%r12";
 
         if (e->walk_state->frame_alignment <= 16) {
-            canary -= X->wsave;
+            canary -= context->wsave;
             base = "%rbp";
         }
         x64_stack_guard_append(e, b);
@@ -643,14 +644,14 @@ static void x64_epilogue_restores_append(CodegenContext *e, common::Tbuf *b,
             static_cast<long long>(canary), base, s);
     }
     for (int r = 0; r < 16; r++)
-        if (X->vector_save_slots[r]) {
+        if (context->vector_save_slots[r]) {
             x64_vector_save_append(e, b, r, true);
             if (cfi)
                 common::vtext_format_append(b, "\t.cfi_same_value %%xmm%d\n",
                                             r);
         }
     for (int r = 0; r < 16; r++)
-        if (X->callee_save_slots[r]) {
+        if (context->callee_save_slots[r]) {
             x64_callee_save_access_append(e, b, r, true);
             if (cfi)
                 common::vtext_format_append(b, "\t.cfi_same_value %%%s\n",
@@ -661,21 +662,21 @@ static void x64_epilogue_restores_append(CodegenContext *e, common::Tbuf *b,
 static void x64_epilogue_leave_append(CodegenContext *e, common::Tbuf *b,
                                       int64_t frame, bool cfi)
 {
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
 
     if (e->walk_state->frame_alignment > 16) {
         common::vtext_string_append(b, "\tmovq\t-8(%rbp), %r12\n");
         if (cfi)
             common::vtext_string_append(b, "\t.cfi_same_value %r12\n");
     }
-    if (X->stack_pointer_frame) {
+    if (context->stack_pointer_frame) {
         if (frame)
             common::vtext_format_append(b, "\taddq\t$%lld, %%rsp\n",
                                         static_cast<long long>(frame));
         if (cfi && frame)
             common::vtext_string_append(b, "\t.cfi_def_cfa_offset 8\n");
-    } else if (!X->frame_free) {
-        if (!X->red_zone) /* (rsp is where the push of rbp left it) */
+    } else if (!context->frame_free) {
+        if (!context->red_zone) /* (rsp is where the push of rbp left it) */
             common::vtext_string_append(b, "\tmovq\t%rbp, %rsp\n");
         common::vtext_string_append(
             b,
@@ -726,7 +727,7 @@ static void x64_tail_call_append(CodegenContext *e, common::Tbuf *b,
 VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
 {
     cc::Context *c = e->compile_context;
-    X64LoweringContext *X = e->x64_context;
+    X64LoweringContext *context = e->x64_context;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto alu =
         common::indexed_table<const char *, (X64OpNot) + 1>(
@@ -740,49 +741,50 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
              {X64OpNot, "not"}});
     int64_t frame =
         (e->walk_state->frame_offset + 15) & ~static_cast<int64_t>(15);
-    uint32_t A = e->walk_state->frame_alignment;
+    uint32_t a = e->walk_state->frame_alignment;
     /* (a realigned frame keeps the stack pointer aligned as much below it:
        a call's 32- or 64-byte aligned stack arguments) */
-    if (A > 16)
-        frame = (frame + A - 1) & -static_cast<int64_t>(A);
+    if (a > 16)
+        frame = (frame + a - 1) & -static_cast<int64_t>(a);
     bool uintr = x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_UINTR);
     bool cfi =
         e->unit->options->cfi &&
-        !X->winframe; /* unwind tables: .cfi_* as clang writes them (Windows: .seh_*) */
+        !context
+             ->winframe; /* unwind tables: .cfi_* as clang writes them (Windows: .seh_*) */
     uint32_t dj = 0; /* -g: the next row */
     uint32_t tail = x64_tail_ref(e);
     size_t objitem = codegen_item_open(e, CodegenItemText);
     bool objcode = false;
-    if (X->stack_pointer_frame && (frame || e->has_calls))
+    if (context->stack_pointer_frame && (frame || e->has_calls))
         frame += 8;
-    X->red_zone = codegen::x64_frame_in_red_zone(e, frame);
-    if (X->red_zone)
+    context->red_zone = codegen::x64_frame_in_red_zone(e, frame);
+    if (context->red_zone)
         frame = 0; /* (rbp-relative slots: below rsp, which stays put) */
-    X->frame_size = frame;
-    X->stack_pointer_delta = 0;
+    context->frame_size = frame;
+    context->stack_pointer_delta = 0;
     uint64_t wsaves = 0; /* the Windows frame's saved registers */
     bool seh = false, aftercall = false;
-    X->wsave = 0;
-    if (X->winframe && !X->interrupt) {
-        if (X->stack_pointer_frame)
+    context->wsave = 0;
+    if (context->winframe && !context->interrupt) {
+        if (context->stack_pointer_frame)
             codegen_fatal_report(e, e->current_location,
                                  "internal error: x86-64: a Windows frame "
                                  "without a frame pointer");
         wsaves = x64w_saves(e);
         if (wsaves)
-            X->frame_free = false;
-        X->wsave = x64w_area(wsaves);
-        seh = CODEGEN_IS_WIN64(c) && !X->frame_free && !c->o->no_seh;
+            context->frame_free = false;
+        context->wsave = x64w_area(wsaves);
+        seh = CODEGEN_IS_WIN64(c) && !context->frame_free && !c->o->no_seh;
     }
     /* -g: the locals' offsets as x64_memory_operand_append writes them (DWARF registers r12 of a
        realigned frame, else rbp) */
     e->debug_record_is_empty = [](const CodegenContext *x, uint32_t k) {
         return x->x64_context->records[k].opcode == X64OpLabel;
     };
-    if (!X->stack_pointer_frame && A > 16)
+    if (!context->stack_pointer_frame && a > 16)
         codegen_debug_frame_store(e, s, 12, 0, 6);
-    else if (!X->stack_pointer_frame)
-        codegen_debug_frame_store(e, s, 6, -X->wsave, 0);
+    else if (!context->stack_pointer_frame)
+        codegen_debug_frame_store(e, s, 6, -context->wsave, 0);
     else if (c->o->opt && c->o->cfi)
         /* (a frame from rsp, which outgoing arguments move: from the CFA; a slot at
            rsp + offset + frame - 8 is CFA - 16 + offset) */
@@ -827,9 +829,9 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         common::vtext_string_append(b, "\tendbr64\n");
     for (int k = e->unit->options->pfe_m; k < e->unit->options->pfe_n; k++)
         common::vtext_string_append(b, "\tnop\n");
-    if (X->interrupt) {
+    if (context->interrupt) {
         int cfa = 0;
-        if (X->interrupt == 2) {
+        if (context->interrupt == 2) {
             cfa = 24;
         } else {
             cfa = 16;
@@ -870,14 +872,14 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                                             x64_register_names_64[r],
                                             off - cfa);
         }
-        common::vtext_format_append(b, "\tandq\t$-%u, %%rsp\n", A);
+        common::vtext_format_append(b, "\tandq\t$-%u, %%rsp\n", a);
         if (!x64_target_has_no_simd(e)) {
             /* Keep the complete legacy FP state, including a possibly full x87
 			   stack, MXCSR and all sixteen XMM registers. Reserve a multiple
 			   of the local frame alignment so R12 stays suitably aligned. */
             uint32_t fpframe = 0;
-            if (A > 512) {
-                fpframe = A;
+            if (a > 512) {
+                fpframe = a;
             } else {
                 fpframe = 512;
             }
@@ -890,26 +892,26 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         if (cfi && !x64_target_has_no_simd(e))
             for (int k = 0; k < 16; k++)
                 x64_callee_save_cfi_append(b, 17 + k, 160 + 16 * k);
-    } else if (X->winframe) {
-        if (!X->frame_free)
-            x64w_prologue(e, b, s, wsaves, frame, A);
+    } else if (context->winframe) {
+        if (!context->frame_free)
+            x64w_prologue(e, b, s, wsaves, frame, a);
     } else {
-        if (!X->frame_free && !X->stack_pointer_frame)
+        if (!context->frame_free && !context->stack_pointer_frame)
             common::vtext_string_append(
                 b, cfi ? "\tpushq\t%rbp\n\t.cfi_def_cfa_offset "
                          "16\n\t.cfi_offset %rbp, -16\n"
                          "\tmovq\t%rsp, %rbp\n\t.cfi_def_cfa_register %rbp\n"
                        : "\tpushq\t%rbp\n\tmovq\t%rsp, %rbp\n");
-        if (A > 16) {
+        if (a > 16) {
             common::vtext_string_append(b, "\tpushq\t%r12\n");
             if (cfi)
                 common::vtext_string_append(b, "\t.cfi_offset %r12, -24\n");
             common::vtext_string_append(b, "\tandq\t$");
-            common::vtext_signed_append(b, -static_cast<int64_t>(A));
+            common::vtext_signed_append(b, -static_cast<int64_t>(a));
             common::vtext_string_append(b, ", %rsp\n\tmovq\t%rsp, %r12\n");
         }
     }
-    if (X->winframe && !X->interrupt) {
+    if (context->winframe && !context->interrupt) {
         /* (x64w_prologue) */
     } else if (frame > INT32_MAX) {
         common::vtext_string_append(b, "\tmovabsq\t$");
@@ -920,14 +922,14 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         common::vtext_signed_append(b, frame);
         common::vtext_string_append(b, ", %rsp\n");
     }
-    if (cfi && X->stack_pointer_frame && frame)
+    if (cfi && context->stack_pointer_frame && frame)
         common::vtext_format_append(b, "\t.cfi_def_cfa_offset %lld\n",
                                     static_cast<long long>(frame) + 8);
     if (e->walk_state->stack_pointer_needed) {
         /* -fstack-protector: the guard into the canary slot (r11: no argument lives there) */
         x64_stack_guard_append(e, b);
         const char *selected_4 = nullptr;
-        if (A > 16) {
+        if (a > 16) {
             selected_4 = "%r12";
         } else {
             selected_4 = "%rbp";
@@ -935,33 +937,36 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         common::vtext_format_append(
             b, "\tmovq\t%%r11, %lld(%s)\n",
             static_cast<long long>(e->walk_state->canary -
-                                   (A > 16 ? 0 : X->wsave)),
+                                   (a > 16 ? 0 : context->wsave)),
             selected_4);
     }
     for (int r = 0; r < 16; r++)
-        if (X->callee_save_slots[r]) {
+        if (context->callee_save_slots[r]) {
             x64_callee_save_access_append(e, b, r, false);
             if (cfi) {
-                if (A > 16)
-                    x64_callee_save_cfi_append(b, r, X->callee_save_slots[r]);
+                if (a > 16)
+                    x64_callee_save_cfi_append(b, r,
+                                               context->callee_save_slots[r]);
                 else
                     common::vtext_format_append(
                         b, "\t.cfi_offset %%%s, %lld\n",
                         x64_register_names_64[r],
-                        static_cast<long long>(X->callee_save_slots[r] - 16));
+                        static_cast<long long>(context->callee_save_slots[r] -
+                                               16));
             }
         }
     for (int r = 0; r < 16; r++)
-        if (X->vector_save_slots[r]) {
+        if (context->vector_save_slots[r]) {
             x64_vector_save_append(e, b, r, false);
             if (cfi) {
-                if (A > 16)
+                if (a > 16)
                     x64_callee_save_cfi_append(b, 17 + r,
-                                               X->vector_save_slots[r]);
+                                               context->vector_save_slots[r]);
                 else
                     common::vtext_format_append(
                         b, "\t.cfi_offset %%xmm%d, %lld\n", r,
-                        static_cast<long long>(X->vector_save_slots[r] - 16));
+                        static_cast<long long>(context->vector_save_slots[r] -
+                                               16));
             }
         }
     /* AVX: each record's text in VEX forms, but for the user's inline asm */
@@ -969,8 +974,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     bool user_text = false;
     size_t printed = SIZE_MAX; /* where the last record's text begins */
 
-    for (uint32_t k = 0; k < X->record_count; k++) {
-        const Record *i = &X->records[k];
+    for (uint32_t k = 0; k < context->record_count; k++) {
+        const Record *i = &context->records[k];
         int sz = i->size;
 
         if (vex && !user_text && printed != SIZE_MAX)
@@ -991,8 +996,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
 
         if (CODEGEN_IS_WIN64(c) &&
             (i->opcode == X64OpJte ||
-             (i->opcode == X64OpLabel && k + 1 < X->record_count &&
-              X->records[k + 1].opcode == X64OpJte)))
+             (i->opcode == X64OpLabel && k + 1 < context->record_count &&
+              context->records[k + 1].opcode == X64OpJte)))
             continue; /* Windows: jump tables in .rdata after the function (x64w_tables), code only in .text */
         if (codegen_context_is_direct(e)) {
             Record encoded{};
@@ -1418,8 +1423,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 }
                 common::vtext_signed_append(b, selected_11);
                 common::vtext_string_append(b, ", %rsp");
-                if (X->stack_pointer_frame) {
-                    X->stack_pointer_delta += i->immediate;
+                if (context->stack_pointer_frame) {
+                    context->stack_pointer_delta += i->immediate;
                     if (cfi)
                         common::vtext_format_append(
                             b, "\n\t.cfi_adjust_cfa_offset %lld",
@@ -1517,8 +1522,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                     long long v = strtoll(q + 1, &t, 10);
 
                     int64_t selected_16 = 0;
-                    if (X->winframe && !realigned) {
-                        selected_16 = v - X->wsave;
+                    if (context->winframe && !realigned) {
+                        selected_16 = v - context->wsave;
                     } else {
                         selected_16 = v;
                     }
@@ -1591,8 +1596,9 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, "\tcallq\t___chkstk_ms");
             break;
         case X64OpFrameaddr:
-            common::vtext_format_append(b, "\tleaq\t%lld(%%rbp), ",
-                                        -static_cast<long long>(X->wsave));
+            common::vtext_format_append(
+                b, "\tleaq\t%lld(%%rbp), ",
+                -static_cast<long long>(context->wsave));
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64OpGot:
@@ -1997,13 +2003,13 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         codegen_item_close(e, objitem);
         objitem = codegen_item_open(e, CodegenItemText);
     }
-    if (X->stack_pointer_frame && X->stack_pointer_delta)
+    if (context->stack_pointer_frame && context->stack_pointer_delta)
         codegen_fatal_report(
             e, e->current_location,
             "internal error: unbalanced VIR outgoing arguments");
     x64_epilogue_restores_append(e, b, s, cfi);
     codegen::debug_rows_append(e, b, s, &dj, UINT32_MAX);
-    if (X->interrupt) {
+    if (context->interrupt) {
         if (!x64_target_has_no_simd(e))
             common::vtext_string_append(
                 b, "\t.byte 0x49, 0x0f, 0xae, 0x0c, 0x24 # fxrstor64 (%r12)\n");
@@ -2024,8 +2030,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         if (cfi)
             common::vtext_format_append(
                 b, "\t.cfi_def_cfa %%rsp, %d\n\t.cfi_same_value %%rbp\n",
-                X->interrupt == 2 ? 16 : 8);
-        if (X->interrupt == 2)
+                context->interrupt == 2 ? 16 : 8);
+        if (context->interrupt == 2)
             common::vtext_string_append(b, "\taddq\t$8, %rsp\n");
         if (cfi)
             common::vtext_string_append(
@@ -2039,8 +2045,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         }
         common::vtext_string_append(b, selected_38);
     } else {
-        if (X->winframe) {
-            if (!X->frame_free)
+        if (context->winframe) {
+            if (!context->frame_free)
                 x64w_epilogue(e, b, wsaves, aftercall);
         } else {
             x64_epilogue_leave_append(e, b, frame, cfi);
@@ -2108,14 +2114,14 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     codegen_symbol_name_append(c, b, s);
     common::vtext_char_append(b, '\n');
     /* the constants X64OpFld loads, as clang's .LCPI: merged across the program */
-    if (X->float_pool_count) {
+    if (context->float_pool_count) {
         common::vtext_string_append(
             b,
             "\t.pushsection\t.rodata.cst8,\"aM\",@progbits,8\n\t.p2align\t3\n");
-        for (uint32_t k = 0; k < X->float_pool_count; k++)
+        for (uint32_t k = 0; k < context->float_pool_count; k++)
             common::vtext_format_append(
                 b, ".LCPI%u_%u:\n\t.quad\t0x%llx\n", s, k,
-                static_cast<unsigned long long>(X->float_pool[k]));
+                static_cast<unsigned long long>(context->float_pool[k]));
         common::vtext_string_append(b, "\t.popsection\n");
     }
     if (cfi && x64_eh_wanted(e)) {

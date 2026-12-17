@@ -404,8 +404,8 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     int ms = m->map[f->sec];
     if (ms < 0)
         return; /* dropped section */
-    uint64_t P = m->vaddr[f->sec] + f->base + x->off;
-    auto raddr = static_cast<uint32_t>(P - m->maddr[static_cast<size_t>(ms)]);
+    uint64_t p = m->vaddr[f->sec] + f->base + x->off;
+    auto raddr = static_cast<uint32_t>(p - m->maddr[static_cast<size_t>(ms)]);
     uint32_t aid = x->v.add, bid = x->v.sub;
     obj::ElfSym *a = aid ? obj::elf_symp(o, aid) : nullptr,
                 *b = bid ? obj::elf_symp(o, bid) : nullptr;
@@ -482,17 +482,17 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         return;
     }
     int same = defined(a) && sym_msec(o, m, a) == ms;
-    int64_t S = 0;
+    int64_t s = 0;
     if (defined(a)) {
-        S = static_cast<int64_t>(sym_addr(o, m, a));
+        s = static_cast<int64_t>(sym_addr(o, m, a));
     } else {
-        S = 0;
+        s = 0;
     }
     switch (t) {
     case RAarch64Jump26:
     case RAarch64Call26:
         if (same) {
-            obj::elf_patch(o, x, S + c - static_cast<int64_t>(P));
+            obj::elf_patch(o, x, s + c - static_cast<int64_t>(p));
             return;
         }
         symrel(o, m, ms, raddr, aid, 1, 2, obj::Arm64RelocBranch26, c);
@@ -505,7 +505,7 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     case RAarch64Prel32:
     case RAarch64Prel16:
         if (same) {
-            obj::elf_patch(o, x, S + c - static_cast<int64_t>(P));
+            obj::elf_patch(o, x, s + c - static_cast<int64_t>(p));
             return;
         }
         obj::elf_error(

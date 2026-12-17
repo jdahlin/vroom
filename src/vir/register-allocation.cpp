@@ -2518,7 +2518,7 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
         }
     }
     for (;;) {
-        uint32_t j = n, first = n, v = 0, R = 0;
+        uint32_t j = n, first = n, v = 0, r_value = 0;
 
         for (uint32_t k = 0; k < n && k < fx.operand_count && j == n; k++) {
             uint32_t w = 0;
@@ -2541,9 +2541,9 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
             break;
         a->operand_state[j] = 1;
         v = ops[j];
-        R = fx.operands[j];
-        if (ax.regval[R] != v) {
-            uint32_t w = ax.regval[R];
+        r_value = fx.operands[j];
+        if (ax.regval[r_value] != v) {
+            uint32_t w = ax.regval[r_value];
             bool dies =
                 w && ax.dmark[w] ==
                          i; /* (an operand here, read before the clobbers) */
@@ -2553,34 +2553,37 @@ static bool alloc_insn_assign(vir::Allocator *a, uint32_t b, uint32_t i,
             for (uint32_t k = 0; dies && k < n; k++)
                 if (k != j && ops[k] == w && a->operand_state[k] != 1)
                     dies = false;
-            if (dies && ax.reg[w] == R) {
+            if (dies && ax.reg[w] == r_value) {
                 bool placed = false;
 
                 for (uint32_t k = 0; k < n; k++)
                     placed |= k != j && a->operand_state[k] == 1 && ops[k] == w;
                 if (placed) {
-                    vir::alloc_register_clear(a, R);
+                    vir::alloc_register_clear(a, r_value);
                     goto free;
                 }
             }
             dies = w && ax.dmark[w] == i;
             av[0] = lock[0] | fixm[0] | (dies ? 0 : fx.clobbered[0]);
             av[1] = lock[1] | fixm[1] | (dies ? 0 : fx.clobbered[1]);
-            vir::alloc_register_displace(a, R, av, i);
+            vir::alloc_register_displace(a, r_value, av, i);
         free:
             if (vir::alloc_value_is_in_register(a, v)) {
-                vir::alloc_edit_add(a, i, vir::VirEditMove, R, ax.reg[v], v);
-                ax.regval[R] = v; /* a copy: v's register stays where it is */
-                ax.fr[VIR_REGISTER_CLASS(R)] &=
-                    ~(1ull << VIR_REGISTER_NUMBER(R));
+                vir::alloc_edit_add(a, i, vir::VirEditMove, r_value, ax.reg[v],
+                                    v);
+                ax.regval[r_value] =
+                    v; /* a copy: v's register stays where it is */
+                ax.fr[VIR_REGISTER_CLASS(r_value)] &=
+                    ~(1ull << VIR_REGISTER_NUMBER(r_value));
             } else {
-                if (!vir::alloc_value_fetch(a, v, R, i))
+                if (!vir::alloc_value_fetch(a, v, r_value, i))
                     return false;
-                vir::alloc_register_set(a, v, R);
+                vir::alloc_register_set(a, v, r_value);
             }
         }
-        lock[VIR_REGISTER_CLASS(R)] |= 1ull << VIR_REGISTER_NUMBER(R);
-        byte[j] = static_cast<uint8_t>(R);
+        lock[VIR_REGISTER_CLASS(r_value)] |= 1ull
+                                             << VIR_REGISTER_NUMBER(r_value);
+        byte[j] = static_cast<uint8_t>(r_value);
     }
     /* 2: the other operands */
     for (uint32_t j = 0; j < n; j++) {

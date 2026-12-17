@@ -199,7 +199,7 @@ int64_t two_trips(vir::Function *f, uint32_t h, uint32_t body, uint32_t j,
 }
 
 /* whether h heads a loop to unroll, into *W */
-bool two_loop(vir::Function *f, uint32_t h, Twice *W)
+bool two_loop(vir::Function *f, uint32_t h, Twice *twice)
 {
     const vir::Block *hb = &f->blocks[h];
     uint32_t ht = vir::block_terminator(f, h);
@@ -249,9 +249,9 @@ bool two_loop(vir::Function *f, uint32_t h, Twice *W)
         int64_t trips = two_trips(f, h, body, j, first, step);
 
         if (trips >= UNROLL_TWO_TRIPS_MIN && !(trips & 1)) {
-            W->header = h;
-            W->pre = pre;
-            W->body = body;
+            twice->header = h;
+            twice->pre = pre;
+            twice->body = body;
             return true;
         }
     }
@@ -259,34 +259,35 @@ bool two_loop(vir::Function *f, uint32_t h, Twice *W)
 }
 
 /* v as the second round reads it */
-uint32_t two_renamed(const Twice *W, uint32_t v)
+uint32_t two_renamed(const Twice *twice, uint32_t v)
 {
-    for (uint32_t k = 0; k < W->mapped; k++)
-        if (W->from[k] == v)
-            return W->to[k];
+    for (uint32_t k = 0; k < twice->mapped; k++)
+        if (twice->from[k] == v)
+            return twice->to[k];
     return v;
 }
 
 /* the parameter of h that v is, with a step; UNROLL_TWO_PARAMETERS: none */
-uint32_t two_stepped(const Twice *W, uint32_t v, uint32_t np)
+uint32_t two_stepped(const Twice *twice, uint32_t v, uint32_t np)
 {
-    if (v < W->h_first || v >= W->h_first + np || !W->step[v - W->h_first])
+    if (v < twice->h_first || v >= twice->h_first + np ||
+        !twice->step[v - twice->h_first])
         return UNROLL_TWO_PARAMETERS;
-    return v - W->h_first;
+    return v - twice->h_first;
 }
 
 /* the second round's copy of v: the step add p, K is add p, 2K (the round's start, not the
    first round's sum: the br's argument is then no step of p, so the loop is not taken again);
    otherwise v with its operands renamed */
-vir::Insn two_second(vir::Editor &ed, const vir::Function *f, const Twice *W,
-                     uint32_t v, uint32_t np)
+vir::Insn two_second(vir::Editor &ed, const vir::Function *f,
+                     const Twice *twice, uint32_t v, uint32_t np)
 {
     vir::Insn y = f->insns[v];
     const vir::Insn *in = &f->insns[v];
-    uint32_t j = two_stepped(W, in->a, np);
+    uint32_t j = two_stepped(twice, in->a, np);
 
     if (in->op == vir::Op::Add && j != UNROLL_TWO_PARAMETERS &&
-        f->extra[W->list + j] == v) {
+        f->extra[twice->list + j] == v) {
         uint64_t k = 0;
 
         two_constant(f, in->b, &k);
@@ -301,14 +302,14 @@ vir::Insn two_second(vir::Editor &ed, const vir::Function *f, const Twice *W,
 
     vir::operand_iterator_init(&it, ed.f, &y, false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-        *o = two_renamed(W, *o);
+        *o = two_renamed(twice, *o);
     return y;
 }
 
 /* block b's instructions [first, t) made again for the second round, at the end of the open
    block */
 /* the records before v, for the second round (D5a) */
-void two_debug_values(vir::Editor &ed, const Twice *W, uint32_t v)
+void two_debug_values(vir::Editor &ed, const Twice *twice, uint32_t v)
 {
     vir::Function *f = ed.f;
     const vir::DebugValue *first = f->debug_values,
@@ -322,7 +323,7 @@ void two_debug_values(vir::Editor &ed, const Twice *W, uint32_t v)
         vir::DebugValue d = f->debug_values[k];
 
         if (d.value)
-            ed.debug_value_add(d.variable, two_renamed(W, d.value));
+            ed.debug_value_add(d.variable, two_renamed(twice, d.value));
         else if (f->debug_value_count < VIR_MAX_DEBUG_VALUE)
             f->debug_values[f->debug_value_count++] =
                 vir::DebugValue{.before = f->insn_count,
@@ -333,59 +334,60 @@ void two_debug_values(vir::Editor &ed, const Twice *W, uint32_t v)
     }
 }
 
-void two_round(vir::Editor &ed, const vir::Function *f, Twice *W,
+void two_round(vir::Editor &ed, const vir::Function *f, Twice *twice,
                uint32_t first, uint32_t t, uint32_t np)
 {
     for (uint32_t v = first; v < t; v++) {
-        two_debug_values(ed, W, v);
-        vir::Insn y = two_second(ed, f, W, v, np);
+        two_debug_values(ed, twice, v);
+        vir::Insn y = two_second(ed, f, twice, v, np);
 
-        W->from[W->mapped] = v;
-        W->to[W->mapped++] = ed.insert(y, v);
+        twice->from[twice->mapped] = v;
+        twice->to[twice->mapped++] = ed.insert(y, v);
     }
-    two_debug_values(ed, W, t);
+    two_debug_values(ed, twice, t);
 }
 
 /* W's body rebuilt with the two rounds; false if its argument list could not be made */
-bool two_apply(vir::Editor &ed, vir::Function *f, Twice *W)
+bool two_apply(vir::Editor &ed, vir::Function *f, Twice *twice)
 {
-    const vir::Block *hb = &f->blocks[W->header];
+    const vir::Block *hb = &f->blocks[twice->header];
     uint32_t np = hb->parameter_count, h_first = hb->first,
-             h_t = vir::block_terminator(f, W->header),
-             b_first = f->blocks[W->body].first,
-             b_t = vir::block_terminator(f, W->body), list = f->insns[b_t].c;
+             h_t = vir::block_terminator(f, twice->header),
+             b_first = f->blocks[twice->body].first,
+             b_t = vir::block_terminator(f, twice->body),
+             list = f->insns[b_t].c;
     std::array<uint32_t, UNROLL_TWO_PARAMETERS> args;
 
-    ed.block_restart(W->body);
+    ed.block_restart(twice->body);
     for (uint32_t v = b_first; v < b_t; v++)
         ed.copy(v);
     /* the second round: h's parameters are the first round's arguments (old values: the
        editor's map takes them to the copies) */
-    W->mapped = 0;
-    W->h_first = h_first;
-    W->list = list;
+    twice->mapped = 0;
+    twice->h_first = h_first;
+    twice->list = list;
     for (uint32_t j = 0; j < np; j++) {
         const vir::Insn *a = &f->insns[f->extra[list + j]];
         uint64_t k = 0;
 
-        W->step[j] = 0;
+        twice->step[j] = 0;
         if (a->op == vir::Op::Add && a->a == h_first + j &&
             two_constant(f, a->b, &k) && a->b)
-            W->step[j] = a->b;
-        W->from[W->mapped] = h_first + j;
-        W->to[W->mapped++] = f->extra[list + j];
+            twice->step[j] = a->b;
+        twice->from[twice->mapped] = h_first + j;
+        twice->to[twice->mapped++] = f->extra[list + j];
     }
-    two_round(ed, f, W, h_first + np, h_t, np);
-    two_round(ed, f, W, b_first, b_t, np);
+    two_round(ed, f, twice, h_first + np, h_t, np);
+    two_round(ed, f, twice, b_first, b_t, np);
     for (uint32_t j = 0; j < np; j++)
-        args[j] = two_renamed(W, f->extra[list + j]);
+        args[j] = two_renamed(twice, f->extra[list + j]);
     uint32_t made = vir::extra_add(f, args.data(), np);
 
     if (!made)
         return false;
     ed.insert(vir::Insn{.op = vir::Op::Br,
                         .type = vir::Type::Void,
-                        .a = W->header,
+                        .a = twice->header,
                         .c = made},
               b_t);
     return true;

@@ -295,7 +295,7 @@ struct Grammar {
     }
 };
 
-Grammar G;
+Grammar grammar;
 
 bool in_stack(const Array<char *> &stack, const char *nt)
 {
@@ -325,7 +325,7 @@ char *single(const char *alternative, const char *nt, bool strict)
     Array<char *> t;
     split_words(alternative, &t);
     if (strict || is_always_node(nt)) {
-        if (t.n == 1 && G.in_g(t[0]))
+        if (t.n == 1 && grammar.in_g(t[0]))
             return t[0];
         return nullptr;
     }
@@ -336,35 +336,35 @@ char *single(const char *alternative, const char *nt, bool strict)
     if (!required.n) {
         for (int i = 0; i < t.n; i++) {
             char *b = base_of(t[i]);
-            if (G.in_g(b))
+            if (grammar.in_g(b))
                 required.add() = b;
         }
     }
-    if (required.n == 1 && G.in_g(required[0]))
+    if (required.n == 1 && grammar.in_g(required[0]))
         return required[0];
     return nullptr;
 }
 
 KSet member_kinds(const char *nt, Array<char *> &stack)
 {
-    int idx = G.gi(nt);
-    if (idx >= 0 && G.memo_set[idx])
-        return G.memo[idx];
+    int idx = grammar.gi(nt);
+    if (idx >= 0 && grammar.memo_set[idx])
+        return grammar.memo[idx];
     KSet out;
     if (in_stack(stack, nt))
         return out;
-    int k = G.kind_of.get(nt);
+    int k = grammar.kind_of.get(nt);
     if (k >= 0)
         out.add(k);
     for (const TextPair &p : extra_members) {
         if (!strcmp(p.first, nt)) {
-            int e = G.kind_by_name.get(p.second);
+            int e = grammar.kind_by_name.get(p.second);
             if (e >= 0)
                 out.add(e);
         }
     }
     if (idx >= 0) {
-        Array<char *> alts = G.g[idx].alternatives;
+        Array<char *> alts = grammar.g[idx].alternatives;
         stack.add() = const_cast<char *>(nt);
         for (int i = 0; i < alts.n; i++) {
             char *s = single(alts[i], nt, false);
@@ -374,8 +374,8 @@ KSet member_kinds(const char *nt, Array<char *> &stack)
         stack.n--;
     }
     if (!stack.n && idx >= 0) {
-        G.memo.v[idx] = out;
-        G.memo_set.v[idx] = 1;
+        grammar.memo.v[idx] = out;
+        grammar.memo_set.v[idx] = 1;
     }
     return out;
 }
@@ -388,7 +388,7 @@ KSet kinds_of(const char *nt)
 
 bool transparent(const char *nt)
 {
-    return G.kind_of.get(nt) < 0 && kinds_of(nt).empty();
+    return grammar.kind_of.get(nt) < 0 && kinds_of(nt).empty();
 }
 
 /* the nonterminals of the alternatives that make nodes, as the tree has them */
@@ -402,9 +402,9 @@ void symbols_of(const Array<char *> &alternatives, Array<char *> &stack,
         split_words(alts[i], &words);
         for (int k = 0; k < words.n; k++) {
             char *b = base_of(words[k]);
-            if (!G.in_g(b))
+            if (!grammar.in_g(b))
                 continue;
-            bool keep = G.kind_of.get(b) >= 0 || in_stack(stack, b);
+            bool keep = grammar.kind_of.get(b) >= 0 || in_stack(stack, b);
             if (!keep) {
                 KSet ks = kinds_of(b);
                 keep = !ks.empty() && !transparent(b);
@@ -415,7 +415,7 @@ void symbols_of(const Array<char *> &alternatives, Array<char *> &stack,
             }
             stack.add() = b;
             Array<Strs> inner;
-            symbols_of(G.at(b).alternatives, stack, &inner);
+            symbols_of(grammar.at(b).alternatives, stack, &inner);
             stack.n--;
             for (int m = 0; m < inner.n; m++)
                 for (int x = 0; x < inner[m].v.n; x++)
@@ -429,9 +429,9 @@ bool derives_identifier(const char *nt, Array<char *> &stack)
 {
     if (!strcmp(nt, "identifier"))
         return true;
-    if (in_stack(stack, nt) || !G.in_g(nt))
+    if (in_stack(stack, nt) || !grammar.in_g(nt))
         return false;
-    Array<char *> alts = G.at(nt).alternatives;
+    Array<char *> alts = grammar.at(nt).alternatives;
     for (int i = 0; i < alts.n; i++) {
         Array<char *> words;
         split_words(alts[i], &words);
@@ -466,9 +466,9 @@ bool token_shape(const char *s) /* ^[a-z_][a-z0-9_-]*$ */
 
 bool derives_token(const char *nt, Array<char *> &stack)
 {
-    if (in_stack(stack, nt) || !G.in_g(nt))
-        return !G.in_g(nt);
-    Array<char *> alts = G.at(nt).alternatives;
+    if (in_stack(stack, nt) || !grammar.in_g(nt))
+        return !grammar.in_g(nt);
+    Array<char *> alts = grammar.at(nt).alternatives;
     for (int i = 0; i < alts.n; i++) {
         Array<char *> words;
         split_words(alts[i], &words);
@@ -478,7 +478,7 @@ bool derives_token(const char *nt, Array<char *> &stack)
                 t.add() = words[k];
         if (t.n != 1)
             continue;
-        if (!G.in_g(t[0])) {
+        if (!grammar.in_g(t[0])) {
             if (token_shape(t[0]))
                 return true;
             continue;
@@ -509,7 +509,7 @@ void tokens_of(const char *alternative, Array<char *> *out)
             out->add() = vtest_suite::text_dup("string_literal");
         } else if (!strcmp(b, "identifier")) {
             out->add() = vtest_suite::text_dup("identifier");
-        } else if (G.in_g(b)) {
+        } else if (grammar.in_g(b)) {
             Array<char *> stack;
             if (derives_identifier(b, stack))
                 out->add() = vtest_suite::text_dup("identifier");
@@ -527,7 +527,7 @@ Array<char *> sorted_copy(const Array<char *> &in)
 Array<char *> own_alternatives(const char *nt)
 {
     Array<char *> out;
-    Array<char *> alts = G.at(nt).alternatives;
+    Array<char *> alts = grammar.at(nt).alternatives;
     for (int i = 0; i < alts.n; i++)
         if (!single(alts[i], nt, true))
             out.add() = alts[i];
@@ -537,9 +537,9 @@ Array<char *> own_alternatives(const char *nt)
 /* the element of a list nonterminal, or null */
 char *list_element(const char *nt)
 {
-    if (!G.in_g(nt))
+    if (!grammar.in_g(nt))
         return nullptr;
-    Array<char *> alts = G.at(nt).alternatives;
+    Array<char *> alts = grammar.at(nt).alternatives;
     Array<char *> singles;
     for (int i = 0; i < alts.n; i++) {
         char *s = single(alts[i], nt, false);
@@ -737,13 +737,13 @@ struct Binding {
 
 bool kind_name_less(int a, int b)
 {
-    return strcmp(G.kinds[a].name, G.kinds[b].name) < 0;
+    return strcmp(grammar.kinds[a].name, grammar.kinds[b].name) < 0;
 }
 
 Array<int> kinds_sorted_by_name(const KSet &s)
 {
     Array<int> out;
-    for (int i = 0; i < G.kinds.n; i++)
+    for (int i = 0; i < grammar.kinds.n; i++)
         if (s.has(i))
             out.add() = i;
     std::sort(out.v, out.v + out.n, kind_name_less);
@@ -845,10 +845,10 @@ int run_syntax_views(Context &c)
         Production &p = spec.grammar.v[i];
         if (p.one_of)
             continue;
-        Nonterminal &n = G.g.add();
+        Nonterminal &n = grammar.g.add();
         n.name = p.name;
         n.alternatives = p.alternatives;
-        G.g_index.put(p.name, G.g.n - 1);
+        grammar.g_index.put(p.name, grammar.g.n - 1);
     }
     char *ext_text =
         read_text(c, "src/frontend/cplusplus/parser/ext/grammar.inc");
@@ -859,18 +859,19 @@ int run_syntax_views(Context &c)
     for (int i = 0; i < rows.n; i++) {
         if (!rows[i].alternative || !*rows[i].alternative)
             continue;
-        int idx = G.gi(rows[i].nonterminal);
+        int idx = grammar.gi(rows[i].nonterminal);
         if (idx < 0) {
-            Nonterminal &n = G.g.add();
+            Nonterminal &n = grammar.g.add();
             n.name = rows[i].nonterminal;
-            G.g_index.put(n.name, G.g.n - 1);
-            idx = G.g.n - 1;
+            grammar.g_index.put(n.name, grammar.g.n - 1);
+            idx = grammar.g.n - 1;
         }
-        add_unique(&G.g.v[idx].alternatives, normalize(rows[i].alternative));
+        add_unique(&grammar.g.v[idx].alternatives,
+                   normalize(rows[i].alternative));
     }
-    for (int i = 0; i < G.g.n; i++) {
-        G.memo.add();
-        G.memo_set.add() = 0;
+    for (int i = 0; i < grammar.g.n; i++) {
+        grammar.memo.add();
+        grammar.memo_set.add() = 0;
     }
     char *kinds_text =
         read_text(c, "src/frontend/cplusplus/parser/syntax-kinds.inc");
@@ -883,7 +884,7 @@ int run_syntax_views(Context &c)
             char *nt = row_spelling(krows[i], nullptr);
             if (!nt)
                 continue;
-            Kind &k = G.kinds.add();
+            Kind &k = grammar.kinds.add();
             k.nt = nt;
             /* nt.strip('()').replace('-', '_') */
             size_t a = 0, z = strlen(nt);
@@ -896,11 +897,11 @@ int run_syntax_views(Context &c)
                 if (*p == '-')
                     *p = '_';
             k.name = name;
-            G.kind_of.put(nt, G.kinds.n - 1);
-            G.kind_by_name.put(name, G.kinds.n - 1);
+            grammar.kind_of.put(nt, grammar.kinds.n - 1);
+            grammar.kind_by_name.put(name, grammar.kinds.n - 1);
         }
     }
-    int nkinds = G.kinds.n;
+    int nkinds = grammar.kinds.n;
     if (nkinds > static_cast<int>(kind_words) * 64) {
         c.print("gen-syntax-views: %d node kinds: raise kind_words", nkinds);
         return 1;
@@ -969,25 +970,25 @@ int run_syntax_views(Context &c)
     {
         Array<char *> missing;
         for (int i = 0; i < nkinds; i++) {
-            const char *nt = G.kinds[i].nt;
+            const char *nt = grammar.kinds[i].nt;
             KSet ks;
-            if (G.in_g(nt))
+            if (grammar.in_g(nt))
                 ks = kinds_of(nt);
             else
                 ks.add(i);
             const char *own = nullptr;
             for (const TextPair &p : own_names)
-                if (!strcmp(p.first, G.kinds[i].name))
+                if (!strcmp(p.first, grammar.kinds[i].name))
                     own = p.second;
             if (ks.count() > 1) {
                 if (!own)
-                    missing.add() = G.kinds[i].name;
+                    missing.add() = grammar.kinds[i].name;
                 if (own)
                     kind_type.add() = vtest_suite::text_dup(own);
                 else
-                    kind_type.add() = G.kinds[i].name;
+                    kind_type.add() = grammar.kinds[i].name;
             } else {
-                kind_type.add() = camel(G.kinds[i].name);
+                kind_type.add() = camel(grammar.kinds[i].name);
             }
         }
         if (missing.n) {
@@ -1005,8 +1006,8 @@ int run_syntax_views(Context &c)
             return 1;
         }
         for (const TextPair &p : own_names) {
-            int k = G.kind_by_name.get(p.first);
-            if (k < 0 || kinds_of(G.kinds[k].nt).count() < 2) {
+            int k = grammar.kind_by_name.get(p.first);
+            if (k < 0 || kinds_of(grammar.kinds[k].nt).count() < 2) {
                 c.print("gen-syntax-views: OWN names %s, which is no sum",
                         p.first);
                 return 1;
@@ -1015,8 +1016,8 @@ int run_syntax_views(Context &c)
     }
     {
         Array<char *> names;
-        for (int i = 0; i < G.g.n; i++)
-            names.add() = G.g[i].name;
+        for (int i = 0; i < grammar.g.n; i++)
+            names.add() = grammar.g[i].name;
         std::sort(names.v, names.v + names.n, string_less);
         for (int i = 0; i < names.n; i++) {
             char *nt = names[i];
@@ -1050,8 +1051,8 @@ int run_syntax_views(Context &c)
             sums.v[slot].set = ks;
             sums.v[slot].kinds = kinds_sorted_by_name(ks);
             char *e = list_element(nt);
-            if (e && G.in_g(e) && !kinds_of(e).empty() &&
-                G.kind_of.get(nt) >= 0 &&
+            if (e && grammar.in_g(e) && !kinds_of(e).empty() &&
+                grammar.kind_of.get(nt) >= 0 &&
                 !name_in(nt, not_lists.data(), not_lists.size())) {
                 int l = -1;
                 for (int m = 0; m < lists.n; m++)
@@ -1065,9 +1066,9 @@ int run_syntax_views(Context &c)
             }
         }
         for (int i = 0; i < nkinds; i++) {
-            if (nt_type_index.get(G.kinds[i].nt) < 0) {
+            if (nt_type_index.get(grammar.kinds[i].nt) < 0) {
                 Binding &b = nt_type.add();
-                b.key = G.kinds[i].nt;
+                b.key = grammar.kinds[i].nt;
                 b.value = kind_type[i];
                 nt_type_index.put(b.key, nt_type.n - 1);
             }
@@ -1108,7 +1109,7 @@ KSet kinds_of_type(const char *t)
     if (s)
         return s->set;
     KSet ks;
-    for (int i = 0; i < G.kinds.n; i++)
+    for (int i = 0; i < grammar.kinds.n; i++)
         if (!strcmp(kind_type[i], t))
             ks.add(i);
     return ks;
@@ -1201,8 +1202,8 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
     std::sort(rows.v, rows.v + rows.n, view_row_less);
     for (int ri = 0; ri < rows.n; ri++) {
         ViewRow &row = rows.v[ri];
-        int k = G.kind_of.get(row.nt);
-        if (k < 0 || !G.in_g(row.nt)) {
+        int k = grammar.kind_of.get(row.nt);
+        if (k < 0 || !grammar.in_g(row.nt)) {
             c.print("gen-syntax-views: ALTERNATIVES names %s, which makes "
                     "no node",
                     row.nt);
@@ -1216,7 +1217,7 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
             bool beyond = a[0] == '+';
             while (*a == '+')
                 a++;
-            if (!beyond && !has(G.at(row.nt).alternatives, a)) {
+            if (!beyond && !has(grammar.at(row.nt).alternatives, a)) {
                 c.print("gen-syntax-views: %s has no alternative %s", row.nt,
                         py_repr(a));
                 return false;
@@ -1254,7 +1255,7 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                 char *value = nullptr;
                 const char *token = nullptr;
                 char *accepts = nullptr;
-                if (G.in_g(b)) {
+                if (grammar.in_g(b)) {
                     KSet known;
                     for (const TextPair &p : known_children)
                         if (!strcmp(p.first, row.nt))
@@ -1271,7 +1272,7 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                                 sep = "";
                             list = vtest_suite::text_format(
                                 "%s%sk == SyntaxKind::%s", list, sep,
-                                camel(G.kinds[ks[x]].name));
+                                camel(grammar.kinds[ks[x]].name));
                         }
                         accepts = vtest_suite::text_format(
                             "*+[](SyntaxKind k) { return %s::accepts(k) || %s; "
@@ -1356,7 +1357,7 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                 if (ends_opt(words[i]))
                     break;
                 char *b = base_of(words[i]);
-                if (!G.in_g(b) && strcmp(b, "identifier") &&
+                if (!grammar.in_g(b) && strcmp(b, "identifier") &&
                     strcmp(b, "string-literal")) {
                     anchor = i;
                     break;
@@ -1479,22 +1480,22 @@ TypeAccessors *accessors_for(Array<TypeAccessors> &table, const char *t)
 
 int generate(Context &c)
 {
-    int nkinds = G.kinds.n;
+    int nkinds = grammar.kinds.n;
     /* child accessors of each node kind */
     Array<TypeAccessors> accessor_table;
     for (int i = 0; i < nkinds; i++) {
-        const char *nt = G.kinds[i].nt;
+        const char *nt = grammar.kinds[i].nt;
         char *t = kind_type[i];
         TypeAccessors ta;
         ta.type = t;
-        if (!G.in_g(nt)) {
+        if (!grammar.in_g(nt)) {
             accessor_table.add() = ta;
             continue;
         }
         KSet mk = kinds_of(nt);
         Array<char *> alternatives;
         if (mk.count() == 1)
-            alternatives = sorted_copy(G.at(nt).alternatives);
+            alternatives = sorted_copy(grammar.at(nt).alternatives);
         else
             alternatives = own_alternatives(nt);
         Array<Binding> symbols_seen;
@@ -1718,7 +1719,7 @@ int generate(Context &c)
                 if (!i)
                     sep = "";
                 b = vtest_suite::text_format("%s%s%s", b, sep,
-                                             G.kinds[sum->kinds[i]].name);
+                                             grammar.kinds[sum->kinds[i]].name);
             }
             wf(o, "/* %s: one of %s */", a, b);
         } else {
@@ -1729,7 +1730,7 @@ int generate(Context &c)
                 if (!i)
                     sep = "";
                 a = vtest_suite::text_format("%s%s%s", a, sep,
-                                             G.kinds[ks[i]].nt);
+                                             grammar.kinds[ks[i]].nt);
             }
             wf(o, "/* the %s node */", a);
         }
@@ -1813,7 +1814,7 @@ int generate(Context &c)
         Array<int> sorted_kinds = kinds_sorted_by_name(ks);
         if (sorted_kinds.n == 1) {
             wf(o, "    return k == SyntaxKind::%s;",
-               camel(G.kinds[sorted_kinds[0]].name));
+               camel(grammar.kinds[sorted_kinds[0]].name));
         } else {
             wf(o, "    static const uint64_t kinds[] = {%s};",
                bits_inner(ks, words));
@@ -1844,8 +1845,9 @@ int generate(Context &c)
                 if (first)
                     sep = "";
                 first = false;
-                cond = vtest_suite::text_format("%s%sis(SyntaxKind::%s)", cond,
-                                                sep, camel(G.kinds[k].name));
+                cond =
+                    vtest_suite::text_format("%s%sis(SyntaxKind::%s)", cond,
+                                             sep, camel(grammar.kinds[k].name));
             }
             w(o, "");
             wf(o, "inline SyntaxRange<%s> %s::%s() const", et, t,
@@ -1895,7 +1897,7 @@ int generate(Context &c)
     w(o, "        return f(s);");
     w(o, "    switch (s.kind()) {");
     for (int k = 0; k < nkinds; k++) {
-        wf(o, "    case SyntaxKind::%s:", camel(G.kinds[k].name));
+        wf(o, "    case SyntaxKind::%s:", camel(grammar.kinds[k].name));
         wf(o, "        if constexpr (syntax_converts<%s, S>)", kind_type[k]);
         Array<char *> within;
         for (int i = 0; i < sums.n; i++)
@@ -1955,16 +1957,16 @@ int generate(Context &c)
     wf(o, "static constexpr EnumArray<SyntaxKind, uint64_t[%d]>", words);
     w(o, "    syntax_allowed_children = {{");
     for (int k = 0; k < nkinds; k++) {
-        const char *nt = G.kinds[k].nt;
+        const char *nt = grammar.kinds[k].nt;
         KSet allowed;
-        if (G.in_g(nt)) {
-            int u = G.kind_by_name.get("unparsed");
-            int e = G.kind_by_name.get("erroneous");
+        if (grammar.in_g(nt)) {
+            int u = grammar.kind_by_name.get("unparsed");
+            int e = grammar.kind_by_name.get("erroneous");
             if (u >= 0)
                 allowed.add(u);
             if (e >= 0)
                 allowed.add(e);
-            Array<char *> alternatives = G.at(nt).alternatives;
+            Array<char *> alternatives = grammar.at(nt).alternatives;
             if (kinds_of(nt).count() > 1)
                 alternatives = own_alternatives(nt);
             Array<Strs> rows;
@@ -1980,7 +1982,8 @@ int generate(Context &c)
             for (int i = 0; i < nkinds; i++)
                 allowed.add(i);
         }
-        wf(o, "    %s, /* %s */", bits_text(allowed, words), G.kinds[k].name);
+        wf(o, "    %s, /* %s */", bits_text(allowed, words),
+           grammar.kinds[k].name);
     }
     w(o, "}};");
     w(o,
@@ -1988,7 +1991,7 @@ int generate(Context &c)
     {
         KSet list_kinds;
         for (int i = 0; i < nt_type.n; i++) {
-            int k = G.kind_of.get(nt_type[i].key);
+            int k = grammar.kind_of.get(nt_type[i].key);
             if (k >= 0 && list_element_of_type(nt_type[i].value))
                 list_kinds.add(k);
         }
@@ -2006,7 +2009,7 @@ int generate(Context &c)
         for (int m = 0; m < nkinds && k < 0; m++)
             if (!strcmp(kind_type[m], alt_types[i]))
                 k = m;
-        wf(o, "    case SyntaxKind::%s:", camel(G.kinds[k].name));
+        wf(o, "    case SyntaxKind::%s:", camel(grammar.kinds[k].name));
         TypeViews *tv = views_for(alternative_table, alt_types[i]);
         char *cond = vtest_suite::text_dup("");
         for (int v = 0; v < tv->views.n; v++) {

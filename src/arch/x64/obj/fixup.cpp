@@ -84,8 +84,8 @@ VPRIV int x64_keepsym(uint32_t t, int *tls)
 VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
 {
     obj::ElfFrag *f = obj::elf_frag(o, x->frag);
-    uint32_t S = f->sec;
-    uint64_t P = f->base + x->off;
+    uint32_t s = f->sec;
+    uint64_t p = f->base + x->off;
     obj::ElfSym *a;
     if (x->v.add) {
         a = obj::elf_symp(o, x->v.add);
@@ -125,11 +125,11 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
                                static_cast<int64_t>(obj::symoff(o, b)) + c);
             return;
         }
-        if (obj::symsec(o, b) != S) {
+        if (obj::symsec(o, b) != s) {
             obj::elf_error(o, "cannot represent a difference across sections");
             return;
         }
-        c += static_cast<int64_t>(P) - static_cast<int64_t>(obj::symoff(o, b));
+        c += static_cast<int64_t>(p) - static_cast<int64_t>(obj::symoff(o, b));
         switch (type) {
         case RX866464:
             type = RX8664Pc64;
@@ -153,25 +153,25 @@ VPRIV void x64_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
             return;
         }
         x->type = type;
-        obj::elf_reloc(o, w, x, P, type, a, x->v.add, c);
+        obj::elf_reloc(o, w, x, p, type, a, x->v.add, c);
         return;
     }
     if (!a) {
         obj::x64_patch(o, x,
-                       obj::x64_pcrel(type) ? c - static_cast<int64_t>(P) : c);
+                       obj::x64_pcrel(type) ? c - static_cast<int64_t>(p) : c);
         return;
     }
     if (obj::x64_pcrel(type) && !x->pad && type != RX8664Gotpcrel &&
         type != RX8664Gotpcrelx && type != RX8664RexGotpcrelx &&
         type != RX8664Gottpoff && type != RX8664Tlsgd && type != RX8664Tlsld &&
-        obj::insec(a) && obj::symsec(o, a) == S && a->bind == obj::StbLocal &&
+        obj::insec(a) && obj::symsec(o, a) == s && a->bind == obj::StbLocal &&
         a->type != obj::SttGnuIfunc) {
         obj::x64_patch(o, x,
                        static_cast<int64_t>(obj::symoff(o, a)) + c -
-                           static_cast<int64_t>(P));
+                           static_cast<int64_t>(p));
         return;
     }
-    obj::elf_reloc(o, w, x, P, type, a, x->v.add, c);
+    obj::elf_reloc(o, w, x, p, type, a, x->v.add, c);
 }
 
 } // namespace obj

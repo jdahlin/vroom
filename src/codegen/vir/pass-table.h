@@ -55,9 +55,9 @@ struct VirbuildPass {
 VPRIV const VirbuildPass *virbuild_pass_list(uint32_t *n);
 VPRIV bool virbuild_pass_step(CodegenContext *e, const VirbuildPass *p);
 VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i);
-VPRIV void virbuild_pass_note(CodegenUnit *E, uint32_t row,
+VPRIV void virbuild_pass_note(CodegenUnit *unit, uint32_t row,
                               uint64_t instructions);
-VPRIV void virbuild_pass_stats_print(CodegenUnit *E);
+VPRIV void virbuild_pass_stats_print(CodegenUnit *codegen_unit);
 /* the rows of virbuild_pass_note that are not passes: the whole build (walk and passes) and the lowering, so that a pass's share of either can be computed; the
    instructions spent timing the passes inside are taken off */
 #define VIRBUILD_PASS_ROW_BUILD(n) (n)

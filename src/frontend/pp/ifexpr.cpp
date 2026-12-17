@@ -559,38 +559,39 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
     } else {
         selected = 0;
     }
-    pp::IfEvaluation E = {.p = p,
-                          .loc = fc->location + fc->lexed_tokens[selected].off};
+    pp::IfEvaluation evaluation = {
+        .p = p, .loc = fc->location + fc->lexed_tokens[selected].off};
     pp::IfValue r;
 
     if (b >= e) {
-        PP_ERROR(p, E.loc, "#if with no expression");
+        PP_ERROR(p, evaluation.loc, "#if with no expression");
         return false;
     }
     pp::context_directive_line_push(p, fc, b, e);
     p->in_directive++;
-    pp::if_token_advance(&E);
-    r = pp::if_comma_parse(&E, true);
+    pp::if_token_advance(&evaluation);
+    r = pp::if_comma_parse(&evaluation, true);
     p->in_directive--;
-    if (!E.failed && E.lookahead.kind != lex::LexTokenEof) {
+    if (!evaluation.failed && evaluation.lookahead.kind != lex::LexTokenEof) {
         /* clang: at the token, the operand before it underlined */
-        pp::DiagSpan sp = {.b = E.primary_first,
-                           .e = pp::token_end_find(p, E.primary_last)};
+        pp::DiagSpan sp = {.b = evaluation.primary_first,
+                           .e = pp::token_end_find(p, evaluation.primary_last)};
         pp::DiagInfo d2 = {.what = "error",
-                           .loc = E.lookahead.loc,
+                           .loc = evaluation.lookahead.loc,
                            .r = &sp,
-                           .nr = E.primary_first &&
-                                 E.primary_last >= E.primary_first,
+                           .nr = evaluation.primary_first &&
+                                 evaluation.primary_last >=
+                                     evaluation.primary_first,
                            .fx = nullptr,
                            .nfx = 0,
                            .ms = nullptr,
                            .mlen = 0};
-        char *tmp = VALLOCA(char, E.lookahead.len + 1);
+        char *tmp = VALLOCA(char, evaluation.lookahead.len + 1);
         size_t ml;
 
-        if (E.lookahead.flags &
+        if (evaluation.lookahead.flags &
             pp::PpTokenFlagFromMacro) /* (the note at the macro's body token) */
-            d2.ms = pp::token_spell(&E.lookahead, tmp, &ml),
+            d2.ms = pp::token_spell(&evaluation.lookahead, tmp, &ml),
             d2.mlen = static_cast<uint32_t>(ml);
 
         pp::diag_report_extended(p, &d2,
@@ -612,21 +613,21 @@ VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
     } else {
         selected = 0;
     }
-    pp::IfEvaluation E = {.p = p, .loc = selected};
+    pp::IfEvaluation evaluation = {.p = p, .loc = selected};
     pp::IfValue r;
 
     if (!n)
         return false;
     pp::context_tokens_push(p, t, n, 0, 0, 1);
     p->in_directive++;
-    pp::if_token_advance(&E);
-    r = pp::if_comma_parse(&E, true);
+    pp::if_token_advance(&evaluation);
+    r = pp::if_comma_parse(&evaluation, true);
     p->in_directive--;
-    if (E.lookahead.kind != lex::LexTokenEof)
-        E.failed = true;
+    if (evaluation.lookahead.kind != lex::LexTokenEof)
+        evaluation.failed = true;
     pp::context_pop_to(p, d);
     *v = static_cast<uint64_t>(r.v);
-    return !E.failed;
+    return !evaluation.failed;
 }
 
 } // namespace pp

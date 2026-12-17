@@ -21,7 +21,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                               const ld::RelocationTarget *t);
 VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
                        const ld::InputSection *is, const ld::ElfRela *rl,
-                       const ld::RelocationTarget *t, uint64_t P,
+                       const ld::RelocationTarget *t, uint64_t p,
                        ld::ElfRela *dyn, uint32_t *nd);
 /* the dynamic relocation types of the target (x86-64: R_X86_64_*, arm64: R_AARCH64_*) */
 enum class DynRelocKind {

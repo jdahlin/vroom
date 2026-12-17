@@ -64,42 +64,43 @@ bool factor_constant(const vir::Function *f, uint32_t v, uint64_t *k)
 }
 
 /* is node v an interior node of a tree in the instructions [first, end) of its block, of type t */
-bool factor_interior(const Factor &F, uint32_t v, const Tree &T, vir::Type t)
+bool factor_interior(const Factor &factor, uint32_t v, const Tree &tree,
+                     vir::Type t)
 {
-    const vir::Function *f = F.f;
+    const vir::Function *f = factor.f;
 
-    return v >= T.first && v < T.end && f->insns[v].op == vir::Op::Add &&
-           f->insns[v].type == t && (F.uses[v] & ~FACTOR_CLAIMED) == 1;
+    return v >= tree.first && v < tree.end && f->insns[v].op == vir::Op::Add &&
+           f->insns[v].type == t && (factor.uses[v] & ~FACTOR_CLAIMED) == 1;
 }
 
 /* the leaves of the tree under root, in order; false if too many */
-bool factor_leaves(Factor &F, Tree &T)
+bool factor_leaves(Factor &factor, Tree &tree)
 {
-    const vir::Function *f = F.f;
-    vir::Type t = f->insns[T.root].type;
+    const vir::Function *f = factor.f;
+    vir::Type t = f->insns[tree.root].type;
     std::array<uint32_t, FACTOR_LEAVES> stack = {};
     uint32_t top = 0;
 
-    stack[top++] = T.root;
+    stack[top++] = tree.root;
     while (top) {
         uint32_t v = stack[--top];
 
-        if (v != T.root)
-            F.uses[v] |= FACTOR_CLAIMED;
+        if (v != tree.root)
+            factor.uses[v] |= FACTOR_CLAIMED;
         /* (b is pushed first, so a comes out first) */
         for (uint32_t side = 0; side < 2; side++) {
             uint32_t o = f->insns[v].b;
 
             if (side)
                 o = f->insns[v].a;
-            if (factor_interior(F, o, T, t)) {
+            if (factor_interior(factor, o, tree, t)) {
                 if (top == FACTOR_LEAVES)
                     return false;
                 stack[top++] = o;
             } else {
-                if (T.leaf_count == FACTOR_LEAVES)
+                if (tree.leaf_count == FACTOR_LEAVES)
                     return false;
-                T.leaf[T.leaf_count++] = o;
+                tree.leaf[tree.leaf_count++] = o;
             }
         }
     }
@@ -112,10 +113,10 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
 {
     /* (an unread copy of a value would count as a second reader) */
     vir::dead_values_remove(f);
-    Factor F = {.f = f, .uses = f->scratch};
+    Factor factor = {.f = f, .uses = f->scratch};
 
     for (uint32_t v = 0; v < f->insn_count; v++)
-        F.uses[v] = 0;
+        factor.uses[v] = 0;
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t v = f->blocks[b].first;
              v < f->blocks[b].first + f->blocks[b].insn_count; v++) {
@@ -123,7 +124,7 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
 
             vir::operand_iterator_init(&it, f, &f->insns[v], false);
             for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-                F.uses[*o]++;
+                factor.uses[*o]++;
         }
     /* the roots, last first (a root claims its interior nodes before they are looked at) */
     for (uint32_t b = f->block_count; b-- > 0;) {
@@ -131,38 +132,39 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
              v-- > f->blocks[b].first;) {
             if (f->insns[v].op != vir::Op::Add ||
                 !factor_integer(f->insns[v].type) ||
-                (F.uses[v] & FACTOR_CLAIMED))
+                (factor.uses[v] & FACTOR_CLAIMED))
                 continue;
-            Tree T = {.root = v,
-                      .block = b,
-                      .first = f->blocks[b].first,
-                      .end = f->blocks[b].first + f->blocks[b].insn_count};
+            Tree t_tree = {.root = v,
+                           .block = b,
+                           .first = f->blocks[b].first,
+                           .end = f->blocks[b].first + f->blocks[b].insn_count};
 
-            if (!factor_leaves(F, T) || F.tree_count == FACTOR_TREES)
+            if (!factor_leaves(factor, t_tree) ||
+                factor.tree_count == FACTOR_TREES)
                 continue;
             /* two or more products by one constant, each read only here */
             bool worth = false;
 
-            for (uint32_t i = 0; i < T.leaf_count && !worth; i++) {
-                const vir::Insn &m = f->insns[T.leaf[i]];
+            for (uint32_t i = 0; i < t_tree.leaf_count && !worth; i++) {
+                const vir::Insn &m = f->insns[t_tree.leaf[i]];
                 uint64_t k = 0;
 
-                if (m.op != vir::Op::Mul || F.uses[T.leaf[i]] != 1 ||
+                if (m.op != vir::Op::Mul || factor.uses[t_tree.leaf[i]] != 1 ||
                     !factor_constant(f, m.b, &k))
                     continue;
-                for (uint32_t j = i + 1; j < T.leaf_count; j++) {
-                    const vir::Insn &n = f->insns[T.leaf[j]];
+                for (uint32_t j = i + 1; j < t_tree.leaf_count; j++) {
+                    const vir::Insn &n = f->insns[t_tree.leaf[j]];
 
                     if (n.op == vir::Op::Mul && n.b == m.b &&
-                        F.uses[T.leaf[j]] == 1)
+                        factor.uses[t_tree.leaf[j]] == 1)
                         worth = true;
                 }
             }
             if (worth)
-                F.tree[F.tree_count++] = {T.root, T.block};
+                factor.tree[factor.tree_count++] = {t_tree.root, t_tree.block};
         }
     }
-    if (!F.tree_count)
+    if (!factor.tree_count)
         return false;
     vir::Editor ed(f);
     uint32_t done = 0;
@@ -170,8 +172,8 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t b = 0; b < f->block_count; b++) {
         bool any = false;
 
-        for (uint32_t t = 0; t < F.tree_count; t++)
-            any = any || F.tree[t][1] == b;
+        for (uint32_t t = 0; t < factor.tree_count; t++)
+            any = any || factor.tree[t][1] == b;
         if (!any)
             continue;
         const vir::Block old = f->blocks[b];
@@ -180,8 +182,8 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
         for (uint32_t v = old.first; v < old.first + old.insn_count; v++) {
             bool is_root = false;
 
-            for (uint32_t t = 0; t < F.tree_count; t++)
-                is_root = is_root || F.tree[t][0] == v;
+            for (uint32_t t = 0; t < factor.tree_count; t++)
+                is_root = is_root || factor.tree[t][0] == v;
             if (!is_root) {
                 ed.copy(v);
                 continue;
@@ -190,9 +192,9 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
                          .block = b,
                          .first = old.first,
                          .end = old.first + old.insn_count};
-            const Tree *T = &tree;
+            const Tree *t_value = &tree;
 
-            factor_leaves(F, tree);
+            factor_leaves(factor, tree);
             vir::Type ty = f->insns[v].type;
             std::array<uint32_t, FACTOR_LEAVES> term = {}, group_key = {},
                                                 group_sum = {};
@@ -202,8 +204,8 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
 
             /* the leaves: constants added up, products grouped by their constant, the rest
                kept in order */
-            for (uint32_t i = 0; i < T->leaf_count; i++) {
-                uint32_t l = T->leaf[i];
+            for (uint32_t i = 0; i < t_value->leaf_count; i++) {
+                uint32_t l = t_value->leaf[i];
                 uint64_t k = 0;
 
                 if (factor_constant(f, l, &k)) {
@@ -213,7 +215,7 @@ bool factor_sums_run(vir::Function *f, vir::PassContext *ctx)
                 const vir::Insn m =
                     f->insns[l]; /* (a copy: an insert may move the array) */
 
-                if (m.op == vir::Op::Mul && F.uses[l] == 1 &&
+                if (m.op == vir::Op::Mul && factor.uses[l] == 1 &&
                     factor_constant(f, m.b, &k)) {
                     uint32_t g = 0;
 

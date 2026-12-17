@@ -3503,7 +3503,7 @@ static bool validate(cc::Context *c, const Drent *e)
 
 /* ---------------- replay: apply ---------------- */
 
-static void apply(cc::Context *c, const Drent *e, uint32_t baseB)
+static void apply(cc::Context *c, const Drent *e, uint32_t base_b)
 {
     Drrec *r = c->dr;
     Trx x = {.c = c,
@@ -3519,9 +3519,9 @@ static void apply(cc::Context *c, const Drent *e, uint32_t baseB)
              .df = static_cast<int64_t>(c->nfpool) - e->f0,
              .dr = static_cast<int64_t>(c->nstr) - e->r0,
              .da = static_cast<int64_t>(c->nattr) - e->a0,
-             .base_b = baseB,
+             .base_b = base_b,
              .heap_b = nullptr};
-    uint32_t ty0 = c->types.nty, lb = baseB - e->base;
+    uint32_t ty0 = c->types.nty, lb = base_b - e->base;
     Fd f[24];
     int n = 0;
 

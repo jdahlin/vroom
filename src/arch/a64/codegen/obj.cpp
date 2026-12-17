@@ -7,16 +7,17 @@
 namespace codegen
 {
 
-static uint32_t a64_commit_label(CodegenCommitContext *R, uint32_t fid,
+static uint32_t a64_commit_label(CodegenCommitContext *context, uint32_t fid,
                                  uint32_t l)
 {
-    if (R->label_serials[l] == R->serial)
-        return R->label_symbols[l];
-    R->name_buffer.n = 0;
-    a64_print_label(&R->name_buffer, fid, l);
-    R->label_serials[l] = R->serial;
-    return R->label_symbols[l] = as::symbol_by_name(
-               R->assembler, R->name_buffer.p, R->name_buffer.n);
+    if (context->label_serials[l] == context->serial)
+        return context->label_symbols[l];
+    context->name_buffer.n = 0;
+    a64_print_label(&context->name_buffer, fid, l);
+    context->label_serials[l] = context->serial;
+    return context->label_symbols[l] =
+               as::symbol_by_name(context->assembler, context->name_buffer.p,
+                                  context->name_buffer.n);
 }
 
 static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
@@ -649,12 +650,12 @@ static void a64_commit_fixups_add(obj::ElfObj *o, uint32_t frag, uint64_t off,
 }
 
 /* emit one instruction's words at the end of frag, with its fixup(s) */
-static void a64_commit_words_add(CodegenCommitContext *R, uint32_t frag,
+static void a64_commit_words_add(CodegenCommitContext *context, uint32_t frag,
                                  const uint32_t *w, unsigned n,
                                  const CodegenCommitFixup *f, uint32_t fid,
                                  const A64Record *i)
 {
-    obj::ElfObj *o = R->object;
+    obj::ElfObj *o = context->object;
     uint64_t off = 0;
     uint8_t *p = nullptr;
 
@@ -666,14 +667,15 @@ static void a64_commit_words_add(CodegenCommitContext *R, uint32_t frag,
     if (f->type) {
         uint32_t y = 0;
         if (f->label_flag) {
-            y = a64_commit_label(R, fid, f->reference);
+            y = a64_commit_label(context, fid, f->reference);
         } else {
-            y = codegen_commit_symbol_find(R, f->reference);
+            y = codegen_commit_symbol_find(context, f->reference);
         }
 
         obj::elf_fixup(o, frag, off + 4u * f->word_index, p + 4 * f->word_index,
-                       f->type, as::symbol_value(R->assembler, y, f->offset));
-        a64_commit_fixups_add(o, frag, off, p, i, y, R->assembler);
+                       f->type,
+                       as::symbol_value(context->assembler, y, f->offset));
+        a64_commit_fixups_add(o, frag, off, p, i, y, context->assembler);
     }
 }
 
@@ -697,13 +699,13 @@ enum {
 };
 
 static inline CodegenCommitLabel *
-a64_commit_label_state(CodegenCommitContext *R, uint32_t l)
+a64_commit_label_state(CodegenCommitContext *context, uint32_t l)
 {
-    CodegenCommitLabel *L = &R->labels[l];
+    CodegenCommitLabel *label = &context->labels[l];
 
-    if (L->serial != R->serial)
-        *L = VCC_LITERAL(CodegenCommitLabel, R->serial, 0, 0, 0, 0);
-    return L;
+    if (label->serial != context->serial)
+        *label = VCC_LITERAL(CodegenCommitLabel, context->serial, 0, 0, 0, 0);
+    return label;
 }
 
 /* label-relative ranges, in words: b.cond/cbz/cbnz imm19, adr 21 bits of bytes, b imm26 */
@@ -711,45 +713,48 @@ constexpr auto A64_BRANCH_IMMEDIATE19_MAX = (1 << 18) - 1;
 constexpr auto A64_BRANCH_IMMEDIATE19_MIN = -(1 << 18);
 
 /* the branch record i at (frag, off, p) to placed label L */
-static bool a64_commit_branch(CodegenCommitContext *R, uint32_t fid,
-                              const A64Record *i, CodegenCommitLabel *L,
+static bool a64_commit_branch(CodegenCommitContext *context, uint32_t fid,
+                              const A64Record *i, CodegenCommitLabel *label,
                               uint32_t frag, uint32_t off, uint8_t *p)
 {
     std::array<uint32_t, 4> w;
     CodegenCommitFixup f;
 
-    if (L->fragment == frag && !(L->offset & 3) && !(off & 3)) {
-        int64_t d = (static_cast<int64_t>(L->offset) - off) / 4;
+    if (label->fragment == frag && !(label->offset & 3) && !(off & 3)) {
+        int64_t d = (static_cast<int64_t>(label->offset) - off) / 4;
 
         if ((i->opcode == A64OpTbz || i->opcode == A64OpTbnz) &&
             (d < -(1 << 13) || d >= 1 << 13))
-            return codegen_commit_fail(R, "function with inline asm too large: "
-                                          "tbz beyond 32 KB") == 0;
+            return codegen_commit_fail(context,
+                                       "function with inline asm too large: "
+                                       "tbz beyond 32 KB") == 0;
         if (i->opcode != A64OpB &&
             (d < A64_BRANCH_IMMEDIATE19_MIN ||
              d > A64_BRANCH_IMMEDIATE19_MAX)) /* not relaxed with inline asm in the function */
             return codegen_commit_fail(
-                       R, "function with inline asm too large: conditional "
-                          "branch or adr beyond 1 MB") == 0;
-        R->label_word_offsets[i->label] = L->offset / 4;
-        a64_encode_record(i, w.data(), &f, R->label_word_offsets, off / 4);
+                       context,
+                       "function with inline asm too large: conditional "
+                       "branch or adr beyond 1 MB") == 0;
+        context->label_word_offsets[i->label] = label->offset / 4;
+        a64_encode_record(i, w.data(), &f, context->label_word_offsets,
+                          off / 4);
         memcpy(p, w.data(), 4);
         return true;
     }
     {
-        uint32_t y = a64_commit_label(R, fid, i->label);
+        uint32_t y = a64_commit_label(context, fid, i->label);
 
-        if (!(L->flags & A64CommitLabelSymbolDefined)) {
-            if (obj::elf_symp(R->object, y)->flags & obj::EsymDefined)
-                return codegen_commit_fail(R, "invalid symbol redefinition") ==
-                       0;
-            obj::elf_define(R->object, y, L->fragment, L->offset);
-            L->flags |= A64CommitLabelSymbolDefined;
+        if (!(label->flags & A64CommitLabelSymbolDefined)) {
+            if (obj::elf_symp(context->object, y)->flags & obj::EsymDefined)
+                return codegen_commit_fail(context,
+                                           "invalid symbol redefinition") == 0;
+            obj::elf_define(context->object, y, label->fragment, label->offset);
+            label->flags |= A64CommitLabelSymbolDefined;
         }
         a64_encode_record(i, w.data(), &f, nullptr, 0);
         memcpy(p, w.data(), 4);
-        obj::elf_fixup(R->object, frag, off, p, f.type,
-                       as::symbol_value(R->assembler, y, 0));
+        obj::elf_fixup(context->object, frag, off, p, f.type,
+                       as::symbol_value(context->assembler, y, 0));
     }
     return true;
 }
@@ -846,7 +851,7 @@ static uint32_t a64_commit_relax(common::VspanRange<const A64Record> in,
     return nl;
 }
 
-VPRIV int a64_function_commit(CodegenCommitContext *R,
+VPRIV int a64_function_commit(CodegenCommitContext *context,
                               const CodegenCodeHeader *h)
 {
     const auto *in = reinterpret_cast<const A64Record *>(h + 1);
@@ -861,10 +866,11 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
 		 * once the labels are known) or a fixup (applied in order after
 		 * the words are in the frag).
 		 */
-        uint32_t at = 0, frag = as::fragment_current(R->assembler),
-                 *loff = R->label_word_offsets, *wb = R->word_buffer, npt = 0;
-        CodegenCommitPatch *pt = R->patches;
-        obj::ElfObj *o = R->object;
+        uint32_t at = 0, frag = as::fragment_current(context->assembler),
+                 *loff = context->label_word_offsets,
+                 *wb = context->word_buffer, npt = 0;
+        CodegenCommitPatch *pt = context->patches;
+        obj::ElfObj *o = context->object;
         uint64_t base = 0;
         uint8_t *p = nullptr;
 
@@ -879,12 +885,12 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
             n = a64_encode_record(i, wb + at, &pt[npt].fixup, nullptr, 0);
             if (i->opcode == A64OpMrs) [[unlikely]] {
                 int r = a64_sysreg(
-                    R->compile_context->strs[i->reference].s,
-                    strlen(R->compile_context->strs[i->reference].s), 0);
+                    context->compile_context->strs[i->reference].s,
+                    strlen(context->compile_context->strs[i->reference].s), 0);
 
                 if (r < 0)
                     return codegen_commit_fail(
-                        R, "mrs: expected readable system register");
+                        context, "mrs: expected readable system register");
                 wb[at] = 0xd5200000u |
                          (static_cast<unsigned>(r) & 0xffff) << 5 |
                          a64_encode_register_field(i->rd);
@@ -915,7 +921,7 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
                 /* b.!cond / cbnz<->cbz over the next word (the record was encoded with offset 0) */
                 if (i->opcode == A64OpBc && i->condition >= 14)
                     return codegen_commit_fail(
-                        R, "internal: relaxing an unconditional b.al");
+                        context, "internal: relaxing an unconditional b.al");
                 wb[a] = (i->opcode == A64OpBc ? wb[a] ^ 1 : wb[a] ^ 1u << 24) |
                         2u << 5;
                 wb[a + 1] =
@@ -938,7 +944,7 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
                 } else {
                     selected = "function too large: branch out of range";
                 }
-                return codegen_commit_fail(R, selected);
+                return codegen_commit_fail(context, selected);
             }
             a64_encode_record(i, wb + a, &f, loff, a);
         }
@@ -949,12 +955,13 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
 
             if (g->label_flag)
                 continue;
-            y = codegen_commit_symbol_find(R, g->reference);
+            y = codegen_commit_symbol_find(context, g->reference);
             obj::elf_fixup(o, frag, base + 4u * (a + g->word_index),
                            p + 4 * (a + g->word_index), g->type,
-                           as::symbol_value(R->assembler, y, g->offset));
+                           as::symbol_value(context->assembler, y, g->offset));
             a64_commit_fixups_add(o, frag, base + 4u * a, p + 4 * a,
-                                  &in[patch.record_index], y, R->assembler);
+                                  &in[patch.record_index], y,
+                                  context->assembler);
         }
         return 0;
     }
@@ -964,10 +971,10 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
 	 * branch end up in the same frag, else through the label's symbol.
 	 */
     {
-        obj::ElfObj *o = R->object;
+        obj::ElfObj *o = context->object;
         uint32_t npend = 0;
 
-        R->serial++;
+        context->serial++;
         for (const char *q = raw, *qe = raw + h->raw_count;
              (q = static_cast<const char *>(
                   memmem(q, static_cast<size_t>(qe - q), ".LBB", 4)));) {
@@ -982,9 +989,9 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
             for (int v = 0; q < qe && (v = a64_hex_digit_value(*q)) >= 0; q++)
                 l = l * 16 + static_cast<uint32_t>(v);
             if (q > d && l < h->label_count) {
-                CodegenCommitLabel *L = a64_commit_label_state(R, l);
+                CodegenCommitLabel *label = a64_commit_label_state(context, l);
 
-                L->flags |= A64CommitLabelNamed;
+                label->flags |= A64CommitLabelNamed;
             }
         }
         for (uint32_t k = 0; k < h->record_count; k++) {
@@ -992,31 +999,37 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
             unsigned n = 0;
 
             if (i->opcode == A64OpRaw) {
-                if (as::snippet_assemble(R->assembler, raw + i->offset,
+                if (as::snippet_assemble(context->assembler, raw + i->offset,
                                          i->reference))
                     return -1;
                 continue;
             }
             if (i->opcode == A64OpLabel) {
-                CodegenCommitLabel *L = a64_commit_label_state(R, i->label);
-                uint32_t frag = as::fragment_current(R->assembler);
+                CodegenCommitLabel *codegen_commit_label =
+                    a64_commit_label_state(context, i->label);
+                uint32_t frag = as::fragment_current(context->assembler);
 
-                if (L->flags & A64CommitLabelNamed) {
-                    if (as::label_define_symbol(
-                            R->assembler,
-                            a64_commit_label(R, h->function_id, i->label)))
+                if (codegen_commit_label->flags & A64CommitLabelNamed) {
+                    if (as::label_define_symbol(context->assembler,
+                                                a64_commit_label(context,
+                                                                 h->function_id,
+                                                                 i->label)))
                         return -1;
                     continue;
                 }
-                L->flags |= A64CommitLabelPlaced;
-                L->fragment = frag;
-                L->offset = static_cast<uint32_t>(obj::elf_frag(o, frag)->size);
-                for (uint32_t j = L->pending; j; j = R->pending[j - 1].next) {
-                    const CodegenCommitPendingBranch *pd = &R->pending[j - 1];
+                codegen_commit_label->flags |= A64CommitLabelPlaced;
+                codegen_commit_label->fragment = frag;
+                codegen_commit_label->offset =
+                    static_cast<uint32_t>(obj::elf_frag(o, frag)->size);
+                for (uint32_t j = codegen_commit_label->pending; j;
+                     j = context->pending[j - 1].next) {
+                    const CodegenCommitPendingBranch *pd =
+                        &context->pending[j - 1];
 
-                    if (!a64_commit_branch(R, h->function_id,
-                                           &in[pd->record_index], L,
-                                           pd->fragment, pd->offset, pd->bytes))
+                    if (!a64_commit_branch(context, h->function_id,
+                                           &in[pd->record_index],
+                                           codegen_commit_label, pd->fragment,
+                                           pd->offset, pd->bytes))
                         return -1;
                 }
                 continue;
@@ -1025,25 +1038,28 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
                 i->opcode == A64OpBc || i->opcode == A64OpCbz ||
                 i->opcode == A64OpCbnz || i->opcode == A64OpTbz ||
                 i->opcode == A64OpTbnz) {
-                CodegenCommitLabel *L = a64_commit_label_state(R, i->label);
+                CodegenCommitLabel *l_label =
+                    a64_commit_label_state(context, i->label);
 
-                if (!(L->flags & A64CommitLabelNamed)) {
-                    uint32_t frag = as::fragment_current(R->assembler), off = 0;
+                if (!(l_label->flags & A64CommitLabelNamed)) {
+                    uint32_t frag = as::fragment_current(context->assembler),
+                             off = 0;
                     uint8_t *p = nullptr;
 
                     obj::elf_code(o, frag);
                     off = static_cast<uint32_t>(obj::elf_frag(o, frag)->size);
                     p = obj::elf_grow(o, frag, 4);
-                    if (L->flags & A64CommitLabelPlaced) {
-                        if (!a64_commit_branch(R, h->function_id, i, L, frag,
-                                               off, p))
+                    if (l_label->flags & A64CommitLabelPlaced) {
+                        if (!a64_commit_branch(context, h->function_id, i,
+                                               l_label, frag, off, p))
                             return -1;
                     } else {
-                        CodegenCommitPendingBranch *pd = &R->pending[npend++];
+                        CodegenCommitPendingBranch *pd =
+                            &context->pending[npend++];
 
                         *pd = VCC_LITERAL(CodegenCommitPendingBranch,
-                                          L->pending, k, frag, off, p);
-                        L->pending = npend;
+                                          l_label->pending, k, frag, off, p);
+                        l_label->pending = npend;
                         a64_encode_record(i, w.data(), &f, nullptr, 0);
                         memcpy(p, w.data(), 4);
                     }
@@ -1053,32 +1069,34 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
             n = a64_encode_record(i, w.data(), &f, nullptr, 0);
             if (i->opcode == A64OpMrs) [[unlikely]] {
                 int r = a64_sysreg(
-                    R->compile_context->strs[i->reference].s,
-                    strlen(R->compile_context->strs[i->reference].s), 0);
+                    context->compile_context->strs[i->reference].s,
+                    strlen(context->compile_context->strs[i->reference].s), 0);
 
                 if (r < 0)
                     return codegen_commit_fail(
-                        R, "mrs: expected readable system register");
+                        context, "mrs: expected readable system register");
                 w[0] = 0xd5200000u | (static_cast<unsigned>(r) & 0xffff) << 5 |
                        a64_encode_register_field(i->rd);
             }
             if (n)
-                a64_commit_words_add(R, as::fragment_current(R->assembler),
+                a64_commit_words_add(context,
+                                     as::fragment_current(context->assembler),
                                      w.data(), n, &f, h->function_id, i);
         }
         /* branches to labels never placed: through the (undefined) symbol, as the text would */
         for (uint32_t j = 0; j < npend; j++) {
-            const CodegenCommitPendingBranch *pd = &R->pending[j];
+            const CodegenCommitPendingBranch *pd = &context->pending[j];
             const A64Record *i = &in[pd->record_index];
 
-            if (!(a64_commit_label_state(R, i->label)->flags &
+            if (!(a64_commit_label_state(context, i->label)->flags &
                   A64CommitLabelPlaced)) {
                 a64_encode_record(i, w.data(), &f, nullptr, 0);
                 obj::elf_fixup(
                     o, pd->fragment, pd->offset, pd->bytes, f.type,
                     as::symbol_value(
-                        R->assembler,
-                        a64_commit_label(R, h->function_id, i->label), 0));
+                        context->assembler,
+                        a64_commit_label(context, h->function_id, i->label),
+                        0));
             }
         }
     }

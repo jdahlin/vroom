@@ -403,7 +403,7 @@ VPRIV void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz);
 VPRIV int x64w_argreg(int i);
 
 /* eh.cpp: C++ exceptions' landing pads and table */
-VPRIV uint32_t x64_eh_call_site_new(WalkState *W);
+VPRIV uint32_t x64_eh_call_site_new(WalkState *state);
 VPRIV bool x64_eh_wanted(CodegenContext *e);
 VPRIV void x64_lsda_append(CodegenContext *e, common::Tbuf *b, uint32_t s);
 

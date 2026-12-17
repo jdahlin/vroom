@@ -727,21 +727,21 @@ static int macho_load_store_scale(uint32_t ins)
     return sz;
 }
 
-static void macho_page21_store(MachoContext *ctx, uint8_t *loc, uint64_t S,
-                               uint64_t P, const char *path)
+static void macho_page21_store(MachoContext *ctx, uint8_t *loc, uint64_t s,
+                               uint64_t p, const char *path)
 {
-    int64_t d = static_cast<int64_t>((S & ~0xfffull) - (P & ~0xfffull)) >> 12;
+    int64_t d = static_cast<int64_t>((s & ~0xfffull) - (p & ~0xfffull)) >> 12;
     if (d < -(1 << 20) || d >= (1 << 20))
         macho_error_report(ctx, "%s: ADRP out of range", path);
     uint32_t ins = macho_u32_load(loc) & ~(0x60000000u | 0x00ffffe0u);
     macho_u32_store(loc, ins | static_cast<uint32_t>(d & 3) << 29 |
                              static_cast<uint32_t>((d >> 2) & 0x7ffff) << 5);
 }
-static void macho_lo12_store(uint8_t *loc, uint64_t S)
+static void macho_lo12_store(uint8_t *loc, uint64_t s)
 {
     uint32_t ins = macho_u32_load(loc);
     int sh = macho_load_store_scale(ins);
-    uint32_t imm = static_cast<uint32_t>(S & 0xfff) >> sh;
+    uint32_t imm = static_cast<uint32_t>(s & 0xfff) >> sh;
     macho_u32_store(loc, (ins & ~(0xfffu << 10)) | imm << 10);
 }
 
@@ -793,14 +793,14 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                 MachoTarget t{};
                 if (!macho_relocation_target_find(ctx, o, symnum, &t))
                     continue;
-                uint64_t P = secaddr + a;
+                uint64_t p = secaddr + a;
                 uint8_t *loc = nullptr;
                 if (sb) {
                     loc = sb + a;
                 } else {
                     loc = nullptr;
                 }
-                int64_t A = addend;
+                int64_t a_value = addend;
                 addend = 0;
                 switch (type) {
                 case ld::RUnsigned: {
@@ -846,7 +846,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                     if (!pass) {
                         if (t.is_import)
                             macho_fixup_add(
-                                ctx, P,
+                                ctx, p,
                                 1ull << 63 |
                                     static_cast<uint64_t>(
                                         ctx->globals[t.global].import_index) |
@@ -854,7 +854,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                                         static_cast<uint8_t>(inplace))
                                         << 32);
                         else
-                            macho_fixup_add(ctx, P,
+                            macho_fixup_add(ctx, p,
                                             t.address +
                                                 static_cast<uint64_t>(inplace));
                         if (t.is_import && (inplace < 0 || inplace > 255))
@@ -872,15 +872,16 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                             macho_stub_index(ctx, t.global);
                         break;
                     }
-                    uint64_t S = 0;
+                    uint64_t s_value = 0;
                     if (t.is_import) {
-                        S = ctx->output_sections[ctx->stubs_section].address +
+                        s_value =
+                            ctx->output_sections[ctx->stubs_section].address +
                             12ull * ctx->globals[t.global].stub_slot;
                     } else {
-                        S = t.address;
+                        s_value = t.address;
                     }
-                    auto d =
-                        static_cast<int64_t>(S + static_cast<uint64_t>(A) - P);
+                    auto d = static_cast<int64_t>(
+                        s_value + static_cast<uint64_t>(a_value) - p);
                     if ((d & 3) || d < -(1ll << 27) || d >= (1ll << 27))
                         macho_error_report(ctx, "%s: branch out of range",
                                            o->path);
@@ -902,11 +903,12 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                         break;
                     if (type == ld::RPage21)
                         macho_page21_store(ctx, loc,
-                                           t.address + static_cast<uint64_t>(A),
-                                           P, o->path);
+                                           t.address +
+                                               static_cast<uint64_t>(a_value),
+                                           p, o->path);
                     else
-                        macho_lo12_store(loc,
-                                         t.address + static_cast<uint64_t>(A));
+                        macho_lo12_store(
+                            loc, t.address + static_cast<uint64_t>(a_value));
                     break;
                 case ld::RTlvpPage21:
                 case ld::RTlvpPageoff12:
@@ -930,8 +932,9 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                         break;
                     if (type == ld::RTlvpPage21) {
                         macho_page21_store(ctx, loc,
-                                           t.address + static_cast<uint64_t>(A),
-                                           P, o->path);
+                                           t.address +
+                                               static_cast<uint64_t>(a_value),
+                                           p, o->path);
                         break;
                     }
                     {
@@ -945,12 +948,12 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                         }
                         uint32_t rt = ins & 0x1f, rn = (ins >> 5) & 0x1f;
                         macho_u32_store(
-                            loc,
-                            0x91000000u | rt | rn << 5 |
-                                static_cast<uint32_t>(
-                                    (t.address + static_cast<uint64_t>(A)) &
-                                    0xfff)
-                                    << 10);
+                            loc, 0x91000000u | rt | rn << 5 |
+                                     static_cast<uint32_t>(
+                                         (t.address +
+                                          static_cast<uint64_t>(a_value)) &
+                                         0xfff)
+                                         << 10);
                     }
                     break;
                 case ld::RGotPage21:
@@ -964,7 +967,7 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                     if (!t.is_import) {
                         /* relax: ADRP to the symbol, LDR -> ADD (ld64) */
                         if (type == ld::RGotPage21) {
-                            macho_page21_store(ctx, loc, t.address, P, o->path);
+                            macho_page21_store(ctx, loc, t.address, p, o->path);
                         } else {
                             uint32_t ins = macho_u32_load(loc);
                             if ((ins & 0xffc00000u) != 0xf9400000u) {
@@ -983,13 +986,13 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                         }
                         break;
                     }
-                    uint64_t S =
+                    uint64_t s_arg =
                         ctx->output_sections[ctx->got_section].address +
                         8ull * ctx->globals[t.global].got_slot;
                     if (type == ld::RGotPage21)
-                        macho_page21_store(ctx, loc, S, P, o->path);
+                        macho_page21_store(ctx, loc, s_arg, p, o->path);
                     else
-                        macho_lo12_store(loc, S);
+                        macho_lo12_store(loc, s_arg);
                     break;
                 }
                 default:
@@ -2149,14 +2152,15 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         uint8_t *p = img +
                      ctx->output_sections[ctx->stubs_section].file_offset +
                      12ull * k;
-        uint64_t P = ctx->output_sections[ctx->stubs_section].address +
-                     12ull * k,
-                 S = ctx->output_sections[ctx->got_section].address +
-                     8ull * ctx->globals[ctx->stub_globals[k]].got_slot;
+        uint64_t p_value = ctx->output_sections[ctx->stubs_section].address +
+                           12ull * k,
+                 s_value = ctx->output_sections[ctx->got_section].address +
+                           8ull * ctx->globals[ctx->stub_globals[k]].got_slot;
         macho_u32_store(p, 0x90000010u);
-        macho_page21_store(ctx, p, S, P, "<stubs>");
-        macho_u32_store(
-            p + 4, 0xf9400210u | static_cast<uint32_t>((S & 0xfff) >> 3) << 10);
+        macho_page21_store(ctx, p, s_value, p_value, "<stubs>");
+        macho_u32_store(p + 4, 0xf9400210u |
+                                   static_cast<uint32_t>((s_value & 0xfff) >> 3)
+                                       << 10);
         macho_u32_store(p + 8, 0xd61f0200u);
     }
     macho_relocations_process(ctx, 1, img);

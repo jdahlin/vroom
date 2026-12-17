@@ -454,20 +454,23 @@ static void vir_named_arguments_count(const vir::Function *f, int *gp, int *fp,
 
 /* rdi..r9 past the named ones, then xmm0-xmm7 past them when al says vector registers
    were used (as x64_params) */
-VPRIV void vir_variadic_save_area_store(X64VirContext *L)
+VPRIV void vir_variadic_save_area_store(X64VirContext *context)
 {
-    CodegenContext *e = L->context;
-    X64LoweringContext *X = e->x64_context;
+    CodegenContext *e = context->context;
+    X64LoweringContext *x64_lowering_context = e->x64_context;
     int gp = 0, fp = 0, stack = 0;
     uint32_t skip = virbuild_walk_label_new(e);
     Record *j = nullptr;
 
-    vir_named_arguments_count(L->function, &gp, &fp, &stack);
-    X->general_register_arguments = gp, X->float_register_arguments = fp;
-    X->stack_argument_bytes = stack;
-    X->variadic_save_slot = virbuild_walk_slot_permanent(e, 48 + 128, 16);
+    vir_named_arguments_count(context->function, &gp, &fp, &stack);
+    x64_lowering_context->general_register_arguments = gp,
+    x64_lowering_context->float_register_arguments = fp;
+    x64_lowering_context->stack_argument_bytes = stack;
+    x64_lowering_context->variadic_save_slot =
+        virbuild_walk_slot_permanent(e, 48 + 128, 16);
     for (int k = gp; k < 6; k++) {
-        CodegenLvalue d = x64_fr(X->variadic_save_slot + 8 * k);
+        CodegenLvalue d =
+            x64_fr(x64_lowering_context->variadic_save_slot + 8 * k);
 
         x64_record_emit_memory(e, X64OpSt, 8, x64_argument_register(k), &d,
                                false);
@@ -482,7 +485,8 @@ VPRIV void vir_variadic_save_area_store(X64VirContext *L)
     j->condition = X64ConditionE;
     j->label = skip;
     for (int k = fp; k < 8; k++) {
-        CodegenLvalue d = x64_fr(X->variadic_save_slot + 48 + 16 * k);
+        CodegenLvalue d =
+            x64_fr(x64_lowering_context->variadic_save_slot + 48 + 16 * k);
 
         x64_record_emit_memory(e, X64OpSt, 16, Xmm0 + k, &d, false);
     }
@@ -490,23 +494,24 @@ VPRIV void vir_variadic_save_area_store(X64VirContext *L)
 }
 
 /* the va_list at ap: gp_offset, fp_offset, overflow_arg_area, reg_save_area (as x64_va_start) */
-VPRIV void vir_va_start_lower(X64VirContext *L, int ap)
+VPRIV void vir_va_start_lower(X64VirContext *context, int ap)
 {
-    CodegenContext *e = L->context;
-    X64LoweringContext *X = e->x64_context;
-    int t = L->general_temporary;
+    CodegenContext *e = context->context;
+    X64LoweringContext *x64_lowering_context = e->x64_context;
+    int t = context->general_temporary;
     auto field = [&](int64_t offset) {
         return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueRegister,
                            .register_number = static_cast<uint8_t>(ap),
                            .offset = offset);
     };
     CodegenLvalue gpo = field(0), fpo = field(4), ov = field(8), rs = field(16);
-    CodegenLvalue sa = x64_fr(X->variadic_save_slot),
-                  oa = x64_fr(16 + X->stack_argument_bytes);
+    CodegenLvalue sa = x64_fr(x64_lowering_context->variadic_save_slot),
+                  oa = x64_fr(16 + x64_lowering_context->stack_argument_bytes);
 
-    x64_record_emit_move_immediate(e, t, 8 * X->general_register_arguments);
+    x64_record_emit_move_immediate(
+        e, t, 8 * x64_lowering_context->general_register_arguments);
     x64_record_emit_memory(e, X64OpSt, 4, t, &gpo, false);
-    int fp_offset = 48 + 16 * X->float_register_arguments;
+    int fp_offset = 48 + 16 * x64_lowering_context->float_register_arguments;
 
     if (x64_target_has_no_simd(e))
         fp_offset = 48 + 16 * 8;

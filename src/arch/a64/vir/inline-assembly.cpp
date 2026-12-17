@@ -62,11 +62,11 @@ static void a64_vir_stand_in_move(common::Tbuf *rb, bool load, uint32_t d)
 
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
    fallthrough a branch, as an invoke's normal edge) */
-VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
-                             uint8_t res)
+VPRIV void a64_vir_asm_lower(A64VirContext *context, uint32_t b,
+                             const vir::Insn *in, uint8_t res)
 {
-    CodegenContext *e = L->context;
-    const vir::Function *f = L->function;
+    CodegenContext *e = context->context;
+    const vir::Function *f = context->function;
     cc::Context *c = e->compile_context;
     const AstAsmStatement *a = &c->asms[in->a];
     uint32_t nops = a->nout + a->nin;
@@ -90,10 +90,10 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
     uint32_t nstand = 0;
 
     if (go && f->extra[in->c] != a->nlabel)
-        a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+        a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
     for (uint32_t k = 0; go && k < a->nlabel; k++) {
         labels[k] =
-            a64_vir_successor_label(L, b, 1 + k, f->extra[in->c + 2 + k]);
+            a64_vir_successor_label(context, b, 1 + k, f->extra[in->c + 2 + k]);
         e->label_reference_counts[labels[k]] |= CODEGEN_LABEL_EXTERNAL;
     }
     memset(op, 0, (nops + 1) * sizeof(A64AsmOperand));
@@ -118,8 +118,9 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
         A64AsmOperand *o = &op[vir_asm_descriptor_index(d)];
 
         if (r != vir::VirRegisterNone) {
-            if (j >= L->operand_count || L->operand_registers[j] != r)
-                a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+            if (j >= context->operand_count ||
+                context->operand_registers[j] != r)
+                a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
             if (!VIR_REGISTER_CLASS(r))
                 masks[0] |= 1ull << VIR_REGISTER_NUMBER(r);
         }
@@ -169,7 +170,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
         if (o->kind == A64AsmOperandZero)
             continue;
         if (!a64_vir_value_is_constant(f, v))
-            a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+            a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
         const vir::Insn *k = &f->insns[v];
         if (k->op == vir::Op::Symaddr) {
             o->value.kind = CodegenValueAddress;
@@ -178,7 +179,7 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
         } else if (k->op == vir::Op::Iconst) {
             o->value = codegen_value_constant(a64_vir_constant_integer(k));
         } else {
-            a64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+            a64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
         }
     }
     common::Tbuf *rb = &e->raw;
@@ -272,8 +273,9 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
     rec->condition = 1;
     if (!basic)
         rec->condition = A64_RAW_HAS_REGISTER_MASKS;
-    L->flag_condition = -1, L->zero_test_register = -1, L->test_bit = -1;
-    L->carry_value = VIR_BLOCK_NONE;
+    context->flag_condition = -1, context->zero_test_register = -1,
+    context->test_bit = -1;
+    context->carry_value = VIR_BLOCK_NONE;
     if (go) {
         uint32_t fall = f->extra[in->c + 1];
 
@@ -281,16 +283,16 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
             a64_label_edge_add(e, labels[k]);
             e->label_reference_counts[labels[k]]++;
         }
-        if (a64_vir_edge_is_plain(L, b, 0))
-            a64_vir_goto_emit(L, b, a64_vir_block_chase(L, fall));
+        if (a64_vir_edge_is_plain(context, b, 0))
+            a64_vir_goto_emit(context, b, a64_vir_block_chase(context, fall));
         else
-            a64_jump_emit(e, a64_vir_successor_label(L, b, 0, fall));
+            a64_jump_emit(e, a64_vir_successor_label(context, b, 0, fall));
         return;
     }
     if (no == 1 && res != vir::VirRegisterNone) {
         uint8_t r = vir_asm_output_register(f, in, 0);
 
-        codegen::a64_vir_register_copy(L, res, r);
+        codegen::a64_vir_register_copy(context, res, r);
     }
 }
 } // namespace codegen

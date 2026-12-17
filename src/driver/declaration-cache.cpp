@@ -680,34 +680,34 @@ void declaration_cache_boundary_slow(cc::Context *c)
     for (;;) {
         uint32_t n = 0;
         const pp::Topev *ev = pp::top_events(c->p, &n);
-        uint64_t N = pp::token_count(c->p);
+        uint64_t n_value = pp::token_count(c->p);
 
         if (!ev || c->ntk != 1) {
             driver::snapshot_mark_dead(c);
             return;
         }
         for (; d->events < n; d->events++) {
-            const pp::Topev *E = &ev[d->events];
+            const pp::Topev *topev = &ev[d->events];
 
-            if (!E->end) {
-                if (d->is_open || E->pos != d->position) {
+            if (!topev->end) {
+                if (d->is_open || topev->pos != d->position) {
                     driver::snapshot_mark_dead(c);
                     return;
                 }
                 if (!d->node->parent)
-                    d->location_base = E->base;
-                d->open_event = *E;
+                    d->location_base = topev->base;
+                d->open_event = *topev;
                 d->is_open = true;
                 continue;
             }
             /* a region ended: right before tk[0], or the chain is over */
-            if (!d->is_open || !E->e || E->pos + 1 != N) {
+            if (!d->is_open || !topev->e || topev->pos + 1 != n_value) {
                 driver::snapshot_mark_dead(c);
                 return;
             }
             d->is_open = false;
-            d->position = E->pos;
-            d->node = driver::snapshot_node_child(d->node, E->e,
+            d->position = topev->pos;
+            d->node = driver::snapshot_node_child(d->node, topev->e,
                                                   d->open_event.ctr, true);
             std::atomic_fetch_add_explicit(&d->node->visits, 1,
                                            std::memory_order_relaxed);
@@ -735,7 +735,8 @@ void declaration_cache_boundary_slow(cc::Context *c)
             }
         }
         /* tk[0] is the first token of a replayed region whose state is known: skip it */
-        if (d->is_open && d->open_event.hit && d->open_event.pos + 1 == N) {
+        if (d->is_open && d->open_event.hit &&
+            d->open_event.pos + 1 == n_value) {
             driver::SnapshotNode *x = driver::snapshot_node_child(
                 d->node, d->open_event.e, d->open_event.ctr, false);
 

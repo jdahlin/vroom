@@ -335,9 +335,10 @@ VPRIV void virbuild_asm(CodegenContext *e, uint32_t n)
 VPRIV void virbuild_variadic_start(CodegenContext *e, int rap)
 {
     /* (the lowering starts the function's own kind of va_list) */
-    const VirbuildContext *V = e->vir_builder;
+    const VirbuildContext *context = e->vir_builder;
     if (CODEGEN_IS_X64(e->compile_context) &&
-        e->msabi != vir::signature_is_ms(V->f.extra[V->function_signature]))
+        e->msabi !=
+            vir::signature_is_ms(context->f.extra[context->function_signature]))
         virbuild_fail(e, VIRBUILD_FAILURE(variadic_start));
     virbuild_insn_append(e, vir::Op::VaStart, vir::Type::Void, 0,
                          virbuild_register_read(e, rap, vir::Type::Ptr), 0, 0);
@@ -431,8 +432,8 @@ gen::Passing virbuild_va_passing(CodegenContext *e, cc::AstQualifiedType t)
 VNOINLINE VPRIV int virbuild_variadic_next(CodegenContext *e, int rap,
                                            cc::AstQualifiedType t)
 {
-    VirbuildContext *V = e->vir_builder;
-    vir::Function *f = &V->f;
+    VirbuildContext *context = e->vir_builder;
+    vir::Function *f = &context->f;
     gen::Passing passing = virbuild_va_passing(e, t);
     vir::TypedValue list = {virbuild_register_read(e, rap, vir::Type::Ptr),
                             vir::Type::Ptr};
@@ -440,14 +441,14 @@ VNOINLINE VPRIV int virbuild_variadic_next(CodegenContext *e, int rap,
 
     virbuild_insn_append(e, vir::Op::Br, vir::Type::Void, 0, entry, 0, 0);
     f->blocks[entry].first = f->insn_count;
-    V->current_block = entry;
+    context->current_block = entry;
     gen::FunctionBuilder builder(f, e->msabi);
     uint32_t slots = f->slot_count;
     vir::TypedValue at = builder.next_argument(list, passing);
 
     if (!at || !builder.finish_fragment() || vir::is_failed())
         virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
-    V->current_block = f->block_count - 1;
+    context->current_block = f->block_count - 1;
     virbuild_slots_note(e, slots);
     int r = virbuild_treg(e);
 
@@ -642,12 +643,12 @@ VPRIV void virbuild_dbgrow(CodegenContext *e, uint32_t loc)
 
 VPRIV void virbuild_label(CodegenContext *e, uint32_t l)
 {
-    VirbuildContext *V = e->vir_builder;
+    VirbuildContext *context = e->vir_builder;
     uint32_t b = virbuild_label_block(e, l);
 
     e->is_reachable = true;
     virbuild_insn_append(e, vir::Op::Br, vir::Type::Void, 0, b, 0, 0);
-    V->current_block = b;
+    context->current_block = b;
     virbuild_walk_array_elements_clear(e, UINT32_MAX);
 }
 
@@ -657,25 +658,25 @@ VPRIV void virbuild_jump(CodegenContext *e, uint32_t l)
 }
 VPRIV void virbuild_jumpr(CodegenContext *e, int r)
 {
-    VirbuildContext *V = e->vir_builder;
+    VirbuildContext *context = e->vir_builder;
     if (e->walk_state->instance)
         virbuild_fail(e, VIRBUILD_FAILURE(computed_goto));
-    if (V->indirect_dispatch == VIRBUILD_BLOCK_NONE)
-        V->indirect_dispatch = virbuild_block_new(e);
+    if (context->indirect_dispatch == VIRBUILD_BLOCK_NONE)
+        context->indirect_dispatch = virbuild_block_new(e);
     uint32_t target = virbuild_register_read(e, r, vir::Type::Ptr);
     virbuild_tfree(e, r);
-    virbuild_variable_write(e, VIRBUILD_JUMP_VARIABLE, V->current_block,
+    virbuild_variable_write(e, VIRBUILD_JUMP_VARIABLE, context->current_block,
                             target);
-    virbuild_branch_emit(e, V->indirect_dispatch);
+    virbuild_branch_emit(e, context->indirect_dispatch);
 }
 
 VPRIV void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block)
 {
-    VirbuildContext *V = e->vir_builder;
-    VIRBUILD_ARRAY_GROW(V->indirect_targets, V->indirect_count,
-                        V->indirect_capacity, 1);
-    V->indirect_targets[V->indirect_count].reference = ref;
-    V->indirect_targets[V->indirect_count++].block = block;
+    VirbuildContext *context = e->vir_builder;
+    VIRBUILD_ARRAY_GROW(context->indirect_targets, context->indirect_count,
+                        context->indirect_capacity, 1);
+    context->indirect_targets[context->indirect_count].reference = ref;
+    context->indirect_targets[context->indirect_count++].block = block;
 }
 
 VPRIV void virbuild_named(CodegenContext *e, uint32_t ref)

@@ -20,36 +20,36 @@ namespace codegen
 static uint32_t codegen_debug_file_find(CodegenContext *e, const char *name,
                                         uint32_t len)
 {
-    CodegenUnit *E = e->unit;
+    CodegenUnit *unit = e->unit;
     uint32_t f = 0;
 
-    const char *mf = E->options->dbg_name;
+    const char *mf = unit->options->dbg_name;
 
     if (e->debug_last_file_name && e->debug_last_file_name_length == len &&
         !memcmp(e->debug_last_file_name, name, len))
         return e->debug_last_file_number;
     if (mf && strlen(mf) == len && !memcmp(mf, name, len))
         return 0; /* the main file is file 0 (as clang; MC maps a .file N of it to 0) */
-    port::mutex_lock(&E->debug_mutex);
-    for (uint32_t i = 0; i < E->debug_file_count && !f; i++)
-        if (strlen(E->debug_files[i]) == len &&
-            !memcmp(E->debug_files[i], name, len))
+    port::mutex_lock(&unit->debug_mutex);
+    for (uint32_t i = 0; i < unit->debug_file_count && !f; i++)
+        if (strlen(unit->debug_files[i]) == len &&
+            !memcmp(unit->debug_files[i], name, len))
             f = i + 1;
     if (!f) {
-        if (E->debug_file_count == E->debug_file_capacity) {
-            if (E->debug_file_capacity) {
-                E->debug_file_capacity = 2 * E->debug_file_capacity;
+        if (unit->debug_file_count == unit->debug_file_capacity) {
+            if (unit->debug_file_capacity) {
+                unit->debug_file_capacity = 2 * unit->debug_file_capacity;
             } else {
-                E->debug_file_capacity = 16;
+                unit->debug_file_capacity = 16;
             }
-            E->debug_files = static_cast<char **>(
-                realloc(E->debug_files,
-                        E->debug_file_capacity * sizeof *E->debug_files));
+            unit->debug_files = static_cast<char **>(
+                realloc(unit->debug_files,
+                        unit->debug_file_capacity * sizeof *unit->debug_files));
         }
-        E->debug_files[E->debug_file_count] = strndup(name, len);
-        f = ++E->debug_file_count;
+        unit->debug_files[unit->debug_file_count] = strndup(name, len);
+        f = ++unit->debug_file_count;
     }
-    port::mutex_unlock(&E->debug_mutex);
+    port::mutex_unlock(&unit->debug_mutex);
     e->debug_last_file_name = name, e->debug_last_file_name_length = len,
     e->debug_last_file_number = f;
     return f;

@@ -4,26 +4,26 @@
  * src/tools/gen-x86native.py; no runtime LLVM dependency.
  * Source SHA256 aa72fa102140de2f8a28b195f7b18bb25b44bbc9d19295c14a5991c212c8af52
  */
-static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features features) {
+static const char *x86_native_intel(unsigned family, unsigned model, X86Features features) {
   (void)features;
-  const char *CPU = nullptr;
+  const char *cpu = nullptr;
 
-  switch (Family) {
+  switch (family) {
   case 0x3:
-    CPU = "i386";
+    cpu = "i386";
     break;
   case 0x4:
-    CPU = "i486";
+    cpu = "i486";
     break;
   case 0x5:
     if (x86_feature_has(features, X86_FEATURE_MMX)) {
-      CPU = "pentium-mmx";
+      cpu = "pentium-mmx";
       break;
     }
-    CPU = "pentium";
+    cpu = "pentium";
     break;
   case 0x6:
-    switch (Model) {
+    switch (model) {
     case 0x0f: // Intel Core 2 Duo processor, Intel Core 2 Duo mobile
                // processor, Intel Core 2 Quad processor, Intel Core 2 Quad
                // mobile processor, Intel Core 2 Extreme processor, Intel
@@ -31,7 +31,7 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
                // 0Fh. All processors are manufactured using the 65 nm process.
     case 0x16: // Intel Celeron processor model 16h. All processors are
                // manufactured using the 65 nm process
-      CPU = "core2";
+      cpu = "core2";
       break;
     case 0x17: // Intel Core 2 Extreme processor, Intel Xeon processor, model
                // 17h. All processors are manufactured using the 45 nm process.
@@ -39,7 +39,7 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
                // 45nm: Penryn , Wolfdale, Yorkfield (XE)
     case 0x1d: // Intel Xeon processor MP. All processors are manufactured using
                // the 45 nm process.
-      CPU = "penryn";
+      cpu = "penryn";
       break;
     case 0x1a: // Intel Core i7 processor and Intel Xeon processor. All
                // processors are manufactured using the 45 nm process.
@@ -47,22 +47,22 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
                // As found in a Summer 2010 model iMac.
     case 0x1f:
     case 0x2e:              // Nehalem EX
-      CPU = "nehalem";
+      cpu = "nehalem";
       break;
     case 0x25: // Intel Core i7, laptop version.
     case 0x2c: // Intel Core i7 processor and Intel Xeon processor. All
                // processors are manufactured using the 32 nm process.
     case 0x2f: // Westmere EX
-      CPU = "westmere";
+      cpu = "westmere";
       break;
     case 0x2a: // Intel Core i7 processor. All processors are manufactured
                // using the 32 nm process.
     case 0x2d:
-      CPU = "sandybridge";
+      cpu = "sandybridge";
       break;
     case 0x3a:
     case 0x3e:              // Ivy Bridge EP
-      CPU = "ivybridge";
+      cpu = "ivybridge";
       break;
 
     // Haswell:
@@ -70,7 +70,7 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
     case 0x3f:
     case 0x45:
     case 0x46:
-      CPU = "haswell";
+      cpu = "haswell";
       break;
 
     // Broadwell:
@@ -78,7 +78,7 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
     case 0x47:
     case 0x4f:
     case 0x56:
-      CPU = "broadwell";
+      cpu = "broadwell";
       break;
 
     // Skylake:
@@ -88,117 +88,117 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
     case 0x9e:              // Kaby Lake desktop
     case 0xa5:              // Comet Lake-H/S
     case 0xa6:              // Comet Lake-U
-      CPU = "skylake";
+      cpu = "skylake";
       break;
 
     // Rocketlake:
     case 0xa7:
-      CPU = "rocketlake";
+      cpu = "rocketlake";
       break;
 
     // Skylake Xeon:
     case 0x55:
       if (x86_feature_has(features, X86_FEATURE_AVX512BF16)) {
-        CPU = "cooperlake";
+        cpu = "cooperlake";
       } else if (x86_feature_has(features, X86_FEATURE_AVX512VNNI)) {
-        CPU = "cascadelake";
+        cpu = "cascadelake";
       } else {
-        CPU = "skylake-avx512";
+        cpu = "skylake-avx512";
       }
       break;
 
     // Cannonlake:
     case 0x66:
-      CPU = "cannonlake";
+      cpu = "cannonlake";
       break;
 
     // Icelake:
     case 0x7d:
     case 0x7e:
-      CPU = "icelake-client";
+      cpu = "icelake-client";
       break;
 
     // Tigerlake:
     case 0x8c:
     case 0x8d:
-      CPU = "tigerlake";
+      cpu = "tigerlake";
       break;
 
     // Alderlake:
     case 0x97:
     case 0x9a:
-      CPU = "alderlake";
+      cpu = "alderlake";
       break;
 
     // Gracemont
     case 0xbe:
-      CPU = "gracemont";
+      cpu = "gracemont";
       break;
 
     // Raptorlake:
     case 0xb7:
     case 0xba:
     case 0xbf:
-      CPU = "raptorlake";
+      cpu = "raptorlake";
       break;
 
     // Meteorlake:
     case 0xaa:
     case 0xac:
-      CPU = "meteorlake";
+      cpu = "meteorlake";
       break;
 
     // Arrowlake:
     case 0xc5:
     // Arrowlake U:
     case 0xb5:
-      CPU = "arrowlake";
+      cpu = "arrowlake";
       break;
 
     // Arrowlake S:
     case 0xc6:
-      CPU = "arrowlake-s";
+      cpu = "arrowlake-s";
       break;
 
     // Lunarlake:
     case 0xbd:
-      CPU = "lunarlake";
+      cpu = "lunarlake";
       break;
 
     // Pantherlake:
     case 0xcc:
-      CPU = "pantherlake";
+      cpu = "pantherlake";
       break;
 
     // Wildcatlake:
     case 0xd5:
-      CPU = "wildcatlake";
+      cpu = "wildcatlake";
       break;
 
     // Graniterapids:
     case 0xad:
-      CPU = "graniterapids";
+      cpu = "graniterapids";
       break;
 
     // Granite Rapids D:
     case 0xae:
-      CPU = "graniterapids-d";
+      cpu = "graniterapids-d";
       break;
 
     // Icelake Xeon:
     case 0x6a:
     case 0x6c:
-      CPU = "icelake-server";
+      cpu = "icelake-server";
       break;
 
     // Emerald Rapids:
     case 0xcf:
-      CPU = "emeraldrapids";
+      cpu = "emeraldrapids";
       break;
 
     // Sapphire Rapids:
     case 0x8f:
-      CPU = "sapphirerapids";
+      cpu = "sapphirerapids";
       break;
 
     case 0x1c: // Most 45 nm Intel Atom processors
@@ -206,7 +206,7 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
     case 0x27: // 32 nm Atom Medfield
     case 0x35: // 32 nm Atom Midview
     case 0x36: // 32 nm Atom Midview
-      CPU = "bonnell";
+      cpu = "bonnell";
       break;
 
     // Atom Silvermont codes from the Intel software optimization guide.
@@ -216,44 +216,44 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
     case 0x5a:
     case 0x5d:
     case 0x4c: // really airmont
-      CPU = "silvermont";
+      cpu = "silvermont";
       break;
     // Goldmont:
     case 0x5c: // Apollo Lake
     case 0x5f: // Denverton
-      CPU = "goldmont";
+      cpu = "goldmont";
       break;
     case 0x7a:
-      CPU = "goldmont-plus";
+      cpu = "goldmont-plus";
       break;
     case 0x86:
     case 0x8a: // Lakefield
     case 0x96: // Elkhart Lake
     case 0x9c: // Jasper Lake
-      CPU = "tremont";
+      cpu = "tremont";
       break;
 
     // Sierraforest:
     case 0xaf:
-      CPU = "sierraforest";
+      cpu = "sierraforest";
       break;
 
     // Grandridge:
     case 0xb6:
-      CPU = "grandridge";
+      cpu = "grandridge";
       break;
 
     // Clearwaterforest:
     case 0xdd:
-      CPU = "clearwaterforest";
+      cpu = "clearwaterforest";
       break;
 
     // Xeon Phi (Knights Landing + Knights Mill):
     case 0x57:
-      CPU = "knl";
+      cpu = "knl";
       break;
     case 0x85:
-      CPU = "knm";
+      cpu = "knm";
       break;
 
     default: // Unknown family 6 CPU, try to guess.
@@ -261,73 +261,73 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
       // They're used above to keep the code in sync with compiler-rt.
       // TODO detect tigerlake host from model
       if (x86_feature_has(features, X86_FEATURE_AVX512VP2INTERSECT)) {
-        CPU = "tigerlake";
+        cpu = "tigerlake";
       } else if (x86_feature_has(features, X86_FEATURE_AVX512VBMI2)) {
-        CPU = "icelake-client";
+        cpu = "icelake-client";
       } else if (x86_feature_has(features, X86_FEATURE_AVX512VBMI)) {
-        CPU = "cannonlake";
+        cpu = "cannonlake";
       } else if (x86_feature_has(features, X86_FEATURE_AVX512BF16)) {
-        CPU = "cooperlake";
+        cpu = "cooperlake";
       } else if (x86_feature_has(features, X86_FEATURE_AVX512VNNI)) {
-        CPU = "cascadelake";
+        cpu = "cascadelake";
       } else if (x86_feature_has(features, X86_FEATURE_AVX512VL)) {
-        CPU = "skylake-avx512";
+        cpu = "skylake-avx512";
       } else if (x86_feature_has(features, X86_FEATURE_CLFLUSHOPT)) {
         if (x86_feature_has(features, X86_FEATURE_SHA))
-          CPU = "goldmont";
+          cpu = "goldmont";
         else
-          CPU = "skylake";
+          cpu = "skylake";
       } else if (x86_feature_has(features, X86_FEATURE_ADX)) {
-        CPU = "broadwell";
+        cpu = "broadwell";
       } else if (x86_feature_has(features, X86_FEATURE_AVX2)) {
-        CPU = "haswell";
+        cpu = "haswell";
       } else if (x86_feature_has(features, X86_FEATURE_AVX)) {
-        CPU = "sandybridge";
+        cpu = "sandybridge";
       } else if (x86_feature_has(features, X86_FEATURE_SSE4_2)) {
         if (x86_feature_has(features, X86_FEATURE_MOVBE))
-          CPU = "silvermont";
+          cpu = "silvermont";
         else
-          CPU = "nehalem";
+          cpu = "nehalem";
       } else if (x86_feature_has(features, X86_FEATURE_SSE4_1)) {
-        CPU = "penryn";
+        cpu = "penryn";
       } else if (x86_feature_has(features, X86_FEATURE_SSSE3)) {
         if (x86_feature_has(features, X86_FEATURE_MOVBE))
-          CPU = "bonnell";
+          cpu = "bonnell";
         else
-          CPU = "core2";
+          cpu = "core2";
       } else if (x86_feature_has(features, X86_FEATURE_64BIT)) {
-        CPU = "core2";
+        cpu = "core2";
       } else if (x86_feature_has(features, X86_FEATURE_SSE3)) {
-        CPU = "yonah";
+        cpu = "yonah";
       } else if (x86_feature_has(features, X86_FEATURE_SSE2)) {
-        CPU = "pentium-m";
+        cpu = "pentium-m";
       } else if (x86_feature_has(features, X86_FEATURE_SSE)) {
-        CPU = "pentium3";
+        cpu = "pentium3";
       } else if (x86_feature_has(features, X86_FEATURE_MMX)) {
-        CPU = "pentium2";
+        cpu = "pentium2";
       } else {
-        CPU = "pentiumpro";
+        cpu = "pentiumpro";
       }
       break;
     }
     break;
   case 0xf: {
     if (x86_feature_has(features, X86_FEATURE_64BIT)) {
-      CPU = "nocona";
+      cpu = "nocona";
       break;
     }
     if (x86_feature_has(features, X86_FEATURE_SSE3)) {
-      CPU = "prescott";
+      cpu = "prescott";
       break;
     }
-    CPU = "pentium4";
+    cpu = "pentium4";
     break;
   }
   case 0x13:
-    switch (Model) {
+    switch (model) {
     // Diamond Rapids:
     case 0x01:
-      CPU = "diamondrapids";
+      cpu = "diamondrapids";
       break;
 
     default: // Unknown family 19 CPU.
@@ -335,11 +335,11 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
     }
     break;
   case 0x12:
-    switch (Model) {
+    switch (model) {
     // Novalake:
     case 0x1:
     case 0x3:
-      CPU = "novalake";
+      cpu = "novalake";
       break;
     default: // Unknown family 0x12 CPU.
       break;
@@ -350,53 +350,53 @@ static const char *x86_native_intel(unsigned Family, unsigned Model, X86Features
     break; // Unknown.
   }
 
-  return CPU;
+  return cpu;
 }
-static const char *x86_native_amd(unsigned Family, unsigned Model, X86Features features) {
+static const char *x86_native_amd(unsigned family, unsigned model, X86Features features) {
   (void)features;
-  const char *CPU = nullptr;
+  const char *cpu = nullptr;
 
-  switch (Family) {
+  switch (family) {
   case 4:
-    CPU = "i486";
+    cpu = "i486";
     break;
   case 5:
-    CPU = "pentium";
-    switch (Model) {
+    cpu = "pentium";
+    switch (model) {
     case 6:
     case 7:
-      CPU = "k6";
+      cpu = "k6";
       break;
     case 8:
-      CPU = "k6-2";
+      cpu = "k6-2";
       break;
     case 9:
     case 13:
-      CPU = "k6-3";
+      cpu = "k6-3";
       break;
     case 10:
-      CPU = "geode";
+      cpu = "geode";
       break;
     }
     break;
   case 6:
     if (x86_feature_has(features, X86_FEATURE_SSE)) {
-      CPU = "athlon-xp";
+      cpu = "athlon-xp";
       break;
     }
-    CPU = "athlon";
+    cpu = "athlon";
     break;
   case 15:
     if (x86_feature_has(features, X86_FEATURE_SSE3)) {
-      CPU = "k8-sse3";
+      cpu = "k8-sse3";
       break;
     }
-    CPU = "k8";
+    cpu = "k8";
     break;
   case 16:
   case 18:
-    CPU = "amdfam10";
-    switch (Model) {
+    cpu = "amdfam10";
+    switch (model) {
     case 2:
       break;
     case 4:
@@ -406,36 +406,36 @@ static const char *x86_native_amd(unsigned Family, unsigned Model, X86Features f
     }
     break;
   case 20:
-    CPU = "btver1";
+    cpu = "btver1";
     break;
   case 21:
-    CPU = "bdver1";
-    if (Model >= 0x60 && Model <= 0x7f) {
-      CPU = "bdver4";
+    cpu = "bdver1";
+    if (model >= 0x60 && model <= 0x7f) {
+      cpu = "bdver4";
       break; // 60h-7Fh: Excavator
     }
-    if (Model >= 0x30 && Model <= 0x3f) {
-      CPU = "bdver3";
+    if (model >= 0x30 && model <= 0x3f) {
+      cpu = "bdver3";
       break; // 30h-3Fh: Steamroller
     }
-    if ((Model >= 0x10 && Model <= 0x1f) || Model == 0x02) {
-      CPU = "bdver2";
+    if ((model >= 0x10 && model <= 0x1f) || model == 0x02) {
+      cpu = "bdver2";
       break; // 02h, 10h-1Fh: Piledriver
     }
-    if (Model <= 0x0f) {
+    if (model <= 0x0f) {
       break; // 00h-0Fh: Bulldozer
     }
     break;
   case 22:
-    CPU = "btver2";
+    cpu = "btver2";
     break;
   case 23:
-    CPU = "znver1";
-    if ((Model >= 0x30 && Model <= 0x3f) || (Model == 0x47) ||
-        (Model >= 0x60 && Model <= 0x67) || (Model >= 0x68 && Model <= 0x6f) ||
-        (Model >= 0x70 && Model <= 0x7f) || (Model >= 0x84 && Model <= 0x87) ||
-        (Model >= 0x90 && Model <= 0x97) || (Model >= 0x98 && Model <= 0x9f) ||
-        (Model >= 0xa0 && Model <= 0xaf)) {
+    cpu = "znver1";
+    if ((model >= 0x30 && model <= 0x3f) || (model == 0x47) ||
+        (model >= 0x60 && model <= 0x67) || (model >= 0x68 && model <= 0x6f) ||
+        (model >= 0x70 && model <= 0x7f) || (model >= 0x84 && model <= 0x87) ||
+        (model >= 0x90 && model <= 0x97) || (model >= 0x98 && model <= 0x9f) ||
+        (model >= 0xa0 && model <= 0xaf)) {
       // Family 17h Models 30h-3Fh (Starship) Zen 2
       // Family 17h Models 47h (Cardinal) Zen 2
       // Family 17h Models 60h-67h (Renoir) Zen 2
@@ -445,10 +445,10 @@ static const char *x86_native_amd(unsigned Family, unsigned Model, X86Features f
       // Family 17h Models 90h-97h (VanGogh) Zen 2
       // Family 17h Models 98h-9Fh (Mero) Zen 2
       // Family 17h Models A0h-AFh (Mendocino) Zen 2
-      CPU = "znver2";
+      cpu = "znver2";
       break;
     }
-    if ((Model >= 0x10 && Model <= 0x1f) || (Model >= 0x20 && Model <= 0x2f)) {
+    if ((model >= 0x10 && model <= 0x1f) || (model >= 0x20 && model <= 0x2f)) {
       // Family 17h Models 10h-1Fh (Raven1) Zen
       // Family 17h Models 10h-1Fh (Picasso) Zen+
       // Family 17h Models 20h-2Fh (Raven2 x86) Zen
@@ -456,10 +456,10 @@ static const char *x86_native_amd(unsigned Family, unsigned Model, X86Features f
     }
     break;
   case 25:
-    CPU = "znver3";
-    if (Model <= 0x0f || (Model >= 0x20 && Model <= 0x2f) ||
-        (Model >= 0x30 && Model <= 0x3f) || (Model >= 0x40 && Model <= 0x4f) ||
-        (Model >= 0x50 && Model <= 0x5f)) {
+    cpu = "znver3";
+    if (model <= 0x0f || (model >= 0x20 && model <= 0x2f) ||
+        (model >= 0x30 && model <= 0x3f) || (model >= 0x40 && model <= 0x4f) ||
+        (model >= 0x50 && model <= 0x5f)) {
       // Family 19h Models 00h-0Fh (Genesis, Chagall) Zen 3
       // Family 19h Models 20h-2Fh (Vermeer) Zen 3
       // Family 19h Models 30h-3Fh (Badami) Zen 3
@@ -467,22 +467,22 @@ static const char *x86_native_amd(unsigned Family, unsigned Model, X86Features f
       // Family 19h Models 50h-5Fh (Cezanne) Zen 3
       break;
     }
-    if ((Model >= 0x10 && Model <= 0x1f) || (Model >= 0x60 && Model <= 0x6f) ||
-        (Model >= 0x70 && Model <= 0x77) || (Model >= 0x78 && Model <= 0x7f) ||
-        (Model >= 0xa0 && Model <= 0xaf)) {
+    if ((model >= 0x10 && model <= 0x1f) || (model >= 0x60 && model <= 0x6f) ||
+        (model >= 0x70 && model <= 0x77) || (model >= 0x78 && model <= 0x7f) ||
+        (model >= 0xa0 && model <= 0xaf)) {
       // Family 19h Models 10h-1Fh (Stones; Storm Peak) Zen 4
       // Family 19h Models 60h-6Fh (Raphael) Zen 4
       // Family 19h Models 70h-77h (Phoenix, Hawkpoint1) Zen 4
       // Family 19h Models 78h-7Fh (Phoenix 2, Hawkpoint2) Zen 4
       // Family 19h Models A0h-AFh (Stones-Dense) Zen 4
-      CPU = "znver4";
+      cpu = "znver4";
       break; //  "znver4"
     }
     break; // family 19h
   case 26:
-    CPU = "znver5";
-    if (Model <= 0x4f || (Model >= 0x60 && Model <= 0x77) ||
-        (Model >= 0xd0 && Model <= 0xd7)) {
+    cpu = "znver5";
+    if (model <= 0x4f || (model >= 0x60 && model <= 0x77) ||
+        (model >= 0xd0 && model <= 0xd7)) {
       // Models 00h-0Fh (Breithorn).
       // Models 10h-1Fh (Breithorn-Dense).
       // Models 20h-2Fh (Strix 1).
@@ -492,12 +492,12 @@ static const char *x86_native_amd(unsigned Family, unsigned Model, X86Features f
       // Models 60h-6Fh (Krackan1).
       // Models 70h-77h (Sarlak).
       // Models D0h-D7h (Annapurna).
-      CPU = "znver5";
+      cpu = "znver5";
       break; //  "znver5"
     }
-    if ((Model >= 0x50 && Model <= 0x5f) || (Model >= 0x80 && Model <= 0xcf) ||
-        (Model >= 0xd8 && Model <= 0xe7)) {
-      CPU = "znver6";
+    if ((model >= 0x50 && model <= 0x5f) || (model >= 0x80 && model <= 0xcf) ||
+        (model >= 0xd8 && model <= 0xe7)) {
+      cpu = "znver6";
       break; //  "znver6"
     }
     break;
@@ -506,26 +506,26 @@ static const char *x86_native_amd(unsigned Family, unsigned Model, X86Features f
     break; // Unknown AMD CPU.
   }
 
-  return CPU;
+  return cpu;
 }
-static const char *x86_native_hygon(unsigned Family, unsigned Model, X86Features features) {
+static const char *x86_native_hygon(unsigned family, unsigned model, X86Features features) {
   (void)features;
-  const char *CPU = nullptr;
+  const char *cpu = nullptr;
 
-  switch (Family) {
+  switch (family) {
   case 24:
-    switch (Model) {
+    switch (model) {
     case 4:
-      CPU = "c86-4g-m4";
+      cpu = "c86-4g-m4";
       break; // c86-4g-m4
     case 6:
-      CPU = "c86-4g-m6";
+      cpu = "c86-4g-m6";
       break; // c86-4g-m6
     case 7:
-      CPU = "c86-4g-m7";
+      cpu = "c86-4g-m7";
       break; // c86-4g-m7
     case 8:
-      CPU = "c86-4g-m8";
+      cpu = "c86-4g-m8";
       break; // c86-4g-m8
     }
     break; // Hygon Family 18H
@@ -533,51 +533,51 @@ static const char *x86_native_hygon(unsigned Family, unsigned Model, X86Features
     break; // Unknown Hygon CPU.
   }
 
-  return CPU;
+  return cpu;
 }
-static X86Features x86_native_name_features(const port::X86NativeIo *io, unsigned ECX, unsigned EDX, unsigned MaxLeaf) {
+static X86Features x86_native_name_features(const port::X86NativeIo *io, unsigned ecx, unsigned edx, unsigned max_leaf) {
   X86Features features = {{0}};
-  unsigned EAX = 0, EBX = 0;
+  unsigned eax = 0, ebx = 0;
 
 
 
-  if ((EDX >> 15) & 1)
+  if ((edx >> 15) & 1)
     features.bits[X86_FEATURE_CMOV / 64] |= UINT64_C(1) << (X86_FEATURE_CMOV % 64);
-  if ((EDX >> 23) & 1)
+  if ((edx >> 23) & 1)
     features.bits[X86_FEATURE_MMX / 64] |= UINT64_C(1) << (X86_FEATURE_MMX % 64);
-  if ((EDX >> 25) & 1)
+  if ((edx >> 25) & 1)
     features.bits[X86_FEATURE_SSE / 64] |= UINT64_C(1) << (X86_FEATURE_SSE % 64);
-  if ((EDX >> 26) & 1)
+  if ((edx >> 26) & 1)
     features.bits[X86_FEATURE_SSE2 / 64] |= UINT64_C(1) << (X86_FEATURE_SSE2 % 64);
 
-  if ((ECX >> 0) & 1)
+  if ((ecx >> 0) & 1)
     features.bits[X86_FEATURE_SSE3 / 64] |= UINT64_C(1) << (X86_FEATURE_SSE3 % 64);
-  if ((ECX >> 1) & 1)
+  if ((ecx >> 1) & 1)
     features.bits[X86_FEATURE_PCLMUL / 64] |= UINT64_C(1) << (X86_FEATURE_PCLMUL % 64);
-  if ((ECX >> 9) & 1)
+  if ((ecx >> 9) & 1)
     features.bits[X86_FEATURE_SSSE3 / 64] |= UINT64_C(1) << (X86_FEATURE_SSSE3 % 64);
-  if ((ECX >> 12) & 1)
+  if ((ecx >> 12) & 1)
     features.bits[X86_FEATURE_FMA / 64] |= UINT64_C(1) << (X86_FEATURE_FMA % 64);
-  if ((ECX >> 19) & 1)
+  if ((ecx >> 19) & 1)
     features.bits[X86_FEATURE_SSE4_1 / 64] |= UINT64_C(1) << (X86_FEATURE_SSE4_1 % 64);
-  if ((ECX >> 20) & 1) {
+  if ((ecx >> 20) & 1) {
     features.bits[X86_FEATURE_SSE4_2 / 64] |= UINT64_C(1) << (X86_FEATURE_SSE4_2 % 64);
     features.bits[X86_FEATURE_CRC32 / 64] |= UINT64_C(1) << (X86_FEATURE_CRC32 % 64);
   }
-  if ((ECX >> 23) & 1)
+  if ((ecx >> 23) & 1)
     features.bits[X86_FEATURE_POPCNT / 64] |= UINT64_C(1) << (X86_FEATURE_POPCNT % 64);
-  if ((ECX >> 25) & 1)
+  if ((ecx >> 25) & 1)
     features.bits[X86_FEATURE_AES / 64] |= UINT64_C(1) << (X86_FEATURE_AES % 64);
 
-  if ((ECX >> 22) & 1)
+  if ((ecx >> 22) & 1)
     features.bits[X86_FEATURE_MOVBE / 64] |= UINT64_C(1) << (X86_FEATURE_MOVBE % 64);
 
   // If CPUID indicates support for XSAVE, XRESTORE and AVX, and XGETBV
   // indicates that the AVX registers will be saved and restored on context
   // switch, then we have full AVX support.
-  const unsigned AVXBits = (1 << 27) | (1 << 28);
-  bool HasAVX = ((ECX & AVXBits) == AVXBits) && !port::x86_native_xcr0(io, &EAX, &EDX) &&
-                ((EAX & 0x6) == 0x6);
+  const unsigned avxbits = (1 << 27) | (1 << 28);
+  bool has_avx = ((ecx & avxbits) == avxbits) && !port::x86_native_xcr0(io, &eax, &edx) &&
+                ((eax & 0x6) == 0x6);
 #if defined(__APPLE__)
   // Darwin lazily saves the AVX512 context on first use: trust that the OS will
   // save the AVX512 context if we use AVX512 instructions, even the bit is not
@@ -585,120 +585,120 @@ static X86Features x86_native_name_features(const port::X86NativeIo *io, unsigne
   bool HasAVX512Save = true;
 #else
   // AVX512 requires additional context to be saved by the OS.
-  bool HasAVX512Save = HasAVX && ((EAX & 0xe0) == 0xe0);
+  bool has_avx512_save = has_avx && ((eax & 0xe0) == 0xe0);
 #endif
 
-  if (HasAVX)
+  if (has_avx)
     features.bits[X86_FEATURE_AVX / 64] |= UINT64_C(1) << (X86_FEATURE_AVX % 64);
 
-  bool HasLeaf7 =
-      MaxLeaf >= 0x7 && !port::x86_native_cpuid(io, 0x7, 0x0, &EAX, &EBX, &ECX, &EDX);
+  bool has_leaf7 =
+      max_leaf >= 0x7 && !port::x86_native_cpuid(io, 0x7, 0x0, &eax, &ebx, &ecx, &edx);
 
-  if (HasLeaf7 && ((EBX >> 3) & 1))
+  if (has_leaf7 && ((ebx >> 3) & 1))
     features.bits[X86_FEATURE_BMI / 64] |= UINT64_C(1) << (X86_FEATURE_BMI % 64);
-  if (HasLeaf7 && ((EBX >> 5) & 1) && HasAVX)
+  if (has_leaf7 && ((ebx >> 5) & 1) && has_avx)
     features.bits[X86_FEATURE_AVX2 / 64] |= UINT64_C(1) << (X86_FEATURE_AVX2 % 64);
-  if (HasLeaf7 && ((EBX >> 8) & 1))
+  if (has_leaf7 && ((ebx >> 8) & 1))
     features.bits[X86_FEATURE_BMI2 / 64] |= UINT64_C(1) << (X86_FEATURE_BMI2 % 64);
-  if (HasLeaf7 && ((EBX >> 16) & 1) && HasAVX512Save) {
+  if (has_leaf7 && ((ebx >> 16) & 1) && has_avx512_save) {
     features.bits[X86_FEATURE_AVX512F / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512F % 64);
   }
-  if (HasLeaf7 && ((EBX >> 17) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((ebx >> 17) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512DQ / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512DQ % 64);
-  if (HasLeaf7 && ((EBX >> 19) & 1))
+  if (has_leaf7 && ((ebx >> 19) & 1))
     features.bits[X86_FEATURE_ADX / 64] |= UINT64_C(1) << (X86_FEATURE_ADX % 64);
-  if (HasLeaf7 && ((EBX >> 21) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((ebx >> 21) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512IFMA / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512IFMA % 64);
-  if (HasLeaf7 && ((EBX >> 23) & 1))
+  if (has_leaf7 && ((ebx >> 23) & 1))
     features.bits[X86_FEATURE_CLFLUSHOPT / 64] |= UINT64_C(1) << (X86_FEATURE_CLFLUSHOPT % 64);
-  if (HasLeaf7 && ((EBX >> 28) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((ebx >> 28) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512CD / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512CD % 64);
-  if (HasLeaf7 && ((EBX >> 29) & 1))
+  if (has_leaf7 && ((ebx >> 29) & 1))
     features.bits[X86_FEATURE_SHA / 64] |= UINT64_C(1) << (X86_FEATURE_SHA % 64);
-  if (HasLeaf7 && ((EBX >> 30) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((ebx >> 30) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512BW / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512BW % 64);
-  if (HasLeaf7 && ((EBX >> 31) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((ebx >> 31) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512VL / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512VL % 64);
 
-  if (HasLeaf7 && ((ECX >> 1) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((ecx >> 1) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512VBMI / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512VBMI % 64);
-  if (HasLeaf7 && ((ECX >> 6) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((ecx >> 6) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512VBMI2 / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512VBMI2 % 64);
-  if (HasLeaf7 && ((ECX >> 8) & 1))
+  if (has_leaf7 && ((ecx >> 8) & 1))
     features.bits[X86_FEATURE_GFNI / 64] |= UINT64_C(1) << (X86_FEATURE_GFNI % 64);
-  if (HasLeaf7 && ((ECX >> 10) & 1) && HasAVX)
+  if (has_leaf7 && ((ecx >> 10) & 1) && has_avx)
     features.bits[X86_FEATURE_VPCLMULQDQ / 64] |= UINT64_C(1) << (X86_FEATURE_VPCLMULQDQ % 64);
-  if (HasLeaf7 && ((ECX >> 11) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((ecx >> 11) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512VNNI / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512VNNI % 64);
-  if (HasLeaf7 && ((ECX >> 12) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((ecx >> 12) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512BITALG / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512BITALG % 64);
-  if (HasLeaf7 && ((ECX >> 14) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((ecx >> 14) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512VPOPCNTDQ / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512VPOPCNTDQ % 64);
 
-  if (HasLeaf7 && ((EDX >> 2) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((edx >> 2) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX5124VNNIW / 64] |= UINT64_C(1) << (X86_FEATURE_AVX5124VNNIW % 64);
-  if (HasLeaf7 && ((EDX >> 3) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((edx >> 3) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX5124FMAPS / 64] |= UINT64_C(1) << (X86_FEATURE_AVX5124FMAPS % 64);
-  if (HasLeaf7 && ((EDX >> 8) & 1) && HasAVX512Save)
+  if (has_leaf7 && ((edx >> 8) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512VP2INTERSECT / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512VP2INTERSECT % 64);
 
   // EAX from subleaf 0 is the maximum subleaf supported. Some CPUs don't
   // return all 0s for invalid subleaves so check the limit.
-  bool HasLeaf7Subleaf1 =
-      HasLeaf7 && EAX >= 1 &&
-      !port::x86_native_cpuid(io, 0x7, 0x1, &EAX, &EBX, &ECX, &EDX);
-  if (HasLeaf7Subleaf1 && ((EAX >> 5) & 1) && HasAVX512Save)
+  bool has_leaf7_subleaf1 =
+      has_leaf7 && eax >= 1 &&
+      !port::x86_native_cpuid(io, 0x7, 0x1, &eax, &ebx, &ecx, &edx);
+  if (has_leaf7_subleaf1 && ((eax >> 5) & 1) && has_avx512_save)
     features.bits[X86_FEATURE_AVX512BF16 / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512BF16 % 64);
 
-  unsigned MaxExtLevel{};
-  port::x86_native_cpuid0(io, 0x80000000, &MaxExtLevel, &EBX, &ECX, &EDX);
+  unsigned max_ext_level{};
+  port::x86_native_cpuid0(io, 0x80000000, &max_ext_level, &ebx, &ecx, &edx);
 
-  bool HasExtLeaf1 = MaxExtLevel >= 0x80000001 &&
-                     !port::x86_native_cpuid0(io, 0x80000001, &EAX, &EBX, &ECX, &EDX);
-  if (HasExtLeaf1 && ((ECX >> 6) & 1))
+  bool has_ext_leaf1 = max_ext_level >= 0x80000001 &&
+                     !port::x86_native_cpuid0(io, 0x80000001, &eax, &ebx, &ecx, &edx);
+  if (has_ext_leaf1 && ((ecx >> 6) & 1))
     features.bits[X86_FEATURE_SSE4A / 64] |= UINT64_C(1) << (X86_FEATURE_SSE4A % 64);
-  if (HasExtLeaf1 && ((ECX >> 11) & 1))
+  if (has_ext_leaf1 && ((ecx >> 11) & 1))
     features.bits[X86_FEATURE_XOP / 64] |= UINT64_C(1) << (X86_FEATURE_XOP % 64);
-  if (HasExtLeaf1 && ((ECX >> 16) & 1))
+  if (has_ext_leaf1 && ((ecx >> 16) & 1))
     features.bits[X86_FEATURE_FMA4 / 64] |= UINT64_C(1) << (X86_FEATURE_FMA4 % 64);
 
-  if (HasExtLeaf1 && ((EDX >> 29) & 1))
+  if (has_ext_leaf1 && ((edx >> 29) & 1))
     features.bits[X86_FEATURE_64BIT / 64] |= UINT64_C(1) << (X86_FEATURE_64BIT % 64);
   return features;
 }
 static bool x86_native_values(const port::X86NativeIo *io, bool values[X86_FEATURE_COUNT]) {
-  unsigned EAX = 0, EBX = 0, ECX = 0, EDX = 0;
-  unsigned MaxLevel{};
+  unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
+  unsigned max_level{};
 
-  if (port::x86_native_cpuid0(io, 0, &MaxLevel, &EBX, &ECX, &EDX) || MaxLevel < 1)
+  if (port::x86_native_cpuid0(io, 0, &max_level, &ebx, &ecx, &edx) || max_level < 1)
     return false;
 
-  port::x86_native_cpuid0(io, 1, &EAX, &EBX, &ECX, &EDX);
+  port::x86_native_cpuid0(io, 1, &eax, &ebx, &ecx, &edx);
 
-  values[X86_FEATURE_CX8]    = (EDX >>  8) & 1;
-  values[X86_FEATURE_CMOV]   = (EDX >> 15) & 1;
-  values[X86_FEATURE_MMX]    = (EDX >> 23) & 1;
-  values[X86_FEATURE_FXSR]   = (EDX >> 24) & 1;
-  values[X86_FEATURE_SSE]    = (EDX >> 25) & 1;
-  values[X86_FEATURE_SSE2]   = (EDX >> 26) & 1;
+  values[X86_FEATURE_CX8]    = (edx >>  8) & 1;
+  values[X86_FEATURE_CMOV]   = (edx >> 15) & 1;
+  values[X86_FEATURE_MMX]    = (edx >> 23) & 1;
+  values[X86_FEATURE_FXSR]   = (edx >> 24) & 1;
+  values[X86_FEATURE_SSE]    = (edx >> 25) & 1;
+  values[X86_FEATURE_SSE2]   = (edx >> 26) & 1;
 
-  values[X86_FEATURE_SSE3]   = (ECX >>  0) & 1;
-  values[X86_FEATURE_PCLMUL] = (ECX >>  1) & 1;
-  values[X86_FEATURE_SSSE3]  = (ECX >>  9) & 1;
-  values[X86_FEATURE_CX16]   = (ECX >> 13) & 1;
-  values[X86_FEATURE_SSE4_1] = (ECX >> 19) & 1;
-  values[X86_FEATURE_SSE4_2] = (ECX >> 20) & 1;
+  values[X86_FEATURE_SSE3]   = (ecx >>  0) & 1;
+  values[X86_FEATURE_PCLMUL] = (ecx >>  1) & 1;
+  values[X86_FEATURE_SSSE3]  = (ecx >>  9) & 1;
+  values[X86_FEATURE_CX16]   = (ecx >> 13) & 1;
+  values[X86_FEATURE_SSE4_1] = (ecx >> 19) & 1;
+  values[X86_FEATURE_SSE4_2] = (ecx >> 20) & 1;
   values[X86_FEATURE_CRC32]  = values[X86_FEATURE_SSE4_2];
-  values[X86_FEATURE_MOVBE]  = (ECX >> 22) & 1;
-  values[X86_FEATURE_POPCNT] = (ECX >> 23) & 1;
-  values[X86_FEATURE_AES]    = (ECX >> 25) & 1;
-  values[X86_FEATURE_RDRND]  = (ECX >> 30) & 1;
+  values[X86_FEATURE_MOVBE]  = (ecx >> 22) & 1;
+  values[X86_FEATURE_POPCNT] = (ecx >> 23) & 1;
+  values[X86_FEATURE_AES]    = (ecx >> 25) & 1;
+  values[X86_FEATURE_RDRND]  = (ecx >> 30) & 1;
 
   // If CPUID indicates support for XSAVE, XRESTORE and AVX, and XGETBV
   // indicates that the AVX registers will be saved and restored on context
   // switch, then we have full AVX support.
-  bool HasXSave = ((ECX >> 27) & 1) && !port::x86_native_xcr0(io, &EAX, &EDX);
-  bool HasAVXSave = HasXSave && ((ECX >> 28) & 1) && ((EAX & 0x6) == 0x6);
+  bool has_xsave = ((ecx >> 27) & 1) && !port::x86_native_xcr0(io, &eax, &edx);
+  bool has_avxsave = has_xsave && ((ecx >> 28) & 1) && ((eax & 0x6) == 0x6);
 #if defined(__APPLE__)
   // Darwin lazily saves the AVX512 context on first use: trust that the OS will
   // save the AVX512 context if we use AVX512 instructions, even the bit is not
@@ -706,98 +706,98 @@ static bool x86_native_values(const port::X86NativeIo *io, bool values[X86_FEATU
   bool HasAVX512Save = true;
 #else
   // AVX512 requires additional context to be saved by the OS.
-  bool HasAVX512Save = HasAVXSave && ((EAX & 0xe0) == 0xe0);
+  bool has_avx512_save = has_avxsave && ((eax & 0xe0) == 0xe0);
 #endif
   // AMX requires additional context to be saved by the OS.
-  const unsigned AMXBits = (1 << 17) | (1 << 18);
-  bool HasAMXSave = HasXSave && ((EAX & AMXBits) == AMXBits);
+  const unsigned amxbits = (1 << 17) | (1 << 18);
+  bool has_amxsave = has_xsave && ((eax & amxbits) == amxbits);
   // APX requires additional context to be saved by the OS.
-  bool HasAPXSave = HasXSave && ((EAX >> 19) & 1);
+  bool has_apxsave = has_xsave && ((eax >> 19) & 1);
 
-  values[X86_FEATURE_AVX]   = HasAVXSave;
-  values[X86_FEATURE_FMA]   = ((ECX >> 12) & 1) && HasAVXSave;
+  values[X86_FEATURE_AVX]   = has_avxsave;
+  values[X86_FEATURE_FMA]   = ((ecx >> 12) & 1) && has_avxsave;
   // Only enable XSAVE if OS has enabled support for saving YMM state.
-  values[X86_FEATURE_XSAVE] = ((ECX >> 26) & 1) && HasAVXSave;
-  values[X86_FEATURE_F16C]  = ((ECX >> 29) & 1) && HasAVXSave;
+  values[X86_FEATURE_XSAVE] = ((ecx >> 26) & 1) && has_avxsave;
+  values[X86_FEATURE_F16C]  = ((ecx >> 29) & 1) && has_avxsave;
 
-  unsigned MaxExtLevel{};
-  port::x86_native_cpuid0(io, 0x80000000, &MaxExtLevel, &EBX, &ECX, &EDX);
+  unsigned max_ext_level{};
+  port::x86_native_cpuid0(io, 0x80000000, &max_ext_level, &ebx, &ecx, &edx);
 
-  bool HasExtLeaf1 = MaxExtLevel >= 0x80000001 &&
-                     !port::x86_native_cpuid0(io, 0x80000001, &EAX, &EBX, &ECX, &EDX);
-  values[X86_FEATURE_SAHF]   = HasExtLeaf1 && ((ECX >>  0) & 1);
-  values[X86_FEATURE_LZCNT]  = HasExtLeaf1 && ((ECX >>  5) & 1);
-  values[X86_FEATURE_SSE4A]  = HasExtLeaf1 && ((ECX >>  6) & 1);
-  values[X86_FEATURE_PRFCHW] = HasExtLeaf1 && ((ECX >>  8) & 1);
-  values[X86_FEATURE_XOP]    = HasExtLeaf1 && ((ECX >> 11) & 1) && HasAVXSave;
-  values[X86_FEATURE_LWP]    = HasExtLeaf1 && ((ECX >> 15) & 1);
-  values[X86_FEATURE_FMA4]   = HasExtLeaf1 && ((ECX >> 16) & 1) && HasAVXSave;
-  values[X86_FEATURE_TBM]    = HasExtLeaf1 && ((ECX >> 21) & 1);
-  values[X86_FEATURE_MWAITX] = HasExtLeaf1 && ((ECX >> 29) & 1);
+  bool has_ext_leaf1 = max_ext_level >= 0x80000001 &&
+                     !port::x86_native_cpuid0(io, 0x80000001, &eax, &ebx, &ecx, &edx);
+  values[X86_FEATURE_SAHF]   = has_ext_leaf1 && ((ecx >>  0) & 1);
+  values[X86_FEATURE_LZCNT]  = has_ext_leaf1 && ((ecx >>  5) & 1);
+  values[X86_FEATURE_SSE4A]  = has_ext_leaf1 && ((ecx >>  6) & 1);
+  values[X86_FEATURE_PRFCHW] = has_ext_leaf1 && ((ecx >>  8) & 1);
+  values[X86_FEATURE_XOP]    = has_ext_leaf1 && ((ecx >> 11) & 1) && has_avxsave;
+  values[X86_FEATURE_LWP]    = has_ext_leaf1 && ((ecx >> 15) & 1);
+  values[X86_FEATURE_FMA4]   = has_ext_leaf1 && ((ecx >> 16) & 1) && has_avxsave;
+  values[X86_FEATURE_TBM]    = has_ext_leaf1 && ((ecx >> 21) & 1);
+  values[X86_FEATURE_MWAITX] = has_ext_leaf1 && ((ecx >> 29) & 1);
 
-  values[X86_FEATURE_64BIT]  = HasExtLeaf1 && ((EDX >> 29) & 1);
+  values[X86_FEATURE_64BIT]  = has_ext_leaf1 && ((edx >> 29) & 1);
 
   // Miscellaneous memory related features, detected by
   // using the 0x80000008 leaf of the CPUID instruction
-  bool HasExtLeaf8 = MaxExtLevel >= 0x80000008 &&
-                     !port::x86_native_cpuid0(io, 0x80000008, &EAX, &EBX, &ECX, &EDX);
-  values[X86_FEATURE_CLZERO]   = HasExtLeaf8 && ((EBX >> 0) & 1);
-  values[X86_FEATURE_RDPRU]    = HasExtLeaf8 && ((EBX >> 4) & 1);
-  values[X86_FEATURE_WBNOINVD] = HasExtLeaf8 && ((EBX >> 9) & 1);
+  bool has_ext_leaf8 = max_ext_level >= 0x80000008 &&
+                     !port::x86_native_cpuid0(io, 0x80000008, &eax, &ebx, &ecx, &edx);
+  values[X86_FEATURE_CLZERO]   = has_ext_leaf8 && ((ebx >> 0) & 1);
+  values[X86_FEATURE_RDPRU]    = has_ext_leaf8 && ((ebx >> 4) & 1);
+  values[X86_FEATURE_WBNOINVD] = has_ext_leaf8 && ((ebx >> 9) & 1);
 
-  bool HasExtLeaf21 = MaxExtLevel >= 0x80000021 &&
-                      !port::x86_native_cpuid0(io, 0x80000021, &EAX, &EBX, &ECX, &EDX);
+  bool has_ext_leaf21 = max_ext_level >= 0x80000021 &&
+                      !port::x86_native_cpuid0(io, 0x80000021, &eax, &ebx, &ecx, &edx);
   // AMD cpuid bit for prefetchi is different from Intel
-  values[X86_FEATURE_PREFETCHI] = HasExtLeaf21 && ((EAX >> 20) & 1);
-  values[X86_FEATURE_AVX512BMM] = HasExtLeaf21 && ((EAX >> 23) & 1) && HasAVX512Save;
+  values[X86_FEATURE_PREFETCHI] = has_ext_leaf21 && ((eax >> 20) & 1);
+  values[X86_FEATURE_AVX512BMM] = has_ext_leaf21 && ((eax >> 23) & 1) && has_avx512_save;
 
-  bool HasLeaf7 =
-      MaxLevel >= 7 && !port::x86_native_cpuid(io, 0x7, 0x0, &EAX, &EBX, &ECX, &EDX);
+  bool has_leaf7 =
+      max_level >= 7 && !port::x86_native_cpuid(io, 0x7, 0x0, &eax, &ebx, &ecx, &edx);
 
-  values[X86_FEATURE_FSGSBASE]   = HasLeaf7 && ((EBX >>  0) & 1);
-  values[X86_FEATURE_SGX]        = HasLeaf7 && ((EBX >>  2) & 1);
-  values[X86_FEATURE_BMI]        = HasLeaf7 && ((EBX >>  3) & 1);
+  values[X86_FEATURE_FSGSBASE]   = has_leaf7 && ((ebx >>  0) & 1);
+  values[X86_FEATURE_SGX]        = has_leaf7 && ((ebx >>  2) & 1);
+  values[X86_FEATURE_BMI]        = has_leaf7 && ((ebx >>  3) & 1);
   // AVX2 is only supported if we have the OS save support from AVX.
-  values[X86_FEATURE_AVX2]       = HasLeaf7 && ((EBX >>  5) & 1) && HasAVXSave;
-  values[X86_FEATURE_BMI2]       = HasLeaf7 && ((EBX >>  8) & 1);
-  values[X86_FEATURE_INVPCID]    = HasLeaf7 && ((EBX >> 10) & 1);
-  values[X86_FEATURE_RTM]        = HasLeaf7 && ((EBX >> 11) & 1);
+  values[X86_FEATURE_AVX2]       = has_leaf7 && ((ebx >>  5) & 1) && has_avxsave;
+  values[X86_FEATURE_BMI2]       = has_leaf7 && ((ebx >>  8) & 1);
+  values[X86_FEATURE_INVPCID]    = has_leaf7 && ((ebx >> 10) & 1);
+  values[X86_FEATURE_RTM]        = has_leaf7 && ((ebx >> 11) & 1);
   // AVX512 is only supported if the OS supports the context save for it.
-  values[X86_FEATURE_AVX512F]    = HasLeaf7 && ((EBX >> 16) & 1) && HasAVX512Save;
-  values[X86_FEATURE_AVX512DQ]   = HasLeaf7 && ((EBX >> 17) & 1) && HasAVX512Save;
-  values[X86_FEATURE_RDSEED]     = HasLeaf7 && ((EBX >> 18) & 1);
-  values[X86_FEATURE_ADX]        = HasLeaf7 && ((EBX >> 19) & 1);
-  values[X86_FEATURE_AVX512IFMA] = HasLeaf7 && ((EBX >> 21) & 1) && HasAVX512Save;
-  values[X86_FEATURE_CLFLUSHOPT] = HasLeaf7 && ((EBX >> 23) & 1);
-  values[X86_FEATURE_CLWB]       = HasLeaf7 && ((EBX >> 24) & 1);
-  values[X86_FEATURE_AVX512CD]   = HasLeaf7 && ((EBX >> 28) & 1) && HasAVX512Save;
-  values[X86_FEATURE_SHA]        = HasLeaf7 && ((EBX >> 29) & 1);
-  values[X86_FEATURE_AVX512BW]   = HasLeaf7 && ((EBX >> 30) & 1) && HasAVX512Save;
-  values[X86_FEATURE_AVX512VL]   = HasLeaf7 && ((EBX >> 31) & 1) && HasAVX512Save;
+  values[X86_FEATURE_AVX512F]    = has_leaf7 && ((ebx >> 16) & 1) && has_avx512_save;
+  values[X86_FEATURE_AVX512DQ]   = has_leaf7 && ((ebx >> 17) & 1) && has_avx512_save;
+  values[X86_FEATURE_RDSEED]     = has_leaf7 && ((ebx >> 18) & 1);
+  values[X86_FEATURE_ADX]        = has_leaf7 && ((ebx >> 19) & 1);
+  values[X86_FEATURE_AVX512IFMA] = has_leaf7 && ((ebx >> 21) & 1) && has_avx512_save;
+  values[X86_FEATURE_CLFLUSHOPT] = has_leaf7 && ((ebx >> 23) & 1);
+  values[X86_FEATURE_CLWB]       = has_leaf7 && ((ebx >> 24) & 1);
+  values[X86_FEATURE_AVX512CD]   = has_leaf7 && ((ebx >> 28) & 1) && has_avx512_save;
+  values[X86_FEATURE_SHA]        = has_leaf7 && ((ebx >> 29) & 1);
+  values[X86_FEATURE_AVX512BW]   = has_leaf7 && ((ebx >> 30) & 1) && has_avx512_save;
+  values[X86_FEATURE_AVX512VL]   = has_leaf7 && ((ebx >> 31) & 1) && has_avx512_save;
 
-  values[X86_FEATURE_AVX512VBMI]      = HasLeaf7 && ((ECX >>  1) & 1) && HasAVX512Save;
-  values[X86_FEATURE_PKU]             = HasLeaf7 && ((ECX >>  4) & 1);
-  values[X86_FEATURE_WAITPKG]         = HasLeaf7 && ((ECX >>  5) & 1);
-  values[X86_FEATURE_AVX512VBMI2]     = HasLeaf7 && ((ECX >>  6) & 1) && HasAVX512Save;
-  values[X86_FEATURE_SHSTK]           = HasLeaf7 && ((ECX >>  7) & 1);
-  values[X86_FEATURE_GFNI]            = HasLeaf7 && ((ECX >>  8) & 1);
-  values[X86_FEATURE_VAES]            = HasLeaf7 && ((ECX >>  9) & 1) && HasAVXSave;
-  values[X86_FEATURE_VPCLMULQDQ]      = HasLeaf7 && ((ECX >> 10) & 1) && HasAVXSave;
-  values[X86_FEATURE_AVX512VNNI]      = HasLeaf7 && ((ECX >> 11) & 1) && HasAVX512Save;
-  values[X86_FEATURE_AVX512BITALG]    = HasLeaf7 && ((ECX >> 12) & 1) && HasAVX512Save;
-  values[X86_FEATURE_AVX512VPOPCNTDQ] = HasLeaf7 && ((ECX >> 14) & 1) && HasAVX512Save;
-  values[X86_FEATURE_RDPID]           = HasLeaf7 && ((ECX >> 22) & 1);
-  values[X86_FEATURE_KL]              = HasLeaf7 && ((ECX >> 23) & 1); // key locker
-  values[X86_FEATURE_CLDEMOTE]        = HasLeaf7 && ((ECX >> 25) & 1);
-  values[X86_FEATURE_MOVDIRI]         = HasLeaf7 && ((ECX >> 27) & 1);
-  values[X86_FEATURE_MOVDIR64B]       = HasLeaf7 && ((ECX >> 28) & 1);
-  values[X86_FEATURE_ENQCMD]          = HasLeaf7 && ((ECX >> 29) & 1);
+  values[X86_FEATURE_AVX512VBMI]      = has_leaf7 && ((ecx >>  1) & 1) && has_avx512_save;
+  values[X86_FEATURE_PKU]             = has_leaf7 && ((ecx >>  4) & 1);
+  values[X86_FEATURE_WAITPKG]         = has_leaf7 && ((ecx >>  5) & 1);
+  values[X86_FEATURE_AVX512VBMI2]     = has_leaf7 && ((ecx >>  6) & 1) && has_avx512_save;
+  values[X86_FEATURE_SHSTK]           = has_leaf7 && ((ecx >>  7) & 1);
+  values[X86_FEATURE_GFNI]            = has_leaf7 && ((ecx >>  8) & 1);
+  values[X86_FEATURE_VAES]            = has_leaf7 && ((ecx >>  9) & 1) && has_avxsave;
+  values[X86_FEATURE_VPCLMULQDQ]      = has_leaf7 && ((ecx >> 10) & 1) && has_avxsave;
+  values[X86_FEATURE_AVX512VNNI]      = has_leaf7 && ((ecx >> 11) & 1) && has_avx512_save;
+  values[X86_FEATURE_AVX512BITALG]    = has_leaf7 && ((ecx >> 12) & 1) && has_avx512_save;
+  values[X86_FEATURE_AVX512VPOPCNTDQ] = has_leaf7 && ((ecx >> 14) & 1) && has_avx512_save;
+  values[X86_FEATURE_RDPID]           = has_leaf7 && ((ecx >> 22) & 1);
+  values[X86_FEATURE_KL]              = has_leaf7 && ((ecx >> 23) & 1); // key locker
+  values[X86_FEATURE_CLDEMOTE]        = has_leaf7 && ((ecx >> 25) & 1);
+  values[X86_FEATURE_MOVDIRI]         = has_leaf7 && ((ecx >> 27) & 1);
+  values[X86_FEATURE_MOVDIR64B]       = has_leaf7 && ((ecx >> 28) & 1);
+  values[X86_FEATURE_ENQCMD]          = has_leaf7 && ((ecx >> 29) & 1);
 
-  values[X86_FEATURE_UINTR]           = HasLeaf7 && ((EDX >> 5) & 1);
+  values[X86_FEATURE_UINTR]           = has_leaf7 && ((edx >> 5) & 1);
   values[X86_FEATURE_AVX512VP2INTERSECT] =
-      HasLeaf7 && ((EDX >> 8) & 1) && HasAVX512Save;
-  values[X86_FEATURE_SERIALIZE]       = HasLeaf7 && ((EDX >> 14) & 1);
-  values[X86_FEATURE_TSXLDTRK]        = HasLeaf7 && ((EDX >> 16) & 1);
+      has_leaf7 && ((edx >> 8) & 1) && has_avx512_save;
+  values[X86_FEATURE_SERIALIZE]       = has_leaf7 && ((edx >> 14) & 1);
+  values[X86_FEATURE_TSXLDTRK]        = has_leaf7 && ((edx >> 16) & 1);
   // There are two CPUID leafs which information associated with the pconfig
   // instruction:
   // EAX=0x7, ECX=0x0 indicates the availability of the instruction (via the 18th
@@ -808,81 +808,81 @@ static bool x86_native_values(const port::X86NativeIo *io, bool values[X86_FEATU
   // leaves using cpuid, since that information is ignored while
   // detecting features using the "-march=native" flag.
   // For more info, see X86 ISA docs.
-  values[X86_FEATURE_PCONFIG] = HasLeaf7 && ((EDX >> 18) & 1);
-  values[X86_FEATURE_AMX_BF16]   = HasLeaf7 && ((EDX >> 22) & 1) && HasAMXSave;
-  values[X86_FEATURE_AVX512FP16] = HasLeaf7 && ((EDX >> 23) & 1) && HasAVX512Save;
-  values[X86_FEATURE_AMX_TILE]   = HasLeaf7 && ((EDX >> 24) & 1) && HasAMXSave;
-  values[X86_FEATURE_AMX_INT8]   = HasLeaf7 && ((EDX >> 25) & 1) && HasAMXSave;
+  values[X86_FEATURE_PCONFIG] = has_leaf7 && ((edx >> 18) & 1);
+  values[X86_FEATURE_AMX_BF16]   = has_leaf7 && ((edx >> 22) & 1) && has_amxsave;
+  values[X86_FEATURE_AVX512FP16] = has_leaf7 && ((edx >> 23) & 1) && has_avx512_save;
+  values[X86_FEATURE_AMX_TILE]   = has_leaf7 && ((edx >> 24) & 1) && has_amxsave;
+  values[X86_FEATURE_AMX_INT8]   = has_leaf7 && ((edx >> 25) & 1) && has_amxsave;
   // EAX from subleaf 0 is the maximum subleaf supported. Some CPUs don't
   // return all 0s for invalid subleaves so check the limit.
-  bool HasLeaf7Subleaf1 =
-      HasLeaf7 && EAX >= 1 &&
-      !port::x86_native_cpuid(io, 0x7, 0x1, &EAX, &EBX, &ECX, &EDX);
-  values[X86_FEATURE_SHA512]     = HasLeaf7Subleaf1 && ((EAX >> 0) & 1);
-  values[X86_FEATURE_SM3]        = HasLeaf7Subleaf1 && ((EAX >> 1) & 1);
-  values[X86_FEATURE_SM4]        = HasLeaf7Subleaf1 && ((EAX >> 2) & 1);
-  values[X86_FEATURE_RAOINT]     = HasLeaf7Subleaf1 && ((EAX >> 3) & 1);
-  values[X86_FEATURE_AVXVNNI]    = HasLeaf7Subleaf1 && ((EAX >> 4) & 1) && HasAVXSave;
-  values[X86_FEATURE_AVX512BF16] = HasLeaf7Subleaf1 && ((EAX >> 5) & 1) && HasAVX512Save;
-  values[X86_FEATURE_AMX_FP16]   = HasLeaf7Subleaf1 && ((EAX >> 21) & 1) && HasAMXSave;
-  values[X86_FEATURE_CMPCCXADD]  = HasLeaf7Subleaf1 && ((EAX >> 7) & 1);
-  values[X86_FEATURE_HRESET]     = HasLeaf7Subleaf1 && ((EAX >> 22) & 1);
-  values[X86_FEATURE_AVXIFMA]    = HasLeaf7Subleaf1 && ((EAX >> 23) & 1) && HasAVXSave;
-  values[X86_FEATURE_MOVRS] = HasLeaf7Subleaf1 && ((EAX >> 31) & 1);
-  values[X86_FEATURE_AVXVNNIINT8] = HasLeaf7Subleaf1 && ((EDX >> 4) & 1) && HasAVXSave;
-  values[X86_FEATURE_AVXNECONVERT] = HasLeaf7Subleaf1 && ((EDX >> 5) & 1) && HasAVXSave;
-  values[X86_FEATURE_AMX_COMPLEX] = HasLeaf7Subleaf1 && ((EDX >> 8) & 1) && HasAMXSave;
-  values[X86_FEATURE_AVXVNNIINT16] = HasLeaf7Subleaf1 && ((EDX >> 10) & 1) && HasAVXSave;
-  values[X86_FEATURE_PREFETCHI] |= HasLeaf7Subleaf1 && ((EDX >> 14) & 1);
-  values[X86_FEATURE_USERMSR]  = HasLeaf7Subleaf1 && ((EDX >> 15) & 1);
-  bool HasAVX10 = HasLeaf7Subleaf1 && ((EDX >> 19) & 1);
-  bool HasAPXF = HasLeaf7Subleaf1 && ((EDX >> 21) & 1) && HasAPXSave;
-  values[X86_FEATURE_EGPR] = HasAPXF;
+  bool has_leaf7_subleaf1 =
+      has_leaf7 && eax >= 1 &&
+      !port::x86_native_cpuid(io, 0x7, 0x1, &eax, &ebx, &ecx, &edx);
+  values[X86_FEATURE_SHA512]     = has_leaf7_subleaf1 && ((eax >> 0) & 1);
+  values[X86_FEATURE_SM3]        = has_leaf7_subleaf1 && ((eax >> 1) & 1);
+  values[X86_FEATURE_SM4]        = has_leaf7_subleaf1 && ((eax >> 2) & 1);
+  values[X86_FEATURE_RAOINT]     = has_leaf7_subleaf1 && ((eax >> 3) & 1);
+  values[X86_FEATURE_AVXVNNI]    = has_leaf7_subleaf1 && ((eax >> 4) & 1) && has_avxsave;
+  values[X86_FEATURE_AVX512BF16] = has_leaf7_subleaf1 && ((eax >> 5) & 1) && has_avx512_save;
+  values[X86_FEATURE_AMX_FP16]   = has_leaf7_subleaf1 && ((eax >> 21) & 1) && has_amxsave;
+  values[X86_FEATURE_CMPCCXADD]  = has_leaf7_subleaf1 && ((eax >> 7) & 1);
+  values[X86_FEATURE_HRESET]     = has_leaf7_subleaf1 && ((eax >> 22) & 1);
+  values[X86_FEATURE_AVXIFMA]    = has_leaf7_subleaf1 && ((eax >> 23) & 1) && has_avxsave;
+  values[X86_FEATURE_MOVRS] = has_leaf7_subleaf1 && ((eax >> 31) & 1);
+  values[X86_FEATURE_AVXVNNIINT8] = has_leaf7_subleaf1 && ((edx >> 4) & 1) && has_avxsave;
+  values[X86_FEATURE_AVXNECONVERT] = has_leaf7_subleaf1 && ((edx >> 5) & 1) && has_avxsave;
+  values[X86_FEATURE_AMX_COMPLEX] = has_leaf7_subleaf1 && ((edx >> 8) & 1) && has_amxsave;
+  values[X86_FEATURE_AVXVNNIINT16] = has_leaf7_subleaf1 && ((edx >> 10) & 1) && has_avxsave;
+  values[X86_FEATURE_PREFETCHI] |= has_leaf7_subleaf1 && ((edx >> 14) & 1);
+  values[X86_FEATURE_USERMSR]  = has_leaf7_subleaf1 && ((edx >> 15) & 1);
+  bool has_avx10 = has_leaf7_subleaf1 && ((edx >> 19) & 1);
+  bool has_apxf = has_leaf7_subleaf1 && ((edx >> 21) & 1) && has_apxsave;
+  values[X86_FEATURE_EGPR] = has_apxf;
   // TODO: We may need to check OS or MSVC version once unwinder opcodes
   // support PUSH2/POP2/PPX.
-  values[X86_FEATURE_PUSH2POP2] = HasAPXF;
-  values[X86_FEATURE_PPX] = HasAPXF;
-  values[X86_FEATURE_NDD] = HasAPXF;
-  values[X86_FEATURE_CCMP] = HasAPXF;
-  values[X86_FEATURE_NF] = HasAPXF;
-  values[X86_FEATURE_CF] = HasAPXF;
-  values[X86_FEATURE_ZU] = HasAPXF;
-  values[X86_FEATURE_JMPABS] = HasAPXF;
+  values[X86_FEATURE_PUSH2POP2] = has_apxf;
+  values[X86_FEATURE_PPX] = has_apxf;
+  values[X86_FEATURE_NDD] = has_apxf;
+  values[X86_FEATURE_CCMP] = has_apxf;
+  values[X86_FEATURE_NF] = has_apxf;
+  values[X86_FEATURE_CF] = has_apxf;
+  values[X86_FEATURE_ZU] = has_apxf;
+  values[X86_FEATURE_JMPABS] = has_apxf;
 
-  bool HasLeafD = MaxLevel >= 0xd &&
-                  !port::x86_native_cpuid(io, 0xd, 0x1, &EAX, &EBX, &ECX, &EDX);
+  bool has_leaf_d = max_level >= 0xd &&
+                  !port::x86_native_cpuid(io, 0xd, 0x1, &eax, &ebx, &ecx, &edx);
 
   // Only enable XSAVE if OS has enabled support for saving YMM state.
-  values[X86_FEATURE_XSAVEOPT] = HasLeafD && ((EAX >> 0) & 1) && HasAVXSave;
-  values[X86_FEATURE_XSAVEC]   = HasLeafD && ((EAX >> 1) & 1) && HasAVXSave;
-  values[X86_FEATURE_XSAVES]   = HasLeafD && ((EAX >> 3) & 1) && HasAVXSave;
+  values[X86_FEATURE_XSAVEOPT] = has_leaf_d && ((eax >> 0) & 1) && has_avxsave;
+  values[X86_FEATURE_XSAVEC]   = has_leaf_d && ((eax >> 1) & 1) && has_avxsave;
+  values[X86_FEATURE_XSAVES]   = has_leaf_d && ((eax >> 3) & 1) && has_avxsave;
 
-  bool HasLeaf14 = MaxLevel >= 0x14 &&
-                  !port::x86_native_cpuid(io, 0x14, 0x0, &EAX, &EBX, &ECX, &EDX);
+  bool has_leaf14 = max_level >= 0x14 &&
+                  !port::x86_native_cpuid(io, 0x14, 0x0, &eax, &ebx, &ecx, &edx);
 
-  values[X86_FEATURE_PTWRITE] = HasLeaf14 && ((EBX >> 4) & 1);
+  values[X86_FEATURE_PTWRITE] = has_leaf14 && ((ebx >> 4) & 1);
 
-  bool HasLeaf19 =
-      MaxLevel >= 0x19 && !port::x86_native_cpuid0(io, 0x19, &EAX, &EBX, &ECX, &EDX);
-  values[X86_FEATURE_WIDEKL] = HasLeaf7 && HasLeaf19 && ((EBX >> 2) & 1);
+  bool has_leaf19 =
+      max_level >= 0x19 && !port::x86_native_cpuid0(io, 0x19, &eax, &ebx, &ecx, &edx);
+  values[X86_FEATURE_WIDEKL] = has_leaf7 && has_leaf19 && ((ebx >> 2) & 1);
 
-  bool HasLeaf1E = MaxLevel >= 0x1e &&
-                   !port::x86_native_cpuid(io, 0x1e, 0x1, &EAX, &EBX, &ECX, &EDX);
-  values[X86_FEATURE_AMX_FP8] = HasLeaf1E && ((EAX >> 4) & 1) && HasAMXSave;
-  values[X86_FEATURE_AMX_AVX512] = HasLeaf1E && ((EAX >> 7) & 1) && HasAMXSave;
-  values[X86_FEATURE_AMX_MOVRS] = HasLeaf1E && ((EAX >> 8) & 1) && HasAMXSave;
+  bool has_leaf1_e = max_level >= 0x1e &&
+                   !port::x86_native_cpuid(io, 0x1e, 0x1, &eax, &ebx, &ecx, &edx);
+  values[X86_FEATURE_AMX_FP8] = has_leaf1_e && ((eax >> 4) & 1) && has_amxsave;
+  values[X86_FEATURE_AMX_AVX512] = has_leaf1_e && ((eax >> 7) & 1) && has_amxsave;
+  values[X86_FEATURE_AMX_MOVRS] = has_leaf1_e && ((eax >> 8) & 1) && has_amxsave;
 
-  bool HasLeaf24 = MaxLevel >= 0x24 &&
-                   !port::x86_native_cpuid(io, 0x24, 0x0, &EAX, &EBX, &ECX, &EDX);
+  bool has_leaf24 = max_level >= 0x24 &&
+                   !port::x86_native_cpuid(io, 0x24, 0x0, &eax, &ebx, &ecx, &edx);
 
-  int AVX10Ver{};
-if (HasLeaf24) {
-AVX10Ver = static_cast<int>((EBX & 0xff));
+  int avx10_ver{};
+if (has_leaf24) {
+avx10_ver = static_cast<int>((ebx & 0xff));
 } else {
-AVX10Ver = 0;
+avx10_ver = 0;
 }
-  values[X86_FEATURE_AVX10_1] = HasAVX10 && AVX10Ver >= 1;
-  values[X86_FEATURE_AVX10_2] = HasAVX10 && AVX10Ver >= 2;
+  values[X86_FEATURE_AVX10_1] = has_avx10 && avx10_ver >= 1;
+  values[X86_FEATURE_AVX10_2] = has_avx10 && avx10_ver >= 2;
 
   return true;
 }

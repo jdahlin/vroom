@@ -2178,7 +2178,7 @@ int SemanticAnalysis::vector_builtin_kind_of(uint32_t name)
     static constexpr char sub_sat[] = "__builtin_elementwise_sub_sat";
     static constexpr char store[] = "__builtin_nontemporal_store";
     static constexpr char load[] = "__builtin_nontemporal_load";
-    static constexpr char abs_[] = "__builtin_elementwise_abs";
+    static constexpr char abs[] = "__builtin_elementwise_abs";
     static constexpr char red_add[] = "__builtin_reduce_add";
     static constexpr char red_max[] = "__builtin_reduce_max";
     static constexpr char red_min[] = "__builtin_reduce_min";
@@ -2199,7 +2199,7 @@ int SemanticAnalysis::vector_builtin_kind_of(uint32_t name)
         return 6;
     if (name == tokens.pp.identifier(load, sizeof load - 1) + 1)
         return 7;
-    if (name == tokens.pp.identifier(abs_, sizeof abs_ - 1) + 1)
+    if (name == tokens.pp.identifier(abs, sizeof abs - 1) + 1)
         return 8;
     if (name == tokens.pp.identifier(red_add, sizeof red_add - 1) + 1)
         return 9;

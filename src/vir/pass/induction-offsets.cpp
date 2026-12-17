@@ -120,26 +120,26 @@ bool ind_is_widening(const vir::Function *f, uint32_t v, uint32_t i, bool sign)
 }
 
 /* the slot of scale s in C, a new one if there is room; IND_SCALES: none */
-uint32_t ind_scale_slot(Counter *C, uint64_t s)
+uint32_t ind_scale_slot(Counter *counter, uint64_t s)
 {
-    for (uint32_t k = 0; k < C->scale_count; k++)
-        if (C->scale[k] == s)
+    for (uint32_t k = 0; k < counter->scale_count; k++)
+        if (counter->scale[k] == s)
             return k;
-    if (C->scale_count == IND_SCALES)
+    if (counter->scale_count == IND_SCALES)
         return IND_SCALES;
-    C->scale[C->scale_count] = s;
-    return C->scale_count++;
+    counter->scale[counter->scale_count] = s;
+    return counter->scale_count++;
 }
 
-bool ind_scale_fits(const Counter *C, uint64_t s)
+bool ind_scale_fits(const Counter *counter, uint64_t s)
 {
-    return s && (!C->narrow || s < IND_SCALE_MAX);
+    return s && (!counter->narrow || s < IND_SCALE_MAX);
 }
 
 /* i32: whether the header's compare bounds i where L runs so that add i, c does not wrap */
-bool ind_bounded(vir::Function *f, Counter *C)
+bool ind_bounded(vir::Function *f, Counter *counter)
 {
-    uint32_t t = vir::block_terminator(f, C->header);
+    uint32_t t = vir::block_terminator(f, counter->header);
     const vir::Insn *br = &f->insns[t];
 
     if (!t || br->op != vir::Op::Brif)
@@ -154,12 +154,12 @@ bool ind_bounded(vir::Function *f, Counter *C)
     bool sign =
         code == vir::IntCondition::Slt || code == vir::IntCondition::Sle ||
         code == vir::IntCondition::Sgt || code == vir::IntCondition::Sge;
-    if (cmp->a == C->value) {
+    if (cmp->a == counter->value) {
         n &= 0xffffffffu;
         if (sign)
             n = static_cast<uint64_t>(
                 static_cast<int64_t>(static_cast<int32_t>(n)));
-    } else if (sign || !ind_is_widening(f, cmp->a, C->value, false) ||
+    } else if (sign || !ind_is_widening(f, cmp->a, counter->value, false) ||
                n > uint64_t{1} << 32) {
         return false;
     }
@@ -189,32 +189,32 @@ bool ind_bounded(vir::Function *f, Counter *C)
     uint64_t limit = uint64_t{1} << 32;
     if (sign)
         limit = uint64_t{1} << 31;
-    if (inside == C->header || b->predecessor_count != 1 ||
-        !ind_dominates(f, inside, C->latch))
+    if (inside == counter->header || b->predecessor_count != 1 ||
+        !ind_dominates(f, inside, counter->latch))
         return false;
     if (sign) {
-        if (static_cast<int64_t>(most) + static_cast<int64_t>(C->step) >=
+        if (static_cast<int64_t>(most) + static_cast<int64_t>(counter->step) >=
             static_cast<int64_t>(limit))
             return false;
-    } else if (most + C->step >= limit) {
+    } else if (most + counter->step >= limit) {
         return false;
     }
-    C->sign = sign;
-    C->compare = br->a;
-    C->bound = n;
+    counter->sign = sign;
+    counter->compare = br->a;
+    counter->bound = n;
     return true;
 }
 
 /* the uses of i and its widenings: the scales they ask for into C and the tags into f->scratch;
    false: nothing to gain */
-bool ind_uses_classify(vir::Function *f, Counter *C)
+bool ind_uses_classify(vir::Function *f, Counter *counter)
 {
     uint32_t *tag = f->scratch;
     uint32_t other = 0, compare_uses = 0, next_uses = 0;
 
     for (uint32_t v = 0; v < f->insn_count; v++)
         tag[v] = 0;
-    C->scale_count = 0;
+    counter->scale_count = 0;
     /* the widenings' and the scaled values' readers, block by block */
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
@@ -225,47 +225,47 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
 
             vir::operand_iterator_init(&it, f, &f->insns[v], false);
             while ((o = vir::operand_iterator_next(&it))) {
-                if (*o == C->value) {
-                    if (v == C->next) {
+                if (*o == counter->value) {
+                    if (v == counter->next) {
                         continue;
                     }
-                    if (v == C->compare) {
+                    if (v == counter->compare) {
                         continue;
                     }
-                    if (C->narrow && C->bounded &&
-                        ind_is_widening(f, v, C->value, C->sign)) {
+                    if (counter->narrow && counter->bounded &&
+                        ind_is_widening(f, v, counter->value, counter->sign)) {
                         continue;
                     }
-                    if (!C->narrow) {
-                        uint64_t s = ind_scale_of(f, v, C->value);
+                    if (!counter->narrow) {
+                        uint64_t s = ind_scale_of(f, v, counter->value);
                         uint32_t slot = 0;
 
-                        if (s && ind_scale_fits(C, s) &&
-                            (slot = ind_scale_slot(C, s)) != IND_SCALES) {
+                        if (s && ind_scale_fits(counter, s) &&
+                            (slot = ind_scale_slot(counter, s)) != IND_SCALES) {
                             tag[v] = slot + 1;
                             continue;
                         }
                     }
                     other++;
                 }
-                if (C->compare && *o == C->compare)
+                if (counter->compare && *o == counter->compare)
                     compare_uses++;
-                if (*o == C->next)
+                if (*o == counter->next)
                     next_uses++;
-                if (C->narrow && C->bounded && *o < f->insn_count &&
-                    ind_is_widening(f, *o, C->value, C->sign)) {
+                if (counter->narrow && counter->bounded && *o < f->insn_count &&
+                    ind_is_widening(f, *o, counter->value, counter->sign)) {
                     uint64_t s = ind_scale_of(f, v, *o);
                     uint32_t slot = 0;
 
-                    if (s && ind_scale_fits(C, s) &&
-                        (slot = ind_scale_slot(C, s)) != IND_SCALES)
+                    if (s && ind_scale_fits(counter, s) &&
+                        (slot = ind_scale_slot(counter, s)) != IND_SCALES)
                         tag[v] = slot + 1;
                 }
             }
         }
     }
     /* a widening read other than by a scaled value reads the offset of scale 1 */
-    if (C->narrow && C->bounded) {
+    if (counter->narrow && counter->bounded) {
         for (uint32_t b = 0; b < f->block_count; b++) {
             const vir::Block *k = &f->blocks[b];
 
@@ -275,10 +275,13 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
 
                 vir::operand_iterator_init(&it, f, &f->insns[v], false);
                 while ((o = vir::operand_iterator_next(&it))) {
-                    if (*o >= f->insn_count || tag[v] || v == C->compare ||
-                        !ind_is_widening(f, *o, C->value, C->sign) || tag[*o])
+                    if (*o >= f->insn_count || tag[v] ||
+                        v == counter->compare ||
+                        !ind_is_widening(f, *o, counter->value,
+                                         counter->sign) ||
+                        tag[*o])
                         continue;
-                    uint32_t slot = ind_scale_slot(C, 1);
+                    uint32_t slot = ind_scale_slot(counter, 1);
 
                     if (slot == IND_SCALES)
                         return false;
@@ -287,26 +290,26 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
             }
         }
     }
-    if (!C->scale_count)
+    if (!counter->scale_count)
         return false;
     /* (the compare and the add have one reader each: the brif, L's br) */
-    C->drop = C->narrow && C->bounded && !other && compare_uses == 1 &&
-              next_uses == 1;
-    if (C->drop) {
+    counter->drop = counter->narrow && counter->bounded && !other &&
+                    compare_uses == 1 && next_uses == 1;
+    if (counter->drop) {
         /* (a widening the scaled values alone read goes with i) */
         for (uint32_t v = 0; v < f->insn_count; v++)
-            if (!tag[v] && ind_is_widening(f, v, C->value, C->sign))
+            if (!tag[v] && ind_is_widening(f, v, counter->value, counter->sign))
                 tag[v] = IND_DROP;
-        tag[C->value] = IND_DROP;
-        tag[C->next] = IND_DROP;
-        tag[C->compare] = IND_COMPARE;
+        tag[counter->value] = IND_DROP;
+        tag[counter->next] = IND_DROP;
+        tag[counter->compare] = IND_COMPARE;
     }
     return true;
 }
 
 /* the counter of parameter j of header h, if it is one */
 bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
-                 uint32_t j, Counter *C)
+                 uint32_t j, Counter *counter)
 {
     const vir::Block *hb = &f->blocks[h];
     uint32_t i = hb->first + j,
@@ -314,13 +317,13 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
     const vir::Insn *a = &f->insns[next];
     uint64_t c = 0;
 
-    *C = Counter{};
-    C->header = h;
-    C->pre = pre;
-    C->latch = latch;
-    C->index = j;
-    C->value = i;
-    C->next = next;
+    *counter = Counter{};
+    counter->header = h;
+    counter->pre = pre;
+    counter->latch = latch;
+    counter->index = j;
+    counter->value = i;
+    counter->next = next;
     if ((f->insns[i].type != vir::Type::I32 &&
          f->insns[i].type != vir::Type::I64) ||
         a->op != vir::Op::Add || a->a != i || !ind_constant(f, a->b, &c))
@@ -329,12 +332,12 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
         c &= 0xffffffffu;
     if (!c || c > IND_STEP_MAX)
         return false;
-    C->step = c;
-    C->narrow = f->insns[i].type == vir::Type::I32;
-    C->bounded = C->narrow && ind_bounded(f, C);
-    if (C->narrow && !C->bounded)
+    counter->step = c;
+    counter->narrow = f->insns[i].type == vir::Type::I32;
+    counter->bounded = counter->narrow && ind_bounded(f, counter);
+    if (counter->narrow && !counter->bounded)
         return false;
-    return ind_uses_classify(f, C);
+    return ind_uses_classify(f, counter);
 }
 
 uint32_t ind_constant_insert(vir::Editor &ed, uint64_t k, uint32_t at)
@@ -348,16 +351,17 @@ uint32_t ind_constant_insert(vir::Editor &ed, uint64_t k, uint32_t at)
 
 /* the br t (to C's header, read before its block began again) made again: its arguments
    without i if it goes, and with add */
-void ind_branch_rebuild(vir::Editor &ed, vir::Function *f, const Counter *C,
-                        uint32_t t, uint32_t np, const uint32_t *add)
+void ind_branch_rebuild(vir::Editor &ed, vir::Function *f,
+                        const Counter *counter, uint32_t t, uint32_t np,
+                        const uint32_t *add)
 {
     std::array<uint32_t, IND_PARAMETERS + IND_SCALES> w;
     uint32_t n = 0, list = f->insns[t].c;
 
     for (uint32_t j = 0; j < np; j++)
-        if (!C->drop || j != C->index)
+        if (!counter->drop || j != counter->index)
             w[n++] = f->extra[list + j];
-    for (uint32_t k = 0; k < C->scale_count; k++)
+    for (uint32_t k = 0; k < counter->scale_count; k++)
         w[n++] = add[k];
     uint32_t made = vir::extra_add(f, w.data(), n);
 
@@ -367,13 +371,13 @@ void ind_branch_rebuild(vir::Editor &ed, vir::Function *f, const Counter *C,
     }
     ed.insert(vir::Insn{.op = vir::Op::Br,
                         .type = vir::Type::Void,
-                        .a = C->header,
+                        .a = counter->header,
                         .c = made},
               t);
 }
 
 /* C made: the blocks that hold a tagged value, the header, the preheader and the latch rebuilt */
-bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *C)
+bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *counter)
 {
     vir::Context *x = vir::context_get();
     uint32_t *rebuilt = x->bs[6], *tag = f->scratch, nb = f->block_count,
@@ -383,21 +387,22 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *C)
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
 
-        rebuilt[b] = b == C->header || b == C->pre || b == C->latch;
+        rebuilt[b] =
+            b == counter->header || b == counter->pre || b == counter->latch;
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++)
             rebuilt[b] = rebuilt[b] || tag[v];
     }
     /* (the tags, before the editor's own use of f->scratch) */
     vir::Editor ed(f);
-    uint32_t parameters = f->blocks[C->header].parameter_count;
-    uint32_t pre_t = vir::block_terminator(f, C->pre);
-    uint32_t init = f->extra[f->insns[pre_t].c + C->index];
+    uint32_t parameters = f->blocks[counter->header].parameter_count;
+    uint32_t pre_t = vir::block_terminator(f, counter->pre);
+    uint32_t init = f->extra[f->insns[pre_t].c + counter->index];
 
     /* the preheader: each offset's first value */
     {
-        uint32_t first = f->blocks[C->pre].first;
+        uint32_t first = f->blocks[counter->pre].first;
 
-        ed.block_restart(C->pre);
+        ed.block_restart(counter->pre);
         for (uint32_t v = first; v < pre_t; v++)
             ed.copy(v);
         uint64_t kc = 0;
@@ -405,48 +410,50 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *C)
         uint32_t wide = init;
 
         uint16_t extension = 2;
-        if (C->sign)
+        if (counter->sign)
             extension = 6;
-        if (C->narrow && !known)
+        if (counter->narrow && !known)
             wide = ed.insert(vir::Insn{.op = vir::Op::Ext,
                                        .type = vir::Type::I64,
                                        .flags = extension,
                                        .a = init},
                              pre_t);
-        if (C->narrow)
+        if (counter->narrow)
             kc &= 0xffffffffu;
-        if (C->narrow && C->sign)
+        if (counter->narrow && counter->sign)
             kc = static_cast<uint64_t>(
                 static_cast<int64_t>(static_cast<int32_t>(kc)));
-        for (uint32_t s = 0; s < C->scale_count; s++) {
+        for (uint32_t s = 0; s < counter->scale_count; s++) {
             if (known) {
-                initial[s] = ind_constant_insert(ed, kc * C->scale[s], pre_t);
-            } else if (C->scale[s] == 1) {
+                initial[s] =
+                    ind_constant_insert(ed, kc * counter->scale[s], pre_t);
+            } else if (counter->scale[s] == 1) {
                 initial[s] = wide;
             } else {
-                initial[s] = ed.insert(
-                    vir::Insn{.op = vir::Op::Mul,
-                              .type = vir::Type::I64,
-                              .a = wide,
-                              .b = ind_constant_insert(ed, C->scale[s], pre_t)},
-                    pre_t);
+                initial[s] =
+                    ed.insert(vir::Insn{.op = vir::Op::Mul,
+                                        .type = vir::Type::I64,
+                                        .a = wide,
+                                        .b = ind_constant_insert(
+                                            ed, counter->scale[s], pre_t)},
+                              pre_t);
             }
         }
-        ind_branch_rebuild(ed, f, C, pre_t, parameters, initial.data());
+        ind_branch_rebuild(ed, f, counter, pre_t, parameters, initial.data());
     }
     /* the loop's blocks: the header's new parameters first (its block may also be the latch) */
     for (uint32_t b = 0; b < nb; b++) {
-        if (!rebuilt[b] || b == C->pre)
+        if (!rebuilt[b] || b == counter->pre)
             continue;
         uint32_t t = vir::block_terminator(f, b), first = f->blocks[b].first,
                  body = first + f->blocks[b].parameter_count;
 
         ed.block_restart(b);
         for (uint32_t v = first; v < body; v++)
-            if (!(b == C->header && tag[v] == IND_DROP))
+            if (!(b == counter->header && tag[v] == IND_DROP))
                 ed.copy(v);
-        if (b == C->header)
-            for (uint32_t s = 0; s < C->scale_count; s++)
+        if (b == counter->header)
+            for (uint32_t s = 0; s < counter->scale_count; s++)
                 offset[s] = ed.insert(
                     vir::Insn{.op = vir::Op::Bparam, .type = vir::Type::I64},
                     first);
@@ -455,7 +462,8 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *C)
                 continue;
             if (tag[v] == IND_COMPARE) {
                 const vir::Insn *cmp = &f->insns[v];
-                uint32_t n = ind_constant_insert(ed, C->bound * C->scale[0], v);
+                uint32_t n = ind_constant_insert(
+                    ed, counter->bound * counter->scale[0], v);
 
                 ed.replace(v, ed.insert(vir::Insn{.op = vir::Op::Icmp,
                                                   .type = vir::Type::I32,
@@ -468,16 +476,16 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *C)
             if (!tag[v])
                 ed.copy(v);
         }
-        if (b == C->latch) {
-            for (uint32_t s = 0; s < C->scale_count; s++)
-                stepped[s] =
-                    ed.insert(vir::Insn{.op = vir::Op::Add,
-                                        .type = vir::Type::I64,
-                                        .a = offset[s],
-                                        .b = ind_constant_insert(
-                                            ed, C->step * C->scale[s], t)},
-                              t);
-            ind_branch_rebuild(ed, f, C, t, parameters, stepped.data());
+        if (b == counter->latch) {
+            for (uint32_t s = 0; s < counter->scale_count; s++)
+                stepped[s] = ed.insert(
+                    vir::Insn{.op = vir::Op::Add,
+                              .type = vir::Type::I64,
+                              .a = offset[s],
+                              .b = ind_constant_insert(
+                                  ed, counter->step * counter->scale[s], t)},
+                    t);
+            ind_branch_rebuild(ed, f, counter, t, parameters, stepped.data());
         } else {
             ed.copy(t);
         }
@@ -491,7 +499,7 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *C)
 }
 
 /* the first counter of a loop to make, into *C */
-bool ind_find(vir::Function *f, Counter *C)
+bool ind_find(vir::Function *f, Counter *counter)
 {
     if (!vir::cfg_build(f) || !vir::dominators_build(f))
         return false;
@@ -522,7 +530,7 @@ bool ind_find(vir::Function *f, Counter *C)
             (f->blocks[pre].flags & vir::VirBlockFlagLpad))
             continue;
         for (uint32_t j = 0; j < hb->parameter_count; j++)
-            if (ind_counter(f, h, pre, latch, j, C))
+            if (ind_counter(f, h, pre, latch, j, counter))
                 return true;
     }
     return false;
@@ -535,12 +543,12 @@ bool induction_offsets_run(vir::Function *f, vir::PassContext *ctx)
     bool changed = false;
 
     for (uint32_t e = 0; e < IND_EDITS; e++) {
-        Counter C;
+        Counter counter;
 
-        if (!ind_find(f, &C))
+        if (!ind_find(f, &counter))
             break;
         changed = true;
-        if (!ind_apply(f, ctx, &C))
+        if (!ind_apply(f, ctx, &counter))
             return true;
     }
     if (changed)

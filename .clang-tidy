@@ -110,6 +110,15 @@ CheckOptions:
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.FunctionCase: lower_case
   readability-identifier-naming.MethodCase: lower_case
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.ConstexprVariableCase: aNy_CasE
+  readability-identifier-naming.ConstexprVariableIgnoredRegexp: '^_.*|.*_$'
+  readability-identifier-naming.GlobalConstantCase: aNy_CasE
+  readability-identifier-naming.StaticConstantCase: aNy_CasE
+  readability-identifier-naming.ClassConstantCase: aNy_CasE
+  readability-identifier-naming.VariableIgnoredRegexp: '^_.*|.*_$'
+  readability-identifier-naming.ParameterIgnoredRegexp: '^_.*|.*_$'
   readability-identifier-naming.MemberCase: lower_case
   readability-identifier-naming.PrivateMemberCase: lower_case
   readability-identifier-naming.MemberIgnoredRegexp: '^_.*|.*_$'

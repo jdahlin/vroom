@@ -161,24 +161,24 @@ inline uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
 }
 
 /* rules.cpp */
-void use_count_increment(State *S, uint32_t v);
-void use_count_decrement(State *S, uint32_t v);
-bool value_integer_constant(const State *S, uint32_t v, int64_t *k);
-void constant_seed(State *S, uint32_t v);
-uint32_t constant_make(State *S, vir::Op op, vir::Type ty, uint32_t a,
+void use_count_increment(State *state, uint32_t v);
+void use_count_decrement(State *s, uint32_t v);
+bool value_integer_constant(const State *s_state, uint32_t v, int64_t *k);
+void constant_seed(State *state, uint32_t v);
+uint32_t constant_make(State *state, vir::Op op, vir::Type ty, uint32_t a,
                        uint32_t b, uint32_t c);
-uint32_t constant_integer(State *S, vir::Type ty, int64_t k);
-bool insn_simplify(State *S, uint32_t q, uint32_t *r);
-void constant_second(State *S, uint32_t q);
+uint32_t constant_integer(State *state2, vir::Type ty, int64_t k);
+bool insn_simplify(State *state3, uint32_t q, uint32_t *r);
+void constant_second(State *state4, uint32_t q);
 bool opcode_is_commutative(vir::Op op);
 
 /* value-numbering.cpp */
-ValueEntry *value_table_lookup(State *S, const ValueEntry *x);
-void block_values_number(State *S, uint32_t b);
+ValueEntry *value_table_lookup(State *state5, const ValueEntry *x);
+void block_values_number(State *state6, uint32_t b);
 
 /* load-forwarding.cpp */
-void address_decompose(const State *S, uint32_t a, Address *A);
-void far_load_init(State *S);
+void address_decompose(const State *state7, uint32_t a, Address *address);
+void far_load_init(State *state8);
 /* the type a load's entry is keyed by (value numbering's and the far table's), for an access of
    type t: an i32 and an i64 load of the same bytes (the width and the sign are in the key's
    flags) find each other, and the value found is retyped (load_retyped_rewrite).  A rule may
@@ -191,10 +191,11 @@ inline vir::Type load_key_type(vir::Type t)
     return t;
 }
 
-bool literal_load_value(State *S, uint32_t q, uint32_t *value);
+bool literal_load_value(State *state, uint32_t q, uint32_t *value);
 
-ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok);
-void far_store_note(State *S, uint32_t q, uint32_t b);
+ValueEntry *far_load_find(State *s, uint32_t q, const Address *address,
+                          bool *ok);
+void far_store_note(State *s_state, uint32_t q, uint32_t b);
 
 } // namespace vir::simplify
 

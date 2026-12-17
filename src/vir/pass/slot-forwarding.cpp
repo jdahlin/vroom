@@ -88,7 +88,7 @@ struct State {
         stored_only; /* per value: used, and only as the value a store writes */
 };
 
-thread_local State S;
+thread_local State state;
 
 /* *p reserved unless an earlier job already did (one that failed between two reservations
    leaves the rest unset, for the next job on the thread) */
@@ -100,19 +100,19 @@ template <typename T> void reserve(T **p, uint64_t bytes)
 
 void state_reserve()
 {
-    reserve(&S.escaped, VIR_MAX_SLOT);
-    reserve(&S.pool, POOL_BYTES);
-    reserve(&S.table_at, sizeof(uint32_t) * VIR_MAX_BLK);
-    reserve(&S.table_size, sizeof(uint32_t) * VIR_MAX_BLK);
-    reserve(&S.rep, sizeof(uint32_t) * VIR_MAX_INS);
-    reserve(&S.call_args_only, VIR_MAX_INS);
-    reserve(&S.stored_only, VIR_MAX_INS);
+    reserve(&state.escaped, VIR_MAX_SLOT);
+    reserve(&state.pool, POOL_BYTES);
+    reserve(&state.table_at, sizeof(uint32_t) * VIR_MAX_BLK);
+    reserve(&state.table_size, sizeof(uint32_t) * VIR_MAX_BLK);
+    reserve(&state.rep, sizeof(uint32_t) * VIR_MAX_INS);
+    reserve(&state.call_args_only, VIR_MAX_INS);
+    reserve(&state.stored_only, VIR_MAX_INS);
 }
 
 uint32_t resolve(uint32_t v)
 {
-    while (S.rep[v] != v)
-        v = S.rep[v];
+    while (state.rep[v] != v)
+        v = state.rep[v];
     return v;
 }
 
@@ -159,7 +159,7 @@ bool load_rewrite(vir::Function *f, uint32_t load, uint32_t x, bool *same)
 
         /* (a float's bits only stored again, a complex copied out of its temporary: the
            float itself, a store's width being its value's) */
-        if (whole && bitcast_pair(xt, ty) && S.stored_only[load]) {
+        if (whole && bitcast_pair(xt, ty) && state.stored_only[load]) {
             *same = true;
             return true;
         }
@@ -167,7 +167,7 @@ bool load_rewrite(vir::Function *f, uint32_t load, uint32_t x, bool *same)
             return rewrite(vir::Op::Bitcast, 0);
         if (xt == vir::Type::Ptr && ty == vir::Type::I64 && width == 3) {
             /* a call takes the pointer as its argument word as it is */
-            if (S.call_args_only[load] != CallUses::Other) {
+            if (state.call_args_only[load] != CallUses::Other) {
                 *same = true;
                 return true;
             }
@@ -256,7 +256,7 @@ class Table
     }
     void remove_escaped()
     {
-        keep_if([](const Entry &e) { return !S.escaped[e.range.slot]; });
+        keep_if([](const Entry &e) { return !state.escaped[e.range.slot]; });
     }
     void add(const vir::alias::SlotRange &r, uint32_t value)
     {
@@ -327,7 +327,7 @@ namespace vir
 bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
 {
     using vir::slot_forwarding::Entry;
-    using vir::slot_forwarding::S;
+    using vir::slot_forwarding::state;
     uint64_t pool_used = 0, removed = 0, zeros = 0;
     std::array<Entry, vir::slot_forwarding::ENTRIES_MAX> scratch;
 
@@ -353,13 +353,13 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     if (!vir::cfg_build(f))
         return false;
     vir::slot_forwarding::state_reserve();
-    vir::alias::slots_escaping(f, S.escaped);
+    vir::alias::slots_escaping(f, state.escaped);
     for (uint32_t v = 0; v < f->insn_count; v++)
-        S.rep[v] = v;
+        state.rep[v] = v;
     for (uint32_t b = 0; b < f->block_count; b++)
-        S.table_size[b] = VIR_BLOCK_NONE;
+        state.table_size[b] = VIR_BLOCK_NONE;
     for (uint32_t v = 0; pointer_words && v < f->insn_count; v++)
-        S.call_args_only[v] = vir::slot_forwarding::CallUses::None;
+        state.call_args_only[v] = vir::slot_forwarding::CallUses::None;
     for (uint32_t i = f->constant_count; pointer_words && i < f->insn_count;
          i++) {
         vir::OperandIterator it;
@@ -369,14 +369,15 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
         while ((p = vir::operand_iterator_next(&it))) {
             if (!call || it.pos != 3)
-                S.call_args_only[*p] = vir::slot_forwarding::CallUses::Other;
-            else if (S.call_args_only[*p] ==
+                state.call_args_only[*p] =
+                    vir::slot_forwarding::CallUses::Other;
+            else if (state.call_args_only[*p] ==
                      vir::slot_forwarding::CallUses::None)
-                S.call_args_only[*p] = vir::slot_forwarding::CallUses::Only;
+                state.call_args_only[*p] = vir::slot_forwarding::CallUses::Only;
         }
     }
     for (uint32_t v = 0; slot_loads && v < f->insn_count; v++)
-        S.stored_only[v] = 2; /* (2: no use yet) */
+        state.stored_only[v] = 2; /* (2: no use yet) */
     for (uint32_t i = f->constant_count; slot_loads && i < f->insn_count; i++) {
         vir::OperandIterator it;
         uint32_t *p = nullptr;
@@ -388,11 +389,11 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
 
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
         while ((p = vir::operand_iterator_next(&it)))
-            S.stored_only[*p] =
-                static_cast<uint8_t>(store && it.pos == 1 && S.stored_only[*p]);
+            state.stored_only[*p] = static_cast<uint8_t>(store && it.pos == 1 &&
+                                                         state.stored_only[*p]);
     }
     for (uint32_t v = 0; slot_loads && v < f->insn_count; v++)
-        S.stored_only[v] = S.stored_only[v] == 1;
+        state.stored_only[v] = state.stored_only[v] == 1;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *kb = &f->blocks[b];
         vir::slot_forwarding::Table t{.entries = scratch.data()};
@@ -400,10 +401,10 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         if (kb->predecessor_count == 1) {
             uint32_t p = f->extra[kb->predecessor_first];
 
-            if (p < b && S.table_size[p] != VIR_BLOCK_NONE) {
-                t.size = S.table_size[p];
+            if (p < b && state.table_size[p] != VIR_BLOCK_NONE) {
+                t.size = state.table_size[p];
                 for (uint32_t i = 0; i < t.size; i++)
-                    t.entries[i] = S.pool[S.table_at[p] + i];
+                    t.entries[i] = state.pool[state.table_at[p] + i];
             }
         }
         for (uint32_t i = kb->first; i < kb->first + kb->insn_count; i++) {
@@ -421,10 +422,11 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
             }
             /* (an unused one stays: it may be its slot's only exposure, SPEC 6.4) */
             if (in->op == vir::Op::P2i &&
-                S.call_args_only[i] == vir::slot_forwarding::CallUses::Only) {
+                state.call_args_only[i] ==
+                    vir::slot_forwarding::CallUses::Only) {
                 /* a call's argument word from a pointer (promotion read a pointer field as
                    one): the pointer itself */
-                S.rep[i] = in->a;
+                state.rep[i] = in->a;
                 *in = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
                 removed++;
                 continue;
@@ -456,7 +458,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                     continue;
                 removed++;
                 if (same) {
-                    S.rep[i] = x;
+                    state.rep[i] = x;
                     *in =
                         vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
                 }
@@ -484,10 +486,10 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         }
         if (pool_used + t.size <=
             vir::slot_forwarding::POOL_BYTES / sizeof(Entry)) {
-            S.table_at[b] = static_cast<uint32_t>(pool_used);
-            S.table_size[b] = t.size;
+            state.table_at[b] = static_cast<uint32_t>(pool_used);
+            state.table_size[b] = t.size;
             for (uint32_t i = 0; i < t.size; i++)
-                S.pool[pool_used++] = t.entries[i];
+                state.pool[pool_used++] = t.entries[i];
         }
     }
     if (!removed && !zeros)

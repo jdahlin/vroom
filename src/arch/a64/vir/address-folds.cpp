@@ -8,17 +8,17 @@ namespace codegen
 /* ptradd i (operands collected) with a constant offset, used once, by the next
  * instruction as its address: that adds the offset (its base's register is still
  * there unless an edit before it writes it) */
-VPRIV bool a64_vir_pointer_fold(A64VirContext *L, uint32_t b, uint32_t i)
+VPRIV bool a64_vir_pointer_fold(A64VirContext *context, uint32_t b, uint32_t i)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     const vir::Insn *in = &f->insns[i], *nx = &f->insns[i + 1];
-    uint8_t base = L->operand_registers[0];
+    uint8_t base = context->operand_registers[0];
     int64_t k = 0;
 
-    if (L->operand_registers[1] != vir::VirRegisterNone ||
+    if (context->operand_registers[1] != vir::VirRegisterNone ||
         !a64_vir_value_is_integer_constant(f, in->b) ||
-        base == vir::VirRegisterNone || L->uses[i] != 1 ||
-        L->allocation->slot[i] != VIR_BLOCK_NONE ||
+        base == vir::VirRegisterNone || context->uses[i] != 1 ||
+        context->allocation->slot[i] != VIR_BLOCK_NONE ||
         i + 1 >= f->blocks[b].first + f->blocks[b].insn_count || nx->a != i ||
         (nx->op != vir::Op::Load &&
          !(nx->op == vir::Op::Store && nx->b != i)) ||
@@ -27,14 +27,15 @@ VPRIV bool a64_vir_pointer_fold(A64VirContext *L, uint32_t b, uint32_t i)
     k = a64_vir_constant_bits(&f->insns[in->b]);
     if (k < -256 || k > 32760)
         return false;
-    for (uint32_t x = L->edit_next;
-         x < L->edit_end && L->allocation->edit[x].pos <= i + 1; x++)
-        if (L->allocation->edit[x].pos == i + 1 &&
-            L->allocation->edit[x].dst == base)
+    for (uint32_t x = context->edit_next;
+         x < context->edit_end && context->allocation->edit[x].pos <= i + 1;
+         x++)
+        if (context->allocation->edit[x].pos == i + 1 &&
+            context->allocation->edit[x].dst == base)
             return false;
-    L->pointer_value = i;
-    L->pointer_base = a64_vir_general_register(base);
-    L->pointer_offset = k;
+    context->pointer_value = i;
+    context->pointer_base = a64_vir_general_register(base);
+    context->pointer_offset = k;
     return true;
 }
 
@@ -50,10 +51,10 @@ enum { A64VirChainMem = 1, A64VirChainExt, A64VirChainLsl, A64VirChainMaddl };
  *   A64_VIR_CHAIN_MADDL a + ext.4s/4u x * K (a ptradd or add): smaddl/umaddl with K in a register.
  * The skipped instructions write no register, so x and a are still where they were when no
  * allocator edit comes in between.  x->first: the chain's first instruction, x->xv: x. */
-VPRIV bool a64_vir_chain_info_get(const A64VirContext *L, uint32_t b,
+VPRIV bool a64_vir_chain_info_get(const A64VirContext *context, uint32_t b,
                                   uint32_t c, A64VirChain *x)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     const vir::Block *k = &f->blocks[b];
     const vir::Insn *in = &f->insns[c], *m = &f->insns[c + 1];
     uint32_t j = in->b, lo = k->first + k->parameter_count,
@@ -67,50 +68,51 @@ VPRIV bool a64_vir_chain_info_get(const A64VirContext *L, uint32_t b,
         (a64_vir_value_is_constant(f, in->a) && in->op != vir::Op::Ptradd))
         return false;
     mem = in->op == vir::Op::Ptradd && c + 1 < end && m->a == c &&
-          a64_vir_value_is_folded(L, c) &&
+          a64_vir_value_is_folded(context, c) &&
           (m->op == vir::Op::Load || (m->op == vir::Op::Store && m->b != c)) &&
           !a64_vir_access_is_vector(f, m);
     if (mem)
         w = VIR_INSN_FLAG_WIDTH_LOG2(m->flags);
     *x = VCC_LITERAL(A64VirChain, c, j, (uint8_t)(mem ? A64VirChainMem : 0), 3,
                      0, 0);
-    if (j + 1 == c && j > lo && a64_vir_value_is_folded(L, j) &&
+    if (j + 1 == c && j > lo && a64_vir_value_is_folded(context, j) &&
         !a64_vir_value_is_constant(f, f->insns[j].a) &&
         a64_vir_value_is_integer_constant(f, f->insns[j].b) &&
         (f->insns[j].op == vir::Op::Mul || f->insns[j].op == vir::Op::Shl)) {
         const vir::Insn *q = &f->insns[j], *e = &f->insns[q->a];
-        int64_t K = a64_vir_constant_integer(&f->insns[q->b]);
+        int64_t k_value = a64_vir_constant_integer(&f->insns[q->b]);
 
         if (q->op == vir::Op::Shl) {
-            kk = static_cast<int>(K);
+            kk = static_cast<int>(k_value);
         } else {
             kk = a64_vir_constant_log2(&f->insns[q->b]);
         }
-        if (q->op == vir::Op::Shl && (K < 0 || K > 63))
+        if (q->op == vir::Op::Shl && (k_value < 0 || k_value > 63))
             kk = -1;
         if (mem ? kk == static_cast<int>(w) && w : kk > 0) {
             x->first = j, x->xv = q->a, sh = true;
             j = q->a;
         } else if (!mem && q->op == vir::Op::Mul && in->op != vir::Op::Sub &&
                    q->a + 1 == j && q->a >= lo &&
-                   a64_vir_value_is_folded(L, q->a) && e->op == vir::Op::Ext &&
+                   a64_vir_value_is_folded(context, q->a) &&
+                   e->op == vir::Op::Ext &&
                    VIR_INSN_FLAG_WIDTH_LOG2(e->flags) == 2 &&
                    e->type == vir::Type::I64 &&
                    !a64_vir_value_is_constant(f, e->a) &&
                    ((e->flags & vir::VirInsnFlagMs)
-                        ? K >= INT32_MIN && K <= INT32_MAX
-                        : K >= 0 && K <= UINT32_MAX)) {
+                        ? k_value >= INT32_MIN && k_value <= INT32_MAX
+                        : k_value >= 0 && k_value <= UINT32_MAX)) {
             *x = VCC_LITERAL(A64VirChain, q->a, e->a, A64VirChainMaddl,
                              (uint8_t)((e->flags & vir::VirInsnFlagMs) ? 6 : 2),
-                             0, K);
+                             0, k_value);
             return true;
         }
     }
     /* The shared no-overflow rule also admits shift.i32 -> sext.i64.
 	 * Preserve the allocator's lifetimes and fold into the native SXTW form. */
     unsigned signed_scale = 0;
-    if (j + 1 == c && j > lo && a64_vir_value_is_folded(L, j) &&
-        a64_vir_value_is_folded(L, j - 1) &&
+    if (j + 1 == c && j > lo && a64_vir_value_is_folded(context, j) &&
+        a64_vir_value_is_folded(context, j - 1) &&
         vir::sign_extend_shift_match(f, j - 1, &signed_scale) &&
         signed_scale <= 4 && !a64_vir_value_is_constant(f, f->insns[j - 1].a)) {
         bool scaled_mem = mem && signed_scale == w;
@@ -120,7 +122,7 @@ VPRIV bool a64_vir_chain_info_get(const A64VirContext *L, uint32_t b,
             (uint8_t)(scaled_mem ? (signed_scale != 0) : signed_scale), 0);
         return true;
     }
-    if (j + 1 == x->first && j >= lo && a64_vir_value_is_folded(L, j) &&
+    if (j + 1 == x->first && j >= lo && a64_vir_value_is_folded(context, j) &&
         f->insns[j].op == vir::Op::Ext &&
         VIR_INSN_FLAG_WIDTH_LOG2(f->insns[j].flags) == 2 &&
         f->insns[j].type == vir::Type::I64 &&
@@ -146,21 +148,21 @@ VPRIV bool a64_vir_chain_info_get(const A64VirContext *L, uint32_t b,
 }
 
 /* the chain's consumer c: its folded form (A64_VIR_CHAIN_MEM: the next load or store's address) */
-static void a64_vir_chain_consumer_act(A64VirContext *L, uint32_t c,
+static void a64_vir_chain_consumer_act(A64VirContext *context, uint32_t c,
                                        uint8_t res)
 {
-    CodegenContext *e = L->context;
-    vir::Op op = L->function->insns[c].op;
-    const A64VirChain *x = &L->xx;
-    int a = a64_vir_operand_general_register(L, 0, RX16),
+    CodegenContext *e = context->context;
+    vir::Op op = context->function->insns[c].op;
+    const A64VirChain *x = &context->xx;
+    int a = a64_vir_operand_general_register(context, 0, RX16),
         rd = res == vir::VirRegisterNone ? RX16 : a64_vir_general_register(res),
         t = 0; /* (a base in x16: a64_vir_store_lower takes x17) */
 
-    L->chain_consumer = VIR_BLOCK_NONE;
+    context->chain_consumer = VIR_BLOCK_NONE;
     switch (x->kind) {
     case A64VirChainMem:
-        L->index_value = c, L->index_base = a, L->index_extension = x->opt,
-        L->index_shift = x->sh;
+        context->index_value = c, context->index_base = a,
+        context->index_extension = x->opt, context->index_shift = x->sh;
         return;
     case A64VirChainExt: {
         int selected = 0;
@@ -174,7 +176,7 @@ static void a64_vir_chain_consumer_act(A64VirContext *L, uint32_t c,
 
         n->size = 1, n->rd = static_cast<uint8_t>(rd),
         n->rn = static_cast<uint8_t>(a),
-        n->rm = static_cast<uint8_t>(L->index_register),
+        n->rm = static_cast<uint8_t>(context->index_register),
         n->condition = static_cast<uint8_t>(8 + x->opt), n->shift = x->sh;
         return;
     }
@@ -185,13 +187,13 @@ static void a64_vir_chain_consumer_act(A64VirContext *L, uint32_t c,
         } else {
             selected_2 = A64OpAdd;
         }
-        a64_record_emit_three_registers_shifted(e, selected_2, 1, rd, a,
-                                                L->index_register, 0, x->sh);
+        a64_record_emit_three_registers_shifted(
+            e, selected_2, 1, rd, a, context->index_register, 0, x->sh);
     }
         return;
     default: /* A64_VIR_CHAIN_MADDL */
     {
-        if (L->index_register == RX17 || a == RX17) {
+        if (context->index_register == RX17 || a == RX17) {
             t = RX16;
         } else {
             t = RX17;
@@ -204,8 +206,8 @@ static void a64_vir_chain_consumer_act(A64VirContext *L, uint32_t c,
         } else {
             selected_3 = A64OpUmaddl;
         }
-        a64_record_emit_four_registers(e, selected_3, 1, rd, L->index_register,
-                                       t, a);
+        a64_record_emit_four_registers(e, selected_3, 1, rd,
+                                       context->index_register, t, a);
         return;
     }
 }
@@ -214,16 +216,16 @@ static void a64_vir_chain_consumer_act(A64VirContext *L, uint32_t c,
  * is handled (nothing to emit, or the consumer's folded form).  Decided at the chain's first
  * instruction, where the index's register is known: between it and the consumer only remats and
  * reloads into other registers (a constant operand, the base), none before the load or store */
-VPRIV bool a64_vir_chain_fold(A64VirContext *L, uint32_t b, uint32_t i,
+VPRIV bool a64_vir_chain_fold(A64VirContext *context, uint32_t b, uint32_t i,
                               uint8_t res)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     A64VirChain x;
 
-    if (L->chain_consumer != VIR_BLOCK_NONE && i > L->chain_first &&
-        i <= L->chain_consumer) {
-        if (i == L->chain_consumer)
-            a64_vir_chain_consumer_act(L, i, res);
+    if (context->chain_consumer != VIR_BLOCK_NONE && i > context->chain_first &&
+        i <= context->chain_consumer) {
+        if (i == context->chain_consumer)
+            a64_vir_chain_consumer_act(context, i, res);
         return true;
     }
     for (uint32_t c = i;
@@ -234,7 +236,7 @@ VPRIV bool a64_vir_chain_fold(A64VirContext *L, uint32_t b, uint32_t i,
 
         if (op != vir::Op::Ptradd && op != vir::Op::Add && op != vir::Op::Sub)
             continue;
-        if (!a64_vir_chain_info_get(L, b, c, &x) || x.first != i)
+        if (!a64_vir_chain_info_get(context, b, c, &x) || x.first != i)
             return false;
         int selected = 0;
         if (i == c) {
@@ -242,16 +244,16 @@ VPRIV bool a64_vir_chain_fold(A64VirContext *L, uint32_t b, uint32_t i,
         } else {
             selected = 0;
         }
-        r = L->operand_registers[selected];
+        r = context->operand_registers[selected];
         if (r == vir::VirRegisterNone || a64_vir_register_is_float(r) ||
             a64_vir_general_register(r) == RX16 ||
             a64_vir_general_register(r) == RX17)
             return false;
         end = c + (x.kind == A64VirChainMem);
-        for (uint32_t q = L->edit_next;
-             q < L->edit_end && L->allocation->edit[q].pos <= end;
+        for (uint32_t q = context->edit_next;
+             q < context->edit_end && context->allocation->edit[q].pos <= end;
              q++) { /* (those before are at i or earlier) */
-            const vir::Edit *d = &L->allocation->edit[q];
+            const vir::Edit *d = &context->allocation->edit[q];
 
             if (d->pos > i && !(d->pos <= c &&
                                 (d->kind == vir::VirEditRematerialize ||
@@ -259,10 +261,10 @@ VPRIV bool a64_vir_chain_fold(A64VirContext *L, uint32_t b, uint32_t i,
                                 d->dst != r))
                 return false;
         }
-        L->xx = x, L->chain_first = i, L->chain_consumer = c,
-        L->index_register = a64_vir_general_register(r);
+        context->xx = x, context->chain_first = i, context->chain_consumer = c,
+        context->index_register = a64_vir_general_register(r);
         if (i == c)
-            a64_vir_chain_consumer_act(L, i, res);
+            a64_vir_chain_consumer_act(context, i, res);
         return true;
     }
     return false;

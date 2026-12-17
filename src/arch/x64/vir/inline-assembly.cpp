@@ -21,10 +21,10 @@ uint8_t x64_vir_asm_register(uint8_t r)
 
 /* asm statement a's operand k as the printer sees it, from descriptor d
    (value v: an immediate's constant) */
-void x64_vir_asm_operand_set(X64VirContext *L, X64AsmOperand *o, uint32_t d,
-                             uint32_t v)
+void x64_vir_asm_operand_set(X64VirContext *context, X64AsmOperand *o,
+                             uint32_t d, uint32_t v)
 {
-    const vir::Function *f = L->function;
+    const vir::Function *f = context->function;
     uint8_t r = vir_asm_descriptor_register(d);
 
     switch (vir_asm_descriptor_kind(d)) {
@@ -59,12 +59,12 @@ void x64_vir_asm_operand_set(X64VirContext *L, X64AsmOperand *o, uint32_t d,
         } else if (k->op == vir::Op::Iconst) {
             o->value = codegen_value_constant(x64_vir_constant_bits(k));
         } else {
-            x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+            x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
         }
         return;
     }
     default:
-        x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+        x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
     }
 }
 
@@ -141,25 +141,26 @@ void x64_vir_stand_in_move(common::Tbuf *rb, bool load, uint32_t d)
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
    fallthrough a jump, as an invoke's normal edge); p: the operands'
    registers */
-VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
-                             const uint8_t *p, uint32_t n, uint8_t res)
+VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
+                             const vir::Insn *in, const uint8_t *p, uint32_t n,
+                             uint8_t res)
 {
-    CodegenContext *e = L->context;
-    const vir::Function *f = L->function;
+    CodegenContext *e = context->context;
+    const vir::Function *f = context->function;
     cc::Context *c = e->compile_context;
     if (in->a & VIR_ASM_STENCIL) {
         /* (a builtin's code, its block's address in rdi) */
         common::Tbuf *rb = &e->raw;
         size_t start = rb->n;
         if (n < 1 || p[0] != Rdi)
-            x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+            x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
         x64_x86_stencil_append(e, rb, in->a & ~VIR_ASM_STENCIL);
         Record *ri = x64_record_emit(e, X64OpRaw);
         ri->offset = static_cast<int32_t>(start);
         ri->reference = static_cast<uint32_t>(rb->n - start);
         ri->shift = X64RawUser;
-        L->compare_condition = UINT32_MAX, L->carry_value = 0,
-        L->fsetcc_value = 0;
+        context->compare_condition = UINT32_MAX, context->carry_value = 0,
+        context->fsetcc_value = 0;
         return;
     }
     const AstAsmStatement *a = &c->asms[in->a];
@@ -183,9 +184,10 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
                       (f->extra[in->b + 2 + no + 2 * ni] >> R12 & 1);
 
     if (go && f->extra[in->c] != a->nlabel)
-        x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+        x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
     for (uint32_t k = 0; go && k < a->nlabel; k++)
-        labels[k] = x64_vir_edge_target(L, b, 1 + k, f->extra[in->c + 2 + k]);
+        labels[k] =
+            x64_vir_edge_target(context, b, 1 + k, f->extra[in->c + 2 + k]);
     memset(op, 0, (nops + 1) * sizeof(X64AsmOperand));
     for (uint32_t k = 0; k < nops; k++) {
         op[k].type = a->ops[k].type;
@@ -203,7 +205,8 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
     for (uint32_t k = 0; k < no; k++) {
         uint32_t d = f->extra[in->b + 2 + k];
 
-        x64_vir_asm_operand_set(L, &op[vir_asm_descriptor_index(d)], d, 0);
+        x64_vir_asm_operand_set(context, &op[vir_asm_descriptor_index(d)], d,
+                                0);
     }
     for (uint32_t j = 0; j < ni; j++) {
         uint32_t d = f->extra[in->b + 2 + no + 2 * j],
@@ -212,7 +215,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
         X64AsmOperand *o = &op[vir_asm_descriptor_index(d)];
 
         if (r != vir::VirRegisterNone && (j >= n || p[j] != r))
-            x64_vir_fail(L, VIRBUILD_FAILURE(inline_assembly));
+            x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
         if (vir_asm_descriptor_kind(d) == A64AsmOperandOutputSlot) {
             slot_outputs[nslot] = o->register_number;
             slot_registers[nslot++] = x64_vir_asm_register(r);
@@ -224,7 +227,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
             pairs[npairs++] = d;
         if (vir_asm_has_stand_in(d))
             stand_ins[nstand++] = d;
-        x64_vir_asm_operand_set(L, o, d, v);
+        x64_vir_asm_operand_set(context, o, d, v);
     }
     common::Tbuf *rb = &e->raw;
     size_t start = rb->n;
@@ -360,12 +363,13 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
     ri->offset = static_cast<int32_t>(start);
     ri->reference = static_cast<uint32_t>(rb->n - start);
     ri->shift = X64RawUser;
-    L->compare_condition = UINT32_MAX, L->carry_value = 0, L->fsetcc_value = 0;
+    context->compare_condition = UINT32_MAX, context->carry_value = 0,
+    context->fsetcc_value = 0;
     if (go) {
         uint32_t fall = f->extra[in->c + 1];
 
-        x64_vir_edge_emit(L, b, 0);
-        x64_vir_goto_emit(L, b, fall);
+        x64_vir_edge_emit(context, b, 0);
+        x64_vir_goto_emit(context, b, fall);
         return;
     }
     if (no == 1 && res != vir::VirRegisterNone) {
