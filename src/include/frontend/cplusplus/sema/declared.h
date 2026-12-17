@@ -165,6 +165,10 @@ inline bool Variable::parameter() const
 {
     return enclosing() && analysis->entity_table[enclosing()].parameter_scope;
 }
+inline uint32_t Pack::size() const
+{
+    return entity().member_count;
+}
 inline bool Field::bit_field() const
 {
     return entity().bit_field;
@@ -251,7 +255,68 @@ VCC_HANDLE_OF(Field, field,
               x.kind == Entity::Kind::Variable && x.nonstatic_member)
 VCC_HANDLE_OF(Typedef, typedef, x.kind == Entity::Kind::TypedefName)
 VCC_HANDLE_OF(Namespace, namespace, x.kind == Entity::Kind::NamespaceEntity)
+VCC_HANDLE_OF(Enumerator, enumerator, x.kind == Entity::Kind::Enumerator)
+VCC_HANDLE_OF(StructuredBinding, structured_binding,
+              x.kind == Entity::Kind::StructuredBinding)
+VCC_HANDLE_OF(Pack, pack, x.kind == Entity::Kind::Pack)
+VCC_HANDLE_OF(DependentMember, dependent_member,
+              x.kind == Entity::Kind::DependentMember)
+VCC_HANDLE_OF(TypeTransformation, type_transformation,
+              x.kind == Entity::Kind::TypeTransformation)
+VCC_HANDLE_OF(DependentValue, dependent_value,
+              x.kind == Entity::Kind::DependentValue)
+VCC_HANDLE_OF(DependentWritten, dependent_written,
+              x.kind == Entity::Kind::DependentWritten)
 #undef VCC_HANDLE_OF
+
+inline sema::ClassDeclaration SemanticAnalysis::new_class(uint32_t name,
+                                                          EntityIndex scope)
+{
+    return {*this, entity_table.make(Entity::Kind::ClassType, name, scope)};
+}
+inline sema::StructuredBindingDeclaration
+SemanticAnalysis::new_structured_binding(uint32_t name, EntityIndex scope)
+{
+    return {*this,
+            entity_table.make(Entity::Kind::StructuredBinding, name, scope)};
+}
+inline sema::PackDeclaration SemanticAnalysis::new_pack(uint32_t name,
+                                                        EntityIndex scope)
+{
+    return {*this, entity_table.make(Entity::Kind::Pack, name, scope)};
+}
+inline sema::EnumerationDeclaration
+SemanticAnalysis::new_enumeration(uint32_t name, EntityIndex scope)
+{
+    return {*this, entity_table.make(Entity::Kind::Enumeration, name, scope)};
+}
+inline sema::DependentValueDeclaration
+SemanticAnalysis::new_dependent_value(uint32_t name, EntityIndex scope)
+{
+    return {*this,
+            entity_table.make(Entity::Kind::DependentValue, name, scope)};
+}
+inline sema::DependentWrittenDeclaration
+SemanticAnalysis::new_dependent_written(uint32_t name, EntityIndex scope)
+{
+    return {*this,
+            entity_table.make(Entity::Kind::DependentWritten, name, scope)};
+}
+inline Optional<sema::Scope> SemanticAnalysis::as_scope(EntityIndex e) const
+{
+    if (!e)
+        return sema::Scope(*this, e);
+    switch (entity_table[e].kind) {
+    case Entity::Kind::NamespaceEntity:
+    case Entity::Kind::ClassType:
+    case Entity::Kind::Enumeration:
+    case Entity::Kind::Function:
+    case Entity::Kind::BlockScope:
+        return sema::Scope(*this, e);
+    default:
+        return {};
+    }
+}
 
 inline Optional<sema::Template>
 SemanticAnalysis::as_template(EntityIndex e) const

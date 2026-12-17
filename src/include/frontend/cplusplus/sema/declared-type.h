@@ -176,6 +176,144 @@ class Scope : public Declared
     friend class cplusplus::SemanticAnalysis;
 };
 
+/* [dcl.enum]: an enumerator */
+class Enumerator : public Declared
+{
+  public:
+    Enumerator() = default;
+    friend bool operator==(Enumerator a, Enumerator b)
+    {
+        return a.id == b.id;
+    }
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
+/* [dcl.struct.bind]: one name of a structured binding */
+class StructuredBinding : public Declared
+{
+  public:
+    StructuredBinding() = default;
+    friend bool operator==(StructuredBinding a, StructuredBinding b)
+    {
+        return a.id == b.id;
+    }
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
+/* [temp.variadic]: a pack with its elements */
+class Pack : public Declared
+{
+  public:
+    Pack() = default;
+    friend bool operator==(Pack a, Pack b)
+    {
+        return a.id == b.id;
+    }
+    uint32_t size() const;
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
+/* an enumeration being declared; sema::Enum answers for one */
+class Enumeration : public Declared
+{
+  public:
+    Enumeration() = default;
+    friend bool operator==(Enumeration a, Enumeration b)
+    {
+        return a.id == b.id;
+    }
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
+/* [temp.res]: typename Q::name with Q dependent (no entity
+   of the standard's) */
+class DependentMember : public Declared
+{
+  public:
+    DependentMember() = default;
+    friend bool operator==(DependentMember a, DependentMember b)
+    {
+        return a.id == b.id;
+    }
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
+/* [ext:clang_type_traits]: a transformation of a dependent type */
+class TypeTransformation : public Declared
+{
+  public:
+    TypeTransformation() = default;
+    friend bool operator==(TypeTransformation a, TypeTransformation b)
+    {
+        return a.id == b.id;
+    }
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
+/* [temp.dep.constexpr]: a value-dependent template argument */
+class DependentValue : public Declared
+{
+  public:
+    DependentValue() = default;
+    friend bool operator==(DependentValue a, DependentValue b)
+    {
+        return a.id == b.id;
+    }
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
+/* [temp.dep.type]: a dependent type known only as written */
+class DependentWritten : public Declared
+{
+  public:
+    DependentWritten() = default;
+    friend bool operator==(DependentWritten a, DependentWritten b)
+    {
+        return a.id == b.id;
+    }
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
 /*
  * An entity new_X has just made: the facts its declaration gives it are
  * recorded through this handle.  A handle found later only answers.
@@ -263,6 +401,41 @@ class ScopeDeclaration : public Declaring<Scope>
     void declare_parameter_scope() const;
     void declare_template_scope() const;
 
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+class StructuredBindingDeclaration : public Declaring<StructuredBinding>
+{
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+class PackDeclaration : public Declaring<Pack>
+{
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+class EnumerationDeclaration : public Declaring<Enumeration>
+{
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+class DependentValueDeclaration : public Declaring<DependentValue>
+{
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+class DependentWrittenDeclaration : public Declaring<DependentWritten>
+{
   private:
     friend class cplusplus::SemanticAnalysis;
     using Declaring::Declaring;

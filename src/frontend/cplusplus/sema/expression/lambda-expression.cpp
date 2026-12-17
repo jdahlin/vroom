@@ -280,8 +280,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                     again.append(member_closure_captures[k.first_capture + i]);
                 return closure_object(l, again, m);
             }
-    const sema::Class c =
-        class_of(entity_table.make(Entity::Kind::ClassType, 0, scope));
+    const sema::Class c = new_class(0, scope);
     entity_table.set(entity_table[c], &EntityDetails::closure_variable, member);
     entity_table.set(entity_table[c],
                      &EntityDetails::default_argument_parameter,
@@ -453,8 +452,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     l.default_capture = CaptureDefault::Copy;
     if (function_state.this_entity)
         l.enclosing_this = entity_table[function_state.this_entity].type;
-    const sema::Class c =
-        class_of(entity_table.make(Entity::Kind::ClassType, 0, current_scope));
+    const sema::Class c = new_class(0, current_scope);
     entity_table[c].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, c), cv_none);
     entity_table[c].defined = true;

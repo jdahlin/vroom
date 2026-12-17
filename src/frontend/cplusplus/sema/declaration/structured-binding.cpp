@@ -618,8 +618,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
             return not_supported_because(
                 declaration, "basic.scope.declarative",
                 "a binding name already declared in the scope");
-        EntityIndex b = entity_table.make(Entity::Kind::StructuredBinding, name,
-                                          current_scope);
+        EntityIndex b = new_structured_binding(name, current_scope);
         entity_table.bind(current_scope, name, b);
         if (!first_binding)
             first_binding = b;

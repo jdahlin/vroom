@@ -2906,6 +2906,33 @@ class SemanticAnalysis
     friend class sema::Specialization;
     Optional<sema::Template> as_template(EntityIndex e) const;
     Optional<sema::Specialization> as_specialization(EntityIndex e) const;
+    sema::ClassDeclaration new_class(uint32_t name, EntityIndex scope);
+    sema::StructuredBindingDeclaration
+    new_structured_binding(uint32_t name, EntityIndex scope);
+    sema::PackDeclaration new_pack(uint32_t name, EntityIndex scope);
+    sema::EnumerationDeclaration new_enumeration(uint32_t name,
+                                                 EntityIndex scope);
+    sema::DependentValueDeclaration new_dependent_value(uint32_t name,
+                                                        EntityIndex scope);
+    sema::DependentWrittenDeclaration new_dependent_written(uint32_t name,
+                                                            EntityIndex scope);
+    Optional<sema::Enumerator> as_enumerator(EntityIndex e) const;
+    sema::Enumerator enumerator_of(EntityIndex e) const;
+    Optional<sema::StructuredBinding>
+    as_structured_binding(EntityIndex e) const;
+    sema::StructuredBinding structured_binding_of(EntityIndex e) const;
+    Optional<sema::Pack> as_pack(EntityIndex e) const;
+    sema::Pack pack_of(EntityIndex e) const;
+    Optional<sema::DependentMember> as_dependent_member(EntityIndex e) const;
+    sema::DependentMember dependent_member_of(EntityIndex e) const;
+    Optional<sema::TypeTransformation>
+    as_type_transformation(EntityIndex e) const;
+    sema::TypeTransformation type_transformation_of(EntityIndex e) const;
+    Optional<sema::DependentValue> as_dependent_value(EntityIndex e) const;
+    sema::DependentValue dependent_value_of(EntityIndex e) const;
+    Optional<sema::DependentWritten> as_dependent_written(EntityIndex e) const;
+    sema::DependentWritten dependent_written_of(EntityIndex e) const;
+    Optional<sema::Scope> as_scope(EntityIndex e) const;
     sema::Template new_template(const FunctionTemplate &record);
     sema::Specialization new_specialization(const InstantiationRecord &record);
     /* none for EntityIndex{} */

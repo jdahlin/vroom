@@ -375,7 +375,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
 sema::Enum SemanticAnalysis::make_enumeration(uint32_t name, EntityIndex scope,
                                               EntityIndex hider)
 {
-    EntityIndex e = entity_table.make(Entity::Kind::Enumeration, name, scope);
+    EntityIndex e = new_enumeration(name, scope);
     Entity &x = entity_table[e];
     x.access = declaration_access;
     if (is_namespace(scope)) {

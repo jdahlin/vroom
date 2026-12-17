@@ -931,7 +931,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         c = instantiations[InstantiationRef::from_number(specialization)]
                 .specialization;
         if (!c)
-            c = entity_table.make(Entity::Kind::ClassType, name, scope);
+            c = new_class(name, scope);
         entity_table[c].linkage_of_name = Entity::Linkage::External;
         if (within_unnamed_namespace(scope))
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
@@ -1021,7 +1021,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     } else if (unnamed) {
         /* [basic.link]/4: an unnamed class has no linkage until a typedef
            names it for linkage purposes (declare) */
-        c = entity_table.make(Entity::Kind::ClassType, 0, scope);
+        c = new_class(0, scope);
         entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, c), cv_none);
         /* [impl.clang] one that is a member of a class has the class's
@@ -1078,7 +1078,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                               "a union, and only to one",
                               "dcl.type.elab");
     } else {
-        c = entity_table.make(Entity::Kind::ClassType, name, scope);
+        c = new_class(name, scope);
         /* [basic.link]/2.3: a local class's name has no linkage; a nested
            class's is its enclosing class's */
         /* [basic.link]/4: a named class of namespace scope has the
@@ -2247,8 +2247,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
 sema::Class SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
                                             bool is_union, TokenIndex class_key)
 {
-    const sema::Class c =
-        class_of(entity_table.make(Entity::Kind::ClassType, name, scope));
+    const sema::Class c = new_class(name, scope);
     /* [basic.link]/4: a named class of namespace scope has its namespace's
        linkage; [basic.link]/8: one of a block scope none */
     if (is_namespace(scope)) {
@@ -2831,8 +2830,7 @@ bool SemanticAnalysis::nested_class_awaits(sema::Class c, SyntaxRef declaration,
     uint32_t name = tokens.identifier(head.identifier().token());
     if (entity_table.find(c, name))
         return false;
-    const sema::Class e =
-        class_of(entity_table.make(Entity::Kind::ClassType, name, c));
+    const sema::Class e = new_class(name, c);
     entity_table[e].linkage_of_name = c.linkage_of_name();
     entity_table[e].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, e), cv_none);

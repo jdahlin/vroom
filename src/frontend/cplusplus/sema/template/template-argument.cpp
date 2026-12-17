@@ -371,7 +371,7 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
                 entity_table[bound].kind == Entity::Kind::DependentValue)
                 return bound;
         if (written.is_identifier())
-            return entity_table.make(Entity::Kind::DependentValue, 0, 0);
+            return new_dependent_value(0, 0);
     }
     QualifiedType type;
     if (!written.is_token())
@@ -406,7 +406,7 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
                 return d;
         }
     }
-    EntityIndex e = entity_table.make(Entity::Kind::DependentValue, 0, 0);
+    EntityIndex e = new_dependent_value(0, 0);
     entity_table[e].type = type;
     /* (a literal has no node a type could keep: its token) */
     if (written.is_token())

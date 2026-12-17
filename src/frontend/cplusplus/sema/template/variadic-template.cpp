@@ -320,7 +320,7 @@ SemanticAnalysis::make_bound_pack(EntityIndex scope, uint32_t name,
                                   CheckedSpan<const EntityIndex> elements)
 {
     auto count = elements.size();
-    EntityIndex e = entity_table.make(Entity::Kind::Pack, name, scope);
+    EntityIndex e = new_pack(name, scope);
     entity_table[e].value = pack_elements.size();
     entity_table[e].member_count = count;
     entity_table[e].defined = true;

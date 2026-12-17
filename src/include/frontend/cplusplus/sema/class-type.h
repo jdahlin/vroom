@@ -200,7 +200,19 @@ class Class : public Declared
   private:
     friend class cplusplus::SemanticAnalysis;
     friend struct BaseClassSteps;
+
+  protected:
     using Declared::Declared;
+
+  private:
+};
+
+/* a class new_class has just made */
+class ClassDeclaration : public Declaring<Class>
+{
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
 };
 
 } // namespace cplusplus::sema

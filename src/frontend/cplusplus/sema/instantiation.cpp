@@ -1011,8 +1011,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
            __desugars_to_v<__plus_tag, plus<void>, ...> before
            plus<void>'s explicit specialization, [temp.expl.spec]/7) */
         EntityIndex scope = entity_table[ft.entity].enclosing;
-        c = entity_table.make(Entity::Kind::ClassType,
-                              entity_table[ft.entity].name, scope);
+        c = new_class(entity_table[ft.entity].name, scope);
         entity_table[c].linkage_of_name =
             entity_table[ft.entity].linkage_of_name;
         entity_table[c].type = QualifiedType::make(
