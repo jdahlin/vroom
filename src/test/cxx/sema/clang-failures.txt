@@ -21,7 +21,6 @@ lookup CXX/dcl.dcl/dcl.attr/dcl.attr.noreturn/p1.cpp -std=c++11: 50:3: `test_typ
 lower SemaCXX/PR38913.cpp -std=gnu++17: v++ -c defines ['_Z1bv'] clang -O0 does not, not ['_Z1bB4BTAGv']
 lower SemaCXX/ms-no-rtti-data.cpp -std=gnu++17: v++ -c defines [] clang -O0 does not, not ['_ZTIP1B', '_ZTSP1B']
 lower SemaCXX/no-rtti-data.cpp -std=gnu++17: v++ -c defines [] clang -O0 does not, not ['_ZTIP1B', '_ZTSP1B']
-lower SemaCXX/noreturn-vars.cpp -std=gnu++17: v++ -c defines ['_ZL10const_fptr', '_ZL15const_fptr_cast', '_ZL15const_fptr_list'] clang -O0 does not, not []
 lower SemaCXX/paren-list-init-expr.cpp -std=c++20: v++ -c defines [] clang -O0 does not, not ['_Z7CallNewILb1EEvv']
 lower SemaCXX/pr30559.cpp -std=c++11: v++ -c defines [] clang -O0 does not, not ['_Z1fI1BLi0EEvv']
 lower SemaCXX/typeid-ref.cpp -std=gnu++17: v++ -c defines [] clang -O0 does not, not ['_ZTI1X', '_ZTS1X']

@@ -11654,7 +11654,19 @@ Value Emitter::conversion(const SemanticNode &n)
                    the variable is not odr-used */
                 bool address = record(x.type).kind == Type::Kind::Pointer ||
                                data_member_pointer(x.type);
-                if (address && x.constexpr_ && x.definition &&
+                /* (an internal const pointer's constant initializer too,
+                   as clang folds it and drops the variable) */
+                bool folded =
+                    x.constexpr_ ||
+                    (!x.automatic &&
+                     x.linkage_of_name != Entity::Linkage::External &&
+                     x.type.cv().has(cv_const) && x.definition &&
+                     (node(x.definition).evaluation == Constness::Constant ||
+                      (node(x.definition).kind ==
+                           SemanticNode::Kind::Conversion &&
+                       node(x.definition).conversion() ==
+                           ConversionKind::FunctionToPointer)));
+                if (address && folded && x.definition &&
                     node(x.definition).category == ValueCategory::Prvalue &&
                     record(node(x.definition).type).kind == record(x.type).kind)
                     return value(x.definition);
