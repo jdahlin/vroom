@@ -493,8 +493,9 @@ inline constexpr uint8_t UWOP_SAVE_NONVOL_FAR = 5;
 inline constexpr uint8_t UWOP_SAVE_XMM128 = 8;
 inline constexpr uint8_t UWOP_SAVE_XMM128_FAR = 9;
 inline constexpr uint8_t UWOP_PUSH_MACHFRAME = 10;
-inline constexpr uint8_t UNW_FLAG_EHANDLER = 0x01;
-inline constexpr uint8_t UNW_FLAG_UHANDLER = 0x02;
+/* (the spec's UNW_FLAG_EHANDLER and UHANDLER, which <winnt.h> defines as macros) */
+inline constexpr uint8_t UNW_FLAG_EHANDLER_VALUE = 0x01;
+inline constexpr uint8_t UNW_FLAG_UHANDLER_VALUE = 0x02;
 const char *coff_seh_proc(obj::ElfObj *o, uint32_t function_sym,
                           uint32_t label);
 /* .seh_pushreg reg; .seh_stackalloc size; .seh_setframe reg, off; .seh_savereg reg, off;
