@@ -104,6 +104,9 @@ static bool conditional_is_true(pp::Context *p, const pp::PpContext *c,
                      "macro name missing");
             return false;
         }
+        if (pp::alternative_token_macro_name(
+                p, c->lexed_tokens[b].id, c->location + c->lexed_tokens[b].off))
+            return false;
         def = pp::macro_is_defined(p, c->lexed_tokens[b].id);
         if ((d->kind == pp::PpDirectiveIfdef ||
              d->kind == pp::PpDirectiveElifdef)) {
@@ -628,6 +631,10 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         pp::directive_extra_tokens_check(p, c, d);
         if (b + 1 < e &&
             c->lexed_tokens[b + 1].kind == lex::LexTokenIdentifier) {
+            if (pp::alternative_token_macro_name(
+                    p, c->lexed_tokens[b + 1].id,
+                    c->location + c->lexed_tokens[b + 1].off))
+                return 0;
             /* -dD: the predefines' #undef of a macro they never defined (x86's feature macros) is
 			   not clang's: it prints the predefined macros, not how vcc builds them */
             bool shown =

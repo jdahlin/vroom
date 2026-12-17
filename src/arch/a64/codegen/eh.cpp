@@ -33,7 +33,7 @@ VPRIV uint32_t a64_eh_pad_node(CodegenContext *e, uint32_t label,
         if (e->eh_nodes[k].pad == label)
             return k;
     if (e->eh_node_count + 1 >= e->eh_node_capacity)
-        codegen_fatal_report(e, 0, "too many landing landing_pads");
+        codegen_fatal_report(e, 0, "too many landing pads");
     uint32_t k = ++e->eh_node_count;
 
     e->eh_nodes[k] = VCC_LITERAL(struct CodegenEhNode, .symbol = 0, .parent = 0,

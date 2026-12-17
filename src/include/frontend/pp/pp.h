@@ -73,6 +73,7 @@ struct Opts {
         *cwd;  /* relative paths are relative to this (NULL: process cwd) */
     int errfd; /* diagnostics (0: stderr) */
     int asm_mode; /* assembler-with-cpp: unknown directives pass, # need not stringify */
+    int no_operator_names; /* C++: -fno-operator-names, `and` is an identifier */
     int cxx; /* C++ (its standard's year): true/false in #if, __has_cpp_attribute */
     int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
     int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */

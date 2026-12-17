@@ -42,6 +42,18 @@ static void token_number_make(pp::Context *p, pp::Ptok *t, unsigned long long v)
                   pp::PpTokenFlagNoExpand);
 }
 
+/* a feature test's answer: clang writes a version (201907L) as a long */
+static void token_answer_make(pp::Context *p, pp::Ptok *t, unsigned long long v)
+{
+    pp::token_number_make(p, t, v);
+    if (v > 1) {
+        char *end = const_cast<char *>(t->s) + t->len;
+
+        *end = 'L';
+        t->len++;
+    }
+}
+
 static void token_string_make(pp::Context *p, pp::Ptok *t, const char *s,
                               size_t n)
 {
@@ -145,8 +157,10 @@ VPRIV bool header_name_read(pp::Context *p, char *buf, size_t cap, size_t *len,
 
 /* "(" ... ")" as one spelling, for the feature tests */
 static bool feature_argument_read(pp::Context *p, char *buf, size_t cap,
-                                  uint32_t loc)
+                                  uint32_t loc, bool identifier)
 {
+    const char *bad = nullptr;
+    bool first = true;
     size_t n = 0;
     int depth = 0;
     pp::Ptok t;
@@ -164,10 +178,23 @@ static bool feature_argument_read(pp::Context *p, char *buf, size_t cap,
             depth++;
         if (t.kind == lex::LexTokenRightParen && !depth--)
             break;
+        if (identifier && !bad) {
+            if (first && t.kind != lex::LexTokenIdentifier)
+                bad = "builtin feature check macro requires a parenthesized "
+                      "identifier";
+            else if (!depth && t.kind == lex::LexTokenComma)
+                bad = "too many arguments provided to function-like macro "
+                      "invocation";
+            if (bad)
+                PP_ERROR(p, t.loc, "%s", bad);
+        }
+        first = false;
         if (n + t.len + 1 >= cap)
             return false;
         n = static_cast<size_t>(pp::token_spell_to(buf + n, &t) - buf);
     }
+    if (bad) /* clang: the answer is 0 */
+        n = 0;
     buf[n] = 0;
     return true;
 }
@@ -567,16 +594,18 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                                   pp::embed_has_query(p, fc, t->loc)));
         break;
     case pp::PpBuiltinIsIdentifier:
-        if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc))
+        if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc,
+                                       false))
             return 1;
         pp::token_number_make(p, t, 1);
         break;
     default:
-        if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc)) {
+        if (!pp::feature_argument_read(p, buf.data(), sizeof(buf), t->loc,
+                                       m->builtin != pp::PpBuiltinHasWarning)) {
             PP_ERROR(p, t->loc, "malformed feature test");
             return 1;
         }
-        pp::token_number_make(
+        pp::token_answer_make(
             p, t,
             static_cast<unsigned long long>(
                 pp::feature_query_answer(p, m->builtin, buf.data(), t->loc)));

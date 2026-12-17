@@ -12,7 +12,7 @@
 #define cache_flush vlex_cache_flush_ref
 #define vcache_epoch vcache_epoch_ref
 #define file_trigraphs_replace vlex_trigraphs_ref
-#define file_digit_separators_remove vlex_digitsep_ref
+#define file_digit_separators_join vlex_digitsep_ref
 #define file_c89_convert vlex_c89_ref
 #define file_without_digraphs vlex_nodigraphs_ref
 #define file_load_uncached vlex_load_uncached_ref

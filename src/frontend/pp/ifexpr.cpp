@@ -1,6 +1,7 @@
 /* vcc preprocessor: #if expressions */
 #include "port/cpu.h"
 #include "pp-internal.h"
+#include <array>
 
 namespace pp
 {
@@ -183,10 +184,68 @@ struct IfEvaluation {
     bool failed;
 };
 
+struct AlternativeToken {
+    const char *name, *primary;
+    uint8_t kind;
+};
+
+static const AlternativeToken *alternative_token_find(uint32_t id)
+{
+    static constexpr auto alternatives = std::to_array<AlternativeToken>({
+        {.name = "and",
+         .primary = "&&",
+         .kind = lex::LexTokenAmpersandAmpersand},
+        {.name = "and_eq",
+         .primary = "&=",
+         .kind = lex::LexTokenAmpersandEqual},
+        {.name = "bitand", .primary = "&", .kind = lex::LexTokenAmpersand},
+        {.name = "bitor", .primary = "|", .kind = lex::LexTokenPipe},
+        {.name = "compl", .primary = "~", .kind = lex::LexTokenTilde},
+        {.name = "not", .primary = "!", .kind = lex::LexTokenExclamation},
+        {.name = "not_eq",
+         .primary = "!=",
+         .kind = lex::LexTokenExclamationEqual},
+        {.name = "or", .primary = "||", .kind = lex::LexTokenPipePipe},
+        {.name = "or_eq", .primary = "|=", .kind = lex::LexTokenPipeEqual},
+        {.name = "xor", .primary = "^", .kind = lex::LexTokenCaret},
+        {.name = "xor_eq", .primary = "^=", .kind = lex::LexTokenCaretEqual},
+    });
+    const auto &entry = common::intern_ents[id];
+
+    for (const AlternativeToken &a : alternatives)
+        if (entry.len == strlen(a.name) && !memcmp(entry.s, a.name, entry.len))
+            return &a;
+    return nullptr;
+}
+
+/* C++: the alternative tokens ([lex.digraph]) are operators, not names */
+static void alternative_token_replace(pp::Ptok *t)
+{
+    if (const AlternativeToken *a = pp::alternative_token_find(t->id))
+        t->kind = a->kind;
+}
+
+/* [lex.key]/2: so none of them names a macro */
+VPRIV bool alternative_token_macro_name(pp::Context *p, uint32_t id,
+                                        uint32_t loc)
+{
+    if (!p->options->cxx || p->options->no_operator_names)
+        return false;
+    const AlternativeToken *a = pp::alternative_token_find(id);
+    if (!a)
+        return false;
+    PP_ERROR(p, loc, "C++ operator '%s' (aka '%s') used as a macro name",
+             a->name, a->primary);
+    return true;
+}
+
 static void if_token_advance(pp::IfEvaluation *e)
 {
     e->previous_location = e->lookahead.loc;
     pp::token_expanded_next(e->p, &e->lookahead);
+    if (e->p->options->cxx && !e->p->options->no_operator_names &&
+        e->lookahead.kind == lex::LexTokenIdentifier)
+        pp::alternative_token_replace(&e->lookahead);
 }
 
 static pp::IfValue if_comma_parse(pp::IfEvaluation *e, bool live);
@@ -279,6 +338,10 @@ static pp::IfValue if_primary_parse_inner(pp::IfEvaluation *e, bool live)
                 pp::token_raw_next(p, &n);
             if (n.kind != lex::LexTokenIdentifier) {
                 PP_ERROR(p, e->loc, "macro name must be an identifier");
+                e->failed = true;
+                return r;
+            }
+            if (pp::alternative_token_macro_name(p, n.id, n.loc)) {
                 e->failed = true;
                 return r;
             }
@@ -570,8 +633,18 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
     pp::context_directive_line_push(p, fc, b, e);
     p->in_directive++;
     pp::if_token_advance(&evaluation);
-    r = pp::if_comma_parse(&evaluation, true);
+    /* C++: a constant-expression has no comma operator at its top */
+    if (p->options->cxx)
+        r = pp::if_conditional_parse(&evaluation, true);
+    else
+        r = pp::if_comma_parse(&evaluation, true);
     p->in_directive--;
+    if (!evaluation.failed && p->options->cxx &&
+        evaluation.lookahead.kind == lex::LexTokenComma) {
+        PP_ERROR(p, evaluation.lookahead.loc,
+                 "expected end of line in preprocessor expression");
+        evaluation.failed = true;
+    }
     if (!evaluation.failed && evaluation.lookahead.kind != lex::LexTokenEof) {
         /* clang: at the token, the operand before it underlined */
         pp::DiagSpan sp = {.b = evaluation.primary_first,

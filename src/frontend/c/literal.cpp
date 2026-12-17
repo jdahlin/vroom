@@ -46,6 +46,16 @@ static VNOINLINE uint32_t literal_number_parse_slow(cc::Context *c,
     char *tmp = VALLOCA(char, t->len + 1);
     size_t n = 0;
     const char *s = pp::token_spell(t, tmp, &n);
+    char *joined = VALLOCA(char, n + 1);
+    size_t m = 0;
+
+    /* digit separators (1'000) do not take part in the value */
+    for (size_t i = 0; i < n; i++)
+        if (s[i] != '\'')
+            joined[m++] = s[i];
+    joined[m] = 0;
+    s = joined;
+    n = m;
 
     for (size_t k = n; k > 0 && strchr("fFlLuUiIjJ", s[k - 1]); k--) {
         if (strchr("iIjJ", s[k - 1])) {

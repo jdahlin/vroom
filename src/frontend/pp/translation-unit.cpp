@@ -125,6 +125,7 @@ pp::Context *pp_open(const pp::Opts *o)
 
     common::intern_init();
     p->options = o;
+    p->identifier_hooks = o->asm_mode || (o->cxx >= 20 && o->cxx < 98);
     p->warning_cache_options =
         nullptr; /* (the region may be a previous TU's) */
     {
@@ -189,13 +190,13 @@ pp::Context *pp_open(const pp::Opts *o)
     if (o->main_src) {
         mf = pp::stdin_file_lex(p, o);
         if (o->trigraphs)
-            mf = lex::file_trigraphs_replace(mf);
+            mf = lex::file_trigraphs_replace(mf, o->cxx != 0);
         if (o->c89)
             mf = lex::file_c89_convert(mf);
         if (o->no_digraphs)
             mf = lex::file_without_digraphs(mf);
         if (pp::digit_separators(o))
-            mf = lex::file_digit_separators_remove(mf);
+            mf = lex::file_digit_separators_join(mf);
     } else {
         /* the caller's string is unpadded; lex_file_get hashes by words (ASan) */
         size_t ml = strlen(o->main);

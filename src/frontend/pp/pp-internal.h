@@ -361,6 +361,9 @@ struct MacroDefineRecord;
 struct Context {
     pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
+    /* assembler mode or C++20: identifiers that are no macro have more to
+       do (identifier_hooks_run); one test for C */
+    bool identifier_hooks;
     pp::PpContext *contexts;
     int context_depth, file_context_count;
     common::Arena permanent_region, temporary_region;
@@ -544,6 +547,8 @@ struct IfValue {
 VPRIV void *address_space_reserve(size_t n);
 static inline int unsigned_format(char *b, unsigned long long v);
 /* next-token.c */
+VPRIV bool token_spelling_equals(const lex::File *f, const lex::Token *v,
+                                 const char *s);
 VPRIV void header_cache_mode_set(pp::Context *p, int mode);
 /* file.c */
 extern std::atomic<size_t> shared_region_used;
@@ -1086,6 +1091,7 @@ static inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
 
 /* the next fully expanded token */
 VPRIV VNOINLINE VCOLD void dollar_split(pp::Context *p, pp::Ptok *t);
+VPRIV void identifier_hooks_run(pp::Context *p, pp::Ptok *t);
 
 static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
                                                       pp::Ptok *t)
@@ -1098,12 +1104,15 @@ static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
         return;
     e = pp::macro_read_token(p, t, 0);
     if (!e) [[likely]] {
-        if (p->options->asm_mode && t->s[0] == '$') [[unlikely]]
-            pp::dollar_split(p, t);
+        if (p->identifier_hooks) [[unlikely]]
+            pp::identifier_hooks_run(p, t);
         return;
     }
     pp::token_expanded_next_slow(p, t, e);
 }
+
+VPRIV bool alternative_token_macro_name(pp::Context *p, uint32_t id,
+                                        uint32_t loc);
 
 static inline VALWAYS_INLINE void token_next_resetting_temporary(pp::Context *p,
                                                                  pp::Ptok *t)
