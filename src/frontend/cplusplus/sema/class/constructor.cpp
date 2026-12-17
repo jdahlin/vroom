@@ -2330,7 +2330,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     SyntaxElement list, SemanticIndex &built,
     Optional<const struct InheritedCall &> inherited)
 {
-    EntityIndex c = entity_of(current_class());
+    const sema::Class c = current_class().value();
     TokenIndex at = current_declaration.first_token();
     if (defining_defaulted_member)
         at = default_constructor_location(function_state.function, at);
@@ -2469,8 +2469,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
        initialized in the order they were declared": the subobjects in that
        order */
     OwnedArray<EntityIndex> subobjects;
-    const sema::Class cls = class_of(c);
-    construction_order(cls, subobjects);
+    construction_order(c, subobjects);
     uint32_t base_count = 0;
     for (EntityIndex e : subobjects)
         if (entity_table[e].base_subobject)
@@ -2592,7 +2591,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                    base class and an inherited virtual base class, the
                    mem-initializer is ill-formed." */
                 if (e && !entity_table[e].virtual_base &&
-                    virtual_base_of(cls, class_of(base)))
+                    virtual_base_of(c, class_of(base)))
                     return ill_formed_at_token(
                         id,
                         "if a mem-initializer-id is ambiguous because it "
@@ -2603,7 +2602,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 /* [class.base.init]/2: "a direct or virtual base" */
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType)
-                    e = virtual_base_of(cls, class_of(base));
+                    e = virtual_base_of(c, class_of(base));
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType) {
                     bool ambiguous = false;
@@ -3253,13 +3252,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     OwnedArray<SemanticIndex> statements;
     for (uint32_t i = 0; i < initialized.size(); i++) {
         if (i == base_count)
-            if (SemanticIndex store = vtable_pointer_store(class_of(c), at))
+            if (SemanticIndex store = vtable_pointer_store(c, at))
                 statements.append(store);
         if (initialized[i])
             statements.append(initialized[i]);
     }
     if (initialized.size() == base_count)
-        if (SemanticIndex store = vtable_pointer_store(class_of(c), at))
+        if (SemanticIndex store = vtable_pointer_store(c, at))
             statements.append(store);
     built = block_statement(at, statements);
     return AnalysisResult::WellFormed;
