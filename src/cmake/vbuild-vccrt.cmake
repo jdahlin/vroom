@@ -8,7 +8,7 @@ foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files)
   target_sources(vbuild PRIVATE $<TARGET_OBJECTS:${lib}>)
 endforeach()
 target_include_directories(vbuild PRIVATE "${SRC}/include" "${SRC}/include/host-${host_layer}")
-target_compile_options(vbuild PRIVATE -std=c++23 -O2 -g -Wall -Wextra ${vcc_werror_flag} -Wno-missing-field-initializers -pthread)
+target_compile_options(vbuild PRIVATE -std=c++23 -O2 -g -Wall -Wextra ${vcc_werror_flag} -Wno-missing-field-initializers ${san_flags} -pthread)
 target_link_options(vbuild PRIVATE ${vcc_ldflags} -pthread)
 target_link_libraries(vbuild PRIVATE ${host_libs})
 
