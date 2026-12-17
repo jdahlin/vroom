@@ -277,6 +277,7 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     {.name = "no_sanitize_thread", .flag = {}},
     /* (only a stack trace could tell a tail call from a call) */
     {.name = "disable_tail_calls", .flag = {}},
+    {.name = "analyzer_noreturn", .flag = {}},
     /* clang's noescape: a pointer parameter does not escape the call
        (libc++'s _LIBCPP_NOESCAPE), a promise vcc does not use */
     {.name = "noescape", .flag = {}},
