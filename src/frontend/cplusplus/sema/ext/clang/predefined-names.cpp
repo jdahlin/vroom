@@ -125,7 +125,7 @@ static void spell_arguments(SemanticAnalysis &a, EntityIndex spec,
                             OwnedBuffer &out)
 {
     bool first = true;
-    uint32_t count = a.shown_template_arguments(spec);
+    uint32_t count = a.shown_template_arguments(a.class_of(spec));
     for (uint32_t i = 0; i < count; i++) {
         uint32_t pack = a.specialization_pack(spec, i);
         uint32_t n = 1;
@@ -149,18 +149,21 @@ static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
     uint64_t v = 0;
     bool negative = false;
     uint32_t parameter = 0;
-    EntityIndex named = 0;
-    if (a.specialization_template_name(spec, i, named, parameter, element)) {
+    Optional<sema::Declared> named;
+    if (a.specialization_template_name(a.declared_of(spec), i, named, parameter,
+                                       element)) {
         /* a template template-argument: the template's name */
         if (!named) {
             a.pretty_sugar_lost = true;
             return;
         }
-        type_scope_prefix(a, a.entity_table[named].enclosing, named, out);
+        type_scope_prefix(a, a.entity_table[named].enclosing, a.index_of(named),
+                          out);
         append_identifier(a, a.entity_table[named].name, out);
         return;
     }
-    if (!a.specialization_value(spec, i, v, negative, parameter, element)) {
+    if (!a.specialization_value(a.declared_of(spec), i, v, negative, parameter,
+                                element)) {
         OwnedBuffer none;
         spell_type(a, a.specialization_argument(spec, i, element), none, out);
         return;
@@ -573,8 +576,7 @@ static void join_element(SemanticAnalysis &a, SyntaxElement e, OwnedBuffer &out)
    C<T, U>), 0 if none */
 static EntityIndex enclosing_specialization(SemanticAnalysis &a, EntityIndex f)
 {
-    for (EntityIndex e = a.entity_table[f].enclosing; e;
-         e = a.entity_table[e].enclosing)
+    for (sema::Scope e = a.declaring_scope(f); !e.global(); e = e.parent(a))
         if (a.entity_table[e].kind == Entity::Kind::ClassType &&
             a.entity_table[e].instantiation && a.specialized_template(e))
             return e;
@@ -1142,8 +1144,8 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
     return true;
 }
 
-bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
-                                            TokenIndex end)
+bool SemanticAnalysis::note_preferred_names(sema::TemplateName t,
+                                            TokenIndex first, TokenIndex end)
 {
     OwnedArray<PreferredName> found_names;
     for (TokenIndex i = first; i + 2 < end; i++) {
@@ -1153,25 +1155,27 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
         if (!spelled_token(*this, i + 1, "("))
             return false;
         TokenIndex k = i + 2;
-        EntityIndex found = 0;
+        EntityIndex found = {};
         TokenIndex close = 0;
         /* N or ns::N, then ) */
         if (tokens[k].kind != TokenKind::Identifier)
             return false;
         if (k + 3 < end && spelled_token(*this, k + 1, "::") &&
             tokens[k + 2].kind == TokenKind::Identifier) {
-            EntityIndex scope =
+            EntityIndex scope = index_of(
                 lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
-                    .entity;
-            if (!scope || !is_namespace(scope))
+                    .entity);
+            if (!scope || !is_namespace(declared_or_none(scope)))
                 return false;
-            found = lookup_qualified(scope, tokens.identifier(k + 2),
-                                     LookupFilter::Any)
-                        .entity;
+            found = index_of(lookup_qualified(scope_at(scope),
+                                              tokens.identifier(k + 2),
+                                              LookupFilter::Any)
+                                 .entity);
             close = k + 3;
         } else {
-            found = lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
-                        .entity;
+            found = index_of(
+                lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
+                    .entity);
             close = k + 1;
         }
         if (close >= end || !spelled_token(*this, close, ")"))
@@ -1197,20 +1201,21 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
     return !found_names.empty();
 }
 
-EntityIndex SemanticAnalysis::function_around_block(EntityIndex f) const
+EntityIndex
+SemanticAnalysis::function_around_block(Optional<sema::Function> f) const
 {
     /* (a nested block's record follows the one around it, so one walk
        from the end reaches the function) */
-    EntityIndex at = f;
+    EntityIndex at = index_of(f);
     for (uint32_t i = block_functions.size(); i > 0; i--)
         if (block_functions[i - 1].call == at)
             at = block_functions[i - 1].outer;
-    if (at == f)
+    if (at == index_of(f))
         return EntityIndex();
     return at;
 }
 
-bool SemanticAnalysis::predefined_name_text(EntityIndex f,
+bool SemanticAnalysis::predefined_name_text(Optional<sema::Function> f,
                                             PredefinedNameForm form,
                                             OwnedBuffer &out,
                                             TokenIndex at) const
@@ -1231,27 +1236,27 @@ bool SemanticAnalysis::predefined_name_text(EntityIndex f,
     /* [ext.clang] blocks: clang's name in a block is the function's around it,
        then "_block_invoke" */
     if (EntityIndex outer = function_around_block(f)) {
-        if (!predefined_name_text(outer, form, out, at))
+        if (!predefined_name_text(function_or_none(outer), form, out, at))
             return false;
         common::buffer_append(out.get(), "_block_invoke", 13);
         return true;
     }
     if (form == PredefinedNameForm::Pretty) {
         for (const PrettyText &p : pretty_texts)
-            if (p.function == f) {
+            if (p.function == index_of(f)) {
                 common::buffer_append(
                     out.get(), pretty_characters.data() + p.first, p.length);
                 return true;
             }
         return false;
     }
-    unqualified_function_name(lazy(), f, out);
+    unqualified_function_name(lazy(), index_of(f), out);
     return true;
 }
 
 /* the characters of __PRETTY_FUNCTION__ in f, kept for the lowering
    (predefined_name_text); false when they are not clang's */
-bool SemanticAnalysis::keep_pretty_function(EntityIndex f)
+bool SemanticAnalysis::keep_pretty_function(sema::Function f)
 {
     for (const PrettyText &p : pretty_texts)
         if (p.function == f)
@@ -1268,7 +1273,7 @@ bool SemanticAnalysis::keep_pretty_function(EntityIndex f)
     if (!made || pretty_sugar_lost)
         return false;
     PrettyText p;
-    p.function = f;
+    p.function = function_of(f);
     p.first = static_cast<uint32_t>(pretty_characters.size());
     p.length = static_cast<uint32_t>(text.size());
     common::buffer_append(pretty_characters.get(), text.data(), text.size());
@@ -1280,7 +1285,7 @@ bool SemanticAnalysis::keep_pretty_function(EntityIndex f)
    specialization c clang prints: those before the trailing ones that are
    the parameters' default template-arguments for the arguments before them
    (clang leaves out the arguments a default gave) */
-uint32_t SemanticAnalysis::shown_template_arguments(EntityIndex c)
+uint32_t SemanticAnalysis::shown_template_arguments(sema::Class c)
 {
     uint32_t count = specialization_argument_count(c);
     EntityIndex t = specialized_template(c);
@@ -1331,16 +1336,17 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
         form = PredefinedNameForm::Function;
     if (spelling.size() == 19)
         form = PredefinedNameForm::Pretty;
-    EntityIndex f = function_state.function;
+    EntityIndex f = index_of(function_state.function);
     EntityIndex named = f;
-    if (EntityIndex outer = function_around_block(f))
+    if (EntityIndex outer = function_around_block(function_or_none(f)))
         named = outer;
-    if (f && form == PredefinedNameForm::Pretty && !keep_pretty_function(named))
+    if (f && form == PredefinedNameForm::Pretty &&
+        !keep_pretty_function(function_of(named)))
         return not_supported_because(current_declaration, "ext.clang",
                                      "__PRETTY_FUNCTION__ in a function whose "
                                      "printed name cannot be formed");
     OwnedBuffer text;
-    if (!predefined_name_text(f, form, text, t))
+    if (!predefined_name_text(function_or_none(f), form, text, t))
         return not_supported_because(
             current_declaration, "ext.clang",
             "a predefined function name whose text is not available");

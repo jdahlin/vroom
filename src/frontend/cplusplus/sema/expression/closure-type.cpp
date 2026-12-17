@@ -18,7 +18,7 @@
 namespace cplusplus
 {
 
-AnalysisResult SemanticAnalysis::closure_class(EntityIndex c, SyntaxRef n,
+AnalysisResult SemanticAnalysis::closure_class(sema::Class c, SyntaxRef n,
                                                bool has_capture)
 {
     /* [expr.prim.lambda.closure]/13: "The closure type associated with a
@@ -50,7 +50,7 @@ AnalysisResult SemanticAnalysis::closure_class(EntityIndex c, SyntaxRef n,
        declared) */
     EntityIndex call = entity_table[c].details().call_operator;
     if (!has_capture && entity_table[call].kind == Entity::Kind::Function)
-        r = closure_conversion(c, call, n);
+        r = closure_conversion(c, function_of(call), n);
     if (r == AnalysisResult::WellFormed)
         r = implicit_definitions(c, n);
     return r;
@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::closure_class(EntityIndex c, SyntaxRef n,
  * own (the closure has no members), its parameters forwarded.
  */
 AnalysisResult
-SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
+SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
                                      SyntaxRef n,
                                      Optional<EntityIndex &> out_conversion)
 {
@@ -89,11 +89,11 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     uint32_t invoke_name = tokens.files.identifiers.intern(
                                invoke_spelling, sizeof invoke_spelling - 1) +
                            1;
-    EntityIndex invoke =
-        entity_table.make(Entity::Kind::Function, invoke_name, c);
-    entity_table[invoke].type = function_type;
-    entity_table[invoke].inline_ = true;
-    entity_table[invoke].defined = true;
+    const sema::FunctionDeclaration invoke =
+        new_function(invoke_name, scope_at(c));
+    invoke.declare_type(function_type);
+    invoke.declare_inline();
+    invoke.define();
     entity_table.add_declaration(invoke, n);
     if (!entity_table.find(c, invoke_name))
         entity_table.bind(c, invoke_name, invoke);
@@ -102,19 +102,18 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     bool non_throwing = tokens.files.behavior.has(
         LanguageFeature::ExceptionSpecificationInType);
     uint32_t conversion_name = conversion_function_name();
-    EntityIndex conversion =
-        entity_table.make(Entity::Kind::Function, conversion_name, c);
-    entity_table[conversion].type = QualifiedType::make(
-        type_table.function(pointer, {}, false, non_throwing), cv_none);
-    entity_table[conversion].nonstatic_member = true;
-    entity_table[conversion].member_cv = cv_const;
+    const sema::FunctionDeclaration conversion =
+        new_function(conversion_name, scope_at(c));
+    conversion.declare_type(QualifiedType::make(
+        type_table.function(pointer, {}, false, non_throwing), cv_none));
+    conversion.declare_nonstatic_member(cv_const);
     entity_table[conversion].conversion_function = true;
     /* /11: constexpr from C++17 */
     entity_table[conversion].constexpr_ =
         tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
     entity_table[conversion].immediate = entity_table[call].immediate;
-    entity_table[conversion].inline_ = true;
-    entity_table[conversion].defined = true;
+    conversion.declare_inline();
+    conversion.define();
     entity_table.add_declaration(conversion, n);
     /* [expr.prim.lambda.closure]/8: for a generic lambda's conversion
        function template specialization, give __invoke and the conversion
@@ -134,7 +133,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
         InstantiationRecord inv_rec = orig;
         inv_rec.template_entity = inv_tmpl;
         inv_rec.specialization = invoke;
-        instantiations.append(inv_rec);
+        new_specialization(inv_rec);
         entity_table[invoke].instantiation =
             InstantiationRef::at(instantiations.size() - 1);
 
@@ -152,7 +151,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
         InstantiationRecord conv_rec = orig;
         conv_rec.template_entity = conv_tmpl;
         conv_rec.specialization = conversion;
-        instantiations.append(conv_rec);
+        new_specialization(conv_rec);
         entity_table[conversion].instantiation =
             InstantiationRef::at(instantiations.size() - 1);
     }
@@ -182,11 +181,11 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
         ExpressionMeaning a;
         a.type = t;
         a.category = ValueCategory::Lvalue;
-        a.entity = p;
+        a.entity = declared_or_none(p);
         if (record.kind == Type::Kind::LvalueReference ||
             record.kind == Type::Kind::RvalueReference) {
             a.type = record.operand;
-            a.entity = 0;
+            a.entity = {};
         }
         if ((record.kind == Type::Kind::RvalueReference &&
              type_table[record.operand.unqualified()].kind !=
@@ -196,7 +195,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
         a.evaluation = Constness::NotConstant;
         a.node = expression_node(SemanticNode::Kind::Entity, a, at, p.index());
         if (record.kind == Type::Kind::ClassType &&
-            !passes_in_registers(record.entity)) {
+            !passes_in_registers(class_of(record.entity))) {
             /* [impl.clang] a class passed by address ([abi:calls]) is
                handed on as the call operator's parameter object itself,
                no copy or move: its caller destroys it */
@@ -214,7 +213,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     ExpressionMeaning o;
     o.type = entity_table[c].type;
     o.category = ValueCategory::Lvalue;
-    o.entity = object;
+    o.entity = declared_or_none(object);
     o.evaluation = Constness::NotConstant;
     o.node = expression_node(SemanticNode::Kind::Entity, o, at, object.index());
     o.type = QualifiedType::make(
@@ -222,7 +221,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
             entity_table[c].type.unqualified(), entity_table[call].member_cv)),
         cv_none);
     o.category = ValueCategory::Prvalue;
-    o.entity = 0;
+    o.entity = {};
     o.node = expression_node(SemanticNode::Kind::Address, o, at, o.node);
     ExpressionMeaning callee;
     callee.type = function_type;
@@ -282,19 +281,19 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
  * conversion function, and convert m through it.
  */
 AnalysisResult
-SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
+SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
                                              SyntaxRef at, ExpressionMeaning &m)
 {
     if (entity_table[c].member_count != 0)
         return not_supported_because(
             at, "expr.prim.lambda.closure",
             "a function pointer conversion of a generic lambda with captures");
-    const struct Type to_ptr = type_table[to.unqualified()];
-    if (to_ptr.kind != Type::Kind::Pointer)
+    const Optional<sema::PointerType> to_ptr = as_pointer_type(to);
+    if (!to_ptr)
         return not_supported_because(
             at, "expr.prim.lambda.closure",
             "a generic lambda converted to a type that is not a pointer");
-    const struct Type to_fn = type_table[to_ptr.operand.unqualified()];
+    const struct Type to_fn = type_table[to_ptr->pointee().unqualified()];
     if (to_fn.kind != Type::Kind::Function || to_fn.variadic)
         return not_supported_because(
             at, "expr.prim.lambda.closure",
@@ -314,9 +313,9 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
                                      "a generic lambda's call operator not "
                                      "matching the pointer's parameters");
     CheckedSpan<const QualifiedType> pat_params =
-        type_table.parameters(entity_table[f.entity].type.unqualified());
+        signature(f.entity).parameters();
     CheckedSpan<const QualifiedType> to_params =
-        type_table.parameters(to_ptr.operand.unqualified());
+        type_table.parameters(to_ptr->pointee().unqualified());
     OwnedArray<TemplateArgument> values;
     OwnedArray<bool> set;
     for (uint32_t i = 0; i < f.parameter_count; i++) {
@@ -329,8 +328,9 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
                                          "a generic lambda conversion whose "
                                          "template arguments are not deduced");
     VTRY(dr, default_template_arguments(at, ft, values, set));
-    EntityIndex call = 0;
-    VTRY(ir, instantiate(at, call_tpl, values.data(), values.size(), call));
+    Optional<sema::Declared> call;
+    VTRY(ir, instantiate(at, template_name_of(call_tpl), values.data(),
+                         values.size(), call));
     if (!call)
         return not_supported_because(
             at, "expr.prim.lambda.closure",
@@ -345,7 +345,7 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
                           "with another type than the target",
                           "expr.prim.lambda.closure");
     CheckedSpan<const QualifiedType> inst_params =
-        type_table.parameters(entity_table[call].type.unqualified());
+        signature(index_of(call)).parameters();
     for (uint32_t i = 0; i < inst_fn.parameter_count; i++)
         if (!(inst_params[i] == to_params[i]))
             return not_supported_because(at, "expr.prim.lambda.closure",
@@ -356,7 +356,7 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
     AnalysisResult r{};
     {
         FunctionScope function(*this);
-        r = closure_conversion(c, call, at, conversion);
+        r = closure_conversion(c, function_of(index_of(call)), at, conversion);
     }
     if (r != AnalysisResult::WellFormed || !conversion)
         return not_supported_since(
@@ -388,7 +388,7 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
     callee.type = entity_table[conversion].type;
     callee.category = ValueCategory::Lvalue;
     callee.evaluation = Constness::Constant;
-    callee.entity = conversion;
+    callee.entity = declared_or_none(conversion);
     SemanticIndex callee_node = expression_node(
         SemanticNode::Kind::Entity, callee, tok, conversion.index());
     m = ExpressionMeaning();

@@ -72,8 +72,8 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
     if (r != AnalysisResult::WellFormed && type &&
         type_table[type].kind == Type::Kind::Enumeration) {
         auto enumeration = as_enumeration(type_table[type].entity).value();
-        if (!enumeration.defined())
-            enumeration.abandon();
+        if (!enumeration.defined(*this))
+            enumeration.abandon(*this);
     }
     /* [basic.scope.enum]/1: an unscoped enumeration's enumerators are
        declared in the scope it is in; a definition analysis gave up in
@@ -83,9 +83,9 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
         bool scoped = false;
         if (EnumHead head = EnumSpecifier(n).enum_head(); head.enum_key())
             scoped = true;
-        EntityIndex scope = current_scope;
+        sema::Scope scope = current_scope;
         if (defining_class)
-            scope = defining_class;
+            scope = scope_of(defining_class);
         if (!scoped)
             note_unknown_scope(scope);
     }
@@ -238,9 +238,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
 
     /* the scope the enumeration is declared in: [basic.scope.enum]/1 the
        unscoped enumerators are declared there too */
-    EntityIndex scope = current_scope;
+    Optional<sema::Declared> scope = declared_or_none(current_scope);
     if (defining_class)
-        scope = defining_class;
+        scope = declared_or_none(scope_of(defining_class));
     /* [dcl.enum]/4: a qualified enum-head-name redeclares an enumeration
        declared before; the redeclaration is in that enumeration's scope */
     if (qualifier) {
@@ -251,8 +251,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     sema::PriorDeclaration prior;
     bool is_fixed = fixed != FundamentalType::None;
     if (name) {
-        prior = find_prior_declaration(scope, name);
-        if (prior.enumeration && (opaque || !prior.enumeration->defined())) {
+        prior = find_prior_declaration(scope_at(index_of(scope)), name);
+        if (prior.enumeration &&
+            (opaque || !prior.enumeration->defined(*this))) {
             /* [dcl.enum]/3: "If an enum-head-name contains a
                nested-name-specifier ...  Otherwise, ... the enumeration
                ... shall be a redeclaration ...: the enum-key and the
@@ -261,7 +262,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                underlying type"; scoped-ness the same) */
             /* (a definition analysis gave up in has no underlying type:
                enum_specifier takes it away, so there is none to compare) */
-            const EnumProperties &was = prior.enumeration->properties();
+            const EnumProperties &was = prior.enumeration->properties(*this);
             /* [ext.gnu] enum E; redeclaring an unscoped enumeration
                without an enum-base (the parser takes it only after E's
                declaration): GCC's and clang's, it changes nothing (in a
@@ -285,8 +286,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                                            "a member shall not be declared "
                                            "twice in the member-specification",
                                            "class.mem");
-            prior.enumeration->redeclare();
-            type = prior.enumeration->type().unqualified();
+            prior.enumeration->redeclare(*this);
+            type = prior.enumeration->type(*this).unqualified();
             if (opaque) {
                 return AnalysisResult::WellFormed;
             }
@@ -341,8 +342,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        definition, the access specified at its redeclaration shall be the
        same as at its initial declaration." (a redeclaration elsewhere keeps
        the member's access) */
-    if (redeclared && defining_class && scope == defining_class &&
-        redeclaration->access() != declaration_access)
+    if (redeclared && defining_class &&
+        index_of(scope) == scope_of(defining_class) &&
+        redeclaration->access(*this) != declaration_access)
         return ill_formed_at_token(name_at,
                                    "the access of a member's redeclaration "
                                    "within its class shall be the same as at "
@@ -352,23 +354,25 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (redeclared)
         enumeration = redeclaration.value();
     else
-        enumeration = make_enumeration(name, scope, prior.hider);
-    type = enumeration.type().unqualified();
+        enumeration = make_enumeration(name, scope_at(index_of(scope)),
+                                       declared_or_none(prior.hider));
+    type = enumeration.type(*this).unqualified();
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
        ([basic.scope.pdecl]) to immediately after its enum-base (if any),
        at which point it becomes a complete type." */
-    enumeration.declare(scoped, is_fixed, fixed);
+    enumeration.declare(*this, scoped, is_fixed, fixed);
     if (opaque)
         return AnalysisResult::WellFormed;
     /* [temp.inst]/3: a scoped member enumeration of a class template's
        implicit instantiation is defined where it is needed */
     if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
-        scope == defining_class && implicitly_instantiated_class(scope)) {
+        index_of(scope) == scope_of(defining_class) &&
+        implicitly_instantiated_class(class_of(index_of(scope)))) {
         DeferredMemberEnum d;
         d.enumeration = enumeration.index();
         d.scope = current_scope;
-        d.defining_class = defining_class;
+        d.defining_class = scope_of(defining_class);
         d.specifier = n;
         d.declaration = current_declaration;
         d.class_instantiating = class_instantiating;
@@ -406,7 +410,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        own scope, so a later initializer names an earlier enumerator
        unqualified; the enclosing scope again after the list */
     struct ScopeRestore {
-        EntityIndex &current, saved;
+        sema::Scope &current, saved;
         ~ScopeRestore()
         {
             current = saved;
@@ -422,10 +426,10 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        enum-specifier", and clang 23 and GCC 15 find both namespaces'
        names (ambiguous) */
     if (scoped || qualifier)
-        current_scope = enumeration.index();
+        current_scope = scope_at(enumeration.index());
     EntityIndex context = access_class;
     if (qualifier && !is_namespace(scope))
-        context = scope;
+        context = index_of(scope);
     ScopedValue<EntityIndex> enumerator_access(access_class, context);
     /* [temp.spec]/6: an enumerator-list is checked */
     FlagSet checked(explicit_declaration_names, false);
@@ -490,7 +494,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                 /* [dcl.enum]/6: the enumeration is incomplete in its own
                    enumerator-list unless its underlying type is fixed */
                 if (auto own = as_enumeration(m.type);
-                    own && own->known_incomplete())
+                    own && own->known_incomplete(*this))
                     return ill_formed_at_token(first_token(init),
                                                "an expression of an "
                                                "incomplete enumeration type "
@@ -615,7 +619,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         previous = value;
         previous_type = value_type;
         EntityIndex enumerator;
-        VTRY(added, enumeration.add_enumerator(n, at, value_type, value,
+        VTRY(added, enumeration.add_enumerator(*this, n, at, value_type, value,
                                                value_unknown, enumerator));
         enumerators_declared.append(enumerator);
     }
@@ -623,14 +627,14 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         /* [dcl.enum]/5: after the closing brace each enumerator has the
            type of its enumeration; an enumeration without a fixed
            underlying type is not complete (its range is unknown) */
-        enumeration.type_enumerators(enumerators_declared);
+        enumeration.type_enumerators(*this, enumerators_declared);
         return deferred;
     }
     if (!any)
         positive_bits = 1;
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier,
        each enumerator has the type of its enumeration." */
-    if (!enumeration.define(positive_bits, negative_bits, packed,
+    if (!enumeration.define(*this, positive_bits, negative_bits, packed,
                             enumerators_declared)) {
         /* [dcl.enum]/7: "If no integral type can represent all the
            enumerator values, the enumeration is ill-formed." */
@@ -655,7 +659,7 @@ AnalysisResult
 SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                             TypeIndex &type)
 {
-    EntityIndex e = 0;
+    EntityIndex e = {};
     /* the parts an enum-head-name in a decl-specifier-seq, beside each
        other in a using-enum-declaration */
     SyntaxElement qualifier = n.nested_name_specifier();
@@ -691,7 +695,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                        "an elaborated enum name shall find a "
                                        "previously declared enumeration",
                                        "basic.lookup.elab");
-        e = found.entity;
+        e = index_of(found.entity);
     } else if (identifier) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
            name lookup "ignoring any non-type names" */
@@ -704,11 +708,11 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
            instantiation the member's failure is not the instantiation's
            yet: left refused) */
         bool complete_scope =
-            q.entity &&
-            (is_namespace(q.entity) ||
+            !q.entity.global() &&
+            (is_namespace(declared_or_none(q.entity)) ||
              (entity_table[q.entity].kind == Entity::Kind::ClassType &&
               entity_table[q.entity].defined &&
-              !class_defined_with_errors(q.entity)));
+              !class_defined_with_errors(class_of(q.entity))));
         if (!found.ambiguous && !found.unknown && !found.entity &&
             !found.unknown_entity && complete_scope && !instantiation_depth &&
             !unparsed_may_declare_in(tokens.identifier(t), q.entity))
@@ -720,14 +724,14 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             return not_supported_because(
                 n, "basic.lookup.elab",
                 "a qualified elaborated enum name that was not found");
-        e = found.entity;
-        VTRY(allowed, member_access_allowed(t, e));
+        e = index_of(found.entity);
+        VTRY(allowed, member_access_allowed(t, declared_of(e)));
     } else {
         return not_supported_because(
             n, "dcl.type.elab",
             "an elaborated enum specifier that is no plain name");
     }
-    return elaborated_enum_type(n, e, type);
+    return elaborated_enum_type(n, declared_or_none(e), type);
 }
 
 } // namespace cplusplus

@@ -188,25 +188,25 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
    namespace target: it is in target or encloses it (a namespace definition
    in it), or encloses a namespace a using-directive nominates, or it is in
    no namespace */
-bool SemanticAnalysis::unparsed_scope_reaches(EntityIndex scope,
-                                              EntityIndex target) const
+bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
+                                              sema::Scope target) const
 {
-    if (!is_namespace(scope) || namespace_encloses(scope, target))
+    if (!is_namespace(declared_or_none(scope)) || scope.encloses(*this, target))
         return true;
     return std::any_of(using_directives.begin(), using_directives.end(),
                        [&](const UsingDirectiveRecord &u) {
-                           return namespace_encloses(scope, u.nominated);
+                           return scope.encloses(*this, u.nominated);
                        });
 }
 
 bool SemanticAnalysis::unparsed_may_declare_visible(
     uint32_t name, const OwnedArray<EntityIndex> &spaces) const
 {
-    EntityIndex here = enclosing_namespace(current_scope);
+    sema::Scope here = scope_at(current_scope.innermost_namespace(*this));
     auto visible = [&](EntityIndex scope) {
-        return unparsed_scope_reaches(scope, here) ||
+        return unparsed_scope_reaches(scope_at(scope), scope_at(here)) ||
                std::any_of(spaces.begin(), spaces.end(), [&](EntityIndex s) {
-                   return namespace_encloses(scope, s);
+                   return scope_at(scope).encloses(*this, scope_at(s));
                });
     };
     return std::any_of(
@@ -218,15 +218,15 @@ bool SemanticAnalysis::unparsed_may_declare_visible(
 }
 
 bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
-                                               EntityIndex nominated) const
+                                               sema::Scope nominated) const
 {
     /* (a class's members are declared in it, or by a declaration in its
        namespace that defines it) */
-    EntityIndex target = nominated;
-    if (!is_namespace(target))
-        target = enclosing_namespace(target);
+    sema::Scope target = nominated;
+    if (!is_namespace(declared_or_none(target)))
+        target = target.innermost_namespace(*this);
     for (const UnparsedRange &u : unparsed_declarations) {
-        if (!unparsed_scope_reaches(u.scope, target) ||
+        if (!unparsed_scope_reaches(scope_at(u.scope), target) ||
             !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
             continue;
         /* [namespace.memdef]/2: a declaration of an enclosing namespace
@@ -234,15 +234,16 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
            definition, or target reaches its own namespace by a
            using-directive (X::X() at the global scope declares no X of
            N::N) */
-        bool strictly_enclosing = is_namespace(u.scope) && u.scope != target &&
-                                  namespace_encloses(u.scope, target);
+        bool strictly_enclosing = is_namespace(declared_or_none(u.scope)) &&
+                                  u.scope != target &&
+                                  scope_at(u.scope).encloses(*this, target);
         if (!strictly_enclosing)
             return true;
         /* ([namespace.qual]/2: the directives qualified lookup in target
            follows are those of target, or of a namespace inline in it) */
         for (const UsingDirectiveRecord &d : using_directives)
-            if (namespace_encloses(target, d.scope) &&
-                namespace_encloses(u.scope, d.nominated))
+            if (target.encloses(*this, d.scope) &&
+                scope_at(u.scope).encloses(*this, d.nominated))
                 return true;
         for (TokenIndex t = u.first; t < u.end; t++)
             if (tokens[t].kind == TokenKind::Keyword &&
@@ -328,10 +329,11 @@ const char *template_name_names(const Entity &e)
 
 /* the last refusal of a template-id whose template-name at t is no
    template the use wants: why lookup found nothing, or what it found */
-void SemanticAnalysis::template_name_detail(TokenIndex t,
-                                            const LookupResult &found,
-                                            EntityIndex named)
+void SemanticAnalysis::template_name_detail(
+    TokenIndex t, const LookupResult &found,
+    Optional<sema::Declared> named_declared)
 {
+    EntityIndex named = index_of(named_declared);
     if (!found.entity) {
         name_lookup_detail(t, found);
         return;
@@ -402,8 +404,10 @@ void SemanticAnalysis::last_unsupported_detail(const char *text, size_t size)
     unsupported[unsupported.size() - 1].detail = detail.c_str();
 }
 
-void SemanticAnalysis::last_unsupported_held_by(EntityIndex e)
+void SemanticAnalysis::last_unsupported_held_by(
+    Optional<sema::Declared> e_declared)
 {
+    EntityIndex e = index_of(e_declared);
     if (!e)
         return;
     UnsupportedConstruct &u = unsupported[unsupported.size() - 1];
@@ -465,7 +469,7 @@ void SemanticAnalysis::instantiation_detail(const UnsupportedConstruct &in)
 
 AnalysisResult SemanticAnalysis::not_supported_builtin(SyntaxRef n,
                                                        const char *subclause,
-                                                       EntityIndex called,
+                                                       sema::Function called,
                                                        const char *what,
                                                        CallSite where)
 {
@@ -833,8 +837,8 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                 /* [temp.mem]/1: a member of a class that is no template
                    defined outside it (int S::m(auto) {...}) */
                 if (SyntaxRef nested = out_of_class_nested(f))
-                    if (EntityIndex c = plain_class_nominated(nested))
-                        return define_plain_member_template(f, f, c);
+                    if (Optional<sema::Class> c = plain_class_nominated(nested))
+                        return define_plain_member_template(f, f, c.value());
                 return function_template_definition(f, f);
             }
             /* (a declaration of the translation unit's own, not a
@@ -872,8 +876,8 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                std::swap) a block-scope using-declaration, not a member's */
             if (!defining_class || !at_block_scope())
                 return using_declaration(u);
-            EntityIndex saved = defining_class;
-            defining_class = EntityIndex();
+            Optional<sema::Class> saved = defining_class;
+            defining_class = {};
             AnalysisResult r = using_declaration(u);
             defining_class = saved;
             return r;
@@ -910,6 +914,7 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
         }});
 }
 
+/* [dcl.typedef] the typedef-names a translation unit starts with */
 void SemanticAnalysis::begin_translation_unit()
 {
     /* [impl.clang] a typedef-name every translation unit starts with
@@ -932,7 +937,8 @@ void SemanticAnalysis::begin_translation_unit()
                 cv_none);
             va_list = type_table.array_of(tag, 1);
         }
-        make_typedef_name(0, id, QualifiedType::make(va_list, cv_none));
+        make_typedef_name(global_scope(), id,
+                          QualifiedType::make(va_list, cv_none));
     }
     /* [impl.clang] __int128_t and __uint128_t, as the parser's names */
     static const struct {
@@ -945,7 +951,7 @@ void SemanticAnalysis::begin_translation_unit()
         uint32_t id =
             tokens.files.identifiers.intern(t.name, strlen(t.name)) + 1;
         make_typedef_name(
-            0, id,
+            global_scope(), id,
             QualifiedType::make(type_table.fundamental(t.type), cv_none));
     }
 }
@@ -1000,8 +1006,9 @@ void SemanticAnalysis::check_late_undeclared_calls()
             continue;
         bool found = false;
         for (uint32_t i = 0; i < c.space_count && !found; i++)
-            found = declared_in(late_undeclared_spaces[c.first_space + i],
-                                c.name, LookupFilter::Any) != EntityIndex{};
+            found =
+                declared_in(scope_at(late_undeclared_spaces[c.first_space + i]),
+                            c.name, LookupFilter::Any) != EntityIndex{};
         if (found)
             continue;
         (void)ill_formed_at_token(c.at, "use of an undeclared identifier",
@@ -1042,7 +1049,7 @@ void SemanticAnalysis::end_translation_unit()
             use_ill_formed(u.node);
         }
     for (const UndefinedExplicitMember &u : undefined_explicit_members)
-        if (!member_definition_written(u.name, u.pattern)) {
+        if (!member_definition_written(u.name, template_name_of(u.pattern))) {
             const char *rule = "explicit instantiation of an undefined "
                                "member function";
             if (u.variable)

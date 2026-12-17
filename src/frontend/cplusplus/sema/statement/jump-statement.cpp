@@ -156,7 +156,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
            or a scalar only */
         if (!tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
             type_table[type.unqualified()].kind == Type::Kind::ClassType &&
-            !is_aggregate(type_table[type.unqualified()].entity))
+            !is_aggregate(class_of(type_table[type.unqualified()].entity)))
             return ill_formed(n,
                               "a non-aggregate class cannot be initialized "
                               "with an initializer list",
@@ -198,7 +198,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     if (is_class_type(returns)) {
         EntityIndex record = type_table[returns.unqualified()].entity;
         if (is_class_entity(record) && require_complete(returns) &&
-            destructor_inaccessible(record))
+            destructor_inaccessible(class_of(record)))
             return ill_formed(n,
                               "the destructor for the returned object is "
                               "potentially invoked and it is private or "
@@ -251,19 +251,19 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                 /* ([ext.clang] before C++11: where the result's class has a
                    constructor taking an rvalue reference) */
                 declares_move_constructor(
-                    type_table[returns.unqualified()].entity) ||
+                    class_of(type_table[returns.unqualified()].entity)) ||
                 /* (... or a conversion function with a ref-qualifier) */
-                !conversion_ignores_value_category(object.entity)) &&
+                !conversion_ignores_value_category(class_of(object.entity))) &&
                m.type.unqualified() != returns.unqualified()) {
         VTRY_SET(r, move_to_other_class(n, m, returns));
     } else if (movable && m.category == ValueCategory::Lvalue &&
                object.kind == Type::Kind::ClassType &&
-               (declares_move_constructor(object.entity) ||
+               (declares_move_constructor(class_of(object.entity)) ||
                 /* ... or, where the copy constructor is deleted, a
                    constructor template may take the rvalue (X(Y<U>&&) with
                    U such that Y<U> is X); the lvalue could only choose the
                    deleted one */
-                template_beside_deleted_copy(object.entity))) {
+                template_beside_deleted_copy(class_of(object.entity)))) {
         /* the first overload resolution, as an rvalue, finds the move
            constructor viable: it is chosen ([over.ics.rank]/3.2.3), deleted
            or not.  (Another class result is move_to_other_class's; a
@@ -271,7 +271,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
            analysed) */
         if (m.type.unqualified() == returns.unqualified())
             m.category = ValueCategory::Xvalue;
-        else if (!conversion_ignores_value_category(object.entity))
+        else if (!conversion_ignores_value_category(class_of(object.entity)))
             return not_supported_because(
                 n, "class.copy.elision",
                 "an implicit move that converts to another type");
@@ -329,7 +329,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     return r;
 }
 
-bool SemanticAnalysis::template_beside_deleted_copy(EntityIndex c) const
+bool SemanticAnalysis::template_beside_deleted_copy(sema::Class c) const
 {
     const Entity &x = entity_table[c];
     if ((!x.details().constructor_template &&
@@ -405,20 +405,19 @@ bool SemanticAnalysis::base_class_of(QualifiedType base, QualifiedType derived)
     const struct Type &b = type_table[base.unqualified()];
     const struct Type &d = type_table[derived.unqualified()];
     return b.kind == Type::Kind::ClassType && d.kind == Type::Kind::ClassType &&
-           derived_from(d.entity, b.entity);
+           derived_from(class_of(d.entity), class_of(b.entity));
 }
 
 bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,
                                             QualifiedType from)
 {
-    EntityIndex c = type_table[result.unqualified()].entity;
+    const EntityIndex c = type_table[result.unqualified()].entity;
     bool lvalue = false;
-    for (EntityIndex k : constructors_of(c)) {
-        const struct Type &f = type_table[entity_table[k].type.unqualified()];
-        if (!f.parameter_count)
+    for (EntityIndex k : constructors_of(class_of(c))) {
+        const sema::FunctionType f = signature(k);
+        if (!f.parameter_count())
             continue;
-        QualifiedType first =
-            type_table.parameters(entity_table[k].type.unqualified())[0];
+        QualifiedType first = signature(k).parameters()[0];
         const struct Type &p = type_table[first.unqualified()];
         if (p.kind == Type::Kind::RvalueReference &&
             (p.operand.unqualified() == from.unqualified() ||
@@ -446,26 +445,26 @@ EntityIndex SemanticAnalysis::implicitly_movable(SyntaxElement operand)
         named = first_element(named.elements(1));
     if (!named.is_token() ||
         tokens[named.token()].kind != TokenKind::Identifier)
-        return 0;
+        return {};
     EntityIndex e = lookup(tokens.identifier(named.token()));
     if (!e || !entity_table[e].automatic)
-        return 0;
+        return {};
     /* [class.copy.elision]/3: the variable must be declared in the
        innermost function or lambda. A captured local belongs to the
        enclosing function. */
     EntityIndex owner = entity_table[e].enclosing;
     while (owner && entity_table[owner].kind != Entity::Kind::Function)
         owner = entity_table[owner].enclosing;
-    if (owner != function_state.function)
-        return 0;
+    if (owner != index_of(function_state.function))
+        return {};
     QualifiedType t = entity_table[e].type;
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind == Type::Kind::LvalueReference)
-        return 0;
+        return {};
     if (k.kind == Type::Kind::RvalueReference)
         t = k.operand;
     if (t.cv().has(cv_volatile))
-        return 0;
+        return {};
     return e;
 }
 

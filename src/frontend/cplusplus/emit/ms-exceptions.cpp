@@ -242,12 +242,13 @@ uint32_t CEmitter::ms_throw_info(QualifiedType object, TokenIndex at,
         simple = false;
         QualifiedType element;
         if (!analysis.trivial_member(
-                r.entity, SemanticAnalysis::ImplicitMember::CopyConstructor)) {
+                analysis.class_of(r.entity),
+                SemanticAnalysis::ImplicitMember::CopyConstructor)) {
             /* [class.copy.ctor]: cl.exe's runtime copies the object by this function when it is caught */
             OwnedArray<EntityIndex> copies;
             analysis.special_members(
-                r.entity, SemanticAnalysis::ImplicitMember::CopyConstructor,
-                copies);
+                analysis.class_of(r.entity),
+                SemanticAnalysis::ImplicitMember::CopyConstructor, copies);
             /* (from a const object; const X& is better than const volatile
                X&, [over.ics.rank]/3.2.6) */
             EntityIndex copy;

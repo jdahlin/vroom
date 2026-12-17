@@ -16,11 +16,11 @@ namespace cplusplus
 
 /* class c's constructors of both chains, the trivial and deleted ones that
    nothing calls included */
-void SemanticAnalysis::every_constructor(EntityIndex c,
+void SemanticAnalysis::every_constructor(sema::Class c,
                                          OwnedArray<EntityIndex> &out) const
 {
-    for (EntityIndex f : constructors_of(c))
-        out.append(f);
+    for (sema::Function ctor : c.constructors(*this))
+        out.append(ctor);
     for (EntityIndex f = entity_table[c].details().first_uncalled_constructor;
          f; f = entity_table[f].details().next_constructor)
         out.append(f);
@@ -30,7 +30,7 @@ void SemanticAnalysis::every_constructor(EntityIndex c,
    member of that kind: a default constructor ([class.default.ctor]/1), a
    copy or move constructor ([class.copy.ctor]/1, /2) or assignment operator
    ([class.copy.assign]/1, /3).  An inherited constructor is none */
-bool SemanticAnalysis::is_special_member(EntityIndex c, EntityIndex f,
+bool SemanticAnalysis::is_special_member(sema::Class c, sema::Declared f,
                                          ImplicitMember kind) const
 {
     switch (kind) {
@@ -40,13 +40,13 @@ bool SemanticAnalysis::is_special_member(EntityIndex c, EntityIndex f,
         return move_assignment_operator(f, c);
     case ImplicitMember::DefaultConstructor:
         return !entity_table[f].details().inherited_constructor &&
-               type_table[entity_table[f].type.unqualified()].parameter_count ==
-                   trailing_default_arguments(f);
+               signature(f).parameter_count() ==
+                   function_of(f).trailing_default_arguments(*this);
     case ImplicitMember::CopyConstructor:
     case ImplicitMember::MoveConstructor:
         return !entity_table[f].details().inherited_constructor &&
-               copy_or_move_constructor(c, f) &&
-               first_parameter_rvalue_reference(f) ==
+               copy_or_move_constructor(c, function_of(f)) &&
+               function_of(f).first_parameter_rvalue_reference(*this) ==
                    (kind == ImplicitMember::MoveConstructor);
     case ImplicitMember::Destructor:
         break;
@@ -56,7 +56,7 @@ bool SemanticAnalysis::is_special_member(EntityIndex c, EntityIndex f,
 
 /* class c's own special members of that kind */
 void SemanticAnalysis::declared_special_members(
-    EntityIndex c, ImplicitMember kind, OwnedArray<EntityIndex> &out) const
+    sema::Class c, ImplicitMember kind, OwnedArray<EntityIndex> &out) const
 {
     OwnedArray<EntityIndex> declared;
     if (assigns(kind)) {
@@ -69,34 +69,35 @@ void SemanticAnalysis::declared_special_members(
         every_constructor(c, declared);
     }
     for (EntityIndex f : declared)
-        if (is_special_member(c, f, kind))
+        if (is_special_member(c, declared_of(f), kind))
             out.append(f);
 }
 
 /* ... that take part in overload resolution: not one whose constraints are
    not satisfied, nor a defaulted move one that is deleted
    ([over.match.funcs]/8) */
-void SemanticAnalysis::special_members(EntityIndex c, ImplicitMember kind,
+void SemanticAnalysis::special_members(sema::Class c, ImplicitMember kind,
                                        OwnedArray<EntityIndex> &out) const
 {
     OwnedArray<EntityIndex> declared;
     declared_special_members(c, kind, declared);
     for (EntityIndex f : declared)
         if (!entity_table[f].constraint_unsatisfied &&
-            !ignored_by_overload_resolution(f))
+            !ignored_by_overload_resolution(function_of(f)))
             out.append(f);
 }
 
 /* [over.match.funcs]/8: "A defaulted move special member function that is
    defined as deleted is excluded from the set of candidate functions in all
    contexts" */
-bool SemanticAnalysis::ignored_by_overload_resolution(EntityIndex f) const
+bool SemanticAnalysis::ignored_by_overload_resolution(sema::Function f) const
 {
     const Entity &x = entity_table[f];
     return x.implicit && x.deleted &&
-           (is_special_member(x.enclosing, f,
+           (is_special_member(class_of(x.enclosing), f,
                               ImplicitMember::MoveConstructor) ||
-            is_special_member(x.enclosing, f, ImplicitMember::MoveAssignment));
+            is_special_member(class_of(x.enclosing), f,
+                              ImplicitMember::MoveAssignment));
 }
 
 /* [special]/6: of the special member functions with one signature only the
@@ -113,7 +114,8 @@ void SemanticAnalysis::keep_most_constrained(
                 x.same_qualifiers(y) &&
                 same_parameters(type_table, x.type.unqualified(),
                                 y.type.unqualified()) &&
-                (!x.trailing_requires || member_constraint_order(o, f) > 0))
+                (!x.trailing_requires ||
+                 member_constraint_order(function_of(o), function_of(f)) > 0))
                 entity_table[f].constraint_unsatisfied = true;
         }
 }
@@ -121,7 +123,7 @@ void SemanticAnalysis::keep_most_constrained(
 /* [over.match.funcs]/8: f, when it is ignored, leaves an unconstrained one of
    its signature that keep_most_constrained took out a candidate again */
 void SemanticAnalysis::yield_if_ignored(
-    EntityIndex f, const OwnedArray<EntityIndex> &functions)
+    sema::Function f, const OwnedArray<EntityIndex> &functions)
 {
     if (!entity_table[f].trailing_requires ||
         !ignored_by_overload_resolution(f))
@@ -138,8 +140,8 @@ void SemanticAnalysis::yield_if_ignored(
 
 /* class c's special member of that kind as the program declared it, defaulted
    or not; 0 for none */
-EntityIndex SemanticAnalysis::user_declared_member(EntityIndex c,
-                                                   ImplicitMember kind) const
+Optional<sema::Function>
+SemanticAnalysis::user_declared_member(sema::Class c, ImplicitMember kind) const
 {
     OwnedArray<EntityIndex> members;
     declared_special_members(c, kind, members);
@@ -150,25 +152,25 @@ EntityIndex SemanticAnalysis::user_declared_member(EntityIndex c,
             (!found || (entity_table[found].constraint_unsatisfied &&
                         !entity_table[f].constraint_unsatisfied)))
             found = f;
-    return found;
+    return function_or_none(found);
 }
 
 /* whether class c declares a copy assignment operator neither defaulted nor
    deleted there ([dcl.fct.def.default]/5) */
-bool SemanticAnalysis::user_provided_copy_assignment(EntityIndex c) const
+bool SemanticAnalysis::user_provided_copy_assignment(sema::Class c) const
 {
     OwnedArray<EntityIndex> operators;
     special_members(c, ImplicitMember::CopyAssignment, operators);
     bool provided = false;
     for (EntityIndex f : operators)
         if (!entity_table[f].implicit)
-            provided |= !declared_deleted(f);
+            provided |= !function_of(f).deleted_as_declared(*this);
     return provided;
 }
 
 /* whether class c has a move constructor, implicit or not, that overload
    resolution considers */
-bool SemanticAnalysis::declares_move_constructor(EntityIndex c) const
+bool SemanticAnalysis::declares_move_constructor(sema::Class c) const
 {
     OwnedArray<EntityIndex> members;
     special_members(c, ImplicitMember::MoveConstructor, members);
@@ -176,7 +178,7 @@ bool SemanticAnalysis::declares_move_constructor(EntityIndex c) const
 }
 
 /* whether class c's default constructor is declared explicit */
-bool SemanticAnalysis::explicit_default_constructor(EntityIndex c) const
+bool SemanticAnalysis::explicit_default_constructor(sema::Class c) const
 {
     OwnedArray<EntityIndex> members;
     special_members(c, ImplicitMember::DefaultConstructor, members);
@@ -185,15 +187,15 @@ bool SemanticAnalysis::explicit_default_constructor(EntityIndex c) const
 
 /* ... as X(...) = default or X& operator=(...) = default on its first
    declaration */
-bool SemanticAnalysis::defaults_member(EntityIndex c, ImplicitMember kind) const
+bool SemanticAnalysis::defaults_member(sema::Class c, ImplicitMember kind) const
 {
-    EntityIndex f = user_declared_member(c, kind);
+    EntityIndex f = index_of(user_declared_member(c, kind));
     return f && entity_table[f].defaulted;
 }
 
 /* whether class c, whose definition is complete, has no entity for its
    special members of that kind: all implicit, trivial and usable */
-bool SemanticAnalysis::bytewise_member(EntityIndex c, ImplicitMember kind) const
+bool SemanticAnalysis::bytewise_member(sema::Class c, ImplicitMember kind) const
 {
     if (assigns(kind))
         return entity_table[c].bytewise_assignment;
@@ -203,7 +205,7 @@ bool SemanticAnalysis::bytewise_member(EntityIndex c, ImplicitMember kind) const
 /* [class.copy.ctor]/7, [class.copy.assign]/2: whether class c's copy
    constructor or assignment (kind) takes a const source: its implicit one's
    parameter is const X& when each subobject's does */
-bool SemanticAnalysis::copies_from_const(EntityIndex c,
+bool SemanticAnalysis::copies_from_const(sema::Class c,
                                          ImplicitMember kind) const
 {
     if (bytewise_member(c, kind))
@@ -212,8 +214,7 @@ bool SemanticAnalysis::copies_from_const(EntityIndex c,
     special_members(c, kind, members);
     bool takes_const = false;
     for (EntityIndex f : members) {
-        QualifiedType p =
-            type_table.parameters(entity_table[f].type.unqualified())[0];
+        QualifiedType p = signature(f).parameters()[0];
         const struct Type &r = type_table[p.unqualified()];
         takes_const |= r.kind != Type::Kind::LvalueReference ||
                        r.operand.cv().has(cv_const);
@@ -222,22 +223,22 @@ bool SemanticAnalysis::copies_from_const(EntityIndex c,
 }
 
 /* ... whether each subobject's class of c does */
-bool SemanticAnalysis::subobjects_copy_from_const(EntityIndex c,
+bool SemanticAnalysis::subobjects_copy_from_const(sema::Class c,
                                                   ImplicitMember kind) const
 {
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
     bool from_const = true;
-    for (EntityIndex k : classes)
+    for (sema::Class k : classes)
         from_const &= copies_from_const(k, kind);
     return from_const;
 }
 
 /* [class.copy.ctor]/8: whether class c has a user-declared destructor,
    ~X() = default included */
-bool SemanticAnalysis::user_declared_destructor(EntityIndex c) const
+bool SemanticAnalysis::user_declared_destructor(sema::Class c) const
 {
-    EntityIndex f = destructor_of(c);
+    Optional<sema::Function> f = destructor_of(c);
     return f && (!entity_table[f].implicit || entity_table[f].defaulted);
 }
 
@@ -259,7 +260,7 @@ SemanticAnalysis::ImplicitMember SemanticAnalysis::copying(ImplicitMember kind)
 
 /* whether the special members of that kind that class c has (where it has no
    move one, its copy ones) are trivial, a deleted one as it would be */
-bool SemanticAnalysis::trivially_declared(EntityIndex c, ImplicitMember kind,
+bool SemanticAnalysis::trivially_declared(sema::Class c, ImplicitMember kind,
                                           bool usable) const
 {
     OwnedArray<EntityIndex> members;
@@ -274,7 +275,7 @@ bool SemanticAnalysis::trivially_declared(EntityIndex c, ImplicitMember kind,
 }
 
 /* ... trivial and not deleted */
-bool SemanticAnalysis::trivial_member(EntityIndex c, ImplicitMember kind) const
+bool SemanticAnalysis::trivial_member(sema::Class c, ImplicitMember kind) const
 {
     return trivially_declared(c, kind, true);
 }
@@ -347,16 +348,17 @@ SemanticAnalysis::try_special_member(QualifiedType type, ImplicitMember kind,
    corresponding assignment operator", chooses for subobject e of class c, in
    c's context, from a source with the qualifiers source_cv */
 SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
-    EntityIndex c, EntityIndex e, ImplicitMember kind, Qualifiers source_cv)
+    sema::Class c, sema::Field e, ImplicitMember kind, Qualifiers source_cv)
 {
     const Entity &subobject = entity_table[e];
-    EntityIndex k = element_class(subobject.type);
-    QualifiedType type = QualifiedType::make(entity_table[k].type.unqualified(),
-                                             cv_of(type_table, subobject.type));
+    Optional<sema::Class> k = element_class(subobject.type);
+    QualifiedType type =
+        QualifiedType::make(entity_table[k.value()].type.unqualified(),
+                            cv_of(type_table, subobject.type));
     Qualifiers refused = cv_volatile;
     if (assigns(kind))
         refused = cv_const | cv_volatile;
-    if (bytewise_member(k, kind) && !(type.cv() & refused))
+    if (bytewise_member(k.value(), kind) && !(type.cv() & refused))
         return {.use = SpecialMemberChoice::Use::Usable,
                 .trivial = true,
                 .non_throwing = true};
@@ -368,16 +370,17 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
         kind = copying(kind);
         /* (a use would report the error at e's class) */
         OwnedArray<EntityIndex> members;
-        special_members(k, kind, members);
+        const sema::Class k_class = k.value();
+        special_members(k_class, kind, members);
         for (EntityIndex f : members)
             if (entity_table[f].implicit && entity_table[f].deleted)
                 return {.use = SpecialMemberChoice::Use::Deleted,
-                        .trivial = trivially_declared(k, kind)};
+                        .trivial = trivially_declared(k_class, kind)};
     }
     /* [class.access]: c's context alone, not the friendships of whatever
        happens to ask (std::variant used in a friend of its alternative) */
-    ScopedValue<EntityIndex> in_class(defining_class, c);
-    ScopedValue<EntityIndex> scope(current_scope, c);
+    ScopedValue<Optional<sema::Class>> in_class(defining_class, c);
+    ScopedValue<sema::Scope> scope(current_scope, c.scope(*this));
     ScopedValue<EntityIndex> names(access_class, c);
     ScopedValue<EntityIndex> argument(default_argument_function, {});
     ScopedValue<bool> outside_body(function_state.active, false);
@@ -387,7 +390,7 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
     /* ([ext:clang_type_traits] a deleted member of e's class is as trivial as
        it would be) */
     if (choice.use == SpecialMemberChoice::Use::Deleted)
-        choice.trivial = trivially_declared(k, kind);
+        choice.trivial = trivially_declared(k.value(), kind);
     return choice;
 }
 
@@ -401,20 +404,21 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
  * defaulted default constructor" ([class.inhctor.init]/1).
  */
 SemanticAnalysis::SpecialMemberJudgement
-SemanticAnalysis::judge_special_member(EntityIndex c, ImplicitMember kind,
+SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
                                        Qualifiers source_cv,
-                                       EntityIndex inherited)
+                                       Optional<sema::Field> inherited_field)
 {
+    EntityIndex inherited = index_of(inherited_field);
     /* (copies: a trial may make entities, which moves the table) */
-    const bool union_ = entity_table[c].union_;
+    const bool union_ = c.is_union(*this);
     const bool defaults = kind == ImplicitMember::DefaultConstructor;
     SpecialMemberJudgement judged;
     /* "class X has no virtual functions and no virtual base classes" */
-    judged.trivial = !entity_table[c].details().dynamic &&
-                     !entity_table[c].details().virtual_base_count;
+    judged.trivial =
+        !c.dynamic(*this) && !entity_table[c].details().virtual_base_count;
     OwnedArray<EntityIndex> order;
     if (assigns(kind))
-        for (EntityIndex e : class_of(c).direct_subobjects())
+        for (EntityIndex e : c.direct_subobjects(*this))
             order.append(e);
     else
         construction_order(c, order);
@@ -424,7 +428,7 @@ SemanticAnalysis::judge_special_member(EntityIndex c, ImplicitMember kind,
     for (EntityIndex e : order)
         variant_initialized |=
             union_ && entity_table[e].details().default_initializer;
-    Optional<const DynamicClass &> dynamic = dynamic_of(c);
+    Optional<const DynamicClass &> dynamic = c.dynamic_record(*this);
     const bool abstract = dynamic && dynamic->abstract;
     for (EntityIndex e : order) {
         const Entity &member = entity_table[e];
@@ -433,13 +437,13 @@ SemanticAnalysis::judge_special_member(EntityIndex c, ImplicitMember kind,
         if ((member.virtual_base && abstract && !assigns(kind)) ||
             (member.bit_field && !member.name) || e == inherited)
             continue;
-        EntityIndex k = element_class(member.type);
+        Optional<sema::Class> k = element_class(member.type);
         /* ([impl.clang] C++03: a zero-length array has nothing to copy) */
         if (!assigns(kind) &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             type_table[member.type.unqualified()].kind == Type::Kind::Array &&
             !size_of_type(member.type)) {
-            judged.trivial &= !k || trivial_member(k, kind);
+            judged.trivial &= !k || trivial_member(k.value(), kind);
             continue;
         }
         Type::Kind form = type_table[member.type.unqualified()].kind;
@@ -455,8 +459,8 @@ SemanticAnalysis::judge_special_member(EntityIndex c, ImplicitMember kind,
             /* /2.3: "of reference type"; /2.4: "const-qualified type ...
                not const-default-constructible" */
             judged.deleted |=
-                reference ||
-                (constant && !union_ && !(k && const_default_constructible(k)));
+                reference || (constant && !union_ &&
+                              !(k && const_default_constructible(k.value())));
         } else if (assigns(kind)) {
             /* [class.copy.assign]/7.2, /7.3: "a non-static data member of
                const non-class type (or array thereof)", or "of reference
@@ -471,13 +475,13 @@ SemanticAnalysis::judge_special_member(EntityIndex c, ImplicitMember kind,
             continue;
         /* "any potentially constructed subobject has a type with a
            destructor that is deleted or inaccessible" */
-        if (!assigns(kind) &&
-            (destructor_deleted(k) || subobject_destructor_inaccessible(c, k)))
+        if (!assigns(kind) && (destructor_deleted(k.value()) ||
+                               subobject_destructor_inaccessible(c, k.value())))
             judged.deleted = true;
         if (defaults && (initialized || variant_initialized))
             continue;
         SpecialMemberChoice choice =
-            choose_special_member(c, e, kind, source_cv);
+            choose_special_member(c, field_of(e), kind, source_cv);
         /* "a variant member with a non-trivial corresponding" member */
         if (choice.use == SpecialMemberChoice::Use::Deleted ||
             (union_ && !choice.trivial))
@@ -491,7 +495,7 @@ SemanticAnalysis::judge_special_member(EntityIndex c, ImplicitMember kind,
 /* f, an implicitly-declared, defaulted or deleted special member of class c,
    is judged: trivial, deleted and, but for a default constructor
    (implicit_constructor_throws), non-throwing */
-void SemanticAnalysis::judge_member(EntityIndex c, EntityIndex f,
+void SemanticAnalysis::judge_member(sema::Class c, sema::Function f,
                                     ImplicitMember kind)
 {
     Qualifiers source_cv;

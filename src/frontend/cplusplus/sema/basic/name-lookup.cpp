@@ -27,31 +27,14 @@
 namespace cplusplus
 {
 
-bool SemanticAnalysis::is_namespace(EntityIndex s) const
+bool SemanticAnalysis::is_namespace(Optional<sema::Declared> s_declared) const
 {
+    EntityIndex s = index_of(s_declared);
     return !s || entity_table[s].kind == Entity::Kind::NamespaceEntity;
 }
 
-EntityIndex SemanticAnalysis::enclosing_namespace(EntityIndex s) const
-{
-    while (!is_namespace(s))
-        s = entity_table[s].enclosing;
-    return s;
-}
-
-bool SemanticAnalysis::namespace_encloses(EntityIndex n,
-                                          EntityIndex inner) const
-{
-    for (;; inner = entity_table[inner].enclosing) {
-        if (inner == n)
-            return true;
-        if (!inner)
-            return false;
-    }
-}
-
-bool SemanticAnalysis::declared_in_scope_of(EntityIndex e,
-                                            EntityIndex scope) const
+bool SemanticAnalysis::declared_in_scope_of(sema::Declared e,
+                                            sema::Scope scope) const
 {
     EntityIndex home = entity_table[e].enclosing;
     while (home != scope && home && entity_table[home].inline_)
@@ -62,23 +45,12 @@ bool SemanticAnalysis::declared_in_scope_of(EntityIndex e,
 /* [namespace.udir]/2: "During unqualified name lookup, the names appear as
    if they were declared in the nearest enclosing namespace which contains
    both the using-directive and the nominated namespace." */
-EntityIndex SemanticAnalysis::common_namespace(EntityIndex a,
-                                               EntityIndex b) const
+EntityIndex SemanticAnalysis::common_namespace(sema::Scope a,
+                                               sema::Scope b) const
 {
-    while (!namespace_encloses(a, b))
-        a = entity_table[a].enclosing;
+    while (!a.encloses(*this, b))
+        a = a.parent(*this);
     return a;
-}
-
-/* [basic.link]/4: "An unnamed namespace or a namespace declared directly
-   or indirectly within an unnamed namespace has internal linkage." */
-bool SemanticAnalysis::within_unnamed_namespace(EntityIndex n) const
-{
-    for (; n; n = entity_table[n].enclosing)
-        if (entity_table[n].kind == Entity::Kind::NamespaceEntity &&
-            !entity_table[n].name)
-            return true;
-    return false;
 }
 
 /*
@@ -92,7 +64,7 @@ bool SemanticAnalysis::within_unnamed_namespace(EntityIndex n) const
  * non-type names.
  */
 VNOINLINE EntityIndex
-SemanticAnalysis::using_hidden_type_of(EntityIndex scope, uint32_t name) const
+SemanticAnalysis::using_hidden_type_of(sema::Scope scope, uint32_t name) const
 {
     EntityIndex hidden = {};
     for (const UsingHiddenType &u : using_hidden_types)
@@ -101,7 +73,7 @@ SemanticAnalysis::using_hidden_type_of(EntityIndex scope, uint32_t name) const
     return hidden;
 }
 
-EntityIndex SemanticAnalysis::declared_in(EntityIndex scope, uint32_t name,
+EntityIndex SemanticAnalysis::declared_in(sema::Scope scope, uint32_t name,
                                           LookupFilter filter) const
 {
     EntityIndex e = entity_table.find(scope, name);
@@ -140,7 +112,7 @@ EntityIndex SemanticAnalysis::declared_in(EntityIndex scope, uint32_t name,
     case LookupFilter::Namespaces:
         if (is_namespace_name)
             return e;
-        return 0;
+        return {};
     default:
         return e;
     }
@@ -156,9 +128,10 @@ SemanticAnalysis::unknown_name_subclause(const LookupResult &r,
 }
 
 const char *
-SemanticAnalysis::unknown_name_subclause(EntityIndex e,
+SemanticAnalysis::unknown_name_subclause(Optional<sema::Declared> e_declared,
                                          const char *otherwise) const
 {
+    EntityIndex e = index_of(e_declared);
     /* a name a refused declaration held: that declaration's reason (a
        use of it must not hide it), else, for a template's name, [temp.names]/1: "A
        template specialization ... can be referred to by a template-id" */
@@ -169,7 +142,7 @@ SemanticAnalysis::unknown_name_subclause(EntityIndex e,
     return otherwise;
 }
 
-void SemanticAnalysis::note_held(EntityIndex e)
+void SemanticAnalysis::note_held(sema::Declared e)
 {
     held_pending.append(e);
     /* a local declaration refused inside a body: the names after it need
@@ -182,7 +155,7 @@ void SemanticAnalysis::note_held(EntityIndex e)
 
 /* scope's names are not all known from now on, for the reason the
    declaration being analysed is refused for */
-void SemanticAnalysis::note_unknown_scope(EntityIndex scope)
+void SemanticAnalysis::note_unknown_scope(sema::Scope scope)
 {
     entity_table[scope].unknown_names = true;
     unknown_scopes_pending.append(scope);
@@ -195,11 +168,11 @@ void SemanticAnalysis::note_unknown_scope(EntityIndex scope)
 /* a name that the member function templates, or the constructor
    templates, of scope hold: no entity of its own kind ([temp.over]/1),
    noted for the declaration analysed */
-EntityIndex SemanticAnalysis::make_held_name(uint32_t name, EntityIndex scope)
+EntityIndex SemanticAnalysis::make_held_name(uint32_t name, sema::Scope scope)
 {
     EntityIndex held = entity_table.make(Entity::Kind::None, name, scope);
     entity_table[held].held_by_template = true;
-    note_held(held);
+    note_held(declared_of(held));
     return held;
 }
 
@@ -217,8 +190,10 @@ void SemanticAnalysis::mark_unknown(LookupResult &r, const char *because,
 
 /* why a scope's names are not all known: the refusal of the declaration
    that made them so, else the using-directive's */
-const char *SemanticAnalysis::unknown_scope_subclause(EntityIndex s) const
+const char *SemanticAnalysis::unknown_scope_subclause(
+    Optional<sema::Declared> s_declared) const
 {
+    EntityIndex s = index_of(s_declared);
     if (entity_table[s].details().unknown_because[0])
         return entity_table[s].details().unknown_because;
     return "namespace.udir";
@@ -226,7 +201,7 @@ const char *SemanticAnalysis::unknown_scope_subclause(EntityIndex s) const
 
 /* the functions of e's overload chain are declared after the template
    being instantiated */
-bool SemanticAnalysis::all_past_horizon(EntityIndex e) const
+bool SemanticAnalysis::all_past_horizon(sema::Declared e) const
 {
     for (EntityIndex o : overloads_of(e)) {
         uint32_t d = entity_table[o].first_declaration;
@@ -239,7 +214,7 @@ bool SemanticAnalysis::all_past_horizon(EntityIndex e) const
 
 /* the first token of e's first declaration (an alias template's name is
    held by an entity that has its template's alone); 0 if neither */
-TokenIndex SemanticAnalysis::declaring_token(EntityIndex e) const
+TokenIndex SemanticAnalysis::declaring_token(sema::Declared e) const
 {
     if (uint32_t d = entity_table[e].first_declaration)
         return entity_table.declaration(d).node.first_token();
@@ -248,13 +223,15 @@ TokenIndex SemanticAnalysis::declaring_token(EntityIndex e) const
     return 0;
 }
 
-bool SemanticAnalysis::declared_around(EntityIndex space, uint32_t name) const
+bool SemanticAnalysis::declared_around(sema::Scope space_scope,
+                                       uint32_t name) const
 {
+    EntityIndex space = space_scope;
     while (space) {
         space = entity_table[space].enclosing;
-        EntityIndex e = declared_in(space, name, LookupFilter::Any);
+        EntityIndex e = declared_in(scope_at(space), name, LookupFilter::Any);
         /* (one the definition's lookup sees) */
-        if (e && !all_past_horizon(e))
+        if (e && !all_past_horizon(declared_of(e)))
             return true;
     }
     return false;
@@ -307,9 +284,10 @@ bool SemanticAnalysis::named_by_elaborated_specifier(uint32_t name,
            elaborated_first[name] + 2 < end.index() + 1;
 }
 
-void SemanticAnalysis::found_also(LookupResult &r, EntityIndex e,
-                                  EntityIndex in) const
+void SemanticAnalysis::found_also(LookupResult &r, sema::Declared e,
+                                  Optional<sema::Declared> in_declared) const
 {
+    EntityIndex in = index_of(in_declared);
     if (entity_table[e].kind == Entity::Kind::None) {
         r.unknown = true;
         if (!r.unknown_entity) {
@@ -320,7 +298,7 @@ void SemanticAnalysis::found_also(LookupResult &r, EntityIndex e,
     }
     if (!r.entity) {
         r.entity = e;
-        r.found_in = in;
+        r.found_in = scope_at(in);
         return;
     }
     if (r.entity == e)
@@ -338,12 +316,12 @@ void SemanticAnalysis::found_also(LookupResult &r, EntityIndex e,
                    k == Entity::Kind::ClassType ||
                    k == Entity::Kind::Enumeration;
         };
-        if (names_type(r.entity) && names_type(e) &&
+        if (names_type(index_of(r.entity)) && names_type(e) &&
             entity_table[r.entity].type == entity_table[e].type) {
             if (entity_table[r.entity].kind == Entity::Kind::TypedefName &&
                 entity_table[e].kind != Entity::Kind::TypedefName) {
                 r.entity = e;
-                r.found_in = in;
+                r.found_in = scope_at(in);
             }
             return;
         }
@@ -375,9 +353,11 @@ struct VisibleNamespace {
 /* the entity the member definition being analysed binds to name as its
    template parameter, where class s's scope is searched; 0 if none.  A
    member of the class of that name hides it ([temp.local]/7). */
-EntityIndex SemanticAnalysis::renamed_parameter(EntityIndex s, uint32_t name,
+EntityIndex SemanticAnalysis::renamed_parameter(Optional<sema::Class> s_class,
+                                                uint32_t name,
                                                 LookupFilter filter) const
 {
+    EntityIndex s = index_of(s_class);
     renamed_by_class.update(
         renamed_member_definitions,
         [](const RenamedMemberDefinition &d) { return d.member_of; });
@@ -390,7 +370,7 @@ EntityIndex SemanticAnalysis::renamed_parameter(EntityIndex s, uint32_t name,
             current_declaration.first_token() >= d.definition.end_token() ||
             current_declaration.end_token() <= d.definition.first_token())
             continue;
-        EntityIndex own = declared_in(d.names, name, filter);
+        EntityIndex own = declared_in(scope_at(d.names), name, filter);
         if (!own)
             continue;
         bool class_parameter = false;
@@ -402,13 +382,15 @@ EntityIndex SemanticAnalysis::renamed_parameter(EntityIndex s, uint32_t name,
         if (class_parameter || !entity_table.find(s, name))
             return own;
     }
-    return 0;
+    return {};
 }
 
 /* whether some declaration of the entity is in a header the unit has
    included, or in no header of the prefix at all */
-bool SemanticAnalysis::declaration_visible(EntityIndex e) const
+bool SemanticAnalysis::declaration_visible(
+    Optional<sema::Declared> e_declared) const
 {
+    EntityIndex e = index_of(e_declared);
     uint32_t d = entity_table[e].first_declaration;
     if (!d)
         return true;
@@ -420,7 +402,7 @@ bool SemanticAnalysis::declaration_visible(EntityIndex e) const
     }
     return std::any_of(redeclarations.begin(), redeclarations.end(),
                        [&](const Redeclaration &again) {
-                           return again.entity == e &&
+                           return index_of(again.entity) == e &&
                                   !tokens.pp.hidden(again.location);
                        });
 }
@@ -434,8 +416,9 @@ bool SemanticAnalysis::in_hidden_code() const
                tokens[tree[current_declaration.index()].first_token].location);
 }
 
-void SemanticAnalysis::note_hidden(EntityIndex e) const
+void SemanticAnalysis::note_hidden(Optional<sema::Declared> e_declared) const
 {
+    EntityIndex e = index_of(e_declared);
     if (in_hidden_code())
         return;
     uint32_t name = entity_table[e].name;
@@ -452,16 +435,19 @@ void SemanticAnalysis::note_hidden(EntityIndex e) const
 /* a name found: some overload of it must be visible.  (A lookup an
    instantiation or the unit's end makes is not the file's; an operator's
    candidates are every one declared: what is chosen is checked, note_use) */
-void SemanticAnalysis::note_binding(EntityIndex found, uint32_t name,
-                                    EntityIndex from) const
+void SemanticAnalysis::note_binding(
+    Optional<sema::Declared> found_declared, uint32_t name,
+    Optional<sema::Declared> from_declared) const
 {
+    EntityIndex found = index_of(found_declared);
+    EntityIndex from = index_of(from_declared);
     /* found where it is declared (or through an inline or unnamed
        namespace): no using brought it */
     EntityIndex home = entity_table[found].enclosing;
-    if (!is_namespace(home))
+    if (!is_namespace(declared_or_none(home)))
         return;
     for (EntityIndex h = home;; h = entity_table[h].enclosing) {
-        for (EntityIndex s = from;; s = lexical_parent(s)) {
+        for (EntityIndex s = from;; s = lexical_parent(declared_of(s))) {
             if (s == h)
                 return;
             if (!s)
@@ -493,16 +479,20 @@ void SemanticAnalysis::note_binding(EntityIndex found, uint32_t name,
     }
 }
 
-void SemanticAnalysis::note_visibility(EntityIndex found, uint32_t name,
-                                       EntityIndex from) const
+void SemanticAnalysis::note_visibility(
+    Optional<sema::Declared> found_declared, uint32_t name,
+    Optional<sema::Declared> from_declared) const
 {
+    EntityIndex found = index_of(found_declared);
+    EntityIndex from = index_of(from_declared);
     if (!found || found.index() >= prefix_entities || !tokens.pp.hides() ||
         instantiation_depth || finishing || querying)
         return;
     for (EntityIndex e : overloads_of(found))
-        if (declaration_visible(e)) {
+        if (declaration_visible(declared_or_none(e))) {
             if (!in_hidden_code())
-                note_binding(found, name, from);
+                note_binding(declared_or_none(found), name,
+                             declared_or_none(from));
             return;
         }
     size_t length = 0;
@@ -520,8 +510,9 @@ void SemanticAnalysis::note_visibility(EntityIndex found, uint32_t name,
 
 /* a function chosen (by overload resolution, for an operator too): itself
    must be visible, not only some overload of its name */
-void SemanticAnalysis::note_chosen(EntityIndex e) const
+void SemanticAnalysis::note_chosen(Optional<sema::Declared> e_declared) const
 {
+    EntityIndex e = index_of(e_declared);
     if (!e || !tokens.pp.hides())
         return;
     /* (in an instantiation, many of them ones the prefix began: a member
@@ -542,16 +533,18 @@ void SemanticAnalysis::note_chosen(EntityIndex e) const
         implicit =
             !instantiations.at_index(entity_table[e].instantiation.index())
                  .explicit_specialization;
-    if (!implicit && e.index() < prefix_entities && !declaration_visible(e)) {
-        note_hidden(e);
+    if (!implicit && e.index() < prefix_entities &&
+        !declaration_visible(declared_or_none(e))) {
+        note_hidden(declared_or_none(e));
         return;
     }
     /* (a template's specialization: the template chosen) */
     if (entity_table[e].instantiation)
         if (EntityIndex pattern = specialized_template(e))
             e = pattern;
-    if (e.index() < prefix_entities && !declaration_visible(e))
-        note_hidden(e);
+    if (e.index() < prefix_entities &&
+        !declaration_visible(declared_or_none(e)))
+        note_hidden(declared_or_none(e));
 }
 
 SemanticAnalysis::LookupResult
@@ -560,18 +553,18 @@ SemanticAnalysis::lookup_unqualified(uint32_t name, LookupFilter filter) const
     LookupResult r = with_value(querying, querying + 1, [&] {
         return unqualified_found(name, filter);
     });
-    note_visibility(r.entity, name, current_scope);
+    note_visibility(r.entity, name, declared_or_none(current_scope));
     return r;
 }
 
 SemanticAnalysis::LookupResult
-SemanticAnalysis::lookup_qualified(EntityIndex scope, uint32_t name,
+SemanticAnalysis::lookup_qualified(sema::Scope scope, uint32_t name,
                                    LookupFilter filter) const
 {
     LookupResult r = with_value(querying, querying + 1, [&] {
         return qualified_found(scope, name, filter);
     });
-    note_visibility(r.entity, name, scope);
+    note_visibility(r.entity, name, declared_or_none(scope));
     return r;
 }
 
@@ -603,7 +596,7 @@ SemanticAnalysis::unqualified_found(uint32_t name, LookupFilter filter) const
 {
     LookupResult r = lookup_unqualified_chain(name, filter);
     if (!r.entity && !r.unknown && !r.ambiguous && friend_lookup_class)
-        return lookup_qualified(friend_lookup_class, name, filter);
+        return lookup_qualified(scope_at(friend_lookup_class), name, filter);
     return r;
 }
 
@@ -616,24 +609,25 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     OwnedArray<VisibleNamespace> visible;
     /* [basic.scope.class]: in a member-specification, the names its
        members declared before */
-    EntityIndex first = current_scope;
-    if ((is_namespace(first) ||
+    sema::Scope first = scope_at(current_scope);
+    if ((is_namespace(declared_or_none(first)) ||
          (first == template_member_scope &&
-          is_namespace(entity_table[first].enclosing))) &&
+          is_namespace(declared_or_none(entity_table[first].enclosing)))) &&
         defining_class)
-        first = defining_class;
+        first = scope_of(defining_class);
     /* (a member class template's specialization, defined in its
        enclosing class's scope: the specialization's first) */
-    for (EntityIndex s = defining_class; s && !is_namespace(first);
+    for (EntityIndex s = scope_of(defining_class);
+         s && !is_namespace(declared_or_none(first));
          s = entity_table[s].enclosing)
         if (entity_table[s].enclosing == first) {
-            first = defining_class;
+            first = scope_of(defining_class);
             break;
         }
     bool from_alias = false;
-    for (EntityIndex s = first;; s = lexical_parent(s)) {
+    for (EntityIndex s = first;; s = lexical_parent(declared_of(s))) {
         if (swap_hack_class && s == swap_hack_class && name == swap_hack_name &&
-            !is_namespace(s))
+            !is_namespace(declared_or_none(s)))
             continue;
         if (substituted_alias.scope && s == substituted_alias.scope)
             from_alias = true;
@@ -657,13 +651,13 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             }
         }
         if (entity_table[s].has_using_directive && !closure_cached) {
-            EntityIndex from = enclosing_namespace(s);
+            EntityIndex from = scope_at(s).innermost_namespace(*this);
             /* the directives of s, and of each namespace they nominate
                (visible grows as they are added) */
             size_t next = visible.size();
             using_directives_by_scope.update(
                 using_directives,
-                [](const UsingDirectiveRecord &u) { return u.scope; });
+                [](const UsingDirectiveRecord &u) { return u.scope.index(); });
             for (uint32_t i = using_directives_by_scope.first(s); i;
                  i = using_directives_by_scope.after(i)) {
                 const UsingDirectiveRecord &u = using_directives[i - 1];
@@ -672,11 +666,11 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                    libc++'s using namespace chrono; in
                    __convert_to_timespec) */
                 if (lookup_horizon && u.at && u.at > lookup_horizon &&
-                    is_namespace(s))
+                    is_namespace(declared_or_none(s)))
                     continue;
-                visible.append(
-                    {.nominated = u.nominated,
-                     .appears_in = common_namespace(from, u.nominated)});
+                visible.append({.nominated = u.nominated,
+                                .appears_in = common_namespace(scope_at(from),
+                                                               u.nominated)});
             }
             for (; next < visible.size(); next++) {
                 EntityIndex n = visible[next].nominated;
@@ -687,9 +681,9 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     const UsingDirectiveRecord &u = using_directives[i - 1];
                     if (lookup_horizon && u.at && u.at > lookup_horizon)
                         continue;
-                    VisibleNamespace v = {
-                        .nominated = u.nominated,
-                        .appears_in = common_namespace(from, u.nominated)};
+                    VisibleNamespace v = {.nominated = u.nominated,
+                                          .appears_in = common_namespace(
+                                              scope_at(from), u.nominated)};
                     bool seen = false;
                     for (const VisibleNamespace &other : visible)
                         if (other.nominated == v.nominated &&
@@ -718,53 +712,57 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 }
             }
         }
-        if (is_namespace(s)) {
-            EntityIndex e = declared_in(s, name, filter);
+        if (is_namespace(declared_or_none(s))) {
+            EntityIndex e = declared_in(scope_at(s), name, filter);
             /* (the alias's own name: an enclosing namespace's is meant;
                what else is declared after it is the horizon's) */
-            if (e && locus && declaring_token(e) == substituted_alias.first)
+            if (e && locus &&
+                declaring_token(declared_of(e)) == substituted_alias.first)
                 e = 0;
             /* [temp.dep.candidate]/1: functions all declared after the
                template are not in its definition's lookup, which goes on
                to the enclosing namespaces when one declares the name */
-            if (e && lookup_horizon && all_past_horizon(e) &&
-                declared_around(s, name)) {
+            if (e && lookup_horizon && all_past_horizon(declared_of(e)) &&
+                declared_around(scope_at(s), name)) {
                 horizon_hidden++;
                 e = 0;
             }
             if (e)
-                found_also(r, e, s);
+                found_also(r, declared_of(e), declared_or_none(s));
             if (e && collected_names)
                 collected_names->append(e);
             for (const VisibleNamespace &v : visible) {
                 if (v.appears_in != s)
                     continue;
-                e = declared_in(v.nominated, name, filter);
+                e = declared_in(scope_at(v.nominated), name, filter);
                 /* [basic.scope.pdecl]: a type the nominated namespace
                    declares after the point of lookup is not there yet */
                 if (e && lookup_horizon &&
                     entity_table[e].kind != Entity::Kind::Function &&
-                    declaring_token(e) > lookup_horizon)
+                    declaring_token(declared_of(e)) > lookup_horizon)
                     e = EntityIndex();
                 /* [temp.res]: nor are functions it declares after the
                    template, when the name is declared without them */
-                if (e && lookup_horizon && all_past_horizon(e) &&
-                    (r.entity || declared_around(s, name))) {
+                if (e && lookup_horizon && all_past_horizon(declared_of(e)) &&
+                    (r.entity || declared_around(scope_at(s), name))) {
                     horizon_hidden++;
                     e = EntityIndex();
                 }
                 if (e && collected_names)
                     collected_names->append(e);
                 if (e)
-                    found_also(r, e, v.nominated);
+                    found_also(r, declared_of(e),
+                               declared_or_none(v.nominated));
                 else if (entity_table[v.nominated].unknown_names)
                     mark_unknown(
-                        r, unknown_scope_subclause(v.nominated),
+                        r,
+                        unknown_scope_subclause(declared_or_none(v.nominated)),
                         entity_table[v.nominated].details().unknown_by);
             }
         } else if (entity_table[s].kind == Entity::Kind::ClassType) {
-            if (EntityIndex own = renamed_parameter(s, name, filter)) {
-                found_also(r, own, s);
+            if (EntityIndex own =
+                    renamed_parameter(class_or_none(s), name, filter)) {
+                found_also(r, declared_of(own), declared_or_none(s));
                 break;
             }
             if (filter == LookupFilter::NonMembers) {
@@ -777,21 +775,21 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             bool ambiguous = false;
             /* (the scope's own binding, a template-parameter's name
                included: [temp.local]) */
-            require_complete(s);
-            EntityIndex e = declared_in(s, name, filter);
+            require_complete(declared_or_none(s));
+            EntityIndex e = declared_in(scope_at(s), name, filter);
             if (!e)
-                e = base_member_lookup(s, name, ambiguous, filter);
+                e = base_member_lookup(class_of(s), name, ambiguous, filter);
             /* (a member alias template named as a template of an
                enclosing scope, or of a base, in its own type-id) */
             if (e && locus && entity_table[e].enclosing == s &&
-                declaring_token(e) >= substituted_alias.first)
-                e = base_member_lookup(s, name, ambiguous, filter);
+                declaring_token(declared_of(e)) >= substituted_alias.first)
+                e = base_member_lookup(class_of(s), name, ambiguous, filter);
             /* [temp.dep]/3: a dependent base is not examined in a template
                definition or its instantiation, but an explicit specialization
                of a member (specialized_member) is neither. */
             bool unknown = false;
             if ((e || ambiguous) && !specialized_member &&
-                in_dependent_base_only(s, name, unknown)) {
+                in_dependent_base_only(class_of(s), name, unknown)) {
                 e = 0;
                 ambiguous = false;
                 /* (clang's -fms-compatibility finds a name
@@ -805,9 +803,9 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             /* (not when a dependent base, which this lookup does not
                examine, is among those that have the name: [temp.dep]/3) */
             if (ambiguous && !unknown &&
-                proven_member_ambiguity(s, name, filter)) {
+                proven_member_ambiguity(class_of(s), name, filter)) {
                 r.ambiguous = true;
-                r.naming_class = s;
+                r.naming_class = declared_or_none(s);
             } else if (ambiguous)
                 mark_unknown(r, "class.member.lookup");
             else if (e) {
@@ -820,21 +818,21 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     entity_table.find(e, name) == e)
                     in = e;
                 if (entity_table.find(in, name) == e)
-                    e = declared_in(in, name, filter);
+                    e = declared_in(scope_at(in), name, filter);
                 if (e && !r.entity)
-                    r.naming_class = s;
+                    r.naming_class = declared_or_none(s);
                 if (e)
-                    found_also(r, e, in);
+                    found_also(r, declared_of(e), declared_or_none(in));
             }
         } else {
-            EntityIndex e = declared_in(s, name, filter);
+            EntityIndex e = declared_in(scope_at(s), name, filter);
             if (e)
-                found_also(r, e, s);
+                found_also(r, declared_of(e), declared_or_none(s));
         }
         /* a scope with names analysis did not follow: one not found so
            far may be among them */
         if (!r.entity && entity_table[s].unknown_names)
-            mark_unknown(r, unknown_scope_subclause(s),
+            mark_unknown(r, unknown_scope_subclause(declared_or_none(s)),
                          entity_table[s].details().unknown_by);
         if (r.entity || r.unknown || r.ambiguous || !s)
             break;
@@ -847,9 +845,10 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
        template, which the template's lookup would not find, makes what
        the name denotes not known (a dependent call's lookup at the point
        of instantiation, [temp.dep.candidate], is not told apart) */
-    if (lookup_horizon && r.entity && is_namespace(r.found_in)) {
+    if (lookup_horizon && r.entity &&
+        is_namespace(declared_or_none(r.found_in))) {
         bool late = false, early = false, functions = true;
-        for (EntityIndex overload : overloads_of(r.entity)) {
+        for (EntityIndex overload : overloads_of(index_of(r.entity))) {
             uint32_t d = entity_table[overload].first_declaration;
             if (d &&
                 entity_table.declaration(d).node.first_token() > lookup_horizon)
@@ -873,8 +872,8 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             late = false;
         if (late && !early && functions && !outer && !r.unknown &&
             !r.ambiguous) {
-            r.entity = 0;
-            r.found_in = 0;
+            r.entity = {};
+            r.found_in = scope_at(0);
             horizon_hidden++;
         } else if (late) {
             if (early && functions && collected_names && !r.unknown &&
@@ -893,7 +892,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     if (dependent_base_passed && !r.entity && !r.unknown && !r.ambiguous)
         mark_unknown(r, "temp.dep");
     if (r.unknown || r.ambiguous)
-        r.entity = 0;
+        r.entity = {};
     /* [temp.dep]: a template argument's name, or a member of the current
        instantiation found from its scope ([temp.dep.type]/1) */
     if (r.entity &&
@@ -909,7 +908,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
 /* [basic.lookup.unqual]/1 for the callers that want one entity or none */
 EntityIndex SemanticAnalysis::lookup(uint32_t name) const
 {
-    return lookup_unqualified(name, LookupFilter::Any).entity;
+    return index_of(lookup_unqualified(name, LookupFilter::Any).entity);
 }
 
 /*
@@ -931,7 +930,7 @@ EntityIndex SemanticAnalysis::lookup(uint32_t name) const
  * through a using-directive adds nothing ([namespace.qual]/2's example).
  */
 SemanticAnalysis::LookupResult
-SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
+SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
                                       LookupFilter filter) const
 {
     LookupResult r;
@@ -940,7 +939,7 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
     OwnedArray<EntityIndex> work;
     work.append(n);
     while (!work.empty()) {
-        EntityIndex x = work.back();
+        sema::Scope x = scope_at(work.back());
         work.resize(work.size() - 1);
         bool again = false;
         for (EntityIndex other : searched)
@@ -952,7 +951,7 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
         size_t first = searched.size();
         searched.append(x);
         for (size_t i = first; i < searched.size(); i++) {
-            EntityIndex y = searched[i];
+            sema::Scope y = scope_at(searched[i]);
             if (!entity_table[y].has_using_directive)
                 continue;
             for (const UsingDirectiveRecord &u : using_directives) {
@@ -970,15 +969,16 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
         }
         bool found = false;
         for (size_t i = first; i < searched.size(); i++) {
-            EntityIndex e = declared_in(searched[i], name, filter);
+            EntityIndex e = declared_in(scope_at(searched[i]), name, filter);
             if (!e) {
                 if (entity_table[searched[i]].unknown_names)
                     mark_unknown(
-                        r, unknown_scope_subclause(searched[i]),
+                        r,
+                        unknown_scope_subclause(declared_or_none(searched[i])),
                         entity_table[searched[i]].details().unknown_by);
                 continue;
             }
-            found_also(r, e, searched[i]);
+            found_also(r, declared_of(e), declared_or_none(searched[i]));
             if (collected_names)
                 collected_names->append(e);
             found = true;
@@ -986,7 +986,7 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
         if (found)
             continue;
         for (size_t i = first; i < searched.size(); i++) {
-            EntityIndex y = searched[i];
+            sema::Scope y = scope_at(searched[i]);
             if (!entity_table[y].has_using_directive)
                 continue;
             for (const UsingDirectiveRecord &u : using_directives)
@@ -995,7 +995,7 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
         }
     }
     if (r.unknown || r.ambiguous)
-        r.entity = 0;
+        r.entity = {};
     return r;
 }
 
@@ -1006,7 +1006,7 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
  * analysis knows, and the lookup takes every declaration (/4: another
  * construct's lookup ignores some kinds)
  */
-bool SemanticAnalysis::proven_member_ambiguity(EntityIndex c, uint32_t name,
+bool SemanticAnalysis::proven_member_ambiguity(sema::Class c, uint32_t name,
                                                LookupFilter filter) const
 {
     if (filter != LookupFilter::Any && filter != LookupFilter::Types)
@@ -1038,18 +1038,20 @@ AnalysisResult SemanticAnalysis::ambiguous_member_name(TokenIndex t)
  * enumeration's enumerators are the names of its scope ([dcl.enum]/11).
  */
 SemanticAnalysis::LookupResult
-SemanticAnalysis::qualified_found(EntityIndex scope, uint32_t name,
+SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
                                   LookupFilter filter) const
 {
-    if (is_namespace(scope))
+    if (is_namespace(declared_or_none(scope)))
         return lookup_in_namespace(scope, name, filter);
     LookupResult r;
     if (entity_table[scope].kind == Entity::Kind::ClassType) {
         bool ambiguous = false;
-        EntityIndex e = class_member_lookup(scope, name, ambiguous, filter);
-        if (ambiguous && proven_member_ambiguity(scope, name, filter)) {
+        const sema::Class scope_class = class_of(scope);
+        EntityIndex e =
+            class_member_lookup(scope_class, name, ambiguous, filter);
+        if (ambiguous && proven_member_ambiguity(scope_class, name, filter)) {
             r.ambiguous = true;
-            r.naming_class = scope;
+            r.naming_class = declared_or_none(scope);
             return r;
         }
         if (ambiguous) {
@@ -1073,15 +1075,15 @@ SemanticAnalysis::qualified_found(EntityIndex scope, uint32_t name,
                     e = c;
                     break;
                 }
-                const Entity &cx = entity_table[c];
-                for (EntityIndex base : bases_of(cx))
+                const auto walked_class = class_of(c);
+                for (sema::Base base : walked_class.bases(*this))
                     work.append(
-                        type_table[entity_table[base].type.unqualified()]
-                            .entity);
+                        type_table[base.type(*this).unqualified()].entity);
             }
             if (e) {
-                found_also(r, e, entity_table[e].enclosing);
-                r.naming_class = scope;
+                found_also(r, declared_of(e),
+                           declared_or_none(entity_table[e].enclosing));
+                r.naming_class = declared_or_none(scope);
                 return r;
             }
         }
@@ -1089,16 +1091,16 @@ SemanticAnalysis::qualified_found(EntityIndex scope, uint32_t name,
             return r;
         EntityIndex in = entity_table[e].enclosing;
         if (entity_table.find(in, name) == e)
-            e = declared_in(in, name, filter);
+            e = declared_in(scope_at(in), name, filter);
         if (e)
-            found_also(r, e, in);
+            found_also(r, declared_of(e), declared_or_none(in));
     } else {
         EntityIndex e = declared_in(scope, name, filter);
         if (e)
-            found_also(r, e, scope);
+            found_also(r, declared_of(e), declared_or_none(scope));
     }
     if (r.unknown || r.ambiguous)
-        r.entity = 0;
+        r.entity = {};
     return r;
 }
 
@@ -1133,7 +1135,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                                        bool complete) const
 {
     auto add_namespace = [&](EntityIndex scope) {
-        EntityIndex n = enclosing_namespace(scope);
+        sema::Scope n = scope_at(scope).innermost_namespace(*this);
         for (EntityIndex other : namespaces)
             if (other == n)
                 return;
@@ -1142,9 +1144,10 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
     const struct Type &record = type_table[t.unqualified()];
     switch (record.kind) {
     case Type::Kind::ClassType: {
-        EntityIndex c = record.entity;
-        if (entity_table[c].kind != Entity::Kind::ClassType)
+        const Optional<sema::Class> c_class = as_class(record.entity);
+        if (!c_class)
             return false;
+        const sema::Class c = c_class.value();
         /* ([temp.inst]/1: its bases and friends are those of the specialization
            once defined: one named where no complete type was needed is
            defined now) */
@@ -1160,9 +1163,9 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         for (EntityIndex other : classes)
             if (other == c)
                 first_time = false;
-        if (first_time && entity_table[c].instantiation) {
+        if (first_time && c.instantiated(*this)) {
             classes.append(c);
-            add_namespace(entity_table[c].enclosing);
+            add_namespace(c.enclosing(*this));
             for (uint32_t i = 0; i < specialization_argument_count(c); i++) {
                 uint32_t pack = specialization_pack(c, i);
                 uint32_t first = 0, end = 1;
@@ -1219,15 +1222,14 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
             if (!seen)
                 classes.append(x);
             add_namespace(entity_table[x].enclosing);
-            const Entity &cx = entity_table[x];
-            for (EntityIndex base_index : bases_of(cx))
+            const auto walked_class = class_of(x);
+            for (sema::Base base_index : walked_class.bases(*this))
                 work.append(
-                    type_table[entity_table[base_index].type.unqualified()]
-                        .entity);
+                    type_table[base_index.type(*this).unqualified()].entity);
         }
         /* "the class of which it is a member, if any" */
-        EntityIndex outer = entity_table[c].enclosing;
-        if (outer && entity_table[outer].kind == Entity::Kind::ClassType) {
+        sema::Scope outer = c.enclosing(*this);
+        if (outer.class_scope(*this)) {
             bool seen = false;
             for (EntityIndex other : classes)
                 if (other == outer)
@@ -1239,14 +1241,14 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         return true;
     }
     case Type::Kind::Enumeration: {
-        EntityIndex e = record.entity;
+        sema::Scope e = scope_at(record.entity);
         if (entity_table[e].kind != Entity::Kind::Enumeration)
             return false;
         add_namespace(entity_table[e].enclosing);
         /* "and, if it is a class member, the member's class": its hidden
            friends are found (/4.3) */
-        EntityIndex outer = entity_table[e].enclosing;
-        if (outer && entity_table[outer].kind == Entity::Kind::ClassType) {
+        sema::Scope outer = declaring_scope(e);
+        if (outer.class_scope(*this)) {
             bool seen = false;
             for (EntityIndex other : classes)
                 if (other == outer)
@@ -1334,16 +1336,17 @@ bool SemanticAnalysis::associated_namespaces(
  */
 bool SemanticAnalysis::argument_dependent_lookup(
     uint32_t name, const OwnedArray<QualifiedType> &arguments,
-    OwnedArray<EntityIndex> &found, EntityIndex known,
+    OwnedArray<EntityIndex> &found, Optional<sema::Declared> known_declared,
     Optional<OwnedArray<EntityIndex> &> templates,
     Optional<EntityIndex &> held_by) const
 {
+    EntityIndex known = index_of(known_declared);
     OwnedArray<EntityIndex> classes, namespaces;
     if (!associated_namespaces(arguments, classes, namespaces))
         return false;
     for (EntityIndex n : namespaces) {
         if (record_searches)
-            note_search(n, name);
+            note_search(scope_at(n), name);
         EntityIndex e = entity_table.find(n, name);
         if (!e && entity_table[n].unknown_names)
             return false;
@@ -1354,18 +1357,20 @@ bool SemanticAnalysis::argument_dependent_lookup(
         if (entity_table[e].kind == Entity::Kind::None) {
             /* (4.2): a class or alias template's name (std::hash, beside a
                call of another hash) is ignored */
-            if (!function_template_of(e) &&
-                (class_template_of(e) || alias_template_of(e)))
+            if (!function_template_of(declared_or_none(e)) &&
+                (class_template_of(declared_or_none(e)) ||
+                 alias_template_of(declared_or_none(e))))
                 continue;
             /* [temp.over]/1: a function template's specializations are
                candidates too */
-            if (!function_template_of(e)) {
+            if (!function_template_of(declared_or_none(e))) {
                 if (held_by)
                     held_by.value() = e;
                 /* /4.2: a class, alias or variable template's name is
                    ignored */
-                if (class_template_of(e) || alias_template_of(e) ||
-                    variable_template_of(e))
+                if (class_template_of(declared_or_none(e)) ||
+                    alias_template_of(declared_or_none(e)) ||
+                    variable_template_of(declared_or_none(e)))
                     continue;
                 return false;
             }
@@ -1397,7 +1402,7 @@ bool SemanticAnalysis::argument_dependent_lookup(
        class, in declaration order: a scan of every friend was 4% of a V8
        TU's analysis) */
     friends_by_granting.update(
-        friends, [](const FriendRecord &f) { return f.granting; });
+        friends, [](const FriendRecord &f) { return f.granting.index(); });
     OwnedArray<uint32_t> granted;
     for (EntityIndex k : classes)
         for (uint32_t i = friends_by_granting.first(k); i;
@@ -1458,7 +1463,7 @@ Analysed<SemanticAnalysis::NominatedScope>
 SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                                         bool dependent_allowed,
                                         bool member_pointer,
-                                        EntityIndex object_class)
+                                        Optional<sema::Scope> object_class)
 {
     bool qualified = false;
     NominatedScope scope;
@@ -1494,8 +1499,9 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
            template of the object's class, where the first name is looked
            up, [basic.lookup.classref]/4) */
         if (part.has_template && !qualified && object_class &&
-            entity_table[object_class].kind == Entity::Kind::ClassType) {
-            scope.entity = object_class;
+            entity_table[object_class.value()].kind ==
+                Entity::Kind::ClassType) {
+            scope.entity = object_class.value();
             qualified = true;
         }
         if (part.has_template && !qualified)
@@ -1568,7 +1574,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                   depends_on_template_parameter(
                       QualifiedType::make(named, cv_none))))) {
                 /* (::X<A> is not looked up here: it stays unbound) */
-                scope.entity = 0;
+                scope.entity = {};
                 scope.global = false;
                 scope.dependent = named;
                 qualified = true;
@@ -1577,8 +1583,9 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             /* [class.qual], [expr.prim.id.qual]/1: an enumeration's
                scope, its enumerators' names */
             if (st.kind == Type::Kind::Enumeration) {
-                VTRY(defined, define_member_enumeration(st.entity));
-                scope.entity = st.entity;
+                VTRY(defined,
+                     define_member_enumeration(declared_of(st.entity)));
+                scope.entity = scope_at(st.entity);
                 scope.global = false;
                 qualified = true;
                 continue;
@@ -1598,11 +1605,11 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                                              "a nested-name-specifier naming a "
                                              "dependent type");
             }
-            require_complete(st.entity);
+            require_complete(declared_or_none(st.entity));
             const Entity &x = entity_table[st.entity];
             if (!incomplete_allowed &&
                 !entity_table[st.entity].details().size &&
-                st.entity != defining_class && !x.defined) {
+                st.entity != scope_of(defining_class) && !x.defined) {
                 /* a specialization of a class template that has no
                    definition for it (no primary definition, no matching
                    partial specialization) is incomplete: a name looked up
@@ -1610,7 +1617,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                    in nested name specifier"); in a requires-expression's
                    substitution that is the requirement not satisfied
                    ([expr.prim.req]/5) */
-                if (undefined_specialization(st.entity))
+                if (undefined_specialization(class_of(st.entity)))
                     return ill_formed(n,
                                       "a name cannot be looked up in an "
                                       "incomplete class: the class template "
@@ -1621,7 +1628,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                     n, "basic.lookup.qual",
                     "a nested-name-specifier naming an incomplete class");
             }
-            scope.entity = st.entity;
+            scope.entity = scope_at(st.entity);
             scope.global = false;
             qualified = true;
             continue;
@@ -1642,7 +1649,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         /* [expr.prim.id.qual]/2 with [basic.lookup.qual]/1: after an
            enumeration's nested-name-specifier only its enumerators are
            named, and an enumerator is no class, namespace or enumeration */
-        if (qualified && scope.entity &&
+        if (qualified && !scope.entity.global() &&
             entity_table[scope.entity].kind == Entity::Kind::Enumeration)
             return ill_formed_at_token(t,
                                        "the name found before :: shall "
@@ -1655,7 +1662,8 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             /* [basic.lookup.classref]/4: in a class member access the first
                name is looked up in the object's class first */
             if (object_class)
-                r = lookup_qualified(object_class, name, LookupFilter::Scopes);
+                r = lookup_qualified(object_class.value(), name,
+                                     LookupFilter::Scopes);
             if (!r.entity && !r.ambiguous && !r.unknown)
                 r = lookup_unqualified(name, LookupFilter::Scopes);
         }
@@ -1684,9 +1692,10 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                either, [basic.lookup.classref]/4) */
             bool object_complete =
                 object_class &&
-                entity_table[object_class].kind == Entity::Kind::ClassType &&
-                entity_table[object_class].defined &&
-                entity_table[object_class].details().size;
+                entity_table[object_class.value()].kind ==
+                    Entity::Kind::ClassType &&
+                entity_table[object_class.value()].defined &&
+                entity_table[object_class.value()].details().size;
             if (!qualified && !r.unknown &&
                 (!instantiation_depth || object_complete) && !defining_class &&
                 !unparsed_may_declare_visible(name, {}))
@@ -1696,7 +1705,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             name_lookup_detail(t, r);
             return refused;
         }
-        EntityIndex e = r.entity;
+        EntityIndex e = index_of(r.entity);
         /* (the name found, a typedef-name's as written) */
         used(t, e);
         if (entity_table[e].kind == Entity::Kind::TypedefName) {
@@ -1713,7 +1722,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                         n, "temp.res",
                         "a dependent typedef-name in a nested-name-specifier "
                         "here");
-                scope.entity = 0;
+                scope.entity = {};
                 scope.global = false;
                 scope.dependent = entity_table[e].type.unqualified();
                 qualified = true;
@@ -1741,15 +1750,15 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             e = named.entity;
         }
         if (entity_table[e].kind == Entity::Kind::ClassType)
-            require_complete(e);
+            require_complete(declared_or_none(e));
         if (entity_table[e].kind == Entity::Kind::ClassType &&
             !entity_table[e].details().size && entity_table[e].instantiation &&
-            e != defining_class && !entity_table[e].defined) {
+            e != scope_of(defining_class) && !entity_table[e].defined) {
             uint32_t k = entity_table[e].instantiation.index();
             EntityIndex t_ent = instantiations.at_index(k).template_entity;
             TemplateRef ct = entity_table[t_ent].template_record;
             if (ct && !instantiations.at_index(k).defining) {
-                EntityIndex done = e;
+                Optional<sema::Declared> done = declared_or_none(e);
                 /* (a copy: instantiate_class may grow template_arguments) */
                 OwnedArray<TemplateArgument> arguments;
                 for (uint32_t i = 0;
@@ -1766,7 +1775,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
            where its members are looked up */
         if (entity_table[e].kind == Entity::Kind::ClassType &&
             !incomplete_allowed) {
-            complete_instantiation(e);
+            complete_instantiation(class_of(e));
             /* (one that waits for the class being defined, named in its
                member-specification: its members are needed now, [impl.clang] clang
                instantiates it here) */
@@ -1777,27 +1786,27 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                      .defining &&
                 instantiations[InstantiationRef::from_number(record)]
                         .specialization == e) {
-                EntityIndex done = e;
+                Optional<sema::Declared> done = declared_or_none(e);
                 VTRY(dr, define_class_outside(n, record - 1, done));
             }
             /* (a member class of a specialization naming the class being
                defined, base<D>::result in D: deferred with it, needed
                here) */
             if (!entity_table[e].defined && !entity_table[e].details().size)
-                define_deferred_member_class(e, true);
+                define_deferred_member_class(class_of(e), true);
         }
         const Entity &x = entity_table[e];
         if (x.kind == Entity::Kind::ClassType) {
             /* [basic.lookup.qual]/1 with [class.qual]: the class's members
                are looked up, so it is complete or being defined */
             if (!incomplete_allowed && !entity_table[e].details().size &&
-                e != defining_class && !x.defined) {
+                e != scope_of(defining_class) && !x.defined) {
                 /* [temp.deduct]/8: in a substitution, a member of a class
                    that is no specialization and has no definition is a
                    failure of deduction (a partial specialization's
                    enable_if_t<T::k> where T is only declared) */
                 bool open = false;
-                for (EntityIndex c = defining_class; c;
+                for (EntityIndex c = scope_of(defining_class); c;
                      c = entity_table[c].enclosing)
                     if (c == e)
                         open = true;
@@ -1811,7 +1820,8 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 /* [basic.lookup.qual]/1: a namespace-scope class only
                    declared so far has no members to find */
                 if (!substituting && !instantiation_depth && !open && !member &&
-                    !x.instantiation.number() && is_namespace(x.enclosing))
+                    !x.instantiation.number() &&
+                    is_namespace(declared_or_none(x.enclosing)))
                     return ill_formed(n,
                                       "a class named before :: shall be "
                                       "complete: its members are looked up",
@@ -1830,10 +1840,11 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
            typedef-name's (a template parameter's too), not that of the
            class it denotes */
         if (entity_table[r.entity].kind != Entity::Kind::NamespaceEntity) {
-            VTRY(allowed, member_access_allowed(t, r.entity));
+            VTRY(allowed,
+                 member_access_allowed(t, declared_of(index_of(r.entity))));
         }
-        VTRY(defined, define_member_enumeration(e));
-        scope.entity = e;
+        VTRY(defined, define_member_enumeration(declared_of(e)));
+        scope.entity = scope_at(e);
         scope.global = false;
         qualified = true;
     }
@@ -1847,11 +1858,11 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
 /* c, a class template's specialization, has no definition to instantiate:
    neither its template nor a partial or explicit specialization matching
    it defines a class-specifier ([temp.class.spec.match]) */
-bool SemanticAnalysis::undefined_specialization(EntityIndex c) const
+bool SemanticAnalysis::undefined_specialization(sema::Class c) const
 {
     const Entity &x = entity_table[c];
-    if (x.kind != Entity::Kind::ClassType || !x.instantiation || x.defined ||
-        entity_table[c].details().size)
+    if (x.kind != Entity::Kind::ClassType || !c.instantiated(*this) ||
+        c.defined(*this) || c.size(*this))
         return false;
     const InstantiationRecord &record = instantiations[x.instantiation];
     if (record.defining || record.lazy || record.has_failure ||
@@ -1861,6 +1872,21 @@ bool SemanticAnalysis::undefined_specialization(EntityIndex c) const
     if (!t)
         return false;
     return !function_templates[t].definition;
+}
+
+} // namespace cplusplus
+
+namespace cplusplus
+{
+
+Optional<sema::Scope> SemanticAnalysis::std_scope() const
+{
+    const EntityIndex found =
+        entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
+    if (!found || !is_namespace(declared_or_none(found)) ||
+        !scope_at(found).std_namespace(*this))
+        return {};
+    return scope_at(found);
 }
 
 } // namespace cplusplus

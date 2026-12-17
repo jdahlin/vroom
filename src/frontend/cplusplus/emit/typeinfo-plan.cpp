@@ -95,9 +95,9 @@ void plan_typeinfo(const SemanticAnalysis &analysis, TypeIndex t, bool runtime,
                     analysis.type_table[b.type.unqualified()].entity;
                 bool base_dynamic = static_cast<bool>(analysis.dynamic_of(be));
                 bool is_dynamic = static_cast<bool>(d);
-                single =
-                    !b.virtual_base && b.access == Access::Public &&
-                    (analysis.empty_class(be) || base_dynamic == is_dynamic);
+                single = !b.virtual_base && b.access == Access::Public &&
+                         (analysis.empty_class(analysis.class_of(be)) ||
+                          base_dynamic == is_dynamic);
             }
             if (single) {
                 out.library = "__si_class_type_info";

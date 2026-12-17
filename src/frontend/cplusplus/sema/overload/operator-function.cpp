@@ -243,7 +243,7 @@ bool only_unary(PreprocessingOpOrPunc op)
 } // namespace
 
 AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
-                                                               EntityIndex f)
+                                                               sema::Function f)
 {
     if (entity_table[f].details().allocation != AllocationFunction::None) {
         const uint32_t before = allocation_declarations_analysed;
@@ -395,8 +395,8 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
  * with exactly one parameter of type X, X&, const X&, volatile X&, or const
  * volatile X&."
  */
-bool SemanticAnalysis::copy_assignment_operator(EntityIndex f,
-                                                EntityIndex c) const
+bool SemanticAnalysis::copy_assignment_operator(sema::Declared f,
+                                                sema::Class c) const
 {
     const Entity &x = entity_table[f];
     /* (/1: a function template's specialization is none, whatever its

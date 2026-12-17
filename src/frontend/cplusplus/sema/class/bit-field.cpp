@@ -51,7 +51,7 @@ void SemanticAnalysis::fold_reinterpreted_integer(ExpressionMeaning &m,
  * padding bits, with an initializer or attributes are not
  * analysed yet.
  */
-AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
+AnalysisResult SemanticAnalysis::member_bit_field(sema::Class c,
                                                   SyntaxRef declaration,
                                                   SyntaxElement d,
                                                   const Specified &s,
@@ -207,7 +207,7 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     if (default_init)
         entity_table.set(entity_table[e], &EntityDetails::default_initializer,
                          default_init);
-    entity_table[e].linkage_of_name = entity_table[c].linkage_of_name;
+    entity_table[e].linkage_of_name = c.linkage_of_name(*this);
     entity_table[e].access = access;
     entity_table.add_declaration(e, declaration);
     if (name)

@@ -64,8 +64,7 @@ uint32_t SemanticTree::list(CheckedSpan<const SemanticIndex> nodes)
 
 void SemanticAnalysis::require_destructor_definition(QualifiedType type)
 {
-    while (type_table[type.unqualified()].kind == Type::Kind::Array)
-        type = type_table[type.unqualified()].operand;
+    type = element_type(type);
     const auto &object = type_table[type.unqualified()];
     if (object.kind != Type::Kind::ClassType)
         return;
@@ -90,11 +89,11 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
            this declaration's error, instantiate_pending) */
         if (!instantiation_depth && !entity_table[destructor].member_needed_by)
             entity_table[destructor].member_needed_by = current_declaration;
-        mark_needed(destructor);
+        mark_needed(function_or_variable_of(destructor));
     }
 }
 
-void SemanticAnalysis::mark_needed(EntityIndex function)
+void SemanticAnalysis::mark_needed(sema::FunctionOrVariable function)
 {
     if (needs_deferred_by) {
         /* ([basic.def.odr]: a recursive function's use of itself in a
@@ -142,7 +141,7 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
         if (r.node == node)
             for (uint32_t i = 0; i < r.count; i++) {
                 EntityIndex f = default_argument_needed[r.first + i];
-                mark_needed(f);
+                mark_needed(function_or_variable_of(f));
                 /* [temp.inst]/12: the default argument was analysed
                    unevaluated; its use in a call needs a function
                    template specialization's definition.  Constructors'
@@ -150,7 +149,8 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
                    evaluated (std::declval, whose definition is ill-formed) */
                 if (entity_table[f].special ==
                         Entity::SpecialMember::Constructor &&
-                    need_specialization_definition(current_declaration, f) !=
+                    need_specialization_definition(current_declaration,
+                                                   function_of(f)) !=
                         AnalysisResult::WellFormed)
                     return;
                 /* another function template's specialization (V8's
@@ -176,19 +176,19 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
    is [impl.clang] (clang emits the table, or uses its entries, where a
    constructor is defined; a constructor only declared here leaves that to
    the translation unit that defines it) */
-bool SemanticAnalysis::virtual_table_needed(EntityIndex c) const
+bool SemanticAnalysis::virtual_table_needed(sema::Class c) const
 {
     /* [temp.explicit]/10 [impl.clang]: an explicit instantiation definition
        of the class emits the table whatever its constructors do */
     if (entity_table[c].details().explicitly_instantiated ==
         EntityDetails::InstantiationKind::Definition)
         return true;
-    for (EntityIndex k : constructors_of(c)) {
-        const Entity &x = entity_table[k];
+    for (sema::Function ctor : c.constructors(*this)) {
+        const Entity &x = entity_table[ctor];
         if (x.member_definition_needed && (x.defined || x.implicit))
             return true;
     }
-    Optional<const DynamicClass &> d = dynamic_of(c);
+    Optional<const DynamicClass &> d = c.dynamic_record(*this);
     return d && d->key_function && entity_table[d->key_function].defined;
 }
 
@@ -203,7 +203,7 @@ bool SemanticAnalysis::pass_deferred_needs()
     for (const DeferredNeed &d : deferred_needs) {
         const Entity &by = entities[d.by];
         if ((by.member_definition_needed ||
-             (by.virtual_ && virtual_table_needed(by.enclosing))) &&
+             (by.virtual_ && virtual_table_needed(class_of(by.enclosing)))) &&
             !entities[d.needed].member_definition_needed) {
             entity_table[d.needed].member_definition_needed = true;
             if (entities[d.needed].instantiation) {
@@ -249,11 +249,11 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                             kind == SemanticNode::Kind::BoundMemberFunction;
             if (overloaded_too || variable ||
                 (function && !x.details().next_overload))
-                note_chosen(entity_index_in(named));
+                note_chosen(declared_or_none(entity_index_in(named)));
         }
     }
     if (!unevaluated) {
-        EntityIndex function = 0;
+        EntityIndex function = {};
         /* ([basic.def.odr]/4: an overload set of static or non-member
            functions named before overload resolution, C<T>::f, is no use
            of its first function either: the call's node of the one chosen
@@ -295,7 +295,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             if (!instantiation_depth &&
                 !entity_table[function].member_needed_by)
                 entity_table[function].member_needed_by = current_declaration;
-            mark_needed(function);
+            mark_needed(function_or_variable_of(function));
         }
         /* (to instantiate it where it can be: naming an object requires
            no complete type of the file, -fcxx-prefix-checked) */
@@ -312,7 +312,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                unevaluated == default_argument_unevaluated &&
                substituting == default_argument_substituting) {
         /* (a default argument's: needed by the call that uses it) */
-        EntityIndex function = 0;
+        EntityIndex function = {};
         if ((kind == SemanticNode::Kind::Entity ||
              kind == SemanticNode::Kind::MemberPointer) &&
             a &&
@@ -326,8 +326,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             default_argument_needed.append(function);
         if (m.category == ValueCategory::Prvalue) {
             QualifiedType object = m.type;
-            while (type_table[object.unqualified()].kind == Type::Kind::Array)
-                object = type_table[object.unqualified()].operand;
+            object = element_type(object);
             /* [expr.call]/7: a prvalue's type is complete (its class
                instantiated, its destructor declared) */
             if (type_table[object.unqualified()].kind == Type::Kind::ClassType)
@@ -357,8 +356,9 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
 }
 
 void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind,
-                                 EntityIndex step)
+                                 Optional<sema::Field> step_field)
 {
+    EntityIndex step = index_of(step_field);
     /* the value of another type is no bit-field's */
     if (kind != ConversionKind::LvalueToRvalue)
         m.bit_field_width = 0;

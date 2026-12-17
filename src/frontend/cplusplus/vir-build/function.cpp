@@ -1762,7 +1762,7 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
         Optional<sema::Enum> e = a.as_enumeration(t);
         if (!e)
             return false;
-        f = e->underlying();
+        f = e->underlying(a);
     } else if (k.kind != Type::Kind::Fundamental)
         return false;
     switch (f) {
@@ -2013,7 +2013,7 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
        the C lowering's) */
     if (r.target == vir::Target::X8664linux && !result && align == 65536 &&
         size < uint64_t{1} << 28 && k.kind == Type::Kind::ClassType &&
-        a.passes_in_registers(k.entity)) {
+        a.passes_in_registers(a.class_of(k.entity))) {
         out.passing = {
             .kind = Passing::Kind::Memory, .size = size, .align = 32768};
         return true;
@@ -2028,7 +2028,8 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         out.scalar = Scalar::Ptr;
         return true;
     }
-    if (k.kind == Type::Kind::ClassType && !a.passes_in_registers(k.entity)) {
+    if (k.kind == Type::Kind::ClassType &&
+        !a.passes_in_registers(a.class_of(k.entity))) {
         /* [abi:calls]: a class non-trivial for the purposes of calls is
            passed by the address of a temporary, returned through it */
         out.indirect = true;
@@ -3616,7 +3617,7 @@ bool Emitter::build(vir::Function *f)
         result_argument.passing.kind == Passing::Kind::Result)
         result_object = b->result_pointer();
     if (has_result && result_argument.aggregate) {
-        named_return = a.named_return_variable(parts.block());
+        named_return = a.index_of(a.named_return_variable(parts.block()));
         /* (one in an inner block with a destructor is destroyed when its
            block is left without a return) */
         QualifiedType destructible;
@@ -4968,7 +4969,8 @@ bool Emitter::delete_array(const SemanticNode &n)
     auto deleted = n.as<SemanticNode::Kind::DeleteObject>();
     QualifiedType element = record(deleted.allocated()).operand;
     QualifiedType destroyed;
-    EntityIndex destructor = a.element_destructor(element, destroyed);
+    EntityIndex destructor =
+        a.index_of(a.element_destructor(element, destroyed));
     bool throwing = r.exceptions && destructor &&
                     !function_cannot_throw(a.entity_table[destructor]);
     Value p = value(deleted.operand());
@@ -6307,7 +6309,7 @@ bool Emitter::statement(SemanticIndex index)
         if (!operand)
             return refuse("a return without a value");
         if (result_argument.aggregate && named_return &&
-            a.returned_variable(operand) == named_return)
+            a.index_of(a.returned_variable(operand)) == named_return)
             return return_named();
         if (result_argument.aggregate)
             return return_object(operand);
@@ -6682,7 +6684,7 @@ Value Emitter::static_bound(SemanticIndex bound)
         return refused("a guarded static reference");
     }
     QualifiedType element;
-    if (EntityIndex d = a.element_destructor(o.type, element)) {
+    if (EntityIndex d = a.index_of(a.element_destructor(o.type, element))) {
         SymbolIndex destroyer = r.unit.special_symbol_of(d);
         if (record(o.type).kind != Type::Kind::ClassType || !destroyer ||
             !g.atexit || !g.dso_handle)
@@ -6886,7 +6888,7 @@ bool Emitter::guarded_static(const SemanticNode &n)
     auto declared = n.as<SemanticNode::Kind::DeclarationStatement>();
     const Entity &x = a.entity_table[n.entity_a()];
     QualifiedType element, referee;
-    EntityIndex destructor = a.element_destructor(x.type, element);
+    EntityIndex destructor = a.index_of(a.element_destructor(x.type, element));
     bool constant =
         constants.static_initialized(n.entity_a(), declared.initializer());
     Type::Kind k = record(x.type).kind;
@@ -6972,8 +6974,7 @@ bool Emitter::declaration(const SemanticNode &n)
     if (!declared_variable(n))
         return false;
     const Entity &x = a.entity_table[n.entity_a()];
-    if (x.kind != Entity::Kind::Variable || !x.automatic ||
-        !x.details().gnu_cleanup)
+    if (!x.automatic_variable() || !x.details().gnu_cleanup)
         return true;
     return attribute_cleanup(n.entity_a(), x.details().gnu_cleanup);
 }
@@ -7019,7 +7020,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
     /* destroyed if an exception leaves, not on return */
     EntityIndex unwound;
     if (named && r.exceptions)
-        unwound = a.element_destructor(x.type, returned);
+        unwound = a.index_of(a.element_destructor(x.type, returned));
     if (unwound && record(x.type).kind != Type::Kind::ClassType)
         return refuse("a named return object an exception would destroy");
     if (inline_named ||
@@ -7061,7 +7062,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
         /* (no initializer: [dcl.init]/7.3, nothing is done; a constructor
            that runs is a construct node) */
         QualifiedType element;
-        EntityIndex d = a.element_destructor(x.type, element);
+        EntityIndex d = a.index_of(a.element_destructor(x.type, element));
         if (d && named && !named_inner) {
             named_destroyed = true;
             named_destructor = d;
@@ -7633,7 +7634,7 @@ uint64_t Emitter::copy_size(QualifiedType t) const
         return a.size_of_type(t);
     /* [intro.object]/8: an empty class's byte may be another object's;
        [abi:pod]: a base subobject's tail padding a derived class's member */
-    if (a.empty_class(k.entity))
+    if (a.empty_class(a.class_of(k.entity)))
         return 0;
     return a.entity_table[k.entity].details().data_size;
 }
@@ -8851,7 +8852,7 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
         }
         if (v.wide_value) {
             common::UInt128 held = a.wide_variable_value(
-                node(conversion_node.operand()).entity_a());
+                a.variable_of(node(conversion_node.operand()).entity_a()));
             store_words(x, word(static_cast<uint64_t>(held)),
                         word(static_cast<uint64_t>(held >> 64)));
             return true;
@@ -9001,7 +9002,7 @@ bool Emitter::three_way(const Address &x, QualifiedType t,
     auto binary_node = n.as<SemanticNode::Kind::Binary>();
     EntityIndex category = record(t).entity;
     Optional<const SemanticAnalysis::OrderingCategory &> known =
-        a.ordering_category_values(category);
+        a.ordering_category_values(a.class_of(category));
     if (!known || !known->known)
         return refuse("a three-way comparison of this category");
     const Entity &c = a.entity_table[category];
@@ -9329,7 +9330,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
                         .category == ValueCategory::Prvalue ||
                 k.kind != Type::Kind::ClassType ||
                 !a.trivial_member(
-                    k.entity,
+                    a.class_of(k.entity),
                     SemanticAnalysis::ImplicitMember::CopyConstructor) ||
                 a.element_destructor(t, element))
                 return initialize(
@@ -9666,7 +9667,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             chosen = n.entity_a();
         else
             for (EntityIndex m : a.members_of(c))
-                if (!chosen && a.initializer_member(m))
+                if (!chosen && a.initializer_member(a.field_of(m)))
                     chosen = m;
         if (initializer_list_node.elements_count() != 1 || !chosen ||
             a.entity_table[chosen].bit_field || a.holds_data_member_pointer(t))
@@ -9688,7 +9689,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
     for (EntityIndex m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
         /* [class.bit]/2: an unnamed bit-field is no member */
-        if (member.bit_field && !a.initializer_member(m))
+        if (member.bit_field && !a.initializer_member(a.field_of(m)))
             continue;
         if (i >= initializer_list_node.elements_count())
             return refuse("a list shorter than the class");
@@ -9774,7 +9775,7 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
     EntityIndex klass = k.entity;
     /* [intro.object]/8: an empty class subobject may share its byte with
        another object: nothing to zero or copy */
-    bool empty = a.empty_class(klass);
+    bool empty = a.empty_class(a.class_of(klass));
     const Type &ft = record(f.type);
     if (f.implicit && ft.parameter_count == 0) {
         /* [dcl.init]/8.2: zero-initialized first (value-initialization) */
@@ -9855,7 +9856,7 @@ bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
 bool Emitter::cleanup_of(QualifiedType t, Value object, Cleanup &c) const
 {
     QualifiedType element;
-    EntityIndex d = a.element_destructor(t, element);
+    EntityIndex d = a.index_of(a.element_destructor(t, element));
     if (!d)
         return false;
     c = {.object = object, .destructor = d};
@@ -11083,9 +11084,9 @@ Value Emitter::value(SemanticIndex index)
     case SemanticNode::Kind::MemberPointer: {
         if (!data_member_pointer(n.type))
             return refused("a pointer to member function");
-        return b->integer(
-            ::codegen::gen::scalar_type(s),
-            static_cast<int64_t>(a.member_pointer_offset(n.entity_a())));
+        return b->integer(::codegen::gen::scalar_type(s),
+                          static_cast<int64_t>(a.member_pointer_offset(
+                              a.field_of(n.entity_a()))));
     }
     case SemanticNode::Kind::Unary: {
         auto unary_node = n.as<SemanticNode::Kind::Unary>();
@@ -13562,7 +13563,7 @@ bool Emitter::object_bits(QualifiedType t, uint64_t base,
         return false;
     /* [abi:vtable]: a dynamic class's first word is its virtual table
        pointer */
-    if (a.class_of(k.entity).polymorphic())
+    if (a.class_of(k.entity).polymorphic(a))
         for (uint64_t i = 0; i < 8 && base + i < bits.size(); i++)
             bits[base + i] = 0xff;
     for (EntityIndex bi : a.bases_of(c)) {
@@ -14148,7 +14149,7 @@ bool Emitter::flexible_member(EntityIndex member) const
     if (record(t).kind != Type::Kind::Array)
         return false;
     EntityIndex last;
-    for (EntityIndex k : a.members_of(m.enclosing))
+    for (EntityIndex k : a.members_of(a.class_of(m.enclosing)))
         if (!a.entity_table[k].base_subobject)
             last = k;
     if (last != member)
@@ -15412,7 +15413,8 @@ bool Emitter::inline_return(const SemanticNode &n)
         QualifiedType returned =
             record(a.entity_table[x.function].type).operand;
         if (x.in_object && x.named &&
-            a.returned_variable(return_statement_node.operand()) == x.named) {
+            a.index_of(a.returned_variable(return_statement_node.operand())) ==
+                x.named) {
             if (named_flag)
                 b->store(
                     {.address = named_flag, .scalar = Scalar::U8, .align = 1},
@@ -15576,8 +15578,8 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         frame.result = {
             .address = x.at, .scalar = Scalar::I8, .align = x.align};
         frame.in_object = true;
-        frame.named = a.named_return_variable(
-            body.as<SemanticNode::Kind::FunctionBody>().block());
+        frame.named = a.index_of(a.named_return_variable(
+            body.as<SemanticNode::Kind::FunctionBody>().block()));
         /* (one in an inner block with a destructor is destroyed when its
            block is left without a return: not built yet) */
         QualifiedType destructible;
@@ -15852,7 +15854,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     }
     /* [ext:gnu_library_builtins] std::move, forward, addressof and their
        kin: the argument's object, no call */
-    if (a.cxx_library_builtin(e)) {
+    if (a.cxx_library_builtin(a.function_or_variable_of(e))) {
         if (call_node.arguments_count() != 1)
             return refused("a library builtin of several arguments");
         return reference(a.semantics.nodes(call_node.arguments_first())[0]);
@@ -16937,7 +16939,7 @@ bool Emitter::build_initializer(vir::Function *f)
     const Entity &x = a.entity_table[r.function];
     SemanticIndex init = x.definition;
     QualifiedType element, referee;
-    EntityIndex destructor = a.element_destructor(x.type, element);
+    EntityIndex destructor = a.index_of(a.element_destructor(x.type, element));
     bool constant = r.synthesis.constant;
     Type::Kind k = record(x.type).kind;
     Scalar s = Scalar::I64;

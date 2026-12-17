@@ -26,7 +26,7 @@
 namespace cplusplus
 {
 
-void SemanticAnalysis::block_defaults_open(EntityIndex f)
+void SemanticAnalysis::block_defaults_open(sema::Function f)
 {
     for (const BlockDefaultSave &b : block_default_saves)
         if (b.scope == current_scope && b.function == f)
@@ -43,7 +43,7 @@ void SemanticAnalysis::block_defaults_open(EntityIndex f)
     entity_table[f].unknown_defaults = false;
 }
 
-void SemanticAnalysis::block_defaults_restore(EntityIndex scope)
+void SemanticAnalysis::block_defaults_restore(sema::Scope scope)
 {
     while (!block_default_saves.empty() &&
            block_default_saves[block_default_saves.size() - 1].scope == scope) {
@@ -58,22 +58,24 @@ void SemanticAnalysis::block_defaults_restore(EntityIndex scope)
     }
 }
 
-AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
+AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
+                                                   sema::Declared f_declared,
                                                    Entity::Kind kind,
                                                    bool specialization)
 {
+    EntityIndex f = f_declared;
     bool in_block = kind == Entity::Kind::Function && f && !specialization &&
                     !analysing_member_defaults && at_block_scope() &&
                     current_scope == block_defaults_scope &&
-                    is_namespace(entity_table[f].enclosing);
+                    is_namespace(declared_or_none(entity_table[f].enclosing));
     if (in_block)
-        block_defaults_open(f);
+        block_defaults_open(function_of(f));
     /* /4: a declaration in another scope has its own set: its arguments
        analysed, the function's defaults then unknown */
     bool own_set = !in_block && kind == Entity::Kind::Function && f &&
                    !specialization &&
                    entity_table[f].enclosing != current_scope &&
-                   is_namespace(current_scope) && !at_block_scope();
+                   current_scope.namespace_scope(*this) && !at_block_scope();
     /* (a redeclaration in that scope goes on with its set) */
     bool new_set = own_set;
     if (own_set) {
@@ -142,9 +144,10 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
        instantiation's scope wherever the call that names it is) */
     /* (another scope's set is analysed whatever calls are judged by) */
     if ((x.unknown_defaults && !own_set) ||
-        (!specialization && ((!is_namespace(x.enclosing) && !member) ||
-                             (at_block_scope() && !member && !in_block) ||
-                             (function_state.active && !in_block))))
+        (!specialization &&
+         ((!is_namespace(declared_or_none(x.enclosing)) && !member) ||
+          (at_block_scope() && !member && !in_block) ||
+          (function_state.active && !in_block))))
         return not_supported_because(
             n, "dcl.fct.default",
             "a default argument on this kind of function declaration");
@@ -170,7 +173,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     ScopedValue outer_scope(current_scope);
     ScopedValue outer_claims(claim_scope);
     bool claims = claim_scope == current_scope;
-    EntityIndex param_scope = open_scope({}, true);
+    sema::Scope param_scope = open_scope({}, true);
     if (claims)
         claim_scope = param_scope;
     ScopedValue<EntityIndex> default_params(default_argument_param_scope,
@@ -208,8 +211,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                                   "the keyword this shall not be used in a "
                                   "default argument of a member function",
                                   "dcl.fct.default");
-        QualifiedType type =
-            type_table.parameters(entity_table[f].type.unqualified())[i];
+        QualifiedType type = signature(f).parameters()[i];
         InitializedValue value;
         /* [ext:clang_source_location] the call's place is the value of a
            builtin that names it */
@@ -226,9 +228,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             static_cast<EntityIndex>(entity_table.size() & 0xffffffffu));
         ScopedValue<uint32_t> position(
             default_argument_from_end,
-            static_cast<uint32_t>(
-                type_table[entity_table[f].type.unqualified()].parameter_count -
-                i));
+            static_cast<uint32_t>(signature(f).parameter_count() - i));
         ScopedValue<unsigned> recording(default_argument_unevaluated,
                                         unevaluated);
         ScopedValue<unsigned> recording_substitution(
@@ -333,7 +333,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     return AnalysisResult::WellFormed;
 }
 
-AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
+AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
 {
     /* [temp.spec]/6: a default argument is checked */
     FlagSet checked(explicit_declaration_names, false);
@@ -343,8 +343,9 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
        arguments of a class nested in a class being defined wait for the
        enclosing class's closing } */
     if (defining_class && defining_class != c &&
-        entity_table[defining_class].kind == Entity::Kind::ClassType &&
-        entity_table[c].enclosing == defining_class)
+        entity_table[scope_of(defining_class)].kind ==
+            Entity::Kind::ClassType &&
+        c.enclosing(*this) == scope_of(defining_class))
         return AnalysisResult::WellFormed;
     /* (an argument's analysis may complete a specialization, which defers
        its own and drains them here again: the entries are copied, claimed
@@ -378,7 +379,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
         for (const auto &default_parameter :
              member_default_parameters.run(p.first, p.count))
             function_parameters.append(default_parameter);
-        ScopedValue in_owner(current_scope, owner);
+        ScopedValue in_owner(current_scope, scope_at(owner));
         analysing_member_defaults = true;
         AnalysisResult r{};
         if (entity_table[owner].instantiation) {
@@ -464,12 +465,13 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
 }
 
 void SemanticAnalysis::defer_default_arguments(
-    EntityIndex f, SyntaxRef declaration,
-    const OwnedArray<ParameterMeaning> &list, EntityIndex complete_class)
+    sema::Function f, SyntaxRef declaration,
+    const OwnedArray<ParameterMeaning> &list,
+    Optional<sema::Class> complete_class)
 {
     PendingDefaultArguments p;
-    p.complete_class = complete_class;
-    p.function = f;
+    p.complete_class = index_of(complete_class);
+    p.function = function_of(f);
     p.declaration = declaration;
     p.first = member_default_parameters.size();
     p.count = list.size();
@@ -484,7 +486,7 @@ void SemanticAnalysis::defer_default_arguments(
    default argument T{} uses ([abi:expressions], clang mangles the argument
    as written) */
 SemanticAnalysis::WrittenDefaultLiteral
-SemanticAnalysis::default_argument_literal(EntityIndex f, uint32_t i) const
+SemanticAnalysis::default_argument_literal(sema::Function f, uint32_t i) const
 {
     WrittenDefaultLiteral w;
     uint32_t first = entity_table[f].details().first_default;
@@ -532,7 +534,7 @@ SemanticAnalysis::default_argument_literal(EntityIndex f, uint32_t i) const
 /* the default arguments of e's overloads a using-declaration in the
    current scope introduces, naming them in from: those they have now, or
    those from's own using-declaration saw */
-void SemanticAnalysis::record_using_defaults(EntityIndex e, EntityIndex from,
+void SemanticAnalysis::record_using_defaults(sema::Function e, sema::Scope from,
                                              uint32_t name)
 {
     bool through = entity_table.bound_by_using(from, name);
@@ -550,16 +552,16 @@ void SemanticAnalysis::record_using_defaults(EntityIndex e, EntityIndex from,
 /* the scope in which an unqualified or namespace-qualified callee's name
    is bound by a using-declaration, if it is (0: the global namespace), and
    what its lookup found */
-bool SemanticAnalysis::callee_using_scope_of(SyntaxElement callee,
-                                             EntityIndex &scope,
-                                             EntityIndex &found) const
+bool SemanticAnalysis::callee_using_scope_of(
+    SyntaxElement callee, Optional<sema::Declared> &scope,
+    Optional<sema::Declared> &found) const
 {
     if (callee.is_token() && callee.is_identifier()) {
         uint32_t name = tokens.identifier(callee.token());
         LookupResult r = lookup_unqualified(name, LookupFilter::Any);
         if (!r.entity || r.unknown || r.ambiguous)
             return false;
-        scope = r.found_in;
+        scope = declared_or_none(r.found_in);
         found = r.entity;
         return entity_table.bound_by_using(r.found_in, name);
     }
@@ -576,12 +578,13 @@ bool SemanticAnalysis::callee_using_scope_of(SyntaxElement callee,
     if (!space.entity || !is_namespace(space.entity))
         return false;
     uint32_t name = tokens.identifier(last_element(callee.elements()).token());
-    LookupResult r = lookup_qualified(space.entity, name, LookupFilter::Any);
+    LookupResult r = lookup_qualified(scope_at(index_of(space.entity)), name,
+                                      LookupFilter::Any);
     if (!r.entity || r.unknown || r.ambiguous)
         return false;
     scope = space.entity;
     found = r.entity;
-    return entity_table.bound_by_using(space.entity, name);
+    return entity_table.bound_by_using(index_of(space.entity), name);
 }
 
 /* whether f is among the functions the callee's own lookup found */
@@ -593,7 +596,7 @@ static bool among_found(const Entities &table, EntityIndex found, EntityIndex f)
     return o == f;
 }
 
-uint32_t SemanticAnalysis::visible_default_arguments(EntityIndex f) const
+uint32_t SemanticAnalysis::visible_default_arguments(sema::Function f) const
 {
     if (callee_through_using && among_found(entity_table, callee_found, f))
         for (const UsingDefaultsView &v : using_default_views)
@@ -611,8 +614,8 @@ uint32_t SemanticAnalysis::visible_default_arguments(EntityIndex f) const
  * function's own namespace, when associated, gives all it has.
  */
 bool SemanticAnalysis::argument_dependent_defaults(
-    SyntaxRef call, EntityIndex f, const OwnedArray<ExpressionMeaning> &early,
-    size_t &defaults) const
+    SyntaxRef call, sema::Function f,
+    const OwnedArray<ExpressionMeaning> &early, size_t &defaults) const
 {
     PostfixOperationCall syntax = call.postfix_operation().call();
     if (!syntax)
@@ -649,7 +652,7 @@ bool SemanticAnalysis::argument_dependent_defaults(
     return true;
 }
 
-bool SemanticAnalysis::defaults_unknown_here(EntityIndex f) const
+bool SemanticAnalysis::defaults_unknown_here(sema::Function f) const
 {
     if (entity_table[f].unknown_defaults)
         return true;

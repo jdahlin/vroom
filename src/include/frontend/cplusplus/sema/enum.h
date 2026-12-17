@@ -34,73 +34,77 @@ class Enum
         return a.id == b.id;
     }
     /* what its declarations determine so far */
-    const EnumProperties &properties() const;
-    bool scoped() const
+    const EnumProperties &properties(const SemanticAnalysis &analysis) const;
+    bool scoped(const SemanticAnalysis &analysis) const
     {
-        return properties().scoped;
+        return properties(analysis).scoped;
     }
-    bool complete() const
+    bool complete(const SemanticAnalysis &analysis) const
     {
-        return properties().complete();
+        return properties(analysis).complete();
     }
     /* [dcl.enum]/6: incomplete as the program has it (in its own
        enumerator-list, or declared by no enum-specifier yet), not because
        analysis gave up in its definition */
-    bool known_incomplete() const
+    bool known_incomplete(const SemanticAnalysis &analysis) const
     {
-        return !properties().complete() && !properties().abandoned;
+        return !properties(analysis).complete() &&
+               !properties(analysis).abandoned;
     }
     /* none while it is incomplete */
-    FundamentalType underlying() const
+    FundamentalType underlying(const SemanticAnalysis &analysis) const
     {
-        return properties().underlying;
+        return properties(analysis).underlying;
     }
     /* the entity's own facts (inline below semantic_analysis) */
-    bool defined() const;
-    QualifiedType type() const;
-    Access access() const;
+    bool defined(const SemanticAnalysis &analysis) const;
+    QualifiedType type(const SemanticAnalysis &analysis) const;
+    Access access(const SemanticAnalysis &analysis) const;
     /* [dcl.enum]/8: whether n is a value of it: in the smallest bit-field
        that holds every enumerator value ([expr.static.cast]/10); every value
        of one whose underlying type is fixed or that is not defined */
-    bool holds(common::Int128 n) const;
+    bool holds(const SemanticAnalysis &analysis, common::Int128 n) const;
     /* the enum-head (enum-key, enum-base): [dcl.enum]/6, a fixed underlying
        type makes it complete (fixed is none for another) */
-    void declare(bool scoped, bool is_fixed, FundamentalType fixed) const;
+    void declare(SemanticAnalysis &analysis, bool scoped, bool is_fixed,
+                 FundamentalType fixed) const;
     /* [dcl.enum]/5, /7: the closing brace: it is defined, its underlying
        type chosen where it is not fixed (clang's: the first that holds the
        bits of the largest and the most negative enumerator value, false if
        none does, which leaves long long or unsigned long long; packed,
        [ext:gnu_attributes]: from char up) and each of the enumerators takes
        its value in it and its type */
-    bool define(unsigned positive_bits, unsigned negative_bits, bool packed,
+    bool define(SemanticAnalysis &analysis, unsigned positive_bits,
+                unsigned negative_bits, bool packed,
                 const OwnedArray<EntityIndex> &enumerators) const;
     /* [dcl.enum]/5: after the closing brace each enumerator has the type of
        its enumeration, however far the definition got */
-    void type_enumerators(const OwnedArray<EntityIndex> &enumerators) const;
+    void type_enumerators(SemanticAnalysis &analysis,
+                          const OwnedArray<EntityIndex> &enumerators) const;
     /* another declaration of it */
-    void redeclare() const;
+    void redeclare(SemanticAnalysis &analysis) const;
     /* [dcl.enum]/2: declares the enumerator at (a token) with its value
        (unknown after a refused initializer) and binds its name; added is
        it, the enumerators declared so far being the caller's */
-    AnalysisResult add_enumerator(SyntaxRef n, TokenIndex at,
-                                  FundamentalType value_type,
+    AnalysisResult add_enumerator(SemanticAnalysis &analysis, SyntaxRef n,
+                                  TokenIndex at, FundamentalType value_type,
                                   common::Int128 value, bool value_unknown,
                                   EntityIndex &added) const;
     /* [enum.udecl]/2: its enumerators' names brought into scope */
-    AnalysisResult introduce_enumerators(SyntaxRef n, EntityIndex scope) const;
+    AnalysisResult introduce_enumerators(SemanticAnalysis &analysis,
+                                         SyntaxRef n, EntityIndex scope) const;
     /* a definition analysis gave up in leaves it incomplete */
-    void abandon() const;
+    void abandon(SemanticAnalysis &analysis) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;
-    Enum(SemanticAnalysis &context, EntityIndex enumeration)
-        : analysis(&context), id(enumeration)
+    Enum(Indexed, EntityIndex enumeration) : id(enumeration)
     {
     }
     /* the records are one of the properties' kept whole: a new one replaces
        it, one published is never changed */
-    void publish(const EnumProperties &replacement) const;
-    SemanticAnalysis *analysis{};
+    void publish(SemanticAnalysis &analysis,
+                 const EnumProperties &replacement) const;
     EntityIndex id;
 };
 
@@ -112,23 +116,70 @@ struct PriorDeclaration {
     EntityIndex hider, other_entity;
 };
 
-inline const EnumProperties &Enum::properties() const
+inline const EnumProperties &
+Enum::properties(const SemanticAnalysis &analysis) const
 {
     return analysis
-        ->enum_records[analysis->entity_table[id].details().properties - 1];
+        .enum_records[analysis.entity_table[id].details().properties - 1];
 }
-inline bool Enum::defined() const
+inline bool Enum::defined(const SemanticAnalysis &analysis) const
 {
-    return analysis->entity_table[id].defined;
+    return analysis.entity_table[id].defined;
 }
-inline QualifiedType Enum::type() const
+inline QualifiedType Enum::type(const SemanticAnalysis &analysis) const
 {
-    return analysis->entity_table[id].type;
+    return analysis.entity_table[id].type;
 }
-inline Access Enum::access() const
+inline Access Enum::access(const SemanticAnalysis &analysis) const
 {
-    return analysis->entity_table[id].access;
+    return analysis.entity_table[id].access;
 }
 } // namespace cplusplus::sema
+
+namespace cplusplus::sema
+{
+
+/* an enumeration being declared; sema::Enum answers for one */
+class Enumeration : public Declared
+{
+  public:
+    Enumeration() = default;
+    /* [basic.scope]: the scope it introduces */
+    Scope scope(const SemanticAnalysis &analysis) const;
+    friend bool operator==(Enumeration a, Enumeration b)
+    {
+        return a.id == b.id;
+    }
+
+  protected:
+    using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+inline Scope Enumeration::scope(const SemanticAnalysis &analysis) const
+{
+    return analysis.scope_at(id);
+}
+
+class EnumerationDeclaration : public Declaring<Enumeration>
+{
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
+};
+
+} // namespace cplusplus::sema
+
+namespace cplusplus
+{
+
+inline sema::EnumerationDeclaration
+SemanticAnalysis::new_enumeration(uint32_t name, sema::Scope scope)
+{
+    return {*this, entity_table.make(Entity::Kind::Enumeration, name, scope)};
+}
+
+} // namespace cplusplus
 
 #endif

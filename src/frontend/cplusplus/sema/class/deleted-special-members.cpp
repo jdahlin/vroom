@@ -18,7 +18,7 @@ namespace cplusplus
 
 /* [class.temporary]/4, [dcl.fct.def.delete]/2: whether destroying a
    temporary of class c, here, is ill-formed */
-bool SemanticAnalysis::temporary_destructor_unusable(EntityIndex c) const
+bool SemanticAnalysis::temporary_destructor_unusable(sema::Class c) const
 {
     return destructor_deleted(c) || destructor_inaccessible(c);
 }
@@ -29,7 +29,8 @@ AnalysisResult SemanticAnalysis::temporary_destroyed(TokenIndex at,
                                                      const ExpressionMeaning &m)
 {
     if (m.category == ValueCategory::Prvalue && is_class_type(m.type) &&
-        temporary_destructor_unusable(type_table[m.type.unqualified()].entity))
+        temporary_destructor_unusable(
+            class_of(type_table[m.type.unqualified()].entity)))
         return ill_formed_at_token(at,
                                    "the destructor of a temporary object is "
                                    "potentially invoked and it is deleted or "
@@ -47,14 +48,14 @@ AnalysisResult SemanticAnalysis::temporary_destroyed(TokenIndex at,
  * definition (= delete), or, when it is not user-provided, by a
  * subobject's (deleted or inaccessible).
  */
-bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
+bool SemanticAnalysis::destructor_deleted(sema::Class c) const
 {
-    OwnedArray<EntityIndex> seen;
+    OwnedArray<sema::Class> seen;
     return destructor_deleted_in(c, seen);
 }
 
 bool SemanticAnalysis::destructor_deleted_in(
-    EntityIndex c, OwnedArray<EntityIndex> &seen) const
+    sema::Class c, OwnedArray<sema::Class> &seen) const
 {
     /* (a class given up after an error is none) */
     Optional<sema::Class> cls = as_class(c);
@@ -62,42 +63,40 @@ bool SemanticAnalysis::destructor_deleted_in(
         return false;
     /* (only a class with virtual bases is met again: one of them is a
        base of several of its subobjects) */
-    if (cls->has_virtual_bases()) {
-        for (EntityIndex s : seen)
-            if (s == c)
+    if (cls->has_virtual_bases(*this)) {
+        for (sema::Class met : seen)
+            if (met == c)
                 return false;
         seen.append(c);
     }
-    const Entity &x = entity_table[c];
     /* an anonymous union's destructor is never invoked: its owner's
        checks its variant members (below) */
-    if (x.details().anonymous_object && x.union_)
+    if (c.is_anonymous(*this) && c.is_union(*this))
         return false;
     /* (C++03: no deleted destructor, its error reported at the class) */
     for (EntityIndex reported : cxx03_ill_formed_destructors)
         if (reported == c)
             return false;
-    if (x.details().destructor && entity_table[x.details().destructor].deleted)
+    if (c.destructor_is_deleted(*this))
         return true;
-    if (x.details().destructor &&
-        !entity_table[x.details().destructor].implicit)
+    if (c.destructor_is_user_provided(*this))
         return false;
     /* [class.dtor]/7: a union-like class (a union, or a class with an
        anonymous union) that has a variant member with a non-trivial
        destructor */
-    for (EntityIndex member_index : cls->data_members()) {
-        const Entity &m = entity_table[member_index];
-        EntityIndex owner = c;
-        const struct Type &t = type_table[m.type.unqualified()];
-        if (t.kind == Type::Kind::ClassType &&
-            entity_table[t.entity].details().anonymous_object &&
-            entity_table[t.entity].union_)
-            owner = t.entity;
-        if (owner == c && !x.union_)
+    for (sema::Field field : c.data_members(*this)) {
+        sema::Class owner = c;
+        const struct Type &t = type_table[field.type(*this).unqualified()];
+        if (t.kind == Type::Kind::ClassType) {
+            const sema::Class inner = class_of(t.entity);
+            if (inner.is_anonymous(*this) && inner.is_union(*this))
+                owner = inner;
+        }
+        if (owner == c && !c.is_union(*this))
             continue;
-        for (EntityIndex variant : class_of(owner).data_members()) {
-            EntityIndex vk = element_class(entity_table[variant].type);
-            if (vk && destroys(vk))
+        for (sema::Field variant : owner.data_members(*this)) {
+            Optional<sema::Class> vk = element_class(variant.type(*this));
+            if (vk && destroys(vk.value()))
                 return true;
         }
         if (owner == c)
@@ -105,13 +104,13 @@ bool SemanticAnalysis::destructor_deleted_in(
     }
     /* (C++03 has no deleted functions: the implicit destructor's
        definition destroys no element of a zero-length array) */
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> subobjects;
     subobject_classes(
-        c, classes,
+        c, subobjects,
         tokens.files.behavior.has(LanguageFeature::RvalueReferences));
-    for (EntityIndex k : classes)
-        if (destructor_deleted_in(k, seen) ||
-            subobject_destructor_inaccessible(c, k))
+    for (sema::Class sub : subobjects)
+        if (destructor_deleted_in(sub, seen) ||
+            subobject_destructor_inaccessible(c, sub))
             return true;
     return false;
 }
@@ -119,7 +118,7 @@ bool SemanticAnalysis::destructor_deleted_in(
 /* [class.default.ctor]/2: whether class c's default constructor is
    implicitly declared or defaulted, and defined as deleted, or it has only
    defaulted copy and move constructors (/1: no default one) */
-bool SemanticAnalysis::default_constructor_deleted(EntityIndex c) const
+bool SemanticAnalysis::default_constructor_deleted(sema::Class c) const
 {
     OwnedArray<EntityIndex> members;
     special_members(c, ImplicitMember::DefaultConstructor, members);

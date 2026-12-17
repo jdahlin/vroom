@@ -38,8 +38,8 @@ namespace cplusplus
 
 /* whether f is a move assignment operator X& operator=(X&&) of class c
    ([class.copy.assign]/3), without default arguments */
-bool SemanticAnalysis::move_assignment_operator(EntityIndex f,
-                                                EntityIndex c) const
+bool SemanticAnalysis::move_assignment_operator(sema::Declared f,
+                                                sema::Class c) const
 {
     const Entity &x = entity_table[f];
     /* (a function template's specialization is none, whatever its
@@ -66,14 +66,14 @@ bool SemanticAnalysis::move_assignment_operator(EntityIndex f,
 /* whether member function f is deleted: by its flag, which a member
    function's body sets once analysed (a specialization's after the class
    that uses it), or by a declaration whose function-body is = delete */
-bool SemanticAnalysis::declared_deleted(EntityIndex f) const
+bool sema::Function::deleted_as_declared(const SemanticAnalysis &analysis) const
 {
-    if (entity_table[f].deleted)
+    if (analysis.entity_table[id].deleted)
         return true;
-    for (uint32_t d = entity_table[f].first_declaration; d;
-         d = entity_table.declaration(d).next) {
+    for (uint32_t d = analysis.entity_table[id].first_declaration; d;
+         d = analysis.entity_table.declaration(d).next) {
         auto definition =
-            entity_table.declaration(d).node.function_definition();
+            analysis.entity_table.declaration(d).node.function_definition();
         if (definition && definition.function_body().deleted())
             return true;
     }
@@ -86,9 +86,9 @@ bool SemanticAnalysis::declared_deleted(EntityIndex f) const
  * source_cv) or X& operator=(X&&), as the implicit one is: the last of c's
  * own, before a base's functions a using-declaration brought in.
  */
-EntityIndex SemanticAnalysis::declare_assignment(EntityIndex c,
-                                                 ImplicitMember kind,
-                                                 Qualifiers source_cv)
+sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
+                                                    ImplicitMember kind,
+                                                    Qualifiers source_cv)
 {
     TypeIndex self = entity_table[c].type.unqualified();
     TypeIndex source =
@@ -101,18 +101,13 @@ EntityIndex SemanticAnalysis::declare_assignment(EntityIndex c,
         type_table.lvalue_reference_to(QualifiedType::make(self, cv_none)),
         cv_none);
     uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
-    EntityIndex e = entity_table.make(Entity::Kind::Function, name, c);
-    Entity &f = entity_table[e];
-    f.type = QualifiedType::make(
-        type_table.function(result, {&parameter, 1}, false), cv_none);
-    f.nonstatic_member = true;
-    f.operator_function = true;
-    entity_table.set(f, &EntityDetails::implemented,
-                     PreprocessingOpOrPunc::Equal);
-    f.inline_ = true;
-    f.defined = true;
-    f.implicit = true;
-    f.linkage_of_name = entity_table[c].linkage_of_name;
+    const sema::FunctionDeclaration e = new_function(name, c);
+    e.declare_type(QualifiedType::make(
+        type_table.function(result, {&parameter, 1}, false), cv_none));
+    e.declare_nonstatic_member();
+    e.declare_operator(PreprocessingOpOrPunc::Equal);
+    e.define_implicitly();
+    e.declare_linkage(c.linkage_of_name(*this));
     EntityIndex head = entity_table.find(c, name);
     if (head && entity_table[head].kind == Entity::Kind::None &&
         entity_table[head].enclosing == c &&
@@ -123,18 +118,18 @@ EntityIndex SemanticAnalysis::declare_assignment(EntityIndex c,
         entity_table.set(entity_table[e], &EntityDetails::member_templates,
                          head);
         entity_table.bind(c, name, e);
-        return e;
+        return function_of(e);
     }
     if (!head || entity_table[head].enclosing != c) {
         entity_table.set(entity_table[e], &EntityDetails::next_overload, head);
         entity_table.bind(c, name, e);
-        return e;
+        return function_of(e);
     }
-    EntityIndex last = last_overload(head, c);
+    EntityIndex last = last_overload(function_or_none(head), scope_at(c));
     entity_table.set(entity_table[e], &EntityDetails::next_overload,
                      entity_table[last].details().next_overload);
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);
-    return e;
+    return function_of(e);
 }
 
 /* whether the implicit assignment of class c, which declares no operator=,
@@ -143,12 +138,11 @@ EntityIndex SemanticAnalysis::declare_assignment(EntityIndex c,
    of reference or const type or, constructed, with an initializer, and the
    same of each subobject's class.  Such a class needs no entity for them
    until one is named or overload resolution constructs it */
-bool SemanticAnalysis::implicit_is_bytewise(EntityIndex c,
+bool SemanticAnalysis::implicit_is_bytewise(sema::Class c,
                                             bool constructs) const
 {
     const Entity &x = entity_table[c];
-    if (entity_table[c].details().dynamic ||
-        entity_table[c].details().virtual_base_count ||
+    if (c.dynamic(*this) || c.has_virtual_bases(*this) ||
         x.closure_assignment_deleted)
         return false;
     for (EntityIndex e : members_of(x)) {
@@ -161,10 +155,10 @@ bool SemanticAnalysis::implicit_is_bytewise(EntityIndex c,
              !(m.bit_field && !m.name)))
             return false;
     }
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
     bool bytewise = true;
-    for (EntityIndex k : classes)
+    for (sema::Class k : classes)
         if (constructs)
             bytewise &= entity_table[k].bytewise_construction && !destroys(k);
         else
@@ -185,13 +179,13 @@ bool SemanticAnalysis::old_microsoft_moves() const
 /* [class.copy.ctor]/6, [class.copy.assign]/2: whether the implicit copy
    member of class c of that kind is deleted, as c declares a move member.
    ([ext.clang] before C++11 the move members, && an extension, delete none) */
-bool SemanticAnalysis::copy_deleted_by_move(EntityIndex c,
+bool SemanticAnalysis::copy_deleted_by_move(sema::Class c,
                                             ImplicitMember kind) const
 {
     bool constructor =
-        user_declared_member(c, ImplicitMember::MoveConstructor) != 0;
+        user_declared_member(c, ImplicitMember::MoveConstructor).has_value();
     bool assignment =
-        user_declared_member(c, ImplicitMember::MoveAssignment) != 0;
+        user_declared_member(c, ImplicitMember::MoveAssignment).has_value();
     if (old_microsoft_moves()) {
         constructor &= kind == ImplicitMember::CopyConstructor;
         assignment = false;
@@ -202,7 +196,7 @@ bool SemanticAnalysis::copy_deleted_by_move(EntityIndex c,
 
 /* [class.copy.ctor]/8, [class.copy.assign]/4: whether class c has an implicit
    move member of that kind: it declares no copy or move member or destructor */
-bool SemanticAnalysis::declares_implicit_move(EntityIndex c,
+bool SemanticAnalysis::declares_implicit_move(sema::Class c,
                                               ImplicitMember kind) const
 {
     bool none = tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
@@ -225,7 +219,7 @@ bool SemanticAnalysis::declares_implicit_move(EntityIndex c,
  * trivial, non-throwing).  None is an entity where c assigns its bytes
  * (implicit_is_bytewise), but for a use that names it (named).
  */
-void SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
+void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
 {
     OwnedArray<EntityIndex> declared;
     special_members(c, ImplicitMember::CopyAssignment, declared);
@@ -233,7 +227,7 @@ void SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
     /* ([temp.constr.decl]/3 leaves a member's constraint for its use; which
        special members are eligible is known from the class's end) */
     for (EntityIndex f : declared)
-        constraint_unsatisfied_now(f);
+        constraint_unsatisfied_now(function_of(f));
     keep_most_constrained(declared);
     const bool deletes_copy =
         entity_table[c].closure_assignment_deleted ||
@@ -263,13 +257,14 @@ void SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
-        if (!entity_table[f].implicit && !declared_deleted(f))
+        if (!entity_table[f].implicit &&
+            !function_of(f).deleted_as_declared(*this))
             continue;
         ImplicitMember kind = ImplicitMember::CopyAssignment;
-        if (move_assignment_operator(f, c))
+        if (move_assignment_operator(declared_of(f), c))
             kind = ImplicitMember::MoveAssignment;
-        judge_member(c, f, kind);
-        yield_if_ignored(f, declared);
+        judge_member(c, function_of(f), kind);
+        yield_if_ignored(function_of(f), declared);
         Entity &made = entity_table[f];
         if (made.deleted &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
@@ -289,12 +284,12 @@ void SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
  * definition of the trivial ones for one whose address is taken: entities
  * and definitions made only from here on.  at: where it is named.
  */
-AnalysisResult SemanticAnalysis::named_assignment_operators(EntityIndex c,
+AnalysisResult SemanticAnalysis::named_assignment_operators(sema::Class c,
                                                             SyntaxRef at)
 {
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->complete())
+    if (!cls || !cls->complete(*this))
         return AnalysisResult::WellFormed;
     if (entity_table[c].bytewise_assignment &&
         !entity_table.find(c, operator_name(PreprocessingOpOrPunc::Equal)))
@@ -310,7 +305,7 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(EntityIndex c,
  * from the corresponding one of the source, then return *this.  A trivial
  * one copies the bytes where it is called, and has a body only once named.
  */
-AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
+AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
                                                                  SyntaxRef n,
                                                                  bool named)
 {
@@ -341,7 +336,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
                                                needs_deferred_by);
             if (!entity_table[f].member_definition_needed)
                 needs_deferred_by = f;
-            r = implicit_assignment_body(c, n, f, returns);
+            r = implicit_assignment_body(c, n, function_of(f), returns);
         }
         if (r == AnalysisResult::WellFormed)
             continue;
@@ -369,16 +364,17 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
  * the class) is user-provided; its definition n is the implicit one's
  * ([class.copy.assign]/12).
  */
-AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
-                                                                 EntityIndex f)
+AnalysisResult
+SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n, sema::Function f)
 {
-    EntityIndex c = entity_table[f].enclosing;
-    if (entity_table[c].kind != Entity::Kind::ClassType ||
-        (!copy_assignment_operator(f, c) && !move_assignment_operator(f, c)))
+    const Optional<sema::Class> cls = as_class(entity_table[f].enclosing);
+    if (!cls || (!copy_assignment_operator(f, cls.value()) &&
+                 !move_assignment_operator(f, cls.value())))
         return not_supported_because(
             n, "dcl.fct.def.default",
             "an out-of-class default of a function that is no copy or move "
             "assignment operator");
+    const sema::Class c = cls.value();
     /* [dcl.fct.def.default]/2: of the implicit declaration's type */
     if (entity_table[f].member_cv.any(cv_const | cv_volatile))
         return ill_formed(n,
@@ -389,9 +385,8 @@ AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
         QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
                                 entity_table[c].type.unqualified(), cv_none)),
                             cv_none);
-    QualifiedType declared = QualifiedType::make(
-        type_table[entity_table[f].type.unqualified()].operand.unqualified(),
-        cv_none);
+    QualifiedType declared =
+        QualifiedType::make(signature(f).result().unqualified(), cv_none);
     if (!(declared == returns))
         return not_supported_because(
             n, "dcl.fct.def.default",
@@ -401,8 +396,7 @@ AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
     ImplicitMember kind = ImplicitMember::CopyAssignment;
     if (move_assignment_operator(f, c))
         kind = ImplicitMember::MoveAssignment;
-    QualifiedType parameter =
-        type_table.parameters(entity_table[f].type.unqualified())[0];
+    QualifiedType parameter = signature(f).parameters()[0];
     if (judge_special_member(c, kind,
                              type_table[parameter.unqualified()].operand.cv())
             .deleted)
@@ -415,9 +409,9 @@ AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
 
 /* the body of implicit assignment operator f of class c: each subobject
    assigned, then return *this */
-AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
+AnalysisResult SemanticAnalysis::implicit_assignment_body(sema::Class c,
                                                           SyntaxRef n,
-                                                          EntityIndex f,
+                                                          sema::Function f,
                                                           QualifiedType returns)
 {
     TokenIndex at = n.first_token();
@@ -427,8 +421,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
     begin_synthesized(
         sf, f, returns,
         QualifiedType::make(type_table.pointer_to(self), cv_none));
-    QualifiedType parameter =
-        type_table.parameters(entity_table[f].type.unqualified())[0];
+    QualifiedType parameter = signature(f).parameters()[0];
     EntityIndex source = synthesized_variable(sf, parameter, true);
     /* ([impl.clang] before C++11 the subobjects are copied, as
        choose_special_member has it) */
@@ -436,7 +429,8 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
                     Type::Kind::RvalueReference &&
                 tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     OwnedArray<SemanticIndex> statements;
-    AnalysisResult r = implicit_assignment(c, n, source, move, statements);
+    AnalysisResult r =
+        implicit_assignment(c, n, variable_of(source), move, statements);
     if (r == AnalysisResult::WellFormed) {
         /* return *this; */
         ExpressionMeaning object;
@@ -453,8 +447,8 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
 }
 
 AnalysisResult
-SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
-                                      EntityIndex source, bool move,
+SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
+                                      sema::Variable source, bool move,
                                       OwnedArray<SemanticIndex> &statements)
 {
     TokenIndex at = n.first_token();
@@ -464,7 +458,7 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
        the order in which they were declared" (a virtual base by each class
        that names it: "It is unspecified whether subobjects representing
        virtual base classes are assigned more than once") */
-    for (EntityIndex e : class_of(c).direct_subobjects()) {
+    for (EntityIndex e : c.direct_subobjects(*this)) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
         const struct Type &parameter =
@@ -482,21 +476,22 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
                                     source.index());
         AnalysisResult r = AnalysisResult::WellFormed;
         if (entity_table[e].base_subobject) {
-            VTRY_SET(r, base_subobject_of(at, e, from));
+            VTRY_SET(r, base_subobject_of(at, field_of(e), from));
         } else {
-            VTRY_SET(r, member_access(at, e, from));
+            VTRY_SET(r, member_access(at, declared_of(e), from));
         }
         /* /13: "an xvalue referring to the parameter" for the move */
         if (move)
             from.category = ValueCategory::Xvalue;
         ExpressionMeaning object;
-        VTRY_SET(r, subobject(at, e, object));
+        VTRY_SET(r, subobject(at, field_of(e), object));
         QualifiedType type = entity_table[e].type;
         const struct Type &record = type_table[type.unqualified()];
-        EntityIndex k = element_class(type);
+        Optional<sema::Class> k = element_class(type);
         if (record.kind == Type::Kind::ClassType) {
             /* /13.1: as if by a call to operator= */
-            if (entity_table[k].bytewise_assignment && empty_class(k))
+            if (entity_table[k.value()].bytewise_assignment &&
+                empty_class(k.value()))
                 /* no bytes */
                 continue;
             ExpressionMeaning result;
@@ -525,7 +520,7 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
         QualifiedType et;
         if (flattened_array(type, bound, et) &&
             type_table[et.unqualified()].kind == Type::Kind::ClassType &&
-            !entity_table[k].bytewise_assignment) {
+            !entity_table[k.value()].bytewise_assignment) {
             /* [class.copy.assign]/13.2: "if the subobject is an array, each
                element is assigned, in the manner appropriate to the element
                type"; an array of arrays' elements as one sequence */
@@ -548,7 +543,7 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
                                result.node)));
             continue;
         }
-        if (k && !entity_table[k].bytewise_assignment)
+        if (k && !entity_table[k.value()].bytewise_assignment)
             return not_supported_because(
                 n, "class.copy.assign",
                 "an implicit assignment of a non-class member or array that is "

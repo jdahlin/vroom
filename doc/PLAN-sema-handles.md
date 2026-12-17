@@ -1,0 +1,111 @@
+# Sema handles for parameters of more than one kind (steps H1-H5, a proposal)
+
+Goal: `EntityIndex` only inside a small core.  On branch
+`cxx/sema-class-params` at 0095ea217, parameters whose function only ever
+receives one of Function, Class, Field or Variable have that handle.  This
+plan covers the rest.
+
+## What is left
+
+236 parameters of `SemanticAnalysis` member functions, with the entity kinds
+each received over the local C++ suites (a run with a logging probe; a kind
+no test exercises does not show):
+
+| Kinds received (beside "none") | Parameters |
+|---|---|
+| none only (no entity, or `Entity::Kind::None`) | 18 |
+| one | 113 |
+| two | 34 |
+| three | 23 |
+| four or more | 48 |
+
+Among the single-kind ones: TemplateEntity 30, ClassType or 0 16, Function or
+0 9.  The common pairs: Function/Variable 8, StructuredBinding/Variable 5,
+Field/Function 3.
+
+## Design
+
+The entity already carries its kind.  A handle therefore needs no tag of its
+own: every handle stays `sema::Node` (analysis pointer and index, 16 bytes),
+and its type says which kinds it may hold.
+
+1. **Any entity: `sema::Declared`.**  The base class every handle already has
+   (`name()`, `type()`, `enclosing()`, `access()`).  Parameters that receive
+   four or more kinds take it; where 0 is possible, `Optional<sema::Declared>`.
+2. **Templates: `sema::TemplateName : Declared`** for `Kind::TemplateEntity`,
+   with `record()` giving the existing `sema::Template` (which wraps the
+   template record, not the entity).
+3. **Pairs: a named class per pair**, derived from `Declared`, built from
+   either handle and read back with `function()`, `variable()`, ... returning
+   `Optional`:
+
+   ```cpp
+   class FunctionOrVariable : public Declared
+   {
+     public:
+       FunctionOrVariable(Function f);
+       FunctionOrVariable(Variable v);
+       Optional<Function> function() const;
+       Optional<Variable> variable() const;
+   };
+   ```
+
+4. **None is `Optional<handle>`**, never index 0.  Index 0 means the global
+   namespace in some places, so a parameter that can be a scope takes
+   `sema::Scope`, not an optional one (converting two files to
+   `Optional<sema::Scope>` broke them for this reason).
+
+### Why not `std::variant`
+
+A `std::variant<Function, Variable>` would store a tag the entity already
+has, take 24 bytes instead of 16, and need `std::visit` or `get_if` where a
+method call reads better.  It remains the choice for a value that is not an
+entity in one of its cases.
+
+## Steps
+
+| Step | What | Parameters | State |
+|---|---|---|---|
+| H1 | `declared_of()` and `sema::Declared` for four or more kinds | 48 | 29 done; those that may be none or are tested for none are left |
+| H2 | `sema::TemplateName` | 30 | 28 done; two that test for none are left |
+| H3 | Pair classes: Function/Variable, StructuredBinding/Variable, Field/Function | 16 | 14 done (sema/pair-type.h); two that test for none are left |
+| H4 | `Optional<sema::Class>` and `Optional<sema::Function>` | 25 | 26 done; their bodies and callers still convert with index_of() and class_or_none() |
+| H5 | What remains, read one by one (scopes, types' entities, `Kind::None`) | rest | |
+
+H1 first: it is mechanical, and narrowing a `Declared` parameter to a pair or
+a single kind later changes only its callers.
+
+## Costs
+
+- A body that reads `entity_table[e]` keeps working: a handle converts to
+  `EntityIndex`.  So a step types the interface and not the body; bodies
+  follow, using the handle's methods.
+- `Optional<handle>` does not convert, so H4 adds `index_of()` in bodies until
+  they are rewritten.
+- A kind no test exercises fails the checked conversion where it used to run.
+  `Declared` checks only that there is an entity, so H1 adds no such risk.
+
+## Check
+
+Each step: the local C++ suites (cxx-sema, diag, cxx-spec, cxx-unsupported,
+cxx-mangle, cxx-mangle-unit, cxx-run at -O0 and -O2) and CI with gcc 14.
+
+## H5 state (the tail, by what was received over the local suites)
+
+139 parameters are probed and still EntityIndex.  Done: the three of an
+enumerator (sema::Enumerator).  Left, each needing a decision:
+- held entities (Kind::None, a refused declaration): 11 take
+  sema::Declared; three test for none or reassign, left;
+- block scope or none (6), class/namespace/block scope (4): need a scope
+  handle that can be a block;
+- function or none (7) and classes (7) that the converter excluded because
+  their bodies test or reassign them: by hand;
+- fields (5): sema::Field, excluded for the same reason;
+- template argument kinds (dependent value, dependent written, template
+  template parameter): need handles of their own;
+- the rest take three or more kinds: stay sema::Declared candidates.
+- mixed kinds, never "no entity": 59 more parameters take sema::Declared;
+  13 whose bodies test for none or reassign are left.
+- scopes: the parameters that name a scope (0 is the global namespace)
+  take sema::Scope; those where 0 means none are left.
+- held entity or some kind, never "no entity": sema::Declared.

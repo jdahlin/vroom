@@ -169,7 +169,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
            [conv.integral]/1, [conv.fpint]/2, [conv.bool]: the rest are
            Conversions; a scoped enumeration converts implicitly to nothing
            ([dcl.enum]/10) */
-        const EnumProperties &e = as_enumeration(f.entity)->properties();
+        const EnumProperties &e = as_enumeration(f.entity)->properties(*this);
         if (!e.complete())
             return of_form(Sequence::Form::Unknown);
         if (e.scoped || !arithmetic_type(tf))
@@ -279,11 +279,12 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             f.entity != t.entity &&
             entity_table[f.entity].kind == Entity::Kind::ClassType &&
             entity_table[t.entity].kind == Entity::Kind::ClassType) {
-            require_complete(t.entity);
+            require_complete(declared_or_none(t.entity));
             bool ambiguous = false;
             if (!entity_table[t.entity].details().size)
                 return of_form(Sequence::Form::Unknown);
-            if (!base_step(t.entity, f.entity, ambiguous))
+            if (!base_step(class_or_none(t.entity), class_of(f.entity),
+                           ambiguous))
                 return of_form(Sequence::Form::Bad);
             OwnedArray<EntityIndex> steps;
             if (ambiguous ||
@@ -368,9 +369,10 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             entity_table[tp.entity].kind != Entity::Kind::ClassType)
             return of_form(Sequence::Form::Unknown);
         bool ambiguous = false;
-        require_complete(fp.entity);
+        require_complete(declared_or_none(fp.entity));
         if (!entity_table[fp.entity].details().size || !cv_kept ||
-            !base_step(fp.entity, tp.entity, ambiguous))
+            !base_step(class_or_none(fp.entity), class_of(tp.entity),
+                       ambiguous))
             return of_form(Sequence::Form::Bad);
         s.ambiguous_base = ambiguous;
         s.base_from = fp.entity;
@@ -430,7 +432,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
 /* whether the class has a conversion function that is no explicit one
    (or conversion functions this does not follow): one a copy-initialization
    may use ([class.conv.fct]/2) */
-bool SemanticAnalysis::has_implicit_conversion_functions(EntityIndex c) const
+bool SemanticAnalysis::has_implicit_conversion_functions(sema::Class c) const
 {
     if (entity_table[c].kind != Entity::Kind::ClassType ||
         base_has_conversion_functions(c))
@@ -447,7 +449,7 @@ bool SemanticAnalysis::has_implicit_conversion_functions(EntityIndex c) const
    class or one that is no constant, whose type and category are all that
    deduction sees, until a declaration may change it */
 AnalysisResult SemanticAnalysis::converting_specializations(
-    const ExpressionMeaning &a, EntityIndex to,
+    const ExpressionMeaning &a, sema::Class to,
     OwnedArray<OverloadCandidate> &specializations)
 {
     const struct Type &from = type_table[a.type.unqualified()];
@@ -455,7 +457,7 @@ AnalysisResult SemanticAnalysis::converting_specializations(
                              entity_table[from.entity].details().size) ||
                             (from.kind == Type::Kind::Fundamental &&
                              a.evaluation == Constness::NotConstant)) &&
-                           entity_table[to].details().size;
+                           to.size(*this);
     const RefusedConversion asked = {.to = to,
                                      .from = a.type,
                                      .category = a.category,
@@ -484,21 +486,23 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
                                  bool user_defined)
 {
     const struct Type t = type_table[to.unqualified()];
-    EntityIndex c1 = t.entity;
-    if (entity_table[c1].kind != Entity::Kind::ClassType)
+    const Optional<sema::Class> c1_class = as_class(t.entity);
+    if (!c1_class)
         return of_form(Sequence::Form::Unknown);
+    const sema::Class c1 = c1_class.value();
     const struct Type y = type_table[a.type.unqualified()];
     if (y.kind == Type::Kind::ClassType) {
-        EntityIndex c2 = y.entity;
-        if (entity_table[c2].kind != Entity::Kind::ClassType)
+        const Optional<sema::Class> c2_class = as_class(y.entity);
+        if (!c2_class)
             return of_form(Sequence::Form::Unknown);
+        const sema::Class c2 = c2_class.value();
         Sequence s = of_form(Sequence::Form::Standard);
         s.target = QualifiedType::make(to.unqualified(), cv_none);
         if (c1 == c2)
             return s;
         bool ambiguous = false;
         require_complete(c2);
-        if (entity_table[c2].details().size && base_step(c2, c1, ambiguous)) {
+        if (c2.size(*this) && base_step(c2, c1, ambiguous)) {
             /* /6: the sequence all the same; ill-formed once selected */
             s.ambiguous_base = ambiguous;
             s.identity = false;
@@ -569,7 +573,7 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
            direct binding, no constructor: libc++'s concepts name
            pair<const string, J>& while J is being defined) */
         if (c1 != c2)
-            require_complete(c2);
+            require_complete(declared_or_none(c2));
         bool related = c1 && c2 &&
                        (c1 == c2 || entity_table[c2].details().size) &&
                        reference_related(t1, t2, ambiguous);
@@ -753,7 +757,7 @@ SemanticAnalysis::implicit_conversion_sequence(const ExpressionMeaning &a,
  */
 SemanticAnalysis::ConversionSequence
 SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
-                                  EntityIndex f) const
+                                  sema::Function f) const
 {
     const Entity &x = entity_table[f];
     Sequence s = of_form(Sequence::Form::Standard);
@@ -803,7 +807,8 @@ SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
         owner = c;
     if (c != owner && x.name && !x.conversion_function &&
         is_class_entity(owner) && is_class_entity(c)) {
-        LookupResult found = lookup_qualified(c, x.name, LookupFilter::Any);
+        LookupResult found =
+            lookup_qualified(scope_at(c), x.name, LookupFilter::Any);
         EntityIndex in = found.found_in;
         /* (member function templates' name is an entity held in its class) */
         if (found.unknown_entity)

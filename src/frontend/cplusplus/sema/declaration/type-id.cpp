@@ -58,8 +58,7 @@ AnalysisResult SemanticAnalysis::array_element_alignment(SyntaxRef at,
         type_table[declared.unqualified()].kind != Type::Kind::Array)
         return AnalysisResult::WellFormed;
     QualifiedType element = declared;
-    while (type_table[element.unqualified()].kind == Type::Kind::Array)
-        element = type_table[element.unqualified()].operand;
+    element = element_type(element);
     uint64_t size = size_of_type(element);
     if (size && size % through)
         return ill_formed(at,

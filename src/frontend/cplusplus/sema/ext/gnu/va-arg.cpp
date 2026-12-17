@@ -48,12 +48,13 @@ AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
         if (!require_complete(t))
             return not_supported_because(n, "expr.call",
                                          "va_arg of an incomplete class");
-        kept = class_trivially_copyable(record.entity) &&
-               passable_through_ellipsis(record.entity);
+        const sema::Class record_class = class_of(record.entity);
+        kept = class_trivially_copyable(record_class) &&
+               passable_through_ellipsis(record_class);
         return AnalysisResult::WellFormed;
     }
     if (auto enumeration = enumeration_of(t))
-        f = enumeration->underlying();
+        f = enumeration->underlying(*this);
     kept = is_pointer(t) || record.kind == Type::Kind::PointerToMember ||
            f == FundamentalType::Double || f == FundamentalType::LongDouble ||
            (fundamental_type_is_integral(f) && f != FundamentalType::Bool &&
@@ -106,7 +107,7 @@ AnalysisResult SemanticAnalysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
        passed it, and converts that */
     FundamentalType f = fundamental_of(t);
     if (auto enumeration = enumeration_of(t))
-        f = enumeration->underlying();
+        f = enumeration->underlying(*this);
     FundamentalType promoted = FundamentalType::Void;
     if (!kept && fundamental_type_is_integral(f))
         promoted = promotion_of(f);

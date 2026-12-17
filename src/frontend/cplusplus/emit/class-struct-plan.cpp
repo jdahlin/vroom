@@ -142,8 +142,8 @@ ClassStructPlan class_struct_plan(const SemanticAnalysis &analysis,
         const Entity &of =
             analysis
                 .entity_table[analysis.type_table[v.type.unqualified()].entity];
-        if (analysis.empty_class(
-                analysis.type_table[v.type.unqualified()].entity))
+        if (analysis.empty_class(analysis.class_of(
+                analysis.type_table[v.type.unqualified()].entity)))
             continue;
         if (v.details().offset > end)
             padding(v.details().offset - end);

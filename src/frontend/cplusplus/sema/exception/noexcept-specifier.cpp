@@ -42,8 +42,9 @@ AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
             n, "except.spec", "a noexcept-specifier of unexpected shape");
     /* (a friend's declared in the class being defined too: clang
        analyses it with the class complete [impl.clang]) */
-    bool in_class = member || (friend_declarator && defining_class &&
-                               !entity_table[defining_class].details().size);
+    bool in_class =
+        member || (friend_declarator && defining_class &&
+                   !entity_table[scope_of(defining_class)].details().size);
     if (in_class && noexcept_names_later_member(n))
         /* [class.mem]/6: a member function's noexcept-specifier is a
            complete-class context, analysed with the class complete: not
@@ -81,19 +82,20 @@ AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
    being defined, which is incomplete until its closing } */
 bool SemanticAnalysis::noexcept_needs_complete_class(SyntaxRef n)
 {
-    if (!defining_class || entity_table[defining_class].details().size)
+    if (!defining_class ||
+        entity_table[scope_of(defining_class)].details().size)
         return false;
     /* (a parameter of the class's type: noexcept(Base(std::move(m), a)) of
        libstdc++'s match_results(match_results&&, const _Alloc&), whose
        conversion to its base needs the class's bases) */
-    if (names_parameter_of_class(n, defining_class))
+    if (names_parameter_of_class(n, defining_class.value()))
         return true;
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
         LookupResult found =
             lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-        if (found.entity == defining_class)
+        if (index_of(found.entity) == scope_of(defining_class))
             return true;
     }
     return false;
@@ -167,13 +169,14 @@ bool SemanticAnalysis::awaits_definition(QualifiedType t, unsigned depth) const
  * that name c, analysed with c complete: each function's type then says
  * whether it is non-throwing ([except.spec]/1).
  */
-AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
+AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
 {
     AnalysisResult result = AnalysisResult::WellFormed;
     OwnedArray<PendingNoexcept> mine;
     if (defining_class && defining_class != c &&
-        entity_table[defining_class].kind == Entity::Kind::ClassType &&
-        entity_table[c].enclosing == defining_class)
+        entity_table[scope_of(defining_class)].kind ==
+            Entity::Kind::ClassType &&
+        c.enclosing(*this) == scope_of(defining_class))
         return result;
     /* this class's entries leave the list first: analysing one may
        instantiate a class, whose own run would edit it under the loop */
@@ -225,12 +228,9 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
         if (named(p.function, "swap") &&
             !p.specifier.dynamic_exception_specification() &&
             in_system_header(p.specifier.first_token())) {
-            EntityIndex home = entity_table[c].enclosing;
-            while (home &&
-                   entity_table[home].kind == Entity::Kind::NamespaceEntity &&
-                   entity_table[home].inline_)
-                home = entity_table[home].enclosing;
-            if (std_namespace(home)) {
+            const sema::Scope home =
+                c.enclosing(*this).outside_inline_namespaces(*this);
+            if (home.std_namespace(*this)) {
                 swap_hack_class = c;
                 swap_hack_name = entity_table[p.function].name;
             }
@@ -239,7 +239,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
            instantiated where it is needed; one that fails here (CWG1330's
            noexcept(U::value) of B<int>) is no error of the class: it stays
            unknown, quietly */
-        bool specialization = static_cast<bool>(entity_table[c].instantiation);
+        bool specialization = static_cast<bool>(c.instantiated(*this));
         size_t unsupported_before = unsupported.size();
         SubstitutionMark mark = mark_substitution();
         AnalysisResult r = AnalysisResult::WellFormed;
@@ -265,11 +265,11 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
             open_parameter_scope();
             /* [expr.prim.this]/2: this in a member's specifier */
             ScopedValue<QualifiedType> self(declarator_this, declarator_this);
-            ScopedValue<EntityIndex> around(function_state.this_class,
-                                            function_state.this_class);
+            ScopedValue<Optional<sema::Class>> around(
+                function_state.this_class, function_state.this_class);
             if (entity_table[p.function].nonstatic_member &&
                 !function_state.active) {
-                function_state.this_class = c;
+                function_state.this_class = class_or_none(c);
                 declarator_this = QualifiedType::make(
                     type_table.pointer_to(
                         QualifiedType::make(entity_table[c].type.unqualified(),
@@ -438,9 +438,9 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
         if (!declaring)
             continue;
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
-        if (!found.found_in || is_namespace(found.found_in))
+        if (found.found_in.namespace_scope(*this))
             return true;
-        if (found.found_in != defining_class)
+        if (found.found_in != scope_of(defining_class))
             continue;
         /* a class scope binds the arguments of a specialization: those
            have no declaration among the members, and ([temp.local]/6) no
@@ -506,7 +506,7 @@ bool SemanticAnalysis::names_earlier_parameter(
    names a parameter of type c, c&, c* or one of those with cv ([class.mem]/6:
    a complete-class context, which c's layout is needed for until its
    closing }) */
-bool SemanticAnalysis::names_parameter_of_class(SyntaxRef n, EntityIndex c)
+bool SemanticAnalysis::names_parameter_of_class(SyntaxRef n, sema::Class c)
 {
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
@@ -533,9 +533,9 @@ void SemanticAnalysis::open_parameter_scope(
 {
     /* (a member function's declarator, the class being defined: the
        class's names and its template's parameters are found past it) */
-    if (is_namespace(current_scope) && defining_class)
-        current_scope = defining_class;
-    EntityIndex scope = open_scope({}, true);
+    if (current_scope.namespace_scope(*this) && defining_class)
+        current_scope = scope_of(defining_class);
+    sema::Scope scope = open_scope({}, true);
     OwnedArray<EntityIndex> pack;
     uint32_t pack_name = 0;
     for (const ParameterMeaning &parameter : list) {
@@ -544,9 +544,9 @@ void SemanticAnalysis::open_parameter_scope(
             name = tokens.identifier(parameter.id);
         if (!name)
             continue;
-        EntityIndex e = entity_table.make(Entity::Kind::Variable, name, scope);
-        entity_table[e].type = parameter.type;
-        entity_table[e].automatic = true;
+        const sema::VariableDeclaration e = new_variable(name, scope);
+        e.declare_type(parameter.type);
+        e.declare_automatic();
         if (parameter.pack_name) {
             pack.append(e);
             pack_name = parameter.pack_name;
@@ -593,22 +593,22 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
     bool inside = false;
     for (EntityIndex k = current_scope; k && !inside;
          k = entity_table[k].enclosing)
-        inside = k == defining_class;
+        inside = k == scope_of(defining_class);
     if (member && defining_class && !inside &&
-        !entity_table[defining_class].details().size)
-        current_scope = defining_class;
+        !entity_table[scope_of(defining_class)].details().size)
+        current_scope = scope_of(defining_class);
     open_parameter_scope();
     /* [expr.prim.this]/2: this "between the optional cv-qualifier-seq and
        the end of the function-definition", so also in a member's
        noexcept-specifier */
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
-    ScopedValue<EntityIndex> around(function_state.this_class,
-                                    function_state.this_class);
+    ScopedValue<Optional<sema::Class>> around(function_state.this_class,
+                                              function_state.this_class);
     EntityIndex member_of = {};
     if (member && !function_state.active && !function_explicit_object)
-        member_of = declarator_member_class(current_declaration, {});
+        member_of = scope_of(declarator_member_class(current_declaration, {}));
     if (member_of) {
-        function_state.this_class = member_of;
+        function_state.this_class = class_or_none(member_of);
         declarator_this =
             QualifiedType::make(type_table.pointer_to(QualifiedType::make(
                                     entity_table[member_of].type.unqualified(),
@@ -618,9 +618,9 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
     AnalysisResult r = AnalysisResult::WellFormed;
     bool friend_of_class =
         friend_declarator && defining_class &&
-        !entity_table[defining_class].details().size &&
+        !entity_table[scope_of(defining_class)].details().size &&
         !names_dependent_entity(n.first_token(), n.end_token()) &&
-        names_parameter_of_class(n, defining_class);
+        names_parameter_of_class(n, defining_class.value());
     if (friend_of_class ||
         (member && !names_dependent_entity(n.first_token(), n.end_token()) &&
          (noexcept_needs_complete_class(n) ||
@@ -809,7 +809,7 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
             continue;
         if (!entity_table[derived].defined)
             return -1;
-        if (!derived_from(derived, base))
+        if (!derived_from(class_of(derived), class_of(base)))
             continue;
         /* (through a virtual base: not judged) */
         sema::Class from = class_of(derived), to = class_of(base);

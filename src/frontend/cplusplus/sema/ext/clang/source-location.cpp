@@ -42,18 +42,17 @@ AnalysisResult
 SemanticAnalysis::clang_source_location_object(SyntaxRef n,
                                                ExpressionMeaning &m)
 {
-    EntityIndex impl = 0;
-    EntityIndex std_ =
-        entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
-    if (std_ && is_namespace(std_)) {
-        EntityIndex named =
+    EntityIndex impl = {};
+    const Optional<sema::Scope> std_ = std_scope();
+    if (std_) {
+        EntityIndex named = index_of(
             lookup_in_namespace(
-                std_,
+                std_.value(),
                 tokens.files.identifiers.intern("source_location", 15) + 1,
                 LookupFilter::Types)
-                .entity;
+                .entity);
         if (named && entity_table[named].kind == Entity::Kind::ClassType)
-            impl = declared_in(named,
+            impl = declared_in(scope_at(named),
                                tokens.files.identifiers.intern("__impl", 6) + 1,
                                LookupFilter::Types);
     }
@@ -76,10 +75,10 @@ SemanticAnalysis::clang_source_location_object(SyntaxRef n,
         call_site_nodes++;
     /* (its function name is __PRETTY_FUNCTION__'s text) */
     else if (function_state.function)
-        keep_pretty_function(function_state.function);
+        keep_pretty_function(function_of(index_of(function_state.function)));
     m.node =
         expression_node(SemanticNode::Kind::SourceLocation, m, at, 0,
-                        function_state.function.index(),
+                        index_of(function_state.function),
                         static_cast<uint8_t>(SourceLocationBuiltin::Object));
     return AnalysisResult::WellFormed;
 }
@@ -167,7 +166,7 @@ AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
     if (call_site_depth)
         call_site_nodes++;
     m.node = expression_node(SemanticNode::Kind::SourceLocation, m, at, 0,
-                             function_state.function.index(),
+                             index_of(function_state.function),
                              static_cast<uint8_t>(which));
     return AnalysisResult::WellFormed;
 }
@@ -205,12 +204,12 @@ SemanticIndex SemanticAnalysis::bind_call_site(SemanticIndex node,
        member initializer the place is the constructor's) */
     source_location_uses++;
     if (!call_site_depth && function_state.function)
-        keep_pretty_function(function_state.function);
+        keep_pretty_function(function_of(index_of(function_state.function)));
     SemanticNode bound = semantics[node];
     bound.at = call;
     if (!call_site_depth && source_location_at)
         bound.at = source_location_at;
-    bound.set_entity_b(function_state.function);
+    bound.set_entity_b(index_of(function_state.function));
     return semantics.add(bound);
 }
 

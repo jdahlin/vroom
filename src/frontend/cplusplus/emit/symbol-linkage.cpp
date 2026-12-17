@@ -44,7 +44,7 @@ SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
     const Entity &x = analysis.entity_table[e];
     SymbolLinkage out;
     if (x.linkage_of_name == Entity::Linkage::Internal &&
-        !analysis.specialization_visible(e))
+        !analysis.specialization_visible(analysis.function_or_variable_of(e)))
         out.storage = SymbolStorage::Local;
     /* [impl.clang] clang gives an overloadable function a mangled
        name even with C language linkage; its definition here (glibc's
@@ -73,7 +73,7 @@ SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
        weak so that the copies link as one, in a COMDAT group
        ([abi:vague-inline]) */
     EntityDetails::InstantiationKind explicit_ =
-        analysis.explicitly_instantiated(e);
+        analysis.explicitly_instantiated(analysis.declared_of(e));
     if (explicit_ == EntityDetails::InstantiationKind::Definition) {
         /* [temp.explicit]/10's explicit instantiation definition: emitted
            whether used or not, weak (clang's weak_odr) */
@@ -104,7 +104,8 @@ SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
        namespace scope, unless an inline variable's initializer has it */
     /* [impl.clang] a friend defined with a local type in its signature has
        a local symbol (no other translation unit has the type) */
-    if (analysis.defined_by_friend(e) &&
+    if (analysis.as_function(e) &&
+        analysis.function_of(e).defined_by_friend(analysis) &&
         analysis.type_without_external_linkage(x.type))
         out = {.storage = SymbolStorage::Local};
     const Entities &table = analysis.entity_table;
@@ -116,7 +117,7 @@ SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
                                table[x.enclosing].type, true, true))))) &&
         !visible_local_class(table, x.enclosing))
         out = {.storage = SymbolStorage::Local};
-    if (x.defined && analysis.unit_local(e))
+    if (x.defined && analysis.unit_local(analysis.declared_of(e)))
         out.storage = SymbolStorage::Local;
     /* a local symbol is nothing another unit's replaces */
     if (out.storage == SymbolStorage::Local)

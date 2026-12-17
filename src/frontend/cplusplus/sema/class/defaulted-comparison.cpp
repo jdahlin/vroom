@@ -19,7 +19,7 @@ namespace cplusplus
  * operator function shall have a declared return type bool."  The
  * friend operator== of a class without base classes is analysed.
  */
-bool SemanticAnalysis::defaulted_equality_declared(EntityIndex c, uint32_t name,
+bool SemanticAnalysis::defaulted_equality_declared(sema::Class c, uint32_t name,
                                                    QualifiedType type)
 {
     const struct Type &f = type_table[type.unqualified()];
@@ -46,10 +46,9 @@ bool SemanticAnalysis::defaulted_equality_declared(EntityIndex c, uint32_t name,
            (parameters[0] == object || parameters[0] == reference);
 }
 
-void SemanticAnalysis::note_defaulted_equality(EntityIndex c, EntityIndex f)
+void SemanticAnalysis::note_defaulted_equality(sema::Class c, sema::Function f)
 {
-    CheckedSpan<const QualifiedType> parameters =
-        type_table.parameters(entity_table[f].type.unqualified());
+    CheckedSpan<const QualifiedType> parameters = signature(f).parameters();
     /* a member's one parameter, a friend's two; [ext:clang_type_traits] no
        member that is not public counts */
     if (parameters.empty() || (entity_table[f].nonstatic_member &&
@@ -166,8 +165,8 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
         if (of_class && k == 0)
             r = this_object(at, sides[k]);
         else
-            r = named_entity(at, entity_index_in(parameters[k]), sides[k],
-                             false);
+            r = named_entity(at, declared_of(entity_index_in(parameters[k])),
+                             sides[k], false);
         VTRY(r2, r);
     }
     AnalysisResult compared =
@@ -247,7 +246,7 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
     SemanticIndex declaration = statement_node(
         SemanticNode::Kind::DeclarationStatement, at, v.index(), initial.node);
     ExpressionMeaning variable;
-    VTRY(r2b, named_entity(at, v, variable, false));
+    VTRY(r2b, named_entity(at, declared_of(v), variable, false));
     ExpressionMeaning zero = integer_constant(FundamentalType::Int, 0, at);
     zero.zero_literal = true;
     ExpressionMeaning unequal, returned = variable;
@@ -274,7 +273,7 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
     QualifiedType category, OwnedArray<SemanticIndex> &statements,
     bool constant, bool equality_compatible, SemanticIndex &block)
 {
-    EntityIndex c = type_table[category.unqualified()].entity;
+    const sema::Class c = class_of(type_table[category.unqualified()].entity);
     const char *name = "equivalent";
     if (comparison_category(category) == 1)
         name = "equal";
@@ -290,7 +289,7 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
             current_declaration, "class.spaceship",
             "a comparison category type without the expected result member");
     ExpressionMeaning value;
-    VTRY(r, named_entity(at, e, value, false));
+    VTRY(r, named_entity(at, declared_of(e), value, false));
     VTRY_VALUE(result, initialize_with(current_declaration, value, category,
                                        InitForm::Copy));
     statements.append(
@@ -358,16 +357,16 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return 0;
-    EntityIndex c = k.entity;
-    EntityIndex scope = entity_table[c].enclosing;
+    const sema::Class c = class_of(k.entity);
+    sema::Scope scope = c.enclosing(*this);
     uint32_t std_name = tokens.files.identifiers.intern("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
-    while (scope && is_namespace(scope) && entity_table[scope].name &&
-           entity_table[scope].name != std_name)
-        scope = entity_table[scope].enclosing;
-    if (!scope || !is_namespace(scope))
+    while (!scope.global() && is_namespace(declared_or_none(scope)) &&
+           entity_table[scope].name && entity_table[scope].name != std_name)
+        scope = scope.parent(*this);
+    if (scope.global() || !scope.namespace_scope(*this))
         return 0;
-    uint32_t n = entity_table[c].name;
+    uint32_t n = c.name(*this);
     if (n == tokens.files.identifiers.intern("strong_ordering", 15) + 1)
         return 1;
     if (n == tokens.files.identifiers.intern("weak_ordering", 13) + 1 ||
@@ -380,15 +379,14 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
    nothing that can throw: no noexcept-specifier, no base class, members
    that are fundamental types or pointers (or arrays of them), and a result
    of bool, auto or a comparison category */
-bool SemanticAnalysis::cannot_throw_comparison(EntityIndex c)
+bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
 {
     for (TokenIndex t = current_declaration.first_token();
          t < current_declaration.end_token(); t++)
         if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Noexcept)
             return false;
-    QualifiedType returned =
-        type_table[entity_table[last_declared].type.unqualified()].operand;
+    QualifiedType returned = signature(last_declared).result();
     if (!(returned == placeholder_type(false)) &&
         fundamental_of(returned) != FundamentalType::Bool &&
         !comparison_category(returned))
@@ -398,8 +396,7 @@ bool SemanticAnalysis::cannot_throw_comparison(EntityIndex c)
         return false;
     for (EntityIndex member : members_of(x)) {
         QualifiedType t = entity_table[member].type;
-        while (type_table[t.unqualified()].kind == Type::Kind::Array)
-            t = type_table[t.unqualified()].operand;
+        t = element_type(t);
         Type::Kind k = type_table[t.unqualified()].kind;
         if (k != Type::Kind::Fundamental && k != Type::Kind::Pointer)
             return false;
@@ -420,12 +417,13 @@ bool SemanticAnalysis::cannot_throw_comparison(EntityIndex c)
 AnalysisResult SemanticAnalysis::defaulted_equality(
     TokenIndex at, const OwnedArray<uint32_t> &parameters, SemanticIndex &block)
 {
-    EntityIndex compared = defaulted_comparison;
-    ScopedValue<EntityIndex> clear_compared(defaulted_comparison, 0);
+    const sema::Class compared = defaulted_comparison.value();
+    ScopedValue<Optional<sema::Class>> clear_compared(defaulted_comparison, {});
     const Entity x = entity_table[compared];
     entity_table[last_declared].inline_ = true;
+    const sema::Class compared_class = compared;
     entity_table[last_declared].compares_scalars =
-        cannot_throw_comparison(compared);
+        cannot_throw_comparison(compared_class);
     declared_constexpr = entity_table[last_declared].constexpr_;
     /* (provisionally: a body analysis does not complete is a function not
        known to be non-constexpr) */
@@ -445,7 +443,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         return defaulted_inequality(at, parameters, of_class, block);
     /* [class.eq]/3: the expanded list of subobjects: the direct base
        classes in order, then the members ([class.compare.default]/6) */
-    if (entity_table[compared].details().virtual_base_count)
+    if (compared.has_virtual_bases(*this))
         return not_supported_because(
             current_declaration, "class.compare.default",
             "a defaulted comparison of a class with virtual bases");
@@ -460,8 +458,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
     bool equal_any = false, equal_deleted = false, equal_known = true;
     bool equality_constant = true;
     if (three_way) {
-        category =
-            type_table[entity_table[last_declared].type.unqualified()].operand;
+        category = signature(last_declared).result();
         if (category == placeholder_type(false)) {
             const char *cname = "strong_ordering";
             for (EntityIndex mem : members_of(x)) {
@@ -472,14 +469,15 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             }
             EntityIndex std_ns = entity_table.find(
                 0, tokens.files.identifiers.intern("std", 3) + 1);
-            EntityIndex cat_e = 0;
-            if (std_ns && is_namespace(std_ns))
-                cat_e = lookup_in_namespace(std_ns,
-                                            tokens.files.identifiers.intern(
-                                                cname, strlen(cname)) +
-                                                1,
-                                            LookupFilter::Types)
-                            .entity;
+            EntityIndex cat_e = {};
+            if (std_ns && is_namespace(declared_or_none(std_ns)))
+                cat_e = index_of(
+                    lookup_in_namespace(
+                        scope_at(std_ns),
+                        tokens.files.identifiers.intern(cname, strlen(cname)) +
+                            1,
+                        LookupFilter::Types)
+                        .entity);
             if (!cat_e || entity_table[cat_e].kind != Entity::Kind::ClassType)
                 return not_supported_because(
                     current_declaration, "class.spaceship",
@@ -492,7 +490,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             function_state.returns = category;
         }
     }
-    for (EntityIndex e : class_of(compared).direct_subobjects()) {
+    for (EntityIndex e : compared_class.direct_subobjects(*this)) {
         bool is_base = entity_table[e].base_subobject;
         QualifiedType type = entity_table[e].type;
         std::array<ExpressionMeaning, 2> sides;
@@ -502,12 +500,13 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             if (of_class && k == 0)
                 r = this_object(at, sides[k]);
             else
-                r = named_entity(at, entity_index_in(parameters[k]), sides[k],
-                                 false);
+                r = named_entity(at,
+                                 declared_of(entity_index_in(parameters[k])),
+                                 sides[k], false);
             if (r == AnalysisResult::WellFormed && is_base)
-                r = to_base(at, base_class_of(e), sides[k]);
+                r = to_base(at, class_of(base_class_of(e)), sides[k]);
             else if (r == AnalysisResult::WellFormed)
-                r = member_access(at, e, sides[k]);
+                r = member_access(at, declared_of(e), sides[k]);
             VTRY(side, r);
         }
         Optional<OwnedArray<SemanticIndex> &> collected;
@@ -591,7 +590,7 @@ namespace cplusplus
  * is such an operator==, the only defaulted comparison analysed as a
  * member.  [class.eq]/1: its declared return type is bool.
  */
-bool SemanticAnalysis::defaulted_member_equality(EntityIndex c, SyntaxElement d,
+bool SemanticAnalysis::defaulted_member_equality(sema::Class c, SyntaxElement d,
                                                  const Specified &s)
 {
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.virtual_ ||
@@ -605,7 +604,7 @@ bool SemanticAnalysis::defaulted_member_equality(EntityIndex c, SyntaxElement d,
     function_parameters.clear();
     AnalysisResult r = declarator(current_declaration, d, type, m);
     in_member_declarator = false;
-    if (r != AnalysisResult::WellFormed || !m.has_id || m.qualifier ||
+    if (r != AnalysisResult::WellFormed || !m.has_id || !m.qualifier.global() ||
         !m.operator_function || m.aligned ||
         (m.implemented != PreprocessingOpOrPunc::EqualEqual &&
          m.implemented != PreprocessingOpOrPunc::ExclamationEqual &&
@@ -638,7 +637,8 @@ bool SemanticAnalysis::defaulted_member_equality(EntityIndex c, SyntaxElement d,
  * f's first parameter (const C& or C) when f is a friend of it; 0 for
  * another function.
  */
-EntityIndex SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
+Optional<sema::Class>
+SemanticAnalysis::defaulted_comparison_class(sema::Function f)
 {
     const Entity &e = entity_table[f];
     if (e.name != operator_name(PreprocessingOpOrPunc::EqualEqual) &&
@@ -646,7 +646,7 @@ EntityIndex SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
         e.name != operator_name(PreprocessingOpOrPunc::Spaceship))
         return {};
     if (entity_table[e.enclosing].kind == Entity::Kind::ClassType)
-        return e.enclosing;
+        return class_or_none(e.enclosing);
     auto parameters = type_table.parameters(e.type.unqualified());
     if (parameters.size() != 2)
         return {};
@@ -656,9 +656,9 @@ EntityIndex SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return {};
-    EntityIndex c = k.entity;
+    const EntityIndex c = k.entity;
     if (friend_naming(f, [&](EntityIndex granting) { return granting == c; }))
-        return c;
+        return class_or_none(c);
     return {};
 }
 
@@ -672,9 +672,9 @@ EntityIndex SemanticAnalysis::defaulted_comparison_class(EntityIndex f)
  * [class.eq]/1: == has the declared return type bool.  Of f, defaulted
  * outside its class c (n).
  */
-AnalysisResult SemanticAnalysis::defaulted_comparison_signature(SyntaxRef n,
-                                                                EntityIndex f,
-                                                                EntityIndex c)
+AnalysisResult
+SemanticAnalysis::defaulted_comparison_signature(SyntaxRef n, sema::Function f,
+                                                 sema::Class c)
 {
     const Entity &e = entity_table[f];
     const struct Type &t = type_table[e.type.unqualified()];

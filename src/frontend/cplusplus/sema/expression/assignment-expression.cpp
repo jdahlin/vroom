@@ -174,7 +174,8 @@ AnalysisResult SemanticAnalysis::assignment_of(
         op == PreprocessingOpOrPunc::Equal &&
         type_table[record.operand.unqualified()].kind ==
             Type::Kind::ClassType) {
-        EntityIndex c = type_table[record.operand.unqualified()].entity;
+        const sema::Class c =
+            class_of(type_table[record.operand.unqualified()].entity);
         if (entity_table[c].kind == Entity::Kind::ClassType) {
             require_complete(c);
             if (class_trivially_copyable(c)) {
@@ -304,7 +305,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
     SemanticIndex assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;
-    m.entity = 0;
+    m.entity = {};
     m.beyond_integral_constant = true;
     const NodeOperands computed = {.computation = computation};
     m.node = expression_node(SemanticNode::Kind::Assignment, m, at, assigned,
@@ -337,13 +338,15 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
                           "no operator function for a compound assignment to "
                           "a class",
                           "over.match.oper");
-    EntityIndex c = type_table[left.type.unqualified()].entity;
-    if (entity_table[c].kind != Entity::Kind::ClassType)
+    const Optional<sema::Class> c_class =
+        as_class(type_table[left.type.unqualified()].entity);
+    if (!c_class)
         return not_supported_because(
             n, "class.pre",
             "an assignment to a class type whose entity is not a class");
+    const sema::Class c = c_class.value();
     require_complete(c);
-    if (!entity_table[c].details().size)
+    if (!c.size(*this))
         return ill_formed(n,
                           "if the left operand is of class type, the class "
                           "shall be complete",
@@ -363,7 +366,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
         if (type_table[right.type.unqualified()].kind == Type::Kind::ClassType)
             derived = type_table[right.type.unqualified()].entity;
         if (right.category != ValueCategory::Prvalue && derived &&
-            derived_from(derived, c)) {
+            derived_from(class_of(derived), c)) {
             /* [dcl.init.ref]/5: the parameter binds the base subobject of a
                derived glvalue; no copy is made */
             VTRY(r, to_base(n.first_token(), c, right));
@@ -426,7 +429,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     SemanticIndex assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;
-    m.entity = 0;
+    m.entity = {};
     m.beyond_integral_constant = true;
     const NodeOperands computed = {.computation = left.type};
     m.node = expression_node(SemanticNode::Kind::Assignment, m, n.first_token(),

@@ -76,11 +76,11 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_type(SyntaxRef at,
        lanes of the enumeration's type) */
     auto en = enumeration_of(type);
     bool unscoped_enumeration =
-        element.kind == Type::Kind::Enumeration && en && !en->scoped();
+        element.kind == Type::Kind::Enumeration && en && !en->scoped(*this);
     /* ... a scoped enumeration, a pointer, a class or a complex type is
        none: "invalid vector element type" */
     bool invalid =
-        (element.kind == Type::Kind::Enumeration && en && en->scoped()) ||
+        (element.kind == Type::Kind::Enumeration && en && en->scoped(*this)) ||
         element.kind == Type::Kind::Pointer ||
         element.kind == Type::Kind::ClassType ||
         element.kind == Type::Kind::Complex ||

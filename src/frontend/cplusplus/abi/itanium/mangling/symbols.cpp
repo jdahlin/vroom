@@ -224,7 +224,8 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
     /* [abi:mangle.template-arg]'s template-args, with [impl.clang]'s
        requires-clause: I, the template-args, Q and the requires-clause's
        expression, E; the requires-clause of the template-head */
-    SyntaxElement constraint = analysis.template_constraint(pattern_of);
+    SyntaxElement constraint =
+        analysis.template_constraint(analysis.template_name_of(pattern_of));
     bool head_constraint = constraint && !table[scope].details().lambda;
     bool arguments = false;
     {
@@ -284,7 +285,8 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
     if (table[scope].details().lambda)
         constraint =
             analysis.lambda_constraint(table[scope].details().lambda, trailing);
-    else if ((constraint = analysis.template_trailing_constraint(pattern_of)))
+    else if ((constraint = analysis.template_trailing_constraint(
+                  analysis.template_name_of(pattern_of))))
         trailing = true;
     if (constraint && trailing) {
         enc.write(Terminal::QRequiresClause);

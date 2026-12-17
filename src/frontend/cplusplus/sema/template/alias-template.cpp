@@ -22,7 +22,7 @@ namespace cplusplus
 AnalysisResult
 SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
     uint32_t name = tokens.identifier(alias.identifier().token());
@@ -30,7 +30,7 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
         /* a redeclaration of the same tokens (libc++'s __swap_result_t in
            two headers), [ext.clang] as clang accepts it; [temp.alias] has no
            rule for one that differs */
-        TemplateRef same = alias_template_of(prior);
+        TemplateRef same = alias_template_of(declared_or_none(prior));
         /* [basic.scope.declarative]/4: not an alias template at all: a
            different kind of entity (dependent names excepted) */
         if (!same && !entity_table[prior].details().next_overload &&
@@ -48,7 +48,7 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
         return AnalysisResult::WellFormed;
     }
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
                                          scope, first));
     /* [temp.param]/14's rule is a class template's: a default after which
@@ -160,22 +160,24 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
                     .name)
             return 0;
     }
-    ScopedValue<EntityIndex> declared_in(current_scope,
-                                         entity_table[ft.entity].enclosing);
+    ScopedValue<sema::Scope> declared_in(current_scope,
+                                         declaring_scope(ft.entity));
     LookupResult x;
-    EntityIndex named = 0;
+    Optional<sema::Declared> named;
     if (!template_id_name(target, x, named) || x.ambiguous)
         return 0;
     return class_template_of(named);
 }
 
-TemplateRef SemanticAnalysis::class_template_for_deduction(EntityIndex e)
+TemplateRef SemanticAnalysis::class_template_for_deduction(
+    Optional<sema::Declared> e_declared)
 {
+    EntityIndex e = index_of(e_declared);
     deduction_through_alias = false;
-    TemplateRef ct = class_template_of(e);
+    TemplateRef ct = class_template_of(declared_or_none(e));
     if (ct)
         return ct;
-    TemplateRef alias = alias_template_of(e);
+    TemplateRef alias = alias_template_of(declared_or_none(e));
     if (!alias)
         return 0;
     ct = forwarded_class_template(alias);
@@ -202,7 +204,8 @@ AnalysisResult SemanticAnalysis::alias_template_type(SyntaxRef id,
     return alias_template_specialization(id, at, arguments, type, cv);
 }
 
-bool SemanticAnalysis::alias_template_defaulted(SyntaxRef at, EntityIndex named,
+bool SemanticAnalysis::alias_template_defaulted(SyntaxRef at,
+                                                sema::Declared named,
                                                 TypeIndex &type,
                                                 AnalysisResult &result)
 {
@@ -323,9 +326,10 @@ bool SemanticAnalysis::alias_keeps_arguments(const KeptAliasArguments &k)
     });
 }
 
-void SemanticAnalysis::set_alias_mangled_expansion(EntityIndex e,
+void SemanticAnalysis::set_alias_mangled_expansion(sema::Declared e_declared,
                                                    QualifiedType t)
 {
+    EntityIndex e = e_declared;
     for (AliasMangledExpansion &x : alias_mangled_expansions)
         if (x.specialization == e) {
             x.type = t;
@@ -334,8 +338,10 @@ void SemanticAnalysis::set_alias_mangled_expansion(EntityIndex e,
     alias_mangled_expansions.append({.specialization = e, .type = t});
 }
 
-QualifiedType SemanticAnalysis::alias_mangled_expansion_of(EntityIndex e) const
+QualifiedType SemanticAnalysis::alias_mangled_expansion_of(
+    Optional<sema::Declared> e_declared) const
 {
+    EntityIndex e = index_of(e_declared);
     for (const AliasMangledExpansion &x : alias_mangled_expansions)
         if (x.specialization == e)
             return x.type;
@@ -365,7 +371,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     bool opaque = false;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         const TemplateArgument &a = arguments[i];
-        EntityIndex whole = 0;
+        EntityIndex whole = {};
         if (a.kind == TemplateArgument::KindT::Pack)
             for (const TemplateArgument &x :
                  pack_arguments.run(a.value, a.count)) {
@@ -391,7 +397,8 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                           entity_table[x.template_entity].kind !=
                               Entity::Kind::TemplateEntity &&
                           !same_non_type)) {
-                    type = dependent_specialization(ft.entity, arguments);
+                    type = dependent_specialization(template_name_of(ft.entity),
+                                                    arguments);
                     return AnalysisResult::WellFormed;
                 }
                 whole = x.template_entity;
@@ -418,13 +425,13 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     }
     EntityIndex scope =
         argument_scope(ft.first_parameter, ft.parameter_count, arguments.data(),
-                       entity_table[ft.entity].enclosing,
+                       declared_or_none(entity_table[ft.entity].enclosing),
                        {forwarded.data(), forwarded.size()});
-    EntityIndex saved_scope = current_scope;
+    sema::Scope saved_scope = scope_at(current_scope);
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();
     Analysed<TypedefMeaning> expansion = [&] {
-        ScopedValue in_scope(current_scope, scope);
+        ScopedValue in_scope(current_scope, scope_at(scope));
         ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
         ScopedValue not_expanding(expanding, false);
         ScopedValue<AliasLocus> locus(
@@ -454,7 +461,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     }
     if (kept.template_id && alias_keeps_arguments(kept)) {
         size_t refusals = unsupported.size();
-        ScopedValue in_scope(current_scope, scope);
+        ScopedValue in_scope(current_scope, scope_at(scope));
         ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
         ScopedValue not_expanding(expanding, false);
         ScopedValue<AliasLocus> locus(
@@ -476,7 +483,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
            [impl.clang] clang mangles; where it is not formed here, the
            template-id alone */
         unsupported.resize(refusals_before);
-        type = dependent_specialization(ft.entity, arguments);
+        type = dependent_specialization(template_name_of(ft.entity), arguments);
         if (r == AnalysisResult::WellFormed && !t.cv())
             entity_table.set(entity_table[type_table[type].entity],
                              &EntityDetails::alias_expansion, t);
@@ -488,11 +495,12 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
        scope */
     if (r == AnalysisResult::WellFormed &&
         type_table[t.unqualified()].kind == Type::Kind::ClassType) {
-        EntityIndex c = type_table[t.unqualified()].entity;
-        if (entity_table[c].details().lambda && c.index() >= entities_before) {
-            EntityIndex fn = saved_scope;
-            while (fn && entity_table[fn].kind != Entity::Kind::Function)
-                fn = entity_table[fn].enclosing;
+        const sema::Class c = class_of(type_table[t.unqualified()].entity);
+        if (c.is_lambda(*this) && c.index().index() >= entities_before) {
+            Optional<sema::Scope> fn = optional_scope(saved_scope);
+            while (fn &&
+                   entity_table[index_of(fn)].kind != Entity::Kind::Function)
+                fn = optional_scope(entity_table[index_of(fn)].enclosing);
             if (fn)
                 entity_table[c].enclosing = saved_scope;
         }
@@ -532,14 +540,15 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
         if (dependent_arguments(arguments)) {
             /* the template-id itself, dependent: substituted again with
                each instantiation, where a failure is the deduction's */
-            type = dependent_specialization(ft.entity, arguments);
+            type = dependent_specialization(template_name_of(ft.entity),
+                                            arguments);
             /* (the type it denotes, which [impl.clang] clang mangles) */
             entity_table.set(entity_table[type_table[type].entity],
                              &EntityDetails::alias_expansion,
                              QualifiedType::make(t.unqualified(), cv_none));
             if (mangled.unqualified())
                 set_alias_mangled_expansion(
-                    type_table[type].entity,
+                    declared_of(type_table[type].entity),
                     QualifiedType::make(mangled.unqualified(), cv_none));
             if (cv)
                 cv.value() = t.cv();

@@ -182,11 +182,11 @@ EntityIndex SemanticAnalysis::declare_builtin(
     CheckedSpan<const QualifiedType> parameters, bool variadic, GnuFlags flags,
     bool non_throwing)
 {
-    EntityIndex e = entity_table.make(Entity::Kind::Function, symbol, 0);
-    entity_table[e].type = QualifiedType::make(
+    const sema::FunctionDeclaration e = new_function(symbol, global_scope());
+    e.declare_type(QualifiedType::make(
         type_table.function(result, parameters, variadic, non_throwing),
-        cv_none);
-    entity_table[e].linkage_of_name = Entity::Linkage::External;
+        cv_none));
+    e.declare_linkage(Entity::Linkage::External);
     entity_table.give_c_linkage(e);
     entity_table[e].gnu_flags = flags;
     entity_table.bind(0, name, e);
@@ -371,16 +371,16 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
     Optional<const GnuBuiltin &> registered =
         gnu_builtin_find(spelling, length, row);
     if ((!signature && !registered) || foreign)
-        return 0;
+        return {};
     /* (a builtin of this front end alone has its own prototype) */
     if (registered && registered->proto[0])
         signature = registered->proto;
     if (registered && registered->form == BuiltinForm::Library)
-        return 0;
+        return {};
     QualifiedType void_type = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
     GnuFlags flags = GnuFlag::CompilerBuiltin;
-    EntityIndex e = 0;
+    EntityIndex e = {};
     BuiltinForm form = BuiltinForm::Signature;
     if (registered)
         form = registered->form;
@@ -497,7 +497,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
     bool clang_encoding = false;
     if (!cc::ast_builder_library_builtin(spelling + 10, length - 10, &signature,
                                          &clang_encoding, &symbol))
-        return 0;
+        return {};
     OwnedArray<QualifiedType> types_of;
     bool variadic = false, known = true;
     const char *p = signature;
@@ -578,7 +578,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
 EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
-        return 0;
+        return {};
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
     const char *spelling = tokens.files.identifiers.spelling(name - 1, &length);
@@ -647,7 +647,7 @@ static bool spelled_with(const char *spelling, size_t length, const char *text)
  * variadic is ill-formed, as in clang.
  */
 AnalysisResult
-SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::va_list_builtin_result(SyntaxRef n, sema::Function called,
                                          int which,
                                          const OwnedArray<SemanticIndex> &nodes)
 {
@@ -672,8 +672,7 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
         function_state.function &&
         type_table[entity_table[function_state.function].type.unqualified()]
                 .kind == Type::Kind::Function &&
-        !type_table[entity_table[function_state.function].type.unqualified()]
-             .variadic)
+        !signature(index_of(function_state.function)).variadic())
         return ill_formed(n, "'va_start' used in function with fixed args",
                           "ext.gnu");
     size_t lists = 1;
@@ -732,7 +731,7 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
  * their unsigned ones; the operands are converted to it when lowered.
  */
 AnalysisResult SemanticAnalysis::overflow_builtin_result(
-    SyntaxRef n, EntityIndex called, const char *spelling, size_t length,
+    SyntaxRef n, sema::Function called, const char *spelling, size_t length,
     const OwnedArray<SemanticIndex> &nodes, QualifiedType &result)
 {
     if (nodes.size() != 3)
@@ -809,7 +808,7 @@ AnalysisResult SemanticAnalysis::overflow_builtin_result(
  * What these rules do not cover is not supported.
  */
 AnalysisResult
-SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
                                         const OwnedArray<SemanticIndex> &nodes,
                                         QualifiedType &result)
 {
@@ -937,7 +936,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
                                   "be a pointer to integer, pointer or "
                                   "supported floating point type",
                                   "ext.clang");
-            f = enumeration->underlying();
+            f = enumeration->underlying(*this);
         }
         /* the generic forms take an object of any trivially copyable class
            type that is as large as an atomic one ([intro.object]) */
@@ -950,14 +949,15 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
         if (class_object && c11)
             f = FundamentalType::UnsignedLongInt;
         if (class_object && generic_form) {
-            EntityIndex c = type_table[pointee.unqualified()].entity;
+            const sema::Class c =
+                class_of(type_table[pointee.unqualified()].entity);
             if (!class_trivially_copyable(c))
                 return not_supported_builtin(
                     n, "ext.gnu", called,
                     "on an object of a class that is not "
                     "trivially copyable");
             require_complete(c);
-            uint64_t bytes = entity_table[c].details().size;
+            uint64_t bytes = c.size(*this);
             if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8 &&
                 bytes != 16)
                 return not_supported_builtin(
@@ -1053,7 +1053,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
  * keeps its type.
  */
 AnalysisResult
-SemanticAnalysis::complex_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::complex_result(SyntaxRef n, Optional<sema::Declared>,
                                  const OwnedArray<SemanticIndex> &nodes,
                                  QualifiedType &result)
 {
@@ -1092,7 +1092,7 @@ SemanticAnalysis::complex_result(SyntaxRef n, EntityIndex called,
  * function pointer, a void pointer).  The call has the argument's type.
  */
 AnalysisResult
-SemanticAnalysis::launder_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::launder_result(SyntaxRef n, sema::Function called,
                                  const OwnedArray<SemanticIndex> &nodes,
                                  QualifiedType &result)
 {
@@ -1122,7 +1122,7 @@ SemanticAnalysis::launder_result(SyntaxRef n, EntityIndex called,
 
 /* [ext:clang_builtin_functions] void __builtin_clear_padding(T *) */
 AnalysisResult
-SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::clear_padding_result(SyntaxRef n, sema::Function called,
                                        const OwnedArray<SemanticIndex> &nodes,
                                        QualifiedType &result)
 {
@@ -1149,8 +1149,7 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
                           "ext.clang");
     /* (so no object with a virtual table pointer to keep) */
     QualifiedType element = pointee;
-    while (type_table[element.unqualified()].kind == Type::Kind::Array)
-        element = type_table[element.unqualified()].operand;
+    element = element_type(element);
     const Type &held = type_table[element.unqualified()];
     /* clang's exception: the address of a variable that is the whole
        object (no reference, no pointer to what may be a base) */
@@ -1167,7 +1166,7 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
         complete = declared.unqualified() == pointee.unqualified();
     }
     if (held.kind == Type::Kind::ClassType && !complete &&
-        !class_trivially_copyable(held.entity))
+        !class_trivially_copyable(class_of(held.entity)))
         return ill_formed(n,
                           "the argument of __builtin_clear_padding shall be a "
                           "pointer to a trivially copyable type",
@@ -1183,7 +1182,7 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
  * of 8 bits in the opposite order; the call has the argument's type.
  */
 AnalysisResult
-SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::bswapg_result(SyntaxRef n, sema::Function called,
                                 const OwnedArray<SemanticIndex> &nodes,
                                 QualifiedType &result)
 {
@@ -1196,7 +1195,7 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
     if (type_table[t.unqualified()].kind == Type::Kind::Enumeration &&
         !scoped_enumeration(t))
         f = as_enumeration(type_table[t.unqualified()].entity)
-                ->properties()
+                ->properties(*this)
                 .underlying;
     if (depends_on_template_parameter(t))
         return not_supported_because(
@@ -1241,7 +1240,7 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
  * (clang's errors).
  */
 AnalysisResult
-SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::align_result(SyntaxRef n, sema::Function called,
                                const OwnedArray<SemanticIndex> &nodes,
                                QualifiedType &result)
 {
@@ -1313,7 +1312,7 @@ SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
  * table pointer stored in the object, a `const void *`.
  */
 AnalysisResult
-SemanticAnalysis::vtable_pointer_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::vtable_pointer_result(SyntaxRef n, sema::Function called,
                                         const OwnedArray<SemanticIndex> &nodes,
                                         QualifiedType &result)
 {
@@ -1346,7 +1345,7 @@ SemanticAnalysis::vtable_pointer_result(SyntaxRef n, EntityIndex called,
                           "with a complete type",
                           "ext.clang");
     Optional<sema::Class> cls = as_class(pointee);
-    if (!cls || !cls->polymorphic())
+    if (!cls || !cls->polymorphic(*this))
         return ill_formed(n,
                           "__builtin_get_vtable_pointer requires an argument "
                           "of polymorphic class pointer type",
@@ -1368,7 +1367,7 @@ SemanticAnalysis::vtable_pointer_result(SyntaxRef n, EntityIndex called,
  * (bit_ceil, bit_floor, the rotations, bitreverseg).
  */
 AnalysisResult
-SemanticAnalysis::stdc_bits_result(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::stdc_bits_result(SyntaxRef n, sema::Function called,
                                    const OwnedArray<SemanticIndex> &nodes,
                                    QualifiedType &result)
 {
@@ -1652,7 +1651,7 @@ static bool lock_free_decided(common::UInt128 size, bool &free)
  * is not supported (lock_free_decided).
  */
 AnalysisResult SemanticAnalysis::query_builtin_result(
-    SyntaxRef n, EntityIndex called, int which,
+    SyntaxRef n, sema::Function called, int which,
     const OwnedArray<SemanticIndex> &nodes, QualifiedType &result)
 {
     size_t expected = 2;
@@ -1707,7 +1706,7 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
 }
 
 Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
-                                                      EntityIndex builtin,
+                                                      sema::Function builtin,
                                                       const SemanticNode &call,
                                                       ConstantValue &v)
 {
@@ -1881,7 +1880,7 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
     return Constness::Constant;
 }
 
-int SemanticAnalysis::bit_count_builtin(EntityIndex e) const
+int SemanticAnalysis::bit_count_builtin(sema::Function e) const
 {
     if (!entity_table[e].details().gnu_builtin_row)
         return 0;
@@ -1897,10 +1896,10 @@ int SemanticAnalysis::bit_count_builtin(EntityIndex e) const
    argument must be a scalar unsigned integer type", and the fallback "must
    have type int after integer promotion" */
 AnalysisResult
-SemanticAnalysis::bit_count_arguments(SyntaxRef n, EntityIndex called,
+SemanticAnalysis::bit_count_arguments(SyntaxRef n, sema::Function called,
                                       const OwnedArray<SemanticIndex> &nodes)
 {
-    int which = bit_count_builtin(called);
+    int which = bit_count_builtin(function_of(called));
     size_t most = 2;
     if (which == 1 || which >= 4)
         most = 1;
@@ -2019,7 +2018,7 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
     bool bit_int = written.kind == Type::Kind::BitInt;
     FundamentalType f = fundamental_of(call.type);
     if (written.kind == Type::Kind::Enumeration)
-        f = as_enumeration(written.entity)->properties().underlying;
+        f = as_enumeration(written.entity)->properties(*this).underlying;
     unsigned width = 0;
     if (bit_int)
         width = static_cast<unsigned>(written.bound);
@@ -2607,7 +2606,7 @@ AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
  * addressof or __addressof, with one parameter (clang: "Unrelated move
  * functions are not the builtin", std::move(T, T))
  */
-bool SemanticAnalysis::cxx_library_builtin(EntityIndex f) const
+bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
 {
     const Entity &x = entity_table[f];
     if (x.kind != Entity::Kind::Function || !x.instantiation)
@@ -2617,7 +2616,7 @@ bool SemanticAnalysis::cxx_library_builtin(EntityIndex f) const
     EntityIndex around = entity_table[t].enclosing;
     while (around && entity_table[around].inline_)
         around = entity_table[around].enclosing;
-    if (!std_namespace(around))
+    if (!scope_at(around).std_namespace(*this))
         return false;
     const struct Type &shape = type_table[x.type.unqualified()];
     if (shape.kind != Type::Kind::Function || shape.parameter_count != 1)
@@ -2625,7 +2624,7 @@ bool SemanticAnalysis::cxx_library_builtin(EntityIndex f) const
     /* std::forward<T &>(an rvalue), the overload of an rvalue reference
        parameter for an lvalue reference: clang calls the function (whose
        definition [forward]/3 has diagnose it) */
-    if (named(t, "forward") &&
+    if (named(declared_of(t), "forward") &&
         type_table[shape.operand.unqualified()].kind ==
             Type::Kind::LvalueReference &&
         type_table[type_table.parameters(x.type.unqualified())[0].unqualified()]
@@ -2635,7 +2634,7 @@ bool SemanticAnalysis::cxx_library_builtin(EntityIndex f) const
         {"move", "move_if_noexcept", "forward", "forward_like", "as_const",
          "addressof", "__addressof"});
     for (const char *name : names)
-        if (named(t, name))
+        if (named(declared_of(t), name))
             return true;
     return false;
 }

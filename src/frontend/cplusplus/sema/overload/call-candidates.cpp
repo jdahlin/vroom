@@ -43,7 +43,8 @@ void SemanticAnalysis::function_candidates(
         c.type = entity_table[f].type;
         c.member = member;
         c.late =
-            late_candidates_in && declared_past_horizon(f, late_candidates_in);
+            late_candidates_in &&
+            declared_past_horizon(function_of(f), scope_at(late_candidates_in));
         candidates.append(c);
         if (first_arguments)
             first_arguments.value().append(0);
@@ -157,7 +158,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     const NameUse *uses = name_uses.data();
     if (use < use_count)
         for (EntityIndex e : set)
-            if (uses[use].entity == e) {
+            if (index_of(uses[use].entity) == e) {
                 name_uses[use].entity = {};
                 break;
             }
@@ -185,12 +186,10 @@ AnalysisResult SemanticAnalysis::resolve_call(
             continue;
         bool has_scalar_parameter = false;
         for (EntityIndex e : set) {
-            const struct Type &ft =
-                type_table[entity_table[e].type.unqualified()];
-            if (i >= ft.parameter_count)
+            const sema::FunctionType ft = signature(e);
+            if (i >= ft.parameter_count())
                 continue;
-            QualifiedType parameter =
-                type_table.parameters(entity_table[e].type.unqualified())[i];
+            QualifiedType parameter = signature(e).parameters()[i];
             Type::Kind k = type_table[parameter.unqualified()].kind;
             has_scalar_parameter |=
                 k == Type::Kind::Pointer || k == Type::Kind::Enumeration ||
@@ -216,12 +215,14 @@ AnalysisResult SemanticAnalysis::resolve_call(
     SemanticIndex implicit_this = {};
     if (!object && semantics[f.node].kind == SemanticNode::Kind::Entity &&
         has_this_object()) {
-        EntityIndex from = current_class();
+        const Optional<sema::Class> from = current_class();
         for (EntityIndex e : set) {
-            EntityIndex in = entity_table[e].enclosing;
+            sema::Scope in = scope_at(entity_table[e].enclosing);
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||
-                (in != from && !base_step(from, in, ambiguous)) || ambiguous)
+                (in != from->index() && !base_step(class_or_none(from->index()),
+                                                   class_of(in), ambiguous)) ||
+                ambiguous)
                 continue;
             ExpressionMeaning self;
             VTRY(t, this_pointer(callee_at, self));
@@ -261,13 +262,12 @@ AnalysisResult SemanticAnalysis::resolve_call(
                                  none_value, true, arguments));
     EntityIndex c = set[chosen];
     /* -fcxx-prefix-checked */
-    note_chosen(c);
+    note_chosen(declared_or_none(c));
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
     if (entity_table[c].kind == Entity::Kind::Function &&
-        contains_placeholder(
-            type_table[entity_table[c].type.unqualified()].operand))
-        deduce_member_body_now(c);
+        contains_placeholder(signature(c).result()))
+        deduce_member_body_now(function_of(c));
     /* [class.mfct.non-static]/1: with
        no object and no this, a non-static member function chosen is
        called without an object */
@@ -301,7 +301,9 @@ AnalysisResult SemanticAnalysis::resolve_call(
         entity_table[object_class].kind == Entity::Kind::ClassType) {
         bool ambiguous = false;
         if (entity_table[object_class].details().size &&
-            base_step(object_class, x.enclosing, ambiguous) && ambiguous)
+            base_step(class_or_none(object_class), class_of(x.enclosing),
+                      ambiguous) &&
+            ambiguous)
             return ill_formed(n,
                               "the implicit object argument converts to the "
                               "function's class, an ambiguous base class of "
@@ -319,18 +321,20 @@ AnalysisResult SemanticAnalysis::resolve_call(
             entity_index_in(semantics[f.node]
                                 .as<SemanticNode::Kind::BoundMemberFunction>()
                                 .accessed_through());
-    EntityIndex access_class_of = object_class;
+    Optional<sema::Scope> access_class_of = optional_scope(object_class);
     if (!access_class_of)
-        access_class_of = using_naming_class(callee_at);
+        access_class_of = scope_of(using_naming_class(callee_at));
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed, member_access_allowed(n.first_token(), c, access_class_of));
+    VTRY(allowed,
+         member_access_allowed(n.first_token(), declared_of(c),
+                               class_or_none(index_of(access_class_of))));
     /* [dcl.fct.def.delete]/2: "If a function is overloaded, it is
        referenced only if the function is selected by overload
        resolution." */
-    VTRY_SET(r, deleted_use(callee_at, c));
+    VTRY_SET(r, deleted_use(callee_at, function_of(c)));
     if (use < name_uses.size() && !name_uses[use].entity)
-        name_uses[use].entity = c;
+        name_uses[use].entity = declared_or_none(c);
     /* the expression the name is, as analysed: its type and entity are
        the function's chosen */
     const bool bound = callee().kind == SemanticNode::Kind::BoundMemberFunction;
@@ -359,7 +363,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     });
     if (static_with_object ||
         (!bound && !(implicit_this && !static_with_object)))
-        f.entity = c;
+        f.entity = declared_or_none(c);
     if (size_t i = latest_expression(named); i < expressions.size()) {
         ExpressionMeaning &meaning = expressions[i].meaning;
         meaning.node = f.node;
@@ -368,7 +372,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
         if (bound && !x.nonstatic_member)
             meaning.category = ValueCategory::Lvalue;
         if (!bound && !(implicit_this && !static_with_object))
-            meaning.entity = c;
+            meaning.entity = declared_or_none(c);
     }
     f.type = x.type;
     return AnalysisResult::WellFormed;

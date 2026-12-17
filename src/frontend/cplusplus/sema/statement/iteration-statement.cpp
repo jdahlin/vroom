@@ -47,7 +47,8 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     if (k == StandardKeyword::None)
         return not_supported_because(
             n, "stmt.iter", "an iteration statement with no leading keyword");
-    EntityIndex outer = current_scope, statement_scope = {};
+    const sema::Scope outer = current_scope;
+    EntityIndex statement_scope = {};
     AnalysisResult result = AnalysisResult::WellFormed;
     ExpressionMeaning m;
     TokenIndex at = first_element(n.elements()).token();
@@ -117,7 +118,9 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     }
     function_state.loops++;
     function_state.breakable++;
-    result = worse(result, substatement(n.body(), statement_scope, body));
+    result =
+        worse(result,
+              substatement(n.body(), declared_or_none(statement_scope), body));
     function_state.loops--;
     function_state.breakable--;
     current_scope = outer;
@@ -140,13 +143,13 @@ AnalysisResult SemanticAnalysis::exposition_variable(
     EntityIndex v = make_automatic_variable(current_scope, 0, QualifiedType());
     InitializedValue value;
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
-    VTRY(r,
-         deduced_initialization(n, m, named, InitForm::Copy, v, type, value));
+    VTRY(r, deduced_initialization(n, m, named, InitForm::Copy, variable_of(v),
+                                   type, value));
     entity_table[v].definition = value.node;
     declaration = statement_node(SemanticNode::Kind::DeclarationStatement, at,
                                  v.index(), value.node);
     variable = ExpressionMeaning();
-    return named_entity(at, v, variable, false);
+    return named_entity(at, declared_of(v), variable, false);
 }
 
 /* [stmt.ranged]/1: begin-expr or end-expr (name begin or end) for range,
@@ -166,7 +169,8 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     AnalysisResult r = AnalysisResult::WellFormed;
     if (member) {
         bool ambiguous = false;
-        EntityIndex c = type_table[range.type.unqualified()].entity;
+        const sema::Class c =
+            class_of(type_table[range.type.unqualified()].entity);
         EntityIndex e = class_member_lookup(c, name, ambiguous);
         if (ambiguous || entity_table[e].kind != Entity::Kind::Function)
             /* a member template, a data member, a type */
@@ -174,12 +178,10 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                 n, "stmt.ranged",
                 "a begin or end member that is no plain function");
         for (EntityIndex overload : overloads_of(e))
-            if (contains_placeholder(
-                    type_table[entity_table[overload].type.unqualified()]
-                        .operand))
-                deduce_member_body_now(overload);
+            if (contains_placeholder(signature(overload).result()))
+                deduce_member_body_now(function_of(overload));
         overloaded_callee = at;
-        r = member_access(at, e, f);
+        r = member_access(at, declared_of(e), f);
         overloaded_callee = {};
         if (r != AnalysisResult::WellFormed)
             return r;
@@ -192,7 +194,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                      .as<SemanticNode::Kind::BoundMemberFunction>()
                      .object();
         chosen = semantics[f.node].entity_b();
-        overload_set(chosen, set);
+        overload_set(function_or_none(chosen), set);
     } else {
         /* "where begin and end are looked up in the associated namespaces
            ([basic.lookup.argdep]).  [Note 1: Ordinary unqualified lookup
@@ -213,16 +215,16 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             OwnedArray<TemplateRef> group;
             for (EntityIndex held : templates) {
                 OwnedArray<TemplateRef> one;
-                function_template_overloads(held, one);
+                function_template_overloads(declared_or_none(held), one);
                 for (TemplateRef t : one)
                     if (!function_templates[t].hidden_friend)
                         group.append(t);
             }
             OwnedArray<EntityIndex> functions;
             for (EntityIndex e : found)
-                overload_set(e, functions);
+                overload_set(function_or_none(e), functions);
             for (EntityIndex held : templates)
-                inline_set_functions(held, functions);
+                inline_set_functions(declared_of(held), functions);
             OwnedArray<OverloadCandidate> candidates;
             OwnedArray<uint32_t> first_arguments;
             OwnedArray<TemplateArgument> all;
@@ -239,24 +241,25 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             VTRY_SET(r,
                      best_viable_function(n, candidates, none_value, early,
                                           best, none_value, true, none_value));
-            EntityIndex selected = candidates[best].function;
+            Optional<sema::Declared> selected =
+                declared_or_none(candidates[best].function);
             if (candidates[best].template_index) {
                 const FunctionTemplate ft =
                     function_templates[candidates[best].template_index];
-                VTRY_SET(r,
-                         instantiate(n, ft.entity, &all[first_arguments[best]],
-                                     ft.parameter_count, selected));
+                VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
+                                        &all[first_arguments[best]],
+                                        ft.parameter_count, selected));
             }
             f = ExpressionMeaning();
             overloaded_callee = at;
-            r = named_entity(at, selected, f, false);
+            r = named_entity(at, declared_of(index_of(selected)), f, false);
             overloaded_callee = {};
             if (r != AnalysisResult::WellFormed)
                 return r;
             return call_with(n, f, f.type, {}, {}, arguments, early, m);
         }
         for (EntityIndex e : found)
-            overload_set(e, set);
+            overload_set(function_or_none(e), set);
         if (set.empty())
             return ill_formed(n,
                               "begin-expr and end-expr are begin(range) and "
@@ -265,7 +268,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                               "stmt.ranged");
         f = ExpressionMeaning();
         overloaded_callee = at;
-        r = named_entity(at, set[0], f, false);
+        r = named_entity(at, declared_of(set[0]), f, false);
         overloaded_callee = {};
         if (r != AnalysisResult::WellFormed)
             return r;
@@ -275,7 +278,8 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
         if (member)
             chosen = semantics[f.node].entity_b();
     }
-    return call_with(n, f, f.type, object, chosen, arguments, early, m);
+    return call_with(n, f, f.type, object, function_or_none(chosen), arguments,
+                     early, m);
 }
 
 /*
@@ -392,7 +396,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                 tokens.files.identifiers.intern("initializer_list", 16) + 1);
         TemplateRef ct = {};
         if (ilist_tmpl)
-            ct = class_template_of(ilist_tmpl);
+            ct = class_template_of(declared_or_none(ilist_tmpl));
         if (!ct)
             return not_supported_because(
                 n, "stmt.ranged",
@@ -400,7 +404,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         TemplateArgument targ;
         targ.kind = TemplateArgument::KindT::Type;
         targ.type = elem;
-        EntityIndex ilist_class = {};
+        Optional<sema::Declared> ilist_class;
         require_complete_class++;
         r = instantiate_class(initializer, ct, &targ, 1, ilist_class);
         require_complete_class--;
@@ -463,16 +467,17 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                ([basic.lookup.classref]), and if both find at least one
                declaration, begin-expr and end-expr are range.begin() and
                range.end(), respectively;" */
-            EntityIndex c = record.entity;
+            const sema::Class c = class_of(record.entity);
             require_complete(c);
             if (entity_table[c].kind != Entity::Kind::ClassType ||
-                !entity_table[c].details().size)
+                !c.size(*this))
                 return not_supported_because(
                     n, "stmt.ranged",
                     "a range of an incomplete or unanalysed class");
             bool ambiguous = false;
-            member = class_member_lookup(c, begin_name, ambiguous) &&
-                     class_member_lookup(c, end_name, ambiguous);
+            const sema::Class cls = c;
+            member = class_member_lookup(cls, begin_name, ambiguous) &&
+                     class_member_lookup(cls, end_name, ambiguous);
             if (ambiguous)
                 return not_supported_because(
                     n, "class.member.lookup",
@@ -525,7 +530,8 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     SemanticIndex body = {};
     function_state.loops++;
     function_state.breakable++;
-    result = substatement(last_element(n.elements()), statement_scope, body);
+    result = substatement(last_element(n.elements()),
+                          declared_or_none(statement_scope), body);
     function_state.loops--;
     function_state.breakable--;
     SemanticIndex pair[2] = {variable, body};

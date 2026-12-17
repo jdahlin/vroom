@@ -160,7 +160,7 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         return entity_table[record.entity].object_size();
     case Type::Kind::Enumeration: {
         /* [dcl.enum]/8 and [abi:layout]: the underlying type's */
-        FundamentalType u = as_enumeration(t)->underlying();
+        FundamentalType u = as_enumeration(t)->underlying(*this);
         if (u == FundamentalType::None)
             return 0;
         /* (bool's width is its one value bit, its size one byte) */
@@ -334,7 +334,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         operand = e.type;
         /* [ext:gnu_attributes] __alignof__ of a data member: the
            alignment of the member, which packed and aligned change */
-        EntityIndex field = 0;
+        EntityIndex field = {};
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Member)
             field = semantics[e.node].entity_b();
@@ -432,7 +432,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
 AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
 {
     uint32_t name = tokens.identifier(first_element(n.elements(3)).token());
-    EntityIndex pack = find_pack(name);
+    Optional<sema::Pack> pack = find_pack(name);
     if (!pack) {
         /* a name that is certainly no pack is the error; one that may be a
            pack the analysis does not bind (a function parameter pack of
@@ -440,13 +440,13 @@ AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
         if (found.entity && !own_pack_parameter(name)) {
             const Entity &x = entity_table[found.entity];
-            bool no_pack =
-                x.kind == Entity::Kind::ClassType ||
-                x.kind == Entity::Kind::Enumeration ||
-                x.kind == Entity::Kind::Enumerator ||
-                x.kind == Entity::Kind::Function ||
-                x.kind == Entity::Kind::NamespaceEntity ||
-                (x.kind == Entity::Kind::Variable && is_namespace(x.enclosing));
+            bool no_pack = x.kind == Entity::Kind::ClassType ||
+                           x.kind == Entity::Kind::Enumeration ||
+                           x.kind == Entity::Kind::Enumerator ||
+                           x.kind == Entity::Kind::Function ||
+                           x.kind == Entity::Kind::NamespaceEntity ||
+                           (x.kind == Entity::Kind::Variable &&
+                            is_namespace(declared_or_none(x.enclosing)));
             if (no_pack)
                 return ill_formed(n,
                                   "the identifier in a sizeof... expression "
@@ -511,7 +511,7 @@ AnalysisResult SemanticAnalysis::sized_operand(SyntaxRef n, bool alignment,
         return AnalysisResult::WellFormed;
     case Type::Kind::ClassType: {
         /* [temp.inst]/2: a specialization named only is defined here */
-        require_complete(record.entity);
+        require_complete(declared_or_none(record.entity));
         const Entity &c = entity_table[record.entity];
         if (c.kind == Entity::Kind::None && c.instantiation && !substituting)
             /* [temp.inst]/2: a specialization whose definition failed (the
@@ -631,8 +631,9 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
            reported (an operator function it keeps, invalid): the use is a
            follow-on it does not report; in a constexpr function it makes
            the body never constant, which is not judged */
-        bool in_constexpr = function_state.active && function_state.function &&
-                            entity_table[function_state.function].constexpr_;
+        bool in_constexpr =
+            function_state.active && function_state.function &&
+            function_state.function.value().constexpr_function(*this);
         if (!substituting && operand_class &&
             entity_table[operand_class].member_ill_formed) {
             if (in_constexpr)
@@ -651,7 +652,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
                     kind = IncrementKind::PostDecrement;
             }
             m.evaluation = Constness::NotConstant;
-            m.entity = EntityIndex{};
+            m.entity = {};
             m.node = expression_node(SemanticNode::Kind::Increment, m, at,
                                      m.node, 0, static_cast<uint8_t>(kind));
             return AnalysisResult::WellFormed;
@@ -662,7 +663,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
            class without conversion functions converts to) */
         if (operand_kind == Type::Kind::Enumeration ||
             (operand_class &&
-             !has_implicit_conversion_functions(operand_class)))
+             !has_implicit_conversion_functions(class_of(operand_class))))
             return ill_formed(n,
                               "the type of the operand shall be an arithmetic "
                               "type other than cv bool, or a pointer to a "
@@ -700,7 +701,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
         /* ([temp.inst]/1: the class is completed, instantiated if it is a
            specialization, where its completeness matters) */
         if (pointee.kind == Type::Kind::ClassType)
-            require_complete(pointee.entity);
+            require_complete(declared_or_none(pointee.entity));
         if (pointee.kind == Type::Kind::ClassType &&
             (!entity_table[pointee.entity].defined ||
              !size_of_type(type_table[m.type.unqualified()].operand)))
@@ -742,7 +743,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
         m.evaluation = Constness::NotConstant;
     else if (m.evaluation != Constness::NotConstant)
         m.evaluation = Constness::Unknown;
-    m.entity = 0;
+    m.entity = {};
     IncrementKind kind = IncrementKind::PreIncrement;
     if (decrement)
         kind = IncrementKind::PreDecrement;
@@ -1031,7 +1032,7 @@ void SemanticAnalysis::address_of_glvalue(TokenIndex at, ExpressionMeaning &m)
     m.category = ValueCategory::Prvalue;
     if (m.evaluation == Constness::Constant)
         m.evaluation = Constness::Unknown;
-    m.entity = 0;
+    m.entity = {};
     m.string_literal = 0;
     m.node = expression_node(SemanticNode::Kind::Address, m, at, m.node);
 }
@@ -1052,7 +1053,7 @@ AnalysisResult SemanticAnalysis::address_of_bit_field(TokenIndex t)
  * base type": a variant member of an anonymous union or struct is at its
  * unnamed objects' offsets plus its own ([class.union.anon]/1).
  */
-uint64_t SemanticAnalysis::member_pointer_offset(EntityIndex member) const
+uint64_t SemanticAnalysis::member_pointer_offset(sema::Field member) const
 {
     uint64_t offset = entity_table[member].details().offset;
     for (EntityIndex c = entity_table[member].enclosing;
@@ -1074,10 +1075,10 @@ uint64_t SemanticAnalysis::member_pointer_offset(EntityIndex member) const
  * designating C::m."  C is the class m is declared in, whatever class the
  * nested-name-specifier names.
  */
-AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
-                                                         EntityIndex e,
-                                                         ExpressionMeaning &m,
-                                                         EntityIndex naming)
+AnalysisResult
+SemanticAnalysis::member_pointer_constant(TokenIndex t, sema::FieldOrFunction e,
+                                          ExpressionMeaning &m,
+                                          sema::Class naming)
 {
     const Entity &x = entity_table[e];
     EntityIndex c = x.enclosing;
@@ -1107,7 +1108,7 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
     /* [class.protected]/1: "When forming a pointer to member, the
        nested-name-specifier shall denote C or a class derived from C": the
        class the nested-name-specifier names stands for the object's */
-    VTRY(allowed, member_access_allowed(t, e, naming));
+    VTRY(allowed, member_access_allowed(t, declared_of(e), naming));
     if (x.bit_field)
         return address_of_bit_field(t);
     const struct Type &member = type_table[x.type.unqualified()];
@@ -1189,7 +1190,8 @@ bool SemanticAnalysis::temporary_destructor_throws(SemanticIndex x)
     if (!element_destructor(s.type, object))
         return false;
     bool throws = false;
-    class_destructible(type_table[object.unqualified()].entity, throws);
+    class_destructible(class_of(type_table[object.unqualified()].entity),
+                       throws);
     return throws;
 }
 
@@ -1212,9 +1214,9 @@ bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
             continue;
         if (x.defaulted_member_throws)
             return true;
-        OwnedArray<EntityIndex> subobjects;
-        subobject_classes(classes[i], subobjects);
-        for (EntityIndex c : subobjects)
+        OwnedArray<sema::Class> subobjects;
+        subobject_classes(class_of(classes[i]), subobjects);
+        for (sema::Class c : subobjects)
             if (std::find(classes.begin(), classes.end(), c) == classes.end())
                 classes.append(c);
     }
@@ -1351,8 +1353,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             QualifiedType t = semantics[callee_node].type;
             if (type_table[t.unqualified()].kind == Type::Kind::Pointer)
                 t = type_table[t.unqualified()].operand;
-            const struct Type &f = type_table[t.unqualified()];
-            if (f.kind != Type::Kind::Function)
+            const Optional<sema::FunctionType> f = as_function_type(t);
+            if (!f)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
                     "noexcept of a call whose callee has no function type");
@@ -1365,7 +1367,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 entity_table[callee.entity_a()].gnu_flags.has(GnuFlag::Nothrow);
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
-            bool quiet = f.non_throwing;
+            bool quiet = f->non_throwing();
             /* [temp.inst]/15: a specialization's specification not
                instantiated yet (deferred, or one that needs itself): its
                type does not say it */
@@ -1441,15 +1443,15 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 /* the default member initializers are the default
                    constructor's alone: a copy or move has none */
                 if (c.implicit && !built.arguments_count() &&
-                    default_initializer_pending(c.enclosing))
+                    default_initializer_pending(class_of(c.enclosing)))
                     return not_supported_because(
                         n, "except.spec",
                         "noexcept of a constructor whose default member "
                         "initializers are not complete");
                 if (c.implicit) {
                     bool known = true;
-                    if (implicit_constructor_throws(built.constructor(),
-                                                    known)) {
+                    if (implicit_constructor_throws(
+                            function_of(built.constructor()), known)) {
                         throwing = true;
                         break;
                     }
@@ -1470,7 +1472,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         n, "expr.unary.noexcept",
                         "noexcept of a constructor with no specification "
                         "written, before C++N");
-                } else if (!declared_non_throwing(built.constructor())) {
+                } else if (!function_of(built.constructor())
+                                .non_throwing_as_declared(*this)) {
                     throwing = true;
                     break;
                 }
@@ -1489,7 +1492,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             if (destroyed.destructor()) {
                 bool throws = false;
                 class_destructible(
-                    entity_table[destroyed.destructor()].enclosing, throws);
+                    class_of(entity_table[destroyed.destructor()].enclosing),
+                    throws);
                 if (throws) {
                     throwing = true;
                     break;

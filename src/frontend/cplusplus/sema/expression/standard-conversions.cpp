@@ -131,7 +131,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
                     type_table[entity_table[named].type.unqualified()].kind;
                 if (declared != Type::Kind::LvalueReference &&
                     declared != Type::Kind::RvalueReference)
-                    arm.entity = named;
+                    arm.entity = declared_or_none(named);
             }
             VTRY(read, operand_value(at, arm));
             values[i] = arm.node;
@@ -183,7 +183,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
                that is usable in constant expressions" */
             const Entity &e = entity_table[m.entity];
             read = e.usable;
-            if (m.entity == initializing_variable)
+            if (index_of(m.entity) == initializing_variable)
                 read = Constness::NotConstant;
             if (e.usable == Constness::Constant)
                 m.value = e.value;
@@ -364,7 +364,7 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(EntityIndex e) const
     /* const_cast: an Enum is a handle that reads the analysis; only its
        declare, define and abandon write, called from analysis code that is
        not const */
-    return sema::Enum(const_cast<SemanticAnalysis &>(*this), e);
+    return sema::Enum(sema::indexed, e);
 }
 
 Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
@@ -378,7 +378,7 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
 Optional<sema::Enum> SemanticAnalysis::enumeration_of(QualifiedType t) const
 {
     auto found = as_enumeration(t);
-    if (found && !found->complete())
+    if (found && !found->complete(*this))
         return none_value;
     return found;
 }
@@ -386,13 +386,13 @@ Optional<sema::Enum> SemanticAnalysis::enumeration_of(QualifiedType t) const
 bool SemanticAnalysis::scoped_enumeration(QualifiedType t) const
 {
     auto enumeration = as_enumeration(t);
-    return enumeration && enumeration->scoped();
+    return enumeration && enumeration->scoped(*this);
 }
 
 bool SemanticAnalysis::unscoped_enumeration(QualifiedType t) const
 {
     auto enumeration = as_enumeration(t);
-    return enumeration && !enumeration->scoped();
+    return enumeration && !enumeration->scoped(*this);
 }
 
 /* the value is unchanged: an enumeration's value is kept as its
@@ -403,7 +403,7 @@ bool SemanticAnalysis::enumeration_as_underlying(ExpressionMeaning &m)
     if (!enumeration)
         return false;
     m.type = QualifiedType::make(
-        type_table.fundamental(enumeration->underlying()), cv_none);
+        type_table.fundamental(enumeration->underlying(*this)), cv_none);
     m.zero_literal = false;
     converted(m, ConversionKind::Integral);
     return true;
@@ -427,7 +427,7 @@ bool SemanticAnalysis::promote_enumeration(ExpressionMeaning &m)
     auto enumeration = enumeration_of(m.type);
     if (!enumeration)
         return false;
-    const EnumProperties &p = enumeration->properties();
+    const EnumProperties &p = enumeration->properties(*this);
     if (p.scoped)
         return false;
     enumeration_as_underlying(m);
@@ -1214,14 +1214,15 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
         if (!converts) {
             const struct Type fp = type_table[pointee.unqualified()];
             bool ambiguous = false;
-            require_complete(fp.entity);
+            require_complete(declared_or_none(fp.entity));
             if (fp.kind == Type::Kind::ClassType &&
                 tp.kind == Type::Kind::ClassType &&
                 entity_table[fp.entity].details().size &&
                 !pointee.cv().without(target_pointee.cv() | cv_unaligned) &&
-                base_step(fp.entity, tp.entity, ambiguous))
-                return pointer_to_base(at.first_token(), fp.entity, tp.entity,
-                                       to, m);
+                base_step(class_or_none(fp.entity), class_of(tp.entity),
+                          ambiguous))
+                return pointer_to_base(at.first_token(), class_of(fp.entity),
+                                       class_of(tp.entity), to, m);
             /* [conv.ptr]/3: "A prvalue of type "pointer to cv D", where D
                is a complete class type, can be converted to a prvalue of
                type "pointer to cv B", where B is a base class of D": a
@@ -1234,7 +1235,8 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 entity_table[fp.entity].kind == Entity::Kind::ClassType &&
                 entity_table[tp.entity].kind == Entity::Kind::ClassType &&
                 (!entity_table[fp.entity].details().size ||
-                 !base_step(fp.entity, tp.entity, ambiguous)))
+                 !base_step(class_or_none(fp.entity), class_of(tp.entity),
+                            ambiguous)))
                 return ill_formed(at, rule, "dcl.init");
             /* a function pointer conversion: not analysed yet.  Between other object types (int* to a class
                pointer, an enumeration's to an int's) [conv.ptr] has no
@@ -1327,21 +1329,22 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             entity_table[source.entity].details().call_operator &&
             entity_table[entity_table[source.entity].details().call_operator]
                     .kind == Entity::Kind::TemplateEntity)
-            return generic_closure_conversion(source.entity, to, at, m);
+            return generic_closure_conversion(class_of(source.entity), to, at,
+                                              m);
         /* [conv]/1: no standard conversion takes another class type to a
            pointer; a class with conversion functions is not analysed here, and
            [over.best.ics]/4 leaves them to the
            caller */
         const struct Type fc = type_table[m.type.unqualified()];
         if (fc.kind == Type::Kind::ClassType && fc.entity &&
-            !has_conversion_functions(fc.entity))
+            !has_conversion_functions(class_of(fc.entity)))
             return ill_formed(at, rule, "dcl.init");
         /* [over.match.conv]/1: nor does a class none of whose conversion
            functions yields what converts to the pointer */
         if (fc.kind == Type::Kind::ClassType && fc.entity) {
             bool several = false, cannot_tell = false;
-            EntityIndex found =
-                conversion_function_for(m, to, false, several, cannot_tell);
+            EntityIndex found = index_of(
+                conversion_function_for(m, to, false, several, cannot_tell));
             if (!found && !several && !cannot_tell)
                 return ill_formed(at, rule, "dcl.init");
         }

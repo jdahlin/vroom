@@ -388,7 +388,7 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
         if (e.kind != Entity::Kind::Function &&
             e.kind != Entity::Kind::Variable)
             continue;
-        if (e.kind == Entity::Kind::Variable && e.automatic)
+        if (e.automatic_variable())
             continue;
         bool well_formed = false;
         for (const AnalysedDeclaration &a : analysis.declarations)
@@ -396,19 +396,19 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
                 well_formed = a.result == AnalysisResult::WellFormed;
         bool again = false;
         for (EntityIndex s : seen)
-            if (s == d.entity)
+            if (s == analysis.index_of(d.entity))
                 again = true;
         if (!well_formed || again)
             continue;
-        seen.append(d.entity);
+        seen.append(analysis.index_of(d.entity));
         symbol.clear();
         bool encoded = false;
         if (microsoft)
-            encoded =
-                microsoft_symbol_name(analysis, tokens, d.entity, symbol.get());
+            encoded = microsoft_symbol_name(
+                analysis, tokens, analysis.index_of(d.entity), symbol.get());
         else
-            encoded = itanium_symbol_name(analysis, tokens.pp, d.entity,
-                                          symbol.get());
+            encoded = itanium_symbol_name(
+                analysis, tokens.pp, analysis.index_of(d.entity), symbol.get());
         if (!encoded) {
             /* (and where the name is declared) */
             common::buffer_string_append(out, "unsupported");
@@ -433,7 +433,8 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
             defined = "inline";
         /* [temp.explicit]/10 and /11: emitted, or not here */
         EntityDetails::InstantiationKind explicit_ =
-            analysis.explicitly_instantiated(d.entity);
+            analysis.explicitly_instantiated(
+                analysis.declared_of(analysis.index_of(d.entity)));
         if (e.defined &&
             explicit_ == EntityDetails::InstantiationKind::Definition)
             defined = "defined";
@@ -508,12 +509,12 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
        analysis records no declared_name for (a member's, in its class)
        leaves the entity's claims out rather than naming a later one */
     for (const DeclaredName &d : analysis.declared_names) {
-        if (!d.entity || !d.id || first[d.entity])
+        if (!d.entity || !d.id || first[analysis.index_of(d.entity)])
             continue;
         uint32_t f = analysis.entity_table[d.entity].first_declaration;
         if (f && analysis.entity_table.declaration(f).node != d.declaration)
             continue;
-        first[d.entity] = d.id;
+        first[analysis.index_of(d.entity)] = d.id;
     }
     /* a function in several target_version versions: a use names its
        resolver, which clang's AST has as the default version's
@@ -522,9 +523,10 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
         first[f] = TokenIndex{};
     OwnedBuffer spelling;
     for (const SemanticAnalysis::NameUse &u : analysis.name_uses) {
-        if (!u.entity || u.entity.index() >= analysis.entity_table.size())
+        if (!u.entity ||
+            analysis.index_of(u.entity).index() >= analysis.entity_table.size())
             continue;
-        TokenIndex declared_at = first[u.entity];
+        TokenIndex declared_at = first[analysis.index_of(u.entity)];
         /* (a use before the specialization names the template's) */
         for (const auto &n : analysis.specialization_names)
             if (n.entity == u.entity && n.id <= u.at)

@@ -114,19 +114,19 @@ bool empty_class(const SemanticAnalysis &a, EntityIndex c)
 static bool keeps_pod(const SemanticAnalysis &a, EntityIndex f)
 {
     const Entity &x = a.entity_table[f];
-    return x.implicit || x.deleted || a.declared_defaulted(f);
+    return x.implicit || x.deleted || a.function_of(f).defaulted_as_declared(a);
 }
 
 bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)
 {
     const Entity &x = a.entity_table[c];
     if ((x.details().destructor && !keeps_pod(a, x.details().destructor)) ||
-        x.details().base_count || a.user_provided_copy_assignment(c) ||
-        x.details().dynamic)
+        x.details().base_count ||
+        a.user_provided_copy_assignment(a.class_of(c)) || x.details().dynamic)
         return false;
     /* a constructor template is a user-declared constructor (unless deleted
        on its first declaration, as the constructors) */
-    if (a.has_user_constructor_template(c))
+    if (a.has_user_constructor_template(a.class_of(c)))
         return false;
     for (EntityIndex k : a.constructors_of(x))
         if (!keeps_pod(a, k))
@@ -759,7 +759,7 @@ void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
 {
     Optional<const DynamicClass &> dyn = analysis.dynamic_of(of);
     if (dyn && dyn->primary_base && dyn->primary_is_virtual) {
-        EntityIndex p = analysis.base_class_of(dyn->primary_base);
+        sema::Class p = analysis.base_class_of(dyn->primary_base);
         bool claimed = false;
         for (const PrimaryClaim &k : claims)
             claimed = claimed || k.virtual_class == p;

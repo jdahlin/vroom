@@ -267,13 +267,14 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
         n++;
         member_of[n] = EntityIndex{};
         if (members) {
-            EntityIndex cx = type_table[px.unqualified()].entity;
+            const sema::Class cx =
+                class_of(type_table[px.unqualified()].entity);
             EntityIndex cy = type_table[py.unqualified()].entity;
-            bool complete = entity_table[cx].details().size &&
-                            entity_table[cy].details().size;
-            if (cx == cy || (complete && base_subobjects(cx, cy)))
+            bool complete = cx.size(*this) && entity_table[cy].details().size;
+            if (cx == cy ||
+                (complete && base_subobjects(cx, declared_or_none(cy))))
                 member_of[n] = cx;
-            else if (complete && base_subobjects(cy, cx))
+            else if (complete && base_subobjects(class_of(cy), cx))
                 member_of[n] = cy;
             else if (complete)
                 return Similarity::No;
@@ -333,12 +334,12 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
  *     composite pointer type is ill-formed."
  * Analysis writes the cv-combined type of one level of pointers.
  */
-bool SemanticAnalysis::known_bases(EntityIndex c) const
+bool SemanticAnalysis::known_bases(sema::Class c) const
 {
     const Entity &x = entity_table[c];
     if (x.kind != Entity::Kind::ClassType)
         return false;
-    return entity_table[c].details().size || (!x.defined && !x.instantiation);
+    return c.size(*this) || (!c.defined(*this) && !c.instantiated(*this));
 }
 
 AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
@@ -389,9 +390,12 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                     at, "expr.type",
                     "member pointers to different or array member types");
             combined = true;
-        } else if (base_subobjects(x.entity, y.entity) || x.entity == y.entity)
+        } else if (base_subobjects(class_of(x.entity),
+                                   declared_or_none(y.entity)) ||
+                   x.entity == y.entity)
             composite = a.type;
-        else if (base_subobjects(y.entity, x.entity))
+        else if (base_subobjects(class_of(y.entity),
+                                 declared_or_none(x.entity)))
             composite = b.type;
         else if (entity_table[x.entity].details().size &&
                  entity_table[y.entity].details().size)
@@ -443,8 +447,8 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                reference-related to C1, the cv-combined type of T2 and T1 or
                the cv-combined type of T1 and T2, respectively": the base
                class's */
-            EntityIndex cx = type_table[x.unqualified()].entity;
-            EntityIndex cy = type_table[y.unqualified()].entity;
+            const sema::Class cx = class_of(type_table[x.unqualified()].entity);
+            const sema::Class cy = class_of(type_table[y.unqualified()].entity);
             bool ambiguous = false;
             QualifiedType base = x;
             if (base_step(cx, cy, ambiguous))
@@ -666,13 +670,12 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
                           "or pointer type",
                           "expr.spaceship");
     }
-    EntityIndex std_ =
-        entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
-    EntityIndex category = 0;
-    if (std_ && is_namespace(std_) && std_namespace(std_)) {
+    const Optional<sema::Scope> std_ = std_scope();
+    EntityIndex category = {};
+    if (std_) {
         /* (a name of an inline namespace of std too, [namespace.def]/5) */
         LookupResult found =
-            lookup_qualified(std_,
+            lookup_qualified(std_.value(),
                              tokens.files.identifiers.intern(
                                  name, static_cast<uint32_t>(strlen(name))) +
                                  1,
@@ -681,9 +684,9 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
             return not_supported_because(
                 n, "namespace.qual",
                 "an ambiguous lookup of a comparison category type in std");
-        category = found.entity;
+        category = index_of(found.entity);
     }
-    require_complete(category);
+    require_complete(declared_or_none(category));
     if (!category || entity_table[category].kind != Entity::Kind::ClassType ||
         !entity_table[category].details().size)
         return ill_formed(n,
@@ -692,7 +695,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
                           "expr.spaceship");
     /* (the category's values, computed here once: the evaluator and the
        lowering read them) */
-    ordering_values(category);
+    ordering_values(class_of(category));
     m = ExpressionMeaning();
     m.type =
         QualifiedType::make(entity_table[category].type.unqualified(), cv_none);
@@ -871,13 +874,12 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
             return false;
         QualifiedType pointee = type_table[x.type.unqualified()].operand;
         QualifiedType element = pointee;
-        while (type_table[element.unqualified()].kind == Type::Kind::Array)
-            element = type_table[element.unqualified()].operand;
+        element = element_type(element);
         const struct Type &last = type_table[element.unqualified()];
         /* [temp.inst]/2: a specialization is completed where its size is
            needed */
         if (last.kind == Type::Kind::ClassType)
-            require_complete(last.entity);
+            require_complete(declared_or_none(last.entity));
         return size_of_type(pointee) != 0;
     };
     auto incomplete_class_pointer = [&](const ExpressionMeaning &x) {
@@ -957,7 +959,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
             entity_table[it.entity].kind == Entity::Kind::ClassType &&
             entity_table[it.entity].defined &&
             entity_table[it.entity].details().size &&
-            !has_conversion_functions(it.entity))
+            !has_conversion_functions(class_of(it.entity)))
             return ill_formed(n, rule, "expr.add");
         if (fundamental_of(integer.type) == FundamentalType::None)
             return not_supported_because(
@@ -1153,10 +1155,14 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     bool source_class = source.kind == Type::Kind::ClassType;
     bool target_class = target.kind == Type::Kind::ClassType;
     bool ambiguous = false;
-    bool to_is_base = source_class && target_class &&
-                      base_step(source.entity, target.entity, ambiguous) != 0;
-    bool from_is_base = source_class && target_class &&
-                        base_step(target.entity, source.entity, ambiguous) != 0;
+    bool to_is_base =
+        source_class && target_class &&
+        base_step(class_or_none(source.entity), class_of(target.entity),
+                  ambiguous) != EntityIndex{};
+    bool from_is_base =
+        source_class && target_class &&
+        base_step(class_or_none(target.entity), class_of(source.entity),
+                  ambiguous) != EntityIndex{};
     bool cv_included = !from.type.cv().without(to.type.cv());
     if (ambiguous)
         return not_supported_because(
@@ -1165,7 +1171,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     /* /4.1, /4.2: to the glvalue of a compatible type that a conversion
        function yields, the reference binds directly */
     if (to.category != ValueCategory::Prvalue && source_class && !to_is_base &&
-        has_conversion_functions(source.entity)) {
+        has_conversion_functions(class_of(source.entity))) {
         TypeIndex reference = type_table.lvalue_reference_to(to.type);
         if (to.category == ValueCategory::Xvalue)
             reference = type_table.rvalue_reference_to(to.type);
@@ -1178,7 +1184,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
         if (s.function && !s.ambiguous &&
             entity_table[s.function].conversion_function) {
             const ExpressionMeaning yields =
-                conversion_function_result(s.function);
+                conversion_function_result(function_of(s.function));
             /* ([dcl.init.ref]/5.3.2: an rvalue reference binds directly to a
                class prvalue too) */
             if (to.category == ValueCategory::Xvalue &&
@@ -1194,14 +1200,15 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
                 if (!apply)
                     return AnalysisResult::WellFormed;
                 converted = from;
-                VTRY(r,
-                     call_conversion_function(n, converted, s.function, false));
+                VTRY(r, call_conversion_function(
+                            n, converted, function_of(s.function), false));
                 if (converted.type == to.type)
                     return AnalysisResult::WellFormed;
                 if (target_class &&
                     converted.type.unqualified() != to.type.unqualified())
-                    VTRY_SET(r, to_base(n.first_token(), target.entity,
-                                        converted, true, true));
+                    VTRY_SET(r,
+                             to_base(n.first_token(), class_of(target.entity),
+                                     converted, true, true));
                 return glvalue_as(n, converted, to.type);
             }
         }
@@ -1215,7 +1222,8 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
         if (!apply)
             return AnalysisResult::WellFormed;
         converted = from;
-        VTRY(r, to_base(n.first_token(), target.entity, converted, true, true));
+        VTRY(r, to_base(n.first_token(), class_of(target.entity), converted,
+                        true, true));
         converted.type =
             QualifiedType::make(converted.type.unqualified(), to.type.cv());
         return AnalysisResult::WellFormed;
@@ -1242,10 +1250,10 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     if (!to_is_base && target_class &&
         !entity_table[target.entity].details().first_constructor &&
         !entity_table[target.entity].details().constructor_templates &&
-        !(source_class && has_conversion_functions(source.entity)))
+        !(source_class && has_conversion_functions(class_of(source.entity))))
         return AnalysisResult::WellFormed;
     if (!to_is_base && source_class && !target_class &&
-        !has_conversion_functions(source.entity))
+        !has_conversion_functions(class_of(source.entity)))
         return AnalysisResult::WellFormed;
     ExpressionMeaning operand = from;
     InitializedValue made;
@@ -1265,7 +1273,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
         converted.type = wanted;
         converted.evaluation = Constness::NotConstant;
         converted.value = 0;
-        converted.entity = 0;
+        converted.entity = {};
         converted.zero_literal = false;
         converted.bit_field_width = 0;
     }
@@ -1488,7 +1496,7 @@ AnalysisResult SemanticAnalysis::conditional_operands(
             operand->category = ValueCategory::Prvalue;
             operand->evaluation = Constness::NotConstant;
             operand->value = 0;
-            operand->entity = 0;
+            operand->entity = {};
             operand->bit_field_width = 0;
         }
     }
@@ -1639,7 +1647,7 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
         if (so_far == Constness::NotConstant ||
             m.evaluation != Constness::NotConstant)
             m.evaluation = so_far;
-        m.entity = 0;
+        m.entity = {};
     }
     m.beyond_integral_constant = true;
     m.zero_literal = false;

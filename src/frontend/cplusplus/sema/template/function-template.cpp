@@ -39,15 +39,15 @@ static bool conversion_has_placeholder(SyntaxRef id)
  * ([class.ctor]/4), its decl-specifier-seq optional.
  */
 AnalysisResult SemanticAnalysis::function_template_declarator(
-    SyntaxRef definition, uint32_t lead, EntityIndex member_of,
-    EntityIndex scope, Specified &s, DeclaratorMeaning &m, QualifiedType &type)
+    SyntaxRef definition, uint32_t lead, Optional<sema::Class> member_of,
+    sema::Scope scope, Specified &s, DeclaratorMeaning &m, QualifiedType &type)
 {
     bool specifiers = first_element(definition.elements(lead))
                           .is(SyntaxKind::DeclSpecifierSeq);
     bool constructor =
-        member_of &&
-        declares_special_member(
-            member_of, first_element(definition.elements(lead + specifiers)));
+        member_of && declares_special_member(
+                         class_of(index_of(member_of)),
+                         first_element(definition.elements(lead + specifiers)));
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     ScopedValue in_scope(current_scope, scope);
@@ -57,7 +57,7 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
     if (!member_of && !defining_class && !function_state.active) {
         SyntaxElement id = DeclaratorParts::of_declaration(definition).id;
         EntityIndex around = scope;
-        while (!is_namespace(around))
+        while (!is_namespace(declared_or_none(around)))
             around = entity_table[around].enclosing;
         if (id && id.is_identifier()) {
             head.scope = around;
@@ -153,7 +153,8 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
         if (member_of)
             member_template_declarator(0);
         if (r == AnalysisResult::WellFormed)
-            r = misplaced_function_qualifiers(definition, type, member_of != 0);
+            r = misplaced_function_qualifiers(definition, type,
+                                              member_of.has_value());
     }
     expressions.resize(expressions_before);
     name_uses.resize(uses_before);
@@ -246,12 +247,13 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             n, "temp.fct",
             "a function template declaration of an unhandled form");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
-    EntityIndex lookup_outer = outer;
+    sema::Scope scope;
+    sema::Scope lookup_outer = scope_at(outer);
     if (defining_class)
-        lookup_outer = defining_class;
-    VTRY(declared, template_parameter_scope(n, parameters, lookup_outer, 0,
-                                            index, scope, first));
+        lookup_outer = scope_of(defining_class);
+    VTRY(declared,
+         template_parameter_scope(n, parameters, scope_at(lookup_outer), 0,
+                                  index, scope, first));
     Specified s;
     DeclaratorMeaning m;
     QualifiedType type;
@@ -275,11 +277,11 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                                       "temp.decls");
     }
     VTRY(r,
-         function_template_declarator(definition, lead, 0, scope, s, m, type));
+         function_template_declarator(definition, lead, {}, scope, s, m, type));
     /* an operator function template (libc++'s byte& operator<<=(byte&,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
-    if (!m.has_id || m.qualifier ||
+    if (!m.has_id || !m.qualifier.global() ||
         (m.allocation != AllocationFunction::None && outer) ||
         function_qualified() ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
@@ -289,7 +291,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     if (m.allocation != AllocationFunction::None)
         VTRY_SET(r, allocation_template_form(n, m, type, "temp.fct"));
     if (m.literal_operator) {
-        EntityIndex tp = 0;
+        EntityIndex tp = {};
         if (parameters.size() == 1)
             tp = template_parameter_entities[first];
         bool char_pack =
@@ -315,7 +317,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                           "temp.fct");
     /* [temp.res]/6: the definition's constructs that depend on no
        template parameter, checked here */
-    if (defines && !defining_class && is_namespace(outer))
+    if (defines && !defining_class && is_namespace(declared_or_none(outer)))
         definition_checks(n, tail[1], tail[2 + trailing], first,
                           parameters.size());
     GnuAttributeSet attributes;
@@ -435,7 +437,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
        declarator-id defines a template of that namespace declared before,
        from an enclosing namespace */
     if (m.qualified_namespace) {
-        if (!defines || !namespace_encloses(outer, m.namespace_qualifier))
+        if (!defines || !scope_at(outer).encloses(*this, m.namespace_qualifier))
             return not_supported_because(
                 n, "namespace.memdef",
                 "a qualified function template declaration that is no "
@@ -448,7 +450,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     EntityIndex prior = entity_table.find(outer, name);
     OwnedArray<TemplateRef> group;
     if (prior)
-        function_template_overloads(prior, group);
+        function_template_overloads(declared_or_none(prior), group);
     TemplateRef earlier;
     for (TemplateRef g : group) {
         /* [temp.friend]/9: a friend template constrained by an enclosing
@@ -482,7 +484,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
            ill-formed (clang's "declaration conflicts with target of using
            declaration" for a template too) */
         if (same && entity_table[f.entity].enclosing != outer &&
-            is_namespace(outer) && entity_table.bound_by_using(outer, name))
+            is_namespace(declared_or_none(outer)) &&
+            entity_table.bound_by_using(outer, name))
             return ill_formed(n,
                               "a function template declaration conflicts "
                               "with the target of a using-declaration in its "
@@ -552,7 +555,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                 "a redeclaration with a different scope, constexpr or linkage");
         /* [except.spec]/4 */
         VTRY(compatible,
-             compatible_exceptions(m.id, f.entity,
+             compatible_exceptions(m.id, declared_of(f.entity),
                                    resolved_exceptions(m.exceptions, type,
                                                        attributes.gnu_flags)));
         /* different names: the definition's are the ones its body uses
@@ -617,7 +620,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
     FunctionTemplate record =
-        new_template(name, outer, n, index, first, parameters.size());
+        new_template(name, scope_at(outer), n, index, first, parameters.size());
     record.gnu_flags = attributes.gnu_flags;
     record.unanalysed_enable_if = enable_ifs_unanalysed != 0;
     record.enable_if = attributes.enable_if;
@@ -715,15 +718,15 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     /* [namespace.udecl]/14: a function template may overload a function a
        using-declaration brought into the namespace (<cctype>'s isalnum
        before <locale>'s) */
-    bool used_here =
-        is_namespace(outer) && entity_table.bound_by_using(outer, name);
+    bool used_here = is_namespace(declared_or_none(outer)) &&
+                     entity_table.bound_by_using(outer, name);
     if (prior && local.empty() && own &&
         entity_table[prior].kind == Entity::Kind::Function &&
         (used_here || (entity_table[prior].enclosing == outer &&
                        !entity_table.bound_by_using(outer, name))) &&
         !entity_table[prior].nonstatic_member) {
-        overload_set(prior, functions);
-        prior = make_held_name(name, outer);
+        overload_set(function_or_none(prior), functions);
+        prior = make_held_name(name, scope_at(outer));
         entity_table.bind(outer, name, prior);
     }
     size_t before = entity_table.size();
@@ -733,7 +736,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
        find it, over.match.oper) */
     EntityIndex held = entity_table.find(outer, name);
     if (!held) {
-        held = make_held_name(name, outer);
+        held = make_held_name(name, scope_at(outer));
         entity_table.bind(outer, name, held);
     }
     record.name = held;
@@ -744,7 +747,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         for (EntityIndex f : functions) {
             TemplateNameFunction x;
             x.name = held;
-            x.function = f;
+            x.function = function_of(f);
             template_name_functions.append(x);
         }
     for (TemplateRef g : local)
@@ -757,8 +760,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                 other.unusable = true;
     }
     record_written_parameter_names(record, function_parameters);
-    function_templates.append(record);
-    last_function_template = TemplateRef::at(function_templates.size() - 1);
+    const sema::Template made = new_template(record);
+    last_function_template = made.ref();
     if (defaults)
         hold_template_defaults(last_function_template.number());
     return AnalysisResult::WellFormed;
@@ -788,7 +791,8 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
         overloaded_written_expansion.clear();
         overloaded_written_at = 0;
         size_t uses_before = name_uses.size();
-        AnalysisResult named = named_entity(name, overload_target_choice, m);
+        AnalysisResult named =
+            named_entity(name, declared_of(overload_target_choice), m);
         name_uses.resize(uses_before);
         return named;
     }
@@ -827,7 +831,8 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
         if (!found)
             return not_supported_because(n, "over.over", none);
         OwnedArray<TemplateRef> group;
-        function_template_overloads(function_templates[found].name, group);
+        function_template_overloads(
+            declared_or_none(function_templates[found].name), group);
         for (TemplateRef g : group)
             if (entity_table[function_templates[g].entity].nonstatic_member)
                 return not_supported_because(n, "over.over", none);
@@ -848,21 +853,24 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
             several_specializations_seen = true;
         if (candidates.size() != 1)
             return not_supported_because(n, "over.over", none);
-        EntityIndex chosen = 0;
+        Optional<sema::Declared> chosen;
         VTRY(made,
              instantiate(
-                 n, function_templates[candidates[0].template_index].entity,
+                 n,
+                 template_name_of(
+                     function_templates[candidates[0].template_index].entity),
                  all.data() + first[0], all.size() - first[0], chosen));
         size_t uses_before = name_uses.size();
-        AnalysisResult named = named_entity(name, chosen, m);
+        AnalysisResult named =
+            named_entity(name, declared_of(index_of(chosen)), m);
         name_uses.resize(uses_before);
         return named;
     }
-    EntityIndex e = 0;
-    VTRY(r, instantiate(n, function_templates[ft].entity, specified.data(),
-                        specified.size(), e));
+    Optional<sema::Declared> e;
+    VTRY(r, instantiate(n, template_name_of(function_templates[ft].entity),
+                        specified.data(), specified.size(), e));
     size_t uses_before = name_uses.size();
-    AnalysisResult named = named_entity(name, e, m);
+    AnalysisResult named = named_entity(name, declared_of(index_of(e)), m);
     name_uses.resize(uses_before);
     return named;
 }

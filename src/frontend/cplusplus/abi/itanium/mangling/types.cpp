@@ -59,8 +59,9 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
         /* (a template template-parameter's specialization, TT<args>::name:
            [abi:mangle.template-param], written as the type is) */
         bool of_parameter =
-            prefix.instantiation && analysis.template_template_parameter(
-                                        analysis.specialized_template(c));
+            prefix.instantiation &&
+            analysis.template_template_parameter(
+                analysis.declared_of(analysis.specialized_template(c)));
         if (!prefix.enclosing || is_std(prefix.enclosing) || of_parameter) {
             if (!class_enum_type(t))
                 return false;
@@ -118,7 +119,7 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
        prefix, is a <substitution> before the arguments */
     if (x.instantiation && x.enclosing && !is_std(x.enclosing) && !local &&
         !analysis.template_template_parameter(
-            analysis.specialized_template(c))) {
+            analysis.declared_of(analysis.specialized_template(c)))) {
         /* [abi:mangle.name]:
 
                <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <template-prefix> <template-args> E
@@ -137,8 +138,9 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
                substitution(analysis.specialized_template(c))) {
         return template_args(c);
     }
-    if (x.instantiation && analysis.template_template_parameter(
-                               analysis.specialized_template(c))) {
+    if (x.instantiation &&
+        analysis.template_template_parameter(
+            analysis.declared_of(analysis.specialized_template(c)))) {
         /* [abi:mangling-type]: a template template-parameter's
            specialization,
 
@@ -156,7 +158,9 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
            (V8's OrderedHashTable<..>::Shrink<HandleType>: clang's objects
            named another symbol than vcc's) */
         if (leveled_template && constraint_level(leveled_template) &&
-            analysis.constraint_parameter_is_own(leveled_template, t2)) {
+            analysis.constraint_parameter_is_own(
+                analysis.template_name_of(leveled_template),
+                analysis.declared_of(t2))) {
             if (!template_param_of_constraint(leveled_template, t2))
                 return false;
             Candidate y;
@@ -342,7 +346,8 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
         /* (its value arguments that name the alias's parameters kept,
            Impl<sizeof...(R) != 0>: alias_mangled_expansion_of; in a
            value-dependent argument clang has the value) */
-        QualifiedType kept = analysis.alias_mangled_expansion_of(r.entity);
+        QualifiedType kept = analysis.alias_mangled_expansion_of(
+            analysis.declared_or_none(r.entity));
         if (!dependent_value_depth && kept.unqualified())
             x = kept;
         return type(QualifiedType::make(x.unqualified(), x.cv() | t.cv()),
@@ -378,7 +383,8 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
     if (!t.cv() && r.kind == Type::Kind::TemplateParameter &&
         leveled_template) {
         EntityIndex own = analysis.constraint_own_type_parameter(
-            leveled_template, analysis.entity_table[r.entity].value);
+            analysis.template_name_of(leveled_template),
+            analysis.entity_table[r.entity].value);
         if (!own)
             return refuse("a template parameter in a constraint's type");
         return template_param_of_constraint(leveled_template, own);

@@ -89,7 +89,7 @@ AnalysisResult
 SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
                                             DeductionGuide n)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     LookupResult x = lookup_unqualified(
         tokens.identifier(guide_parts_of(n).name), LookupFilter::Any);
     TemplateRef ct = class_template_of(x.unknown_entity);
@@ -104,7 +104,7 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     /* [temp.pre]/1, [temp.constr.decl]: a guide template's requires-clause
        is checked as any function template's, with its candidates */
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     VTRY(declared, template_parameter_scope(t, parameters, outer, 0, index,
                                             scope, first));
     QualifiedType type;
@@ -127,9 +127,9 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     record.declarator = n;
     record.guide_of = ct;
     entity_table[record.entity].type = type;
-    if (!is_namespace(outer))
+    if (!is_namespace(declared_or_none(outer)))
         entity_table[record.entity].inline_ = true;
-    function_templates.append(record);
+    new_template(record);
     return AnalysisResult::WellFormed;
 }
 
@@ -144,7 +144,7 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
 {
     VTRY(named, deduction_guide(n));
     size_t unsupported_before = unsupported.size();
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     ScopedValue in_outer(current_scope);
     AnalysisResult r = AnalysisResult::WellFormed;
     LookupResult x = lookup_unqualified(
@@ -153,7 +153,7 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
     if (ct && !function_templates[ct].is_alias) {
         OwnedArray<SyntaxRef> parameters;
         uint32_t index = 0, first = 0;
-        EntityIndex scope = 0;
+        sema::Scope scope;
         r = template_parameter_scope(n, parameters, outer, 0, index, scope,
                                      first);
         QualifiedType type;
@@ -169,9 +169,9 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
             record.declarator = n;
             record.guide_of = ct;
             entity_table[record.entity].type = type;
-            if (!is_namespace(outer))
+            if (!is_namespace(declared_or_none(outer)))
                 entity_table[record.entity].inline_ = true;
-            function_templates.append(record);
+            new_template(record);
         }
     }
     if (r == AnalysisResult::Unsupported) {
@@ -186,7 +186,7 @@ AnalysisResult SemanticAnalysis::deduction_guide_type(SyntaxRef guide,
 {
     GuideParts g = guide_parts_of(guide);
     TypeIndex returned = 0;
-    VTRY(r, template_type(g.id, 0, false, returned));
+    VTRY(r, template_type(g.id, {}, false, returned));
     type = QualifiedType::make(returned, cv_none);
     function_cv = cv_none;
     function_ref = RefQualifier::None;
@@ -250,7 +250,7 @@ void SemanticAnalysis::implicit_deduction_guides(TemplateRef ct)
  * alias-declarations and typedefs, analysed in the guide's scope.
  */
 void SemanticAnalysis::bind_guide_member_types(SyntaxRef definition,
-                                               EntityIndex scope)
+                                               sema::Scope scope)
 {
     for (SyntaxElement m :
          definition.class_specifier().member_specification().elements()) {
@@ -278,10 +278,9 @@ void SemanticAnalysis::bind_guide_member_types(SyntaxRef definition,
                     AnalysisResult::WellFormed &&
                 ds.typedef_ && ds.type.unqualified()) {
                 uint32_t td_name = tokens.identifier(declared_name.token());
-                EntityIndex td = entity_table.make(Entity::Kind::TypedefName,
-                                                   td_name, scope);
-                entity_table[td].type = ds.type;
-                entity_table[td].defined = true;
+                const sema::TypedefDeclaration td = new_typedef(td_name, scope);
+                td.declare_type(ds.type);
+                td.define();
                 entity_table.bind(scope, td_name, td);
             }
             unsupported.resize(u);
@@ -348,9 +347,9 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     if (!abbreviated_clause(SyntaxElement(ctor.parameters()), parameters))
         return AnalysisResult::Unsupported;
     bool abbreviated = parameters.size() != written;
-    EntityIndex outer = entity_table[c.entity].enclosing;
+    sema::Scope outer = declaring_scope(c.entity);
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     VTRY(declared, template_parameter_scope(c.declaration, parameters, outer, 0,
                                             index, scope, first));
     /* the return type: the class template with its own parameters */
@@ -371,9 +370,10 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
         own_arguments.append(a);
     }
     QualifiedType type = QualifiedType::make(
-        dependent_specialization(c.entity, own_arguments), cv_none);
+        dependent_specialization(template_name_of(c.entity), own_arguments),
+        cv_none);
     current_scope = scope;
-    defining_class = 0;
+    defining_class = {};
     function_cv = cv_none;
     function_ref = RefQualifier::None;
     function_parameters.clear();
@@ -399,9 +399,9 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     record.guide_of_template =
         mem.is(SyntaxKind::TemplateDeclaration) || abbreviated;
     entity_table[record.entity].type = type;
-    if (!is_namespace(outer))
+    if (!outer.namespace_scope(*this))
         entity_table[record.entity].inline_ = true;
-    function_templates.append(record);
+    new_template(record);
     return AnalysisResult::WellFormed;
 }
 
@@ -411,7 +411,7 @@ SemanticAnalysis::implicit_guide_type(const FunctionTemplate &ft,
                                       SyntaxRef at, QualifiedType &type)
 {
     TemplateRef ct = ft.guide_of;
-    EntityIndex c = 0;
+    Optional<sema::Declared> c;
     /* [temp.deduct]/8: before the class is instantiated, which declares the
        constructor too and where the same failure would be an error */
     if (guide_parameter_names_no_member(ft, arguments))
@@ -435,7 +435,7 @@ SemanticAnalysis::implicit_guide_type(const FunctionTemplate &ft,
         !made_by ||
         !instantiations[InstantiationRef::from_number(made_by)].pattern;
     if (!ft.guide_of_template && from_primary)
-        current_scope = c;
+        current_scope = scope_at(index_of(c));
     else if (!from_primary)
         bind_guide_member_types(function_templates[ft.guide_of].definition,
                                 current_scope);
@@ -495,8 +495,9 @@ bool SemanticAnalysis::guide_parameter_names_no_member(
             if (a.kind != Type::Kind::ClassType ||
                 !entity_table[a.entity].defined)
                 continue;
-            LookupResult found = lookup_qualified(
-                a.entity, tokens.identifier(t + 3), LookupFilter::Any);
+            LookupResult found =
+                lookup_qualified(scope_at(a.entity), tokens.identifier(t + 3),
+                                 LookupFilter::Any);
             if (!found.entity && !found.unknown_entity && !found.ambiguous)
                 return true;
         }

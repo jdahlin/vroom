@@ -488,7 +488,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
         type_table.parameters(callee.unqualified());
     auto destroyed_class = [&](QualifiedType t) {
         const struct Type &k = type_table[t.unqualified()];
-        return k.kind == Type::Kind::ClassType && destroys(k.entity);
+        return k.kind == Type::Kind::ClassType && destroys(class_of(k.entity));
     };
     for (uint32_t i = 0; i < x.parameter_count; i++) {
         if (!musttail_similar(mine[i], theirs[i]))
@@ -540,12 +540,14 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
  * statement's condition, whose names the substatement's outermost block
  * shall not redeclare ([basic.scope.block]/3).
  */
-AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
-                                              EntityIndex conflicts,
-                                              SemanticIndex &built)
+AnalysisResult
+SemanticAnalysis::substatement(SyntaxElement s,
+                               Optional<sema::Declared> conflicts_declared,
+                               SemanticIndex &built)
 {
+    EntityIndex conflicts = index_of(conflicts_declared);
     if (s.is(SyntaxKind::CompoundStatement))
-        return compound_statement(s, conflicts, built);
+        return compound_statement(s, declared_or_none(conflicts), built);
     if (!s.is(SyntaxKind::SimpleDeclaration))
         return statement(s, built);
     SemanticIndex declaration = {};
@@ -553,7 +555,7 @@ AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
     {
         ScopedValue in_block(current_scope);
         ScopedValue claimable(declarations_claimable);
-        open_scope(conflicts, false);
+        open_scope(declared_or_none(conflicts), false);
         /* a claim just after it would be outside the implied block */
         declarations_claimable = false;
         r = statement(s, declaration);
@@ -677,7 +679,7 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         m = ExpressionMeaning();
         m.category = ValueCategory::Lvalue;
         m.type = e.type;
-        m.entity = variable;
+        m.entity = declared_or_none(variable);
         m.evaluation = Constness::Unknown;
         const struct Type record = type_table[e.type.unqualified()];
         if (record.kind == Type::Kind::LvalueReference ||
@@ -712,10 +714,10 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                                                         ExpressionMeaning &m,
                                                         bool ambiguity_is_error)
 {
-    EntityIndex cls = type_table[m.type.unqualified()].entity;
+    const sema::Class cls = class_of(type_table[m.type.unqualified()].entity);
     require_complete(cls);
     /* [expr.const]: a class not complete has no conversion function */
-    if (!entity_table[cls].defined && !entity_table[cls].instantiation &&
+    if (!cls.defined(*this) && !cls.instantiated(*this) &&
         !entity_table[cls].template_record)
         return ill_formed(at,
                           "an operand of incomplete class type in a "
@@ -728,7 +730,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     for (EntityIndex f : functions) {
         if (entity_table[f].explicit_)
             continue;
-        QualifiedType result = conversion_function_result(f).type;
+        QualifiedType result = conversion_function_result(function_of(f)).type;
         const struct Type &r = type_table[result.unqualified()];
         if (r.kind == Type::Kind::LvalueReference ||
             r.kind == Type::Kind::RvalueReference)
@@ -779,7 +781,8 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     if (followed && templates.empty() && !integral_functions) {
         bool any_integral = false;
         for (EntityIndex f : functions) {
-            QualifiedType result = conversion_function_result(f).type;
+            QualifiedType result =
+                conversion_function_result(function_of(f)).type;
             const struct Type &r = type_table[result.unqualified()];
             if (r.kind == Type::Kind::LvalueReference ||
                 r.kind == Type::Kind::RvalueReference)
@@ -807,7 +810,8 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     if (!converted && followed && templates.empty() && !integral_functions) {
         bool explicit_integral = false;
         for (EntityIndex f : functions) {
-            QualifiedType result = conversion_function_result(f).type;
+            QualifiedType result =
+                conversion_function_result(function_of(f)).type;
             explicit_integral =
                 explicit_integral || (entity_table[f].explicit_ &&
                                       (is_integral(result) ||

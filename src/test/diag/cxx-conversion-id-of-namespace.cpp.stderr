@@ -1,0 +1,4 @@
+cxx-conversion-id-of-namespace.cpp:4:5: error: a conversion-function-id shall name a member of a class ([class.conv.fct])
+    4 |     N::operator int();
+      |     ^
+1 error generated.

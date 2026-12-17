@@ -164,7 +164,7 @@ cc::AstQualifiedType CTypeTable::type(QualifiedType t, TokenIndex at)
     case Type::Kind::Enumeration: {
         /* [dcl.enum]/8: an enumeration is its underlying type's values,
            and has its representation ([basic.fundamental]/10) */
-        FundamentalType u = analysis.as_enumeration(t)->underlying();
+        FundamentalType u = analysis.as_enumeration(t)->underlying(analysis);
         if (u == FundamentalType::None) {
             fail("an incomplete enumeration type", at);
             return cc::ast_builder_type_basic(cc::AstTypeInt);
@@ -404,7 +404,7 @@ cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
         cc::ast_builder_type_record_set_size(c, made, whole, whole_alignment);
     if (no_data)
         cc::ast_builder_type_record_no_data(c, made);
-    if (!analysis.passes_in_registers(e))
+    if (!analysis.passes_in_registers(analysis.class_of(e)))
         /* [abi:calls]: "If the return type is a class type that is
            non-trivial for the purposes of calls, the caller passes an
            address as an implicit parameter" (x8 on AArch64), whatever its
@@ -684,7 +684,7 @@ cc::AstQualifiedType CTypeTable::debug_enum_type(sema::Enum enumeration,
     EntityIndex e = enumeration.index();
     if (debug_enums[e])
         return debug_enums[e];
-    const EnumProperties &known = enumeration.properties();
+    const EnumProperties &known = enumeration.properties(analysis);
     cc::AstQualifiedType underlying = fundamental(known.underlying, at);
     gather_enumerators();
     OwnedArray<uint32_t> enumerators;

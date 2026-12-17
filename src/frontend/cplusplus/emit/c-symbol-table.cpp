@@ -219,7 +219,7 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
         t = writable_type(x.type, at);
     OwnedBuffer name;
     uint32_t s = 0;
-    if (x.kind == Entity::Kind::Variable && x.automatic) {
+    if (x.automatic_variable()) {
         spelling(e, name);
         s = cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
                                    name.size(), t, cc::AstStorageAuto, 0, 1);

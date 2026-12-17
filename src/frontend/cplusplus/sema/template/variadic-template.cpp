@@ -174,7 +174,7 @@ bool SemanticAnalysis::template_head_list(
     return true;
 }
 
-bool SemanticAnalysis::template_template_parameter(EntityIndex e) const
+bool SemanticAnalysis::template_template_parameter(sema::Declared e) const
 {
     const Entity &x = entity_table[e];
     return x.kind == Entity::Kind::TemplateEntity && x.template_record &&
@@ -191,7 +191,8 @@ bool SemanticAnalysis::template_parameter_is_pack(uint32_t i) const
 }
 
 SemanticAnalysis::TemplateParameterFormKind
-SemanticAnalysis::template_parameter_kind(EntityIndex t, uint32_t i, bool &pack,
+SemanticAnalysis::template_parameter_kind(sema::TemplateName t, uint32_t i,
+                                          bool &pack,
                                           QualifiedType &value_type) const
 {
     uint32_t index =
@@ -208,9 +209,10 @@ SemanticAnalysis::template_parameter_kind(EntityIndex t, uint32_t i, bool &pack,
 }
 
 bool SemanticAnalysis::template_argument_declaration(
-    EntityIndex t, uint32_t i, EntityIndex named, EntityIndex &declared) const
+    sema::TemplateName t, uint32_t i, sema::TemplateName named,
+    Optional<sema::Declared> &declared) const
 {
-    declared = 0;
+    declared = {};
     EntityIndex parameter = template_parameter_entities
         [function_templates[entity_table[t].template_record].first_parameter +
          i];
@@ -225,8 +227,8 @@ bool SemanticAnalysis::template_argument_declaration(
     for (uint32_t k = 0; k < count; k++) {
         bool pack = false;
         QualifiedType value_type;
-        TemplateParameterFormKind kind =
-            template_parameter_kind(parameter, k, pack, value_type);
+        TemplateParameterFormKind kind = template_parameter_kind(
+            template_name_of(parameter), k, pack, value_type);
         types_only = types_only && kind == TemplateParameterFormKind::Type;
         if (!same || k >= template_parameter_count(named))
             continue;
@@ -243,7 +245,7 @@ bool SemanticAnalysis::template_argument_declaration(
         return true;
     if (!types_only)
         return false;
-    declared = parameter;
+    declared = declared_or_none(parameter);
     return true;
 }
 
@@ -293,11 +295,11 @@ SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
         return a;
     canonical_packs_by_key.update(
         canonical_packs, [&](const TemplateArgument &p) {
-            return instantiation_bucket(0, pack_arguments.data() + p.value,
+            return instantiation_bucket({}, pack_arguments.data() + p.value,
                                         p.count);
         });
     for (uint32_t k = canonical_packs_by_key.first(
-             instantiation_bucket(0, elements.data(), count));
+             instantiation_bucket({}, elements.data(), count));
          k; k = canonical_packs_by_key.after(k)) {
         const TemplateArgument &prior = canonical_packs[k - 1];
         if (prior.count != count)
@@ -315,12 +317,12 @@ SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
     return a;
 }
 
-EntityIndex
-SemanticAnalysis::make_bound_pack(EntityIndex scope, uint32_t name,
+Optional<sema::Pack>
+SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
                                   CheckedSpan<const EntityIndex> elements)
 {
     auto count = elements.size();
-    EntityIndex e = entity_table.make(Entity::Kind::Pack, name, scope);
+    EntityIndex e = new_pack(name, scope);
     entity_table[e].value = pack_elements.size();
     entity_table[e].member_count = count;
     entity_table[e].defined = true;
@@ -329,35 +331,36 @@ SemanticAnalysis::make_bound_pack(EntityIndex scope, uint32_t name,
     for (EntityIndex element : elements)
         pack_elements.append(element);
     entity_table.bind(scope, name, e);
-    return e;
+    return pack_or_none(e);
 }
 
-EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
+Optional<sema::Pack> SemanticAnalysis::find_pack(uint32_t name) const
 {
     /* (as lookup_unqualified: a member-specification's names first) */
-    EntityIndex start = current_scope;
-    if (is_namespace(start) && defining_class)
-        start = defining_class;
+    sema::Scope start = current_scope;
+    if (is_namespace(declared_or_none(start)) && defining_class)
+        start = scope_of(defining_class);
     /* (a member class template's specialization, defined in its enclosing
        class's scope: the specialization's own scope holds its parameters'
        packs, as lookup_unqualified) */
-    for (EntityIndex s = defining_class; s && !is_namespace(start);
+    for (EntityIndex s = scope_of(defining_class);
+         s && !is_namespace(declared_or_none(start));
          s = entity_table[s].enclosing)
         if (entity_table[s].enclosing == start) {
-            start = defining_class;
+            start = scope_of(defining_class);
             break;
         }
-    for (EntityIndex s = start;; s = entity_table[s].enclosing) {
+    for (sema::Scope s = start;; s = s.parent(*this)) {
         EntityIndex e = entity_table.find(s, name);
         if (e) {
             if (entity_table[e].kind != Entity::Kind::Pack)
-                return 0;
+                return {};
             if (entity_table[e].argument_bound)
                 argument_named = true;
-            return e;
+            return pack_or_none(e);
         }
-        if (!s)
-            return 0;
+        if (s.global())
+            return {};
     }
 }
 
@@ -474,7 +477,7 @@ bool SemanticAnalysis::expansion_count(TokenIndex first, TokenIndex end,
              token_is(tokens, t - 1, PreprocessingOpOrPunc::Arrow) ||
              token_is(tokens, t - 1, PreprocessingOpOrPunc::ColonColon)))
             continue;
-        EntityIndex e = find_pack(tokens.identifier(t));
+        Optional<sema::Pack> e = find_pack(tokens.identifier(t));
         if (!e) {
             if (own && own_pack_parameter(tokens.identifier(t)))
                 own.value() = true;
@@ -554,7 +557,7 @@ AnalysisResult SemanticAnalysis::parameter_pack_expansion(SyntaxRef d,
     for (auto seq : d.elements()) {
         if (!seq.decl_specifier_seq())
             continue;
-        EntityIndex pack = find_pack(invented_parameter_name(seq));
+        Optional<sema::Pack> pack = find_pack(invented_parameter_name(seq));
         if (pack) {
             uint32_t n = entity_table[pack].member_count;
             if (in_before && before != n)
@@ -813,10 +816,10 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
             (lhs.evaluation == Constness::NotConstant ||
              rhs.evaluation != Constness::NotConstant)) {
             out.evaluation = lhs.evaluation;
-            out.entity = 0;
+            out.entity = {};
         }
         if (lhs.evaluation != Constness::Constant)
-            out.entity = 0;
+            out.entity = {};
         out.beyond_integral_constant = true;
         out.zero_literal = false;
         out.string_literal = 0;

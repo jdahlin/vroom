@@ -834,7 +834,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         if (spelling.size() == 14 &&
             !memcmp(spelling.data(), "target_version", 14) &&
             (!current_declaration.is(SyntaxKind::FunctionDefinition) ||
-             !is_namespace(current_scope)))
+             !current_scope.namespace_scope(*this)))
             return not_supported_because(
                 at, "ext.clang",
                 "a target_version attribute outside a function definition at "
@@ -1229,18 +1229,18 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
             "a cleanup attribute naming something that is not a usable "
             "non-member function");
     OwnedArray<EntityIndex> set;
-    overload_set(found.entity, set);
+    overload_set(function_or_none(index_of(found.entity)), set);
     if (set.size() != 1)
         return not_supported_because(
             at, "ext.gnu", "a cleanup attribute naming an overloaded function");
-    g.gnu_cleanup = found.entity;
+    g.gnu_cleanup = index_of(found.entity);
     g.gnu_flags |= GnuFlag::Cleanup;
     return AnalysisResult::WellFormed;
 }
 
 /* a cleanup function takes one parameter, a pointer ("a pointer to a type
    compatible with the variable": the conversion is C's) */
-bool SemanticAnalysis::gnu_cleanup_takes_pointer(EntityIndex function) const
+bool SemanticAnalysis::gnu_cleanup_takes_pointer(sema::Function function) const
 {
     TypeIndex f = entity_table[function].type.unqualified();
     return type_table[f].kind == Type::Kind::Function &&
@@ -1479,7 +1479,7 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
                    (entity_table[m.entity].kind == Entity::Kind::Variable ||
                     entity_table[m.entity].kind == Entity::Kind::Function)) {
             term.kind = EnableIfTerm::Kind::External;
-            term.entity = m.entity;
+            term.entity = index_of(m.entity);
         } else if (m.category == ValueCategory::Prvalue &&
                    m.evaluation == Constness::Constant &&
                    (integral || enumeration)) {
@@ -1487,7 +1487,7 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
             term.type = QualifiedType::make(m.type.unqualified(), cv_none);
             FundamentalType held = record.fundamental;
             if (enumeration)
-                held = as_enumeration(m.type)->underlying();
+                held = as_enumeration(m.type)->underlying(*this);
             common::Int128 value =
                 integer_value(tokens.files.behavior, held, m.value);
             if (size_or_alignment && boolean) {
@@ -1634,7 +1634,7 @@ void SemanticAnalysis::join_gnu_attributes(GnuAttributeSet &declarator,
         declarator.ext_vector = declaration.ext_vector;
 }
 
-void SemanticAnalysis::set_gnu_attributes(EntityIndex e,
+void SemanticAnalysis::set_gnu_attributes(sema::FunctionOrVariable e,
                                           const GnuAttributeSet &g,
                                           GnuFlags kept)
 {

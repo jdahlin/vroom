@@ -167,7 +167,7 @@ uint32_t CEmitter::guard_symbol(EntityIndex e, EntityIndex function,
     bool weak_guard = analysis.entity_table[function].inline_ &&
                       analysis.entity_table[function].linkage_of_name !=
                           Entity::Linkage::Internal &&
-                      !analysis.unit_local(function);
+                      !analysis.unit_local(analysis.declared_of(function));
     OwnedBuffer guard_name;
     if (!abi().guard_variable(e, guard_name.get())) {
         fail("an entity whose symbol is not mangled", at);
@@ -273,7 +273,7 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
         return false;
     uint32_t guarded_by = 0;
     if (x.inline_ && x.linkage_of_name != Entity::Linkage::Internal &&
-        !analysis.unit_local(e)) {
+        !analysis.unit_local(analysis.declared_of(e))) {
         /* [basic.start.dynamic]/1, [abi:guards]: guard an inline variable's
            dynamic initialization with a weak guard variable */
         OwnedBuffer guard_name;

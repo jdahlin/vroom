@@ -27,7 +27,7 @@ namespace cplusplus
 /* the member `name` of class c or of its base classes
    ([class.member.lookup]): added to found, its subobject's offset in c to
    offset.  False for a virtual base, whose offset is not one of the class */
-bool SemanticAnalysis::offsetof_member(EntityIndex c, uint32_t name,
+bool SemanticAnalysis::offsetof_member(sema::Class c, uint32_t name,
                                        uint64_t at,
                                        OwnedArray<EntityIndex> &found,
                                        uint64_t &offset)
@@ -38,13 +38,12 @@ bool SemanticAnalysis::offsetof_member(EntityIndex c, uint32_t name,
         offset = at;
         return true;
     }
-    const Entity &x = entity_table[c];
-    for (EntityIndex base_index : bases_of(x)) {
+    for (sema::Base base_index : c.bases(*this)) {
         const Entity &b = entity_table[base_index];
-        const struct Type &t = type_table[b.type.unqualified()];
-        if (b.virtual_base || t.kind != Type::Kind::ClassType ||
-            !offsetof_member(t.entity, name, at + b.details().offset, found,
-                             offset))
+        const struct Type &t = type_table[base_index.type(*this).unqualified()];
+        if (base_index.is_virtual(*this) || t.kind != Type::Kind::ClassType ||
+            !offsetof_member(class_of(t.entity), name, at + b.details().offset,
+                             found, offset))
             return false;
     }
     return true;
@@ -122,20 +121,22 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                       size_of_type(t);
             continue;
         }
-        require_complete(record.entity);
+        require_complete(declared_or_none(record.entity));
         if (record.kind != Type::Kind::ClassType ||
             !entity_table[record.entity].details().size)
             return ill_formed(n, "offsetof requires a complete class type",
                               "ext.gnu");
         OwnedArray<EntityIndex> found;
         uint64_t base_offset = 0;
-        if (!offsetof_member(record.entity, tokens.identifier(c.token()), 0,
-                             found, base_offset) ||
+        if (!offsetof_member(class_of(record.entity),
+                             tokens.identifier(c.token()), 0, found,
+                             base_offset) ||
             found.size() != 1) {
             /* [impl.clang] a data member of a virtual base: "invalid
                application of 'offsetof' to a field of a virtual base" */
-            LookupResult named = lookup_qualified(
-                record.entity, tokens.identifier(c.token()), LookupFilter::Any);
+            LookupResult named = lookup_qualified(scope_at(record.entity),
+                                                  tokens.identifier(c.token()),
+                                                  LookupFilter::Any);
             if (named.entity && !named.ambiguous && !named.unknown &&
                 entity_table[named.entity].kind == Entity::Kind::Variable &&
                 entity_table[named.entity].nonstatic_member &&

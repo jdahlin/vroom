@@ -134,6 +134,55 @@ template <typename Tag> class Optional<TableIndex<Tag>>
     IndexType stored{none};
 };
 
+/* a type whose value-initialized value means none, so that its optional needs
+   no flag of its own */
+template <typename T> inline constexpr bool zero_is_none = false;
+
+template <typename T>
+    requires zero_is_none<T>
+class Optional<T>
+{
+  public:
+    constexpr Optional() = default;
+    constexpr Optional(NoneT)
+    {
+    }
+    Optional(T v) : stored(v)
+    {
+    }
+    explicit operator bool() const
+    {
+        return static_cast<bool>(stored.index());
+    }
+    bool has_value() const
+    {
+        return static_cast<bool>(stored.index());
+    }
+    T value() const
+    {
+        check_present(has_value());
+        return stored;
+    }
+    T value_or(T otherwise) const
+    {
+        if (has_value())
+            return stored;
+        return otherwise;
+    }
+    const T *operator->() const
+    {
+        check_present(has_value());
+        return &stored;
+    }
+    friend bool operator==(Optional a, Optional b)
+    {
+        return a.stored.index() == b.stored.index();
+    }
+
+  private:
+    T stored{};
+};
+
 template <typename T> class Optional<T &>
 {
   public:

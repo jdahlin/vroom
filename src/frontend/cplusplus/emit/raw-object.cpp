@@ -130,8 +130,8 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
                 active = n.entity_a();
             if (!active) {
                 for (uint32_t i = 0; i < x.member_count && !active; i++)
-                    if (analysis.initializer_member(
-                            analysis.class_members[x.first_member + i]))
+                    if (analysis.initializer_member(analysis.field_of(
+                            analysis.class_members[x.first_member + i])))
                         active = analysis.class_members[x.first_member + i];
             }
             if (!active)
@@ -185,7 +185,7 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
             if (i >= x.member_count)
                 return false;
             EntityIndex member = analysis.class_members[x.first_member + i];
-            if (!analysis.initializer_member(member))
+            if (!analysis.initializer_member(analysis.field_of(member)))
                 continue;
             const Entity &m = analysis.entity_table[member];
             uint64_t member_at = at + m.details().offset;
@@ -419,9 +419,9 @@ bool ConstantData::member_pointer_bytes(
     if (record(record(object).operand).kind != Type::Kind::Function) {
         int64_t value = -1;
         if (member)
-            value =
-                static_cast<int64_t>(analysis.member_pointer_offset(member)) +
-                adjustment;
+            value = static_cast<int64_t>(analysis.member_pointer_offset(
+                        analysis.field_of(member))) +
+                    adjustment;
         if (size != 4 && size != 8)
             return false;
         store(0, size, static_cast<uint64_t>(value));
@@ -551,7 +551,8 @@ bool ConstantData::address_bytes(SemanticIndex index, uint64_t base,
             EntityIndex member = x.as<SemanticNode::Kind::Member>().member();
             const Entity &m = analysis.entity_table[member];
             if (m.bit_field || m.virtual_base ||
-                (!m.base_subobject && !analysis.initializer_member(member)))
+                (!m.base_subobject &&
+                 !analysis.initializer_member(analysis.field_of(member))))
                 return false;
             addend += static_cast<int64_t>(m.details().offset);
             place = x.as<SemanticNode::Kind::Member>().object();
@@ -754,8 +755,8 @@ ConstantData::Verdict ConstantData::built(QualifiedType object,
     if (written && !asked)
         return Verdict::AsWritten;
     SemanticIndex tree;
-    const Constness constant =
-        evaluator.constant_tree(object, definition, variable, tree);
+    const Constness constant = evaluator.constant_tree(
+        object, definition, analysis.variable_of(variable), tree);
     evaluator.asked_constant_evaluated() = outer_asked;
     /* (a reference's referent is read again at run time: not AsWritten when
        it may be another one then) */

@@ -41,7 +41,7 @@ TokenIndex first_dynamic_specification(SyntaxElement n)
 AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                                                            SyntaxRef specifier)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     /* class-head: class-key identifier base-clause_opt */
     if (!specifier.size() ||
@@ -83,7 +83,8 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                                          "no qualifier or identifier");
         VTRY_VALUE(ns,
                    nested_name_specifier(qualified.nested_name_specifier()));
-        if (!is_class_entity(ns.entity) && !is_namespace(ns.entity))
+        if (!is_class_entity(ns.entity) &&
+            !is_namespace(declared_or_none(ns.entity)))
             return not_supported_because(n, "temp.class",
                                          "a qualified class template in a "
                                          "scope not a class or namespace");
@@ -156,7 +157,8 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                     !entity_table[b.entity].defined)
                     return false;
                 LookupResult in =
-                    lookup_qualified(b.entity, identifier, LookupFilter::Any);
+                    lookup_qualified(scope_at(index_of(b.entity)), identifier,
+                                     LookupFilter::Any);
                 if (in.entity || in.unknown || in.ambiguous)
                     return false;
             }
@@ -213,7 +215,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
         }
     }
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
                                          scope, first));
     /* [temp.res]/6: the members' constructs that depend on no template
@@ -260,7 +262,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                         "enum.udecl");
         }
     EntityIndex prior = entity_table.find(outer, name);
-    TemplateRef declared = class_template_of(prior);
+    TemplateRef declared = class_template_of(declared_or_none(prior));
     if (prior && declared && function_templates[declared].name == prior &&
         !function_templates[declared].definition &&
         !function_templates[declared].primary) {
@@ -334,7 +336,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
     if (held) {
         record.unusable = true;
         entity_table[held].kind = Entity::Kind::None;
-        note_held(held);
+        note_held(declared_of(held));
         entity_table[held].held_by_template = true;
         for (FunctionTemplate &other : function_templates)
             if (other.name == held)
@@ -344,7 +346,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
         entity_table.bind(outer, name, held);
     }
     record.name = held;
-    function_templates.append(record);
+    new_template(record);
     return AnalysisResult::WellFormed;
 }
 
@@ -413,7 +415,7 @@ AnalysisResult SemanticAnalysis::redeclared_template_defaults(
 AnalysisResult
 SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     /* [impl.clang] preferred_name in the attributes after the class-key of
        a redeclaration (libc++'s basic_string): its tokens */
     bool preferred_names_valid = false;
@@ -424,9 +426,9 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         if (name_at > first_element(elaborated.elements()).token() + 1)
             if (EntityIndex held =
                     entity_table.find(outer, tokens.identifier(name_at)))
-                if (TemplateRef ct = class_template_of(held))
+                if (TemplateRef ct = class_template_of(declared_or_none(held)))
                     preferred_names_valid = note_preferred_names(
-                        function_templates[ct].entity,
+                        template_name_of(function_templates[ct].entity),
                         first_element(elaborated.elements()).token() + 1,
                         name_at);
     }
@@ -538,13 +540,13 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                                                {.scope = outer, .name = name});
     VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    sema::Scope scope;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
                                          scope, first));
     EntityIndex held = entity_table.find(outer, name);
     if (held) {
         /* a redeclaration of the template */
-        TemplateRef ct = class_template_of(held);
+        TemplateRef ct = class_template_of(declared_or_none(held));
         /* a name a declaration not analysed holds (a class template whose
            definition was refused): nothing is known to differ */
         if (!ct && entity_table[held].kind == Entity::Kind::None) {
@@ -552,7 +554,7 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                 n, "temp.class",
                 "a class template declaration of a name a declaration not "
                 "analysed holds");
-            last_unsupported_held_by(held);
+            last_unsupported_held_by(declared_or_none(held));
             return refused;
         }
         if (!ct || function_templates[ct].name != held ||
@@ -604,13 +606,13 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
  * and decl-specifier-seqs are read for it here.
  */
 void SemanticAnalysis::template_member_elaborated_classes(
-    SyntaxRef specifier, EntityIndex outer, uint32_t first,
+    SyntaxRef specifier, sema::Scope outer, uint32_t first,
     size_t parameter_count)
 {
     EntityIndex around = outer;
-    while (around && !is_namespace(around))
+    while (around && !is_namespace(declared_or_none(around)))
         around = entity_table[around].enclosing;
-    if (!is_namespace(around))
+    if (!is_namespace(declared_or_none(around)))
         return;
     auto members = specifier.class_specifier().member_specification();
     /* the class-head: the template's own name (its injected-class-name,
@@ -687,11 +689,12 @@ void SemanticAnalysis::template_member_elaborated_classes(
                     skip = true;
             if (skip)
                 continue;
-            ScopedValue<EntityIndex> at(current_scope, outer);
+            ScopedValue<sema::Scope> at(current_scope, outer);
             LookupResult found = lookup_unqualified(name, LookupFilter::Types);
             if (found.entity || found.unknown || found.ambiguous)
                 continue;
-            declare_class(around, name, key == StandardKeyword::Union);
+            declare_class(scope_at(around), name,
+                          key == StandardKeyword::Union);
             continue;
         }
         for (SyntaxElement c : x.elements())

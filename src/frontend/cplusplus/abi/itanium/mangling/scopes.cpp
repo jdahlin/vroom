@@ -385,8 +385,10 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
             bool pack = false;
             QualifiedType value_type;
             SemanticAnalysis::TemplateParameterFormKind kind =
-                analysis.template_parameter_kind(call, i, pack, value_type);
-            SyntaxRef q = analysis.parameter_type_constraint(call, i);
+                analysis.template_parameter_kind(
+                    analysis.template_name_of(call), i, pack, value_type);
+            SyntaxRef q = analysis.parameter_type_constraint(
+                analysis.template_name_of(call), i);
             if (kind == SemanticAnalysis::TemplateParameterFormKind::Template)
                 return false;
             if (pack)

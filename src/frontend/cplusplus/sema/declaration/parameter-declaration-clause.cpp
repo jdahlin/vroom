@@ -223,10 +223,11 @@ SemanticAnalysis::misplaced_function_qualifiers(SyntaxRef n, QualifiedType type,
     /* (a member function template's specialization's is a member's:
        [temp.mem]; libstdc++'s default_delete<T[]>::operator() const) */
     if (instantiating &&
-        !is_namespace(entity_table[instantiations[InstantiationRef::from_number(
-                                                      instantiating)]
-                                       .template_entity]
-                          .enclosing))
+        !is_namespace(declared_or_none(
+            entity_table[instantiations[InstantiationRef::from_number(
+                                            instantiating)]
+                             .template_entity]
+                .enclosing)))
         return AnalysisResult::WellFormed;
     return ill_formed(n,
                       "a function type with a cv-qualifier-seq or a "
@@ -615,7 +616,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                 for (auto seq : declarations2[k].elements()) {
                     if (!seq.decl_specifier_seq())
                         continue;
-                    EntityIndex pack = find_pack(invented_parameter_name(seq));
+                    Optional<sema::Pack> pack =
+                        find_pack(invented_parameter_name(seq));
                     if (pack) {
                         elements = entity_table[pack].member_count;
                         has_pack = true;
@@ -692,7 +694,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* [basic.scope.param]/1: a parameter's name is in scope from its
            point of declaration ([basic.scope.pdecl]/1), so a later
            parameter's declaration (an array bound, a decltype) finds it */
-        EntityIndex outer = current_scope;
+        sema::Scope outer = current_scope;
         if (names_earlier_parameter(declarations2[k], named))
             open_parameter_scope(named, 0);
         bool named_before = argument_named;
@@ -855,7 +857,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     if (dynamic_exceptions &&
         !(may_qualify &&
           tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-          defining_class && entity_table[defining_class].instantiation)) {
+          defining_class &&
+          entity_table[scope_of(defining_class)].instantiation)) {
         /* [diff.cpp14.except]/1: removed from C++17; clang's error,
            -Wno-dynamic-exception-spec turns it off, and keeps the
            function; an error of the template's definition, whatever the
@@ -887,7 +890,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
               !strcmp(unsupported[unsupported_before].subclause,
                       "basic.lookup.unqual")) ||
              tokens.files.behavior.has(LanguageFeature::RvalueReferences)) &&
-            defining_class && entity_table[defining_class].instantiation;
+            defining_class &&
+            entity_table[scope_of(defining_class)].instantiation;
         if (lazy) {
             undo_substitution(listed_mark);
             unsupported.resize(unsupported_before);
@@ -911,7 +915,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             }
         } else if (listed == AnalysisResult::Unsupported && may_qualify &&
                    defining_class &&
-                   !entity_table[defining_class].instantiation) {
+                   !entity_table[scope_of(defining_class)].instantiation) {
             /* [class.mem]/6: a member's exception specification is a
                complete-class context: a type declared later in the class
                is not found here yet; the specification is analysed at the
@@ -959,10 +963,10 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* [temp.inst]/15's specification, which is not instantiated yet: one
        that needs itself without end is not accepted for that */
     if (exceptions && may_qualify && defining_class &&
-        entity_table[defining_class].instantiation && !guide &&
+        entity_table[scope_of(defining_class)].instantiation && !guide &&
         noexcept_needs_itself(exceptions.first_token() - 1,
                               exceptions.end_token(),
-                              entity_table[defining_class].name))
+                              entity_table[scope_of(defining_class)].name))
         return not_supported_because(
             exceptions, "temp.inst",
             "an exception specification that needs itself through its own "
@@ -979,7 +983,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            needs is never analysed, libstdc++'s unique_ptr<void>::operator*
            with noexcept(noexcept(*declval<void *>())) */
         if (may_qualify && defining_class &&
-            entity_table[defining_class].instantiation)
+            entity_table[scope_of(defining_class)].instantiation)
             tentative = true;
         SubstitutionMark noexcept_mark = mark_substitution();
         size_t unsupported_before = unsupported.size();
@@ -1023,7 +1027,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* ([impl.clang] a member function so declared is kept: the class
            may lack it here) */
         if (defines_function(parameters) && defining_class)
-            classes_kept_ill_formed.append(defining_class);
+            classes_kept_ill_formed.append(scope_of(defining_class));
         if (defines_function(parameters))
             return ill_formed(parameters,
                               "the return type of a function definition "
@@ -1034,7 +1038,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
     bool dependent_noexcept = false;
-    EntityIndex noexcept_param = 0;
+    EntityIndex noexcept_param = {};
     if (!tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType)) {
         non_throwing = false;
@@ -1369,7 +1373,7 @@ bool SemanticAnalysis::substituted_void(SyntaxRef n)
             continue;
         LookupResult found =
             lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-        EntityIndex e = found.entity;
+        EntityIndex e = index_of(found.entity);
         if (!e)
             continue;
         if (entity_table[e].argument_bound)

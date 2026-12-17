@@ -104,8 +104,8 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
         bool is_pack = false;
         QualifiedType value_type;
         if (function && pack &&
-            analysis.template_parameter_kind(function, i, is_pack,
-                                             value_type) ==
+            analysis.template_parameter_kind(
+                analysis.template_name_of(function), i, is_pack, value_type) ==
                 SemanticAnalysis::TemplateParameterFormKind::Value) {
             /* [impl.clang]: a non-type parameter pack's template-param-decl,
                "Tp" "Tn" and its type (a later revision of
@@ -113,7 +113,8 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                pack is empty or its type depends on a template parameter:
                the type is then not deduced from the arguments */
             if (pack == 1 ||
-                analysis.dependent_parameter_type(function, i, declared)) {
+                analysis.dependent_parameter_type(
+                    analysis.template_name_of(function), i, declared)) {
                 enc.write(Terminal::TpPackParameterDecl);
                 enc.write(Terminal::TnNonTypeParameterDecl);
                 ScopedValue<const char *> in_type(
@@ -122,7 +123,8 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                     return false;
             }
         } else if (function &&
-                   analysis.dependent_parameter_type(function, i, declared)) {
+                   analysis.dependent_parameter_type(
+                       analysis.template_name_of(function), i, declared)) {
             if (pack)
                 return refuse("a non-type template parameter pack of a "
                               "dependent type");
@@ -143,7 +145,8 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
             !analysis.entity_table[analysis.entity_table[function].enclosing]
                  .details()
                  .lambda)
-            q = analysis.parameter_type_constraint(function, i);
+            q = analysis.parameter_type_constraint(
+                analysis.template_name_of(function), i);
         if (q) {
             /* (a pack's, empty or not: "Tp" before) */
             if (pack)
@@ -153,27 +156,32 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
         }
         bool inner_pack = false;
         if (function && i < analysis.template_parameter_count(function) &&
-            analysis.template_parameter_kind(function, i, inner_pack,
-                                             value_type) ==
+            analysis.template_parameter_kind(
+                analysis.template_name_of(function), i, inner_pack,
+                value_type) ==
                 SemanticAnalysis::TemplateParameterFormKind::Template) {
-            EntityIndex named = 0;
+            Optional<sema::Declared> named;
             uint32_t own_parameter = 0;
             uint32_t element = 0;
             if (pack)
                 element = 1;
-            if ((!pack || pack > 1) &&
-                analysis.specialization_template_name(c, i, named,
-                                                      own_parameter, element)) {
-                EntityIndex decl_parameter = 0;
-                if (own_parameter || !analysis.template_argument_declaration(
-                                         function, i, named, decl_parameter))
+            if ((!pack || pack > 1) && analysis.specialization_template_name(
+                                           analysis.declared_of(c), i, named,
+                                           own_parameter, element)) {
+                Optional<sema::Declared> decl_parameter;
+                if (own_parameter ||
+                    !analysis.template_argument_declaration(
+                        analysis.template_name_of(function), i,
+                        analysis.template_name_of(analysis.index_of(named)),
+                        decl_parameter))
                     return refuse("a template template argument that may need "
                                   "a template-param-decl");
                 if (pack && decl_parameter)
                     return refuse("a pack of template template arguments with "
                                   "template-param-decls");
                 if (decl_parameter)
-                    template_template_param_decl(decl_parameter);
+                    template_template_param_decl(
+                        analysis.index_of(decl_parameter));
             }
         }
         if (!pack) {
@@ -404,7 +412,8 @@ bool ItaniumMangler::zero_object_value(SemanticIndex node) const
         /* a union: zero only with its first member active */
         EntityIndex c = analysis.type_table[x.type.unqualified()].entity;
         uint32_t i = analysis.entity_table[c].first_member;
-        while (!analysis.initializer_member(analysis.class_members[i]))
+        while (!analysis.initializer_member(
+            analysis.field_of(analysis.class_members[i])))
             i++;
         if (analysis.class_members[i] !=
             x.as<SemanticNode::Kind::InitializerList>().union_member())
@@ -447,7 +456,7 @@ void ItaniumMangler::parameter_object_elements(
     }
     while (item < count) {
         while (!analysis.initializer_member(
-            analysis.class_members[c.first_member + member]))
+            analysis.field_of(analysis.class_members[c.first_member + member])))
             member++;
         elements.append(ObjectElement{
             .type = analysis
@@ -511,9 +520,10 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, SemanticIndex node)
     }
     if (x.kind == SemanticNode::Kind::Address ||
         x.kind == SemanticNode::Kind::MemberPointer) {
-        EntityIndex named = {};
+        Optional<sema::Declared> named;
         if (x.kind == SemanticNode::Kind::MemberPointer) {
-            named = x.as<SemanticNode::Kind::MemberPointer>().member();
+            named = analysis.declared_or_none(
+                x.as<SemanticNode::Kind::MemberPointer>().member());
         } else {
             const SemanticNode &operand =
                 analysis
@@ -521,10 +531,11 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, SemanticIndex node)
             if (operand.kind != SemanticNode::Kind::Entity)
                 return refuse("a template parameter object's address of this "
                               "kind");
-            named = operand.as<SemanticNode::Kind::Entity>().entity();
+            named = analysis.declared_or_none(
+                operand.as<SemanticNode::Kind::Entity>().entity());
         }
         enc.write(ItaniumOperator::AdAddressOf);
-        return expr_primary_external(named);
+        return expr_primary_external(analysis.index_of(named));
     }
     if (x.kind != SemanticNode::Kind::Constant)
         return refuse("a template parameter object's value of this kind");
@@ -626,14 +637,17 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
     uint64_t v = 0;
     bool negative = false;
     uint32_t parameter = 0;
-    EntityIndex named = 0;
-    if (analysis.specialization_template_name(c, i, named, parameter, element))
-        return template_template_arg(named, parameter);
+    Optional<sema::Declared> named;
+    if (analysis.specialization_template_name(analysis.declared_of(c), i, named,
+                                              parameter, element))
+        return template_template_arg(analysis.index_of(named), parameter);
     TypeIndex member{};
-    if (analysis.specialization_dependent_template_name(c, i, member, element))
+    if (analysis.specialization_dependent_template_name(analysis.declared_of(c),
+                                                        i, member, element))
         return dependent_template_name_arg(member);
     bool reference = false;
-    if (analysis.specialization_address(c, i, named, reference, element)) {
+    if (analysis.specialization_address(analysis.declared_of(c), i, named,
+                                        reference, element)) {
         /* [abi:expressions]: an object or function,
 
                <expr-primary> ::= L _Z <encoding> E
@@ -679,7 +693,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
             if (!type(parameter_type.operand))
                 return false;
         }
-        if (!expr_primary_external(named))
+        if (!expr_primary_external(analysis.index_of(named)))
             return false;
         if (element_of)
             enc.write(Terminal::EEnd);
@@ -687,12 +701,15 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
             enc.write(Terminal::EEnd);
         return true;
     }
-    if (analysis.specialization_parameter_object(c, i, named, element))
-        return parameter_object_arg(named);
-    if (analysis.specialization_dependent_value(c, i, element))
+    if (analysis.specialization_parameter_object(analysis.declared_of(c), i,
+                                                 named, element))
+        return parameter_object_arg(analysis.index_of(named));
+    if (analysis.specialization_dependent_value(analysis.declared_of(c), i,
+                                                element))
         return dependent_value(analysis.specialization_entity(c, i, element),
                                true);
-    if (!analysis.specialization_value(c, i, v, negative, parameter, element))
+    if (!analysis.specialization_value(analysis.declared_of(c), i, v, negative,
+                                       parameter, element))
         return type(analysis.specialization_argument(c, i, element));
     if (parameter) {
         /* [abi:mangle.template-arg]: a parameter's name, as an
@@ -705,8 +722,8 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
            level: TL) */
         EntityIndex own{};
         if (leveled_template)
-            own = analysis.constraint_own_value_parameter(leveled_template,
-                                                          parameter - 1);
+            own = analysis.constraint_own_value_parameter(
+                analysis.template_name_of(leveled_template), parameter - 1);
         if (own) {
             if (!template_param_of_constraint(leveled_template, own))
                 return false;
@@ -750,7 +767,8 @@ void ItaniumMangler::template_template_param_decl(EntityIndex parameter)
     for (uint32_t k = 0; k < count; k++) {
         bool pack = false;
         QualifiedType value_type;
-        analysis.template_parameter_kind(parameter, k, pack, value_type);
+        analysis.template_parameter_kind(analysis.template_name_of(parameter),
+                                         k, pack, value_type);
         if (pack)
             enc.write(Terminal::TpPackParameterDecl);
         enc.write(Terminal::TyTypeParameterDecl);

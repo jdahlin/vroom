@@ -43,9 +43,10 @@ bool SemanticAnalysis::conversion_function_candidates(
     if (source.kind != Type::Kind::ClassType)
         return true;
     OwnedArray<EntityIndex> functions, templates;
-    require_complete(source.entity);
+    require_complete(declared_or_none(source.entity));
     conversion_receiver = source.entity;
-    if (!visible_conversion_functions(source.entity, functions, templates) ||
+    if (!visible_conversion_functions(class_of(source.entity), functions,
+                                      templates) ||
         !deduce_conversion_templates(templates, to, functions, !direct))
         return false;
     const QualifiedType plain =
@@ -59,7 +60,8 @@ bool SemanticAnalysis::conversion_function_candidates(
     for (EntityIndex f : functions) {
         if (explicit_only && !entity_table[f].explicit_)
             continue;
-        const ExpressionMeaning yields = conversion_function_result(f);
+        const ExpressionMeaning yields =
+            conversion_function_result(function_of(f));
         /* [dcl.spec.auto]/11: a return type not deduced yet */
         if (contains_placeholder(yields.type))
             return false;
@@ -87,7 +89,7 @@ bool SemanticAnalysis::conversion_function_candidates(
    the argument a, the specializations of its constructor templates included.
    False when not known */
 bool SemanticAnalysis::converting_constructor_candidates(
-    const ExpressionMeaning &a, EntityIndex c,
+    const ExpressionMeaning &a, sema::Class c,
     OwnedArray<OverloadCandidate> &candidates)
 {
     require_complete(c);
@@ -95,14 +97,14 @@ bool SemanticAnalysis::converting_constructor_candidates(
     if (entity_table[c].kind != Entity::Kind::ClassType ||
         entity_table[c].details().constructor_template)
         return false;
-    for (EntityIndex k : constructors_of(c)) {
-        if (entity_table[k].explicit_ ||
-            entity_table[k].constraint_unsatisfied ||
-            ignored_by_overload_resolution(k))
+    for (sema::Function ctor : c.constructors(*this)) {
+        if (ctor.explicit_function(*this) ||
+            entity_table[ctor].constraint_unsatisfied ||
+            ignored_by_overload_resolution(ctor))
             continue;
         OverloadCandidate one;
-        one.function = k;
-        one.type = entity_table[k].type;
+        one.function = ctor;
+        one.type = ctor.type(*this);
         candidates.append(one);
     }
     return !entity_table[c].details().constructor_templates ||
@@ -185,7 +187,8 @@ SemanticAnalysis::user_defined_conversion(const ExpressionMeaning &a,
             return s;
     }
     if (target.kind == Type::Kind::ClassType &&
-        !converting_constructor_candidates(a, target.entity, candidates))
+        !converting_constructor_candidates(a, class_of(target.entity),
+                                           candidates))
         return undecided();
     return chosen_conversion(a, to, candidates);
 }
