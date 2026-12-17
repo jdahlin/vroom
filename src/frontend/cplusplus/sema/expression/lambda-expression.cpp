@@ -261,7 +261,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         default_parameter = default_argument_from_end;
     } else if (initialized_member && !current_lambda()) {
         member = initialized_member;
-        scope = scope_at(entity_table[member].enclosing);
+        scope = declaring_scope(member);
     } else if (defining_class && !current_lambda() && !function_state.active) {
         /* [basic.scope.class]: a lambda-expression in a member-specification
            (e.g. a static data member's initializer) is in the class's scope */

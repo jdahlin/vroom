@@ -160,8 +160,8 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
                     .name)
             return 0;
     }
-    ScopedValue<sema::Scope> declared_in(
-        current_scope, scope_at(entity_table[ft.entity].enclosing));
+    ScopedValue<sema::Scope> declared_in(current_scope,
+                                         declaring_scope(ft.entity));
     LookupResult x;
     EntityIndex named = 0;
     if (!template_id_name(target, x, named) || x.ambiguous)

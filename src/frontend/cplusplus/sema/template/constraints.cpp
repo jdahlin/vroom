@@ -93,7 +93,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
     if (any) {
         const FunctionTemplate c = function_templates[ct];
         const sema::ScopeDeclaration scope =
-            new_block_scope(scope_at(entity_table[c.entity].enclosing));
+            new_block_scope(declaring_scope(c.entity));
         size_t mark = invalid_parameters.size();
         for (uint32_t i = 0; i < c.parameter_count; i++) {
             EntityIndex p = template_parameters_of(c)[i];
@@ -388,7 +388,7 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
                                    {arguments.begin(), arguments.size()});
     const FunctionTemplate c = function_templates[ct];
     const sema::ScopeDeclaration scope =
-        new_block_scope(scope_at(entity_table[c.entity].enclosing));
+        new_block_scope(declaring_scope(c.entity));
     for (uint32_t i = 0; i < c.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(c)[i],
                                arguments[i]);
@@ -725,7 +725,7 @@ SemanticAnalysis::constraint_alias_parameter(EntityIndex t, TokenIndex i,
     if (members)
         e = entity_table.find(members, tokens.identifier(i));
     if (!e)
-        e = constraint_name(scope_at(entity_table[t].enclosing), i);
+        e = constraint_name(declaring_scope(t), i);
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
         return 0;
@@ -1075,9 +1075,8 @@ bool SemanticAnalysis::constraint_partial_member_alias(
     size_t unsupported_before = unsupported.size();
     ScopedValue in_partial(
         self.current_scope,
-        self.scope_at(
-            entity_table[template_parameter_entities[partial.first_parameter]]
-                .enclosing));
+        self.declaring_scope(
+            template_parameter_entities[partial.first_parameter]));
     Specified spelled;
     AnalysisResult r = self.decl_specifier_seq(
         first_element(aliased.elements()), spelled, false);
@@ -1566,7 +1565,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
     satisfied = true;
     const struct FunctionTemplate ft = function_templates[function_template];
     const sema::ScopeDeclaration scope =
-        new_block_scope(scope_at(entity_table[ft.entity].enclosing));
+        new_block_scope(declaring_scope(ft.entity));
     for (uint32_t i = 0; i < ft.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(ft)[i], values[i]);
     const struct Type function =

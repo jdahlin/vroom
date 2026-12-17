@@ -244,7 +244,7 @@ bool SemanticAnalysis::usual_global_allocation(EntityIndex f, bool deallocation)
         uint32_t wanted =
             tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1;
         return entity_table[k.entity].name == wanted &&
-               std_namespace(scope_at(entity_table[k.entity].enclosing));
+               std_namespace(declaring_scope(k.entity));
     };
     TypeIndex first = size;
     if (deallocation)

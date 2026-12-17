@@ -851,9 +851,8 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        enclosing it ([temp.class.spec]/5: any scope in which the primary
        may be defined; found through a using-directive) */
     if (!declared_in_scope_of(function_templates[ct].entity, scope_at(outer)) &&
-        !(is_namespace(outer) &&
-          scope_at(outer).encloses(scope_at(
-              entity_table[function_templates[ct].entity].enclosing)))) {
+        !(is_namespace(outer) && scope_at(outer).encloses(declaring_scope(
+                                     function_templates[ct].entity)))) {
         /* [temp.class.spec]/6, [temp.expl.spec]/2: a member class
            template's specialization in another class, where the primary
            may not be defined (clang: "... not in class 'A' or an
@@ -1214,8 +1213,8 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
         /* [basic.lookup.unqual]/1: the template-id's name is looked up where
            the specialization was declared, a member variable template's in
            its class */
-        ScopedValue<sema::Scope> declared_in(
-            current_scope, scope_at(entity_table[s.entity].enclosing));
+        ScopedValue<sema::Scope> declared_in(current_scope,
+                                             declaring_scope(s.entity));
         /* ... not from the member-specification of a class being defined
            now (a use while a class is instantiated): lookup_unqualified
            would start in that class and not reach the namespace the
@@ -1254,7 +1253,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
             id = last_element(written.elements());
     }
     const sema::ScopeDeclaration scope =
-        new_block_scope(scope_at(entity_table[s.entity].enclosing));
+        new_block_scope(declaring_scope(s.entity));
     for (uint32_t i = 0; i < s.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(s)[i], deduced[i]);
     SubstitutionMark mark = mark_substitution();

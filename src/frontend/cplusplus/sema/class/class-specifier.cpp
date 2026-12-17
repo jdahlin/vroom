@@ -809,10 +809,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 !entity_table[found.entity].defined &&
                 entity_table.bound_by_using(q.entity,
                                             tokens.identifier(head_name)) &&
-                current_scope.encloses(
-                    scope_at(entity_table[found.entity].enclosing)))
-                nominated = found.found_in =
-                    scope_at(entity_table[found.entity].enclosing);
+                current_scope.encloses(declaring_scope(found.entity)))
+                nominated = found.found_in = declaring_scope(found.entity);
             if (friend_introduced &&
                 current_scope.encloses(scope_at(q.entity))) {
                 scope = q.entity;
@@ -2260,8 +2258,7 @@ sema::Class SemanticAnalysis::declare_class(sema::Scope scope, uint32_t name,
         entity_table[c].linkage_of_name = Entity::Linkage::External;
         if (scope_at(scope).within_unnamed_namespace())
             entity_table[c].linkage_of_name = Entity::Linkage::Internal;
-    } else if (!scope.global() &&
-               entity_table[scope].kind == Entity::Kind::ClassType) {
+    } else if (scope.class_scope()) {
         entity_table[c].linkage_of_name = entity_table[scope].linkage_of_name;
     }
     entity_table[c].union_ = is_union;

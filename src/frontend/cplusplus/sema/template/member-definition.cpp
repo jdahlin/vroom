@@ -1424,7 +1424,7 @@ void SemanticAnalysis::record_renamed_parameters(
         if (d.definition == o.definition && d.member_of == x.specialization)
             return;
     const sema::ScopeDeclaration scope =
-        new_block_scope(scope_at(entity_table[x.template_entity].enclosing));
+        new_block_scope(declaring_scope(x.template_entity));
     auto parameters =
         template_parameter_entities.run(o.first_parameter, of.parameter_count);
     auto arguments = template_arguments.run(first, of.parameter_count);

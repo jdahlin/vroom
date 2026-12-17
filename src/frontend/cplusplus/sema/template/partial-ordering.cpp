@@ -958,7 +958,7 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 {
     specialization_atoms(f.number(), atoms);
     const FunctionTemplate ft = function_templates[f];
-    sema::Scope scope = scope_at(entity_table[ft.entity].enclosing);
+    sema::Scope scope = declaring_scope(ft.entity);
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         EntityIndex p = template_parameters_of(ft)[i];
@@ -1194,8 +1194,7 @@ void SemanticAnalysis::concept_atoms(TemplateRef ct,
                 composite_concept_arguments++;
     }
     constraint_atoms(first_element(c.definition.elements(3)),
-                     scope_at(entity_table[c.entity].enclosing), env, atoms,
-                     depth);
+                     declaring_scope(c.entity), env, atoms, depth);
 }
 
 /* constraint_mapping of a concept's argument; a reference type is
@@ -1256,7 +1255,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
                                             OwnedArray<uint64_t> &atoms)
 {
     const FunctionTemplate ft = function_templates[TemplateRef::from_number(s)];
-    sema::Scope scope = scope_at(entity_table[ft.entity].enclosing);
+    sema::Scope scope = declaring_scope(ft.entity);
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         EntityIndex p = template_parameters_of(ft)[i];

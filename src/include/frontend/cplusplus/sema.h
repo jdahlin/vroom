@@ -2955,6 +2955,11 @@ class SemanticAnalysis
     {
         return scope_at(EntityIndex{});
     }
+    /* the scope e is declared in */
+    sema::Scope declaring_scope(EntityIndex e) const
+    {
+        return scope_at(entity_table[e].enclosing);
+    }
     sema::Template new_template(const FunctionTemplate &record);
     sema::Specialization new_specialization(const InstantiationRecord &record);
     /* none for EntityIndex{} */

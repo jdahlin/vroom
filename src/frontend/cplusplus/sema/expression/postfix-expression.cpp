@@ -1646,8 +1646,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
        from the primary class template's non-template constructors */
     const FunctionTemplate ct_rec = function_templates[ct];
     if (ct_rec.definition && ct_rec.definition.is(SyntaxKind::ClassSpecifier)) {
-        sema::Scope outer_scope =
-            scope_at(entity_table[ct_rec.entity].enclosing);
+        sema::Scope outer_scope = declaring_scope(ct_rec.entity);
         uint32_t class_name = entity_table[ct_rec.entity].name;
         sema::Scope saved_scope = current_scope;
         Optional<sema::Class> saved_class = defining_class;

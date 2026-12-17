@@ -1116,7 +1116,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     record.argument_count = count;
     for (const auto &argument : common::vspan(arguments, count))
         template_arguments.append(argument);
-    sema::Scope scope = scope_at(entity_table[ft.entity].enclosing);
+    sema::Scope scope = declaring_scope(ft.entity);
     if (ft.friend_class)
         scope = scope_at(ft.friend_class);
     record.scope = new_block_scope(scope);
@@ -1263,7 +1263,7 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
     } else if (m.qualifier &&
                entity_table[m.qualifier].kind == Entity::Kind::ClassType) {
         qualifier = m.qualifier;
-        home = scope_at(entity_table[qualifier].enclosing);
+        home = declaring_scope(qualifier);
         named = entity_table.find(qualifier,
                                   tokens.identifier(named_id.first_token()));
     }

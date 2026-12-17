@@ -2049,7 +2049,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         declarator_constinit = false;
         qualified_declarator = false;
         if (r == AnalysisResult::WellFormed && m.qualified_namespace)
-            current_scope = scope_at(entity_table[declared_entity].enclosing);
+            current_scope = declaring_scope(declared_entity);
         /* (a function template specialization's definition: its default
            arguments are those instantiate gave it, [temp.inst]/12) */
         if (r == AnalysisResult::WellFormed &&

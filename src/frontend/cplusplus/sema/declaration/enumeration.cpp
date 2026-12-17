@@ -351,7 +351,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
     if (current_scope == template_member_scope)
         namespace_appeared_in = scope_at(current_scope.innermost_namespace());
     EntityIndex namespace_of_previous_declaration =
-        scope_at(entity_table[enumeration].enclosing).innermost_namespace();
+        declaring_scope(enumeration).innermost_namespace();
     if (!appears_in_namespace || !namespace_appeared_in.encloses(scope_at(
                                      namespace_of_previous_declaration)))
         return ill_formed_at_token(

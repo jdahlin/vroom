@@ -1010,7 +1010,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
            needs no completely-defined type ([temp.inst]/2; libc++'s
            __desugars_to_v<__plus_tag, plus<void>, ...> before
            plus<void>'s explicit specialization, [temp.expl.spec]/7) */
-        sema::Scope scope = scope_at(entity_table[ft.entity].enclosing);
+        sema::Scope scope = declaring_scope(ft.entity);
         c = new_class(entity_table[ft.entity].name, scope);
         entity_table[c].linkage_of_name =
             entity_table[ft.entity].linkage_of_name;
@@ -1456,7 +1456,7 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
     instantiations.at_index(index).defining = true;
     size_t unsupported_before = unsupported.size();
     InstantiationContext context;
-    enter_instantiation(context, scope_at(entity_table[ft.entity].enclosing),
+    enter_instantiation(context, declaring_scope(ft.entity),
                         definition.declaration);
     declaration_access = Access::Public;
     instantiating = 0;
