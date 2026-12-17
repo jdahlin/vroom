@@ -125,6 +125,7 @@ pp::Context *pp_open(const pp::Opts *o)
 
     common::intern_init();
     p->options = o;
+    p->identifier_hooks = o->asm_mode || (o->cxx >= 20 && o->cxx < 98);
     p->warning_cache_options =
         nullptr; /* (the region may be a previous TU's) */
     {

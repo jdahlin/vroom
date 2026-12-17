@@ -159,6 +159,55 @@ static VNOINLINE VCOLD void macro_named_variadic_warn(pp::Context *p,
         }
 }
 
+/* __VA_OPT__ ( content ), checked where the macro is defined; name: the
+   offset of its name */
+static bool va_opt_check(pp::Context *p, const pp::PpContext *c,
+                         const pp::Macro *m, uint32_t name)
+{
+    const lex::Token *t = m->body;
+
+    for (uint32_t i = 0; i < m->body_count; i++) {
+        if (t[i].kind != lex::LexTokenIdentifier || t[i].id != cc::KwVaOpt)
+            continue;
+        if (i + 1 >= m->body_count || t[i + 1].kind != lex::LexTokenLeftParen) {
+            PP_ERROR(p, c->location + t[i].off,
+                     "missing '(' following __VA_OPT__");
+            return false;
+        }
+        uint32_t e = i + 2, depth = 0;
+
+        for (; e < m->body_count; e++) {
+            if (t[e].kind == lex::LexTokenIdentifier &&
+                t[e].id == cc::KwVaOpt) {
+                PP_ERROR(p, c->location + t[e].off,
+                         "__VA_OPT__ cannot be nested within its own "
+                         "replacement tokens");
+                return false;
+            }
+            if (t[e].kind == lex::LexTokenLeftParen)
+                depth++;
+            else if (t[e].kind == lex::LexTokenRightParen && !depth--)
+                break;
+        }
+        if (e >= m->body_count) {
+            PP_ERROR(p, c->location + name, "unterminated __VA_OPT__ argument");
+            return false;
+        }
+        if (e > i + 2 && t[i + 2].kind == lex::LexTokenHashHash) {
+            PP_ERROR(p, c->location + t[i + 2].off,
+                     "'##' cannot appear at start of __VA_OPT__ argument");
+            return false;
+        }
+        if (e > i + 2 && t[e - 1].kind == lex::LexTokenHashHash) {
+            PP_ERROR(p, c->location + t[e - 1].off,
+                     "'##' cannot appear at end of __VA_OPT__ argument");
+            return false;
+        }
+        i = e;
+    }
+    return true;
+}
+
 VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                         uint32_t e)
 {
@@ -224,6 +273,10 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                          "invalid macro parameter list");
             return;
         }
+        if ((n->flags & pp::PpMacroFlagVaOpt) &&
+            (n->flags & pp::PpMacroFlagVariadic) &&
+            !pp::va_opt_check(p, c, n, vt[b].off))
+            return;
         n->source = c->source;
         if (!n->body_count)
             n->body = pp::macro_empty_body;

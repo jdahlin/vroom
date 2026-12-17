@@ -632,8 +632,18 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
     pp::context_directive_line_push(p, fc, b, e);
     p->in_directive++;
     pp::if_token_advance(&evaluation);
-    r = pp::if_comma_parse(&evaluation, true);
+    /* C++: a constant-expression has no comma operator at its top */
+    if (p->options->cxx)
+        r = pp::if_conditional_parse(&evaluation, true);
+    else
+        r = pp::if_comma_parse(&evaluation, true);
     p->in_directive--;
+    if (!evaluation.failed && p->options->cxx &&
+        evaluation.lookahead.kind == lex::LexTokenComma) {
+        PP_ERROR(p, evaluation.lookahead.loc,
+                 "expected end of line in preprocessor expression");
+        evaluation.failed = true;
+    }
     if (!evaluation.failed && evaluation.lookahead.kind != lex::LexTokenEof) {
         /* clang: at the token, the operand before it underlined */
         pp::DiagSpan sp = {.b = evaluation.primary_first,

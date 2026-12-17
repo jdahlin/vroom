@@ -1,4 +1,5 @@
 /* vcc preprocessor: pp_token_next, the pull interface that returns one expanded token */
+#include <array>
 #include "common/attributes.h"
 #include "port/sync.h"
 #include "pp-internal.h"
@@ -46,10 +47,12 @@ VPRIV void header_cache_mode_set(pp::Context *p, int mode)
  * replaces it by a keyword ([cpp.module]/3, [cpp.import]/4), spelled here as
  * [ext:clang] -E prints it.
  */
-VNOINLINE void module_keyword_mark(pp::Context *p, pp::Ptok *t)
+static void module_keyword_mark(pp::Context *p, pp::Ptok *t)
 {
-    static const char module_keyword[32] = "__preprocessed_module";
-    static const char import_keyword[32] = "__preprocessed_import";
+    static constexpr std::array<char, 32> module_keyword{
+        "__preprocessed_module"};
+    static constexpr std::array<char, 32> import_keyword{
+        "__preprocessed_import"};
     const pp::PpContext *c = &p->contexts[p->context_depth - 1];
 
     if (c->type != pp::PpContextFile || !c->index || c->index >= c->count)
@@ -83,10 +86,20 @@ VNOINLINE void module_keyword_mark(pp::Context *p, pp::Ptok *t)
     if (!follows)
         return;
     if (is_import)
-        t->s = import_keyword;
+        t->s = import_keyword.data();
     else
-        t->s = module_keyword;
+        t->s = module_keyword.data();
     t->len = static_cast<uint32_t>(sizeof "__preprocessed_module" - 1);
+}
+
+VNOINLINE void identifier_hooks_run(pp::Context *p, pp::Ptok *t)
+{
+    if (p->options->asm_mode) {
+        if (t->s[0] == '$')
+            pp::dollar_split(p, t);
+    } else if (t->len == 6) {
+        pp::module_keyword_mark(p, t);
+    }
 }
 
 static VNOINLINE void token_next_slow(pp::Context *p, pp::Ptok *t)
@@ -135,13 +148,6 @@ void token_next(pp::Context *p, pp::Ptok *t)
             return;
         }
     }
-    if (c->type == pp::PpContextFile && c->index < c->count &&
-        pp::module_keyword_possible(p, c->lexed_tokens[c->index].kind,
-                                    c->lexed_tokens[c->index].len))
-        [[unlikely]] {
-        pp::token_next_slow(p, t);
-        return;
-    }
     /* a plain token with nothing owed and no macro: inline, no frame (the rest are tail calls) */
     if (p->output_mode && !p->recording.on && c->index < c->count &&
         !(c->first_flags | p->owed_spacing)) [[likely]] {
@@ -176,10 +182,13 @@ void token_next(pp::Context *p, pp::Ptok *t)
             return;
         }
         if (t->kind == lex::LexTokenIdentifier &&
-            !(t->flags & pp::PpTokenFlagNoExpand) &&
-            (m = pp::macro_table_get(p, t->id))) {
-            pp::token_next_macro(p, t, m);
-            return;
+            !(t->flags & pp::PpTokenFlagNoExpand)) {
+            if ((m = pp::macro_table_get(p, t->id))) {
+                pp::token_next_macro(p, t, m);
+                return;
+            }
+            if (p->identifier_hooks) [[unlikely]]
+                pp::identifier_hooks_run(p, t);
         }
         p->tokens_delivered++;
         return;

@@ -361,6 +361,9 @@ struct MacroDefineRecord;
 struct Context {
     pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
+    /* assembler mode or C++20: identifiers that are no macro have more to
+       do (identifier_hooks_run); one test for C */
+    bool identifier_hooks;
     pp::PpContext *contexts;
     int context_depth, file_context_count;
     common::Arena permanent_region, temporary_region;
@@ -1088,6 +1091,7 @@ static inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
 
 /* the next fully expanded token */
 VPRIV VNOINLINE VCOLD void dollar_split(pp::Context *p, pp::Ptok *t);
+VPRIV void identifier_hooks_run(pp::Context *p, pp::Ptok *t);
 
 static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
                                                       pp::Ptok *t)
@@ -1100,8 +1104,8 @@ static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
         return;
     e = pp::macro_read_token(p, t, 0);
     if (!e) [[likely]] {
-        if (p->options->asm_mode && t->s[0] == '$') [[unlikely]]
-            pp::dollar_split(p, t);
+        if (p->identifier_hooks) [[unlikely]]
+            pp::identifier_hooks_run(p, t);
         return;
     }
     pp::token_expanded_next_slow(p, t, e);
@@ -1109,15 +1113,6 @@ static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
 
 VPRIV bool alternative_token_macro_name(pp::Context *p, uint32_t id,
                                         uint32_t loc);
-VPRIV void module_keyword_mark(pp::Context *p, pp::Ptok *t);
-
-/* C++20 on: the six-character identifier may be `module` or `import` */
-static inline bool module_keyword_possible(const pp::Context *p, unsigned kind,
-                                           uint32_t length)
-{
-    return p->options->cxx >= 20 && p->options->cxx < 98 &&
-           kind == lex::LexTokenIdentifier && length == 6;
-}
 
 static inline VALWAYS_INLINE void token_next_resetting_temporary(pp::Context *p,
                                                                  pp::Ptok *t)
@@ -1127,8 +1122,6 @@ static inline VALWAYS_INLINE void token_next_resetting_temporary(pp::Context *p,
         vregion_truncate(&p->temporary_region,
                          0); /* nothing above file level refers to tmp */
     pp::token_expanded_next(p, t);
-    if (pp::module_keyword_possible(p, t->kind, t->len)) [[unlikely]]
-        pp::module_keyword_mark(p, t);
 }
 
 static inline bool character_is_identifier(unsigned char c)
