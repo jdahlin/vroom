@@ -710,6 +710,8 @@ VPRIV pp::HeaderCacheKey *header_cache_key_get(uint32_t sig, const lex::File *f,
 static inline void token_fill_from_lexer(pp::Ptok *t, const lex::Token *v,
                                          const char *src, uint32_t loc);
 const char *token_spell(const pp::Ptok *t, char *buf, size_t *len);
+/* the bytes of a line splice at s[i] (n: the end); 0: none */
+VPRIV size_t splice_length(const char *s, size_t i, size_t n);
 VPRIV char *token_spell_to(char *dst, const pp::Ptok *t);
 static inline char *token_spell_to_padded(char *dst, const pp::Ptok *t);
 static inline void scratch_token_push(pp::Context *p, const pp::Ptok *t);

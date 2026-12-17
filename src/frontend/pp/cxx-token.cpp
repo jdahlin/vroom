@@ -55,6 +55,7 @@ static const pp::Ptok *cxx_touching(pp::Context *p, const pp::Ptok *t)
 static void cxx_join(pp::Context *p, pp::Ptok *t)
 {
     t->len += p->cxx_ahead.len;
+    t->flags |= p->cxx_ahead.flags & lex::LexTokenFlagSpliced;
     p->cxx_has_ahead = false;
 }
 
@@ -114,6 +115,36 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
         return;
     t->suffix_length = n->len;
     pp::cxx_join(p, k);
+}
+
+const char *cxx_token_spell(const pp::CxxToken *t, char *buf, size_t *len)
+{
+    const pp::Ptok *k = &t->token;
+    const char *s = k->s;
+
+    if (!(k->flags & lex::LexTokenFlagRawString) ||
+        !(k->flags & lex::LexTokenFlagSpliced))
+        return pp::token_spell(k, buf, len);
+    size_t first = 0;
+    size_t last = k->len - 1;
+    while (first < last && s[first] != '"')
+        first++;
+    while (last > first && s[last] != '"')
+        last--;
+    size_t n = 0;
+    for (size_t i = 0; i < k->len;) {
+        size_t splice = 0;
+
+        if (i < first || i > last)
+            splice = pp::splice_length(s, i, k->len);
+        if (splice) {
+            i += splice;
+            continue;
+        }
+        buf[n++] = s[i++];
+    }
+    *len = n;
+    return buf;
 }
 
 uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t)

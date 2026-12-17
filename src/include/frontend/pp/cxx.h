@@ -37,6 +37,14 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t);
  */
 uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t);
 
+/*
+ * t's spelling as [lex.phases]/1 leaves it: without line splices, except
+ * inside a raw string's quotes ([lex.pptoken]/3.1).  t->token.s itself when
+ * it has none, else built in buf, which must hold t->token.len bytes.  What
+ * a literal's value is computed from.
+ */
+const char *cxx_token_spell(const pp::CxxToken *t, char *buf, size_t *len);
+
 } // namespace pp
 
 #endif

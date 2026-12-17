@@ -48,6 +48,40 @@ static int locations(pp::Opts o)
     return 0;
 }
 
+/* spellings without splices, but for those a raw string holds */
+static int spellings(pp::Opts o)
+{
+    static constexpr const char *source = "a\\\nb \"c\\\nd\"_x "
+                                          "u8\\\nR\"(e\\\nf)\"\n";
+    static constexpr const char *expected =
+        "ab|\"cd\"_x|u8R\"(e\\\nf)\"|";
+    o.main_src = source;
+    o.main_len = strlen(source);
+    pp::Context *p = pp::pp_open(&o);
+    if (!p)
+        return 2;
+    std::array<char, 256> out{};
+    size_t n = 0;
+    for (;;) {
+        pp::CxxToken t{};
+        pp::cxx_token_next(p, &t);
+        if (t.token.kind == lex::LexTokenEof)
+            break;
+        std::array<char, 64> buf{};
+        size_t length = 0;
+        const char *s = pp::cxx_token_spell(&t, buf.data(), &length);
+        n += static_cast<size_t>(snprintf(out.data() + n, out.size() - n,
+                                          "%.*s|", static_cast<int>(length),
+                                          s));
+    }
+    pp::pp_close(p);
+    if (strcmp(out.data(), expected)) {
+        fprintf(stderr, "got:      %s\nexpected: %s\n", out.data(), expected);
+        return 1;
+    }
+    return 0;
+}
+
 int main()
 {
     static constexpr const char *source =
@@ -90,5 +124,8 @@ int main()
         fprintf(stderr, "got:      %s\nexpected: %s\n", out.data(), expected);
         return 1;
     }
-    return locations(o);
+    int failed = locations(o);
+    if (failed)
+        return failed;
+    return spellings(o);
 }

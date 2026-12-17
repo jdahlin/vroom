@@ -24,7 +24,7 @@ static inline void token_eof_make(pp::Ptok *t)
     t->kind = lex::LexTokenEof;
 }
 
-static size_t splice_length(const char *s, size_t i, size_t n)
+VPRIV size_t splice_length(const char *s, size_t i, size_t n)
 {
     size_t j;
 
