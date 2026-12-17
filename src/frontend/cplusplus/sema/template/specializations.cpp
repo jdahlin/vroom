@@ -2482,7 +2482,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
            "= delete" (instantiate) is not its definition; its own
            deleted definition sets the flag again */
         entity_table[e].deleted = false;
-        set_gnu_attributes(e, g, symbol_flags);
+        set_gnu_attributes(function_or_variable_of(e), g, symbol_flags);
         /* its first declaration is this one, not the template's
            (clang's name of it, which a lookup claim gives) */
         entity_table[e].first_declaration = 0;

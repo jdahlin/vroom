@@ -2899,7 +2899,8 @@ bool SemanticAnalysis::makes_no_effect(SemanticIndex n) const
         const SemanticNode &callee = semantics[call_node.callee()];
         return !call_node.object() && call_node.arguments_count() == 1 &&
                callee.kind == SemanticNode::Kind::Entity &&
-               cxx_library_builtin(callee.entity_a()) &&
+               cxx_library_builtin(
+                   function_or_variable_of(callee.entity_a())) &&
                makes_no_effect(semantics.nodes(call_node.arguments_first())[0]);
     }
     default:

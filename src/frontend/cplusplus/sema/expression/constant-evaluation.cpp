@@ -2604,7 +2604,7 @@ Constness SemanticAnalysis::complete_object_has_member(QualifiedType t,
    or the most derived object it is part of */
 Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
                                                uint32_t place,
-                                               EntityIndex member,
+                                               sema::FieldOrFunction member,
                                                uint32_t &out) const
 {
     sema::Scope target = scope_at(entity_table[member].enclosing);
@@ -2809,7 +2809,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             return c;
         if (entity_table[member].kind == Entity::Kind::Function)
             return CONST_UNKNOWN;
-        c = member_class_place(state, whole_object, member, whole_object);
+        c = member_class_place(state, whole_object,
+                               field_or_function_of(member), whole_object);
         if (c != Constness::Constant)
             return c;
         state.evaluated_node = whole_tree;
@@ -9263,7 +9264,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        std::__addressof are constexpr, the others when declared so */
     if (!x.as<SemanticNode::Kind::Call>().object() &&
         x.as<SemanticNode::Kind::Call>().arguments_count() == 1 &&
-        cxx_library_builtin(called)) {
+        cxx_library_builtin(function_or_variable_of(called))) {
         EntityIndex t = specialized_template(called);
         if (!entity_table[called].constexpr_ &&
             !named(declared_of(t), "addressof") &&
@@ -9290,8 +9291,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     }
     {
         bool handled = false;
-        Constness allocation =
-            evaluate_allocation_call(state, called, x, v, handled);
+        Constness allocation = evaluate_allocation_call(
+            state, function_or_variable_of(called), x, v, handled);
         if (handled)
             return allocation;
     }
@@ -9359,7 +9360,8 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
             if (c != Constness::Constant)
                 return c;
             if (!element_is_self) {
-                c = member_class_place(state, place, called, place);
+                c = member_class_place(state, place,
+                                       field_or_function_of(called), place);
                 if (c != Constness::Constant)
                     return c;
                 self = ConstantValue();
@@ -9811,11 +9813,9 @@ uint32_t SemanticAnalysis::allocation_owner(const ConstantEvaluation &state,
  * ends it, p the pointer allocate gave.  An allocation not deallocated by
  * the end of the evaluation is not a constant expression (heap_live).
  */
-Constness SemanticAnalysis::evaluate_allocation_call(ConstantEvaluation &state,
-                                                     EntityIndex called,
-                                                     const SemanticNode &call,
-                                                     ConstantValue &v,
-                                                     bool &handled)
+Constness SemanticAnalysis::evaluate_allocation_call(
+    ConstantEvaluation &state, sema::FunctionOrVariable called,
+    const SemanticNode &call, ConstantValue &v, bool &handled)
 {
     handled = false;
     const Entity &e = entity_table[called];

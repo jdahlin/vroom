@@ -1735,7 +1735,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        the argument odr-uses it ([basic.def.odr]/5), so it is instantiated
        with the translation unit's other needed members */
     if (static_member && x.kind == Entity::Kind::Function && !unevaluated)
-        mark_needed(e);
+        mark_needed(function_or_variable_of(e));
     /* [temp.arg.nontype]/2: an object of thread storage duration has no
        address that is the same in each thread: clang's "refers to
        thread-local object" */

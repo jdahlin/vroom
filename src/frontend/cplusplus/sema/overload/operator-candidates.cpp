@@ -894,7 +894,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         call_syntax.append(ordered_syntax[i]);
     }
     if (contains_placeholder(entity_table[f].type)) {
-        VTRY(ur, undeduced_use(at, f));
+        VTRY(ur, undeduced_use(at, function_or_variable_of(f)));
         callee.type = entity_table[f].type;
         if (callee.node)
             callee.node =

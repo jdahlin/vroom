@@ -2742,6 +2742,7 @@ struct MemberTail {
 #include "frontend/cplusplus/sema/class-type.h"
 #include "frontend/cplusplus/sema/function-type.h"
 #include "frontend/cplusplus/sema/template-name-type.h"
+#include "frontend/cplusplus/sema/pair-type.h"
 #include "frontend/cplusplus/sema/variable-type.h"
 #include "frontend/cplusplus/sema/field-type.h"
 #include "frontend/cplusplus/sema/compound-type.h"
@@ -2911,6 +2912,14 @@ class SemanticAnalysis
     sema::Declared declared_of(EntityIndex e) const;
     Optional<sema::TemplateName> as_template_name(EntityIndex e) const;
     sema::TemplateName template_name_of(EntityIndex e) const;
+    Optional<sema::FunctionOrVariable>
+    as_function_or_variable(EntityIndex e) const;
+    sema::FunctionOrVariable function_or_variable_of(EntityIndex e) const;
+    Optional<sema::VariableOrBinding>
+    as_variable_or_binding(EntityIndex e) const;
+    sema::VariableOrBinding variable_or_binding_of(EntityIndex e) const;
+    Optional<sema::FieldOrFunction> as_field_or_function(EntityIndex e) const;
+    sema::FieldOrFunction field_or_function_of(EntityIndex e) const;
     sema::Function function_of(EntityIndex e) const;
     Optional<sema::Variable> as_variable(EntityIndex e) const;
     sema::Variable variable_of(EntityIndex e) const;
@@ -5036,8 +5045,8 @@ class SemanticAnalysis
     void join_gnu_attributes(GnuAttributeSet &declarator,
                              const GnuAttributeSet &declaration);
     /* what of g describes the entity e, of the flags those in kept */
-    void set_gnu_attributes(EntityIndex e, const GnuAttributeSet &g,
-                            GnuFlags kept);
+    void set_gnu_attributes(sema::FunctionOrVariable e,
+                            const GnuAttributeSet &g, GnuFlags kept);
     /* a declaration that takes no attributes of the symbol or its layout
        (a friend, a special member, a lambda): one among flags, or a
        section, is refused rather than left out */
@@ -5480,7 +5489,7 @@ class SemanticAnalysis
     EntityIndex dmi_enclosing_function;
     /* [dcl.spec.auto]/11: a use of e, whose type may have an undeduced
        placeholder */
-    AnalysisResult undeduced_use(TokenIndex t, EntityIndex e);
+    AnalysisResult undeduced_use(TokenIndex t, sema::FunctionOrVariable e);
     /* the member function bodies of the class being defined that wait for
        its closing brace (defining_bodies, of defining_bodies_class) */
     Optional<OwnedArray<SyntaxRef> &> defining_bodies;
@@ -5900,7 +5909,8 @@ class SemanticAnalysis
     /* the capture of local variable e named at t in the current lambda's
        body, and the access to its member (the odr-use of e) */
     AnalysisResult capture_variable(LambdaContext &l, TokenIndex t,
-                                    EntityIndex e, ExpressionMeaning &m);
+                                    sema::VariableOrBinding e,
+                                    ExpressionMeaning &m);
     /* the lambda whose compound-statement is analysed now (its body, not a
        local class's member function in it), if any */
     Optional<LambdaContext &> current_lambda();
@@ -5960,9 +5970,9 @@ class SemanticAnalysis
                                            QualifiedType type);
     /* the entity e of an enclosing function named at t in the body: its
        capture's member ([expr.prim.lambda.capture]/11) */
-    bool captured_by_name(EntityIndex e);
-    bool reference_entity(EntityIndex e) const;
-    AnalysisResult captured_entity(TokenIndex t, EntityIndex e,
+    bool captured_by_name(sema::VariableOrBinding e);
+    bool reference_entity(sema::VariableOrBinding e) const;
+    AnalysisResult captured_entity(TokenIndex t, sema::VariableOrBinding e,
                                    ExpressionMeaning &m, bool &deferred,
                                    bool &plain);
     /* this in the body: the captured this ([expr.prim.lambda.capture]/12) */
@@ -6330,7 +6340,7 @@ class SemanticAnalysis
     OwnedArray<DeferredNeed> deferred_needs;
     /* ... by needed */
     mutable RecordChains deferred_needs_by_needed;
-    void mark_needed(EntityIndex function);
+    void mark_needed(sema::FunctionOrVariable function);
     bool pass_deferred_needs();
     bool emitted_functions_needed();
     bool static_member_destructor_needed(QualifiedType type);
@@ -7125,7 +7135,7 @@ class SemanticAnalysis
     /* [expr.const]/5.18: ::operator new(n) and ::operator delete(p) called
        in the evaluation (handled false: the call is some other) */
     Constness evaluate_allocation_call(ConstantEvaluation &state,
-                                       EntityIndex called,
+                                       sema::FunctionOrVariable called,
                                        const SemanticNode &call,
                                        ConstantValue &v, bool &handled);
     /* [expr.static.cast]/13: the cast of an allocation's pointer to T*:
@@ -7226,7 +7236,7 @@ class SemanticAnalysis
     Constness complete_object_has_member(QualifiedType t,
                                          sema::Class target) const;
     Constness member_class_place(const ConstantEvaluation &state,
-                                 uint32_t place, EntityIndex member,
+                                 uint32_t place, sema::FieldOrFunction member,
                                  uint32_t &out) const;
     Constness evaluate_object(ConstantEvaluation &state, SemanticIndex node,
                               uint32_t &object);
@@ -7835,7 +7845,8 @@ class SemanticAnalysis
                                  EntityIndex written_class = 0);
     /* [class.mfct.non-static]/2: a name of a non-static member used in a
        member function: (*this).name */
-    AnalysisResult implicit_member_access(TokenIndex at, EntityIndex e,
+    AnalysisResult implicit_member_access(TokenIndex at,
+                                          sema::FieldOrFunction e,
                                           ExpressionMeaning &m,
                                           EntityIndex naming = {});
     bool overload_set_called(TokenIndex t, sema::Declared e) const;
@@ -9082,7 +9093,7 @@ class SemanticAnalysis
        is not instantiated.  resolving_calls counts the overload
        resolutions of calls under way (call): a specialization instantiated
        there is a called function's candidate, not a use of its name */
-    bool cxx_library_builtin(EntityIndex f) const;
+    bool cxx_library_builtin(sema::FunctionOrVariable f) const;
 
   private:
     uint32_t resolving_calls = 0;
@@ -10998,7 +11009,7 @@ class SemanticAnalysis
        inline (1), else unique to the translation unit (2); 0 for any other
        function */
     uint8_t default_argument_closure_context(EntityIndex function) const;
-    bool specialization_visible(EntityIndex e) const;
+    bool specialization_visible(sema::FunctionOrVariable e) const;
     bool unit_local(sema::Declared e) const;
     bool unit_local_uncached(sema::Declared e) const;
     /* unit_local's answers within one outermost query of it,
@@ -11848,7 +11859,8 @@ class SemanticAnalysis
     void address_of_glvalue(TokenIndex at, ExpressionMeaning &m);
     /* [expr.unary.op]/3.1: &C::m, of the non-static member e named at t */
     AnalysisResult address_of_bit_field(TokenIndex t);
-    AnalysisResult member_pointer_constant(TokenIndex t, EntityIndex e,
+    AnalysisResult member_pointer_constant(TokenIndex t,
+                                           sema::FieldOrFunction e,
                                            ExpressionMeaning &m,
                                            sema::Class naming = {});
     /* [expr.call]: the call of the function f (whose type is function_type;
@@ -12107,7 +12119,8 @@ class SemanticAnalysis
                                        DeclaratorMeaning &m);
     /* [over.literal]/2-6: the rules of the declaration n of literal
        operator f */
-    AnalysisResult literal_operator_declaration(SyntaxRef n, EntityIndex f);
+    AnalysisResult literal_operator_declaration(SyntaxRef n,
+                                                sema::FunctionOrVariable f);
     /* [lex.ext]: the user-defined-literal t as its literal operator's call */
     AnalysisResult user_defined_literal(TokenIndex t, ExpressionMeaning &m);
     AnalysisResult floating_literal_call(TokenIndex t, const char *s,
@@ -12359,6 +12372,7 @@ struct AbiNames {
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "frontend/cplusplus/sema/compound.h"
+#include "frontend/cplusplus/sema/pair.h"
 #include "frontend/cplusplus/sema/handle-functions.h"
 
 #endif

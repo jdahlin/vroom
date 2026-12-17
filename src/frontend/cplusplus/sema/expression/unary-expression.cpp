@@ -1064,10 +1064,10 @@ uint64_t SemanticAnalysis::member_pointer_offset(sema::Field member) const
  * designating C::m."  C is the class m is declared in, whatever class the
  * nested-name-specifier names.
  */
-AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
-                                                         EntityIndex e,
-                                                         ExpressionMeaning &m,
-                                                         sema::Class naming)
+AnalysisResult
+SemanticAnalysis::member_pointer_constant(TokenIndex t, sema::FieldOrFunction e,
+                                          ExpressionMeaning &m,
+                                          sema::Class naming)
 {
     const Entity &x = entity_table[e];
     EntityIndex c = x.enclosing;

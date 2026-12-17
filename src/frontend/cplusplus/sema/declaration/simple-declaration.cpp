@@ -2076,7 +2076,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                               function_of(declared_entity));
         }
         if (r == AnalysisResult::WellFormed && m.literal_operator)
-            r = literal_operator_declaration(declaration, declared_entity);
+            r = literal_operator_declaration(
+                declaration, function_or_variable_of(declared_entity));
     }
     last_declared = declared_entity;
     /* what declare made of the declarator: from here on a function or a
@@ -2210,9 +2211,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             entity_table.set(x, &EntityDetails::gnu_cleanup, g.gnu_cleanup);
             /* [basic.def.odr]: leaving the scope calls it (a header's
                inline function is analysed only when used) */
-            mark_needed(g.gnu_cleanup);
+            mark_needed(function_or_variable_of(g.gnu_cleanup));
         }
-        set_gnu_attributes(declared_entity, g, gnu_flags);
+        set_gnu_attributes(function_or_variable_of(declared_entity), g,
+                           gnu_flags);
         if (object_alignment > x.details().alignment)
             entity_table.set(x, &EntityDetails::alignment, object_alignment);
         if (gnu_flags.has(GnuFlag::DiagnoseIf))

@@ -4319,7 +4319,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
            function named by its node, expression_node) */
         if (!instantiation_depth && !entity_table[called].member_needed_by)
             entity_table[called].member_needed_by = current_declaration;
-        mark_needed(called);
+        mark_needed(function_or_variable_of(called));
     }
     if (member) {
         /* the member function, as an lvalue of its type; the object's

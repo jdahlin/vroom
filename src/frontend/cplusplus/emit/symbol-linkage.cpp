@@ -44,7 +44,7 @@ SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
     const Entity &x = analysis.entity_table[e];
     SymbolLinkage out;
     if (x.linkage_of_name == Entity::Linkage::Internal &&
-        !analysis.specialization_visible(e))
+        !analysis.specialization_visible(analysis.function_or_variable_of(e)))
         out.storage = SymbolStorage::Local;
     /* [impl.clang] clang gives an overloadable function a mangled
        name even with C language linkage; its definition here (glibc's

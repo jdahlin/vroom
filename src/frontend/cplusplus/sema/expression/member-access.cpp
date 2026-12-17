@@ -464,7 +464,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
  * postfix-expression to the left of the . operator."
  */
 AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
-                                                        EntityIndex e,
+                                                        sema::FieldOrFunction e,
                                                         ExpressionMeaning &m,
                                                         EntityIndex naming)
 {

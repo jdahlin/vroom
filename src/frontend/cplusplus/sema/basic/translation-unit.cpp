@@ -72,7 +72,7 @@ bool SemanticAnalysis::unnamed_class_object(QualifiedType t) const
  * ([temp.expl.spec]; static on it is ignored with a warning, but the
  * variable stays local, as clang).
  */
-bool SemanticAnalysis::specialization_visible(EntityIndex e) const
+bool SemanticAnalysis::specialization_visible(sema::FunctionOrVariable e) const
 {
     const Entity &x = entity_table[e];
     return (x.kind == Entity::Kind::Function ||

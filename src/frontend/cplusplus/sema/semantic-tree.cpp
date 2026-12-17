@@ -89,11 +89,11 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
            this declaration's error, instantiate_pending) */
         if (!instantiation_depth && !entity_table[destructor].member_needed_by)
             entity_table[destructor].member_needed_by = current_declaration;
-        mark_needed(destructor);
+        mark_needed(function_or_variable_of(destructor));
     }
 }
 
-void SemanticAnalysis::mark_needed(EntityIndex function)
+void SemanticAnalysis::mark_needed(sema::FunctionOrVariable function)
 {
     if (needs_deferred_by) {
         /* ([basic.def.odr]: a recursive function's use of itself in a
@@ -135,7 +135,7 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
         if (r.node == node)
             for (uint32_t i = 0; i < r.count; i++) {
                 EntityIndex f = default_argument_needed[r.first + i];
-                mark_needed(f);
+                mark_needed(function_or_variable_of(f));
                 /* [temp.inst]/12: the default argument was analysed
                    unevaluated; its use in a call needs a function
                    template specialization's definition.  Constructors'
@@ -259,7 +259,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             if (!instantiation_depth &&
                 !entity_table[function].member_needed_by)
                 entity_table[function].member_needed_by = current_declaration;
-            mark_needed(function);
+            mark_needed(function_or_variable_of(function));
         }
         require_complete(m.type);
         /* [class.dtor]/15 and [expr.new]/10: the object a non-array

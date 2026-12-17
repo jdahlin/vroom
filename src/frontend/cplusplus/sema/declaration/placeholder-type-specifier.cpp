@@ -1051,7 +1051,8 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
  * or used in its body before a return statement.  A variable or function
  * whose initializer or body analysis did not finish is unsupported.
  */
-AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
+AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t,
+                                               sema::FunctionOrVariable e)
 {
     const Entity &x = entity_table[e];
     if (x.kind == Entity::Kind::Function &&

@@ -1634,7 +1634,7 @@ void SemanticAnalysis::join_gnu_attributes(GnuAttributeSet &declarator,
         declarator.ext_vector = declaration.ext_vector;
 }
 
-void SemanticAnalysis::set_gnu_attributes(EntityIndex e,
+void SemanticAnalysis::set_gnu_attributes(sema::FunctionOrVariable e,
                                           const GnuAttributeSet &g,
                                           GnuFlags kept)
 {

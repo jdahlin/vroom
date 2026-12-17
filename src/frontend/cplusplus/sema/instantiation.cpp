@@ -362,7 +362,8 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
     InstantiationRecord &x = instantiations.at_index(index);
     /* [ext.clang] a call of a C++ library builtin is the builtin's: its
        definition is not instantiated */
-    if (needed && resolving_calls && cxx_library_builtin(specialization))
+    if (needed && resolving_calls &&
+        cxx_library_builtin(function_or_variable_of(specialization)))
         needed = false;
     /* [dcl.spec.auto]/12: "Return type deduction for a templated function
        with a placeholder in its declared type occurs when the definition
@@ -386,7 +387,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
        until pass_deferred_needs marks them needed */
     if (!deducing && needs_deferred_by &&
         entity_table[needs_deferred_by].implicit) {
-        mark_needed(specialization);
+        mark_needed(function_or_variable_of(specialization));
         return AnalysisResult::WellFormed;
     }
     /* (a template declared, not yet defined: its definition may come

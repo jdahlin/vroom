@@ -910,7 +910,7 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     if (!unevaluated && entity_table[chosen].kind == Entity::Kind::Function) {
         if (!instantiation_depth && !entity_table[chosen].member_needed_by)
             entity_table[chosen].member_needed_by = current_declaration;
-        mark_needed(chosen);
+        mark_needed(function_or_variable_of(chosen));
     }
     /* the name is analysed as the function chosen (id_expression) */
     overload_target_token = set.at;

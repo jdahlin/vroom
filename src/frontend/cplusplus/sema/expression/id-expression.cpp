@@ -421,7 +421,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     if (entity_table[e].kind == Entity::Kind::Enumerator)
         return enumerator_value(t, e, m);
     if (contains_placeholder(entity_table[e].type)) {
-        VTRY(r, undeduced_use(t, e));
+        VTRY(r, undeduced_use(t, function_or_variable_of(e)));
     }
     if (entity_table[e].kind == Entity::Kind::StructuredBinding)
         return structured_binding_use(t, e, m);
@@ -516,7 +516,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
             "forms a pointer to member",
             "dcl.fct.default");
     if (x.nonstatic_member)
-        return implicit_member_access(t, e, m);
+        return implicit_member_access(t, field_or_function_of(e), m);
     /* [class.access]/4: of an overload set called, the function selected
        is checked (call_function) */
     if (!overload_set_called(t, declared_of(e))) {
@@ -642,11 +642,12 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                    variable it is bound to (unless the lambda captures it by
                    name) */
                 if (x.details().constant_referent && !forced_odr_use &&
-                    !captured_by_name(e))
+                    !captured_by_name(variable_or_binding_of(e)))
                     return named_entity(t, x.details().constant_referent, m,
                                         record_use);
                 bool plain = false;
-                VTRY(r, captured_entity(t, e, m, deferred_use, plain));
+                VTRY(r, captured_entity(t, variable_or_binding_of(e), m,
+                                        deferred_use, plain));
                 if (!plain)
                     return AnalysisResult::WellFormed;
                 if (unevaluated && !deferred_use) {
@@ -1221,10 +1222,10 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         VTRY(r, deleted_use(t, function_of(e)));
     }
     if (contains_placeholder(x.type)) {
-        VTRY(r, undeduced_use(t, e));
+        VTRY(r, undeduced_use(t, function_or_variable_of(e)));
     }
     if (x.nonstatic_member && n == member_pointer_operand)
-        return member_pointer_constant(t, e, m, naming);
+        return member_pointer_constant(t, field_or_function_of(e), m, naming);
     if (x.nonstatic_member && default_argument_function &&
         unevaluated == default_argument_unevaluated && !current_lambda())
         return ill_formed_at_token(
@@ -1234,7 +1235,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
             "forms a pointer to member",
             "dcl.fct.default");
     if (x.nonstatic_member)
-        return implicit_member_access(t, e, m, naming);
+        return implicit_member_access(t, field_or_function_of(e), m, naming);
     /* [impl.clang]: -fms-compatibility takes a dependent type name without
        typename where a type-id may stand (sizeof's parenthesized operand,
        with clang's -Wtypename-missing), not as an expression's operand */

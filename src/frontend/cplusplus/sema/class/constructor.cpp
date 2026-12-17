@@ -4725,7 +4725,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         EntityIndex dtor = owner.destructor();
         if (dtor && !instantiation_depth) {
             entity_table[dtor].member_needed_by = definition;
-            mark_needed(dtor);
+            mark_needed(function_or_variable_of(dtor));
         }
     }
     if (g.special == Entity::SpecialMember::Constructor &&
@@ -4765,7 +4765,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
             if (!dtor || instantiation_depth)
                 continue;
             entity_table[dtor].member_needed_by = definition;
-            mark_needed(dtor);
+            mark_needed(function_or_variable_of(dtor));
         }
     }
     return result;

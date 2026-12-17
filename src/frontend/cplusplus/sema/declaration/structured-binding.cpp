@@ -894,7 +894,8 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
                 current_declaration, "basic.def.odr",
                 "a use of a binding from another function");
         bool deferred = false, plain = false;
-        VTRY(captured, captured_entity(t, b, m, deferred, plain));
+        VTRY(captured,
+             captured_entity(t, variable_or_binding_of(b), m, deferred, plain));
         if (!plain) {
             m.entity = 0;
             m.binding = b;

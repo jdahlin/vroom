@@ -91,8 +91,9 @@ AnalysisResult SemanticAnalysis::literal_operator_id(LiteralOperatorId id,
     return AnalysisResult::WellFormed;
 }
 
-AnalysisResult SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
-                                                              EntityIndex f)
+AnalysisResult
+SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
+                                               sema::FunctionOrVariable f)
 {
     const Entity &x = entity_table[f];
     /* [over.literal]/2: "A declaration whose declarator-id is a

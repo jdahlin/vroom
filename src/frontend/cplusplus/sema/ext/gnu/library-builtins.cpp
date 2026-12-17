@@ -2594,7 +2594,7 @@ AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
  * addressof or __addressof, with one parameter (clang: "Unrelated move
  * functions are not the builtin", std::move(T, T))
  */
-bool SemanticAnalysis::cxx_library_builtin(EntityIndex f) const
+bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
 {
     const Entity &x = entity_table[f];
     if (x.kind != Entity::Kind::Function || !x.instantiation)

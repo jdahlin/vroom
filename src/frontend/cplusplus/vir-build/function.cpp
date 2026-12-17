@@ -15793,7 +15793,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     }
     /* [ext:gnu_library_builtins] std::move, forward, addressof and their
        kin: the argument's object, no call */
-    if (a.cxx_library_builtin(e)) {
+    if (a.cxx_library_builtin(a.function_or_variable_of(e))) {
         if (call_node.arguments_count() != 1)
             return refused("a library builtin of several arguments");
         return reference(a.semantics.nodes(call_node.arguments_first())[0]);
