@@ -272,7 +272,8 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             Entity copy = entity_table[prior];
             entity_table.set(copy, &EntityDetails::next_overload, 0);
             entity_table.set(copy, &EntityDetails::using_shadow_of, prior);
-            EntityIndex shadow = new_function(name, copy.enclosing);
+            const sema::FunctionDeclaration shadow =
+                new_function(name, copy.enclosing);
             EntityIndex held = make_held_name(name, c);
             entity_table.set(entity_table[held],
                              &EntityDetails::using_shadow_of,
@@ -288,7 +289,8 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
                 entity_table.set(other, &EntityDetails::next_overload, 0);
                 entity_table.set(other, &EntityDetails::using_shadow_of,
                                  introduced);
-                EntityIndex copied = new_function(name, other.enclosing);
+                const sema::FunctionDeclaration copied =
+                    new_function(name, other.enclosing);
                 entity_table[copied] = other;
                 entity_table.set(entity_table[last],
                                  &EntityDetails::next_overload, copied);

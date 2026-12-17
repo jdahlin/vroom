@@ -1290,14 +1290,14 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         return not_supported_because(declaration, "dcl.constexpr",
                                      "a constexpr constructor or destructor of "
                                      "a class with virtual bases");
-    EntityIndex e = new_function(c.name(), c);
+    const sema::FunctionDeclaration e = new_function(c.name(), c);
     Entity &x = entity_table[e];
-    x.type = type;
+    e.declare_type(type);
     x.trailing_requires = trailing_requires;
     if (requires_clause)
         entity_table.set(x, &EntityDetails::trailing_constraint,
                          requires_clause);
-    x.exceptions = resolved_exceptions(m.exceptions, type, m.gnu_flags);
+    e.declare_exceptions(resolved_exceptions(m.exceptions, type, m.gnu_flags));
     /* [class.mem]/6: a noexcept-specifier analysed at the class's closing
        } (member_noexcept_specifiers), as a member function's (abseil's
        FixedArray(const FixedArray&) noexcept(NoexceptCopyable())) */
@@ -3942,19 +3942,17 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                     v, {parameters.data(), base_type.parameter_count},
                     base_type.variadic, base_type.non_throwing),
                 cv_none);
-            EntityIndex e = new_function(c.name(), c);
+            const sema::FunctionDeclaration e = new_function(c.name(), c);
             Entity &f = entity_table[e];
-            f.type = type;
-            f.nonstatic_member = true;
-            f.special = Entity::SpecialMember::Constructor;
-            f.inline_ = true;
-            f.defined = true;
-            f.implicit = true;
+            e.declare_type(type);
+            e.declare_nonstatic_member();
+            e.declare_special_member(Entity::SpecialMember::Constructor);
+            e.define_implicitly();
             entity_table.set(f, &EntityDetails::inherited_constructor, k);
-            f.linkage_of_name = c.linkage_of_name();
-            f.explicit_ = entity_table[k].explicit_;
-            f.deleted = entity_table[k].deleted || others_deleted;
-            f.access = entity_table[k].access;
+            e.declare_linkage(c.linkage_of_name());
+            e.declare_explicit(entity_table[k].explicit_);
+            e.declare_deleted(entity_table[k].deleted || others_deleted);
+            e.declare_access(entity_table[k].access);
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
             f.unknown_defaults = entity_table[k].unknown_defaults;
@@ -4014,23 +4012,21 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
             chosen = s.constructor;
             return AnalysisResult::WellFormed;
         }
-    EntityIndex e = new_function(c.name(), c);
+    const sema::FunctionDeclaration e = new_function(c.name(), c);
     const Entity from = entity_table[inner];
     Entity &f = entity_table[e];
-    f.type = from.type;
-    f.nonstatic_member = true;
-    f.special = Entity::SpecialMember::Constructor;
-    f.inline_ = true;
-    f.defined = true;
-    f.implicit = true;
+    e.declare_type(from.type);
+    e.declare_nonstatic_member();
+    e.declare_special_member(Entity::SpecialMember::Constructor);
+    e.define_implicitly();
     f.constexpr_ = from.constexpr_;
     entity_table.set(f, &EntityDetails::inherited_constructor, inner);
     /* ([abi:mangling]: its name has the specialization's arguments) */
     f.instantiation = from.instantiation;
-    f.linkage_of_name = c.linkage_of_name();
-    f.explicit_ = from.explicit_;
-    f.deleted = from.deleted;
-    f.access = from.access;
+    e.declare_linkage(c.linkage_of_name());
+    e.declare_explicit(from.explicit_);
+    e.declare_deleted(from.deleted);
+    e.declare_access(from.access);
     entity_table.set(f, &EntityDetails::first_default,
                      from.details().first_default);
     entity_table.set(f, &EntityDetails::default_arguments,
@@ -4177,19 +4173,17 @@ EntityIndex SemanticAnalysis::declare_implicit(sema::Class c,
     QualifiedType type = QualifiedType::make(
         type_table.function(v, {&parameter, count}, false, non_throwing),
         cv_none);
-    EntityIndex e = new_function(c.name(), c);
+    const sema::FunctionDeclaration e = new_function(c.name(), c);
     Entity &f = entity_table[e];
-    f.type = type;
-    f.nonstatic_member = true;
-    f.special = Entity::SpecialMember::Constructor;
+    e.declare_type(type);
+    e.declare_nonstatic_member();
+    e.declare_special_member(Entity::SpecialMember::Constructor);
     if (destructor)
-        f.special = Entity::SpecialMember::Destructor;
+        e.declare_special_member(Entity::SpecialMember::Destructor);
     if (destructor)
         f.exceptions.allows = ExceptionSpecification::Allowance::None;
-    f.inline_ = true;
-    f.defined = true;
-    f.implicit = true;
-    f.linkage_of_name = c.linkage_of_name();
+    e.define_implicitly();
+    e.declare_linkage(c.linkage_of_name());
     if (destructor)
         entity_table.set(entity_table[c], &EntityDetails::destructor, e);
     else

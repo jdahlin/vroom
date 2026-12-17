@@ -82,18 +82,18 @@ void SemanticAnalysis::declare_implicit_allocation_function(
     bool allocation =
         kind == AllocationFunction::New || kind == AllocationFunction::NewArray;
     uint32_t name = allocation_function_name(kind);
-    EntityIndex e = new_function(name, 0);
+    const sema::FunctionDeclaration e = new_function(name, 0);
     Entity &x = entity_table[e];
     /* [basic.stc.dynamic]/2: the deallocation functions are declared
        noexcept, part of their type since C++17 */
     bool non_throwing =
         !allocation && tokens.files.behavior.has(
                            LanguageFeature::ExceptionSpecificationInType);
-    x.type = QualifiedType::make(
+    e.declare_type(QualifiedType::make(
         type_table.function(result, {parameters, count}, false, non_throwing),
-        cv_none);
-    x.linkage_of_name = Entity::Linkage::External;
-    x.operator_function = true;
+        cv_none));
+    e.declare_linkage(Entity::Linkage::External);
+    e.declare_operator();
     entity_table.set(x, &EntityDetails::allocation, kind);
     x.implicit = true;
     /* [except.spec]/12: a deallocation function with no explicit

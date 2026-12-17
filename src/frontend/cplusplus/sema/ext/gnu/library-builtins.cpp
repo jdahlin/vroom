@@ -182,11 +182,11 @@ EntityIndex SemanticAnalysis::declare_builtin(
     CheckedSpan<const QualifiedType> parameters, bool variadic, GnuFlags flags,
     bool non_throwing)
 {
-    EntityIndex e = new_function(symbol, 0);
-    entity_table[e].type = QualifiedType::make(
+    const sema::FunctionDeclaration e = new_function(symbol, 0);
+    e.declare_type(QualifiedType::make(
         type_table.function(result, parameters, variadic, non_throwing),
-        cv_none);
-    entity_table[e].linkage_of_name = Entity::Linkage::External;
+        cv_none));
+    e.declare_linkage(Entity::Linkage::External);
     entity_table.give_c_linkage(e);
     entity_table[e].gnu_flags = flags;
     entity_table.bind(0, name, e);

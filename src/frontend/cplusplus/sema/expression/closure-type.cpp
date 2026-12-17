@@ -88,10 +88,10 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     static constexpr char invoke_spelling[] = "__invoke";
     uint32_t invoke_name =
         tokens.pp.identifier(invoke_spelling, sizeof invoke_spelling - 1) + 1;
-    EntityIndex invoke = new_function(invoke_name, c);
-    entity_table[invoke].type = function_type;
-    entity_table[invoke].inline_ = true;
-    entity_table[invoke].defined = true;
+    const sema::FunctionDeclaration invoke = new_function(invoke_name, c);
+    invoke.declare_type(function_type);
+    invoke.declare_inline();
+    invoke.define();
     entity_table.add_declaration(invoke, n);
     if (!entity_table.find(c, invoke_name))
         entity_table.bind(c, invoke_name, invoke);
@@ -100,18 +100,18 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     bool non_throwing = tokens.files.behavior.has(
         LanguageFeature::ExceptionSpecificationInType);
     uint32_t conversion_name = conversion_function_name();
-    EntityIndex conversion = new_function(conversion_name, c);
-    entity_table[conversion].type = QualifiedType::make(
-        type_table.function(pointer, {}, false, non_throwing), cv_none);
-    entity_table[conversion].nonstatic_member = true;
-    entity_table[conversion].member_cv = cv_const;
+    const sema::FunctionDeclaration conversion =
+        new_function(conversion_name, c);
+    conversion.declare_type(QualifiedType::make(
+        type_table.function(pointer, {}, false, non_throwing), cv_none));
+    conversion.declare_nonstatic_member(cv_const);
     entity_table[conversion].conversion_function = true;
     /* /11: constexpr from C++17 */
     entity_table[conversion].constexpr_ =
         tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
     entity_table[conversion].immediate = entity_table[call].immediate;
-    entity_table[conversion].inline_ = true;
-    entity_table[conversion].defined = true;
+    conversion.declare_inline();
+    conversion.define();
     entity_table.add_declaration(conversion, n);
     /* [expr.prim.lambda.closure]/8: for a generic lambda's conversion
        function template specialization, give __invoke and the conversion

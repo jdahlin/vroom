@@ -365,19 +365,17 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
        ([class.mfct.non-static]) if and only if the lambda-expression's
        parameter-declaration-clause is not followed by mutable." */
     uint32_t call_name = operator_name(PreprocessingOpOrPunc::LeftParenthesis);
-    EntityIndex f = new_function(call_name, c);
-    entity_table[f].type = type;
+    const sema::FunctionDeclaration f = new_function(call_name, c);
+    f.declare_type(type);
     entity_table[f].nonstatic_member = !l.static_;
     entity_table[f].member_cv = cv_const;
     if (l.mutable_ || l.static_)
         entity_table[f].member_cv = cv_none;
-    entity_table[f].inline_ = true;
+    f.declare_inline();
     entity_table[f].constexpr_ = l.constexpr_;
     entity_table[f].immediate = l.immediate;
-    entity_table[f].defined = true;
-    entity_table[f].operator_function = true;
-    entity_table.set(entity_table[f], &EntityDetails::implemented,
-                     PreprocessingOpOrPunc::LeftParenthesis);
+    f.define();
+    f.declare_operator(PreprocessingOpOrPunc::LeftParenthesis);
     entity_table[f].placeholder_return =
         contains_placeholder(type_table[type.unqualified()].operand);
     entity_table.add_declaration(f, n);
@@ -471,15 +469,12 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     AnalysisResult r =
         lambda_call_type(n, n.lambda_declarator(), l, type, parameters);
     uint32_t call_name = operator_name(PreprocessingOpOrPunc::LeftParenthesis);
-    EntityIndex f = new_function(call_name, c);
-    entity_table[f].type = type;
-    entity_table[f].nonstatic_member = true;
-    entity_table[f].member_cv = cv_const;
-    entity_table[f].inline_ = true;
-    entity_table[f].defined = true;
-    entity_table[f].operator_function = true;
-    entity_table.set(entity_table[f], &EntityDetails::implemented,
-                     PreprocessingOpOrPunc::LeftParenthesis);
+    const sema::FunctionDeclaration f = new_function(call_name, c);
+    f.declare_type(type);
+    f.declare_nonstatic_member(cv_const);
+    f.declare_inline();
+    f.define();
+    f.declare_operator(PreprocessingOpOrPunc::LeftParenthesis);
     entity_table[f].placeholder_return = true;
     entity_table.add_declaration(f, n);
     entity_table.bind(c, call_name, f);

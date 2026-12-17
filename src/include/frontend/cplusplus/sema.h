@@ -2891,7 +2891,7 @@ class SemanticAnalysis
     sema::Typedef typedef_of(EntityIndex e) const;
     Optional<sema::Namespace> as_namespace(EntityIndex e) const;
     sema::Namespace namespace_of(EntityIndex e) const;
-    sema::Function new_function(uint32_t name, EntityIndex scope);
+    sema::FunctionDeclaration new_function(uint32_t name, EntityIndex scope);
     sema::Variable new_variable(uint32_t name, EntityIndex scope);
     sema::Typedef new_typedef(uint32_t name, EntityIndex scope);
     sema::Namespace new_namespace(uint32_t name, EntityIndex scope);

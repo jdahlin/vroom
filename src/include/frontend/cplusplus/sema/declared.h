@@ -59,6 +59,79 @@ inline bool Function::defaulted() const
 {
     return entity().defaulted;
 }
+inline Entity &FunctionDeclaration::record() const
+{
+    return writer->entity_table[id];
+}
+inline void FunctionDeclaration::declare_type(QualifiedType declared) const
+{
+    record().type = declared;
+}
+inline void FunctionDeclaration::declare_access(Access declared) const
+{
+    record().access = declared;
+}
+inline void FunctionDeclaration::declare_linkage(Entity::Linkage declared) const
+{
+    record().linkage_of_name = declared;
+}
+inline void FunctionDeclaration::declare_exceptions(
+    const ExceptionSpecification &declared) const
+{
+    record().exceptions = declared;
+}
+inline void
+FunctionDeclaration::declare_nonstatic_member(Qualifiers cv,
+                                              RefQualifier ref) const
+{
+    Entity &x = record();
+    x.nonstatic_member = true;
+    x.member_cv = cv;
+    x.member_ref = ref;
+}
+inline void
+FunctionDeclaration::declare_special_member(Entity::SpecialMember which) const
+{
+    record().special = which;
+}
+inline void
+FunctionDeclaration::declare_operator(PreprocessingOpOrPunc op) const
+{
+    declare_operator();
+    writer->entity_table.set(record(), &EntityDetails::implemented, op);
+}
+inline void FunctionDeclaration::declare_operator() const
+{
+    record().operator_function = true;
+}
+inline void FunctionDeclaration::declare_inline() const
+{
+    record().inline_ = true;
+}
+inline void FunctionDeclaration::declare_constexpr(bool immediate) const
+{
+    record().constexpr_ = true;
+    record().immediate = immediate;
+}
+inline void FunctionDeclaration::declare_explicit(bool is_explicit) const
+{
+    record().explicit_ = is_explicit;
+}
+inline void FunctionDeclaration::declare_deleted(bool is_deleted) const
+{
+    record().deleted = is_deleted;
+}
+inline void FunctionDeclaration::define() const
+{
+    record().defined = true;
+}
+inline void FunctionDeclaration::define_implicitly() const
+{
+    Entity &x = record();
+    x.inline_ = true;
+    x.defined = true;
+    x.implicit = true;
+}
 inline bool Variable::static_member() const
 {
     return enclosing() &&
@@ -107,8 +180,8 @@ VCC_HANDLE_OF(Typedef, typedef, x.kind == Entity::Kind::TypedefName)
 VCC_HANDLE_OF(Namespace, namespace, x.kind == Entity::Kind::NamespaceEntity)
 #undef VCC_HANDLE_OF
 
-inline sema::Function SemanticAnalysis::new_function(uint32_t name,
-                                                     EntityIndex scope)
+inline sema::FunctionDeclaration
+SemanticAnalysis::new_function(uint32_t name, EntityIndex scope)
 {
     return {*this, entity_table.make(Entity::Kind::Function, name, scope)};
 }

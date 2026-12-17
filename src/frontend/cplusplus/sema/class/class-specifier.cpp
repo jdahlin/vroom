@@ -4915,20 +4915,15 @@ EntityIndex SemanticAnalysis::implicit_member_equality(sema::Class c,
         QualifiedType::make(type_table.fundamental(FundamentalType::Bool),
                             cv_none),
         {params.data(), params.size()}, false);
-    EntityIndex eq = new_function(eq_name, c);
+    const sema::FunctionDeclaration eq = new_function(eq_name, c);
     entity_table.bind(c, eq_name, eq);
-    entity_table[eq].type = QualifiedType::make(eq_type, cv_none);
-    entity_table[eq].nonstatic_member = true;
-    entity_table[eq].member_cv = entity_table[fn].member_cv;
-    entity_table[eq].member_ref = entity_table[fn].member_ref;
-    entity_table[eq].inline_ = true;
+    eq.declare_type(QualifiedType::make(eq_type, cv_none));
+    eq.declare_nonstatic_member(entity_table[fn].member_cv,
+                                entity_table[fn].member_ref);
+    eq.define_implicitly();
     entity_table[eq].constexpr_ = entity_table[fn].constexpr_;
-    entity_table[eq].defined = true;
-    entity_table[eq].implicit = true;
-    entity_table[eq].operator_function = true;
-    entity_table.set(entity_table[eq], &EntityDetails::implemented,
-                     PreprocessingOpOrPunc::EqualEqual);
-    entity_table[eq].exceptions = entity_table[fn].exceptions;
+    eq.declare_operator(PreprocessingOpOrPunc::EqualEqual);
+    eq.declare_exceptions(entity_table[fn].exceptions);
     return eq;
 }
 

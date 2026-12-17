@@ -2393,16 +2393,15 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
             declaration, "temp.inst",
             "a member function template definition whose inline or constexpr "
             "differs from its declaration");
-    EntityIndex e = new_function(t.name, t.enclosing);
-    entity_table[e].type = type;
+    const sema::FunctionDeclaration e = new_function(t.name, t.enclosing);
+    e.declare_type(type);
     /* [temp.inst]/15: the specification its declarator's substitution
        gave */
-    entity_table[e].exceptions =
-        resolved_exceptions(exceptions, type, s.gnu_flags);
-    entity_table[e].linkage_of_name = t.linkage_of_name;
+    e.declare_exceptions(resolved_exceptions(exceptions, type, s.gnu_flags));
+    e.declare_linkage(t.linkage_of_name);
     if (type_without_external_linkage(type, false, true))
-        entity_table[e].linkage_of_name = Entity::Linkage::Internal;
-    entity_table[e].inline_ = true;
+        e.declare_linkage(Entity::Linkage::Internal);
+    e.declare_inline();
     /* (vague linkage, [temp.inst]: inline in its own right only when
        the template is, [dcl.inline]) */
     entity_table[e].inline_for_linkage =
@@ -2420,12 +2419,12 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
     entity_table[e].explicit_object = t.explicit_object;
     entity_table[e].member_cv = t.member_cv;
     entity_table[e].member_ref = t.member_ref;
-    entity_table[e].access = t.access;
-    entity_table[e].special = t.special;
+    e.declare_access(t.access);
+    e.declare_special_member(t.special);
     /* [dcl.fct.spec]/2: a dependent condition is the specialization's own */
-    entity_table[e].explicit_ = t.explicit_;
+    e.declare_explicit(t.explicit_);
     if (t.explicit_dependent)
-        entity_table[e].explicit_ = s.explicit_;
+        e.declare_explicit(s.explicit_);
     entity_table.add_declaration(e, declaration);
     const FunctionTemplate ft = function_templates[t.template_record];
     entity_table[e].gnu_flags = ft.gnu_flags;

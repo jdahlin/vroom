@@ -101,18 +101,13 @@ EntityIndex SemanticAnalysis::declare_assignment(sema::Class c,
         type_table.lvalue_reference_to(QualifiedType::make(self, cv_none)),
         cv_none);
     uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
-    EntityIndex e = new_function(name, c);
-    Entity &f = entity_table[e];
-    f.type = QualifiedType::make(
-        type_table.function(result, {&parameter, 1}, false), cv_none);
-    f.nonstatic_member = true;
-    f.operator_function = true;
-    entity_table.set(f, &EntityDetails::implemented,
-                     PreprocessingOpOrPunc::Equal);
-    f.inline_ = true;
-    f.defined = true;
-    f.implicit = true;
-    f.linkage_of_name = c.linkage_of_name();
+    const sema::FunctionDeclaration e = new_function(name, c);
+    e.declare_type(QualifiedType::make(
+        type_table.function(result, {&parameter, 1}, false), cv_none));
+    e.declare_nonstatic_member();
+    e.declare_operator(PreprocessingOpOrPunc::Equal);
+    e.define_implicitly();
+    e.declare_linkage(c.linkage_of_name());
     EntityIndex head = entity_table.find(c, name);
     if (head && entity_table[head].kind == Entity::Kind::None &&
         entity_table[head].enclosing == c &&

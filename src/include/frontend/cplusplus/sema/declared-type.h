@@ -76,8 +76,51 @@ class Function : public Declared
     bool defaulted() const;
 
   private:
-    friend class cplusplus::SemanticAnalysis;
+  protected:
     using Declared::Declared;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+};
+
+/*
+ * A function new_function has just made: the facts its declaration gives it,
+ * recorded here.  A Function found later only answers.
+ */
+class FunctionDeclaration : public Function
+{
+  public:
+    void declare_type(QualifiedType declared) const;
+    void declare_access(Access declared) const;
+    void declare_linkage(Entity::Linkage declared) const;
+    void declare_exceptions(const ExceptionSpecification &declared) const;
+    /* [class.mfct.non.static]: it has `this`, qualified as written */
+    void declare_nonstatic_member(Qualifiers cv = {},
+                                  RefQualifier ref = RefQualifier::None) const;
+    /* [class.ctor], [class.dtor] */
+    void declare_special_member(Entity::SpecialMember which) const;
+    /* [over.oper] */
+    void declare_operator(PreprocessingOpOrPunc op) const;
+    void declare_operator() const;
+    /* [dcl.inline] */
+    void declare_inline() const;
+    /* [dcl.constexpr]; immediate: [dcl.consteval] */
+    void declare_constexpr(bool immediate = false) const;
+    void declare_explicit(bool is_explicit) const;
+    /* [dcl.fct.def.delete] */
+    void declare_deleted(bool is_deleted) const;
+    void define() const;
+    /* [special]: declared and defined by the implementation, inline */
+    void define_implicitly() const;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    FunctionDeclaration(SemanticAnalysis &context, EntityIndex made)
+        : Function(context, made), writer(&context)
+    {
+    }
+    Entity &record() const;
+    SemanticAnalysis *writer{};
 };
 
 /* [basic.pre]/6: a variable or a static data member */

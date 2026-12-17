@@ -264,7 +264,7 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
         Entity copy = entity_table[f];
         entity_table.set(copy, &EntityDetails::next_overload, 0);
         entity_table.set(copy, &EntityDetails::using_shadow_of, f);
-        EntityIndex s = new_function(name, copy.enclosing);
+        const sema::FunctionDeclaration s = new_function(name, copy.enclosing);
         entity_table[s] = copy;
         return s;
     };
@@ -1018,7 +1018,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                        of the implicit object parameter": the shadow is the
                        derived class's */
                     copy.enclosing = c;
-                    EntityIndex s = new_function(name, c);
+                    const sema::FunctionDeclaration s = new_function(name, c);
                     entity_table[s] = copy;
                     if (!head)
                         head = s;

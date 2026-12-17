@@ -1197,14 +1197,15 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
     VTRY(r, constraint_satisfied(first_element(requires_clause.elements(1)),
                                  current_scope, lookup_horizon, satisfied));
     EntityIndex space = enclosing_namespace(c);
-    EntityIndex f = new_function(tokens.identifier(m.id), space);
+    const sema::FunctionDeclaration f =
+        new_function(tokens.identifier(m.id), space);
     Entity &made = entity_table[f];
-    made.type = type;
+    f.declare_type(type);
     entity_table.set(made, &EntityDetails::implemented, m.implemented);
     made.operator_function = m.operator_function;
-    made.linkage_of_name = Entity::Linkage::External;
+    f.declare_linkage(Entity::Linkage::External);
     if (within_unnamed_namespace(space))
-        made.linkage_of_name = Entity::Linkage::Internal;
+        f.declare_linkage(Entity::Linkage::Internal);
     made.constraint_unsatisfied = !satisfied;
     block_declared.append(f);
     if (!satisfied) {
@@ -1927,20 +1928,16 @@ EntityIndex SemanticAnalysis::declare_friend_equality(sema::Class c,
         if (entity_table[prior].kind == Entity::Kind::Function &&
             overload_with_parameters(prior, eq_type))
             return 0;
-    EntityIndex eq = new_function(eq_name, space);
+    const sema::FunctionDeclaration eq = new_function(eq_name, space);
     Entity &made = entity_table[eq];
-    made.type = eq_type;
-    made.inline_ = true;
+    eq.declare_type(eq_type);
+    eq.define_implicitly();
     made.constexpr_ = entity_table[f].constexpr_;
-    made.defined = true;
-    made.implicit = true;
-    made.operator_function = true;
-    entity_table.set(made, &EntityDetails::implemented,
-                     PreprocessingOpOrPunc::EqualEqual);
-    made.exceptions = entity_table[f].exceptions;
-    made.linkage_of_name = Entity::Linkage::External;
+    eq.declare_operator(PreprocessingOpOrPunc::EqualEqual);
+    eq.declare_exceptions(entity_table[f].exceptions);
+    eq.declare_linkage(Entity::Linkage::External);
     if (within_unnamed_namespace(space))
-        made.linkage_of_name = Entity::Linkage::Internal;
+        eq.declare_linkage(Entity::Linkage::Internal);
     block_declared.append(eq);
     befriend(c, eq);
     /* (defined by the friend declaration, which lowering emits) */
