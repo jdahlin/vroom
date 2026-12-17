@@ -593,6 +593,10 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
         return false;
     if (abstract_class(to))
         return false;
+    /* [ext:gnu_vectors] only a vector converts to a GNU vector */
+    if (t.kind == Type::Kind::Vector && f.kind != Type::Kind::Vector &&
+        f.kind != Type::Kind::ExtVector)
+        return false;
     /* [stmt.return]/3: the returned object's destructor is potentially
        invoked: a deleted or (in that unrelated context) non-public one
        makes the return ill-formed */

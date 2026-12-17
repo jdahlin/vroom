@@ -1134,16 +1134,24 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
                 bool among = false;
                 OwnedArray<EntityIndex> work;
                 work.append(argument_class);
-                while (!work.empty() && !among) {
-                    const sema::Class w = class_of(work.back());
-                    work.resize(work.size() - 1);
+                /* (each class once: a virtual base is reached by every
+                   path to it) */
+                for (size_t next = 0; next < work.size() && !among; next++) {
+                    const sema::Class w = class_of(work[next]);
                     const Entity &wc = entity_table[w];
                     if (wc.instantiation &&
                         instantiations[wc.instantiation].template_entity ==
                             other)
                         among = true;
-                    for (sema::Base base : w.bases())
-                        work.append(base.cls());
+                    for (sema::Base base : w.bases()) {
+                        const EntityIndex above = base.cls();
+                        bool queued = false;
+                        for (EntityIndex one : work)
+                            if (one == above)
+                                queued = true;
+                        if (!queued)
+                            work.append(above);
+                    }
                 }
                 if (other != primary && !among)
                     continue;

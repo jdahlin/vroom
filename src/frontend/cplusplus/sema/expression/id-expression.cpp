@@ -502,13 +502,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                     "enable_if condition cannot be taken",
                     "ext.clang");
     }
-    /* [dcl.fct.default]: whether the use is potentially evaluated in a
-       default argument (in an init-capture, from no unevaluated operand) */
-    bool evaluated_in_default =
-        unevaluated == default_argument_unevaluated && !current_lambda();
-    if (init_capture_in_default)
-        evaluated_in_default = unevaluated == 0;
-    if (x.nonstatic_member && default_argument_function && evaluated_in_default)
+    if (x.nonstatic_member && default_argument_function &&
+        evaluated_in_default())
         return ill_formed_at_token(
             t,
             "a non-static member shall not appear in a default argument "
@@ -551,14 +546,14 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        potentially-evaluated expression in a default argument" (a const
        object or a reference may be no odr-use: not decided here) */
     if (default_argument_param_scope &&
-        x.enclosing == default_argument_param_scope && evaluated_in_default)
+        x.enclosing == default_argument_param_scope && evaluated_in_default())
         return ill_formed_at_token(t,
                                    "a parameter shall not appear as a "
                                    "potentially-evaluated expression in a "
                                    "default argument",
                                    "dcl.fct.default");
     if (x.automatic && default_argument_function &&
-        default_argument_unevaluated && evaluated_in_default &&
+        default_argument_unevaluated && evaluated_in_default() &&
         e < default_argument_entities_from && !x.type.cv() &&
         type_table[x.type.unqualified()].kind != Type::Kind::LvalueReference &&
         type_table[x.type.unqualified()].kind != Type::Kind::RvalueReference)
@@ -1212,6 +1207,15 @@ Optional<sema::Class> SemanticAnalysis::using_naming_class(TokenIndex t) const
 
 /* the member e of the class naming a qualified-id names (at its token t): a pointer
    to member's operand, (*this)'s member, or the static member itself */
+/* [dcl.fct.default]: whether a use here is potentially evaluated in a
+   default argument (in an init-capture, from no unevaluated operand) */
+bool SemanticAnalysis::evaluated_in_default()
+{
+    if (init_capture_in_default)
+        return unevaluated == 0;
+    return unevaluated == default_argument_unevaluated && !current_lambda();
+}
+
 AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
                                                     sema::Declared e,
                                                     sema::Class naming,
@@ -1228,7 +1232,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
     if (x.nonstatic_member && n == member_pointer_operand)
         return member_pointer_constant(t, field_or_function_of(e), m, naming);
     if (x.nonstatic_member && default_argument_function &&
-        unevaluated == default_argument_unevaluated && !current_lambda())
+        evaluated_in_default())
         return ill_formed_at_token(
             t,
             "a non-static member shall not appear in a default argument "

@@ -3013,7 +3013,7 @@ class SemanticAnalysis
     bool array_from_array(sema::Class c,
                           const OwnedArray<ExpressionMeaning> &arguments) const;
     bool holds_subobject(sema::Class c, sema::Class k) const;
-    bool deduces_noexcept(QualifiedType p) const;
+    bool deduces_noexcept(QualifiedType p, size_t explicit_count) const;
     sema::Template new_template(const FunctionTemplate &record);
     sema::Specialization new_specialization(const InstantiationRecord &record);
     /* none for EntityIndex{} */
@@ -5232,6 +5232,7 @@ class SemanticAnalysis
     }
     /* an init-capture's initializer in a default argument is analysed */
     bool init_capture_in_default = false;
+    bool evaluated_in_default();
     AnalysisResult member_default_arguments(sema::Class c);
     /* [dcl.fct.default]/4: "a function declaration in block scope has its
        own set of default arguments": a function declared in the block

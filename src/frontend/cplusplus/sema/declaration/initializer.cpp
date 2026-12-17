@@ -2766,7 +2766,9 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
                     VTRY(r2, omitted_element_value(at, element, {}, c, one));
                 }
             }
-            if (unevaluated) {
+            /* (a default argument is evaluated by its calls: its
+               elements are the class's members, as elsewhere) */
+            if (unevaluated > default_argument_unevaluated) {
                 elements.append(one.node);
                 continue;
             }

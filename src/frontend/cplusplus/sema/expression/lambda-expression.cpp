@@ -103,6 +103,9 @@ AnalysisResult SemanticAnalysis::lambda_expression(LambdaExpression n,
     }
     ScopedValue evaluated(unevaluated, 0u);
     ScopedValue evaluated_operator(unevaluated_operator, 0u);
+    /* (a lambda's body, and a class in it, is in no init-capture of the
+       default argument around it) */
+    ScopedValue<bool> in_body(init_capture_in_default, false);
     return lambda_expression_analysed(n, m);
 }
 

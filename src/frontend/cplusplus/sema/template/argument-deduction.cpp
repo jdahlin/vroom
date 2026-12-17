@@ -12,13 +12,17 @@ namespace cplusplus
 
 /* whether deducing p deduces a noexcept-specifier: a pointer to a function
    noexcept(B), B a template parameter ([temp.deduct.type]/8) */
-bool SemanticAnalysis::deduces_noexcept(QualifiedType p) const
+/* whether p's noexcept is a template parameter still to be deduced, not
+   one the explicit_count explicit arguments give */
+bool SemanticAnalysis::deduces_noexcept(QualifiedType p,
+                                        size_t explicit_count) const
 {
     const Optional<sema::PointerType> pointer = as_pointer_type(p);
     if (!pointer)
         return false;
     const struct Type &f = type_table[pointer->pointee().unqualified()];
-    return f.kind == Type::Kind::Function && f.dependent_noexcept && f.entity;
+    return f.kind == Type::Kind::Function && f.dependent_noexcept && f.entity &&
+           static_cast<size_t>(entity_table[f.entity].value) >= explicit_count;
 }
 
 /* a pointer to a noexcept function as the pointer to the same function
@@ -1603,6 +1607,7 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
     OwnedArray<TemplateArgument> &deduced, Optional<bool &> failed)
 {
     auto count = arguments.size();
+    size_t explicit_count = deduced.size();
     if (failed)
         failed.value() = false;
     const struct FunctionTemplate &ft = function_templates[function_template];
@@ -1917,7 +1922,7 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
             /* (not where the noexcept is deduced: two arguments that
                deduce it differently conflict) */
             QualifiedType throwing = throwing_function_pointer(a);
-            if (throwing.bits && !deduces_noexcept(p) &&
+            if (throwing.bits && !deduces_noexcept(p, explicit_count) &&
                 deduce_type(p, throwing, values, set))
                 continue;
             copy_deduction(before, before_set, values, set);
