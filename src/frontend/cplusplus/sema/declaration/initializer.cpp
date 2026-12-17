@@ -2951,10 +2951,10 @@ TokenIndex SemanticAnalysis::member_initializer_horizon(sema::Class cls) const
    default_member_initializer), and the value is not a constant, which the
    evaluator has no object for */
 AnalysisResult SemanticAnalysis::member_default_in_aggregate(
-    SyntaxRef list, EntityIndex owner, SyntaxRef default_initializer,
+    SyntaxRef list, Optional<sema::Class> owner, SyntaxRef default_initializer,
     QualifiedType member_type, InitializedValue &one)
 {
-    if (!owner || entity_table[owner].kind != Entity::Kind::ClassType)
+    if (!owner)
         return not_supported_because(
             list, "dcl.init.aggr", "a default member initializer of no class");
     /* (an initializer whose value needs its own: clang's "default member
@@ -2992,20 +2992,20 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     sema::Scope outer_scope = current_scope;
     function_state = FunctionContext();
     const sema::VariableDeclaration this_object_entity =
-        new_variable(0, scope_at(owner));
+        new_variable(0, owner.value().scope());
     this_object_entity.declare_type(QualifiedType::make(
         type_table.pointer_to(QualifiedType::make(
-            entity_table[owner].type.unqualified(), cv_none)),
+            entity_table[owner.value()].type.unqualified(), cv_none)),
         cv_none));
     this_object_entity.declare_automatic();
     function_state.this_entity = this_object_entity;
-    function_state.this_class = class_or_none(owner);
-    current_scope = scope_at(owner);
+    function_state.this_class = owner;
+    current_scope = owner.value().scope();
     uint32_t locations_before = source_location_uses;
     SemanticIndex nodes_before(semantics.size());
     member_defaults_analysed.append(default_initializer);
-    ScopedValue<TokenIndex> horizon(
-        lookup_horizon, member_initializer_horizon(class_of(owner)));
+    ScopedValue<TokenIndex> horizon(lookup_horizon,
+                                    member_initializer_horizon(owner.value()));
     /* (its names are the class's uses, whoever initializes the aggregate) */
     ScopedValue own_access(unrelated_access_context, false);
     AnalysisResult r = initializer(default_initializer, member_type, one);
@@ -3106,8 +3106,9 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         if (initializer_names_nothing(default_initializer)) {
             VTRY(r, initializer(default_initializer, member_type, one));
         } else {
-            VTRY(r, member_default_in_aggregate(
-                        list, owner, default_initializer, member_type, one));
+            VTRY(r, member_default_in_aggregate(list, as_class(owner),
+                                                default_initializer,
+                                                member_type, one));
         }
         /* (one that names members is wrapped, with the aggregate as its
            `this`: what it initializes with is the wrapped value) */

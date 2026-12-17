@@ -3983,7 +3983,7 @@ class SemanticAnalysis
                                         uint32_t lead, bool specialization,
                                         bool extern_, Specified &s,
                                         uint32_t &index,
-                                        EntityIndex friend_of = 0);
+                                        Optional<sema::Class> friend_of = {});
     /* [dcl.type.simple] Table 14: the type of the simple-type-specifier
        keywords of a decl-specifier-seq */
     struct SimpleTypeKeywords {
@@ -4814,7 +4814,7 @@ class SemanticAnalysis
     Analysed<NominatedScope>
     nested_name_specifier(NestedNameSpecifier n, bool dependent_allowed = false,
                           bool member_pointer = false,
-                          EntityIndex object_class = {});
+                          Optional<sema::Scope> object_class = {});
     /* whether class c's scope, for unqualified lookup of name, is to be
        passed over: found only in a dependent base ([temp.dep]/3); unknown
        when a dependent base and another one both may have it */
@@ -7526,7 +7526,7 @@ class SemanticAnalysis
     /* the lookup_horizon for a default member initializer of cls */
     TokenIndex member_initializer_horizon(sema::Class cls) const;
     AnalysisResult member_default_in_aggregate(SyntaxRef list,
-                                               EntityIndex owner,
+                                               Optional<sema::Class> owner,
                                                SyntaxRef default_initializer,
                                                QualifiedType member_type,
                                                InitializedValue &one);
@@ -10039,7 +10039,7 @@ class SemanticAnalysis
        specialization, as a type; in the scope given (0: unqualified).  An
        alias template's may be cv-qualified: its cv in *cv, refused when
        cv is null */
-    AnalysisResult template_type(SyntaxRef id, EntityIndex scope,
+    AnalysisResult template_type(SyntaxRef id, sema::Scope scope,
                                  bool qualified, TypeIndex &type,
                                  Optional<Qualifiers &> cv = {});
     /* [class.dtor]/1: ~ simple-template-id names the class c */

@@ -1873,7 +1873,7 @@ bool SemanticAnalysis::deduces_parameter_from(QualifiedType t,
  * template-argument-list > naming a class template, its arguments type-ids;
  * the specialization instantiated ([temp.inst]/2), its type the type.
  */
-AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
+AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
                                                bool qualified, TypeIndex &type,
                                                Optional<Qualifiers &> cv)
 {
@@ -1884,14 +1884,14 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
     uint32_t name = tokens.identifier(template_name.token());
     LookupResult x;
     if (qualified)
-        x = lookup_qualified(scope_at(scope), name, LookupFilter::Any);
+        x = lookup_qualified(scope, name, LookupFilter::Any);
     else
         x = lookup_unqualified(name, LookupFilter::Any);
     EntityIndex named = x.entity;
     if (!named)
         named = x.unknown_entity;
-    bool injected = qualified && !in_destructor_name && named && scope &&
-                    !is_namespace(scope) &&
+    bool injected = qualified && !in_destructor_name && named &&
+                    !scope.global() && !is_namespace(scope) &&
                     entity_table[scope].kind == Entity::Kind::ClassType &&
                     entity_table[scope].name == name &&
                     entity_table[named].kind == Entity::Kind::ClassType &&
@@ -1921,11 +1921,11 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
                                    "name: C::C names the constructor of C",
                                    "class.qual");
     if (!named && qualified && !x.unknown) {
-        VTRY(m, missing_member(template_name.token(), scope_at(scope)));
+        VTRY(m, missing_member(template_name.token(), scope));
     }
     /* [class.access]/4: a member template named by a qualified template-id
        (A<short>::C::B<int*>) is access-checked like any member's name */
-    if (qualified && named && scope && !is_namespace(scope) &&
+    if (qualified && named && !scope.global() && !is_namespace(scope) &&
         entity_table[scope].kind == Entity::Kind::ClassType) {
         VTRY(allowed,
              member_access_allowed(template_name.token(), named, scope));

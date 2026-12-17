@@ -958,7 +958,7 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
         if (written.is(SyntaxKind::SimpleTemplateId)) {
             /* (the qualifier of TT<args>::name) */
             TypeIndex named = 0;
-            r = template_type(written, 0, false, named);
+            r = template_type(written, {}, false, named);
             if (r == AnalysisResult::WellFormed)
                 type = QualifiedType::make(named, cv_none);
         } else if (written.is(SyntaxKind::TypeRequirement)) {

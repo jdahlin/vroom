@@ -43,7 +43,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
         count--;
     if (n.is(SyntaxKind::TypeRequirement) && count == 2 &&
         first_element(n.elements(1)).is(SyntaxKind::SimpleTemplateId))
-        return template_type(first_element(n.elements(1)), 0, false, type, cv);
+        return template_type(first_element(n.elements(1)), {}, false, type, cv);
     if (count < 3 || count > 4 ||
         !first_element(n.elements(1)).is(SyntaxKind::NestedNameSpecifier))
         return not_supported_because(

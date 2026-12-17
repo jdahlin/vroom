@@ -36,7 +36,7 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
 {
     if (name.is(SyntaxKind::SimpleTemplateId)) {
         TypeIndex t = 0;
-        VTRY(r, template_type(name, 0, false, t));
+        VTRY(r, template_type(name, {}, false, t));
         id = name.first_token();
         if (type_table[t].kind != Type::Kind::ClassType)
             return not_supported_because(

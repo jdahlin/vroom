@@ -1258,7 +1258,7 @@ Analysed<SemanticAnalysis::NominatedScope>
 SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                                         bool dependent_allowed,
                                         bool member_pointer,
-                                        EntityIndex object_class)
+                                        Optional<sema::Scope> object_class)
 {
     bool qualified = false;
     NominatedScope scope;
@@ -1294,8 +1294,9 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
            template of the object's class, where the first name is looked
            up, [basic.lookup.classref]/4) */
         if (part.has_template && !qualified && object_class &&
-            entity_table[object_class].kind == Entity::Kind::ClassType) {
-            scope.entity = scope_at(object_class);
+            entity_table[object_class.value()].kind ==
+                Entity::Kind::ClassType) {
+            scope.entity = object_class.value();
             qualified = true;
         }
         if (part.has_template && !qualified)
@@ -1455,7 +1456,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             /* [basic.lookup.classref]/4: in a class member access the first
                name is looked up in the object's class first */
             if (object_class)
-                r = lookup_qualified(scope_at(object_class), name,
+                r = lookup_qualified(object_class.value(), name,
                                      LookupFilter::Scopes);
             if (!r.entity && !r.ambiguous && !r.unknown)
                 r = lookup_unqualified(name, LookupFilter::Scopes);
@@ -1485,9 +1486,10 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                either, [basic.lookup.classref]/4) */
             bool object_complete =
                 object_class &&
-                entity_table[object_class].kind == Entity::Kind::ClassType &&
-                entity_table[object_class].defined &&
-                entity_table[object_class].details().size;
+                entity_table[object_class.value()].kind ==
+                    Entity::Kind::ClassType &&
+                entity_table[object_class.value()].defined &&
+                entity_table[object_class.value()].details().size;
             if (!qualified && !r.unknown &&
                 (!instantiation_depth || object_complete) && !defining_class &&
                 !unparsed_may_declare_visible(name, {}))

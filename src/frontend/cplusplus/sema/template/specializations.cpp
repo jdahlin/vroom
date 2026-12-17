@@ -1905,7 +1905,8 @@ AnalysisResult SemanticAnalysis::deduce_declared_template_among(
  */
 AnalysisResult SemanticAnalysis::named_specialization(
     SyntaxRef n, SyntaxRef declaration, uint32_t lead, bool specialization,
-    bool extern_, Specified &s, uint32_t &index, EntityIndex friend_of)
+    bool extern_, Specified &s, uint32_t &index,
+    Optional<sema::Class> friend_of)
 {
     index = 0;
     /* the explicit arguments of the declarator-id's template-id, noted for a
@@ -2003,7 +2004,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     VTRY_SET(r, declarator_apart(declaration, lead,
                                  {.placeholder = !friend_of,
                                   .specialization = specialization,
-                                  .friend_ = friend_of != EntityIndex{}},
+                                  .friend_ = friend_of.has_value()},
                                  apart));
     s = apart.specified;
     const DeclaratorMeaning &m = apart.m;
@@ -2061,7 +2062,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     bool qualified = false;
     sema::Scope owner_scope = current_scope;
     if (friend_of)
-        owner_scope = scope_at(friend_of).innermost_namespace();
+        owner_scope = friend_of.value().scope().innermost_namespace();
     /* [temp.expl.spec]/2 (CWG727): in a class's member-specification the
        member templates are the class's own */
     EntityIndex member_of = m.qualifier;

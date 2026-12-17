@@ -434,8 +434,8 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
             naming_friend = tokens.identifier(
                 first_element(first_element(type.elements(1)).elements())
                     .token());
-        AnalysisResult r =
-            template_type(first_element(type.elements(1)), 0, false, named, cv);
+        AnalysisResult r = template_type(first_element(type.elements(1)), {},
+                                         false, named, cv);
         naming_friend = outer_naming;
         declaring_specializations--;
         if (r != AnalysisResult::WellFormed)

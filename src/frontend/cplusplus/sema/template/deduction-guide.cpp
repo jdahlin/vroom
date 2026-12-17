@@ -186,7 +186,7 @@ AnalysisResult SemanticAnalysis::deduction_guide_type(SyntaxRef guide,
 {
     GuideParts g = guide_parts_of(guide);
     TypeIndex returned = 0;
-    VTRY(r, template_type(g.id, 0, false, returned));
+    VTRY(r, template_type(g.id, {}, false, returned));
     type = QualifiedType::make(returned, cv_none);
     function_cv = cv_none;
     function_ref = RefQualifier::None;

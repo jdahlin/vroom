@@ -619,7 +619,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             TypeIndex q = 0;
             Qualifiers cv = cv_none;
             if (made_type.is(SyntaxKind::SimpleTemplateId))
-                ok = template_type(made_type, 0, false, q) ==
+                ok = template_type(made_type, {}, false, q) ==
                      AnalysisResult::WellFormed;
             else
                 ok = qualified_type_name(made_type, q, cv) ==
@@ -748,7 +748,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         names[0].is(SyntaxKind::SimpleTemplateId)) {
         size_t unsupported_before = unsupported.size();
         TypeIndex q = 0;
-        AnalysisResult r = template_type(names[0], 0, false, q);
+        AnalysisResult r = template_type(names[0], {}, false, q);
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed) {
             WrittenBinding b;
@@ -778,7 +778,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             size_t unsupported_before = unsupported.size();
             TypeIndex made = 0;
             AnalysisResult r =
-                template_type(names[template_at], scope, true, made);
+                template_type(names[template_at], scope_at(scope), true, made);
             unsupported.resize(unsupported_before);
             if (r == AnalysisResult::WellFormed) {
                 WrittenBinding b;
@@ -939,7 +939,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             !names_function_template(named.unknown_entity)) {
             size_t unsupported_before = unsupported.size();
             TypeIndex made = 0;
-            AnalysisResult r = template_type(head, 0, false, made);
+            AnalysisResult r = template_type(head, {}, false, made);
             unsupported.resize(unsupported_before);
             if (r == AnalysisResult::WellFormed) {
                 WrittenBinding b;
