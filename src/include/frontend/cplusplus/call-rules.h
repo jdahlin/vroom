@@ -40,7 +40,7 @@ bool drops_trivial_abi(QualifiedType t);
 
 /* [class.this] the object a non-static member function is called on: its
    class, with the function's cv-qualifiers */
-QualifiedType member_object_type(EntityIndex function);
+QualifiedType member_object_type(sema::Function function);
 
 /* a parameter passed by address */
 bool indirect_parameter(EntityIndex e);

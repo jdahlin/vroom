@@ -243,7 +243,7 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     }
     if (local) {
         /* [abi:mangling-scope]: a local class, or one nested in it */
-        if (!local_name_scope(local))
+        if (!local_name_scope(analysis.function_of(local)))
             return false;
         default_argument_scope(local_class);
         if (c == local_class) {

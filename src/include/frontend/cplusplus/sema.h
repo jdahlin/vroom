@@ -3280,7 +3280,7 @@ class SemanticAnalysis
     /* the function type of e, a function */
     /* [basic.stc.dynamic.deallocation]/2: f is a destroying operator delete
        (its second parameter std::destroying_delete_t) */
-    bool is_destroying_delete(EntityIndex f) const
+    bool is_destroying_delete(sema::Function f) const
     {
         const sema::FunctionType ft = signature(f);
         return ft.parameter_count() == 2 &&
@@ -11741,7 +11741,7 @@ class SemanticAnalysis
     }
     /* [ext:gnu_labels_as_values] the functions that take a label's address */
     OwnedArray<EntityIndex> label_address_functions;
-    bool takes_label_address(EntityIndex f) const
+    bool takes_label_address(sema::Function f) const
     {
         for (EntityIndex g : label_address_functions)
             if (g == f)
@@ -12979,7 +12979,7 @@ bool itanium_guard_variable_name(const SemanticAnalysis &analysis,
    encoding; a covariant one (result: what it adds to f's result) _ZTc,
    the this call offset and h <result> _ */
 bool itanium_thunk_name(const SemanticAnalysis &analysis,
-                        const Preprocessor &pp, EntityIndex f, int variant,
+                        const Preprocessor &pp, sema::Function f, int variant,
                         int64_t adjustment, int64_t vcall, int64_t result,
                         common::Buffer *out);
 /* [abi:rtti-layout]: the virtual table of the run-time library's
@@ -13017,7 +13017,7 @@ struct AbiNames {
     bool construction_vtable(sema::Class c, uint64_t offset, sema::Class base,
                              common::Buffer *out) const;
     bool guard_variable(EntityIndex e, common::Buffer *out) const;
-    bool thunk(EntityIndex f, int variant, int64_t adjustment, int64_t vcall,
+    bool thunk(sema::Function f, int variant, int64_t adjustment, int64_t vcall,
                int64_t result, common::Buffer *out) const;
     /* the virtual table of the run-time library's class NAME */
     void runtime_vtable(const char *name, common::Buffer *out) const;

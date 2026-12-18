@@ -1036,7 +1036,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     };
     /* [ext:gnu_labels_as_values] a label's address names one block: such a
        function is called, as clang -O0 calls it */
-    if (a.takes_label_address(e))
+    if (a.takes_label_address(a.function_of(e)))
         return false;
     const SemanticNode &body = node(f.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody ||

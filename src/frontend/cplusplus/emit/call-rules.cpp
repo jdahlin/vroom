@@ -75,7 +75,7 @@ bool drops_trivial_abi(QualifiedType t)
            analysis.passes_by_dropped_trivial_abi(analysis.class_of(k));
 }
 
-QualifiedType member_object_type(EntityIndex function)
+QualifiedType member_object_type(sema::Function function)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[function];

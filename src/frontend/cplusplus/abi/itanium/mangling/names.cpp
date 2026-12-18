@@ -33,7 +33,7 @@ bool ItaniumMangler::name(EntityIndex e)
     if (local && table[scope].kind == Entity::Kind::ClassType) {
         /* a member of a local class: Z <function encoding> E
            <nested-name> */
-        if (!local_name_scope(local))
+        if (!local_name_scope(analysis.function_of(local)))
             return false;
         /* [abi:mangling-scope] a default argument's scope:
            d [<number>] _ */
@@ -54,7 +54,7 @@ bool ItaniumMangler::name(EntityIndex e)
     if (!function)
         return refuse("an entity whose scope is neither a class, a "
                       "namespace nor a function");
-    return local_name(e, function);
+    return local_name(e, analysis.function_of(function));
 }
 
 /*

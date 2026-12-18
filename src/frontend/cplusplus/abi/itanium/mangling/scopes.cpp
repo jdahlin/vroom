@@ -133,7 +133,7 @@ void ItaniumMangler::local_class_discriminator(EntityIndex c,
 
 /* [abi:mangling-scope]: Z <function encoding> E, the scope of a
    <local-name>; main's encoding is its name alone (local_name) */
-bool ItaniumMangler::local_name_scope(EntityIndex function)
+bool ItaniumMangler::local_name_scope(sema::Function function)
 {
     const Entity &f = analysis.entity_table[function];
     size_t length = 0;
@@ -167,7 +167,7 @@ bool ItaniumMangler::local_name_scope(EntityIndex function)
  * here are the function's static local variables, the only local entities
  * with a symbol in S1.
  */
-bool ItaniumMangler::local_name(EntityIndex e, EntityIndex function)
+bool ItaniumMangler::local_name(EntityIndex e, sema::Function function)
 {
     const Entities &table = analysis.entity_table;
     const Entity &x = table[e];

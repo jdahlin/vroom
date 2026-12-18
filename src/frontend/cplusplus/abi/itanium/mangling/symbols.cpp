@@ -195,7 +195,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
         /* (a member of a local class: its function scope first, as
            name()'s) */
         local = local_function(e, local_class);
-        if (member && local && !local_name_scope(local))
+        if (member && local && !local_name_scope(analysis.function_of(local)))
             return false;
         enc.write(Terminal::NNestedName);
         if (member && x.nonstatic_member)
@@ -375,7 +375,7 @@ bool itanium_guard_variable_name(const SemanticAnalysis &analysis,
 }
 
 bool itanium_thunk_name(const SemanticAnalysis &analysis,
-                        const Preprocessor &pp, EntityIndex f, int variant,
+                        const Preprocessor &pp, sema::Function f, int variant,
                         int64_t adjustment, int64_t vcall, int64_t result,
                         common::Buffer *out)
 {

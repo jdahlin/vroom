@@ -298,7 +298,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(deleted);
     if (destroying_virtual && function &&
-        is_destroying_delete(index_of(function))) {
+        is_destroying_delete(function_of(index_of(function)))) {
         /* (the call the deleting destructor makes, its tag argument made as
            for a direct call; the delete itself goes through the table) */
         ExpressionMeaning tag;
@@ -480,7 +480,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
        destructor's own choice is above) */
     const bool skip_destroying = !how.has(Deallocation::ClassComplete);
     for (EntityIndex f : set) {
-        if (skip_destroying && is_destroying_delete(f))
+        if (skip_destroying && is_destroying_delete(function_of(f)))
             continue;
         const sema::FunctionType ft = signature(f);
         CheckedSpan<const QualifiedType> parameters = signature(f).parameters();
@@ -510,7 +510,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
         other = false;
         bool any = false;
         for (EntityIndex f : set) {
-            if (skip_destroying && is_destroying_delete(f))
+            if (skip_destroying && is_destroying_delete(function_of(f)))
                 continue;
             const sema::FunctionType ft = signature(f);
             CheckedSpan<const QualifiedType> parameters =
