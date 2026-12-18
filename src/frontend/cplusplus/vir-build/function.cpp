@@ -1763,7 +1763,7 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
         Optional<sema::Enum> e = a.as_enumeration(t);
         if (!e)
             return false;
-        f = e->underlying(a);
+        f = e->underlying();
     } else if (k.kind != Type::Kind::Fundamental)
         return false;
     switch (f) {

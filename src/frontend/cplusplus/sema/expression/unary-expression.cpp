@@ -160,7 +160,7 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         return entity_table[record.entity].object_size();
     case Type::Kind::Enumeration: {
         /* [dcl.enum]/8 and [abi:layout]: the underlying type's */
-        FundamentalType u = as_enumeration(t)->underlying(*this);
+        FundamentalType u = as_enumeration(t)->underlying();
         if (u == FundamentalType::None)
             return 0;
         /* (bool's width is its one value bit, its size one byte) */

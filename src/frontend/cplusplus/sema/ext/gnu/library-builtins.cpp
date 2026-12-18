@@ -936,7 +936,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
                                   "be a pointer to integer, pointer or "
                                   "supported floating point type",
                                   "ext.clang");
-            f = enumeration->underlying(*this);
+            f = enumeration->underlying();
         }
         /* the generic forms take an object of any trivially copyable class
            type that is as large as an atomic one ([intro.object]) */
@@ -1195,7 +1195,7 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, sema::Function called,
     if (type_table[t.unqualified()].kind == Type::Kind::Enumeration &&
         !scoped_enumeration(t))
         f = as_enumeration(type_table[t.unqualified()].entity)
-                ->properties(*this)
+                ->properties()
                 .underlying;
     if (depends_on_template_parameter(t))
         return not_supported_because(
@@ -2018,7 +2018,7 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
     bool bit_int = written.kind == Type::Kind::BitInt;
     FundamentalType f = fundamental_of(call.type);
     if (written.kind == Type::Kind::Enumeration)
-        f = as_enumeration(written.entity)->properties(*this).underlying;
+        f = as_enumeration(written.entity)->properties().underlying;
     unsigned width = 0;
     if (bit_int)
         width = static_cast<unsigned>(written.bound);

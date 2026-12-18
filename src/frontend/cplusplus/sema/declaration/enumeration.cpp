@@ -35,7 +35,7 @@ void Enum::declare(SemanticAnalysis &analysis, bool scoped, bool is_fixed,
 
 void Enum::abandon(SemanticAnalysis &analysis) const
 {
-    EnumProperties unfinished = properties(analysis);
+    EnumProperties unfinished = properties();
     unfinished.underlying = FundamentalType::None;
     unfinished.promoted = FundamentalType::None;
     unfinished.abandoned = true;
@@ -57,7 +57,7 @@ bool Enum::define(SemanticAnalysis &analysis, unsigned positive_bits,
                   const OwnedArray<EntityIndex> &enumerators) const
 {
     const ImplementationDefinedBehavior &b = analysis.tokens.files.behavior;
-    EnumProperties known = properties(analysis);
+    EnumProperties known = properties();
     bool fits = true;
     if (!known.fixed_underlying) {
         static constexpr auto signed_types = std::to_array<FundamentalType>(
@@ -127,9 +127,9 @@ bool Enum::define(SemanticAnalysis &analysis, unsigned positive_bits,
     return fits;
 }
 
-bool Enum::holds(const SemanticAnalysis &analysis, common::Int128 n) const
+bool Enum::holds(common::Int128 n) const
 {
-    const EnumProperties &known = properties(analysis);
+    const EnumProperties &known = properties();
     if (known.fixed_underlying || !defined())
         return true;
     unsigned neg = known.negative_bits;
@@ -158,7 +158,7 @@ AnalysisResult Enum::add_enumerator(SemanticAnalysis &analysis, SyntaxRef n,
     uint32_t name = analysis.tokens.identifier(at);
     EntityIndex conflict = entities.find(scope, name);
     EntityIndex enumerator_scope = scope;
-    if (scoped(analysis)) {
+    if (scoped()) {
         enumerator_scope = id;
         conflict = entities.find(enumerator_scope, name);
     }
@@ -210,7 +210,7 @@ AnalysisResult Enum::add_enumerator(SemanticAnalysis &analysis, SyntaxRef n,
        immediately after its enumerator-definition."  [expr.prim.id.qual]/4:
        an unscoped enumerator is also named by a qualified-id of its
        enumeration */
-    if (!scoped(analysis))
+    if (!scoped())
         entities.bind(scope, name, made);
     entities.bind(id, name, made);
     added = made;
@@ -532,7 +532,7 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
     /* [enum.udecl]/1 (C++20 as amended): "the type shall have a reachable
        enum-specifier": an enumeration declared only opaquely is not
        (clang's "is incomplete") */
-    if (!enumeration.defined() && !enumeration.properties(*this).abandoned)
+    if (!enumeration.defined() && !enumeration.properties().abandoned)
         return ill_formed(n,
                           "the enumeration a using-enum-declaration names "
                           "shall have a reachable enum-specifier",

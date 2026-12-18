@@ -237,7 +237,7 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
                               "the operand of __underlying_type is an "
                               "enumeration type",
                               "meta.trans.other");
-        FundamentalType u = as_enumeration(t)->underlying(*this);
+        FundamentalType u = as_enumeration(t)->underlying();
         if (u == FundamentalType::None)
             return not_supported_because(n, "dcl.enum",
                                          "__underlying_type of an enumeration "

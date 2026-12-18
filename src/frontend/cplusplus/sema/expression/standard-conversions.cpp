@@ -386,13 +386,13 @@ Optional<sema::Enum> SemanticAnalysis::enumeration_of(QualifiedType t) const
 bool SemanticAnalysis::scoped_enumeration(QualifiedType t) const
 {
     auto enumeration = as_enumeration(t);
-    return enumeration && enumeration->scoped(*this);
+    return enumeration && enumeration->scoped();
 }
 
 bool SemanticAnalysis::unscoped_enumeration(QualifiedType t) const
 {
     auto enumeration = as_enumeration(t);
-    return enumeration && !enumeration->scoped(*this);
+    return enumeration && !enumeration->scoped();
 }
 
 /* the value is unchanged: an enumeration's value is kept as its
@@ -403,7 +403,7 @@ bool SemanticAnalysis::enumeration_as_underlying(ExpressionMeaning &m)
     if (!enumeration)
         return false;
     m.type = QualifiedType::make(
-        type_table.fundamental(enumeration->underlying(*this)), cv_none);
+        type_table.fundamental(enumeration->underlying()), cv_none);
     m.zero_literal = false;
     converted(m, ConversionKind::Integral);
     return true;
@@ -427,7 +427,7 @@ bool SemanticAnalysis::promote_enumeration(ExpressionMeaning &m)
     auto enumeration = enumeration_of(m.type);
     if (!enumeration)
         return false;
-    const EnumProperties &p = enumeration->properties(*this);
+    const EnumProperties &p = enumeration->properties();
     if (p.scoped)
         return false;
     enumeration_as_underlying(m);

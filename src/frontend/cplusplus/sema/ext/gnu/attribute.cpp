@@ -1490,7 +1490,7 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
             term.type = QualifiedType::make(m.type.unqualified(), cv_none);
             FundamentalType held = record.fundamental;
             if (enumeration)
-                held = as_enumeration(m.type)->underlying(*this);
+                held = as_enumeration(m.type)->underlying();
             common::Int128 value =
                 integer_value(tokens.files.behavior, held, m.value);
             if (size_or_alignment && boolean) {

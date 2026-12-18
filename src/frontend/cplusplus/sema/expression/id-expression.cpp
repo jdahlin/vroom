@@ -800,8 +800,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
             /* (incomplete without a fixed underlying type: in its own
                enumerator-list, where the enumerators declared so far are
                all bound, [basic.scope.pdecl]/7) */
-            if (!enumeration->complete() &&
-                !enumeration->known_incomplete(*this))
+            if (!enumeration->complete() && !enumeration->known_incomplete())
                 return not_supported_because(
                     n, "dcl.enum",
                     "an enumerator not found in an enum without a fixed "

@@ -507,7 +507,7 @@ FundamentalType SemanticAnalysis::evaluated_type(QualifiedType t) const
         auto enumeration = enumeration_of(t);
         if (!enumeration)
             return FundamentalType::None;
-        f = enumeration->underlying(*this);
+        f = enumeration->underlying();
     }
     if (f == FundamentalType::Float || f == FundamentalType::Double ||
         f == FundamentalType::LongDouble || f == FundamentalType::Float16 ||
@@ -7802,8 +7802,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 operand.conversion() == ConversionKind::FloatingIntegral;
             if (enumeration && !from_floating &&
                 fundamental_type_is_integral(from) &&
-                !enumeration->holds(*this,
-                                    integer_value(tokens.files.behavior, from,
+                !enumeration->holds(integer_value(tokens.files.behavior, from,
                                                   kept_of(from, v))))
                 return CONST_NOT_CONSTANT;
         }

@@ -10,8 +10,8 @@ Companion to `PLAN-sema-handles.md`.
 | S0 | Inventory and baseline | done |
 | S1 | Bind the analysis before changing any calls | done |
 | S2 | Prove isolation and measure a pilot | done |
-| S3 | Migrate entity queries | in progress |
-| S4 | Remove read-only parameters across modules | pending |
+| S3 | Migrate entity queries | done |
+| S4 | Remove read-only parameters across modules | in progress |
 | S5 | Acceptance and cleanup | pending |
 
 ---

@@ -34,27 +34,27 @@ class Enum
         return a.id == b.id;
     }
     /* what its declarations determine so far */
-    const EnumProperties &properties(const SemanticAnalysis &analysis) const;
-    bool scoped(const SemanticAnalysis &analysis) const
+    const EnumProperties &properties() const;
+    bool scoped() const
     {
-        return properties(analysis).scoped;
+        return properties().scoped;
     }
     bool complete() const
     {
-        return properties(current_analysis()).complete();
+        return properties().complete();
     }
     /* [dcl.enum]/6: incomplete as the program has it (in its own
        enumerator-list, or declared by no enum-specifier yet), not because
        analysis gave up in its definition */
-    bool known_incomplete(const SemanticAnalysis &analysis) const
+    bool known_incomplete() const
     {
-        return !properties(analysis).complete() &&
-               !properties(analysis).abandoned;
+        const EnumProperties &p = properties();
+        return !p.complete() && !p.abandoned;
     }
     /* none while it is incomplete */
-    FundamentalType underlying(const SemanticAnalysis &analysis) const
+    FundamentalType underlying() const
     {
-        return properties(analysis).underlying;
+        return properties().underlying;
     }
     /* the entity's own facts (inline below semantic_analysis) */
     bool defined() const;
@@ -63,7 +63,7 @@ class Enum
     /* [dcl.enum]/8: whether n is a value of it: in the smallest bit-field
        that holds every enumerator value ([expr.static.cast]/10); every value
        of one whose underlying type is fixed or that is not defined */
-    bool holds(const SemanticAnalysis &analysis, common::Int128 n) const;
+    bool holds(common::Int128 n) const;
     /* the enum-head (enum-key, enum-base): [dcl.enum]/6, a fixed underlying
        type makes it complete (fixed is none for another) */
     void declare(SemanticAnalysis &analysis, bool scoped, bool is_fixed,
@@ -116,9 +116,9 @@ struct PriorDeclaration {
     EntityIndex hider, other_entity;
 };
 
-inline const EnumProperties &
-Enum::properties(const SemanticAnalysis &analysis) const
+inline const EnumProperties &Enum::properties() const
 {
+    const SemanticAnalysis &analysis = current_analysis();
     return analysis
         .enum_records[analysis.entity_table[id].details().properties - 1];
 }

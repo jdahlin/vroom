@@ -802,8 +802,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            to bool below, == keeps it.  Not in a substitution, where clang
            takes the expression as invalid ([temp.deduct]/8) */
         bool accepted_extension =
-            !substituting && (is_integral(result) ||
-                              (result_enum && !result_enum->scoped(*this)));
+            !substituting &&
+            (is_integral(result) || (result_enum && !result_enum->scoped()));
         if (fundamental_of(result) != FundamentalType::Bool &&
             !accepted_extension)
             return ill_formed(n,

@@ -1573,7 +1573,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
             entity_table.find(instantiations.at_index(index).specialization,
                               tokens.identifier(enum_name));
         auto member = as_enumeration(me);
-        if (!member || !member->scoped(*this))
+        if (!member || !member->scoped())
             now = true;
     }
     EntityIndex holder = {};
@@ -2594,7 +2594,7 @@ bool SemanticAnalysis::enumerator_value(sema::Enumerator e,
     FundamentalType underlying = fundamental_of(x.type);
     const struct Type &record = type_table[x.type.unqualified()];
     if (record.kind == Type::Kind::Enumeration)
-        underlying = as_enumeration(x.type)->underlying(*this);
+        underlying = as_enumeration(x.type)->underlying();
     if (!fundamental_type_is_signed(tokens.files.behavior, underlying) ||
         static_cast<int64_t>(x.value) >= 0)
         return false;

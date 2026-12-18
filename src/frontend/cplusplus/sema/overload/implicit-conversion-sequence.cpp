@@ -169,7 +169,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
            [conv.integral]/1, [conv.fpint]/2, [conv.bool]: the rest are
            Conversions; a scoped enumeration converts implicitly to nothing
            ([dcl.enum]/10) */
-        const EnumProperties &e = as_enumeration(f.entity)->properties(*this);
+        const EnumProperties &e = as_enumeration(f.entity)->properties();
         if (!e.complete())
             return of_form(Sequence::Form::Unknown);
         if (e.scoped || !arithmetic_type(tf))

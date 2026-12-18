@@ -261,7 +261,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                underlying type"; scoped-ness the same) */
             /* (a definition analysis gave up in has no underlying type:
                enum_specifier takes it away, so there is none to compare) */
-            const EnumProperties &was = prior.enumeration->properties(*this);
+            const EnumProperties &was = prior.enumeration->properties();
             /* [ext.gnu] enum E; redeclaring an unscoped enumeration
                without an enum-base (the parser takes it only after E's
                declaration): GCC's and clang's, it changes nothing (in a
@@ -493,7 +493,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                 /* [dcl.enum]/6: the enumeration is incomplete in its own
                    enumerator-list unless its underlying type is fixed */
                 if (auto own = as_enumeration(m.type);
-                    own && own->known_incomplete(*this))
+                    own && own->known_incomplete())
                     return ill_formed_at_token(first_token(init),
                                                "an expression of an "
                                                "incomplete enumeration type "

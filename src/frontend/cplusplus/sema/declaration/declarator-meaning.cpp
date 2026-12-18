@@ -788,7 +788,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     const struct Type of_bound = type_table[m.type.unqualified()];
     if (of_bound.kind == Type::Kind::Enumeration) {
         auto en = enumeration_of(m.type);
-        if (en && en->scoped(*this))
+        if (en && en->scoped())
             return ill_formed(at,
                               "the constant-expression shall be a converted "
                               "constant expression of type std::size_t",
