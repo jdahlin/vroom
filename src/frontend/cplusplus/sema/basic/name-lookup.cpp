@@ -45,7 +45,7 @@ bool SemanticAnalysis::declared_in_scope_of(sema::Declared e,
 /* [namespace.udir]/2: "During unqualified name lookup, the names appear as
    if they were declared in the nearest enclosing namespace which contains
    both the using-directive and the nominated namespace." */
-EntityIndex SemanticAnalysis::common_namespace(sema::Scope a,
+sema::Scope SemanticAnalysis::common_namespace(sema::Scope a,
                                                sema::Scope b) const
 {
     while (!a.encloses(b))
@@ -226,10 +226,10 @@ TokenIndex SemanticAnalysis::declaring_token(sema::Declared e) const
 bool SemanticAnalysis::declared_around(sema::Scope space_scope,
                                        uint32_t name) const
 {
-    EntityIndex space = space_scope;
-    while (space) {
-        space = entity_table[space].enclosing;
-        EntityIndex e = declared_in(scope_at(space), name, LookupFilter::Any);
+    sema::Scope space = space_scope;
+    while (space != global_scope()) {
+        space = declaring_scope(space);
+        EntityIndex e = declared_in(space, name, LookupFilter::Any);
         /* (one the definition's lookup sees) */
         if (e && !all_past_horizon(declared_of(e)))
             return true;
@@ -344,8 +344,8 @@ namespace
 /* a namespace a using-directive made visible, and the namespace its names
    appear in ([namespace.udir]/2) */
 struct VisibleNamespace {
-    EntityIndex nominated = 0;
-    EntityIndex appears_in = 0;
+    sema::Scope nominated;
+    sema::Scope appears_in;
 };
 
 } // namespace
@@ -623,7 +623,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             break;
         }
     bool from_alias = false;
-    for (EntityIndex s = first;; s = lexical_parent(declared_of(s))) {
+    for (sema::Scope s = first;; s = scope_at(lexical_parent(declared_of(s)))) {
         if (swap_hack_class && s == swap_hack_class && name == swap_hack_name &&
             !is_namespace(declared_or_none(s)))
             continue;
@@ -635,7 +635,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
         bool closure_cached = false;
         bool store_closure = false;
         if (entity_table[s].has_using_directive && visible.empty()) {
-            DirectiveClosure &c = directive_closures[s.index() & 63];
+            DirectiveClosure &c = directive_closures[s.index().index() & 63];
             if (c.scope == s && c.horizon == lookup_horizon &&
                 c.directives == using_directives.size()) {
                 for (uint32_t k = 0; k < c.count; k++)
@@ -649,14 +649,14 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             }
         }
         if (entity_table[s].has_using_directive && !closure_cached) {
-            EntityIndex from = scope_at(s).innermost_namespace();
+            sema::Scope from = s.innermost_namespace();
             /* the directives of s, and of each namespace they nominate
                (visible grows as they are added) */
             size_t next = visible.size();
             using_directives_by_scope.update(
                 using_directives,
                 [](const UsingDirectiveRecord &u) { return u.scope.index(); });
-            for (uint32_t i = using_directives_by_scope.first(s); i;
+            for (uint32_t i = using_directives_by_scope.first(s.index()); i;
                  i = using_directives_by_scope.after(i)) {
                 const UsingDirectiveRecord &u = using_directives[i - 1];
                 /* (a block's directive is the body's own, in an
@@ -666,22 +666,22 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 if (lookup_horizon && u.at && u.at > lookup_horizon &&
                     is_namespace(declared_or_none(s)))
                     continue;
-                visible.append({.nominated = u.nominated,
-                                .appears_in = common_namespace(scope_at(from),
-                                                               u.nominated)});
+                visible.append(
+                    {.nominated = u.nominated,
+                     .appears_in = common_namespace(from, u.nominated)});
             }
             for (; next < visible.size(); next++) {
-                EntityIndex n = visible[next].nominated;
+                sema::Scope n = visible[next].nominated;
                 if (!entity_table[n].has_using_directive)
                     continue;
-                for (uint32_t i = using_directives_by_scope.first(n); i;
+                for (uint32_t i = using_directives_by_scope.first(n.index()); i;
                      i = using_directives_by_scope.after(i)) {
                     const UsingDirectiveRecord &u = using_directives[i - 1];
                     if (lookup_horizon && u.at && u.at > lookup_horizon)
                         continue;
-                    VisibleNamespace v = {.nominated = u.nominated,
-                                          .appears_in = common_namespace(
-                                              scope_at(from), u.nominated)};
+                    VisibleNamespace v = {
+                        .nominated = u.nominated,
+                        .appears_in = common_namespace(from, u.nominated)};
                     bool seen = false;
                     for (const VisibleNamespace &other : visible)
                         if (other.nominated == v.nominated &&
@@ -693,7 +693,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             }
             if (store_closure) {
                 DirectiveClosure &closure_store =
-                    directive_closures[s.index() & 63];
+                    directive_closures[s.index().index() & 63];
                 if (directive_closure_pool.size() > (1u << 20)) {
                     directive_closure_pool.resize(0);
                     for (DirectiveClosure &c : directive_closures)
@@ -711,7 +711,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             }
         }
         if (is_namespace(declared_or_none(s))) {
-            EntityIndex e = declared_in(scope_at(s), name, filter);
+            EntityIndex e = declared_in(s, name, filter);
             /* (the alias's own name: an enclosing namespace's is meant;
                what else is declared after it is the horizon's) */
             if (e && locus &&
@@ -721,7 +721,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                template are not in its definition's lookup, which goes on
                to the enclosing namespaces when one declares the name */
             if (e && lookup_horizon && all_past_horizon(declared_of(e)) &&
-                declared_around(scope_at(s), name)) {
+                declared_around(s, name)) {
                 horizon_hidden++;
                 e = 0;
             }
@@ -732,7 +732,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             for (const VisibleNamespace &v : visible) {
                 if (v.appears_in != s)
                     continue;
-                e = declared_in(scope_at(v.nominated), name, filter);
+                e = declared_in(v.nominated, name, filter);
                 /* [basic.scope.pdecl]: a type the nominated namespace
                    declares after the point of lookup is not there yet */
                 if (e && lookup_horizon &&
@@ -742,7 +742,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 /* [temp.res]: nor are functions it declares after the
                    template, when the name is declared without them */
                 if (e && lookup_horizon && all_past_horizon(declared_of(e)) &&
-                    (r.entity || declared_around(scope_at(s), name))) {
+                    (r.entity || declared_around(s, name))) {
                     horizon_hidden++;
                     e = EntityIndex();
                 }
@@ -764,7 +764,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 break;
             }
             if (filter == LookupFilter::NonMembers) {
-                if (r.unknown || r.ambiguous || !s)
+                if (r.unknown || r.ambiguous || s == global_scope())
                     break;
                 continue;
             }
@@ -774,7 +774,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             /* (the scope's own binding, a template-parameter's name
                included: [temp.local]) */
             require_complete(declared_or_none(s));
-            EntityIndex e = declared_in(scope_at(s), name, filter);
+            EntityIndex e = declared_in(s, name, filter);
             if (!e)
                 e = base_member_lookup(class_of(s), name, ambiguous, filter);
             /* (a member alias template named as a template of an
@@ -823,7 +823,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     found_also(r, declared_of(e), declared_or_none(in));
             }
         } else {
-            EntityIndex e = declared_in(scope_at(s), name, filter);
+            EntityIndex e = declared_in(s, name, filter);
             if (e)
                 found_also(r, declared_of(e), declared_or_none(s));
         }
@@ -832,7 +832,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
         if (!r.entity && entity_table[s].unknown_names)
             mark_unknown(r, unknown_scope_subclause(declared_or_none(s)),
                          entity_table[s].details().unknown_by);
-        if (r.entity || r.unknown || r.ambiguous || !s)
+        if (r.entity || r.unknown || r.ambiguous || s == global_scope())
             break;
     }
     /* [temp.res]/10: "If a name does not depend on a template-parameter

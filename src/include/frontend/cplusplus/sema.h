@@ -4588,7 +4588,7 @@ class SemanticAnalysis
     bool declared_in_scope_of(sema::Declared e, sema::Scope scope) const;
     /* [namespace.udir]/2: "the nearest enclosing namespace which contains
        both the using-directive and the nominated namespace" */
-    EntityIndex common_namespace(sema::Scope a, sema::Scope b) const;
+    sema::Scope common_namespace(sema::Scope a, sema::Scope b) const;
     /* record a use of a name lookup resolved (name_uses) */
     void used(TokenIndex at, EntityIndex e)
     {
@@ -5019,13 +5019,13 @@ class SemanticAnalysis
        directive_closure_pool), when that scope is the first with
        directives: by scope, lookup horizon and number of directives */
     struct DirectiveClosure {
-        EntityIndex scope;
+        sema::Scope scope;
         TokenIndex horizon;
         uint32_t directives = 0;
         uint32_t first = 0, count = 0;
     };
     mutable DirectiveClosure directive_closures[64];
-    mutable OwnedArray<EntityIndex> directive_closure_pool;
+    mutable OwnedArray<sema::Scope> directive_closure_pool;
     /* [basic.scope.namespace]/1, [namespace.def] */
     AnalysisResult namespace_definition(SyntaxRef n);
     /* [namespace.udir], [namespace.alias], [namespace.udecl] */
