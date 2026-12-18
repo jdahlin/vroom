@@ -726,6 +726,8 @@ bool ItaniumMangler::type_of_written(QualifiedType t, EntityIndex member_class)
                                     analysis.entity_table[w].first_member);
         ScopedValue<uint32_t> count(written_count,
                                     analysis.entity_table[w].member_count);
+        ScopedValue<EntityIndex> scope(written_scope,
+                                       analysis.entity_table[w].enclosing);
         done = expression_of_written(operand);
         pack_element = UINT32_MAX;
     }

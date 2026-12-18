@@ -825,6 +825,9 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
         EntityIndex named = analysis.constraint_name(
             analysis.declaring_scope(encoding_template),
             template_id.name().token());
+        if (!named && written_scope)
+            named = analysis.constraint_name(analysis.scope_at(written_scope),
+                                             template_id.name().token());
         /* (one only the scope of the alias template that wrote it sees, or a
            base class's: with no operands after it, not a cast) */
         SyntaxElement next = SyntaxElement::from_token(id.end_token());

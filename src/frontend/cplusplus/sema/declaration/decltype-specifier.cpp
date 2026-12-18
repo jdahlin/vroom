@@ -1315,7 +1315,9 @@ TypeIndex SemanticAnalysis::dependent_written_type(
         if (same)
             return entity_table[e].type.unqualified();
     }
-    EntityIndex e = new_dependent_written(0, global_scope());
+    /* (the scope it is written in: the names of its expression are looked up
+       there when it is mangled, an alias template's own scope) */
+    EntityIndex e = new_dependent_written(0, current_scope);
     entity_table[e].value = n.index().index();
     entity_table[e].first_member = written_bindings.size();
     entity_table[e].member_count = bindings.size();
