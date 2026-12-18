@@ -333,6 +333,10 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
     }
     case SyntaxKind::ConversionFunctionId:
         return implicit_conversion_function(e, m);
+    case SyntaxKind::AwaitExpression:
+        return await_expression(e, m);
+    case SyntaxKind::YieldExpression:
+        return yield_expression(e, m);
     default:
         return not_supported_because(
             e, syntax_kind_subclause(e.kind()),

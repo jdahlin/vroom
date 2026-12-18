@@ -348,6 +348,11 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     function_state.destroyed.clear();
     function_state.switches.clear();
     function_state.case_values.clear();
+    function_state.coroutine = false;
+    function_state.returned = false;
+    function_state.variable_length = false;
+    function_state.promise = {};
+    function_state.handle = {};
     AnalysisResult result = AnalysisResult::WellFormed;
     collect_labels(compound);
     if (handlers)
@@ -847,6 +852,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                      "stmt.dcl"));
     }
     result = worse(result, check_indirect_gotos());
+    if (function_state.coroutine)
+        result = worse(result, coroutine_finish(definition));
     if (!function_state.label_addresses.empty())
         label_address_functions.append(index_of(function_state.function));
     current_scope = outer_scope;

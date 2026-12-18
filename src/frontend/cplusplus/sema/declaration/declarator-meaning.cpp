@@ -1036,6 +1036,8 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
         return ill_formed(declaration,
                           "a variable length array shall not be initialized",
                           "ext.clang");
+    if (function_state.active)
+        function_state.variable_length = true;
     QualifiedType element = type_table[type.unqualified()].operand;
     if (!size_of_type(element) || has_variable_bound(element))
         return not_supported_because(

@@ -1198,6 +1198,9 @@ struct Entity {
        it is constexpr-compatible ([dcl.fct.def.default]/3), which a
        redeclaration need not repeat */
     bool constexpr_implicit : 1 = false;
+    /* [dcl.fct.def.coroutine]/1: a coroutine, whose body lowering does not
+       build */
+    bool coroutine : 1 = false;
     /* [class.base.init]/6: a constructor defined as a delegating
        constructor (its definition's sole mem-initializer names its class) */
     bool delegating : 1 = false;
@@ -4957,6 +4960,32 @@ class SemanticAnalysis
        constexpr ([dcl.fct.def.default]/3's constexpr-compatible) */
     bool calls_non_constexpr(SemanticIndex node) const;
     bool may_throw_comparison(SemanticIndex node) const;
+    /* [dcl.fct.def.coroutine] (declaration/coroutine-definition.cpp) */
+    Optional<sema::Class> class_of_operand(QualifiedType t);
+    AnalysisResult coroutine_member_call(SyntaxRef n, TokenIndex at,
+                                         const ExpressionMeaning &object,
+                                         const char *name,
+                                         OwnedArray<ExpressionMeaning> &early,
+                                         bool &found, ExpressionMeaning &m);
+    AnalysisResult required_member_call(SyntaxRef n, TokenIndex at,
+                                        const ExpressionMeaning &object,
+                                        const char *name,
+                                        OwnedArray<ExpressionMeaning> &early,
+                                        const char *rule, const char *subclause,
+                                        ExpressionMeaning &m);
+    AnalysisResult coroutine_start(SyntaxRef n, TokenIndex at);
+    AnalysisResult coroutine_finish(SyntaxRef definition);
+    AnalysisResult promise_object(TokenIndex at, ExpressionMeaning &m);
+    AnalysisResult await_of(SyntaxRef n, TokenIndex at, ExpressionMeaning a,
+                            bool transform, ExpressionMeaning &m,
+                            bool final_point);
+    Optional<bool> call_may_throw(SemanticIndex node) const;
+    bool operator_co_await_declared();
+    size_t co_await_operators_scanned = 0;
+    bool co_await_operators = false;
+    AnalysisResult await_expression(SyntaxElement e, ExpressionMeaning &m);
+    AnalysisResult yield_expression(SyntaxElement e, ExpressionMeaning &m);
+    AnalysisResult coroutine_return(SyntaxRef n, SemanticIndex &built);
     AnalysisResult defaulted_equality(TokenIndex at,
                                       const OwnedArray<uint32_t> &parameters,
                                       SemanticIndex &block);
@@ -8900,6 +8929,14 @@ class SemanticAnalysis
         Optional<sema::Class> this_class;
         /* the function whose body it is */
         Optional<sema::Function> function;
+        /* [dcl.fct.def.coroutine]/1: its body enclosed a co_await, co_yield
+           or co_return (coroutine_start): the promise object and the
+           coroutine handle h of [expr.await]/3; returned: a return
+           statement seen ([stmt.return.coroutine]/1) */
+        bool coroutine = false, returned = false;
+        /* [ext:clang_vla] a variable length array declared in the body */
+        bool variable_length = false;
+        Optional<sema::Variable> promise, handle;
         /* in a handler of a constructor's function-try-block, where a
            return statement is ill-formed ([except.handle]/13) */
         bool constructor_handler = false;

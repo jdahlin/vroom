@@ -425,6 +425,10 @@ bool Emitter::build(vir::Function *f)
     const Entity &x = a.entity_table[r.function];
     if (x.kind != Entity::Kind::Function || !x.definition)
         return refuse("not a function definition");
+    /* [dcl.fct.def.coroutine]/5: the body a coroutine's is replaced by is
+       not built */
+    if (x.coroutine)
+        return refuse("a coroutine");
     const SemanticNode &body = node(x.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody)
         return refuse("a definition whose body is not a function body");

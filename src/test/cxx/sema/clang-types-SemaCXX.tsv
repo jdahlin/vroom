@@ -43172,11 +43172,24 @@ D	108:6	void (int)
 D	112:6	void (int)
 D	117:6	void (int)
 D	201:6	void (int)
+E	86:16-86:26	prvalue	void
+E	87:17-87:27	prvalue	void
+E	90:3-90:13	prvalue	void
 E	94:7-94:8	lvalue	bool
+E	95:15-95:17	prvalue	int	42
+E	99:3-99:13	prvalue	void
+E	105:13-105:15	prvalue	int	42
+E	109:3-109:13	prvalue	void
 E	113:7-113:8	lvalue	int
+E	114:15-114:17	prvalue	int	42
 E	118:7-118:8	lvalue	int
+E	119:15-119:17	prvalue	int	42
+E	121:15-121:18	prvalue	int	101
+E	125:3-125:13	prvalue	void
 E	129:7-129:8	lvalue	bool
+E	134:3-134:13	prvalue	void
 E	138:7-138:8	lvalue	bool
+E	139:15-139:17	prvalue	int	42
 E	202:3-206:5	prvalue	void
 E	207:3-211:5	prvalue	void
 E	214:3-217:5	prvalue	void
@@ -43184,7 +43197,9 @@ E	214:3-217:5	prvalue	void
 D	36:5	int ()
 D	71:6	void ()
 E	36:23-36:24	prvalue	int	0
+E	161:49-161:50	lvalue	const int
 E	163:21-163:22	lvalue	int
+E	164:13-164:14	prvalue	int	1
 @	SemaCXX/coro-return-type-and-wrapper.cpp	-std=c++20 -Wall -Wextra -Wno-c++23-lambda-attributes
 D	13:7	unsigned long
 D	61:6	void ()
@@ -43228,6 +43243,8 @@ E	30:31-30:34	prvalue	int	0
 E	30:32-30:33	prvalue	int	0
 @	SemaCXX/coroutine-promise-ctor.cpp	-std=c++20 -Wno-coroutines-unsupported-target
 E	29:19-29:20	prvalue	int	0
+E	30:9-30:23	prvalue	void
+E	32:5-32:19	prvalue	void
 @	SemaCXX/coroutine-seh.cpp	-std=c++20 -fms-extensions
 D	33:6	void ()
 @	SemaCXX/coroutine-traits-undefined-template.cpp	-std=c++20 -Wunused-result -Wno-coroutines-unsupported-target
@@ -43242,25 +43259,42 @@ D	40:5	int ()
 E	26:7-26:8	lvalue	int
 E	26:7-26:13	prvalue	bool
 E	26:12-26:13	prvalue	int	0
+E	28:3-28:14	prvalue	int
+E	28:12-28:14	prvalue	int	42
+E	29:11-29:23	prvalue	int
 E	41:5-41:6	prvalue	int	0
 E	42:8-42:9	prvalue	int	0
 @	SemaCXX/coroutine-unreachable-warning.cpp	-std=c++20 -Wunreachable-code
 D	75:7	int
 E	26:3-26:10	prvalue	void
+E	27:3-27:13	prvalue	void
+E	27:12-27:13	prvalue	int	1
 E	31:3-31:10	prvalue	void
 E	32:3-32:4	prvalue	int	1
+E	33:3-33:13	prvalue	void
+E	33:12-33:13	prvalue	int	1
 E	37:3-37:10	prvalue	void
 E	42:3-42:10	prvalue	void
 E	43:3-43:4	prvalue	int	1
 E	48:3-48:10	prvalue	void
+E	49:3-49:13	prvalue	int
+E	49:12-49:13	prvalue	int	1
 E	53:3-53:10	prvalue	void
 E	54:3-54:4	prvalue	int	1
+E	55:3-55:13	prvalue	int
+E	55:12-55:13	prvalue	int	3
+E	60:3-60:13	prvalue	int
+E	60:12-60:13	prvalue	int	1
 E	61:3-61:10	prvalue	void
+E	62:3-62:13	prvalue	int
+E	62:12-62:13	prvalue	int	2
 E	67:3-67:10	prvalue	void
 E	69:3-69:4	prvalue	int	1
 E	69:3-69:8	prvalue	int	2
 E	69:7-69:8	prvalue	int	1
 E	73:3-73:10	prvalue	void
+E	75:11-75:21	prvalue	int
+E	75:20-75:21	prvalue	int	1
 @	SemaCXX/coroutine-vla.cpp	-std=c++20 -Wno-vla-cxx-extension -Wno-coroutines-unsupported-target
 D	20:6	void (int)
 D	30:6	void ()
@@ -43320,22 +43354,14 @@ D	1554:6	void (int)
 D	1557:6	void ()
 D	1558:10	void (int)
 D	1560:10	void (int)
-E	186:7-186:8	lvalue	int
-E	186:7-186:13	prvalue	bool
-E	186:12-186:13	prvalue	int	0
-E	188:7-188:8	lvalue	int
-E	188:7-188:13	prvalue	bool
-E	188:12-188:13	prvalue	int	1
-E	190:7-190:8	-
-E	190:7-190:13	-
-E	190:12-190:13	-
-E	212:7-212:8	lvalue	bool
-E	278:7-278:8	lvalue	bool
-E	285:7-285:8	lvalue	bool
-E	292:7-292:8	lvalue	bool
+E	181:3-181:32	prvalue	void
+E	446:5-446:35	prvalue	void
+E	460:15-460:18	prvalue	int	123
 E	565:64-565:65	prvalue	int	0
 E	566:64-566:65	prvalue	int	0
 E	848:24-848:35	prvalue	unsigned long	4
+E	1511:12-1511:14	prvalue	int	42
+E	1517:12-1517:14	prvalue	int	42
 @	SemaCXX/coroutines.cpp	-std=c++20 -Wunused-result -Wno-coroutines-unsupported-target
 D	10:6	void ()
 D	14:6	void ()
@@ -43385,22 +43411,14 @@ D	1554:6	void (int)
 D	1557:6	void ()
 D	1558:10	void (int)
 D	1560:10	void (int)
-E	186:7-186:8	lvalue	int
-E	186:7-186:13	prvalue	bool
-E	186:12-186:13	prvalue	int	0
-E	188:7-188:8	lvalue	int
-E	188:7-188:13	prvalue	bool
-E	188:12-188:13	prvalue	int	1
-E	190:7-190:8	-
-E	190:7-190:13	-
-E	190:12-190:13	-
-E	212:7-212:8	lvalue	bool
-E	278:7-278:8	lvalue	bool
-E	285:7-285:8	lvalue	bool
-E	292:7-292:8	lvalue	bool
+E	181:3-181:32	prvalue	void
+E	446:5-446:35	prvalue	void
+E	460:15-460:18	prvalue	int	123
 E	565:64-565:65	prvalue	int	0
 E	566:64-566:65	prvalue	int	0
 E	848:24-848:35	prvalue	unsigned long	4
+E	1511:12-1511:14	prvalue	int	42
+E	1517:12-1517:14	prvalue	int	42
 @	SemaCXX/coroutines.cpp	-std=c++20 -Wunused-result
 D	10:6	void ()
 D	14:6	void ()
@@ -43450,22 +43468,14 @@ D	1554:6	void (int)
 D	1557:6	void ()
 D	1558:10	void (int)
 D	1560:10	void (int)
-E	186:7-186:8	lvalue	int
-E	186:7-186:13	prvalue	bool
-E	186:12-186:13	prvalue	int	0
-E	188:7-188:8	lvalue	int
-E	188:7-188:13	prvalue	bool
-E	188:12-188:13	prvalue	int	1
-E	190:7-190:8	-
-E	190:7-190:13	-
-E	190:12-190:13	-
-E	212:7-212:8	lvalue	bool
-E	278:7-278:8	lvalue	bool
-E	285:7-285:8	lvalue	bool
-E	292:7-292:8	lvalue	bool
+E	181:3-181:32	prvalue	void
+E	446:5-446:35	prvalue	void
+E	460:15-460:18	prvalue	int	123
 E	565:64-565:65	prvalue	int	0
 E	566:64-566:65	prvalue	int	0
 E	848:24-848:35	prvalue	unsigned long	4
+E	1511:12-1511:14	prvalue	int	42
+E	1517:12-1517:14	prvalue	int	42
 @	SemaCXX/crash-GH121274.cpp	-std=c++11
 D	5:6	void ()
 E	6:2-8:5	prvalue	const char *
@@ -133602,11 +133612,17 @@ E	36:7-36:13	prvalue	bool
 E	36:12-36:13	prvalue	int	0
 E	37:5-37:12	prvalue	void
 E	37:11-37:12	lvalue	const int
+E	39:13-39:14	lvalue	const int
+E	39:13-39:18	prvalue	int
+E	39:17-39:18	lvalue	const int
 E	43:7-43:8	lvalue	const int
 E	43:7-43:13	prvalue	bool
 E	43:12-43:13	prvalue	int	0
 E	44:5-44:12	prvalue	void
 E	44:11-44:12	lvalue	const int
+E	46:13-46:14	lvalue	const int
+E	46:13-46:18	prvalue	int
+E	46:17-46:18	lvalue	const int
 @	SemaCXX/warn-throw-out-noexcept-func.cpp	-Wexceptions -fdeclspec -std=c++17
 D	104:6	void (void *) noexcept
 D	108:21	const bool
@@ -145313,9 +145329,19 @@ E	24:7-24:16	lvalue	char
 E	24:11-24:12	prvalue	int	2
 E	24:14-24:15	prvalue	int	3
 @	SemaCXX/warn-unsequenced-coro.cpp	-std=c++20 -I./Inputs -Wno-unused -Wno-uninitialized -Wunsequenced
+E	93:3-93:42	prvalue	void
+E	93:13-93:14	lvalue	int
+E	93:13-93:18	lvalue	int
+E	93:17-93:18	prvalue	int	0
 E	98:10-98:15	lvalue	int
 E	98:10-98:21	prvalue	bool
 E	98:18-98:21	lvalue	int
+E	99:5-99:21	prvalue	void
+E	99:14-99:19	lvalue	int
+E	99:14-99:21	prvalue	int
+E	104:13-104:29	prvalue	int
+E	104:25-104:28	lvalue	int
+E	104:27-104:28	lvalue	int
 @	SemaCXX/warn-unsequenced-paren-list-init.cpp	-std=c++20 -Wno-unused -Wunsequenced
 D	7:6	void ()
 D	8:7	int
@@ -151726,3 +151752,17 @@ E	19:16-19:17	-
 E	20:13-20:14	-
 E	20:16-20:17	-
 E	46:9-46:10	-
+@	SemaCXX/coroutine-noreturn.cpp	-std=c++20 -Winvalid-noreturn -Wno-coroutines-unsupported-target
+E	26:3-26:23	prvalue	void
+@	SemaCXX/thread-safety-coro.cpp	-Wthread-safety -std=c++20 -Wno-coroutines-unsupported-target
+D	48:18	int
+D	49:18	int
+D	50:19	int
+E	48:3-48:34	prvalue	void
+E	48:11-48:34	prvalue	int	0
+E	49:3-49:54	prvalue	void
+E	50:12-50:35	prvalue	int	0
+@	SemaCXX/coroutine-alloc-4.cpp	-std=c++20 -Wno-coroutines-unsupported-target
+E	89:15-89:17	prvalue	int	43
+@	SemaCXX/co_await-ast.cpp	-std=c++20 -Wno-coroutines-unsupported-target
+E	38:3-38:22	prvalue	void

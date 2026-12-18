@@ -101,6 +101,12 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
 {
     if (function_state.returns_argument_dependent)
         argument_named = true;
+    /* [stmt.return.coroutine]/1: "A coroutine shall not enclose a return
+       statement" (coroutine_start checks the ones before it) */
+    if (function_state.coroutine)
+        return ill_formed(n, "a coroutine shall not enclose a return statement",
+                          "stmt.return.coroutine");
+    function_state.returned = true;
     /* [except.handle]/13: "If a return statement appears in a handler of the function-try-block of a
        constructor, the program is ill-formed" */
     if (function_state.constructor_handler)
