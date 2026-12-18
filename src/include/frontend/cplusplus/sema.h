@@ -2065,8 +2065,10 @@ struct ConstantValue {
         None,
         /* [basic.fundamental]/11, up to 128 bits */
         Integer,
-        /* [basic.fundamental]/12: float and double as binary64; long double
-           as binary128 (softfloat.h), not filled yet */
+        /* [basic.fundamental]/12: float and double as binary64, a long
+           double a double holds too; LongDouble: the others, `integer` their
+           binary128 bits (softfloat.h) rounded to x87's or binary128's
+           precision */
         Floating,
         LongDouble,
         /* [basic.compound]/3: a null pointer value, or an object's address
@@ -2190,6 +2192,13 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
 Constness fold_unary(const ImplementationDefinedBehavior &b,
                      PreprocessingOpOrPunc op, FundamentalType t, uint64_t x,
                      uint64_t &out);
+/* the same on long double operands of a format wider than a double, as
+   binary128 bits; boolean: a comparison (out 0 or 1) */
+Constness
+fold_long_double_binary(const ImplementationDefinedBehavior &b,
+                        SourceFiles::FloatingRoundingMode floating_point_pragma,
+                        PreprocessingOpOrPunc op, common::UInt128 p,
+                        common::UInt128 q, common::UInt128 &out, bool &boolean);
 
 /* the cv-qualifiers of a type, an array's those of its elements
    ([basic.type.qualifier]/3) */
@@ -7680,6 +7689,13 @@ class SemanticAnalysis
                               FundamentalType right, FundamentalType result,
                               const ConstantValue &x, const ConstantValue &y,
                               ConstantValue &out);
+    Constness evaluate_long_double_conversion(ConstantValue &v,
+                                              FundamentalType from,
+                                              FundamentalType to);
+    Constness evaluate_long_double_binary(uint8_t op, FundamentalType result,
+                                          const ConstantValue &x,
+                                          const ConstantValue &y,
+                                          ConstantValue &out);
     Constness evaluate_wide_binary(uint8_t op, FundamentalType t,
                                    FundamentalType right,
                                    FundamentalType result,

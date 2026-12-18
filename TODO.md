@@ -1493,6 +1493,29 @@ structure, not only in name.  Then the Microsoft exception model
 is Itanium-only).  Each is its own PR, checked against clang's output for
 `x86_64-pc-windows-msvc`.
 
+## Constant evaluation left after long double (2026-12-18)
+- **Wide long double values in variables and objects**: a `constexpr long double
+  third = 1.0L / 3;` (a value no double holds) is usable only inside the
+  evaluation that makes it; a later constant expression that reads the variable
+  is refused, and a class or array of them is initialized at run time.  The
+  value needs a home next to `wide_variables` (read by the evaluator, emitted as
+  data, read by the VIR builder; CodeRabbit's review of the first version of
+  #1453 lists what that must check: static locals, mutable `constinit`).
+  Check: `constexpr long double k = 1.0L / 3; static_assert(k * 3 == 1.0L);`.
+- **Wide long double and `__builtin_bit_cast`**, and NaN payloads converted
+  to or from it, answer unknown; the classification and comparison builtins
+  (`__builtin_isnormal`, `isgreater`, ...) and `fabsl`, `fminl` of a value no
+  double holds likewise (they work on doubles).
+- **`__float128`**: `evaluated_type` leaves out `Float128`, so `1.0q / 3 < 0.34q` and
+  `__builtin_fabsf128` are refused where clang folds them; the long double code
+  (`Kind::LongDouble`, binary128 bits) is the model.
+- **Scalar `__builtin_elementwise_*`**: `abs`, `fma`, `min`/`max` of integers,
+  `add_sat`, `popcount` are not evaluated on scalars (clang folds them).
+- C++23 immediate-escalating functions (P2564), C++26 placement new and labeled
+  `break`/`continue` in constant evaluation: `clang-failures.txt`'s
+  `cxx2b-consteval-propagate`, `cxx2c-constexpr-placement-new`,
+  `labeled-break-continue-constexpr`.
+
 ## From CodeRabbit on the combined exceptions PR (#1383)
 - C++ constant evaluation: `locate_element_array` gives a recovered array
   pointer extents but no string-literal identity, so `&"x"[0] == &"x"[0]` of two

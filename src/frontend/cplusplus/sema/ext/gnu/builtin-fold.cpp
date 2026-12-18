@@ -275,6 +275,37 @@ Constness SemanticAnalysis::evaluate_floating_classification(
         v.kind = ConstantValue::Kind::Floating;
         v.floating = copysign(a, c2);
         return Constness::Constant;
+    /* llvm::minnum, maxnum, minimumnum and maximumnum on APFloat: a NaN
+       operand gives the other one; the *_num pair also orders -0 below +0 */
+    case BuiltinFloatOp::Fmin:
+    case BuiltinFloatOp::Fmax:
+    case BuiltinFloatOp::FminimumNum:
+    case BuiltinFloatOp::FmaximumNum: {
+        auto op = static_cast<BuiltinFloatOp>(b.which);
+        bool maximum =
+            op == BuiltinFloatOp::Fmax || op == BuiltinFloatOp::FmaximumNum;
+        double chosen = a;
+        if (isnan(a))
+            chosen = c2;
+        else if (isnan(c2))
+            chosen = a;
+        else if ((op == BuiltinFloatOp::FminimumNum ||
+                  op == BuiltinFloatOp::FmaximumNum) &&
+                 a == 0 && c2 == 0)
+        /* the maximum is the second zero when the first is -0, the
+               minimum when it is +0 */
+        {
+            if (maximum == (signbit(a) != 0))
+                chosen = c2;
+        } else if (maximum)
+            chosen = std::max(a, c2);
+        else
+            chosen = std::min(a, c2);
+        v = ConstantValue();
+        v.kind = ConstantValue::Kind::Floating;
+        v.floating = chosen;
+        return Constness::Constant;
+    }
     }
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
