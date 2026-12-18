@@ -3,6 +3,7 @@
  * operator function, declared as a friend of its class (class/friend.cpp
  * calls defaulted_equality_declared) or as a member.
  */
+#include <algorithm>
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -709,7 +710,7 @@ bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
     const Entity &x = entity_table[c];
     if (x.details().base_count)
         return false;
-    for (sema::Field member : members_of(x)) {
+    for (sema::Field member : c.members()) {
         QualifiedType t = member.type();
         t = element_type(t);
         Type::Kind k = type_table[t.unqualified()].kind;
@@ -788,7 +789,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         category = signature(last_declared).result();
         if (category == placeholder_type(false)) {
             const char *cname = "strong_ordering";
-            for (sema::Field mem : members_of(x)) {
+            for (sema::Field mem : compared.members()) {
                 if (!mem.name() && mem.bit_field())
                     continue;
                 if (is_floating(mem.type()))
@@ -1130,9 +1131,8 @@ SemanticAnalysis::defaulted_comparison_misfit(sema::Class c, uint32_t name,
    reference type or a variant member */
 bool SemanticAnalysis::reference_or_variant_member(sema::Class c)
 {
-    const Entity &x = entity_table[c];
     /* (a union's members are variant members: one with none has none) */
-    for (sema::Field member : members_of(x)) {
+    return std::ranges::any_of(c.members(), [&](sema::Field member) {
         if (c.is_union())
             return true;
         Type::Kind k = type_table[member.type().unqualified()].kind;
@@ -1140,14 +1140,12 @@ bool SemanticAnalysis::reference_or_variant_member(sema::Class c)
             k == Type::Kind::RvalueReference)
             return true;
         if (k != Type::Kind::ClassType)
-            continue;
+            return false;
         Optional<sema::Class> inner =
             as_class(type_table[member.type().unqualified()].entity);
-        if (inner && inner->is_anonymous() &&
-            reference_or_variant_member(inner.value()))
-            return true;
-    }
-    return false;
+        return inner && inner->is_anonymous() &&
+               reference_or_variant_member(inner.value());
+    });
 }
 
 /* whether an operator<=> is declared for the type t: a member of its

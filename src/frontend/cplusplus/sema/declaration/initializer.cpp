@@ -3072,7 +3072,7 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
     for (sema::Function k : constructors_of(x))
         if (!entity_table[k].implicit)
             return true;
-    for (sema::Field member_index : members_of(x))
+    for (sema::Field member_index : class_of(t.entity).members())
         if (entity_table[member_index].details().default_initializer)
             return true;
     OwnedArray<sema::Class> classes;
@@ -3701,8 +3701,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
    or structure member that does ([class.union.anon]/1) */
 bool SemanticAnalysis::anonymous_member_declares(sema::Class cls, uint32_t name)
 {
-    const Entity &x = entity_table[cls];
-    for (sema::Field member_index : members_of(x)) {
+    for (sema::Field member_index : cls.members()) {
         const Entity &m = entity_table[member_index];
         if (m.name == name)
             return true;

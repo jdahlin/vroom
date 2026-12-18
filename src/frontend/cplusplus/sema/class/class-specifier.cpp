@@ -307,7 +307,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
        entity carries that name, unbound in the namespace */
     uint32_t symbol_name = 0;
     if (in_namespace) {
-        for (sema::Field member : members_of(x)) {
+        for (sema::Field member : u.members()) {
             symbol_name = member.name();
             if (symbol_name)
                 break;
@@ -365,8 +365,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
 bool SemanticAnalysis::default_initializer_names_later_member(
     sema::Class c) const
 {
-    const Entity &x = entity_table[c];
-    for (sema::Field member_index : members_of(x)) {
+    for (sema::Field member_index : c.members()) {
         SyntaxRef init =
             entity_table[member_index].details().default_initializer;
         if (!init)
@@ -401,10 +400,10 @@ bool SemanticAnalysis::variant_initialized(sema::Field m) const
     if (t.kind != Type::Kind::ClassType ||
         entity_table[t.entity].details().anonymous_object != m)
         return false;
-    const Entity &x = entity_table[t.entity];
-    return std::ranges::any_of(members_of(x), [&](EntityIndex member_index) {
-        return variant_initialized(field_of(member_index));
-    });
+    return std::ranges::any_of(
+        class_of(t.entity).members(), [&](EntityIndex member_index) {
+            return variant_initialized(field_of(member_index));
+        });
 }
 
 /* the names of the members of anonymous union u, and of the anonymous
@@ -413,8 +412,7 @@ AnalysisResult SemanticAnalysis::bind_anonymous_members(sema::Scope c,
                                                         SyntaxRef n,
                                                         sema::Class u)
 {
-    const Entity &x = entity_table[u];
-    for (sema::Field m : members_of(x)) {
+    for (sema::Field m : u.members()) {
         const Entity &member = entity_table[m];
         if (!member.name) {
             EntityIndex inner = {};
@@ -3818,8 +3816,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         if (c.is_union()) {
             /* [class.union]/2: "At most one variant member of a union may
                have a default member initializer" */
-            const Entity &x = entity_table[c];
-            for (sema::Field o : members_of(x)) {
+            for (sema::Field o : c.members()) {
                 if (o != e && variant_initialized(field_of(o)))
                     return ill_formed(declaration,
                                       "initializing multiple members of "

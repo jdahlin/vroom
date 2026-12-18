@@ -49,7 +49,7 @@ bool Emitter::null_member_pointers(QualifiedType t, uint64_t base,
                                   base + base_class.details().offset, offsets))
             return false;
     }
-    for (sema::Field m : a.members_of(c)) {
+    for (sema::Field m : a.class_of(k.entity).members()) {
         const Entity &member = a.entity_table[m];
         if (member.base_subobject)
             continue;
@@ -148,10 +148,9 @@ bool Emitter::lone_half(QualifiedType t) const
     const Type &k = record(t);
     if (k.kind != Type::Kind::ClassType || a.size_of_type(t) != 2)
         return false;
-    const Entity &c = a.entity_table[k.entity];
     uint32_t members = 0;
     bool half = false;
-    for (sema::Field m : a.members_of(c)) {
+    for (sema::Field m : a.class_of(k.entity).members()) {
         const Entity &member = a.entity_table[m];
         if (member.kind != Entity::Kind::Variable || member.base_subobject)
             continue;
@@ -171,11 +170,10 @@ bool Emitter::needs_even_pair(QualifiedType t) const
         return needs_even_pair(k.operand);
     if (k.kind != Type::Kind::ClassType)
         return false;
-    const Entity &c = a.entity_table[k.entity];
     for (sema::Base bi : a.class_of(k.entity).bases())
         if (a.alignment_of_type(a.entity_table[bi].type) >= 16)
             return true;
-    for (sema::Field m : a.members_of(c)) {
+    for (sema::Field m : a.class_of(k.entity).members()) {
         const Entity &member = a.entity_table[m];
         if (member.kind != Entity::Kind::Variable || member.base_subobject)
             continue;
@@ -597,7 +595,7 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
                        out))
             return false;
     }
-    for (sema::Field m : a.members_of(c)) {
+    for (sema::Field m : a.class_of(k.entity).members()) {
         const Entity &member = a.entity_table[m];
         /* (the bases' subobjects are members too: walked above) */
         if (member.base_subobject)
@@ -636,7 +634,7 @@ QualifiedType Emitter::sole_member(QualifiedType t) const
         return t;
     QualifiedType only = t;
     uint32_t members = 0;
-    for (sema::Field m : a.members_of(c)) {
+    for (sema::Field m : a.class_of(k.entity).members()) {
         const Entity &member = a.entity_table[m];
         if (member.bit_field)
             return t;

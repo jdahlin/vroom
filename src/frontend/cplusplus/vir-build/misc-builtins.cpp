@@ -43,7 +43,7 @@ bool Emitter::object_bits(QualifiedType t, uint64_t base,
                          bits))
             return false;
     }
-    for (sema::Field m : a.members_of(c)) {
+    for (sema::Field m : a.class_of(k.entity).members()) {
         const Entity &member = a.entity_table[m];
         if (member.base_subobject)
             continue;

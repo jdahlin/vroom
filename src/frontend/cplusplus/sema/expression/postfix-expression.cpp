@@ -1392,7 +1392,6 @@ SemanticAnalysis::aggregate_element(QualifiedType t,
     }
     /* brace elision: the subaggregate's elements, its bases then its
        non-static data members */
-    const Entity &x = entity_table[aggregate.value()];
     if (aggregate->is_union())
         return AggregateDeduction::Unknown;
     for (sema::Base b : aggregate.value().bases()) {
@@ -1400,7 +1399,7 @@ SemanticAnalysis::aggregate_element(QualifiedType t,
         if (r != AggregateDeduction::Deduced)
             return r;
     }
-    for (sema::Field member : members_of(x)) {
+    for (sema::Field member : aggregate.value().members()) {
         if (!entity_table[member].name)
             return AggregateDeduction::Unknown;
         AggregateDeduction r = aggregate_element(member.type(), state);
