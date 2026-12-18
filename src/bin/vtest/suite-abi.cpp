@@ -8,6 +8,7 @@
  */
 #include "collect.h"
 #include "collector.h"
+#include "directive.h"
 #include "host-cpu.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,10 +74,24 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
             collector.drop(text_format("%s: this host has no AVX", name));
             continue;
         }
+        DirectiveSpec caller_spec, callee_spec;
+        char *directive_error = nullptr;
+        if (!directives_parse(caller_source, caller, &caller_spec,
+                              &directive_error) ||
+            !directives_parse(callee_source, callee, &callee_spec,
+                              &directive_error)) {
+            fprintf(stderr, "vtest: collection error: %s\n", directive_error);
+            exit(2);
+        }
+        if (char *unmet = directive_unmet(caller_spec, h, o)) {
+            collector.drop(text_format("%s: %s", name, unmet));
+            continue;
+        }
         Array<char *> flags;
         flags.add() = text_dup("-I");
         flags.add() = text_format("%s/%s", dir, name);
         flags_of(caller_source, &flags);
+        directive_row_flags(caller_spec, 0, &flags);
         Test &test = collector.test(name).source(caller).native({});
         for (char *f : flags)
             test.native_flag(f);
@@ -84,10 +99,14 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
         second.add() = text_dup("-I");
         second.add() = text_format("%s/%s", dir, name);
         flags_of(callee_source, &second);
+        directive_row_flags(callee_spec, 0, &second);
         test.native_source(second, "callee.c");
         char *xfail = directive_text(caller_source, "vcc-xfail");
         if (!xfail && x86)
             xfail = directive_text(caller_source, "vcc-xfail-x86");
+        if (!xfail)
+            if (const char *bug = directive_xfail(caller_spec, h, o))
+                xfail = text_dup(bug);
         if (xfail)
             test.xfail(xfail);
     }
