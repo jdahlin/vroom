@@ -1,4 +1,6 @@
 #include "fpu-state.h"
+#include <array>
+#include <bit>
 #include <fenv.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,10 +23,11 @@ struct Incident {
     bool valid = false;
     int sig = 0;
     unsigned long long address = 0, pc = 0, sp = 0, flags = 0;
-    unsigned long long regs[16] = {}; /* rax rbx rcx rdx rsi rdi rbp r8..r15 */
+    std::array<unsigned long long, 16> regs =
+        {}; /* rax rbx rcx rdx rsi rdi rbp r8..r15, rsp */
     unsigned long long err = 0, trapno = 0, cr2 = 0;
     State fpu;
-    unsigned char stack_bytes[48] = {};
+    std::array<unsigned char, 48> stack_bytes = {};
     size_t stack_count = 0;
 };
 
@@ -71,37 +74,37 @@ void print_stack(int fd, const State &s)
 
 State read()
 {
-    alignas(16) unsigned char area[512] = {};
+    alignas(16) std::array<unsigned char, 512> area = {};
     __asm__ volatile("fxsave %0" : "=m"(area));
-    return from_fxsave(area);
+    return from_fxsave(area.data());
 }
 
 void incident_save(int sig, siginfo_t *info, void *context)
 {
-    const ucontext_t *uc = static_cast<const ucontext_t *>(context);
+    const auto *uc = static_cast<const ucontext_t *>(context);
     const greg_t *g = uc->uc_mcontext.gregs;
     incident.sig = sig;
-    incident.address = reinterpret_cast<unsigned long long>(info->si_addr);
+    incident.address = std::bit_cast<unsigned long long>(info->si_addr);
     incident.pc = static_cast<unsigned long long>(g[REG_RIP]);
     incident.sp = static_cast<unsigned long long>(g[REG_RSP]);
     incident.flags = static_cast<unsigned long long>(g[REG_EFL]);
-    const int order[16] = {REG_RAX, REG_RBX, REG_RCX, REG_RDX, REG_RSI, REG_RDI,
-                           REG_RBP, REG_R8,  REG_R9,  REG_R10, REG_R11, REG_R12,
-                           REG_R13, REG_R14, REG_R15, REG_RSP};
-    for (int i = 0; i < 16; i++)
+    const std::array<int, 16> order = {
+        REG_RAX, REG_RBX, REG_RCX, REG_RDX, REG_RSI, REG_RDI, REG_RBP, REG_R8,
+        REG_R9,  REG_R10, REG_R11, REG_R12, REG_R13, REG_R14, REG_R15, REG_RSP};
+    for (size_t i = 0; i < 16; i++)
         incident.regs[i] = static_cast<unsigned long long>(g[order[i]]);
     incident.err = static_cast<unsigned long long>(g[REG_ERR]);
     incident.trapno = static_cast<unsigned long long>(g[REG_TRAPNO]);
     incident.cr2 = static_cast<unsigned long long>(g[REG_CR2]);
     /* the kernel's _libc_fpstate starts as the FXSAVE area (cwd, swd, ftw at 0, 2, 4; mxcsr at 24; _st at 32) */
     if (uc->uc_mcontext.fpregs)
-        incident.fpu = from_fxsave(
-            reinterpret_cast<const unsigned char *>(uc->uc_mcontext.fpregs));
+        incident.fpu = from_fxsave(static_cast<const unsigned char *>(
+            static_cast<const void *>(uc->uc_mcontext.fpregs)));
     /* the stack at sp, read so that an unmapped sp is an error and not another fault */
-    iovec local = {.iov_base = incident.stack_bytes,
-                   .iov_len = sizeof incident.stack_bytes};
-    iovec remote = {.iov_base = reinterpret_cast<void *>(incident.sp),
-                    .iov_len = sizeof incident.stack_bytes};
+    iovec local = {.iov_base = incident.stack_bytes.data(),
+                   .iov_len = incident.stack_bytes.size()};
+    iovec remote = {.iov_base = std::bit_cast<void *>(incident.sp),
+                    .iov_len = incident.stack_bytes.size()};
     ssize_t got = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
     incident.stack_count = 0;
     if (got > 0)
@@ -119,11 +122,11 @@ void incident_print(int fd, const char *test)
             "  address 0x%llx\n  pc      0x%llx\n  sp      0x%llx\n  flags   "
             "0x%llx\n",
             i.address, i.pc, i.sp, i.flags);
-    const char *names[16] = {"rax", "rbx", "rcx", "rdx", "rsi", "rdi",
-                             "rbp", "r8",  "r9",  "r10", "r11", "r12",
-                             "r13", "r14", "r15", "rsp"};
+    const std::array<const char *, 16> names = {
+        "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "r8",
+        "r9",  "r10", "r11", "r12", "r13", "r14", "r15", "rsp"};
     dprintf(fd, "  regs   ");
-    for (int k = 0; k < 16; k++) {
+    for (size_t k = 0; k < 16; k++) {
         dprintf(fd, " %s=0x%llx", names[k], i.regs[k]);
         if (k % 4 == 3 && k != 15)
             dprintf(fd, "\n         ");
