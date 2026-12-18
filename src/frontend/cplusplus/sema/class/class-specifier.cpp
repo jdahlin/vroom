@@ -3066,11 +3066,14 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
         } else if (a.is(SyntaxKind::AttributeSpecifierSeq)) {
             bool only = true;
             for (auto k : a.elements())
-                only = only && k.is(SyntaxKind::AlignmentSpecifier);
+                only = only && (k.is(SyntaxKind::AlignmentSpecifier) ||
+                                attributes_without_effect(k) ||
+                                gnu_attributes_without_effect(k));
             if (!only)
                 break;
             for (auto k : a.elements())
-                alignments.append(k);
+                if (k.is(SyntaxKind::AlignmentSpecifier))
+                    alignments.append(k);
         } else {
             break;
         }

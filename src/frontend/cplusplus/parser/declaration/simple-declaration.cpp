@@ -620,7 +620,8 @@ NodeIndex Parser::alias_declaration()
     specifiers.alias_type_id = true;
     /* [temp.res]/5: the defining-type-id of an alias-declaration */
     specifiers.implicit_typename =
-        tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
+        tokens.files.behavior.has(LanguageFeature::ImplicitTypename) ||
+        !names.in_template();
     decl_specifier_seq(specifiers, true);
     if (failed())
         return 0;

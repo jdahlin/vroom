@@ -76,6 +76,9 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
             (absl's ABSL_REQUIRE_EXPLICIT_INIT); a valid program gives it a
             value, so nothing is generated for the attribute */
          "require_explicit_initialization",
+         /* a diagnostic for a variable whose initializer is not constant
+            (absl's ABSL_CONST_INIT in C++17); nothing is generated for it */
+         "require_constant_initialization",
          /* a string for a tool to read in the object file's metadata
             (googletest's GTEST_INTERNAL_DEPRECATE_AND_INLINE) */
          "annotate"});
