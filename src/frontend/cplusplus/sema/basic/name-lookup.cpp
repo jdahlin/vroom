@@ -195,7 +195,7 @@ const char *SemanticAnalysis::unknown_scope_subclause(
     Optional<sema::Declared> s_declared) const
 {
     Optional<sema::Declared> s = s_declared;
-    if (s->entity().details().unknown_because[0])
+    if (s && s->entity().details().unknown_because[0])
         return s->entity().details().unknown_because;
     return "namespace.udir";
 }
@@ -1270,11 +1270,15 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                 return false;
         return associated_with(record.operand, classes, namespaces, complete);
     }
-    case Type::Kind::PointerToMember:
-        if (!associated_with(declared_of(record.entity).entity().type, classes,
-                             namespaces, complete))
+    case Type::Kind::PointerToMember: {
+        /* (a class not known yet is entity 0, whose type is none) */
+        QualifiedType member_class;
+        if (record.entity)
+            member_class = declared_of(record.entity).entity().type;
+        if (!associated_with(member_class, classes, namespaces, complete))
             return false;
         return associated_with(record.operand, classes, namespaces, complete);
+    }
     default:
         return true;
     }

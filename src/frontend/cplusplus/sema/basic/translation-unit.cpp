@@ -105,6 +105,8 @@ SemanticAnalysis::UnitLocalQuery::~UnitLocalQuery()
     analysis.unit_local_touched.clear();
 }
 
+/* [basic.link]/4: whether a is a template argument no other translation unit
+   can name (the query above memoizes entities across one argument list) */
 bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
 {
     UnitLocalQuery query(*this);
