@@ -89,7 +89,7 @@ void state_take(FaultState *f, const ucontext_t *uc)
     f->pc = static_cast<uint64_t>(g[REG_RIP]);
     f->sp = static_cast<uint64_t>(g[REG_RSP]);
     f->flags = static_cast<uint64_t>(g[REG_EFL]);
-    if (const _libc_fpstate *fp = uc->uc_mcontext.fpregs) {
+    if (const auto *fp = uc->uc_mcontext.fpregs) {
         f->x87_control = fp->cwd;
         f->x87_status = fp->swd;
         f->x87_tag = fp->ftw;
@@ -161,6 +161,7 @@ bool fault_handlers_install(unsigned kinds, FaultHandler handler,
 {
     installed_handler = handler;
     installed_frames = options.frames;
+    (void)installed_frames; /* (read only where a backtrace exists) */
     if (options.alternate_stack) {
         static std::array<char, 1 << 16> stack;
         stack_t ss = {

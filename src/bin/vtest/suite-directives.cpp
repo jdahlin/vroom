@@ -20,6 +20,13 @@ struct Context {
     const Options *o;
 };
 
+const char *or_text(const char *value, const char *fallback)
+{
+    if (value)
+        return value;
+    return fallback;
+}
+
 char *describe(const DirectiveSpec &spec)
 {
     Host h = {};
@@ -30,9 +37,13 @@ char *describe(const DirectiveSpec &spec)
     at2.level = "-O2";
     Options at0 = {};
     at0.level = "-O0";
-    char *text = text_format("kind=%s\ntags=", spec.kind ? spec.kind : "");
-    for (int i = 0; i < spec.tags.n; i++)
-        text = text_format("%s%s%s", text, i ? "," : "", spec.tags[i]);
+    char *text = text_format("kind=%s\ntags=", or_text(spec.kind, ""));
+    for (int i = 0; i < spec.tags.n; i++) {
+        const char *comma = ",";
+        if (!i)
+            comma = "";
+        text = text_format("%s%s%s", text, comma, spec.tags[i]);
+    }
     text = text_format("%s\nrows=%d\n", text, spec.rows());
     for (int r = 0; r < spec.rows() || r == 0; r++) {
         Array<char *> flags;
@@ -43,11 +54,11 @@ char *describe(const DirectiveSpec &spec)
         text = text_format("%s\n", text);
     }
     char *unmet = directive_unmet(spec, h, at2);
-    text = text_format("%sunmet=%s\n", text, unmet ? unmet : "none");
+    text = text_format("%sunmet=%s\n", text, or_text(unmet, "none"));
     const char *x2 = directive_xfail(spec, h, at2);
     const char *x0 = directive_xfail(spec, h, at0);
-    return text_format("%sxfail-O2=%s\nxfail-O0=%s\n", text, x2 ? x2 : "none",
-                       x0 ? x0 : "none");
+    return text_format("%sxfail-O2=%s\nxfail-O0=%s\n", text,
+                       or_text(x2, "none"), or_text(x0, "none"));
 }
 
 char *judge(void *context, const Instance &instance)
@@ -78,7 +89,7 @@ char *judge(void *context, const Instance &instance)
     char *expect = file_text(expect_path, &expect_length);
     if (!expect || strcmp(expect, got))
         return text_format("%s differs:\n--- expected\n%s--- got\n%s",
-                           expect_path, expect ? expect : "(none)\n", got);
+                           expect_path, or_text(expect, "(none)\n"), got);
     return nullptr;
 }
 

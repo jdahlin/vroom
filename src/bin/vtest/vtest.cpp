@@ -62,8 +62,8 @@
 #include <string.h>
 #include <sys/stat.h>
 /* (ELF images are loaded and run in this process; Windows and macOS images are handled apart) */
-#ifndef _WIN32
 #include <signal.h>
+#ifndef _WIN32
 #include <sys/wait.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -223,7 +223,7 @@ char **exe_pre,
 int exe_pre_count, exe_post_count;
 int link_input_count;
 
-const char *program_mode =
+[[maybe_unused]] const char *program_mode =
     "auto"; /* --program: auto, inprocess or process (suite.h) */
 
 void test_path(char *buffer, size_t size, const Test *t, const char *suffix)

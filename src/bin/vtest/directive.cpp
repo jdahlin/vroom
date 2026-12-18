@@ -1,4 +1,5 @@
 #include "directive.h"
+#include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -82,10 +83,10 @@ bool in_list(const char *list, const char *value)
 
 const char *level_digit(const Options &o)
 {
-    static char digit[2];
+    static std::array<char, 2> digit;
     digit[0] = o.level[strlen(o.level) - 1];
     digit[1] = 0;
-    return digit;
+    return digit.data();
 }
 
 bool when_holds(const char *when, const Host &h, const Options &o)
@@ -104,15 +105,16 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
 {
     const char *dot = strrchr(path, '.');
     const bool vir = dot && !strcmp(dot, ".vir");
-    const char *markers[2] = {"//%", ";%"};
+    const std::array<const char *, 2> markers = {"//%", ";%"};
     const char *marker = markers[vir];
     bool in_rows = false;
     bool seen_parametrize = false;
     int number = 0;
     for (const char *at = source; *at;) {
-        const char *eol = strchr(at, '\n');
-        Line line = {at, eol ? static_cast<size_t>(eol - at) : strlen(at)};
-        at = eol ? eol + 1 : at + line.length;
+        Line line = {.text = at, .length = strcspn(at, "\n")};
+        at += line.length;
+        if (*at == '\n')
+            at++;
         number++;
         size_t length = 0;
         const char *rest = marker_rest(marker, line, &length);
@@ -303,9 +305,13 @@ char *directive_row_suffix(const DirectiveSpec &spec, int row)
     if (!spec.columns.n)
         return text_dup("");
     char *text = text_dup("[");
-    for (int c = 0; c < spec.columns.n; c++)
-        text = text_format("%s%s%s=%s", text, c ? "," : "", spec.columns[c],
+    for (int c = 0; c < spec.columns.n; c++) {
+        const char *comma = ",";
+        if (!c)
+            comma = "";
+        text = text_format("%s%s%s=%s", text, comma, spec.columns[c],
                            spec.cells[row * spec.columns.n + c]);
+    }
     return text_format("%s]", text);
 }
 

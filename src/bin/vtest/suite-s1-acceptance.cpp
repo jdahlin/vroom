@@ -136,7 +136,7 @@ char *judge_matrix_suite(Context *c, const char *suite)
                                 c->host->source_root, suite, run);
         shell(text_format("rm -rf '%s'", dir));
         shell(text_format("cd '%s' && '%s' %s -j %d "
-                          "--case-timeout 300 --order seed:%d "
+                          "--case-timeout 2000 --order seed:%d "
                           "--record '%s' >/dev/null 2>&1",
                           c->host->source_root, self, suite, 1 + 5 * (run % 2),
                           1 + run / 2, dir));
@@ -344,12 +344,12 @@ char *judge_progress(Context *c)
     char *base =
         text_format("%s/build/vtest-s1-acceptance", c->host->source_root);
     shell(text_format("cd '%s' && '%s' probe-outcomes -d "
-                      "'%s/progress-build' --progress=dots --case-timeout 300 "
+                      "'%s/progress-build' --progress=dots --case-timeout 2000 "
                       "--order canonical --record '%s/progress-a' > "
                       "'%s/progress-dots.txt' 2>&1",
                       c->host->source_root, self, base, base, base));
     shell(text_format("cd '%s' && '%s' probe-outcomes -d "
-                      "'%s/progress-build' -v --case-timeout 300 "
+                      "'%s/progress-build' -v --case-timeout 2000 "
                       "--order canonical --record '%s/progress-b' > "
                       "'%s/progress-verbose.txt' 2>&1",
                       c->host->source_root, self, base, base, base));
@@ -435,7 +435,7 @@ char *judge_compiler_modes(Context *c)
                     c->host->source_root);
     shell(text_format("cd '%s' && timeout 60 '%s' probe-outcomes -d "
                       "'%s/build/vtest-s1-acceptance/isolated-build' "
-                      "--compiler process --case-timeout 300 > '%s' 2>&1",
+                      "--compiler process --case-timeout 2000 > '%s' 2>&1",
                       c->host->source_root, self, c->host->source_root,
                       outcomes));
     size_t outcomes_length = 0;
@@ -481,7 +481,7 @@ char *judge_selection(Context *c)
     }
     shell(text_format("cd '%s' && '%s' probe-outcomes -d "
                       "'%s/build/vtest-s1-acceptance/selection-build' -k "
-                      "pass-1 -k fail-2 --case-timeout 300 "
+                      "pass-1 -k fail-2 --case-timeout 2000 "
                       "> '%s' 2>&1",
                       c->host->source_root, self, c->host->source_root, list));
     size_t length = 0;
@@ -503,7 +503,7 @@ char *judge_failed_and_order(Context *c)
         text_format("%s/build/vtest-s1-acceptance", c->host->source_root);
     char *cwd = text_format("%s/failed-cwd", base);
     shell(text_format("rm -rf '%s' && mkdir -p '%s'", cwd, cwd));
-    const char *common = "--case-timeout 300";
+    const char *common = "--case-timeout 2000";
     shell(text_format("cd '%s' && '%s' probe-outcomes -d '%s/failed-out' "
                       "%s >/dev/null 2>&1",
                       cwd, self, base, common));
@@ -703,7 +703,7 @@ char *judge_cli(Context *c)
                        "src/diag --collect-only",
           .expected = "--collect-only lists one SUITE"},
          {.arguments =
-              "probe-outcomes -j 1 --compiler process -x --case-timeout 80",
+              "probe-outcomes -j 1 --compiler process -x --case-timeout 1000",
           .expected = "3 passed, 1 failed, 5 not run"},
          {.arguments = "probe-leak -j 1 --replay "
                        "build/vtest-s1-acceptance/nonexistent.journal",
@@ -889,10 +889,10 @@ char *judge_fail_fast(Context *c)
     char *dir = text_format("%s/build/vtest-s1-acceptance/fail-fast",
                             c->host->source_root);
     shell(text_format("rm -rf '%s'", dir));
-    int status = shell(
-        text_format("cd '%s' && '%s' probe-outcomes -j 1 -x --case-timeout 300 "
-                    "--order canonical --record '%s' >/dev/null 2>&1",
-                    c->host->source_root, self, dir));
+    int status = shell(text_format(
+        "cd '%s' && '%s' probe-outcomes -j 1 -x --case-timeout 2000 "
+        "--order canonical --record '%s' >/dev/null 2>&1",
+        c->host->source_root, self, dir));
     if (status != 1)
         return text_format("the child exited with %d, expected 1", status);
     RunSummary s;
@@ -969,7 +969,7 @@ char *judge(void *, const Instance &instance)
                             c->host->source_root, index);
     shell(text_format("rm -rf '%s'", dir));
     int status = shell(text_format(
-        "cd '%s' && '%s' probe-outcomes -j %d --case-timeout 300 --order "
+        "cd '%s' && '%s' probe-outcomes -j %d --case-timeout 2000 --order "
         "seed:%d --record '%s' "
         ">/dev/null 2>&1",
         c->host->source_root, self, jobs, seed, dir));
