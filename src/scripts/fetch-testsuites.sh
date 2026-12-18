@@ -146,6 +146,6 @@ if [ -n "$spec" ]; then
   fi
   # the parser's tests from the standard's examples (cheap: always rewritten,
   # as src/test/cxx/parse/spec-annotations.tsv changes)
-  VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" gen parse-examples
-  VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" gen spec-examples
+  VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" --gen parse-examples
+  VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" --gen spec-examples
 fi

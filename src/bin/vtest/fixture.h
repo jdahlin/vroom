@@ -30,7 +30,6 @@
 
 #include "suite.h"
 #include <initializer_list>
-#include <new>
 #include <stdlib.h>
 #include <type_traits>
 
@@ -100,7 +99,10 @@ class FixtureSet
     template <class T, auto Setup>
     static const char *setup_thunk(FixtureFrame &frame, void *value)
     {
-        return Setup(frame, *new (value) T());
+        T *slot = static_cast<T *>(
+            value); /* (calloc'ed storage of a trivially destructible T) */
+        *slot = T();
+        return Setup(frame, *slot);
     }
     template <class T, auto Teardown> static void teardown_thunk(void *value)
     {

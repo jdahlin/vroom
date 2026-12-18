@@ -1,5 +1,4 @@
 #include "collector.h"
-#include <new>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -279,8 +278,8 @@ Test &Collector::test(const char *name)
     for (Test *t : tests_)
         if (!strcmp(t->name_, name))
             collection_error(name, "declared twice");
-    Test *t = new (malloc(sizeof(Test)))
-        Test(name); // (no C++ runtime: placement new, never freed)
+    Test *t = static_cast<Test *>(calloc(1, sizeof(Test))); // (never freed)
+    *t = Test(name);
     tests_.add() = t;
     return *t;
 }

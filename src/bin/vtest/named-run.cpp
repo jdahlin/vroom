@@ -1,9 +1,9 @@
 /* Named runs: the registry, the resolved plan (--explain) and the supervisor (named-run.h). */
 #include "named-run.h"
 #include "suite.h"
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #ifndef _WIN32
 #include <host/process.h>
