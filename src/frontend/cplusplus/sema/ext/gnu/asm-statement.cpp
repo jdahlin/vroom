@@ -297,11 +297,11 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
             /* (the statement's ';' is no clobber: it was one, empty) */
             clobbers.append(c.token().index());
         } else if (section == 4 && c.is_identifier()) {
-            labels.append(tokens.identifier(c.token()));
+            labels.append(label_name(c.token()));
             /* [stmt.dcl]/3: each label is a jump's target, checked with the
                gotos' at the function's end */
             GotoRecord g;
-            g.name = tokens.identifier(c.token());
+            g.name = label_name(c.token());
             g.point.scope = current_scope;
             g.point.at = c.token();
             g.point.region = function_state.jump_region;

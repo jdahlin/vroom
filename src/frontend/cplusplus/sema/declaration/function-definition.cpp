@@ -338,6 +338,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     function_state.loops = 0;
     function_state.breakable = 0;
     function_state.labels.clear();
+    function_state.local_labels.clear();
     function_state.jump_region = 0;
     function_state.jump_handler = 0;
     function_state.gotos.clear();

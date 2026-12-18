@@ -8780,6 +8780,13 @@ class SemanticAnalysis
         JumpPoint point;
         bool analysed = false;
     };
+    /* [ext:gnu_local_labels] a label declared with __label__ in a block: the
+       block's tokens, and the name its label and gotos have in the function
+       (a number joined to the spelling, which no label of the source has) */
+    struct LocalLabel {
+        uint32_t name = 0, renamed = 0;
+        TokenIndex begin = {}, end = {};
+    };
     struct GotoRecord {
         uint32_t name = 0;
         JumpPoint point;
@@ -8821,6 +8828,7 @@ class SemanticAnalysis
         bool returns_argument_dependent = false;
         unsigned loops = 0, breakable = 0;
         OwnedArray<LabelRecord> labels;
+        OwnedArray<LocalLabel> local_labels;
         OwnedArray<GotoRecord> gotos;
         /* [ext:gnu_labels_as_values] the computed gotos and the &&label
            expressions of the function */
@@ -11042,6 +11050,11 @@ class SemanticAnalysis
     ctor_initializer(SyntaxElement list, SemanticIndex &built,
                      Optional<const struct InheritedCall &> inherited = {});
     void collect_labels(SyntaxElement s);
+    /* collect_labels: the block whose declarations are being read */
+    TokenIndex block_begin = {}, block_end = {};
+    uint32_t label_name(TokenIndex at);
+    AnalysisResult gnu_local_label_declaration(GnuLocalLabelDeclaration n,
+                                               SemanticIndex &built);
     /* the statement functions give the statement's node in built (when
        well-formed) */
     AnalysisResult statement(SyntaxElement s, SemanticIndex &built);
