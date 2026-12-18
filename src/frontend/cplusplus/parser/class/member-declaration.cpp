@@ -820,6 +820,12 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
                             "dcl.array", facts.id_last + 1);
         if (collecting_members) {
             skipped_initializer();
+        } else if (specifiers.static_) {
+            /* [class.mem]/7: a static data member's initializer is no
+               complete-class context: the members declared after it are not
+               found (a later typedef tag does not hide namespace tag, boost
+               spirit's make_primitive) */
+            initializer();
         } else {
             CompleteClassContext context(names);
             initializer();
