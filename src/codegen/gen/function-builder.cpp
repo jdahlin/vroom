@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "codegen/gen.h"
+#include "vir/inline.h"
 #include "common/fail.h"
 
 namespace codegen::gen
@@ -2024,6 +2025,8 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
                              static_cast<unsigned>(named.unprotected) << 1);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.function_count;
+    inline_costs.push(
+        vir::inline_cost(&unit.functions[unit.function_count - 1]));
 }
 
 bool PrebuiltFunctions::stack_object(uint32_t s) const

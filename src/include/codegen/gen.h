@@ -630,6 +630,14 @@ class PrebuiltFunctions
     /* whether s has an array or class object (NamedBlocks) */
     bool stack_object(uint32_t s) const;
     bool unprotected(uint32_t s) const;
+    /* vir::inline_cost of s's function, made once when it was added (the
+       function does not change); 0 for a symbol with none */
+    uint32_t inline_cost(uint32_t s) const
+    {
+        if (s >= by_symbol.size() || !by_symbol[s])
+            return 0;
+        return inline_costs[by_symbol[s] - 1];
+    }
     /* loads s's function into f (the thread's context); false: none */
     bool load(uint32_t s, vir::Function *f) const;
     /* the count of labels s's function names, label k's reference, and
@@ -661,6 +669,7 @@ class PrebuiltFunctions
     Array<uint8_t> stack_objects; /* by symbol: 1 an object, 2
                                      no_stack_protector */
     Array<uint32_t> by_symbol;    /* symbol -> function + 1 */
+    Array<uint32_t> inline_costs; /* by function: vir::inline_cost */
     /* the functions that name labels: symbol, count, dispatches, then the
        references */
     Array<uint32_t> labels;

@@ -218,7 +218,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     if (e->unit->once && (e->unit->once[s] & 1) &&
         y.storage == cc::AstStorageStatic && !y.attributes->used)
         max = INLINE_COST_ONCE_MAX;
-    if (vir::inline_cost(g) > max)
+    if (c->prebuilt_functions->inline_cost(s) > max)
         return nullptr;
     /* a callee that calls setjmp is not inlined, as the walker's rule and
        LLVM's: in the caller, promotion would keep in registers what a
