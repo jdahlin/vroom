@@ -414,8 +414,10 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        name is the pack's */
     OwnedArray<EntityIndex> pack;
     uint32_t pack_name = 0;
+    function_state.parameter_types.clear();
     for (const ParameterMeaning &parameter : function_parameters) {
         parameter_entities.append(0);
+        function_state.parameter_types.append(parameter.type);
         if (parameter.pack_name) {
             /* (a second pack of the list: the first one's elements are
                bound under its own name) */

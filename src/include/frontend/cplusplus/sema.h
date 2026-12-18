@@ -404,6 +404,10 @@ enum class Constness : uint8_t { Constant, NotConstant, Unknown };
 enum class Access : uint8_t { Public, Protected, Private, Inaccessible };
 /* [temp.explicit]/2: "An explicit instantiation definition is an explicit
    instantiation that does not begin with the extern keyword" */
+/* [over.oper]/1: operator co_await, a keyword, not an operator-or-
+   punctuator: the one value of PreprocessingOpOrPunc no token has */
+constexpr PreprocessingOpOrPunc co_await_operator =
+    PreprocessingOpOrPunc::Count;
 /* [basic.stc.dynamic]/1: operator new, operator new[], operator delete
    and operator delete[] */
 enum class AllocationFunction : uint8_t {
@@ -4975,14 +4979,18 @@ class SemanticAnalysis
                                         ExpressionMeaning &m);
     AnalysisResult coroutine_start(SyntaxRef n, TokenIndex at);
     AnalysisResult coroutine_finish(SyntaxRef definition);
+    AnalysisResult promise_static_call(SyntaxRef n, sema::Class c,
+                                       uint32_t name,
+                                       OwnedArray<ExpressionMeaning> &arguments,
+                                       bool quiet, bool &found, bool &ok);
+    AnalysisResult
+    coroutine_allocation(SyntaxRef n, TokenIndex at, sema::Class c,
+                         const OwnedArray<ExpressionMeaning> &parameters);
     AnalysisResult promise_object(TokenIndex at, ExpressionMeaning &m);
     AnalysisResult await_of(SyntaxRef n, TokenIndex at, ExpressionMeaning a,
                             bool transform, ExpressionMeaning &m,
                             bool final_point);
     Optional<bool> call_may_throw(SemanticIndex node) const;
-    bool operator_co_await_declared();
-    size_t co_await_operators_scanned = 0;
-    bool co_await_operators = false;
     AnalysisResult await_expression(SyntaxElement e, ExpressionMeaning &m);
     AnalysisResult yield_expression(SyntaxElement e, ExpressionMeaning &m);
     AnalysisResult coroutine_return(SyntaxRef n, SemanticIndex &built);
@@ -8937,6 +8945,9 @@ class SemanticAnalysis
         /* [ext:clang_vla] a variable length array declared in the body */
         bool variable_length = false;
         Optional<sema::Variable> promise, handle;
+        /* the parameters' declared types ([dcl.fct.def.coroutine]/3-4:
+           cv-qualified as declared) */
+        OwnedArray<QualifiedType> parameter_types;
         /* in a handler of a constructor's function-try-block, where a
            return statement is ill-formed ([except.handle]/13) */
         bool constructor_handler = false;

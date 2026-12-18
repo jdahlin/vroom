@@ -43359,9 +43359,20 @@ E	446:5-446:35	prvalue	void
 E	460:15-460:18	prvalue	int	123
 E	565:64-565:65	prvalue	int	0
 E	566:64-566:65	prvalue	int	0
+E	626:5-626:15	prvalue	void
+E	637:5-637:15	prvalue	void
+E	781:12-781:14	-
+E	802:12-802:14	prvalue	int	42
 E	848:24-848:35	prvalue	unsigned long	4
+E	1065:3-1065:13	prvalue	void
+E	1510:3-1510:38	prvalue	int
+E	1511:3-1511:14	prvalue	int
 E	1511:12-1511:14	prvalue	int	42
+E	1516:3-1516:35	prvalue	int
+E	1517:3-1517:14	prvalue	int
 E	1517:12-1517:14	prvalue	int	42
+E	1541:3-1541:28	prvalue	void
+E	1546:3-1546:28	prvalue	void
 @	SemaCXX/coroutines.cpp	-std=c++20 -Wunused-result -Wno-coroutines-unsupported-target
 D	10:6	void ()
 D	14:6	void ()
@@ -43416,9 +43427,20 @@ E	446:5-446:35	prvalue	void
 E	460:15-460:18	prvalue	int	123
 E	565:64-565:65	prvalue	int	0
 E	566:64-566:65	prvalue	int	0
+E	626:5-626:15	prvalue	void
+E	637:5-637:15	prvalue	void
+E	781:12-781:14	-
+E	802:12-802:14	prvalue	int	42
 E	848:24-848:35	prvalue	unsigned long	4
+E	1065:3-1065:13	prvalue	void
+E	1510:3-1510:38	prvalue	int
+E	1511:3-1511:14	prvalue	int
 E	1511:12-1511:14	prvalue	int	42
+E	1516:3-1516:35	prvalue	int
+E	1517:3-1517:14	prvalue	int
 E	1517:12-1517:14	prvalue	int	42
+E	1541:3-1541:28	prvalue	void
+E	1546:3-1546:28	prvalue	void
 @	SemaCXX/coroutines.cpp	-std=c++20 -Wunused-result
 D	10:6	void ()
 D	14:6	void ()
@@ -43473,9 +43495,20 @@ E	446:5-446:35	prvalue	void
 E	460:15-460:18	prvalue	int	123
 E	565:64-565:65	prvalue	int	0
 E	566:64-566:65	prvalue	int	0
+E	626:5-626:15	prvalue	void
+E	637:5-637:15	prvalue	void
+E	781:12-781:14	-
+E	802:12-802:14	prvalue	int	42
 E	848:24-848:35	prvalue	unsigned long	4
+E	1065:3-1065:13	prvalue	void
+E	1510:3-1510:38	prvalue	int
+E	1511:3-1511:14	prvalue	int
 E	1511:12-1511:14	prvalue	int	42
+E	1516:3-1516:35	prvalue	int
+E	1517:3-1517:14	prvalue	int
 E	1517:12-1517:14	prvalue	int	42
+E	1541:3-1541:28	prvalue	void
+E	1546:3-1546:28	prvalue	void
 @	SemaCXX/crash-GH121274.cpp	-std=c++11
 D	5:6	void ()
 E	6:2-8:5	prvalue	const char *
@@ -151763,6 +151796,9 @@ E	48:11-48:34	prvalue	int	0
 E	49:3-49:54	prvalue	void
 E	50:12-50:35	prvalue	int	0
 @	SemaCXX/coroutine-alloc-4.cpp	-std=c++20 -Wno-coroutines-unsupported-target
+E	23:15-23:17	prvalue	int	43
 E	89:15-89:17	prvalue	int	43
 @	SemaCXX/co_await-ast.cpp	-std=c++20 -Wno-coroutines-unsupported-target
 E	38:3-38:22	prvalue	void
+@	SemaCXX/coroutine-dealloc.cpp	-std=c++20 -Wno-coroutines-unsupported-target
+E	26:13-26:15	prvalue	int	43

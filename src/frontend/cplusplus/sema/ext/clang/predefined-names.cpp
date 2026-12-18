@@ -72,6 +72,8 @@ static void unqualified_function_name(SemanticAnalysis &a, EntityIndex f,
             common::buffer_string_append(out.get(), "()");
         else if (x.details().implemented == PreprocessingOpOrPunc::LeftBracket)
             common::buffer_string_append(out.get(), "[]");
+        else if (x.details().implemented == co_await_operator)
+            common::buffer_string_append(out.get(), " co_await");
         else
             common::buffer_string_append(
                 out.get(),
