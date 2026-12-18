@@ -954,6 +954,18 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
         declarator_context = access_class;
     ScopedValue<Optional<sema::Scope>> member_context(access_class,
                                                       declarator_context);
+    /* [class.access]/6: a member of a class named by a template-id
+       (S<void>::M::f) is defined where qualifier_class does not follow */
+    bool unresolved = false;
+    if (!declarator_context && !at_block_scope() && !function_state.active &&
+        !defining_class) {
+        DeclaratorParts named = DeclaratorParts::of_declaration(declaration);
+        if (named.qualifier())
+            if (auto nested = named.id.qualified_id().nested_name_specifier())
+                for (auto part : nested.parts())
+                    unresolved |= part.name.is(SyntaxKind::SimpleTemplateId);
+    }
+    ScopedValue<bool> unresolved_qualifier(qualifier_unresolved, unresolved);
     ScopedValue<ClassHeadContext> function_context(
         friend_function_head, declarator_function_name(declaration));
     ClassHeadContext template_qualifier =

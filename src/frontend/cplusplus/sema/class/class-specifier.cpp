@@ -643,6 +643,12 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     qualifier_class(q.nested_name_specifier()))
                 head_context = in.value().scope();
     ScopedValue<Optional<sema::Scope>> head_access(access_class, head_context);
+    bool unresolved = false;
+    if (head_qualifier && !head_context)
+        if (auto q = name_syntax.qualified_class_head_name())
+            for (auto part : q.nested_name_specifier().parts())
+                unresolved |= part.name.is(SyntaxKind::SimpleTemplateId);
+    ScopedValue<bool> head_unresolved(qualifier_unresolved, unresolved);
     bool is_final = false;
     uint32_t next = 2;
     if (unnamed)
@@ -747,7 +753,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             sema::Scope around = entity_table[q.entity].enclosing;
             while (!around.namespace_scope() &&
                    entity_table[around].kind == Entity::Kind::ClassType &&
-                   (!entity_table[around].instantiation || instantiation_depth))
+                   (!entity_table[around].instantiation ||
+                    instantiation_depth ||
+                    is_explicit_specialization(EntityIndex(around))))
                 around = around.parent();
             if (!declared ||
                 entity_table[q.entity].kind != Entity::Kind::ClassType ||
@@ -2510,6 +2518,8 @@ bool SemanticAnalysis::accessible_here(sema::Declared member,
         return true;
     if (unrelated_access_context)
         return false;
+    if (qualifier_unresolved)
+        return true;
     /* [impl.clang] a class whose access clang does not check (access_unchecked) */
     const Entity &k = entity_table[naming_class];
     if (k.kind == Entity::Kind::ClassType &&

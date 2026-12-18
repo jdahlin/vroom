@@ -6253,6 +6253,11 @@ class SemanticAnalysis
        initialization asks to be analysed (a template's declaration, a
        default member initializer) has its own class's access again */
     bool unrelated_access_context = false;
+    /* [class.access]/6: a qualified class-head whose nested-name-specifier
+       has a template-id (S<void>::M::C) is a member of a class that
+       qualifier_class does not find: its names are used by that member,
+       whatever their access */
+    bool qualifier_unresolved = false;
     Optional<sema::Class> access_enclosing_class() const;
     /* an implicit special member calls that of a base class subobject, which
        is of its own class ([class.protected]/1) */
