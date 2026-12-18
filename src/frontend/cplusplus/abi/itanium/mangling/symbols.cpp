@@ -34,6 +34,11 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
     if (x.kind == Entity::Kind::None)
         return refuse("an entity the analysis no longer knows (its name "
                       "held by a declaration it did not analyse)");
+    /* [impl.clang] a name attached to a named module carries its
+       module-name (W1X in _ZW1X1fi, the ABI's proposal for modules): no
+       rule yet */
+    if (analysis.module_keyword_found)
+        return refuse("a name in a named module's purview");
     if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return refuse("an entity that is neither a function nor a variable");
     if (x.details().typeinfo_of)

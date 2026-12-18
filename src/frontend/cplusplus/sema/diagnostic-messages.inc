@@ -71,6 +71,8 @@ DIAGNOSTIC(SemaFoldedArrayBound, "sema_folded_array_bound", ExtensionWarning, Wa
            "variable length array folded to constant array as an extension")
 DIAGNOSTIC(SemaNoDeclarator, "sema_no_declarator", ExtensionWarning, Warning, "missing-declarations",
            "the declaration declares nothing: the init-declarator-list can be omitted only when declaring a class or enumeration ([dcl.pre]/5)")
+DIAGNOSTIC(SemaUnnamedEnumerationNoDeclarator, "sema_unnamed_enumeration_no_declarator", ExtensionWarning, Warning, "missing-declarations",
+           "the declaration declares nothing: an unnamed enumeration needs a declarator ([dcl.pre]/5)")
 /* [intro.compliance]/8: Microsoft's extensions (-fms-extensions) */
 DIAGNOSTIC(SemaMismatchedExceptionSpecification, "sema_mismatched_exception_specification", ExtensionWarning, Warning, "microsoft-exception-spec",
            "all declarations of a function shall have a compatible exception specification ([except.spec]/4)")

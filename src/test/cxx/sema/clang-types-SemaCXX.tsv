@@ -151849,3 +151849,12 @@ E	89:15-89:17	prvalue	int	43
 E	38:3-38:22	prvalue	void
 @	SemaCXX/coroutine-dealloc.cpp	-std=c++20 -Wno-coroutines-unsupported-target
 E	26:13-26:15	prvalue	int	43
+@	SemaCXX/lookup-through-export.cpp	-std=c++20
+D	8:7	-
+D	12:8	-
+D	22:7	-
+D	26:8	-
+E	14:5-14:17	-
+E	14:11-14:17	-
+E	28:5-28:17	-
+E	28:11-28:17	-
