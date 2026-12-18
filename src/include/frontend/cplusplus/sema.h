@@ -3234,6 +3234,14 @@ class SemanticAnalysis
         return scope_at(entity_table[e].enclosing);
     }
     /* the function type of e, a function */
+    /* [basic.stc.dynamic.deallocation]/2: f is a destroying operator delete
+       (its second parameter std::destroying_delete_t) */
+    bool is_destroying_delete(EntityIndex f) const
+    {
+        const sema::FunctionType ft = signature(f);
+        return ft.parameter_count() == 2 &&
+               destroying_delete_tag(ft.parameters()[1]);
+    }
     sema::FunctionType signature(EntityIndex e) const
     {
         return {*this, entity_table[e].type.unqualified()};

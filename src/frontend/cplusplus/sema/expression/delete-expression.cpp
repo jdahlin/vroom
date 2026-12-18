@@ -201,6 +201,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        destroying operator deletes are eliminated"; /6: it is the function
        that destroys the object, no destructor is invoked */
     EntityIndex destroying = {};
+    bool destroying_virtual = false;
     if (c && !global && !array) {
         OwnedArray<sema::Function> set;
         bool in_class = false;
@@ -220,10 +221,12 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                 "a destroying operator delete inherited from a base class");
         if (destroying && entity_table[c].details().destructor &&
             entity_table[entity_table[c].details().destructor].virtual_)
-            /* the deleting destructor would call it */
-            return not_supported_because(
-                n, "expr.delete",
-                "a destroying operator delete with a virtual destructor");
+        /* the deleting destructor calls it (virtual-function.cpp), as the
+               virtual destructor's delete does */
+        {
+            destroying = {};
+            destroying_virtual = true;
+        }
     }
     if (destroying) {
         ExpressionMeaning tag;
@@ -278,12 +281,24 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             .with(Deallocation::Array, array)
             .with(Deallocation::Cookie, cookie != 0)
             .with(Deallocation::OverAligned, over_aligned)
-            .with(Deallocation::UnsizedOnly, incomplete);
+            .with(Deallocation::UnsizedOnly, incomplete)
+            .with(Deallocation::ClassComplete, destroying_virtual);
     VTRY_SET(r, usual_deallocation(n, class_or_none(c), how, function, sized));
     VTRY_SET(r, member_access_allowed(at, declared_of(index_of(function)),
                                       class_or_none(c)));
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(deleted);
+    if (destroying_virtual && function &&
+        is_destroying_delete(index_of(function))) {
+        /* (the call the deleting destructor makes, its tag argument made as
+           for a direct call; the delete itself goes through the table) */
+        ExpressionMeaning tag;
+        tag.type = signature(index_of(function)).parameters()[1];
+        tag.category = ValueCategory::Prvalue;
+        tag.evaluation = Constness::NotConstant;
+        tag.node = expression_node(SemanticNode::Kind::Zero, tag, at);
+        arguments.append(tag);
+    }
     if (sized)
     /* /11: "If a deallocation function with a parameter of type
            std::size_t is used, the size of the deleted object in a
@@ -451,7 +466,13 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
     /* a destroying delete's first parameter is the class, not void*
        ([basic.stc.dynamic.deallocation]/2): not followed */
     bool all_void_first = true;
+    /* ([expr.delete]/6, [expr.new]/28: a destroying operator delete is no
+       usual deallocation function of a new-expression; a deleting
+       destructor's own choice is above) */
+    const bool skip_destroying = !how.has(Deallocation::ClassComplete);
     for (EntityIndex f : set) {
+        if (skip_destroying && is_destroying_delete(f))
+            continue;
         const sema::FunctionType ft = signature(f);
         CheckedSpan<const QualifiedType> parameters = signature(f).parameters();
         bool void_pointer = false;
@@ -480,6 +501,8 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
         other = false;
         bool any = false;
         for (EntityIndex f : set) {
+            if (skip_destroying && is_destroying_delete(f))
+                continue;
             const sema::FunctionType ft = signature(f);
             CheckedSpan<const QualifiedType> parameters =
                 signature(f).parameters();
@@ -536,6 +559,31 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
          (sized && !in_class && (!array || how.has(Deallocation::Cookie)))))
         function = declared_or_none(sized);
     is_sized = function && index_of(function) == sized;
+    /* [class.dtor]/13, [expr.delete]/6: a deleting destructor of a class with
+       a destroying operator delete calls that function in place of the
+       destructor and the deallocation function ([abi:mangling-special-ctor-dtor]
+       D0, as clang) */
+    if (!function && in_class && how.has(Deallocation::ClassComplete)) {
+        for (EntityIndex f : set) {
+            const sema::FunctionType ft = signature(f);
+            if (ft.parameter_count() == 2 &&
+                destroying_delete_tag(signature(f).parameters()[1])) {
+                if (entity_table[f].enclosing != index_of(scope) &&
+                    !accessible_named_in(class_of(index_of(scope)),
+                                         class_of(entity_table[f].enclosing),
+                                         Access::Public))
+                    /* a base class's: the conversion of the first argument
+                       to the base and its access are not followed */
+                    return not_supported_because(
+                        n, "expr.delete",
+                        "a destroying operator delete inherited from a base "
+                        "class");
+                function = declared_or_none(f);
+                is_sized = false;
+                return AnalysisResult::WellFormed;
+            }
+        }
+    }
     if (!function && in_class && !how.has(Deallocation::AtDefinition) &&
         all_void_first) {
         if (how.has(Deallocation::NoneIsFine))
