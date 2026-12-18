@@ -75,12 +75,11 @@ Constness SemanticAnalysis::literal_type(QualifiedType t) const
 Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
 {
     require_complete(c);
-    Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->defined())
+    if (!c.declared() || !c.defined())
         return Constness::Unknown;
-    if (cls->has_virtual_bases())
+    if (c.has_virtual_bases())
         return Constness::NotConstant;
-    const Entity &x = entity_table[c];
+    const Entity &x = c.entity();
     bool uninitialized_allowed =
         tokens.files.behavior.has(LanguageFeature::ConstexprDestructors);
     Constness result = Constness::Constant;
@@ -90,7 +89,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
                constructor would do */
             return implicit_default_constexpr(k);
         }
-        if (entity_table[k.index()].details().constructor_templates)
+        if (k.entity().details().constructor_templates)
             return Constness::Unknown;
         bool declared = false;
         for (sema::Function ctor : k.constructors()) {
@@ -109,14 +108,14 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
             return Constness::Unknown;
         return implicit_default_constexpr(k);
     };
-    for (sema::Base base : cls->bases()) {
-        Optional<sema::Class> b = as_class(entity_table[base].type);
+    for (sema::Base base : c.bases()) {
+        Optional<sema::Class> b = element_class(base.type());
         if (!b)
             return Constness::Unknown;
         result = both(result, subobject_class(b.value()));
     }
     bool union_initialized = false;
-    for (sema::Field field : cls->data_members()) {
+    for (sema::Field field : c.data_members()) {
         if (field.has_default_initializer()) {
             union_initialized = true;
             continue;
@@ -125,21 +124,21 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
         t = element_type(t);
         const struct Type &mk = type_table[t.unqualified()];
         if (mk.kind == Type::Kind::ClassType) {
-            Optional<sema::Class> sub = as_class(mk.entity);
+            Optional<sema::Class> sub = class_or_none(mk.entity);
             Constness k = Constness::Unknown;
             if (sub)
                 k = subobject_class(sub.value());
-            if (cls->is_union()) {
+            if (c.is_union()) {
                 if (k == Constness::Constant)
                     union_initialized = true;
                 continue;
             }
             result = both(result, k);
-        } else if (!cls->is_union() && !uninitialized_allowed) {
+        } else if (!c.is_union() && !uninitialized_allowed) {
             result = Constness::NotConstant;
         }
     }
-    if (cls->is_union() && x.member_count && !union_initialized &&
+    if (c.is_union() && x.member_count && !union_initialized &&
         !uninitialized_allowed)
         result = Constness::NotConstant;
     return result;
@@ -148,17 +147,16 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
 Constness SemanticAnalysis::literal_class(sema::Class c) const
 {
     require_complete(c);
-    Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->defined())
+    if (!c.declared() || !c.defined())
         return Constness::Unknown;
-    const Entity &x = entity_table[c];
+    const Entity &x = c.entity();
     /* "it has a constexpr destructor": before C++20 a trivial one
        ([dcl.constexpr]/3, C++17's [basic.types]/10.5.1); one with a body
        is constexpr only if declared so ([dcl.constexpr]/1) */
     Constness result = Constness::Constant;
-    Optional<sema::Function> dtor = cls->destructor();
-    if (dtor && !entity_table[dtor].implicit) {
-        const Entity &d = entity_table[dtor];
+    Optional<sema::Function> dtor = c.destructor();
+    if (dtor && !dtor->implicit()) {
+        const Entity &d = dtor->entity();
         bool provided = d.definition && semantics[d.definition].kind ==
                                             SemanticNode::Kind::FunctionBody;
         if (provided && !d.constexpr_)
@@ -169,15 +167,15 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
     }
     /* "an aggregate type, or has at least one constexpr constructor ...
        that is not a copy or move constructor" */
-    if (!cls->aggregate()) {
+    if (!c.aggregate()) {
         /* the implicitly declared ones: constexpr when they would satisfy
            a constexpr constructor's requirements ([class.default.ctor]/4,
            [class.copy.ctor]/12), which analysis does not check */
         Constness constructor = Constness::Unknown;
-        for (sema::Function ctor : cls->constructors())
+        for (sema::Function ctor : c.constructors())
             if (!ctor.implicit())
                 constructor = Constness::NotConstant;
-        for (sema::Function ctor : cls->constructors())
+        for (sema::Function ctor : c.constructors())
             if (ctor.constexpr_function() && !copy_or_move_constructor(c, ctor))
                 constructor = Constness::Constant;
         /* no constructor declared: the implicit default constructor,
@@ -190,7 +188,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
             constructor = Constness::Constant;
         bool declared =
             x.details().constructor_templates || x.inherits_constructors;
-        for (sema::Function ctor : cls->constructors())
+        for (sema::Function ctor : c.constructors())
             if (!ctor.implicit())
                 declared = true;
         if (!declared && constructor != Constness::Constant)
@@ -199,7 +197,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
            defaulted default constructor beside user-provided ones) is
            constexpr when it would satisfy [dcl.constexpr]'s rules, which
            analysis does not check: not decided */
-        for (sema::Function ctor : cls->constructors())
+        for (sema::Function ctor : c.constructors())
             if (declared && ctor.implicit() &&
                 !copy_or_move_constructor(c, ctor) &&
                 constructor == Constness::NotConstant)
@@ -231,10 +229,10 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
     /* before C++20 the destructor must be trivial: a union with a variant
        member of a class with a non-trivial one has it deleted, and is
        not literal (clang's __is_literal, llvm-project issue 85550) */
-    if (cls->is_union() &&
+    if (c.is_union() &&
         !tokens.files.behavior.has(LanguageFeature::ConstexprDestructors)) {
-        for (sema::Field member_index : cls->members()) {
-            QualifiedType m = entity_table[member_index].type;
+        for (sema::Field member_index : c.members()) {
+            QualifiedType m = member_index.type();
             m = element_type(m);
             const struct Type &mk = type_table[m.unqualified()];
             if (mk.kind == Type::Kind::ClassType &&
@@ -242,16 +240,16 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
                 return Constness::NotConstant;
         }
     }
-    if (cls->is_union() && x.member_count)
+    if (c.is_union() && x.member_count)
         members = Constness::NotConstant;
     /* (a base is judged below: once, or a tuple of n elements, a chain of n
        bases, takes 2^n steps) */
-    for (sema::Field field : cls->data_members()) {
+    for (sema::Field field : c.data_members()) {
         QualifiedType m = field.type();
         Constness literal = Constness::NotConstant;
         if (!m.cv().has(cv_volatile))
             literal = literal_type(m);
-        if (!cls->is_union())
+        if (!c.is_union())
             members = both(members, literal);
         else if (literal == Constness::Constant)
             members = Constness::Constant;
@@ -259,8 +257,8 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
                  members == Constness::NotConstant)
             members = Constness::Unknown;
     }
-    for (sema::Base base : cls->bases())
-        members = both(members, literal_type(entity_table[base].type));
+    for (sema::Base base : c.bases())
+        members = both(members, literal_type(base.type()));
     return both(result, members);
 }
 
