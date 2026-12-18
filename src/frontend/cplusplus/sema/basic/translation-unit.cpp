@@ -2025,13 +2025,14 @@ AnalysisResult SemanticAnalysis::declare_local(
 {
     uint32_t name = tokens.identifier(id);
     sema::Scope scope = current_scope;
-    EntityIndex prior = entity_table.find(scope, name);
+    Optional<sema::Declared> prior =
+        declared_or_none(entity_table.find(scope, name));
     /* the class or enumeration of the block the name hides (declare) */
     EntityIndex hides = declaration_hides;
     if (hides)
-        prior = 0;
+        prior = {};
     if (prior) {
-        const Entity &e = entity_table[prior];
+        const Entity &e = entity_table[prior.value()];
         if (e.kind == Entity::Kind::None)
             return not_supported_because(declaration, "basic.scope.declarative",
                                          "a local redeclaration of a name from "
@@ -2062,8 +2063,8 @@ AnalysisResult SemanticAnalysis::declare_local(
                                            "used to redeclare the name of a "
                                            "type to refer to a different type",
                                            "dcl.typedef");
-            entity_table.add_declaration(prior, declaration);
-            declared_entity = declared_or_none(prior);
+            entity_table.add_declaration(prior.value(), declaration);
+            declared_entity = prior;
             return AnalysisResult::WellFormed;
         }
         if (e.kind != kind)

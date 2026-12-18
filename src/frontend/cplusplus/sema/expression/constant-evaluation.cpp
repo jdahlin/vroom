@@ -958,12 +958,17 @@ void SemanticAnalysis::evaluate_analysed_expressions()
     /* (expressions are recorded in the order of their declarations, as
        dump_type_claims walks them) */
     size_t j = 0;
-    for (AnalysedExpression &x : expressions) {
+    /* (evaluating a lambda's body analyses it, which records more
+       expressions and moves this array: a copy of each, and its meaning
+       written back by index; those recorded now are not visited) */
+    const size_t recorded = expressions.size();
+    for (size_t i = 0; i < recorded; i++) {
+        const AnalysedExpression x = expressions[i];
         while (j < declarations.size() && declarations[j].node != x.declaration)
             j++;
         if (j == declarations.size())
             break;
-        ExpressionMeaning &m = x.meaning;
+        const ExpressionMeaning &m = x.meaning;
         if (m.category != ValueCategory::Prvalue ||
             m.evaluation != Constness::Unknown || !m.node ||
             evaluated_type(m.type) == FundamentalType::None)
@@ -983,7 +988,7 @@ void SemanticAnalysis::evaluate_analysed_expressions()
         ConstantValue v;
         if (evaluate_node(state, m.node, v) == Constness::Constant &&
             is_value(v) && value_kept_exactly(m.type, v))
-            evaluated_meaning(m, v);
+            evaluated_meaning(expressions[i].meaning, v);
     }
 }
 
