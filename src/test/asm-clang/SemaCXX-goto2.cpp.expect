@@ -1,4 +1,3 @@
 clang: accept
-vcc: refused
-verdict: refused
-refused: the C++ front end does not handle a declaration the parser kept as tokens yet
+vcc: accept
+verdict: agree

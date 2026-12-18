@@ -1734,3 +1734,4 @@ Each is validated by a test in `src/test/diag` or `src/test/pp` against clang.
 - `x ## __VA_OPT__(.) ## y` with an empty `x` keeps a space (also on main).
 - A test that an assembler error quotes no source line.
 - `#pragma/**/push_macro` and a spliced `pragma` keyword are not recognized.
+- C++ front end: "constexpr function never produces a constant expression" for a body that bit_casts an uninitialized object (`int v; return __builtin_bit_cast(unsigned, v);`, clang's -Winvalid-constexpr): the potential-constant evaluation reads the object as unknown.  Validated by `SemaCXX/constexpr-vectors-access-elements.cpp:69` leaving clang-accepted.txt.

@@ -81,6 +81,8 @@ EXTENSION(GnuAlignofExpression, "gnu_alignof_expression", Gnu,
           "__alignof__ of an expression, the alignment of its type")
 EXTENSION(GnuLabelsAsValues, "gnu_labels_as_values", Gnu,
           "GCC manual 6.3, Labels as Values: &&label and goto *expression;")
+EXTENSION(GnuLocalLabels, "gnu_local_labels", Gnu,
+          "GCC manual 6.4, Locally Declared Labels: __label__ a, b; in a block")
 EXTENSION(GnuConditionalOmitted, "gnu_conditional_omitted", Gnu,
           "GCC manual 6.8, Conditionals with Omitted Operands: x ? : y, x evaluated once")
 EXTENSION(GnuDesignatedInitializers, "gnu_designated_initializers", Gnu,

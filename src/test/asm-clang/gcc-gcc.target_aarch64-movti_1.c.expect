@@ -1,0 +1,4 @@
+gcc: accept
+vcc: refused
+verdict: refused
+refused: cannot compile function 'store_q': VIR: inline asm: a vector output of this type, or of asm goto

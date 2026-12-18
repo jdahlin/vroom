@@ -217,14 +217,13 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
             return refuse("a conversion");
         bool is_volatile =
             node(conversion_node.operand()).type.cv().has(cv_volatile);
-        if (is_vector_kind(record(t).kind) && is_volatile)
-            return refuse("a volatile vector or wide object");
         if (SemanticIndex made = folded_wide(conversion_node.operand()))
             return initialize(x, t, made);
         Address from;
         if (!address_of(conversion_node.operand(), from))
             return false;
-        if (is_volatile && wide(unqualified(t))) {
+        if (is_volatile &&
+            (wide(unqualified(t)) || is_vector_kind(record(t).kind))) {
             volatile_copy(x, from, a.size_of_type(t));
             return true;
         }

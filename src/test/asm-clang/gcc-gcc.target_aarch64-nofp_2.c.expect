@@ -1,0 +1,4 @@
+gcc: reject
+vcc: refused
+verdict: refused
+refused: cannot compile function 'test': VIR: inline asm: a vector output of this type, or of asm goto

@@ -116,6 +116,7 @@ VPRIV int gnu_register_variable_number(bool x64, const char *name,
                 return gnu_register_other;
         if (numbered("r", 30, '\0') >= 0 || numbered("v", 31, '\0') >= 0 ||
             numbered("q", 31, '\0') >= 0 || numbered("d", 31, '\0') >= 0 ||
+            numbered("h", 31, '\0') >= 0 || numbered("b", 31, '\0') >= 0 ||
             numbered("s", 31, '\0') >= 0 || numbered("z", 31, '\0') >= 0 ||
             numbered("p", 15, '\0') >= 0 || numbered("pn", 15, '\0') >= 0)
             return gnu_register_other;
@@ -224,7 +225,21 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
                 n, "ext.gnu", "a bit-field as an asm output operand");
     } else {
         Type::Kind k = type_table[m.type.unqualified()].kind;
-        if (k == Type::Kind::Array || k == Type::Kind::Function)
+        /* ("Ws", x86's symbol address: the value of a constexpr pointer
+           variable, which the code generator folds as a read) */
+        bool symbol_address = false;
+        bool memory = false;
+        for (size_t c = 0; c < written.size(); c++) {
+            if (c + 1 < written.size() && written.data()[c] == 'W' &&
+                written.data()[c + 1] == 's')
+                symbol_address = true;
+            if (strchr("mgo", written.data()[c]))
+                memory = true;
+        }
+        /* (a constraint that allows memory keeps the lvalue) */
+        symbol_address = symbol_address && !memory;
+        if (k == Type::Kind::Array || k == Type::Kind::Function ||
+            (symbol_address && k == Type::Kind::Pointer))
             VTRY_SET(r, operand_value(n, m));
     }
     ExpressionMeaning operand = m;
@@ -297,11 +312,11 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
             /* (the statement's ';' is no clobber: it was one, empty) */
             clobbers.append(c.token().index());
         } else if (section == 4 && c.is_identifier()) {
-            labels.append(tokens.identifier(c.token()));
+            labels.append(label_name(c.token()));
             /* [stmt.dcl]/3: each label is a jump's target, checked with the
                gotos' at the function's end */
             GotoRecord g;
-            g.name = tokens.identifier(c.token());
+            g.name = label_name(c.token());
             g.point.scope = current_scope;
             g.point.at = c.token();
             g.point.region = function_state.jump_region;

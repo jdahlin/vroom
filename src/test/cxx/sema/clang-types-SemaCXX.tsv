@@ -38030,6 +38030,13 @@ E	59:43-59:45	-
 E	66:42-66:44	-
 E	80:15-80:20	lvalue	unsigned int ()
 E	80:15-80:22	prvalue	unsigned int
+E	60:17-60:19	prvalue	int	-2
+E	60:18-60:19	prvalue	int	1
+E	62:27-62:29	prvalue	int	-2
+E	62:28-62:29	prvalue	int	1
+E	75:10-75:44	-
+E	75:39-75:43	lvalue	int
+E	75:41-75:42	prvalue	int	0
 @	SemaCXX/constexpr-vectors-access-elements.cpp	-Wno-uninitialized -std=c++20
 D	69:20	unsigned int ()
 E	6:49-6:50	-
@@ -38135,6 +38142,13 @@ E	59:43-59:45	-
 E	66:42-66:44	-
 E	80:15-80:20	lvalue	unsigned int ()
 E	80:15-80:22	prvalue	unsigned int
+E	60:17-60:19	prvalue	int	-2
+E	60:18-60:19	prvalue	int	1
+E	62:27-62:29	prvalue	int	-2
+E	62:28-62:29	prvalue	int	1
+E	75:10-75:44	-
+E	75:39-75:43	lvalue	int
+E	75:41-75:42	prvalue	int	0
 @	SemaCXX/constexpr-vectors.cpp	-Wno-uninitialized -std=c++14
 D	150:16	bool (float, float)
 D	156:6	void ()
@@ -49934,9 +49948,14 @@ D	13:5	int ()
 D	15:5	int ()
 D	17:5	int (int)
 D	20:5	int
+D	21:5	int
+D	22:5	int
 D	23:5	int
 D	25:5	int
 E	20:9-20:18	prvalue	int
+E	21:7-21:16	prvalue	int
+E	22:7-22:14	prvalue	int
+E	22:9-22:10	-
 E	25:9-25:16	prvalue	int
 E	25:11-25:12	-
 E	70:46-70:47	-
@@ -69451,16 +69470,67 @@ E	12:56-12:57	-
 E	13:57-13:58	-
 E	14:58-14:59	-
 E	15:59-15:60	-
+E	37:24-37:25	prvalue	int	1
+E	37:28-37:29	prvalue	int	1
+E	38:24-38:25	prvalue	int	1
+E	38:28-38:29	prvalue	int	1
+E	43:34-43:41	prvalue	void
+E	43:40-43:41	prvalue	int	1
+E	44:22-44:29	prvalue	void
+E	44:28-44:29	prvalue	int	1
 E	45:23-45:30	prvalue	void
 E	45:29-45:30	prvalue	int	1
+E	46:22-46:29	prvalue	void
+E	46:28-46:29	prvalue	int	1
 E	47:23-47:30	prvalue	void
 E	47:29-47:30	prvalue	int	1
+E	58:22-58:26	prvalue	float	f0x1.8000000000000p+1
+E	58:29-58:32	prvalue	double	f0x1.8000000000000p+1
+E	59:22-59:25	prvalue	long long	5
+E	59:28-59:29	prvalue	int	5
 E	60:23-60:26	prvalue	double	f0x1.8000000000000p+1
 E	61:23-61:26	prvalue	long long	5
+E	69:24-69:32	prvalue	short	5
+E	69:31-69:32	prvalue	int	5
+E	69:35-69:52	prvalue	unsigned short	5
+E	69:51-69:52	prvalue	int	5
+E	72:22-72:26	prvalue	float	f0x1.8000000000000p+1
+E	72:29-72:31	prvalue	unsigned int	5
+E	73:22-73:26	prvalue	float	f0x1.8000000000000p+1
+E	73:29-73:30	prvalue	int	5
 E	74:17-74:19	prvalue	unsigned int	5
 E	75:14-75:15	prvalue	int	5
 E	76:16-76:17	prvalue	int	5
 E	77:24-77:26	prvalue	unsigned int	5
+E	80:22-80:26	prvalue	float	f0x1.8000000000000p+1
+E	80:29-80:31	lvalue	unsigned int
+E	81:22-81:26	prvalue	float	f0x1.8000000000000p+1
+E	81:29-81:33	lvalue	int
+E	84:24-84:27	lvalue	unsigned short
+E	84:30-84:34	lvalue	short
+E	85:24-85:28	lvalue	short
+E	85:31-85:35	lvalue	short
+E	86:22-86:25	lvalue	unsigned short
+E	86:28-86:32	lvalue	short
+E	87:22-87:26	lvalue	short
+E	87:29-87:33	lvalue	short
+E	94:35-94:39	prvalue	float	f0x1.8000000000000p+1
+E	95:34-95:38	prvalue	float	f0x1.8000000000000p+1
+E	98:36-98:37	prvalue	int	3
+E	102:32-102:34	lvalue	unsigned int
+E	103:38-103:41	lvalue	unsigned short
+E	104:36-104:38	lvalue	unsigned int
+E	105:36-105:40	lvalue	int
+E	124:17-124:107	lvalue	const bool
+E	128:67-128:81	-
+E	128:84-128:107	-
+E	131:68-131:84	-
+E	131:87-131:89	-
+E	132:68-132:69	-
+E	132:72-132:88	-
+E	135:91-135:107	-
+E	136:87-136:101	-
+E	137:91-137:92	-
 E	141:67-141:81	-
 E	163:3-163:27	prvalue	void
 E	164:3-164:32	prvalue	void
@@ -69468,9 +69538,12 @@ E	166:3-166:53	prvalue	void
 E	169:3-169:50	prvalue	void
 E	170:3-170:51	prvalue	void
 E	173:59-173:60	-
+E	177:10-177:11	prvalue	int	1
 E	180:19-180:20	prvalue	int	1
 E	183:19-183:20	prvalue	int	1
 E	186:19-186:20	prvalue	int	1
+E	189:10-189:11	prvalue	int	1
+E	192:10-192:11	prvalue	int	1
 @	SemaCXX/extended-usual-deallocation-functions.cpp	-std=c++2a
 D	11:7	unsigned long
 E	11:25-11:34	prvalue	unsigned long	4
@@ -70853,6 +70926,7 @@ D	24:8	void (bool, bool)
 D	27:13	int
 D	42:6	void ()
 D	46:6	void (int)
+D	52:6	void (int)
 D	69:6	void ()
 D	78:8	void (bool)
 D	96:8	void (int)
@@ -70871,6 +70945,12 @@ E	33:9-33:12	lvalue	int
 E	33:9-33:16	lvalue	int
 E	33:15-33:16	prvalue	int	1
 E	34:16-34:18	lvalue	bool
+E	58:5-58:10	lvalue	double *
+E	58:5-58:14	lvalue	double *
+E	58:13-58:14	prvalue	int	0
+E	61:3-61:6	lvalue	int
+E	61:3-61:10	lvalue	int
+E	61:9-61:10	prvalue	int	1
 @	SemaCXX/goto2.cpp	-std=c++17
 D	5:5	int (const char *)
 D	6:15	const char *
@@ -70882,6 +70962,7 @@ D	33:11	int
 D	40:13	const char *
 D	42:5	int ()
 D	43:14	const char *
+D	50:6	void ()
 E	6:21-6:25	lvalue	const char *
 E	7:10-7:11	prvalue	int	0
 E	11:15-11:16	prvalue	int	0
@@ -70912,6 +70993,7 @@ E	45:2-45:5	lvalue	void (const char *)
 E	45:2-45:10	prvalue	void
 E	45:6-45:9	lvalue	const char *
 E	47:9-47:10	prvalue	int	0
+E	60:16-60:21	prvalue	bool	0
 @	SemaCXX/has_unique_object_reps_bitint.cpp	-std=c++17 -Wno-bitfield-width
 E	4:15-4:62	prvalue	bool	?
 E	4:59-4:60	-
@@ -105868,10 +105950,74 @@ E	13:57-13:59	-
 E	14:58-14:60	-
 E	15:59-15:61	-
 E	16:56-16:57	-
+E	40:24-40:25	prvalue	int	1
+E	40:28-40:29	prvalue	int	1
+E	41:24-41:25	prvalue	int	1
+E	41:28-41:29	prvalue	int	1
+E	46:34-46:41	prvalue	void
+E	46:40-46:41	prvalue	int	1
+E	47:22-47:29	prvalue	void
+E	47:28-47:29	prvalue	int	1
+E	48:23-48:30	prvalue	void
+E	48:29-48:30	prvalue	int	1
+E	49:22-49:29	prvalue	void
+E	49:28-49:29	prvalue	int	1
+E	50:23-50:30	prvalue	void
+E	50:29-50:30	prvalue	int	1
+E	61:22-61:26	prvalue	float	f0x1.8000000000000p+1
+E	61:29-61:32	prvalue	double	f0x1.8000000000000p+1
+E	62:22-62:25	prvalue	long long	5
+E	62:28-62:29	prvalue	int	5
+E	63:23-63:26	prvalue	double	f0x1.8000000000000p+1
+E	64:23-64:26	prvalue	long long	5
+E	72:24-72:32	prvalue	short	5
+E	72:31-72:32	prvalue	int	5
+E	72:35-72:52	prvalue	unsigned short	5
+E	72:51-72:52	prvalue	int	5
+E	75:22-75:26	prvalue	float	f0x1.8000000000000p+1
+E	75:29-75:31	prvalue	unsigned int	5
+E	76:22-76:26	prvalue	float	f0x1.8000000000000p+1
+E	76:29-76:30	prvalue	int	5
 E	77:17-77:19	prvalue	unsigned int	5
 E	78:14-78:15	prvalue	int	5
 E	79:16-79:17	prvalue	int	5
 E	80:24-80:26	prvalue	unsigned int	5
+E	83:22-83:26	prvalue	float	f0x1.8000000000000p+1
+E	83:29-83:31	lvalue	unsigned int
+E	84:22-84:26	prvalue	float	f0x1.8000000000000p+1
+E	84:29-84:33	lvalue	int
+E	87:24-87:27	lvalue	unsigned short
+E	87:30-87:34	lvalue	short
+E	88:24-88:28	lvalue	short
+E	88:31-88:35	lvalue	short
+E	89:22-89:25	lvalue	unsigned short
+E	89:28-89:32	lvalue	short
+E	90:22-90:26	lvalue	short
+E	90:29-90:33	lvalue	short
+E	98:35-98:39	prvalue	float	f0x1.8000000000000p+1
+E	99:34-99:38	prvalue	float	f0x1.8000000000000p+1
+E	102:3-102:56	prvalue	void
+E	105:36-105:37	prvalue	int	3
+E	109:32-109:34	lvalue	unsigned int
+E	110:38-110:41	lvalue	unsigned short
+E	111:36-111:38	lvalue	unsigned int
+E	112:36-112:40	lvalue	int
+E	131:17-131:107	lvalue	const bool
+E	135:67-135:81	-
+E	135:84-135:107	-
+E	138:68-138:84	-
+E	138:87-138:89	-
+E	139:68-139:69	-
+E	139:72-139:88	-
+E	142:91-142:107	-
+E	143:87-143:101	-
+E	144:91-144:92	-
+E	148:67-148:81	-
+E	170:3-170:27	prvalue	void
+E	171:3-171:32	prvalue	void
+E	173:3-173:53	prvalue	void
+E	176:3-176:50	prvalue	void
+E	177:3-177:51	prvalue	void
 @	SemaCXX/vector.cpp	-std=gnu++17
 D	34:8	int &
 D	35:10	float &

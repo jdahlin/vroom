@@ -268,10 +268,20 @@ Value Emitter::increment(const SemanticNode &n, Place &p)
         return atomic_increment(n, p);
     if (!place(increment_node.operand(), p))
         return {};
-    if (p.scalar == Scalar::Bool)
-        return refused("an increment of a bool");
     auto k = n.increment();
     Value old = b->load(p);
+    if (p.scalar == Scalar::Bool) {
+        /* [expr.pre.incr]/1 (C++14, removed in C++17): "If the operand is
+           of type bool, it is set to true"; a decrement is ill-formed */
+        if (k != IncrementKind::PreIncrement &&
+            k != IncrementKind::PostIncrement)
+            return refused("a decrement of a bool");
+        Value truth = b->integer(old.type, 1);
+        b->store(p, truth);
+        if (k == IncrementKind::PostIncrement)
+            return old;
+        return truth;
+    }
     bool down =
         k == IncrementKind::PreDecrement || k == IncrementKind::PostDecrement;
     if (p.scalar == Scalar::Ptr) {
@@ -323,8 +333,6 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
     bool bits = left.kind == SemanticNode::Kind::Member &&
                 a.entity_table[left.entity_b()].bit_field;
     auto assigned = preprocessing_op_or_punc_primary(n.operator_token());
-    if (is_vector_kind(k) && target.cv().has(cv_volatile))
-        return refuse("a volatile vector");
     if (volatile_wide(target) &&
         !(assignment_node.initializes() || assignment_node.member_store()) &&
         assigned == PreprocessingOpOrPunc::Equal) {
@@ -342,7 +350,8 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
     }
     if (volatile_wide(target) &&
         !(assignment_node.initializes() || assignment_node.member_store()))
-        return refuse("a compound assignment to a volatile wide object");
+        return refuse(
+            "a compound assignment to a volatile vector or wide object");
     if (k == Type::Kind::Atomic &&
         !(assignment_node.initializes() || assignment_node.member_store()))
         return atomic_assignment(n, p);

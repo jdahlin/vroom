@@ -126,7 +126,10 @@ uint64_t SemanticAnalysis::ext_vector_layout(const struct Type &record,
 uint64_t SemanticAnalysis::vector_layout(const struct Type &record,
                                          bool alignment) const
 {
-    uint64_t size = record.bound * size_of_type(record.operand);
+    /* (clang rounds the bytes of a vector up to a power of two, vector_size(3)
+       is 4 bytes) */
+    uint64_t size =
+        power_of_two_at_least(record.bound * size_of_type(record.operand));
     if (alignment)
         return vector_alignment(
             static_cast<uint32_t>(size),

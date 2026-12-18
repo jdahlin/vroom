@@ -4,6 +4,20 @@
 namespace cplusplus::codegen::virbuild
 {
 
+/* [ext:gnu_asm_statements] the conditions of a flag output "=@cc<cond>"
+   (GCC manual 6.48.2.4): the x86 condition codes, each with its negations */
+static bool flag_condition(const char *text)
+{
+    static constexpr std::array<const char *, 30> conditions = {
+        "a",  "ae",  "b",  "be",  "c",  "e",   "g",  "ge",  "l",  "le",
+        "o",  "p",   "s",  "z",   "na", "nae", "nb", "nbe", "nc", "ne",
+        "ng", "nge", "nl", "nle", "no", "np",  "ns", "nz",  "pe", "po"};
+    bool known = false;
+    for (const char *condition : conditions)
+        known = known || !strcmp(text, condition);
+    return known;
+}
+
 /* an input's value in a register or an immediate constraint's constant */
 bool Emitter::asm_constant(SemanticIndex index, int64_t &out) const
 {
@@ -210,6 +224,14 @@ bool Emitter::asm_statement(const SemanticNode &n)
                 fixed = numbers[static_cast<size_t>(strchr("abcdSD", *c) -
                                                     "abcdSD")];
                 in_register = true;
+            } else if (x64 && made.output && !strncmp(c, "@cc", 3) &&
+                       flag_condition(c + 3)) {
+                /* [ext:gnu_asm_statements] a flag output "=@cc<condition>":
+                   the condition into a register (the lowering's setcc) */
+                if (label_count)
+                    return refuse("a flag output of asm goto");
+                in_register = true;
+                c += strlen(c) - 1;
             } else if (x64 && c[0] == 'W' && c[1] == 's') {
                 /* [ext:gnu_asm_statements] x86's "Ws": a symbol's address
                    (+ offset), printed without a '$' */

@@ -228,12 +228,14 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
     /* [ext:clang_ext_vector_type] also after the type-specifier */
     s.ext_vector.allowed =
         tokens.files.behavior.has(Extension::ClangExtVectorType);
+    /* [ext:gnu_vector_size] a vector of the type: using V = T __attribute__((vector_size(N))) */
+    s.vector_size_allowed = true;
     VTRY(r, decl_specifier_seq(defining, s, false));
     if (s.ext_vector.given())
         g.ext_vector = s.ext_vector;
     if (!s.has_type || (s.declares_enumeration && !may_define) || s.typedef_ ||
-        s.static_ || s.extern_ || s.inline_ || s.constexpr_ || s.gnu_flags ||
-        s.aligned)
+        s.static_ || s.extern_ || s.inline_ || s.constexpr_ ||
+        s.gnu_flags.without(GnuFlag::VectorSize) || s.aligned)
         return not_supported_because(n, "dcl.typedef",
                                      "these specifiers in this alias");
     type = s.type;

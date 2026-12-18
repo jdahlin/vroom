@@ -1,0 +1,4 @@
+gcc: reject
+vcc: reject
+verdict: agree
+error: address of register variable requested

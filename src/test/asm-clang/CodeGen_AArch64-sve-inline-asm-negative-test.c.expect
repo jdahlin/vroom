@@ -1,4 +1,4 @@
-clang: accept
+clang: reject
 vcc: refused
 verdict: refused
 refused: code generation for an SVE argument or result is not supported yet

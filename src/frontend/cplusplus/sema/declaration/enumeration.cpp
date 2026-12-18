@@ -550,10 +550,11 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
  */
 AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t,
                                                   sema::Enumerator e,
-                                                  ExpressionMeaning &m)
+                                                  ExpressionMeaning &m,
+                                                  Optional<sema::Class> through)
 {
     const Entity &x = entity_table[e];
-    VTRY(allowed, member_access_allowed(t, declared_of(e)));
+    VTRY(allowed, member_access_allowed(t, declared_of(e), through));
     m.category = ValueCategory::Prvalue;
     m.type = x.type;
     m.evaluation = Constness::Constant;

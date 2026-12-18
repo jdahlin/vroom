@@ -1,0 +1,4 @@
+cxx-using-member-call-private-base-path.cpp:15:9: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   15 |         f(&x);
+      |         ^
+1 error generated.

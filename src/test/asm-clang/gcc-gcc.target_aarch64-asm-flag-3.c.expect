@@ -1,0 +1,4 @@
+gcc: accept
+vcc: refused
+verdict: refused
+refused: cannot compile function 'fne': VIR: inline asm: an output in no register or memory

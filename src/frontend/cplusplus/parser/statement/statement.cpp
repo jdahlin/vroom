@@ -158,6 +158,9 @@ NodeIndex Parser::statement_alternative()
        asm-declaration (a block-declaration) */
     if (k == StandardKeyword::Asm && !after && has(Extension::GnuAsmStatements))
         return gnu_asm_statement();
+    /* [ext:gnu_local_labels] */
+    if (!after && at(ExtensionKeyword::LocalLabel))
+        return gnu_local_label_declaration();
     /* [ext:microsoft_seh] */
     if (!after && at(ExtensionKeyword::SehTry))
         return microsoft_seh_try_statement();

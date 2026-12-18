@@ -1170,6 +1170,11 @@ bool CEmitter::function_definition_or_drop(EntityIndex e)
     case DefinitionPolicy::WhenUsed:
         break;
     }
+    /* (dropped already: lowering it again would find the same failure, now
+       that its own attempt marked it used) */
+    for (const DroppedFunction &d : dropped_functions)
+        if (d.entity == e)
+            return true;
     /* (a use lowered before this definition: its symbol is called) */
     bool used = worklist.used(e);
     if (!used && !lowering_waiting && definition_waits_for_use(e)) {

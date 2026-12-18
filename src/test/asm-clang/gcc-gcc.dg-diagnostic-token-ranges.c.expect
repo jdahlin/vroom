@@ -1,0 +1,6 @@
+gcc: reject
+vcc: reject
+verdict: other-lines
+error: use of undeclared identifier 'name'
+reference lines: 11 22 30 60 70 82 91 100 106 112 118
+our lines: 11 22 30 60 82 91 100 106 112

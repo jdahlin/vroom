@@ -2604,7 +2604,12 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
              !base_step(object_class, r.c, ambiguous)))
             continue;
         const Optional<sema::Class> here = current_class();
-        if (r.access == Access::Public ||
+        /* (a public one needs r.c a public base of the class it is named in:
+           a private base hides it, [class.access.base]/4) */
+        if ((r.access == Access::Public &&
+             (object_class->index() == r.c ||
+              access_as_member_of(object_class.value(), r.c, Access::Public,
+                                  0) == Access::Public)) ||
             (here && (here->index() == r.c || base_step(here, r.c, ambiguous))))
             return true;
     }
