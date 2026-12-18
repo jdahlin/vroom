@@ -605,7 +605,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
    declaration of that name and type may redeclare under clang's MS
    compatibility: a function of the same type, or anything else of the name
    (an overload of another type is a new function) */
-static bool microsoft_friend_redeclares(EntityIndex scope, uint32_t name,
+static bool microsoft_friend_redeclares(sema::Scope scope, uint32_t name,
                                         QualifiedType type)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
@@ -1134,7 +1134,8 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                  outer = outer.parent())
                 if (microsoft_friend_redeclares(outer, name, type))
                     microsoft_unjudged = true;
-            if (space && microsoft_friend_redeclares(EntityIndex{}, name, type))
+            if (space &&
+                microsoft_friend_redeclares(global_scope(), name, type))
                 microsoft_unjudged = true;
         }
         if ((no_linkage && !local_definition) || microsoft_unjudged)

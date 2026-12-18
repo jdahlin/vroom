@@ -92,7 +92,7 @@ class Enum
                                   EntityIndex &added) const;
     /* [enum.udecl]/2: its enumerators' names brought into scope */
     AnalysisResult introduce_enumerators(SemanticAnalysis &analysis,
-                                         SyntaxRef n, EntityIndex scope) const;
+                                         SyntaxRef n, sema::Scope scope) const;
     /* a definition analysis gave up in leaves it incomplete */
     void abandon(SemanticAnalysis &analysis) const;
 

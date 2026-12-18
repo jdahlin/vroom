@@ -397,7 +397,7 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
     /* (a substituted template-prefix of a namespace's member is still a
        nested-name's) */
     EntityIndex scope = analysis.entity_table[found].enclosing;
-    bool wrapped = scope && !is_std(scope);
+    bool wrapped = scope && !is_std(analysis.scope_at(scope));
     /* [abi:mangle.name] <name> ::= <unscoped-template-name> <template-args>
        or <nested-name> ::= N <template-prefix> <template-args> E, the
        template-prefix the concept's prefix and name, or its substitution */
@@ -405,7 +405,7 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
         enc.write(Terminal::NNestedName);
     if (!substitution(found)) {
         if (wrapped) {
-            if (!prefix(scope) || !unqualified_name(found))
+            if (!prefix(analysis.scope_at(scope)) || !unqualified_name(found))
                 return false;
         } else if (!unscoped_name(found)) {
             return false;

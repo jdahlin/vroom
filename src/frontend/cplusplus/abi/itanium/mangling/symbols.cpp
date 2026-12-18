@@ -180,7 +180,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
     EntityIndex pattern_of = analysis.specialized_template(e);
     EntityIndex scope = table[e].enclosing;
     ScopedValue<EntityIndex> in_partial(partial_class, scope);
-    bool nested = scope && !is_std(scope);
+    bool nested = scope && !is_std(analysis.scope_at(scope));
     EntityIndex local_class = 0;
     EntityIndex local = 0;
     if (nested) {
@@ -209,7 +209,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
        its lambda) is its substitution, its prefix with it */
     if (!substitution(pattern_of)) {
         if (nested) {
-            if (!prefix(scope))
+            if (!prefix(analysis.scope_at(scope)))
                 return false;
         } else if (scope) {
             enc.write(Terminal::StStdPrefix);

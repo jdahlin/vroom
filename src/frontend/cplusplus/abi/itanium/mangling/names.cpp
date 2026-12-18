@@ -26,7 +26,8 @@ bool ItaniumMangler::name(EntityIndex e)
     const Entities &table = analysis.entity_table;
     EntityIndex scope = table[e].enclosing;
     /* (a closure type with a <data-member-prefix> is a <nested-name>) */
-    if ((scope == 0 || is_std(scope)) && !table[e].details().closure_variable)
+    if ((scope == 0 || is_std(analysis.scope_at(scope))) &&
+        !table[e].details().closure_variable)
         return unscoped_name(e);
     EntityIndex local_class = 0;
     EntityIndex local = local_function(e, local_class);
@@ -113,7 +114,7 @@ bool ItaniumMangler::nested_name(EntityIndex e)
  * no candidate.  A local class starts the prefix: the <local-name>'s
  * function scope is written before the <nested-name> (local_name_scope).
  */
-bool ItaniumMangler::prefix(EntityIndex scope)
+bool ItaniumMangler::prefix(sema::Scope scope)
 {
     const Entities &table = analysis.entity_table;
     const Entity &c = table[scope];
@@ -184,7 +185,7 @@ bool ItaniumMangler::prefix(EntityIndex scope)
 
 /* [abi:mangling-compression]: ::std, which St abbreviates: the namespace
    std of the global namespace */
-bool ItaniumMangler::is_std(EntityIndex scope) const
+bool ItaniumMangler::is_std(sema::Scope scope) const
 {
     return analysis.scope_at(scope).std_namespace();
 }

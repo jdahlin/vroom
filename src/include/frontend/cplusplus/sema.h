@@ -10873,7 +10873,7 @@ class SemanticAnalysis
     OwnedArray<FoldAtom> fold_atoms;
     OwnedArray<uint64_t> fold_patterns;
     bool fold_subsumes(uint64_t p, uint64_t q) const;
-    bool fold_atom(SyntaxElement e, EntityIndex scope,
+    bool fold_atom(SyntaxElement e, sema::Scope scope,
                    const OwnedArray<ConstraintBinding> &env,
                    OwnedArray<uint64_t> &atoms, unsigned depth);
     void function_template_atoms(TemplateRef f, OwnedArray<uint64_t> &atoms);

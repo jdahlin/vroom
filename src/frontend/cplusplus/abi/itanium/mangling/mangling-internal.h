@@ -463,7 +463,7 @@ class ItaniumMangler
     bool name(EntityIndex e);
     bool nested_name(EntityIndex e);
     void member_cv_ref_qualifiers(const Entity &x);
-    bool prefix(EntityIndex scope);
+    bool prefix(sema::Scope scope);
     bool unscoped_name(EntityIndex e);
     bool unqualified_name(EntityIndex e, bool as_type = false);
     bool unqualified_name_without_tags(EntityIndex e, bool as_type);
@@ -475,7 +475,7 @@ class ItaniumMangler
     bool source_name(uint32_t identifier);
     bool operator_name(const Entity &x);
     bool ctor_dtor_name(Entity::SpecialMember which, EntityIndex inherited = 0);
-    bool is_std(EntityIndex scope) const;
+    bool is_std(sema::Scope scope) const;
     bool in_inline_namespace(EntityIndex e) const;
     bool in_unnamed_namespace(EntityIndex e) const;
 

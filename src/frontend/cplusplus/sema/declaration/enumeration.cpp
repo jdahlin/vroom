@@ -223,7 +223,7 @@ void Enum::redeclare(SemanticAnalysis &analysis) const
 }
 
 AnalysisResult Enum::introduce_enumerators(SemanticAnalysis &analysis,
-                                           SyntaxRef n, EntityIndex scope) const
+                                           SyntaxRef n, sema::Scope scope) const
 {
     auto &entity_table = analysis.entity_table;
     EntityIndex enumeration = id;
