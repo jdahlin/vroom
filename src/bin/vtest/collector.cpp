@@ -140,6 +140,15 @@ Test &Test::compile_with_runtime(const Array<char *> &argv)
     return *this;
 }
 
+Test &Test::native_source(const Array<char *> &flags, const char *path)
+{
+    ExtraSource &e = recipe_.extras.add();
+    for (char *f : flags)
+        e.flags.add() = f;
+    e.path = path;
+    return *this;
+}
+
 Test &Test::native_strict()
 {
     recipe_.strict = true;
@@ -580,6 +589,16 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                                         &r.companions, !r.strict);
             if (!made)
                 continue;
+            for (const Test::ExtraSource &e : r.extras) {
+                Array<char *> all;
+                c_native_flags(host, o, &all, false);
+                for (char *f : e.flags)
+                    all.add() = f;
+                for (int k = 0; k < o.vflags.n; k++)
+                    all.add() = text_dup(o.vflags.v[k]);
+                all.add() = text_dup(e.path);
+                compile_add(made, all.v, all.n);
+            }
             if (r.settings) {
                 size_t length = 0;
                 char *text = file_text(source, &length);

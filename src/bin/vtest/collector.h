@@ -112,6 +112,8 @@ class Test
         const char
             *flag); /* one more flag of a native test (a computed list) */
     Test &settings_from_source();
+    /* one more native compile of the case (its own flags, the shared ones and the vflags first, then PATH): a program of two files */
+    Test &native_source(const Array<char *> &flags, const char *path);
     Test &native_hosted();
     Test &native_strict();
     /* the shared flags without the lenient diagnostics options (code that must compile cleanly) */ /* compiled for the system's headers and libc */
@@ -171,7 +173,12 @@ class Test
             false; /* argv is vlink's (or vobjcopy's, vnm's) command line, run in process */
         const char *error_contains = nullptr; /* Probe::error_contains */
     };
+    struct ExtraSource {
+        Array<char *> flags;
+        const char *path = nullptr;
+    };
     struct Recipe {
+        Array<ExtraSource> extras;
         bool strict = false;
         bool hosted = false;
         Array<char *> companions;
