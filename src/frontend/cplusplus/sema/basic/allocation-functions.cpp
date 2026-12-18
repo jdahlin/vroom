@@ -479,7 +479,20 @@ SemanticAnalysis::allocation_function_declaration(SyntaxRef n, sema::Function f)
                 "the first parameter of a destroying "
                 "operator delete shall be C*",
                 subclause);
-        if (function.parameter_count != 2 || x.details().default_arguments ||
+        /* /5: a usual one may take std::size_t, then
+           std::align_val_t, after the tag */
+        bool usual = function.parameter_count <= 4;
+        uint32_t next = 2;
+        if (usual && next < function.parameter_count &&
+            parameters[next].unqualified() ==
+                type_table.fundamental(size_fundamental_type()))
+            next++;
+        QualifiedType alignment = parameters[0];
+        if (usual && next < function.parameter_count &&
+            align_val_type(alignment) &&
+            parameters[next].unqualified() == alignment.unqualified())
+            next++;
+        if (next != function.parameter_count || x.details().default_arguments ||
             x.unknown_defaults || function.variadic)
             return not_supported_because(n, subclause,
                                          "a destroying operator delete with "

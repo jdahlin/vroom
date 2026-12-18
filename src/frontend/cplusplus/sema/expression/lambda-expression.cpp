@@ -228,6 +228,18 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                               "expr.prim.lambda");
         /* a requires-clause after the parameters: a generic lambda's,
            (lambda_constraint) */
+        /* [dcl.decl]/4: only a templated function's: outside every
+           template ([temp.pre]/8) a non-generic lambda's function call
+           operator is none (a lambda within another is left alone) */
+        if (!template_list && !has_placeholder &&
+            last_element(declarator.elements())
+                .is(SyntaxKind::RequiresClause) &&
+            !instantiation_depth && !instantiating && !template_member_scope &&
+            lambdas.empty())
+            return ill_formed(last_element(declarator.elements()),
+                              "a requires-clause on a declarator that "
+                              "declares no templated function",
+                              "dcl.decl");
         if (!template_list && !has_placeholder &&
             last_element(declarator.elements()).is(SyntaxKind::RequiresClause))
             return not_supported_because(

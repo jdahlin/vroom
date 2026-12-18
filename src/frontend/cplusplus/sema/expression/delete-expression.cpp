@@ -205,12 +205,24 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         bool in_class = false;
         VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete, c, set,
                                          in_class));
+        bool sized_destroying = false;
         for (EntityIndex f : set) {
             const sema::FunctionType ft = signature(f);
-            if (in_class && ft.parameter_count() == 2 &&
-                destroying_delete_tag(signature(f).parameters()[1]))
+            if (!in_class || ft.parameter_count() < 2 ||
+                !destroying_delete_tag(signature(f).parameters()[1]))
+                continue;
+            if (ft.parameter_count() == 2)
                 destroying = f;
+            else
+                sized_destroying = true;
         }
+        /* (/10's choice among destroying ones by size and alignment is
+           not followed) */
+        if (sized_destroying)
+            return not_supported_because(
+                n, "expr.delete",
+                "a destroying operator delete with a size or alignment "
+                "parameter");
         if (destroying && entity_table[destroying].enclosing != c->scope())
             /* a base class's: the first argument's conversion to the
                base and its access are not followed */
