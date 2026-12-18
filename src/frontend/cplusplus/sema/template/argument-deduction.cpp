@@ -1163,6 +1163,12 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
                 !af.dependent_noexcept)
                 return false;
         }
+        /* (a pointer to a function never takes a pointer to a scalar:
+           "text" against R &(*)(S &), boost.test's manipulator overloads) */
+        if ((k == Type::Kind::Fundamental || k == Type::Kind::Enumeration) &&
+            pr.kind == Type::Kind::Pointer &&
+            table[pr.operand.unqualified()].kind == Type::Kind::Function)
+            return false;
         /* (a T** never matches a pointer to a class or function: no
            conversion adds a level of pointer) */
         if ((k == Type::Kind::ClassType || k == Type::Kind::Function ||
