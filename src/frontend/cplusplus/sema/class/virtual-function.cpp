@@ -899,6 +899,27 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         for (uint32_t k = 0; k < pd->slot_count; k++)
             copy(pd->first_slot + k);
         d.slot_count = pd->slot_count;
+        /* [class.virtual]/2: a virtual primary base is one subobject that
+           another base of c (a virtual base, ae : virtual std::exception
+           with c : virtual ae) may override functions of: c's table has
+           that final overrider, called through a virtual thunk */
+        if (primary_virtual)
+            for (sema::Class other : c.base_classes()) {
+                Optional<const DynamicClass &> od = dynamic_of(other.index());
+                if (!od || other == b || !od->primary_is_virtual ||
+                    base_class_of(od->primary_base) != b)
+                    continue;
+                for (uint32_t k = 0; k < pd->slot_count; k++) {
+                    EntityIndex f = vtable_slots[od->first_slot + k];
+                    uint32_t s = d.first_slot + k;
+                    if (f != vtable_slots[s] &&
+                        overrides_function(function_of(f),
+                                           function_of(vtable_slots[s]))) {
+                        vtable_slots[s] = f;
+                        vtable_adjustments[s] = 0;
+                    }
+                }
+            }
     }
     for (const DeclaredVirtual &v : declared_virtuals) {
         if (v.c != c)

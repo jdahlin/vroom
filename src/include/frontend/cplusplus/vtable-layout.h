@@ -96,7 +96,10 @@ class VtableLayout
        virtual thunk reads is (bytes from the address point, 0: the slot
        needs none, its function is the virtual base's own) */
     EntityIndex virtual_slot_own(const VtableGroup &g, uint32_t i) const;
-    int64_t vcall_offset_offset(const VtableGroup &g, uint32_t i) const;
+    /* table_class: the class whose table it is, none for the thunks a
+       function defines for any table */
+    int64_t vcall_offset_offset(const VtableGroup &g, uint32_t i,
+                                Optional<sema::Class> table_class = {}) const;
     Optional<sema::Class> primary_virtual_class(sema::Class k) const;
     /* [abi:vtable-components]: where class k's virtual table has virtual
        base v's offset, in pointers before the address point; 0 if v has

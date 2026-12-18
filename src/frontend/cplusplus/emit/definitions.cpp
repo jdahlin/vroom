@@ -1083,7 +1083,7 @@ bool CEmitter::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
                                   d.per_thread))
             built = false;
     }
-    if (!vcall_thunk_definitions())
+    if (!vcall_thunk_definitions() || !table_thunk_definitions())
         built = false;
     return built;
 }

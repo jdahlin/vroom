@@ -184,6 +184,10 @@ bool CEmitter::thunk_definitions(sema::Function f, TokenIndex at)
             uint32_t s = thunk(f, adjustment, at, vcall, variant, result);
             if (!s)
                 return false;
+            /* (clang defines it whether or not a table of this class
+               uses it: a derived class's may) */
+            if (vcall)
+                cc::ast_builder_symbol_keep(c, s);
             ThunkRecord r;
             bool done = false;
             for (ThunkRecord &t : thunks)
@@ -197,6 +201,44 @@ bool CEmitter::thunk_definitions(sema::Function f, TokenIndex at)
         }
     }
     return true;
+}
+
+/* a thunk a table needs and its function's class does not make (see
+   vtables.cpp), once, weak and in a comdat: its body is built after the
+   function being built (one is not built inside another's build) */
+bool CEmitter::define_table_thunk(uint32_t s, TokenIndex at)
+{
+    for (ThunkRecord &t : thunks)
+        if (t.symbol == s) {
+            if (!t.defined && !t.deferred) {
+                t.deferred = true;
+                t.at = at;
+                cc::ast_builder_symbol_flags_add(
+                    c, s, cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat);
+            }
+            return true;
+        }
+    return true;
+}
+
+bool CEmitter::table_thunk_definitions()
+{
+    bool built = true;
+    for (;;) {
+        ThunkRecord r;
+        bool found = false;
+        for (ThunkRecord &t : thunks)
+            if (t.deferred && !t.defined && !found) {
+                t.defined = true;
+                r = t;
+                found = true;
+            }
+        if (!found)
+            break;
+        if (!thunk_body(r, r.at))
+            built = false;
+    }
+    return built;
 }
 
 /* the thunk's definition: return f(adjusted this, arguments...), this

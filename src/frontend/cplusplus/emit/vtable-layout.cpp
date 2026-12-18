@@ -91,10 +91,6 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
        base is virtual is not laid out: unknown) */
     Optional<sema::Class> primary_virtual =
         primary_virtual_class(g.subobject_class.value());
-    if (primary_virtual && g.in_virtual_base) {
-        unknown = true;
-        primary_virtual = {};
-    }
     uint32_t shared = 0;
     if (primary_virtual)
         shared =
@@ -109,6 +105,25 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
                 continue;
             }
             sema::Function f = analysis.vtable_slots[g.first_slot + e.slot];
+            /* an override from another subobject of the complete object
+               (ae::what of std::exception::what, ae a virtual base
+               beside the primary one): found in k's other tables */
+            if (f ==
+                analysis.vtable_slots
+                    [analysis.dynamic_of(primary_virtual.value())->first_slot +
+                     e.slot]) {
+                Optional<const DynamicClass &> kd = analysis.dynamic_of(t.k);
+                for (uint32_t h = 0; h < kd->group_count; h++) {
+                    const VtableGroup &kg =
+                        analysis.vtable_groups[kd->first_group + h];
+                    for (uint32_t m = 0; m < kg.slot_count; m++) {
+                        sema::Function c =
+                            analysis.vtable_slots[kg.first_slot + m];
+                        if (c != f && analysis.overrides_function(c, f))
+                            f = c;
+                    }
+                }
+            }
             /* not overridden: the virtual base itself, which may be
                one of several subobjects of its class */
             if (f ==
@@ -151,7 +166,19 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
     Optional<const DynamicClass &> kd = analysis.dynamic_of(t.k);
     OwnedArray<VcallEntry> entries;
     vcall_functions(virtual_class, entries);
+    /* (a function whose vcall offset the primary virtual base's entries
+       above already hold has none of its own) */
+    OwnedArray<VcallEntry> shared_entries;
+    if (primary_virtual)
+        vcall_functions(primary_virtual.value(), shared_entries);
     for (const VcallEntry &e : entries) {
+        bool counted = false;
+        for (const VcallEntry &p : shared_entries)
+            counted = counted || p.f == e.f ||
+                      analysis.overrides_function(analysis.function_of(e.f),
+                                                  analysis.function_of(p.f));
+        if (counted)
+            continue;
         const VtableGroup &vg =
             analysis.vtable_groups[vd->first_group + e.group];
         int64_t own = static_cast<int64_t>(vg.offset) +
@@ -257,8 +284,8 @@ uint32_t VtableLayout::vbase_offset_index(sema::Class k, sema::Class v) const
     return 3 + index + vcalls;
 }
 
-int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
-                                          uint32_t i) const
+int64_t VtableLayout::vcall_offset_offset(
+    const VtableGroup &g, uint32_t i, Optional<sema::Class> table_class) const
 {
     if (!g.in_virtual_base) {
         /* the primary table of a class whose primary chain ends in a
@@ -275,7 +302,14 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
         if (i >= ad->slot_count)
             return 0;
         sema::Function own = analysis.vtable_slots[ad->first_slot + i];
-        if (own == analysis.vtable_slots[g.first_slot + i])
+        sema::Function overrider = analysis.vtable_slots[g.first_slot + i];
+        if (own == overrider)
+            return 0;
+        /* (a table of the class itself calls its own function at the
+           address it has: no thunk, clang's F::~F in F's table) */
+        if (table_class &&
+            analysis.entity_table[overrider].enclosing.to_class() ==
+                table_class.value())
             return 0;
         OwnedArray<VcallEntry> entries;
         vcall_functions(a.value(), entries);
@@ -294,14 +328,19 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
         return 0;
     OwnedArray<VcallEntry> entries;
     vcall_functions(g.in_virtual_base.value(), entries);
-    Optional<const DynamicClass &> sd =
-        analysis.dynamic_of(g.subobject_class.value());
+    /* (group_offsets' order, nearest first: the vbase offsets, but not when
+       the subobject's primary base is a virtual one, whose vcall offsets
+       come before them) */
+    uint32_t vbases = 0;
+    if (!primary_virtual_class(g.subobject_class.value()))
+        vbases = analysis.dynamic_of(g.subobject_class.value())
+                     ->vbase_entry_count;
     for (uint32_t j = 0; j < entries.size(); j++)
         if (entries[j].f == own ||
             analysis.overrides_function(analysis.function_of(own),
                                         analysis.function_of(entries[j].f)))
             return -static_cast<int64_t>(analysis.pointer_size()) *
-                   (3 + static_cast<int64_t>(sd->vbase_entry_count) + j);
+                   (3 + static_cast<int64_t>(vbases) + j);
     return 0;
 }
 

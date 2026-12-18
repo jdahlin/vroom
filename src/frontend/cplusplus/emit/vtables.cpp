@@ -173,7 +173,7 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
             int64_t adjustment = analysis.vtable_adjustments[slot];
             /* [abi:mangling-special-thunks]: an overrider outside the
                virtual base whose table this is: its virtual thunk */
-            int64_t vcall = vtable_layout.vcall_offset_offset(group, i);
+            int64_t vcall = vtable_layout.vcall_offset_offset(group, i, t.k);
             int64_t result = analysis.vtable_return_adjustments[slot];
             /* [abi:vtable-components]: a virtual destructor's pair of
                entries, the complete object destructor (the variant its
@@ -223,6 +223,15 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                     return false;
                 target = thunk(analysis.function_of(f), adjustment, at, vcall,
                                variant, result);
+                /* a virtual thunk of a function of another class (the
+                   vcall offset is the complete object's: ae::what in xe's
+                   table): not among its own class's thunks, defined here,
+                   weak, as clang does */
+                if (target && vcall &&
+                    (t.construction ||
+                     analysis.entity_table[f].enclosing != t.k) &&
+                    !define_table_thunk(target, at))
+                    return false;
             } else if (deleting) {
                 target = deleting_symbols[f];
             } else if (destructor) {

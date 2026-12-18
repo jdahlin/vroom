@@ -403,6 +403,9 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         int variant = 2;
         uint32_t symbol = 0;
         bool defined = false;
+        /* a thunk a table needs, to be built after the function now built */
+        bool deferred = false;
+        TokenIndex at = 0;
     };
     OwnedArray<ThunkRecord> thunks;
     uint32_t thunk(sema::Function f, int64_t adjustment, TokenIndex at,
@@ -411,6 +414,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t vcall_thunk(sema::Function f, TokenIndex at);
     bool vcall_thunk_definitions();
     bool thunk_body(const ThunkRecord &r, TokenIndex at);
+    bool define_table_thunk(uint32_t s, TokenIndex at);
+    bool table_thunk_definitions();
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *
        variable holding what __cxa_begin_catch returned; per destructor the function that
        destroys the object its guard points to */
