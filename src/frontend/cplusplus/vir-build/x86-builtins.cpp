@@ -192,7 +192,7 @@ struct X86Instruction {
     bool by_address;
 };
 
-static constexpr std::array<X86Instruction, 13> x86_instructions = {{
+static constexpr std::array<X86Instruction, 14> x86_instructions = {{
     {.name = "_mm_pause",
      .text = "pause",
      .arguments = 0,
@@ -235,6 +235,13 @@ static constexpr std::array<X86Instruction, 13> x86_instructions = {{
      .by_address = true},
     {.name = "_mm_getcsr",
      .text = "stmxcsr (%q0)",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = true},
+    /* (the x87 control word, whose bits 10 and 11 clang reads for
+       __builtin_flt_rounds: the slot's upper half is not written) */
+    {.name = "__vcc_fnstcw",
+     .text = "fnstcw (%q0)",
      .arguments = 0,
      .outputs = 0,
      .by_address = true},
@@ -358,6 +365,151 @@ bool Emitter::blend_bytes(const SemanticNode &n, Optional<const Address &> into,
                         b->splat(b->integer(vir::Type::I64, 0)), v[2], greater);
     b->store_vector(to.at, b->bit_select(vir::Type::I64x2, mask, v[1], v[0]),
                     to.align);
+    out = to.at;
+    return true;
+}
+
+bool Emitter::x86_string_compare(const SemanticNode &n, const Name &whole,
+                                 Optional<const Address &> into, Value &out)
+{
+    constexpr size_t prefix = sizeof("__builtin_ia32_pcmp") - 1;
+    if (!whole.starts_with("__builtin_ia32_pcmp") ||
+        (whole.length != 27 && whole.length != 28))
+        return false;
+    /* pcmp{i,e}str{i,m}128, and pcmp{i,e}stri{a,c,o,s,z}128 */
+    const char *tail = whole.text + prefix;
+    char length_kind = tail[0], result_kind = tail[4];
+    if (whole.length == 28)
+        result_kind = tail[5];
+    if ((length_kind != 'i' && length_kind != 'e') ||
+        strncmp(tail + 1, "str", 3) ||
+        (whole.length == 27 && result_kind != 'i' && result_kind != 'm') ||
+        (whole.length == 28 &&
+         (tail[4] != 'i' || !strchr("acosz", result_kind))) ||
+        memcmp(tail + whole.length - prefix - 3, "128", 3))
+        return false;
+    /* (the instruction needs sse4.2: clang refuses the call without it) */
+    if (!r.unit.function_has_x86_feature({.index = r.symbol}, "sse4.2"))
+        return refuse("a string compare in a function without the sse4.2 "
+                      "target feature");
+    bool explicit_lengths = length_kind == 'e';
+    const Operands operands = builtin_operands(n);
+    NodeList items = a.semantics.nodes(operands.first);
+    uint32_t count = 3, second_vector = 1, input_count = 2;
+    if (explicit_lengths) {
+        count = 5;
+        second_vector = 2;
+        input_count = 4;
+    }
+    uint64_t control = 0;
+    if (operands.count != count || !small_constant(items[count - 1], control) ||
+        control > 255)
+        return refuse("a string compare of a control that is not a constant");
+    Address first, second;
+    if (!vector_operand(items[0], first) ||
+        !vector_operand(items[second_vector], second))
+        return true;
+    std::array<Value, 2> lengths;
+    if (explicit_lengths) {
+        lengths[0] = value(items[1]);
+        lengths[1] = value(items[3]);
+        if (!lengths[0] || !lengths[1])
+            return true;
+    }
+    std::array<char, 160> text = {};
+    const char *flag = "";
+    switch (result_kind) {
+    case 'a':
+        flag = "; seta %%al; movzbl %%al, %%eax";
+        break;
+    case 'c':
+        flag = "; setb %%al; movzbl %%al, %%eax";
+        break;
+    case 'o':
+        flag = "; seto %%al; movzbl %%al, %%eax";
+        break;
+    case 's':
+        flag = "; sets %%al; movzbl %%al, %%eax";
+        break;
+    case 'z':
+        flag = "; sete %%al; movzbl %%al, %%eax";
+        break;
+    default:
+        break;
+    }
+    char instruction = 'i';
+    if (result_kind == 'm')
+        instruction = 'm';
+    snprintf(text.data(), text.size(), "pcmp%cstr%c $%u, %%%%xmm1, %%%%xmm0%s",
+             length_kind, instruction, static_cast<unsigned>(control), flag);
+    uint32_t statement = 0;
+    /* (operand 0 is the result, a vector for the mask forms, then the
+       vectors, then the lengths) */
+    uint32_t vector_mask = 1U << 1 | 1U << 2;
+    if (result_kind == 'm')
+        vector_mask |= 1U;
+    if (!r.unit.plain_asm(text.data(), input_count, vector_mask, &statement)) {
+        refuse("an instruction of this target");
+        return true;
+    }
+    /* (rax 0, rcx 1, rdx 2; a vector register is 1 << 6 | number) */
+    constexpr uint32_t rax = 0, rcx = 1, rdx = 2, vector_register = 1U << 6;
+    /* (SPEC-vir.md 8.6's descriptor kinds: 0 a register, 4 a vector one) */
+    constexpr uint32_t general = 0, vector_kind = 4;
+    auto descriptor = [](uint32_t i, uint32_t reg, uint32_t kind) {
+        return i | reg << 8 | kind << 16;
+    };
+    bool mask = result_kind == 'm';
+    uint32_t result_register = rcx;
+    if (strchr("acosz", result_kind))
+        result_register = rax;
+    Value held_first = b->load_vector(first.at, vir::Type::I64x2, first.align);
+    Value held_second =
+        b->load_vector(second.at, vir::Type::I64x2, second.align);
+    OwnedArray<uint32_t> words;
+    words.append(1);
+    words.append(input_count);
+    if (mask)
+        words.append(descriptor(0, vector_register, vector_kind));
+    else
+        words.append(descriptor(0, result_register, general));
+    words.append(descriptor(1, vector_register, vector_kind));
+    words.append(held_first.id);
+    words.append(descriptor(2, vector_register | 1, vector_kind));
+    words.append(held_second.id);
+    uint32_t clobbered = 0, clobbered_vector = 0;
+    if (explicit_lengths) {
+        words.append(descriptor(3, rax, general));
+        words.append(lengths[0].id);
+        words.append(descriptor(4, rdx, general));
+        words.append(lengths[1].id);
+        clobbered |= 1U << rdx;
+    }
+    if (mask)
+        clobbered_vector |= 1U;
+    else
+        clobbered |= 1U << result_register;
+    /* (the flag forms read the flag but the instruction writes ecx too) */
+    if (!mask)
+        clobbered |= 1U << rcx;
+    clobbered |= 1U << rax;
+    words.append(clobbered);
+    words.append(clobbered_vector);
+    vir::Type type = vir::Type::I32;
+    if (mask)
+        type = vir::Type::I64x2;
+    Value made =
+        b->inline_assembly(statement, words.data(), words.size(), type);
+    if (!mask) {
+        out = made;
+        return true;
+    }
+    Address to;
+    if (into)
+        to = *into;
+    else
+        to = temporary_object(n.type);
+    b->store_vector(to.at, made, to.align);
     out = to.at;
     return true;
 }

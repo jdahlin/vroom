@@ -645,6 +645,17 @@ Value FunctionBuilder::stack_save()
     return emit<vir::Op::Stacksave>(0);
 }
 
+Value FunctionBuilder::set_jump(Value buffer)
+{
+    return emit<vir::Op::Setjmp>(0, buffer);
+}
+
+void FunctionBuilder::long_jump(Value buffer)
+{
+    emit<vir::Op::Longjmp>(0, buffer);
+    terminated = true;
+}
+
 void FunctionBuilder::stack_restore(Value saved)
 {
     emit<vir::Op::Stackrestore>(0, saved);
@@ -976,6 +987,11 @@ Value FunctionBuilder::negate(Value a)
     if (a.type == vir::Type::F32 || a.type == vir::Type::F64)
         o = vir::Op::Fneg;
     return emit_of<vir::Op::Neg, vir::Op::Fneg>(o, a.type, 0, a);
+}
+
+Value FunctionBuilder::fused_multiply_add(Value a, Value b, Value c)
+{
+    return emit<vir::Op::Fma>(a.type, 0, a, b, c);
 }
 
 Value FunctionBuilder::square_root(Value a)

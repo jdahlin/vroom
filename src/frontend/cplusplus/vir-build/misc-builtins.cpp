@@ -482,6 +482,64 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
         return b->inline_assembly(statement, words.data(), words.size(),
                                   vir::Type::Ptr);
     }
+    /* __builtin_arm_rsr64("REG"): mrs of the register a string literal names,
+       as clang's llvm.read_register */
+    if (name == "arm_rsr64" && call_node.arguments_count() == 1 &&
+        r.target != vir::Target::X8664linux) {
+        SemanticIndex literal =
+            a.semantics.nodes(call_node.arguments_first())[0];
+        while (node(literal).kind == SemanticNode::Kind::Conversion)
+            literal =
+                node(literal).as<SemanticNode::Kind::Conversion>().operand();
+        std::array<char, 64> text = {};
+        bool ok = node(literal).kind == SemanticNode::Kind::StringLiteral &&
+                  asm_string(node(literal).at, text.data(), text.size()) &&
+                  text[0];
+        for (size_t i = 0; ok && text[i]; i++)
+            ok = (text[i] >= 'a' && text[i] <= 'z') ||
+                 (text[i] >= 'A' && text[i] <= 'Z') ||
+                 (text[i] >= '0' && text[i] <= '9') || text[i] == '_';
+        if (!ok)
+            return refused("a system register that is not a name");
+        handled = true;
+        uint32_t statement = 0;
+        if (!r.unit.system_register_asm(text.data(), &statement))
+            return refused("a system register of this target");
+        const std::array<uint32_t, 5> words = {
+            1, 0, static_cast<uint32_t>(AsmKind::Register) << 16, 1, 0};
+        return b->inline_assembly(statement, words.data(), words.size(),
+                                  vir::Type::I64);
+    }
+    /* the pointer a result returned in memory is made at, else null */
+    if (name == "vcc_result_address" && !call_node.arguments_count()) {
+        handled = true;
+        /* (inside an always_inline function, its own result's object) */
+        if (!inlined.empty()) {
+            if (inlined.back().in_object)
+                return inlined.back().result.address;
+            return constant(Scalar::Ptr, 0);
+        }
+        if (result_object.id)
+            return result_object;
+        return constant(Scalar::Ptr, 0);
+    }
+    /* __builtin_setjmp and __builtin_longjmp (whose second argument is 1) */
+    if (name == "setjmp" && call_node.arguments_count() == 1) {
+        handled = true;
+        Value buffer = value(a.semantics.nodes(call_node.arguments_first())[0]);
+        if (!buffer)
+            return {};
+        return b->set_jump(buffer);
+    }
+    if (name == "longjmp" && call_node.arguments_count() == 2) {
+        handled = true;
+        NodeList items = a.semantics.nodes(call_node.arguments_first());
+        Value buffer = value(items[0]);
+        if (!buffer || !value(items[1]))
+            return {};
+        b->long_jump(buffer);
+        return constant(Scalar::I32, 0);
+    }
     if (name == "clear_padding" && call_node.arguments_count() == 1) {
         handled = true;
         return clear_padding(n);

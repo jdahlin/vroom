@@ -242,6 +242,10 @@ bool Emitter::complex(QualifiedType t) const
     if (k.kind != Type::Kind::Complex || t.cv().has(cv_volatile))
         return false;
     Scalar part = Scalar::I64;
+    /* (a long double part is a wide object of its own, in memory) */
+    /* (a half's two bytes are no wide object's) */
+    if (wide(k.operand) && !is_int128(wide_kind(k.operand)))
+        return wide_kind(k.operand) != Wide::Half;
     return scalar_of(k.operand, part) &&
            (part == Scalar::F32 || part == Scalar::F64);
 }
@@ -767,6 +771,19 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         if (result)
             kind = Passing::Kind::Result;
         out.passing = {.kind = kind, .size = size, .align = align};
+        return true;
+    }
+    /* SysV 3.2.3: a _Complex long double is the COMPLEX_X87 class, returned
+       in st(0) and st(1) (each a v128 piece of VIR's, vir::GROUP_X87) */
+    if (result && r.target == vir::Target::X8664linux && complex(t) &&
+        wide_kind(k.operand) == Wide::X87) {
+        out.passing = {.kind = Passing::Kind::Registers,
+                       .pieces = 2,
+                       .classes = {vir::VirClassV128, vir::VirClassV128},
+                       .offsets = {0, 16},
+                       .size = 32,
+                       .align = 16,
+                       .x87 = true};
         return true;
     }
     OwnedArray<Field> fields;

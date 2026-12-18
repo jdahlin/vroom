@@ -686,6 +686,21 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
         return initialize(
             x, t, a.semantics.nodes(initializer_list_node.elements_first())[0]);
     }
+    case SemanticNode::Kind::ComplexPart: {
+        /* __real__ and __imag__ of a _Complex long double: the part's bytes */
+        auto complex_part_node = n.as<SemanticNode::Kind::ComplexPart>();
+        if (n.op > 1 || !complex(node(complex_part_node.operand()).type))
+            return refuse("a part of this complex");
+        Address from;
+        if (!object_bytes(complex_part_node.operand(), from))
+            return false;
+        uint64_t at = n.op * a.size_of_type(n.type);
+        copy_object(x,
+                    {.at = b->offset(from.at, static_cast<int64_t>(at)),
+                     .align = align_at(from.align, at)},
+                    t);
+        return true;
+    }
     case SemanticNode::Kind::Increment: {
         Address object;
         return wide_increment(n, object, x);

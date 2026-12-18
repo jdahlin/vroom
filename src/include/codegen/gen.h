@@ -359,6 +359,10 @@ class FunctionBuilder
        (SPEC-vir.md alloca) */
     Value stack_allocate(Value bytes);
     Value stack_save();
+    /* __builtin_setjmp and __builtin_longjmp of a five-word buffer: the
+       first returns twice, the second ends the block */
+    Value set_jump(Value buffer);
+    void long_jump(Value buffer);
     void stack_restore(Value saved);
     /* SPEC-vir.md 8.6: the asm statement the back end knows as statement,
        words its descriptor list (the output count, the input count, the
@@ -417,6 +421,8 @@ class FunctionBuilder
     Value negate(Value a);
     /* the square root of a float (f32 or f64) */
     Value square_root(Value a);
+    /* a * b + c with one rounding */
+    Value fused_multiply_add(Value a, Value b, Value c);
     /* the address bytes (an i64) past p, and the same for a constant */
     Value offset(Value p, Value bytes);
     Value offset(Value p, int64_t bytes);

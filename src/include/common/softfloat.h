@@ -561,7 +561,8 @@ F128_UNUSED static F128I softfloat_to_integer_saturating(F128U a, int bits,
     if (s && m > max + 1)
         return -static_cast<F128I>(max) - 1;
     if (s) {
-        return -static_cast<F128I>(m);
+        /* (unsigned negation: m may be 2^127, the minimum) */
+        return static_cast<F128I>(static_cast<F128U>(0) - m);
     }
     return static_cast<F128I>(m);
 }
@@ -584,7 +585,8 @@ F128_UNUSED static F128I softfloat_to_integer_wrapping(F128U a)
         m = m >> (112 - e);
     }
     if (s) {
-        return -static_cast<F128I>(m);
+        /* (unsigned negation: m may be 2^127, the minimum) */
+        return static_cast<F128I>(static_cast<F128U>(0) - m);
     }
     return static_cast<F128I>(m);
 }

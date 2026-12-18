@@ -444,6 +444,10 @@ class Emitter
        (builtins-x86.cpp); false: name is none of them, or refused */
     bool x86_lanes(const SemanticNode &n, const Name &whole,
                    Optional<const Address &> into, Value &out);
+    /* __builtin_ia32_pcmpistr[i,m,a,c,o,s,z]128 and pcmpestr...: the
+       instruction on fixed registers, as the C lowering's */
+    bool x86_string_compare(const SemanticNode &n, const Name &whole,
+                            Optional<const Address &> into, Value &out);
     /* false: an argument that cannot be kept (refused if why is set) */
     bool save_placement(const SemanticNode &call);
     /* the pad of a function that cannot throw ([except.terminate]) */
@@ -1248,6 +1252,8 @@ class Emitter
     bool complex(QualifiedType t) const;
     bool complex_initialize(const Address &x, QualifiedType t,
                             SemanticIndex init, bool &handled);
+    bool complex_wide_initialize(const Address &x, QualifiedType t,
+                                 SemanticIndex init, bool &handled);
     /* x = n's two complex operands of type t added, subtracted (part by
        part), multiplied or divided (Annex G's __mul?c3 and __div?c3) */
     bool complex_binary(const Address &x, QualifiedType t,
@@ -1335,8 +1341,14 @@ inline const char *library_builtin(const Name &whole)
          "log",    "logf",   "logl",   "log2",  "log2f",  "log2l",  "log10",
          "log10f", "log10l", "pow",    "powf",  "powl",   "cbrt"});
     static constexpr auto more = std::to_array<const char *>(
-        {"cbrtf", "cbrtl", "hypot", "hypotf", "hypotl", "expm1", "expm1f",
-         "expm1l", "log1p", "log1pf", "log1pl", "fmod", "fmodf", "fmodl"});
+        {"cbrtf",   "cbrtl",         "hypot",         "hypotf",  "hypotl",
+         "expm1",   "expm1f",        "expm1l",        "log1p",   "log1pf",
+         "log1pl",  "fmod",          "fmodf",         "fmodl",   "nanl",
+         "nansl",   "fmaximum_numl", "fminimum_numl", "cabsl",   "cargl",
+         "cacosl",  "cacoshl",       "casinl",        "casinhl", "catanl",
+         "catanhl", "ccosl",         "ccoshl",        "cexpl",   "clogl",
+         "cpowl",   "cprojl",        "csinl",         "csinhl",  "csqrtl",
+         "ctanl",   "ctanhl"});
     static constexpr auto math = std::to_array<const char *>(
         {"floor",       "floorf",      "floorl",     "ceil",       "ceilf",
          "ceill",       "trunc",       "truncf",     "truncl",     "round",

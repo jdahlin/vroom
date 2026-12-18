@@ -562,9 +562,15 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
     }
     if (symbol)
         library = tokens.files.identifiers.intern(symbol, strlen(symbol)) + 1;
-    else
+    else {
+        /* (a copy: the table's buffer may move while it grows) */
+        std::array<char, 128> plain_name = {};
+        size_t plain_length = std::min(length - 10, plain_name.size() - 1);
+        memcpy(plain_name.data(), spelling + 10, plain_length);
         library =
-            tokens.files.identifiers.intern(spelling + 10, length - 10) + 1;
+            tokens.files.identifiers.intern(plain_name.data(), plain_length) +
+            1;
+    }
     /* bound under its __builtin_ name: the program's own declaration of the
        library function is another */
     EntityIndex e = declare_builtin(name, library, types_of[0],
@@ -2142,7 +2148,9 @@ SemanticAnalysis::x86_generic_call(SyntaxRef n,
     OwnedArray<SemanticIndex> operands;
     QualifiedType first;
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (clauses.empty() || clauses.size() > 3)
+    /* (__builtin_elementwise_sqrt, kind 16, takes one) */
+    if (clauses.empty() || clauses.size() > 3 ||
+        (kind == 16 && clauses.size() != 1))
         return ill_formed(n, "wrong number of arguments to the builtin",
                           "ext.clang");
     for (size_t i = 0; i < clauses.size(); i++) {

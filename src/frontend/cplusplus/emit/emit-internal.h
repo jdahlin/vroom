@@ -334,6 +334,9 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &callees);
     codegen::SymbolIndex nan_symbol(bool single) override;
     bool thread_pointer_asm(uint32_t *index) override;
+    bool system_register_asm(const char *name, uint32_t *index) override;
+    bool plain_asm(const char *text, uint32_t inputs, uint32_t vector_mask,
+                   uint32_t *index) override;
     bool noop_coroutine(uint32_t *frame, uint32_t *function) override;
     bool object_size(const SemanticNode &n, uint64_t *size) override;
     int strict_flex_arrays() override;

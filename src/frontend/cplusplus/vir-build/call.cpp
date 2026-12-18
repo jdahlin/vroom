@@ -313,6 +313,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
             Name whole = {.text = spelled.data(), .length = spelled.size()};
             Value made;
             if (x86_instruction(n, whole, made) ||
+                x86_string_compare(n, whole, into, made) ||
                 x86_lanes(n, whole, into, made))
                 return made;
             if (whole == "__builtin_ia32_pblendvb128" &&

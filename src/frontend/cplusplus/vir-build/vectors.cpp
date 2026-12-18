@@ -840,6 +840,46 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
         stencil_call(n, stencil, x);
         return !*why;
     }
+    if (builtin == 15 && vector_node.lanes_count() == 3 &&
+        r.target != vir::Target::X8664linux && vector(t) &&
+        scalar_of(record(t).operand, s) &&
+        (s == Scalar::F32 || s == Scalar::F64)) {
+        /* __builtin_elementwise_fma: a fused multiply-add per lane */
+        NodeList items = a.semantics.nodes(vector_node.lanes_first());
+        std::array<Address, 3> from;
+        for (uint32_t k = 0; k < 3; k++)
+            if (!vector_operand(items[k], from[k]))
+                return false;
+        Address made = temporary_object(t);
+        uint64_t size = ::codegen::gen::scalar_size(s);
+        for (uint32_t i = 0; i < record(t).bound; i++)
+            b->store(
+                {.address = b->offset(made.at, static_cast<int64_t>(i * size)),
+                 .scalar = s,
+                 .align = align_at(made.align, i * size)},
+                b->fused_multiply_add(load_lane(from[0], s, i),
+                                      load_lane(from[1], s, i),
+                                      load_lane(from[2], s, i)));
+        copy_object(x, made, t);
+        return true;
+    }
+    if (builtin == 16 && vector(t) && scalar_of(record(t).operand, s) &&
+        (s == Scalar::F32 || s == Scalar::F64)) {
+        /* __builtin_elementwise_sqrt: a square root per lane */
+        Address from;
+        if (!vector_operand(vector_node.left(), from))
+            return false;
+        Address made = temporary_object(t);
+        uint64_t size = ::codegen::gen::scalar_size(s);
+        for (uint32_t i = 0; i < record(t).bound; i++)
+            b->store(
+                {.address = b->offset(made.at, static_cast<int64_t>(i * size)),
+                 .scalar = s,
+                 .align = align_at(made.align, i * size)},
+                b->square_root(load_lane(from, s, i)));
+        copy_object(x, made, t);
+        return true;
+    }
     if (builtin >= 17 && builtin <= 22 && builtin != 19 && vector(t) &&
         scalar_of(record(t).operand, s)) {
         /* a scalar operation per lane */

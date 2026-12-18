@@ -14,7 +14,7 @@
  * unscoped and scoped enumerations, float, double and long double (a value
  * a double holds is a double; x87's and binary128's others are binary128
  * bits rounded to the format, Kind::LongDouble, computed with softfloat.h:
- * + - * /, comparisons, unary -, conversions, bit_cast, variables); objects of those
+ * + - * /, comparisons, unary -, conversions); objects of those
  * types that are local variables and parameters of the invocations
  * (state.objects, one frame per invocation), and variables usable in
  * constant expressions (entity::usable); arrays, classes, references
@@ -8142,6 +8142,12 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 return Constness::Constant;
             if (x.operator_token() != PreprocessingOpOrPunc::Minus)
                 return CONST_UNKNOWN;
+            /* (a double's NaN keeps its payload through the double's own
+               negation) */
+            if (v.kind == ConstantValue::Kind::Floating) {
+                v.floating = -v.floating;
+                return Constness::Constant;
+            }
             v = long_double_value(long_double_bits_of(v) ^
                                   (static_cast<common::UInt128>(1) << 127));
             return Constness::Constant;

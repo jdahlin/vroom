@@ -5,13 +5,16 @@
  *   cxx-run-flags: F...    flags for the compile (-std=c++17 replaces the default -std=c++20)
  *   cxx-run-vflags: F...   flags for the compile too (they were vcc's alone while clang compared)
  *   cxx-run-units: FILE... other sources of the program, in units/
- *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS
+ *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS;
+ *                     comma-separated: all must hold;
+ *                     feature=NAME: the host CPU has it (host-cpu.h)
  *   cxx-run-xfail: ITEM    a known bug (TODO.md): a failure counts as xfail, a pass is an error
  *   cxx-run-xfail-levels: L  ... at those -O levels only (digits)
  * NAME.symbols (-O0 only, made by --bless, absent when vcc's names are not clang's: the program runs
  * code where clang has constant data): the symbols the main object defines.
  */
 #include "collect.h"
+#include "host-cpu.h"
 #include <host/posix.h>
 #include <array>
 #include <stdio.h>
@@ -187,15 +190,33 @@ void add_program(const Host &h, const Options &o, Collected *out,
         return;
     }
     if (char *needs = directive_text(source, "cxx-run-requires")) {
-        /* cpu=NAME: a program of one CPU's assembly, or layout */
+        /* cpu=NAME: a program of one CPU's assembly, or layout; several
+           conditions are separated by commas and all must hold */
         bool met = true;
         const char *why = "another CPU";
-        if (!strncmp(needs, "cpu=", 4))
-            met = !strcmp(needs + 4, h.cpu);
-        /* os!=NAME: a feature that target has no form of */
-        if (!strncmp(needs, "os!=", 4)) {
-            met = strcmp(needs + 4, h.os) != 0;
-            why = "a feature this OS's target lacks";
+        for (char *item = needs; item && *item;) {
+            char *end = strchr(item, ',');
+            if (end)
+                *end = 0;
+            while (*item == ' ')
+                item++;
+            if (!strncmp(item, "cpu=", 4) && strcmp(item + 4, h.cpu) != 0)
+                met = false;
+            /* os!=NAME: a feature that target has no form of */
+            if (!strncmp(item, "os!=", 4) && !strcmp(item + 4, h.os)) {
+                met = false;
+                why = "a feature this OS's target lacks";
+            }
+            /* feature=NAME: an instruction set the host CPU must have (the
+               program runs it) */
+            if (!strncmp(item, "feature=", 8) &&
+                !host_cpu_has_features(item + 8)) {
+                met = false;
+                why = "a CPU feature this host lacks";
+            }
+            if (!end)
+                break;
+            item = end + 1;
         }
         if (!met) {
             case_drop(out, name, why);

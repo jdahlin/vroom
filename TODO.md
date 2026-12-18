@@ -1512,11 +1512,33 @@ is Itanium-only).  Each is its own PR, checked against clang's output for
 `x86_64-pc-windows-msvc`.
 
 ## Constant evaluation left after long double (2026-12-18)
-- **Wide long double in objects**: a constexpr variable of class or array type
-  whose long double members no double holds (`constexpr P p{1.0L / 3, ...}`) is
-  still initialized at run time (`value_tree` has no node for the value, so only
-  scalar variables are emitted as data).  Check: `-S -O0` of
-  `src/test/cxx/run/constexpr-long-double-wide-arith.cpp` with `p` used in main.
+- **A constant variable as the control of an SSE4.2 string compare**:
+  `constexpr int c = 0x0c; __builtin_ia32_pcmpistri128(a, b, c)` is refused
+  ("a control that is not a constant"; `small_constant` knows literals and
+  their arithmetic, not a read of a constant variable); clang accepts.  Check:
+  that call at `-O0` with `-msse4.2`.
+- **`(__int128)` of a long double** (`(__int128)-0x1p127L`) is not folded yet
+  (`softfloat.h`'s negation of the minimum no longer overflows).
+- **Wide long double values in variables and objects**: a `constexpr long double
+  third = 1.0L / 3;` (a value no double holds) is usable only inside the
+  evaluation that makes it; a later constant expression that reads the variable
+  is refused, and a class or array of them is initialized at run time.  The
+  value needs a home next to `wide_variables` (read by the evaluator, emitted as
+  data, read by the VIR builder; CodeRabbit's review of the first version of
+  #1453 lists what that must check: static locals, mutable `constinit`).
+  Check: `constexpr long double k = 1.0L / 3; static_assert(k * 3 == 1.0L);`.
+- **Wide long double and `__builtin_bit_cast`**, and NaN payloads converted
+  to or from it, answer unknown; the classification and comparison builtins
+  (`__builtin_isnormal`, `isgreater`, ...) and `fabsl`, `fminl` of a value no
+  double holds likewise (they work on doubles).
+- **`_Complex long double` arithmetic and conversions**: passing, returning
+  (st(0) and st(1) on x86-64, q0 and q1 on arm64), the parts, the conjugate and
+  the library's `c*l` functions work (`complex-long-double-abi`); `+ - * /` on
+  two of them and a conversion to or from another complex type are refused.
+  Check: `_Complex long double a = b + c;` compiles as clang's.
+- **`__builtin_cpu_init` on arm64** is accepted by C++ and refused by C (LLVM 19
+  has it on AArch64); **`__builtin_elementwise_fma` on x86-64** needs `-mfma`, as
+  clang's, so the consistency suite keeps its rows.
 - **`__float128`**: `evaluated_type` leaves out `Float128`, so `1.0q / 3 < 0.34q` and
   `__builtin_fabsf128` are refused where clang folds them; the long double code
   (`Kind::LongDouble`, binary128 bits) is the model.
