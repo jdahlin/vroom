@@ -33,6 +33,7 @@
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/print.h"
+#include "frontend/cplusplus/compile.h"
 
 namespace cplusplus
 {
@@ -349,6 +350,9 @@ static const auto builtins_not_had = std::to_array<const char *const>({
     "__builtin_is_implicit_lifetime",
     "__builtin_is_within_lifetime",
     "__builtin_lt_synthesizes_from_spaceship",
+    "__builtin_ms_va_copy",
+    "__builtin_ms_va_end",
+    "__builtin_ms_va_start",
     "__builtin_operator_delete",
     "__builtin_operator_new",
     "__is_trivially_equality_comparable",
@@ -395,6 +399,9 @@ static bool builtin_is_implemented(const char *name, size_t length)
 static bool has_constexpr_builtin(const ImplementationDefinedBehavior &b,
                                   const char *name, size_t length)
 {
+    /* folded by the front end itself ([meta.const.eval]), not an evaluator */
+    if (length == 31 && !memcmp(name, "__builtin_is_constant_evaluated", 31))
+        return true;
     int claim = vfold_claim(name, length, 1);
     if (claim >= 0)
         return claim != 0;
@@ -426,3 +433,97 @@ int64_t clang_declspec_attribute_value(const ImplementationDefinedBehavior &b,
 }
 
 } // namespace cplusplus
+
+namespace cplusplus
+{
+
+/* the C preprocessor's feature queries (Opts::cxx_feature): the same
+   answers as the front end's own preprocessor */
+static long long preprocessor_feature(const pp::Opts *o, const char *query,
+                                      const char *operand)
+{
+    struct Year {
+        int year;
+        StandardEdition edition;
+    };
+    static constexpr auto editions = std::to_array<Year>({
+        {.year = 98, .edition = StandardEdition::Cplusplus98},
+        {.year = 11, .edition = StandardEdition::Cplusplus11},
+        {.year = 14, .edition = StandardEdition::Cplusplus14},
+        {.year = 20, .edition = StandardEdition::Cplusplus20},
+        {.year = 23, .edition = StandardEdition::Cplusplus23},
+        {.year = 26, .edition = StandardEdition::Cplusplus26},
+    });
+    StandardEdition edition = StandardEdition::Cplusplus17;
+    for (const auto &e : editions)
+        if (o->cxx == e.year)
+            edition = e.edition;
+    ImplementationDefinedBehavior b =
+        ImplementationDefinedBehavior::for_edition(
+            edition, (o->cxx_dialect & pp::CxxDialectGnu) != 0);
+    b.microsoft_extensions = (o->cxx_dialect & pp::CxxDialectMicrosoft) != 0;
+    if (o->cxx_dialect & (pp::CxxDialectChar8 | pp::CxxDialectNoChar8))
+        b.char8_t_keyword = (o->cxx_dialect & pp::CxxDialectChar8) != 0;
+    b.x86_64 = o->target == pp::PpLinuxX8664 || o->target == pp::PpWin64;
+    b.claims_musttail = o->target == pp::PpLinuxX8664;
+    b.claims_preserve_most = o->target != pp::PpWin64;
+
+    size_t length = strlen(operand);
+    if (!strcmp(query, "__has_builtin"))
+        return has_builtin(b, operand, length);
+    if (!strcmp(query, "__has_constexpr_builtin"))
+        return has_constexpr_builtin(b, operand, length);
+    /* an attribute may be scoped; clang takes __name__ for name */
+    const char *name = operand, *scope = "";
+    size_t scope_length = 0;
+    if (const char *colons = strstr(operand, "::")) {
+        scope = operand;
+        scope_length = static_cast<size_t>(colons - operand);
+        name = colons + 2;
+        length = strlen(name);
+    }
+    if (!strcmp(query, "__has_cpp_attribute"))
+        return cpp_attribute_value(b, scope, scope_length, name, length);
+    if (length > 4 && name[0] == '_' && name[1] == '_' &&
+        name[length - 1] == '_' && name[length - 2] == '_')
+        name += 2, length -= 4;
+    if (!strcmp(query, "__has_feature"))
+        return has_feature(b, name, length, false);
+    if (!strcmp(query, "__has_extension"))
+        return has_feature(b, name, length, true);
+    if (!strcmp(query, "__has_declspec_attribute"))
+        return clang_declspec_attribute_value(b, name, length);
+    OwnedBuffer full;
+    if (scope_length)
+        print(full.get(), Text{.data = scope, .length = scope_length}, "::");
+    common::buffer_append(full.get(), name, length);
+    if (!strcmp(query, "__has_c_attribute"))
+        return clang_cpp_attribute_value(b, full.data(), full.size(), true);
+    if (scope_length)
+        return clang_cpp_attribute_value(b, full.data(), full.size(), false) !=
+               0;
+    return has_gnu_attribute(b, name, length);
+}
+
+} // namespace cplusplus
+
+// NOLINTNEXTLINE(custom-module-namespace-function): compile.h declares it, global as its API
+void cplusplus_feature_checks(pp::Opts *o, bool gnu,
+                              const char *const *arguments, int count)
+{
+    unsigned dialect = 0;
+
+    if (gnu)
+        dialect |= pp::CxxDialectGnu;
+    if (o->ms_pragma)
+        dialect |= pp::CxxDialectMicrosoft;
+    for (int i = 0; i < count; i++)
+        if (!strcmp(arguments[i], "-fms-extensions"))
+            dialect |= pp::CxxDialectMicrosoft;
+        else if (!strcmp(arguments[i], "-fchar8_t"))
+            dialect |= pp::CxxDialectChar8;
+        else if (!strcmp(arguments[i], "-fno-char8_t"))
+            dialect |= pp::CxxDialectNoChar8;
+    o->cxx_dialect = dialect;
+    o->cxx_feature = cplusplus::preprocessor_feature;
+}

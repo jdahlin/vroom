@@ -18,7 +18,6 @@ claimed-not-callable __builtin_elementwise_fshl c/arm64 # builtin '__builtin_ele
 claimed-not-callable __builtin_elementwise_fshr c/arm64 # builtin '__builtin_elementwise_fshr' requires an x86-64 target
 claimed-not-callable __builtin_elementwise_popcount c/arm64 # builtin '__builtin_elementwise_popcount' requires an x86-64 target
 claimed-not-callable __builtin_elementwise_sqrt c/arm64 # builtin '__builtin_elementwise_sqrt' requires an x86-64 target
-claimed-not-callable __builtin_ia32_addcarryx_u64 c++/x86_64 # the rules of [ext.gnu] are not implemented yet: __builtin_ia32_addcarryx_u64 has a signature whose parameter types are not supported
 claimed-not-callable __builtin_reduce_mul c/arm64 # builtin '__builtin_reduce_mul' requires an x86-64 target
 fold-c-only __builtin_copysignl c++/arm64
 fold-c-only __builtin_copysignl c++/x86_64

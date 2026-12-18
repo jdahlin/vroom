@@ -396,6 +396,9 @@ bool Preprocessor::still_hidden(uint64_t device, uint64_t inode) const
 
 bool Preprocessor::hidden(SourceLocation location) const
 {
+    if (files.c_preprocessor)
+        return pp::location_is_hidden(&*files.c_preprocessor,
+                                      files.c_location(location));
     Optional<const SourceFiles::Entry &> file = files.find(location);
     return file && file->index < hidden_files.size() &&
            hidden_files[file->index];

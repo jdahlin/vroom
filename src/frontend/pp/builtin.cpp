@@ -7,7 +7,6 @@
 #include "pp-internal.h"
 #include "frontend/builtin-fold.h"
 #include "ppdata.inc"
-#include "ppdata-cxx-has.inc"
 #define PPDATA_X86_HAS
 #include "ppdata-x86.inc"
 #define PPDATA_WIN64_HAS
@@ -264,17 +263,16 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
 
     size_t lo = 0, hi = std::size(has_tab);
 
+    /* C++: what the front end implements, not C's tables */
+    if (p->options->cxx && p->options->cxx_feature &&
+        b >= pp::PpBuiltinHasAttribute &&
+        b <= pp::PpBuiltinHasConstexprBuiltin && b != pp::PpBuiltinHasWarning)
+        return static_cast<int>(
+            p->options->cxx_feature(p->options, q[b], name));
     if ((b == pp::PpBuiltinHasAttribute || b == pp::PpBuiltinHasCAttribute ||
          b == pp::PpBuiltinHasCppAttribute) &&
         pp::convention_not_had(p, name))
         return 0;
-    /* C++: clang::musttail only where Skia's stages were checked to be jumps
-       (as the C++ front end's claims_musttail) */
-    if (p->options->cxx &&
-        (b == pp::PpBuiltinHasAttribute || b == pp::PpBuiltinHasCppAttribute) &&
-        (!strcmp(name, "clang::musttail") || !strcmp(name, "musttail")))
-        return p->options->target == pp::PpLinuxX8664 &&
-               (b == pp::PpBuiltinHasAttribute || name[0] == 'c');
     if (b == pp::PpBuiltinBuildingModule)
         return 0; /* no modules */
     if (b == pp::PpBuiltinHasConstexprBuiltin) {
@@ -282,34 +280,6 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
 
         if (answer >= 0)
             return answer;
-    }
-    if (p->options->cxx && (p->options->target == pp::PpLinuxX8664 ||
-                            p->options->target == pp::PpLinuxAarch64 ||
-                            p->options->target == pp::PpWin64)) {
-        /* C++: clang++'s answers for what libc++, json and doctest ask (gen-cxxpredef.py) */
-        // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr auto col = common::indexed_table<int, 27>(
-            {{11, 1}, {14, 2}, {17, 3}, {20, 4}, {23, 5}, {26, 6}});
-        int s = p->options->cxx == 98 ? 0 : col[p->options->cxx % 27],
-            t = p->options->target == pp::PpLinuxAarch64;
-        size_t cl = 0, ch = std::size(has_tab_cxx);
-
-        while (cl < ch) {
-            size_t mid = (cl + ch) / 2;
-            int c = strcmp(has_tab_cxx[mid].q, q[b]);
-
-            if (!c)
-                c = strcmp(has_tab_cxx[mid].name, name);
-            if (!c)
-                return static_cast<int>(has_tab_cxx[mid].v[t][s]);
-            if (c < 0)
-                cl = mid + 1;
-            else
-                ch = mid;
-        }
-        if (b == pp::PpBuiltinHasCppAttribute || b == pp::PpBuiltinHasFeature ||
-            b == pp::PpBuiltinHasExtension)
-            return 0; /* these differ from C: the table has every nonzero answer */
     }
     if (PP_IS_X86_64(
             p->options

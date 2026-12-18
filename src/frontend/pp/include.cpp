@@ -518,6 +518,7 @@ static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
         name = d;
         nl = tl + nl - fl;
     }
+    e->hidden = 0;
     e->location_base = p->next_location_base;
     e->diagnostic_state = p->diagnostic_current;
     e->lex_file = f;
@@ -796,6 +797,8 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
     pp::PpContext *c;
 
     sys = pp::include_system_kind(p, sdir);
+    if (p->prefix && from && f != &p->builtin_file) [[unlikely]]
+        pp::prefix_included(p, from->lex_file, f, path, sys);
     /* (the main file is entered whatever a prefix has defined or marked) */
     if (p->file_context_count && fi->guard_macro &&
         pp::macro_guard_is_defined(p, fi->guard_macro) &&

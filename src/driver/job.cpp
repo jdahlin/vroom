@@ -203,21 +203,23 @@ static void job_pp_options_finish(driver::Job *job,
     /* -fcxx-prefix=P: the C preprocessor reads P as an -include and pauses
        before the main file (main_enter) */
     bool prefix_read = false;
-    /* vbuild's in-process prefix snapshot (env) is built and used by the C++
-       front end's own preprocessor, which can share one between threads */
     bool c_preprocessor =
-        job->cxx && !env->cxx_prefix && !env->cxx_prefix_out &&
-        cplusplus_reads_c_preprocessor(job->cxx_arguments,
-                                       job->cxx_argument_count);
+        job->cxx && cplusplus_reads_c_preprocessor(job->cxx_arguments,
+                                                   job->cxx_argument_count);
     job->pp_options.no_header_cache =
         c_preprocessor && !job->preprocess_explicit;
     if (c_preprocessor) {
+        cplusplus_feature_checks(&job->pp_options, !job->strict_standard,
+                                 job->cxx_arguments, job->cxx_argument_count);
+
         const char *prefix =
             cplusplus_prefix(job->cxx_arguments, job->cxx_argument_count);
 
         /* (-E prints the main file: nothing would enter it after P) */
-        prefix_read = *prefix != 0 && job->syntax_only;
-        if (prefix_read) {
+        /* (a unit sharing an in-process prefix takes its state, and reads
+           P no more) */
+        prefix_read = *prefix != 0 && (job->syntax_only || env->cxx_prefix);
+        if (prefix_read && !env->cxx_prefix) {
             driver::buffer_append_string(&job->predefines, "#include \"");
             driver::buffer_append_string(&job->predefines, prefix);
             driver::buffer_append_string(&job->predefines, "\"\n");
@@ -1016,6 +1018,11 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         return job->status;
     }
 
+    if (job->cxx &&
+        (env->cxx_prefix_out ||
+         cplusplus_prefix_checked(job->cxx_arguments, job->cxx_argument_count)))
+        pp::prefix_track(p);
+
     jmp_buf jb;
     pp::fatal_jump_set(p, &jb);
     if (setjmp(jb)) {
@@ -1035,7 +1042,10 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     if (common::job_internal_error)
         job->status = common::job_failure_status();
     pp::diag_summary_print(p);
-    pp::pp_close(p);
+    if (env->cxx_prefix_out && *env->cxx_prefix_out)
+        cplusplus_prefix_keep_context(*env->cxx_prefix_out, &job->pp_options);
+    else
+        pp::pp_close(p);
     job_cleanup(job, br);
     return job->status;
 }
