@@ -1670,6 +1670,7 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
         QualifiedType t = semantics[node].type;
         FundamentalType f = fundamental_of(t);
         if (!is_pointer(t) &&
+            type_table[t.unqualified()].kind != Type::Kind::Enumeration &&
             (f == FundamentalType::None || f == FundamentalType::Void))
             return not_supported_builtin(
                 n, "ext.gnu", called,
