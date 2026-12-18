@@ -301,10 +301,17 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     !same_template_parameters(x.first_parameter,
                                               y.first_parameter, fixed))
                     return false;
+                /* (the trailing pack's parameters of A's template are of the
+                   kind of TT's pack: types, or values (template<auto...>
+                   against template<int...>, boost.mp11's value lists)) */
+                const Entity::Kind pack_kind =
+                    entity_table[template_parameter_entities[x.first_parameter +
+                                                             fixed]]
+                        .kind;
                 for (uint32_t j = fixed; j < y.parameter_count; j++) {
                     Optional<sema::Declared> pe =
                         template_parameter_entities[y.first_parameter + j];
-                    if (entity_table[pe].kind != Entity::Kind::TypedefName)
+                    if (entity_table[pe].kind != pack_kind)
                         return false;
                 }
                 ttp_trailing_pack = true;
