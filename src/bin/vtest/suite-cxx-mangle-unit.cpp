@@ -20,13 +20,27 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the directory of the units and the scratch directory of the objects */
 struct MangleContext {
     char *directory = nullptr;
     char *scratch = nullptr;
-    CheckCases cases = {};
 };
 
-MangleContext mangle;
+Host suite_host;
+Options suite_options;
+FixtureRef<MangleContext> workspace;
+
+const char *workspace_up(FixtureFrame &, MangleContext &c)
+{
+    c.directory = text_format("%s/src/test/cxx/mangle", suite_host.source_root);
+    char *scratch = text_format("%s/build", suite_host.source_root);
+    if (suite_options.out_directory)
+        scratch = text_dup(suite_options.out_directory);
+    c.scratch = text_format("%s/cxx-mangle-unit", scratch);
+    if (!port::tree_make(c.scratch))
+        return "cannot make the scratch directory";
+    return nullptr;
+}
 
 bool ends_with(const char *s, const char *suffix)
 {
@@ -35,9 +49,11 @@ bool ends_with(const char *s, const char *suffix)
     return n >= k && !strcmp(s + n - k, suffix);
 }
 
-char *judge_mangle(void *, int index)
+char *judge_mangle(void *, const Instance &instance)
 {
-    const char *name = mangle.cases.names.v[index];
+    const MangleContext &mangle = instance.get(workspace);
+    const char *name = instance.test;
+    int index = instance.index;
     char *source = text_format("%s/%s", mangle.directory, name);
     char *object = text_format("%s/mangle-%d.o", mangle.scratch, index);
     size_t length = 0;
@@ -129,22 +145,19 @@ char *judge_mangle(void *, int index)
 
 int run_mangle(const Host &h, const Options &o)
 {
-    mangle.directory = text_format("%s/src/test/cxx/mangle", h.source_root);
-    char *scratch = text_format("%s/build", h.source_root);
-    if (o.out_directory)
-        scratch = text_dup(o.out_directory);
-    mangle.scratch = text_format("%s/cxx-mangle-unit", scratch);
-    if (!port::tree_make(mangle.scratch))
-        return 1;
+    suite_host = h;
+    suite_options = o;
+    Collector collector;
+    workspace = collector.fixtures().add<MangleContext, workspace_up>(
+        "workspace", FixtureSuite);
+    char *directory = text_format("%s/src/test/cxx/mangle", h.source_root);
     const std::array<const char *, 2> suffixes = {".cpp", ".c"};
     Array<char *> files;
-    files_below(mangle.directory, suffixes.data(), 2, &files);
-    for (int i = 0; i < files.n; i++)
-        mangle.cases.names.add() = files.v[i];
-    mangle.cases.suite = "cxx-mangle-unit";
-    mangle.cases.judge = judge_mangle;
-    mangle.cases.forked = true;
-    return collector_run_cases(&mangle.cases, o);
+    files_below(directory, suffixes.data(), 2, &files);
+    for (char *file : files)
+        collector.test(file).uses({workspace});
+    return collector_run("cxx-mangle-unit", collector, judge_mangle, nullptr, o,
+                         true);
 }
 
 Suite mangle_suite = {

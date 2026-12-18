@@ -18,14 +18,36 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the programs' directory, the libc++ headers and the scratch directory */
 struct AppsContext {
     char *directory = nullptr;
     char *scratch = nullptr;
     char *library = nullptr;
-    CheckCases cases = {};
 };
 
-AppsContext apps;
+Host suite_host;
+Options suite_options;
+FixtureRef<AppsContext> workspace;
+
+const char *workspace_up(FixtureFrame &, AppsContext &c)
+{
+    c.directory =
+        text_format("%s/src/test/libcxx-apps", suite_host.source_root);
+    const char *lib = getenv("LIBCXX_INC");
+    c.library = text_dup("/usr/lib/llvm-23/include/c++/v1");
+    if (lib && *lib)
+        c.library = text_dup(lib);
+    struct stat st = {};
+    if (stat(c.library, &st))
+        return "needs libc++ headers (LIBCXX_INC)";
+    char *scratch = text_format("%s/build", suite_host.source_root);
+    if (suite_options.out_directory)
+        scratch = text_dup(suite_options.out_directory);
+    c.scratch = text_format("%s/cxx-libcxx-apps", scratch);
+    if (!port::tree_make(c.scratch))
+        return "cannot make the scratch directory";
+    return nullptr;
+}
 
 bool deep(const char *name)
 {
@@ -38,9 +60,11 @@ bool deep(const char *name)
     return found;
 }
 
-char *judge_apps(void *, int index)
+char *judge_apps(void *, const Instance &instance)
 {
-    const char *name = apps.cases.names.v[index];
+    const AppsContext &apps = instance.get(workspace);
+    const char *name = instance.test;
+    int index = instance.index;
     char *path = text_format("%s/%s", apps.directory, name);
     int levels = 1;
     if (deep(name))
@@ -70,31 +94,32 @@ char *judge_apps(void *, int index)
 
 int run_apps(const Host &h, const Options &o)
 {
-    apps.directory = text_format("%s/src/test/libcxx-apps", h.source_root);
+    suite_host = h;
+    suite_options = o;
+    /* (without the libc++ headers the suite does not run: said once, here, as before) */
     const char *lib = getenv("LIBCXX_INC");
-    apps.library = text_dup("/usr/lib/llvm-23/include/c++/v1");
+    char *library = text_dup("/usr/lib/llvm-23/include/c++/v1");
     if (lib && *lib)
-        apps.library = text_dup(lib);
+        library = text_dup(lib);
     struct stat st = {};
-    if (stat(apps.library, &st)) {
+    if (stat(library, &st)) {
         fprintf(
             stderr,
             "cxx-libcxx-apps: needs libc++ headers (none in %s, LIBCXX_INC)\n",
-            apps.library);
+            library);
         return 2;
     }
-    char *scratch = text_format("%s/build", h.source_root);
-    if (o.out_directory)
-        scratch = text_dup(o.out_directory);
-    apps.scratch = text_format("%s/cxx-libcxx-apps", scratch);
-    if (!port::tree_make(apps.scratch))
-        return 1;
+    Collector collector;
+    workspace = collector.fixtures().add<AppsContext, workspace_up>(
+        "workspace", FixtureSuite);
+    char *directory = text_format("%s/src/test/libcxx-apps", h.source_root);
     const std::array<const char *, 1> suffixes = {".cpp"};
-    files_below(apps.directory, suffixes.data(), 1, &apps.cases.names);
-    apps.cases.suite = "cxx-libcxx-apps";
-    apps.cases.judge = judge_apps;
-    apps.cases.forked = true;
-    return collector_run_cases(&apps.cases, o);
+    Array<char *> files;
+    files_below(directory, suffixes.data(), 1, &files);
+    for (char *file : files)
+        collector.test(file).uses({workspace});
+    return collector_run("cxx-libcxx-apps", collector, judge_apps, nullptr, o,
+                         true);
 }
 
 Suite apps_suite = {.name = "cxx-libcxx-apps",
