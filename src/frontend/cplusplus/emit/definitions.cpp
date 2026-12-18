@@ -358,7 +358,7 @@ void CEmitter::keep_symbol(codegen::SymbolIndex s)
 
 codegen::SymbolIndex CEmitter::vcall_thunk_of(EntityIndex f)
 {
-    return {.index = vcall_thunk(f, TokenIndex())};
+    return {.index = vcall_thunk(analysis.function_of(f), TokenIndex())};
 }
 
 codegen::SymbolIndex CEmitter::special_symbol_of(EntityIndex e)
@@ -1237,7 +1237,7 @@ bool CEmitter::function_definition(EntityIndex e)
         } else if (!complete_variant(e)) {
             return false;
         }
-        if (x.virtual_ && !thunk_definitions(e, body.at))
+        if (x.virtual_ && !thunk_definitions(analysis.function_of(e), body.at))
             return false;
         return !(x.virtual_ && x.special == Entity::SpecialMember::Destructor &&
                  !deleting_destructor(e, body.at, true));
@@ -1245,7 +1245,7 @@ bool CEmitter::function_definition(EntityIndex e)
     uint32_t s = symbol(e, body.at);
     if (!s || !definition_body(e, s, 0))
         return false;
-    if (x.virtual_ && !thunk_definitions(e, body.at))
+    if (x.virtual_ && !thunk_definitions(analysis.function_of(e), body.at))
         return false;
     if (x.virtual_ && x.special == Entity::SpecialMember::Destructor &&
         !deleting_destructor(e, body.at, true))
@@ -1346,7 +1346,8 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
             sym = made.symbol;
             extra_addend = made.addend;
         } else if (r.target.kind == RawObjectTarget::Kind::VcallThunk) {
-            sym = vcall_thunk(r.target.entity, r.target.at);
+            sym =
+                vcall_thunk(analysis.function_of(r.target.entity), r.target.at);
             if (!sym)
                 return false;
         } else if (r.target.kind == RawObjectTarget::Kind::Function) {

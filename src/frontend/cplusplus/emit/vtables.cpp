@@ -220,7 +220,8 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                     body = symbol(f, at);
                 if (!body)
                     return false;
-                target = thunk(f, adjustment, at, vcall, variant, result);
+                target = thunk(analysis.function_of(f), adjustment, at, vcall,
+                               variant, result);
             } else if (deleting) {
                 target = deleting_symbols[f];
             } else if (destructor) {

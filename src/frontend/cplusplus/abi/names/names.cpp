@@ -74,7 +74,7 @@ bool AbiNames::guard_variable(EntityIndex e, common::Buffer *out) const
 }
 
 /* no Microsoft rule: ?f@C@@WBA@AEXXZ */
-bool AbiNames::thunk(EntityIndex f, int variant, int64_t adjustment,
+bool AbiNames::thunk(sema::Function f, int variant, int64_t adjustment,
                      int64_t vcall, int64_t result, common::Buffer *out) const
 {
     return itanium_thunk_name(analysis, tokens.pp, f, variant, adjustment,

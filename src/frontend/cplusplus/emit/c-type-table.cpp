@@ -473,7 +473,8 @@ cc::AstQualifiedType CTypeTable::entity_type(EntityIndex e, TokenIndex at)
         return parameter_type(x.type, at);
     if (x.kind != Entity::Kind::Function || !x.nonstatic_member)
         return type(x.type, at);
-    return member_function_type(member_object_type(e), x.type, at);
+    return member_function_type(member_object_type(analysis.function_of(e)),
+                                x.type, at);
 }
 
 cc::AstQualifiedType CTypeTable::member_function_type(QualifiedType object,

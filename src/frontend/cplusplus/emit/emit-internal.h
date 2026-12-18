@@ -402,10 +402,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         bool defined = false;
     };
     OwnedArray<ThunkRecord> thunks;
-    uint32_t thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
+    uint32_t thunk(sema::Function f, int64_t adjustment, TokenIndex at,
                    int64_t vcall = 0, int variant = 2, int64_t result = 0);
-    bool thunk_definitions(EntityIndex f, TokenIndex at);
-    uint32_t vcall_thunk(EntityIndex f, TokenIndex at);
+    bool thunk_definitions(sema::Function f, TokenIndex at);
+    uint32_t vcall_thunk(sema::Function f, TokenIndex at);
     bool vcall_thunk_definitions();
     bool thunk_body(const ThunkRecord &r, TokenIndex at);
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *

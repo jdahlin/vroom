@@ -310,7 +310,7 @@ class ItaniumMangler
        a this-adjusting thunk of function f (its variant): h and the
        adjustment, or v, the adjustment and the vcall offset's offset in
        the virtual table; a covariant one ("c") then has the result's */
-    bool thunk_name(EntityIndex f, int64_t adjustment, int64_t vcall,
+    bool thunk_name(sema::Function f, int64_t adjustment, int64_t vcall,
                     int64_t result)
     {
         enc.write(Terminal::UnderscoreZMangledName);
@@ -480,8 +480,8 @@ class ItaniumMangler
     bool in_unnamed_namespace(EntityIndex e) const;
 
     /* ---- scopes.cpp: [abi:mangling-scope], [abi:closure-types] ---- */
-    bool local_name(EntityIndex e, EntityIndex function);
-    bool local_name_scope(EntityIndex function);
+    bool local_name(EntityIndex e, sema::Function function);
+    bool local_name_scope(sema::Function function);
     EntityIndex local_function(EntityIndex e,
                                Optional<EntityIndex &> local_class = {}) const;
     void keep_local_entity_ordinal(EntityIndex e, uint64_t ordinal) const;

@@ -61,7 +61,7 @@ cc::AstQualifiedType CEmitter::structor_type(EntityIndex e, TokenIndex at)
  * variant.  It is defined where f is (with f's linkage), declared
  * elsewhere.
  */
-uint32_t CEmitter::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
+uint32_t CEmitter::thunk(sema::Function f, int64_t adjustment, TokenIndex at,
                          int64_t vcall, int variant, int64_t result)
 {
     for (const ThunkRecord &t : thunks)
@@ -95,7 +95,7 @@ uint32_t CEmitter::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
    (the Microsoft ABI's vcall thunk, here named by the function's symbol and
    a prefix: no Microsoft rule yet): a weak function with f's signature that
    calls what f's slot of this's table holds */
-uint32_t CEmitter::vcall_thunk(EntityIndex f, TokenIndex at)
+uint32_t CEmitter::vcall_thunk(sema::Function f, TokenIndex at)
 {
     for (const ThunkRecord &t : thunks)
         if (t.f == f && t.variant == 3)
@@ -154,7 +154,7 @@ bool CEmitter::vcall_thunk_definitions()
 /* where virtual function f is defined: its thunks, one per adjustment
    its class's virtual table group has for it (a destructor's slot pair
    two, D1's and D0's) */
-bool CEmitter::thunk_definitions(EntityIndex f, TokenIndex at)
+bool CEmitter::thunk_definitions(sema::Function f, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[f];
     Optional<const DynamicClass &> d =
@@ -263,7 +263,8 @@ bool CEmitter::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
     cc::ast_builder_symbol_flags_add(c, destroying, cc::AstSymbolFlagUsed);
     /* [expr.delete]/6: a destroying operator delete (its second parameter
        the tag) destroys the object itself */
-    const bool destroys = analysis.is_destroying_delete(d->deallocation);
+    const bool destroys =
+        analysis.is_destroying_delete(analysis.function_of(d->deallocation));
     cc::ast_builder_symbol_define(c, s);
     return direct_function(e, s, at, 0,
                            {.kind = codegen::Synthesis::Kind::Deleting,
