@@ -4575,10 +4575,10 @@ class SemanticAnalysis
         const OwnedArray<EntityIndex> &declared) const;
     /* [namespace.udir]/6: template_call's further non-template candidates,
        found in other namespaces than its template */
-    OwnedArray<EntityIndex> using_directive_functions;
+    OwnedArray<sema::Function> using_directive_functions;
     /* [namespace.qual]/2: the further functions a qualified callee's
        lookup found in other namespaces than the one it names */
-    OwnedArray<EntityIndex> qualified_callee_functions;
+    OwnedArray<sema::Function> qualified_callee_functions;
     /* [impl.clang] a using-declaration names a function as declared at
        its point: the number of default arguments a function had when a
        using-declaration in scope introduced it, which a call through that
@@ -4751,10 +4751,10 @@ class SemanticAnalysis
     /* [expr.typeid]/1: the object typeid of the static type names, made
        once per type: a variable of type const info, whose symbol the
        ABI names _ZTI <type> ([abi:mangling-special-vtables]) */
-    OwnedArray<EntityIndex> typeid_objects;
+    OwnedArray<sema::Variable> typeid_objects;
     /* [temp.param]/8: the template parameter objects, one per type and
        value (template-parameter-object.cpp) */
-    OwnedArray<EntityIndex> parameter_objects;
+    OwnedArray<sema::Variable> parameter_objects;
     Optional<sema::Variable> typeid_object(QualifiedType type,
                                            sema::Class info);
     /* [class.friend]/1: a class's friends.  A friend class not declared
@@ -5695,7 +5695,7 @@ class SemanticAnalysis
         uint32_t first = 0, count = 0;
     };
     OwnedArray<DefaultArgumentNeedRange> default_argument_need_ranges;
-    OwnedArray<EntityIndex> default_argument_needed;
+    OwnedArray<sema::Function> default_argument_needed;
     /* the unevaluated depth of the default argument analysed (0: none) */
     unsigned default_argument_unevaluated = 0;
     /* ... and the substitution depth there: a template's declaration
@@ -7800,7 +7800,7 @@ class SemanticAnalysis
        destructor has no usual deallocation function: clang reports it when
        it defines the destructor, at the first use that needs it, and that
        use's declaration is rejected too */
-    OwnedArray<EntityIndex> implicit_destructor_errors;
+    OwnedArray<sema::Class> implicit_destructor_errors;
     Constness evaluate_invocation(ConstantEvaluation &state,
                                   sema::Declared f_declared,
                                   const ConstantValue &self, uint32_t first,
@@ -8120,7 +8120,7 @@ class SemanticAnalysis
     AnalysisResult class_definition_body(SyntaxRef n, TypeIndex &type);
     /* the classes whose definition reported an error: clang marks them
        invalid and reports nothing further of their initializations */
-    OwnedArray<EntityIndex> classes_defined_with_errors;
+    OwnedArray<sema::Class> classes_defined_with_errors;
     bool class_defined_with_errors(sema::Class c) const;
     bool is_local_class(sema::Declared c) const;
     bool names_local_class(SyntaxRef qualifier);
@@ -9615,7 +9615,7 @@ class SemanticAnalysis
     };
     OwnedArray<UndefinedExplicitMember> undefined_explicit_members;
     /* the class specializations an explicit instantiation found undefined */
-    OwnedArray<EntityIndex> undefined_class_instantiations;
+    OwnedArray<sema::Class> undefined_class_instantiations;
     /* C++03: the classes whose virtual implicit destructor's definition was
        reported ill-formed at the class: its uses are not reported again */
     OwnedArray<sema::Class> cxx03_ill_formed_destructors;
@@ -12115,7 +12115,7 @@ class SemanticAnalysis
     EntityIndex deferred_member_defining;
     /* the member classes whose deferred definition was ill-formed (no
        refusal in it): a use that needs them complete is ill-formed */
-    OwnedArray<EntityIndex> ill_formed_member_classes;
+    OwnedArray<sema::Class> ill_formed_member_classes;
     bool argument_being_defined(sema::Class specialization) const;
     bool define_deferred_member_class(sema::Class c, bool required = false);
     bool specializes_with_member_class(SyntaxRef specifier,
@@ -12136,7 +12136,7 @@ class SemanticAnalysis
        are checked (concept_id) */
     Optional<OwnedArray<bool> &> failed_arguments;
     /* the parameters of concepts bound to such an argument, in scope */
-    OwnedArray<EntityIndex> invalid_parameters;
+    OwnedArray<sema::Declared> invalid_parameters;
     bool mentions_invalid_parameter(SyntaxElement e);
     /* the tokens of the atomic constraint being checked: a concept-id that
        is all of it (not an operand of ! or ==) is its own normal form */
@@ -12771,7 +12771,7 @@ class SemanticAnalysis
        function body was ill-formed ([class.mem]/6) */
     bool class_kept_ill_formed = false;
     /* ... every class kept so: a member it declared may be missing */
-    OwnedArray<EntityIndex> classes_kept_ill_formed;
+    OwnedArray<sema::Class> classes_kept_ill_formed;
     /* hold_names runs for an ill-formed declaration: a function it
        redeclares stays known */
     bool hold_ill_formed = false;

@@ -460,7 +460,7 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
     if (diagnostics.error_count != errors && type &&
         type_table[type].kind == Type::Kind::ClassType &&
         type_table[type].entity)
-        classes_defined_with_errors.append(type_table[type].entity);
+        classes_defined_with_errors.append(class_of(type_table[type].entity));
     return r;
 }
 

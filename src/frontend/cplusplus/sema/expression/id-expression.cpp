@@ -904,7 +904,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         });
         if (functions_of_several_namespaces(again, declared)) {
             for (size_t i = 1; i < declared.size(); i++)
-                qualified_callee_functions.append(declared[i]);
+                qualified_callee_functions.append(function_of(declared[i]));
             m = ExpressionMeaning();
             return named_entity(t, declared_of(declared[0]), m);
         }

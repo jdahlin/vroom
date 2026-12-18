@@ -114,7 +114,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
                         n, "temp.constr.atomic",
                         "an argument that failed to substitute, whose "
                         "parameter cannot be marked");
-                invalid_parameters.append(bound);
+                invalid_parameters.append(declared_of(bound));
             }
         }
         bool satisfied = false;
