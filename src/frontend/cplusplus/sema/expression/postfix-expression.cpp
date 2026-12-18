@@ -1305,6 +1305,303 @@ bool SemanticAnalysis::aggregate_deduction(
     return element >= arguments.size();
 }
 
+/* whether the argument converts to the element type t ([dcl.init.aggr]/4.2:
+   copy-initialized from it): Fails when it does not */
+SemanticAnalysis::AggregateDeduction
+SemanticAnalysis::converts_to_element(QualifiedType t,
+                                      const ExpressionMeaning &argument)
+{
+    ExpressionMeaning copy = argument;
+    size_t issued = diagnostics.messages.size();
+    size_t refusals = unsupported.size();
+    AnalysisResult r = AnalysisResult::WellFormed;
+    {
+        DiagnosticsSuppressed hush(diagnostics);
+        r = implicit_conversion(SyntaxRef(current_declaration), copy, t, false);
+    }
+    diagnostics.discard_since(issued);
+    unsupported.resize(refusals);
+    if (r == AnalysisResult::IllFormed)
+        return AggregateDeduction::Fails;
+    if (r != AnalysisResult::WellFormed)
+        return AggregateDeduction::Unknown;
+    return AggregateDeduction::Deduced;
+}
+
+/*
+ * [over.match.class.deduct]/1.5: the element of declared type t takes the
+ * next initializer x_i: "brace elision is not considered for any aggregate
+ * element that has a dependent non-array type or an array type with a
+ * value-dependent bound", and none in a parenthesized expression-list
+ * ([dcl.init]/17.6.2.2); a non-dependent subaggregate takes the
+ * initializers of its own elements when x_i is an expression that does not
+ * convert to it ([dcl.init.aggr]/16).  A braced-init-list against a
+ * dependent element is a non-deduced context ([temp.deduct.call]/1).
+ */
+SemanticAnalysis::AggregateDeduction
+SemanticAnalysis::aggregate_element(QualifiedType t,
+                                    AggregateDeductionState &state)
+{
+    if (state.next >= state.arguments.size())
+        return AggregateDeduction::Deduced;
+    const struct Type &record = type_table[t.unqualified()];
+    const ExpressionMeaning &argument = state.arguments[state.next];
+    if (depends_on_template_parameter(t)) {
+        if (record.kind == Type::Kind::Array ||
+            record.kind == Type::Kind::LvalueReference ||
+            record.kind == Type::Kind::RvalueReference)
+            return AggregateDeduction::Unknown;
+        state.next++;
+        if (state.braced[state.next - 1])
+            return AggregateDeduction::Deduced;
+        Type::Kind a = type_table[argument.type.unqualified()].kind;
+        if (a == Type::Kind::Array || a == Type::Kind::Function)
+            return AggregateDeduction::Unknown;
+        QualifiedType unqualified =
+            QualifiedType::make(argument.type.unqualified(), cv_none);
+        if (deduce_type(t, unqualified, state.values, state.set, false))
+            return AggregateDeduction::Deduced;
+        /* (a class argument may deduce from a base: not told here) */
+        if (a == Type::Kind::ClassType)
+            return AggregateDeduction::Unknown;
+        return AggregateDeduction::Fails;
+    }
+    if (state.braced[state.next]) {
+        state.next++;
+        return AggregateDeduction::Deduced;
+    }
+    Optional<sema::Class> aggregate;
+    if (record.kind == Type::Kind::ClassType) {
+        require_complete(declared_or_none(record.entity));
+        Optional<sema::Class> c = as_class(record.entity);
+        if (c && entity_table[record.entity].defined && is_aggregate(c.value()))
+            aggregate = c;
+    }
+    if (record.kind == Type::Kind::Array)
+        return AggregateDeduction::Unknown;
+    /* (an aggregate has no user-declared constructor: an argument of no
+       class type does not convert to it) */
+    AggregateDeduction converts = AggregateDeduction::Fails;
+    if (!aggregate ||
+        type_table[argument.type.unqualified()].kind == Type::Kind::ClassType)
+        converts = converts_to_element(t, argument);
+    if (!aggregate || state.parenthesized ||
+        converts != AggregateDeduction::Fails) {
+        state.next++;
+        return converts;
+    }
+    /* brace elision: the subaggregate's elements, its bases then its
+       non-static data members */
+    const Entity &x = entity_table[aggregate.value()];
+    if (aggregate->is_union())
+        return AggregateDeduction::Unknown;
+    for (sema::Base b : bases_of(x)) {
+        AggregateDeduction r = aggregate_element(entity_table[b].type, state);
+        if (r != AggregateDeduction::Deduced)
+            return r;
+    }
+    for (sema::Field member : members_of(x)) {
+        if (!entity_table[member].name)
+            return AggregateDeduction::Unknown;
+        AggregateDeduction r = aggregate_element(member.type(), state);
+        if (r != AggregateDeduction::Deduced)
+            return r;
+    }
+    return AggregateDeduction::Deduced;
+}
+
+/*
+ * [over.match.class.deduct]/1.5: "if C is defined and its definition
+ * satisfies the conditions for an aggregate class ([dcl.init.aggr]) ...
+ * and if the initializer is a non-empty braced-init-list or parenthesized
+ * expression-list, and there are no deduction-guides for C, the set
+ * contains an additional function template, called the aggregate
+ * deduction candidate", whose parameters are the explicitly initialized
+ * elements' declared types.  The elements' types are their declarations'
+ * in parameter_scope, where the template parameters are bound: Deduced
+ * with values and set filled, Fails when the candidate is no candidate or
+ * not viable, Unknown for what is not followed (base classes, packs,
+ * bit-fields, unions, anything not analysed in that scope).
+ */
+SemanticAnalysis::AggregateDeduction
+SemanticAnalysis::aggregate_candidate(SyntaxRef n, TemplateRef ct,
+                                      sema::Scope parameter_scope,
+                                      AggregateDeductionState &state)
+{
+    const FunctionTemplate record = function_templates[ct];
+    /* (P1816: from C++20) */
+    if (!tokens.files.behavior.has(LanguageFeature::DesignatedInitializers))
+        return AggregateDeduction::Unknown;
+    if (!record.definition ||
+        !record.definition.is(SyntaxKind::ClassSpecifier) ||
+        template_head_constrained(record.declaration))
+        return AggregateDeduction::Unknown;
+    for (uint32_t i = 0; i < record.parameter_count; i++) {
+        if (template_parameter_entity_is_pack(
+                declared_of(template_parameters_of(record)[i])))
+            return AggregateDeduction::Unknown;
+        state.values.append(TemplateArgument());
+        state.set.append(false);
+    }
+    auto specifier = record.definition.class_specifier();
+    if (specifier.class_head().base_clause())
+        return AggregateDeduction::Unknown;
+    StandardKeyword key = leading_keyword(specifier.class_head());
+    if (key == StandardKeyword::Union)
+        return AggregateDeduction::Unknown;
+    bool public_access = key != StandardKeyword::Class;
+    /* the elements' types, analysed where the parameters are bound */
+    OwnedArray<QualifiedType> elements;
+    sema::Scope saved_scope = current_scope;
+    current_scope = parameter_scope;
+    AggregateDeduction result = AggregateDeduction::Deduced;
+    for (SyntaxElement member : specifier.member_specification().elements()) {
+        if (result != AggregateDeduction::Deduced)
+            break;
+        if (member.is_token()) {
+            if (member.keyword() == StandardKeyword::Public)
+                public_access = true;
+            else if (member.keyword() == StandardKeyword::Private ||
+                     member.keyword() == StandardKeyword::Protected)
+                public_access = false;
+            continue;
+        }
+        /* (member templates, static assertions, alias declarations and
+           using-declarations are no elements; a constructor template made
+           has_constructor) */
+        /* (a member template other than an alias template may be a
+           constructor, whose implicit guide is a candidate) */
+        if (member.is(SyntaxKind::TemplateDeclaration) &&
+            !member.template_declaration().declaration().is(
+                SyntaxKind::AliasDeclaration)) {
+            result = AggregateDeduction::Unknown;
+            continue;
+        }
+        if (!member.is(SyntaxKind::MemberDeclaration,
+                       SyntaxKind::SimpleDeclaration,
+                       SyntaxKind::FunctionDefinition)) {
+            if (!member.is(SyntaxKind::TemplateDeclaration,
+                           SyntaxKind::StaticAssertDeclaration,
+                           SyntaxKind::AliasDeclaration,
+                           SyntaxKind::UsingDeclaration,
+                           SyntaxKind::EmptyDeclaration))
+                result = AggregateDeduction::Unknown;
+            continue;
+        }
+        uint32_t at = leading_gnu_attributes(member);
+        if (at >= member.size() || !first_element(member.elements(at))
+                                        .is(SyntaxKind::DeclSpecifierSeq)) {
+            /* (a destructor, which an aggregate may declare) */
+            if (!member.is(SyntaxKind::FunctionDefinition))
+                result = AggregateDeduction::Unknown;
+            continue;
+        }
+        Specified s;
+        size_t issued = diagnostics.messages.size();
+        size_t refusals = unsupported.size();
+        AnalysisResult r = AnalysisResult::WellFormed;
+        {
+            DiagnosticsSuppressed hush(diagnostics);
+            r = decl_specifier_seq(first_element(member.elements(at)), s,
+                                   false);
+        }
+        diagnostics.discard_since(issued);
+        unsupported.resize(refusals);
+        if (r != AnalysisResult::WellFormed) {
+            result = AggregateDeduction::Unknown;
+            continue;
+        }
+        if (s.typedef_ || s.friend_)
+            continue;
+        if (member.is(SyntaxKind::FunctionDefinition)) {
+            /* [dcl.init.aggr]/1.3: no virtual function */
+            if (s.virtual_)
+                result = AggregateDeduction::Fails;
+            continue;
+        }
+        OwnedArray<SyntaxElement> declarators;
+        for (SyntaxElement d : member.elements(at + 1))
+            for (SyntaxElement item : d.items(SyntaxKind::MemberDeclaratorList))
+                declarators.append(item);
+        if (declarators.empty()) {
+            result = AggregateDeduction::Unknown;
+            continue;
+        }
+        for (SyntaxElement d : declarators) {
+            if (d.is(PreprocessingOpOrPunc::Comma) ||
+                d.is(PreprocessingOpOrPunc::Semicolon) ||
+                d.is(SyntaxKind::RequiresClause))
+                continue;
+            SyntaxElement inner = d;
+            if (d.is(SyntaxKind::MemberDeclarator)) {
+                inner = first_element(d.elements());
+                for (SyntaxElement x : d.elements())
+                    if (x.is(PreprocessingOpOrPunc::Colon))
+                        result = AggregateDeduction::Unknown;
+            }
+            for (TokenIndex t = inner.first_token(); t < inner.end_token(); t++)
+                if (tokens[t].op_or_punc == PreprocessingOpOrPunc::Ellipsis)
+                    result = AggregateDeduction::Unknown;
+            if (result != AggregateDeduction::Deduced)
+                break;
+            QualifiedType type = s.type;
+            DeclaratorMeaning meaning;
+            issued = diagnostics.messages.size();
+            refusals = unsupported.size();
+            {
+                DiagnosticsSuppressed hush(diagnostics);
+                r = declarator(member, inner, type, meaning);
+            }
+            diagnostics.discard_since(issued);
+            unsupported.resize(refusals);
+            if (r != AnalysisResult::WellFormed) {
+                result = AggregateDeduction::Unknown;
+                break;
+            }
+            if (type_table[type.unqualified()].kind == Type::Kind::Function) {
+                if (s.virtual_)
+                    result = AggregateDeduction::Fails;
+                continue;
+            }
+            if (s.static_)
+                continue;
+            /* [dcl.init.aggr]/1.2: no private or protected direct
+               non-static data member */
+            if (!public_access) {
+                result = AggregateDeduction::Fails;
+                break;
+            }
+            elements.append(type);
+        }
+    }
+    if (result == AggregateDeduction::Deduced)
+        for (QualifiedType t : elements) {
+            result = aggregate_element(t, state);
+            if (result != AggregateDeduction::Deduced)
+                break;
+        }
+    current_scope = saved_scope;
+    if (result != AggregateDeduction::Deduced)
+        return result;
+    /* (more initializers than the elements take) */
+    if (state.next < state.arguments.size())
+        return AggregateDeduction::Fails;
+    size_t issued = diagnostics.messages.size();
+    size_t refusals = unsupported.size();
+    AnalysisResult r = AnalysisResult::WellFormed;
+    {
+        DiagnosticsSuppressed hush(diagnostics);
+        r = default_template_arguments(n, ct, state.values, state.set);
+    }
+    diagnostics.discard_since(issued);
+    unsupported.resize(refusals);
+    if (r == AnalysisResult::IllFormed)
+        return AggregateDeduction::Fails;
+    if (r != AnalysisResult::WellFormed)
+        return AggregateDeduction::Unknown;
+    return AggregateDeduction::Deduced;
+}
+
 /*
  * [over.match.class.deduct]/1: "When resolving a placeholder for a deduced
  * class type ([dcl.type.simple]) where the template-name names a primary
@@ -1847,6 +2144,32 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 return instantiate_class(n, ct, values.data(), values.size(),
                                          c);
             }
+            OwnedArray<TemplateArgument> deduced;
+            OwnedArray<bool> deduced_set;
+            AggregateDeductionState state{.arguments = arguments,
+                                          .braced = braced,
+                                          .parenthesized = !parts.braced_list(),
+                                          .values = deduced,
+                                          .set = deduced_set};
+            AggregateDeduction d =
+                aggregate_candidate(n, ct, param_scope, state);
+            if (d == AggregateDeduction::Deduced) {
+                expressions.resize(expressions_before);
+                name_uses.resize(uses_before);
+                return instantiate_class(n, ct, deduced.data(), deduced.size(),
+                                         c);
+            }
+            /* [over.match.class.deduct]/3: "If overload resolution fails,
+               the program is ill-formed": no guide, no constructor, and an
+               aggregate candidate that is none or is not viable */
+            if (d == AggregateDeduction::Fails && group.empty() &&
+                !own_specialization && !alias &&
+                unsupported.size() == refusals_before)
+                return ill_formed(n,
+                                  "no constructor or deduction guide is "
+                                  "viable for the class template argument "
+                                  "deduction",
+                                  "over.match.class.deduct");
         }
         /* [over.match.class.deduct]/1.2: if the primary class template has no
            user-declared constructors, an additional fictional function

@@ -9155,6 +9155,24 @@ class SemanticAnalysis
                              const OwnedArray<bool> &braced,
                              OwnedArray<TemplateArgument> &values,
                              OwnedArray<bool> &set);
+    /* [over.match.class.deduct]/1.5: the aggregate deduction candidate's
+       deduction, from the class template's elements' declared types */
+    enum class AggregateDeduction : uint8_t { Deduced, Fails, Unknown };
+    struct AggregateDeductionState {
+        const OwnedArray<ExpressionMeaning> &arguments;
+        const OwnedArray<bool> &braced;
+        bool parenthesized;
+        size_t next = 0;
+        OwnedArray<TemplateArgument> &values;
+        OwnedArray<bool> &set;
+    };
+    AggregateDeduction aggregate_candidate(SyntaxRef n, TemplateRef ct,
+                                           sema::Scope parameter_scope,
+                                           AggregateDeductionState &state);
+    AggregateDeduction aggregate_element(QualifiedType t,
+                                         AggregateDeductionState &state);
+    AggregateDeduction converts_to_element(QualifiedType t,
+                                           const ExpressionMeaning &argument);
     /* [temp.fct]/1: a function template: its entity (template_entity,
        whose type is the function type with the type parameters' types,
        type::Kind::template_parameter), the name hold_names bound for it,
