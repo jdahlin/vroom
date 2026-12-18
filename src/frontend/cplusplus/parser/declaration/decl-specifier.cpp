@@ -1285,7 +1285,9 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
        enough to take it) */
     bool hides = alone && !names.declares_itself(name) &&
                  (names.declaring_scope() == names.current() ||
-                  names.searches_other_scopes());
+                  names.searches_other_scopes() ||
+                  (found == NameKind::TemplateName &&
+                   !names.within_class_template_member()));
     /* [ext.microsoft] friend class X; of no declared X declares it, visible,
        in the innermost enclosing namespace (not a friend class template's:
        its own template-head makes it no class) */
