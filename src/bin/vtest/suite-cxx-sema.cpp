@@ -544,6 +544,10 @@ bool analysis_parse(const char *line, const char *name, int *first, int *last,
     }
     if (!known)
         return false;
+    /* an error that is the failure of an instantiation it uses (clang
+       reports that inside the instantiation) */
+    if (!strncmp(r, "ill-formed=[instantiation]", 26))
+        snprintf(result, result_size, "inst-failed");
     *ours = !strcmp(f1.data(), name) && !strcmp(f2.data(), name);
     *first = l1;
     *last = l2;
@@ -1156,6 +1160,13 @@ char *judge_sema(void *, int index)
             continue;
         if (!strcmp(result.data(), "unsupported"))
             continue;
+        /* the use of a specialization whose instantiation failed: judged
+           by the error inside it, unless clang rejects the use itself */
+        if (!strcmp(result.data(), "inst-failed")) {
+            if (!clang_rejects)
+                continue;
+            snprintf(result.data(), result.size(), "ill-formed");
+        }
         bool ill = !strcmp(result.data(), "ill-formed");
         if (ill == clang_rejects)
             continue;

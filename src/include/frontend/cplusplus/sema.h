@@ -3244,6 +3244,10 @@ class SemanticAnalysis
     OwnedArray<TokenIndex> file_asms;
     common::UInt128 wide_variable_value(sema::Variable e) const;
     OwnedArray<AnalysedDeclaration> declarations;
+    /* [impl.clang] the declarations whose only error is that a
+       specialization they use failed to instantiate: clang reports the
+       error inside the instantiation, and judges the use well-formed */
+    OwnedArray<SyntaxRef> failed_instantiation_uses;
     /* [temp.dep.candidate]/1: a call in an instantiated body whose name
        neither unqualified lookup at the definition nor argument-dependent
        lookup found so far; argument-dependent lookup is at the point of

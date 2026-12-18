@@ -862,6 +862,10 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
         print(out, syntax_kind_name(s.kind), " ", first.file_name, ":",
               first.line, ":", first.column, " ", end.file_name, ":", end.line,
               ":", end.column, " ", analysis_result_name(d.result));
+        if (d.result == AnalysisResult::IllFormed)
+            for (SyntaxRef use : analysis.failed_instantiation_uses)
+                if (use == d.node)
+                    print(out, "=[instantiation]");
         if (d.result == AnalysisResult::Unsupported)
             print(out, "=[",
                   analysis.unsupported[d.first_unsupported].subclause, "]");

@@ -1535,6 +1535,7 @@ SemanticAnalysis::define_class_instantiation(SyntaxRef at, uint32_t index,
         !instantiations.at_index(index).has_failure) {
         instantiations.at_index(index).class_ill_formed = true;
         instantiations.at_index(index).failed_in = current_declaration;
+        failed_instantiation_uses.append(current_declaration);
         return ill_formed(
             at,
             "the implicit instantiation of this specialization is ill-formed",
