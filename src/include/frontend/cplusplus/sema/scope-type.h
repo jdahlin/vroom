@@ -49,6 +49,8 @@ class Scope : public Node
     bool std_namespace() const;
     /* the entity bound to NAME directly in this scope, 0 when none */
     EntityIndex bound(uint32_t name) const;
+    /* NAME is bound here by a using-declaration, not declared here */
+    bool bound_by_using(uint32_t name) const;
     /* [namespace.def]/7: scope or an element of its inline namespace set */
     bool in_inline_namespace_set_of(Scope scope) const;
 
@@ -71,6 +73,9 @@ class ScopeDeclaration : public Scope
     /* not all its names are known from now on, for this subclause's reason
        (the first reason stays) */
     void declare_unknown_names(const char *subclause) const;
+    /* a block scope: the scope whose names it may conflict with, and
+       whether it is a function's parameter scope */
+    void declare_block_scope(EntityIndex conflicts, bool parameters) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;

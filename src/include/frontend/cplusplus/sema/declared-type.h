@@ -172,6 +172,26 @@ class DeclaredDeclaration : public Declaring<Declared>
     void declare_held_because(const char *subclause) const;
     /* a name that member function templates hold: no entity of its own */
     void declare_held_by_template() const;
+    /* the entity a friend or block declaration hides, and its overload set */
+    void declare_hidden_type(EntityIndex hidden) const;
+    void declare_next_overload(EntityIndex next) const;
+    /* [basic.link]/4.3 */
+    void declare_unnamed_type_linkage(bool unnamed) const;
+    /* [dcl.typedef]/9: the name an unnamed class has for linkage */
+    void declare_linkage_name(uint32_t name) const;
+    void declare_exceptions(const ExceptionSpecification &declared) const;
+    void declare_inline() const;
+    void declare_constexpr(bool immediate) const;
+    /* its parameters name a template argument */
+    void declare_argument_bound(bool bound) const;
+    /* [basic.stc.auto]/1 */
+    void declare_automatic(bool automatic) const;
+    /* [dcl.link]/5 */
+    void declare_c_language_linkage() const;
+    /* one more declaration of it, at NODE */
+    void add_declaration(SyntaxRef node) const;
+    /* its name bound in SCOPE (the scope's one binding of the name) */
+    void bind_in(Scope scope) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;

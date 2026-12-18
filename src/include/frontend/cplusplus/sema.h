@@ -3140,6 +3140,19 @@ class SemanticAnalysis
     sema::DeclaredDeclaration declaration_of(sema::Declared d);
     sema::ScopeDeclaration declaration_of(sema::Scope s);
     sema::DeclaredDeclaration new_held_name(uint32_t name, sema::Scope scope);
+    /* an entity of KIND, made in SCOPE, its facts recorded through the handle */
+    sema::DeclaredDeclaration new_entity(Entity::Kind kind, uint32_t name,
+                                         sema::Scope scope);
+    /* the entity with C language linkage of that name and kind, 0 if none */
+    EntityIndex c_linkage_entity(uint32_t name, Entity::Kind kind) const
+    {
+        return entity_table.find_c_linkage(name, kind);
+    }
+    /* how many entities the table holds (entities are numbered from 0) */
+    uint32_t entity_count() const
+    {
+        return entity_table.size();
+    }
     sema::VariableDeclaration new_variable(uint32_t name, sema::Scope scope);
     sema::TypedefDeclaration new_typedef(uint32_t name, sema::Scope scope);
     sema::NamespaceDeclaration new_namespace(uint32_t name, sema::Scope scope);

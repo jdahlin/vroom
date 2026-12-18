@@ -72,6 +72,13 @@ SemanticAnalysis::new_held_name(uint32_t name, sema::Scope scope)
     return {*this, entity_table.make(Entity::Kind::None, name, scope)};
 }
 
+inline sema::DeclaredDeclaration SemanticAnalysis::new_entity(Entity::Kind kind,
+                                                              uint32_t name,
+                                                              sema::Scope scope)
+{
+    return {*this, entity_table.make(kind, name, scope)};
+}
+
 inline sema::Declared SemanticAnalysis::declared_of(EntityIndex e) const
 {
     VCHECK(e);

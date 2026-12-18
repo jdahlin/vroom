@@ -76,6 +76,57 @@ DeclaredDeclaration::declare_held_because(const char *subclause) const
 {
     writer->entity_table.set(record(), &EntityDetails::held_because, subclause);
 }
+inline void DeclaredDeclaration::declare_hidden_type(EntityIndex hidden) const
+{
+    writer->entity_table.set(record(), &EntityDetails::hidden_type, hidden);
+}
+inline void DeclaredDeclaration::declare_next_overload(EntityIndex next) const
+{
+    writer->entity_table.set(record(), &EntityDetails::next_overload, next);
+}
+inline void
+DeclaredDeclaration::declare_unnamed_type_linkage(bool unnamed) const
+{
+    record().unnamed_type_linkage = unnamed;
+}
+inline void DeclaredDeclaration::declare_linkage_name(uint32_t name) const
+{
+    writer->entity_table.set(record(), &EntityDetails::linkage_name, name);
+}
+inline void DeclaredDeclaration::declare_exceptions(
+    const ExceptionSpecification &declared) const
+{
+    record().exceptions = declared;
+}
+inline void DeclaredDeclaration::declare_inline() const
+{
+    record().inline_ = true;
+}
+inline void DeclaredDeclaration::declare_constexpr(bool immediate) const
+{
+    record().constexpr_ = true;
+    record().immediate = immediate;
+}
+inline void DeclaredDeclaration::declare_argument_bound(bool bound) const
+{
+    record().argument_bound = bound;
+}
+inline void DeclaredDeclaration::declare_automatic(bool automatic) const
+{
+    record().automatic = automatic;
+}
+inline void DeclaredDeclaration::declare_c_language_linkage() const
+{
+    writer->entity_table.give_c_linkage(id);
+}
+inline void DeclaredDeclaration::add_declaration(SyntaxRef node) const
+{
+    writer->entity_table.add_declaration(id, node);
+}
+inline void DeclaredDeclaration::bind_in(Scope scope) const
+{
+    writer->entity_table.bind(scope.index(), name(), id);
+}
 inline void DeclaredDeclaration::declare_held_by_template() const
 {
     record().held_by_template = true;
