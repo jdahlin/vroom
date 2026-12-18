@@ -3516,7 +3516,7 @@ class SemanticAnalysis
     explicitly_instantiated(sema::Declared f) const;
     /* [ext.clang] the functions defined in more than one target_version
        version (another_function_version) */
-    OwnedArray<EntityIndex> multiversioned_functions;
+    OwnedArray<sema::Function> multiversioned_functions;
     /* the explicit instantiation of the class a member function is of */
     EntityDetails::InstantiationKind
     class_explicitly_instantiated(const Entity &x) const;
@@ -11371,7 +11371,7 @@ class SemanticAnalysis
        asked again for every type its specializations' arguments are made
        of: V8's turboshaft reducer stacks): 0 unknown, 1 no, 2 yes */
     mutable OwnedArray<uint8_t> unit_local_memo;
-    mutable OwnedArray<EntityIndex> unit_local_touched;
+    mutable OwnedArray<sema::Declared> unit_local_touched;
     mutable uint32_t unit_local_depth = 0;
     struct UnitLocalQuery {
         const SemanticAnalysis &analysis;

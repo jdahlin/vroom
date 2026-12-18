@@ -1160,7 +1160,7 @@ bool CEmitter::function_definition(EntityIndex e)
         return fail("a function whose definition was not analysed", body.at);
     /* [ext.clang] a function in several target_version versions: its
        resolver (an ifunc) and the versions' symbols are not made */
-    for (EntityIndex f : analysis.multiversioned_functions)
+    for (sema::Function f : analysis.multiversioned_functions)
         if (f == e)
             return fail("a function in several target_version versions",
                         body.at);

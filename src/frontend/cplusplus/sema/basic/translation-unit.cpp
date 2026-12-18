@@ -100,8 +100,8 @@ SemanticAnalysis::UnitLocalQuery::~UnitLocalQuery()
 {
     if (--analysis.unit_local_depth)
         return;
-    for (EntityIndex e : analysis.unit_local_touched)
-        analysis.unit_local_memo[e.index()] = 0;
+    for (sema::Declared e : analysis.unit_local_touched)
+        analysis.unit_local_memo[e.index().index()] = 0;
     analysis.unit_local_touched.clear();
 }
 
@@ -1430,10 +1430,9 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
         home = scope.innermost_namespace();
     OwnedArray<sema::Function> introduced;
     overload_set(function_or_none(prior), introduced);
-    for (EntityIndex f : introduced)
+    for (sema::Function f : introduced)
         if (entity_table[f].kind == Entity::Kind::Function &&
-            entity_table[f].enclosing != home &&
-            same_signature(function_of(f), type))
+            entity_table[f].enclosing != home && same_signature(f, type))
             return ill_formed_at_token(
                 id,
                 "a function declaration with the same name and "
@@ -1635,11 +1634,10 @@ EntityIndex SemanticAnalysis::linked_function(Optional<sema::Function> first,
     OwnedArray<sema::Function> functions;
     if (first)
         overload_set(first, functions);
-    for (EntityIndex f : functions)
-        if (entity_table[f].enclosing == space &&
-            same_signature(function_of(f), type) &&
+    for (sema::Function f : functions)
+        if (entity_table[f].enclosing == space && same_signature(f, type) &&
             entity_table[f].gnu_flags.has(GnuFlag::EnableIf) == enable_if)
-            return f;
+            return f.index();
     return index_of(declared_unbound(space, name, type));
 }
 
@@ -2272,7 +2270,7 @@ bool SemanticAnalysis::another_function_version(sema::Function f,
         d = entity_table.declaration(d).next;
     }
     bool known = false;
-    for (EntityIndex g : multiversioned_functions)
+    for (sema::Function g : multiversioned_functions)
         known = known || g == f;
     if (!known)
         multiversioned_functions.append(f);
