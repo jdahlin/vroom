@@ -90,7 +90,7 @@ bool SemanticAnalysis::default_initializer_throws(sema::Field e, bool &throws)
 bool SemanticAnalysis::implicit_constructor_throws(sema::Function f,
                                                    bool &known)
 {
-    const sema::Class c = class_of(entity_table[f].enclosing);
+    const sema::Class c = entity_table[f].enclosing.to_class();
     const Entity &x = entity_table[f];
     const bool copies = !x.details().inherited_constructor &&
                         type_table[x.type.unqualified()].parameter_count != 0;

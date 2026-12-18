@@ -1368,7 +1368,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
             /* the class the pointer reaches before the next such step:
                that step's derived class going up, its base going down */
             EntityIndex next = steps[shifts[k + 1]];
-            sema::Scope reached = scope_at(entity_table[next].enclosing);
+            sema::Scope reached = entity_table[next].enclosing;
             if (to_derived)
                 reached = base_class_of(next);
             m.type = QualifiedType::make(
@@ -1398,7 +1398,7 @@ AnalysisResult SemanticAnalysis::accessible_path(TokenIndex at,
             "a path to a base for which no non-virtual route is found");
     for (size_t i = 0; access && i < steps.size(); i++) {
         VTRY(r, base_pointer_access(
-                    at, class_of(entity_table[steps[i]].enclosing), steps[i]));
+                    at, entity_table[steps[i]].enclosing.to_class(), steps[i]));
     }
     return AnalysisResult::WellFormed;
 }

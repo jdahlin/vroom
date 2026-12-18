@@ -475,7 +475,7 @@ static void dump_symbols(TokenStream &tokens, common::Buffer *out,
             EntityIndex id{i};
             const Entity &e = analysis.entity_table[id];
             bool member_definition = e.kind == Entity::Kind::Function &&
-                                     e.enclosing && e.definition &&
+                                     !e.enclosing.global() && e.definition &&
                                      analysis.entity_table[e.enclosing].kind ==
                                          Entity::Kind::ClassType;
             bool c_definition =

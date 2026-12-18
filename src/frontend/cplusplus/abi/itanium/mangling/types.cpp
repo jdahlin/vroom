@@ -62,7 +62,8 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
             prefix.instantiation &&
             analysis.template_template_parameter(
                 analysis.declared_of(analysis.specialized_template(c)));
-        if (!prefix.enclosing || is_std(prefix.enclosing) || of_parameter) {
+        if (prefix.enclosing.global() || is_std(prefix.enclosing) ||
+            of_parameter) {
             if (!class_enum_type(t))
                 return false;
         } else if (analysis.entity_table[prefix.enclosing].kind !=
@@ -117,7 +118,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     EntityIndex local = local_function(c, local_class);
     /* [abi:mangling-compression]: a template's name seen before, with its
        prefix, is a <substitution> before the arguments */
-    if (x.instantiation && x.enclosing && !is_std(x.enclosing) && !local &&
+    if (x.instantiation && !x.enclosing.global() && !is_std(x.enclosing) &&
+        !local &&
         !analysis.template_template_parameter(
             analysis.declared_of(analysis.specialized_template(c)))) {
         /* [abi:mangle.name]:
@@ -211,14 +213,15 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     /* [impl.clang] a closure type of a namespace-scope inline variable's
        initializer: its <data-member-prefix> makes it a <nested-name>,
        N <source-name> M Ul... E */
-    if ((!x.enclosing || is_std(x.enclosing)) && x.details().closure_variable) {
+    if ((x.enclosing.global() || is_std(x.enclosing)) &&
+        x.details().closure_variable) {
         enc.write(Terminal::NNestedName);
         if (!unqualified_name(c))
             return false;
         enc.write(Terminal::EEnd);
         return true;
     }
-    if (x.enclosing == 0 || is_std(x.enclosing))
+    if (x.enclosing.global() || is_std(x.enclosing))
         return unscoped_name(c) && class_template_args(c);
     if (local) {
         /* [abi:mangling-scope]: a local class, or one nested in it */

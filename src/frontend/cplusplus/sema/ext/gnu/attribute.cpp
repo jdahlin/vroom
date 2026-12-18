@@ -1223,7 +1223,7 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
                                             LookupFilter::Any);
     if (!found.entity || found.unknown || found.ambiguous ||
         entity_table[found.entity].kind != Entity::Kind::Function ||
-        (entity_table[found.entity].enclosing &&
+        (!entity_table[found.entity].enclosing.global() &&
          entity_table[entity_table[found.entity].enclosing].kind ==
              Entity::Kind::ClassType))
         /* (a member function needs an object: not GCC's cleanup) */

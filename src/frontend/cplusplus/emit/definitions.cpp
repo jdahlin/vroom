@@ -1144,8 +1144,9 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         OwnedBuffer name;
         spelling(e, name);
         EntityIndex around = analysis.entity_table[e].enclosing;
-        request.is_main = name.size() == 4 && !memcmp(name.data(), "main", 4) &&
-                          (!around || !analysis.entity_table[around].enclosing);
+        request.is_main =
+            name.size() == 4 && !memcmp(name.data(), "main", 4) &&
+            (!around || analysis.entity_table[around].enclosing.global());
     }
     vir::Function f{};
     const char *why = "";
@@ -1599,7 +1600,7 @@ bool CEmitter::translation_unit()
         if (analysis.index_of(d.entity).index() < analysis.prefix_entities &&
             analysis.prefix_lazy)
             continue;
-        if (x.enclosing &&
+        if (!x.enclosing.global() &&
             analysis.entity_table[x.enclosing].kind == Entity::Kind::None)
             continue;
         /* a function with a placeholder return type never defined: its
@@ -1739,7 +1740,7 @@ bool CEmitter::translation_unit()
         if (!x.defined || x.automatic ||
             enclosing_function(analysis.index_of(d.entity)) || x.deleted)
             continue;
-        if (x.enclosing &&
+        if (!x.enclosing.global() &&
             analysis.entity_table[x.enclosing].kind == Entity::Kind::None)
             continue;
         /* [temp.explicit]/11: an explicit instantiation declaration's
@@ -1811,8 +1812,8 @@ bool CEmitter::translation_unit()
             continue;
         if (x.kind != Entity::Kind::Function ||
             (!friend_ &&
-             (!x.enclosing || analysis.entity_table[x.enclosing].kind !=
-                                  Entity::Kind::ClassType)))
+             (x.enclosing.global() || analysis.entity_table[x.enclosing].kind !=
+                                          Entity::Kind::ClassType)))
             continue;
         if (analysis.explicitly_instantiated(analysis.declared_of(d.entity)) ==
             EntityDetails::InstantiationKind::Declaration)

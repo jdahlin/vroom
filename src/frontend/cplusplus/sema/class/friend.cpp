@@ -124,7 +124,7 @@ bool SemanticAnalysis::friend_names(const FriendRecord &f,
         return f.befriended == e;
     const Entity &x = entity_table[e];
     return x.kind == Entity::Kind::ClassType &&
-           friend_names_class(f, scope_at(x.enclosing), x.name);
+           friend_names_class(f, x.enclosing, x.name);
 }
 
 /* whether f, a friend declaration by name, names the class called name in
@@ -1740,7 +1740,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
                                    "of the namespace",
                                    "dcl.meaning");
     EntityIndex prior = index_of(found.entity);
-    sema::Scope in = scope_at(entity_table[prior].enclosing);
+    sema::Scope in = entity_table[prior].enclosing;
     /* [dcl.link]/7: the extern "C" functions of one name in two
        namespaces are one function, whichever declared it first */
     if (entity_table[prior].kind == Entity::Kind::Function &&

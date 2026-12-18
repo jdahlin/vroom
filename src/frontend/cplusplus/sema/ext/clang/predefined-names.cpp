@@ -1047,7 +1047,7 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
        table) */
     const Entity x = a.entity_table[f];
     if (!x.nonstatic_member && x.kind == Entity::Kind::Function &&
-        x.enclosing &&
+        !x.enclosing.global() &&
         a.entity_table[x.enclosing].kind == Entity::Kind::ClassType)
         append(out, "static ");
     if (x.virtual_)

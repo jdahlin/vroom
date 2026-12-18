@@ -4653,7 +4653,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         /* [dcl.fct.def.default]/1: out-of-class = default for a constructor
            or destructor (e.g. X::X() = default; X::~X() = default;) */
         EntityIndex f = last_declared;
-        const sema::Class c = class_of(entity_table[f].enclosing);
+        const sema::Class c = entity_table[f].enclosing.to_class();
         /* [dcl.fct.def.default]/2: of the implicit declaration's type */
         if (signature(f).variadic())
             return ill_formed(definition,
@@ -4690,7 +4690,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            destructors for its class subobjects. A trivial destructor
            has no entity. */
         OwnedArray<sema::Class> subobjects;
-        subobject_classes(class_of(f.enclosing), subobjects);
+        subobject_classes(f.enclosing.to_class(), subobjects);
         for (sema::Class sub : subobjects) {
             Optional<sema::Function> dtor = sub.destructor();
             if (!dtor || entity_table[dtor.value()].constexpr_)
@@ -4731,7 +4731,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            exception, the object's destructor is invoked": the class's own
            destructor is potentially invoked, not its subobjects'
            ([class.base.init]/12) */
-        const sema::Class owner = class_of(g.enclosing);
+        const sema::Class owner = g.enclosing.to_class();
         if (destructor_deleted(owner))
             return worse(result,
                          ill_formed(definition,
@@ -4752,7 +4752,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            type is potentially invoked ([class.dtor])": one that is deleted
            makes the definition ill-formed ([dcl.fct.def.delete]/2) */
         OwnedArray<sema::Class> subobjects;
-        const sema::Class g_class = class_of(g.enclosing);
+        const sema::Class g_class = g.enclosing.to_class();
         subobject_classes(g_class, subobjects, false);
         for (sema::Class sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&

@@ -815,7 +815,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
        of the template (template <class T, T v>): that argument's type, the
        cv-qualifiers ignored (/6) */
     uint32_t typed_by = own_type_parameter_position(
-        to, scope_at(entity_table[p].enclosing), ft.first_parameter);
+        to, entity_table[p].enclosing, ft.first_parameter);
     if (typed_by != UINT32_MAX) {
         if (!before || typed_by >= position ||
             before[typed_by].kind != TemplateArgument::KindT::Type)
@@ -1734,7 +1734,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
     /* (a static member of a class is such an object or function too:
        [class.static]; a non-static one has no address without an object) */
     bool static_member = false;
-    if (x.enclosing &&
+    if (!x.enclosing.global() &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType)
         static_member = !x.nonstatic_member;
     /* [temp.arg.nontype]/2 (C++17): an object of static storage duration
@@ -1742,7 +1742,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        function, the argument of CopyEscapedRaw<replacement>) */
     bool local_static =
         x.kind == Entity::Kind::Variable && !x.automatic &&
-        !x.cxx_thread_local && x.enclosing &&
+        !x.cxx_thread_local && !x.enclosing.global() &&
         !is_namespace(declared_or_none(x.enclosing)) &&
         entity_table[x.enclosing].kind != Entity::Kind::ClassType;
     /* [impl.clang] (of a function that is no specialization and not

@@ -872,8 +872,7 @@ AnalysisResult SemanticAnalysis::deduced_initialization(
              deduced.kind == Type::Kind::Enumeration) &&
             (scope_at(deduced.entity).within_unnamed_namespace() ||
              unnamed_class_object(type)) &&
-            namespace_scope_class(
-                scope_at(entity_table[deduced.entity].enclosing)) &&
+            namespace_scope_class(entity_table[deduced.entity].enclosing) &&
             !entity_table[deduced.entity].details().lambda;
         if (!closure && (!first_only || c_language || !unnamed_namespace_type))
             return not_supported_because(
@@ -981,7 +980,7 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
     if (defining_bodies && defining_bodies_class &&
         x.enclosing == defining_bodies_class.value() &&
         (entity_table[x.enclosing].instantiation ||
-         templated_class(class_of(x.enclosing)))) {
+         templated_class(x.enclosing.to_class()))) {
         for (size_t i = 0; i < defining_bodies->size(); i++) {
             SyntaxRef body = (*defining_bodies)[i];
             if (!body || !declared_by(e, body))
@@ -993,7 +992,7 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
                    that needs its type: what it names is odr-used */
                 ScopedValue<unsigned> evaluated(unevaluated, 0);
                 /* the outcome is kept on the member (defined, unsupported_body) */
-                (void)instantiated_member_body(class_of(x.enclosing), body);
+                (void)instantiated_member_body(x.enclosing.to_class(), body);
             }
             return !contains_placeholder(entity_table[e].type);
         }

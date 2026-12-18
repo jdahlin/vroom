@@ -1795,9 +1795,9 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                         open = true;
                 /* (a member class is left refused: of a class template's
                    specialization its use is a hard error, [impl.clang]) */
-                bool member =
-                    x.enclosing && declared_of(x.enclosing).entity().kind ==
-                                       Entity::Kind::ClassType;
+                bool member = !x.enclosing.global() &&
+                              declared_of(x.enclosing).entity().kind ==
+                                  Entity::Kind::ClassType;
                 if (substituting && !open && !member &&
                     !x.instantiation.number())
                     return AnalysisResult::IllFormed;

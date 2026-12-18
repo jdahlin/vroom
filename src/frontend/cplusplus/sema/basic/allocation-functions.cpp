@@ -258,7 +258,7 @@ bool SemanticAnalysis::usual_global_allocation(sema::Function f,
                                                bool deallocation)
 {
     const Entity &x = f.entity();
-    if (x.enclosing || x.kind != Entity::Kind::Function ||
+    if (!x.enclosing.global() || x.kind != Entity::Kind::Function ||
         type_table[x.type.unqualified()].variadic)
         return false;
     CheckedSpan<const QualifiedType> parameters =
@@ -362,7 +362,7 @@ SemanticAnalysis::allocation_function_declaration(SyntaxRef n, sema::Function f)
     bool member = f.member();
     if (member) {
         declaration_of(f).declare_static_member();
-    } else if (x.enclosing) {
+    } else if (!x.enclosing.global()) {
         return invalid_allocation_function(
             function_of(f), n,
             "an allocation or deallocation function shall be a "
@@ -537,7 +537,7 @@ bool sema::Function::reserved_placement() const
 {
     const SemanticAnalysis &analysis = current_analysis();
     const Entity &x = entity();
-    if (x.enclosing || x.kind != Entity::Kind::Function)
+    if (!x.enclosing.global() || x.kind != Entity::Kind::Function)
         return false;
     const struct Type &function = analysis.type_table[x.type.unqualified()];
     if (function.parameter_count != 2)

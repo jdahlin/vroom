@@ -2641,7 +2641,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         /* [over.call.func]/3: an unqualified call in a member function:
            the implied object argument is (*this) */
         const Optional<sema::Class> from = current_class();
-        const sema::Class in = class_of(entity_table[set[0]].enclosing);
+        const sema::Class in = entity_table[set[0]].enclosing.to_class();
         bool ambiguous = false;
         if (from &&
             (in == from->index() ||
@@ -2902,7 +2902,7 @@ AnalysisResult SemanticAnalysis::member_callee(
         if (tokens.identifier(name) ==
             operator_name(PreprocessingOpOrPunc::Equal)) {
             VTRY(declared,
-                 named_assignment_operators(scope.entity.class_(), callee));
+                 named_assignment_operators(scope.entity.to_class(), callee));
         }
         x = lookup_qualified(scope.entity, tokens.identifier(name),
                              LookupFilter::Any);
@@ -4143,7 +4143,7 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
     if (pointer.kind != Type::Kind::Pointer)
         return AnalysisResult::WellFormed;
     EntityIndex from = type_table[pointer.operand.unqualified()].entity;
-    sema::Scope to = scope_at(entity_table[member].enclosing);
+    sema::Scope to = entity_table[member].enclosing;
     if (!from || !is_class_entity(from) || from == to || !is_class_entity(to))
         return AnalysisResult::WellFormed;
     ExpressionMeaning m;
@@ -4428,7 +4428,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     if (called && !entity_table[called].constexpr_ &&
         !(entity_table[called].virtual_ &&
           tokens.files.behavior.edition >= StandardEdition::Cplusplus20) &&
-        !(entity_table[called].enclosing &&
+        !(!entity_table[called].enclosing.global() &&
           entity_table[entity_table[called].enclosing].details().lambda) &&
         !(entity_table[called].details().gnu_builtin_row &&
           gnu_builtin_at(entity_table[called].details().gnu_builtin_row).fold !=
@@ -4767,7 +4767,7 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
     /* an earlier default member initializer made it immediate */
     if (!function_state.function && owner && entity_table[owner].immediate)
         return AnalysisResult::WellFormed;
-    if (owner && entity_table[owner].enclosing &&
+    if (owner && !entity_table[owner].enclosing.global() &&
         entity_table[entity_table[owner].enclosing].details().lambda &&
         !entity_table[owner].immediate) {
         entity_table[owner].immediate = true;

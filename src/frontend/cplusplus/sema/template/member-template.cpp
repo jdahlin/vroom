@@ -273,7 +273,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             entity_table.set(copy, &EntityDetails::next_overload, 0);
             entity_table.set(copy, &EntityDetails::using_shadow_of, prior);
             const sema::FunctionDeclaration shadow =
-                new_function(name, scope_at(copy.enclosing));
+                new_function(name, copy.enclosing);
             EntityIndex held = make_held_name(name, c);
             entity_table.set(entity_table[held],
                              &EntityDetails::using_shadow_of,
@@ -292,7 +292,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
                 entity_table.set(other, &EntityDetails::using_shadow_of,
                                  introduced);
                 const sema::FunctionDeclaration copied =
-                    new_function(name, scope_at(other.enclosing));
+                    new_function(name, other.enclosing);
                 entity_table[copied] = other;
                 entity_table.set(entity_table[last],
                                  &EntityDetails::next_overload, copied);
@@ -1001,7 +1001,7 @@ AnalysisResult SemanticAnalysis::bound_member_call(
                     pending_classes.append(base_class_of(b));
             }
         }
-        VTRY(r, to_base(at, class_of(x.enclosing), e, !by_using, true));
+        VTRY(r, to_base(at, x.enclosing.to_class(), e, !by_using, true));
     }
     if (aggregate_prvalue(e) && x.enclosing != object_class)
         return not_supported_because(

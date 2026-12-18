@@ -211,7 +211,8 @@ bool ConstantData::exports_thread_wrapper(EntityIndex e, bool darwin)
     SymbolLinkage l = symbol_linkage_of(e);
     return l.storage != SymbolStorage::Local &&
            (x.instantiation ||
-            (x.enclosing && analysis.entity_table[x.enclosing].instantiation) ||
+            (!x.enclosing.global() &&
+             analysis.entity_table[x.enclosing].instantiation) ||
             !l.linkonce);
 }
 

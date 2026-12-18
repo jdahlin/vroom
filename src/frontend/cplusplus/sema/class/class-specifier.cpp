@@ -714,7 +714,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 entity_table[entity_table[y].enclosing].kind ==
                     Entity::Kind::ClassType &&
                 !entity_table[entity_table[y].enclosing].instantiation)
-                q.entity = scope_at(entity_table[y].enclosing);
+                q.entity = entity_table[y].enclosing;
             bool declared = y &&
                             entity_table[y].kind == Entity::Kind::ClassType &&
                             entity_table[y].enclosing == q.entity;
@@ -733,7 +733,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             /* (X itself may be a nested class: X::Y::Z, a
                specialization's where a template's member is being defined
                for it) */
-            sema::Scope around = scope_at(entity_table[q.entity].enclosing);
+            sema::Scope around = entity_table[q.entity].enclosing;
             while (!around.namespace_scope() &&
                    entity_table[around].kind == Entity::Kind::ClassType &&
                    (!entity_table[around].instantiation || instantiation_depth))
@@ -2737,23 +2737,23 @@ bool SemanticAnalysis::accessible_through(
         object_class->index() == x.enclosing ||
         entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
         !object_class->declared() ||
-        !base_step(class_or_none(object_class->index()), class_of(x.enclosing),
+        !base_step(class_or_none(object_class->index()), x.enclosing.to_class(),
                    ambiguous))
         return true;
     Access by_using = Access::Public;
     if (entity_table.bound_by_using_access(object_class->index(), x.name,
                                            by_using))
         return true;
-    Access as = access_as_member_of(object_class.value(), class_of(x.enclosing),
-                                    x.access, x.name);
+    Access as = access_as_member_of(object_class.value(),
+                                    x.enclosing.to_class(), x.access, x.name);
     if (as == Access::Public)
         return true;
-    if (!accessible_named_in(object_class.value(), class_of(x.enclosing),
+    if (!accessible_named_in(object_class.value(), x.enclosing.to_class(),
                              x.access))
         return false;
     if (as != Access::Protected || !x.nonstatic_member ||
         in_friend_of(object_class.value()) ||
-        friend_of_using_class(object_class.value(), class_of(x.enclosing),
+        friend_of_using_class(object_class.value(), x.enclosing.to_class(),
                               x.name))
         return true;
     for (sema::Scope start : access_start_scopes(false))

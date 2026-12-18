@@ -622,7 +622,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                clang mangles S<int>::$_0: no function) */
             EntityIndex owner = entity_table[ft.entity].enclosing;
             if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
-                entity_table[c].enclosing = owner;
+                entity_table[c].enclosing = scope_at(owner);
             else if (fn)
                 entity_table[c].enclosing = saved_scope;
         }

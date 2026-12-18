@@ -51,8 +51,7 @@ bool SemanticAnalysis::this_outside_local_class() const
     if (pointee.kind != Type::Kind::ClassType ||
         pointee.entity == scope_of(defining_class))
         return false;
-    for (sema::Scope s =
-             scope_at(entity_table[scope_of(defining_class)].enclosing);
+    for (sema::Scope s = entity_table[scope_of(defining_class)].enclosing;
          !s.global(); s = s.parent()) {
         if (entity_table[s].kind == Entity::Kind::Function)
             return entity_table[s].enclosing == pointee.entity;
@@ -258,7 +257,7 @@ SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
            subobject (accessible() above already checked access to the member
            through object_class, including public using-declarations of private
            base members, [class.access.base]/5) */
-        VTRY(r, to_base(at, class_of(x.enclosing), m, false, true));
+        VTRY(r, to_base(at, x.enclosing.to_class(), m, false, true));
     }
     if (x.kind == Entity::Kind::Variable && x.nonstatic_member) {
         /* [expr.ref]/6.2: "If E2 is a non-static data member and the type
@@ -1470,7 +1469,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     for (const MsPropertyAccessors &a : ms_properties)
         if (a.property == property)
             accessors = a;
-    const sema::Class c = class_of(entity_table[property].enclosing);
+    const sema::Class c = entity_table[property].enclosing.to_class();
     /* (the token after it: there is one, the end of the file's) */
     bool written = is_operator(tokens[end], PreprocessingOpOrPunc::Equal);
     uint32_t accessor = accessors.get;

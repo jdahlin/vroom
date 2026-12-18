@@ -209,7 +209,7 @@ bool SemanticAnalysis::pass_deferred_needs()
     for (const DeferredNeed &d : deferred_needs) {
         const Entity &by = entities[d.by];
         if ((by.member_definition_needed ||
-             (by.virtual_ && virtual_table_needed(class_of(by.enclosing)))) &&
+             (by.virtual_ && virtual_table_needed(by.enclosing.to_class()))) &&
             !entities[d.needed].member_definition_needed) {
             entity_table[d.needed].member_definition_needed = true;
             if (entities[d.needed].instantiation) {

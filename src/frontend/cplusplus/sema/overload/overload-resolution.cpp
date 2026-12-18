@@ -996,8 +996,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
                 return false;
             return entity_table[k].special ==
                        Entity::SpecialMember::Constructor &&
-                   copy_or_move_constructor(class_of(entity_table[k].enclosing),
-                                            function_of(k));
+                   copy_or_move_constructor(
+                       entity_table[k].enclosing.to_class(), function_of(k));
         };
         if (writing1 != writing2 && !cxx03 && !converting_copy(f1) &&
             !converting_copy(f2))
@@ -1167,8 +1167,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
               entity_table[x.function].enclosing ==
                   entity_table[y.function].enclosing) ||
              (y.template_index &&
-              derived_from(class_of(entity_table[x.function].enclosing),
-                           class_of(entity_table[y.function].enclosing))))) {
+              derived_from(entity_table[x.function].enclosing.to_class(),
+                           entity_table[y.function].enclosing.to_class())))) {
             CheckedSpan<const QualifiedType> p1 =
                 signature(x.function).parameters();
             CheckedSpan<const QualifiedType> p2 =
@@ -1266,7 +1266,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                 continue;
             /* an implicit member has no declaration: its class's */
             TokenIndex declared = declaring_token(declared_of(c.function));
-            if (!declared && entity_table[c.function].enclosing)
+            if (!declared && !entity_table[c.function].enclosing.global())
                 declared = declaring_token(
                     declared_of(entity_table[c.function].enclosing));
             SourceLocation here = tokens.location(declared);

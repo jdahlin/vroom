@@ -2127,7 +2127,8 @@ void SemanticAnalysis::note_inert_candidates()
         const Entity &x = entities[f];
         if (x.kind == Entity::Kind::Variable) {
             /* (a static data member's destructor is asked for) */
-            if (!x.defined || x.nonstatic_member || x.automatic || !x.enclosing)
+            if (!x.defined || x.nonstatic_member || x.automatic ||
+                x.enclosing.global())
                 emitted_inert[f] = Inert::Always;
             continue;
         }
@@ -2172,14 +2173,14 @@ bool SemanticAnalysis::emitted_functions_needed()
         if (x.kind != Entity::Kind::Function || !x.member_definition_needed)
             emitted_candidates[kept++] = f;
         if (x.kind == Entity::Kind::Variable && x.defined &&
-            !x.nonstatic_member && !x.automatic && x.enclosing &&
+            !x.nonstatic_member && !x.automatic && !x.enclosing.global() &&
             entity_table[x.enclosing].kind == Entity::Kind::ClassType) {
             marked = static_member_destructor_needed(x.type) || marked;
             continue;
         }
         if (x.kind == Entity::Kind::Function && x.virtual_ &&
             x.special == Entity::SpecialMember::Destructor)
-            marked = deleting_destructor_needs(class_of(x.enclosing),
+            marked = deleting_destructor_needs(x.enclosing.to_class(),
                                                function_of(f)) ||
                      marked;
         if (x.kind != Entity::Kind::Function || !x.defined ||
@@ -2253,7 +2254,8 @@ bool SemanticAnalysis::early_instantiation_changed() const
         const Entity &x = entity_table[EntityIndex{static_cast<uint32_t>(i)}];
         /* an inline namespace joins its enclosing one's search */
         if (x.kind == Entity::Kind::NamespaceEntity && x.inline_ &&
-            x.enclosing && x.enclosing.index() < prefix_entities)
+            !x.enclosing.global() &&
+            x.enclosing.index().index() < prefix_entities)
             return true;
     }
     return false;
@@ -2467,8 +2469,7 @@ AnalysisResult SemanticAnalysis::declare_specialization(
             declaration, "temp.inst",
             "a member function template definition whose inline or constexpr "
             "differs from its declaration");
-    const sema::FunctionDeclaration e =
-        new_function(t.name, scope_at(t.enclosing));
+    const sema::FunctionDeclaration e = new_function(t.name, t.enclosing);
     e.declare_type(type);
     /* [temp.inst]/15: the specification its declarator's substitution
        gave */
@@ -2563,8 +2564,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
             declaration, "temp.inst",
             "a variable template definition declared extern or typedef, or "
             "differing in constexpr");
-    const sema::VariableDeclaration e =
-        new_variable(t.name, scope_at(t.enclosing));
+    const sema::VariableDeclaration e = new_variable(t.name, t.enclosing);
     e.declare_type(type);
     e.declare_linkage(t.linkage_of_name);
     if (s.static_ || type_without_external_linkage(type))
@@ -2573,7 +2573,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     /* ([dcl.constexpr]/1: a static data member declared constexpr is
        inline) */
     bool constexpr_member =
-        s.constexpr_ && t.enclosing &&
+        s.constexpr_ && !t.enclosing.global() &&
         entity_table[t.enclosing].kind == Entity::Kind::ClassType;
     entity_table[e].inline_ = !explicit_ || s.inline_ || constexpr_member;
     entity_table[e].constexpr_ = s.constexpr_;

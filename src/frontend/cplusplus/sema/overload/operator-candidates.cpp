@@ -830,7 +830,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            class that assigns its bytes (class_assignment), of the base
            class subobject where a using-declaration named a base's */
         if (x.enclosing != object_class)
-            VTRY_SET(r, to_base(at, class_of(x.enclosing), operands[0], false,
+            VTRY_SET(r, to_base(at, x.enclosing.to_class(), operands[0], false,
                                 true));
         return AnalysisResult::WellFormed;
     }
@@ -852,7 +852,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         bool by_using = x.nonstatic_member && x.enclosing != object_class &&
                         entity_table.bound_by_using(object_class, x.name);
         if (by_using)
-            VTRY_SET(r, to_base(at, class_of(x.enclosing), e, false, true));
+            VTRY_SET(r, to_base(at, x.enclosing.to_class(), e, false, true));
         ExpressionMeaning address;
         address.type =
             QualifiedType::make(type_table.pointer_to(e.type), cv_none);
@@ -869,7 +869,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 QualifiedType::make(type_table.pointer_to(base), cv_none);
             VTRY_SET(r,
                      pointer_to_base(at, class_of(object_class),
-                                     class_of(x.enclosing), pointer, address));
+                                     x.enclosing.to_class(), pointer, address));
         }
         object = address.node;
         member = index_of(f);

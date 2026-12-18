@@ -18,6 +18,7 @@
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_DECLARED_TYPE_H
 
 #include "frontend/cplusplus/sema/ambient.h"
+#include "frontend/cplusplus/sema/node-type.h"
 
 namespace cplusplus
 {
@@ -84,32 +85,6 @@ template <> inline constexpr bool zero_is_none<sema::DependentWritten> = true;
 
 namespace cplusplus::sema
 {
-
-/* what every handle is: one entity of the analysis's table */
-/* how a handle is made from its entity's index */
-struct Indexed {};
-inline constexpr Indexed indexed{};
-
-class Node
-{
-  public:
-    Node() = default;
-    EntityIndex index() const
-    {
-        return id;
-    }
-    operator EntityIndex() const
-    {
-        return id;
-    }
-
-  protected:
-    Node(Indexed, EntityIndex entity_index) : id(entity_index)
-    {
-    }
-    const Entity &entity() const;
-    EntityIndex id;
-};
 
 /* what every declared entity has */
 class Declared : public Node

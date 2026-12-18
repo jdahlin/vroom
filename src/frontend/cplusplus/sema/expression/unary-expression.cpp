@@ -1442,7 +1442,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 /* the default member initializers are the default
                    constructor's alone: a copy or move has none */
                 if (c.implicit && !built.arguments_count() &&
-                    default_initializer_pending(class_of(c.enclosing)))
+                    default_initializer_pending(c.enclosing.to_class()))
                     return not_supported_because(
                         n, "except.spec",
                         "noexcept of a constructor whose default member "
@@ -1491,7 +1491,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             if (destroyed.destructor()) {
                 bool throws = false;
                 class_destructible(
-                    class_of(entity_table[destroyed.destructor()].enclosing),
+                    entity_table[destroyed.destructor()].enclosing.to_class(),
                     throws);
                 if (throws) {
                     throwing = true;

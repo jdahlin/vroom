@@ -890,7 +890,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
     /* [over.match.funcs]/4-5, [class.conv.fct]/4: a function of a base class
        takes the object's base class subobject (the implied object argument's
        derived-to-base conversion) */
-    const sema::Class owner = class_of(x.enclosing);
+    const sema::Class owner = x.enclosing.to_class();
     if (owner != c) {
         QualifiedType base_type =
             QualifiedType::make(owner.type().unqualified(), m.type.cv());

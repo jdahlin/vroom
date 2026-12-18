@@ -79,7 +79,7 @@ bool SemanticAnalysis::elided_destructor(sema::Function d) const
     if (!x.constexpr_ || x.deleted || x.virtual_ ||
         x.special != Entity::SpecialMember::Destructor)
         return false;
-    sema::Class cls = class_of(x.enclosing);
+    sema::Class cls = x.enclosing.to_class();
     if (cls.base_classes().begin() != cls.base_classes().end())
         return false;
     for (sema::Field field : cls.data_members()) {

@@ -957,7 +957,7 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
             type = QualifiedType::make(stand.type, cv_none);
         } else {
             const Entity &x = entity_table[bound];
-            if (depth > 8 || !x.first_declaration || !x.enclosing ||
+            if (depth > 8 || !x.first_declaration || x.enclosing.global() ||
                 entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
                 !entity_table[x.enclosing].instantiation)
                 continue;
@@ -1572,7 +1572,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         ScopedValue<sema::Scope> saved_scope(current_scope, scope_at(scope));
         ScopedValue<TokenIndex> saved_horizon(lookup_horizon,
                                               horizon_of(ft.declaration));
-        sema::Scope owner = scope_at(entity_table[ft.entity].enclosing);
+        sema::Scope owner = entity_table[ft.entity].enclosing;
         EntityIndex member_of = {};
         if (is_class_entity(owner))
             member_of = owner;
@@ -1610,7 +1610,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     if (is_trailing && member.nonstatic_member &&
         !entity_table[member.enclosing].details().lambda) {
         function_state.this_entity = 0;
-        const sema::Class owner = class_of(member.enclosing);
+        const sema::Class owner = member.enclosing.to_class();
         function_state.this_class = class_or_none(owner);
         Qualifiers cv = type_table[member.type.unqualified()].function_cv |
                         member.member_cv;

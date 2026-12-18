@@ -54,7 +54,7 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
         identifier = spelling(x.name, &length);
     /* an entity of the global namespace: a variable of another namespace
        is mangled, as is a function named main there */
-    bool global = x.enclosing == 0;
+    bool global = x.enclosing.global();
     bool is_main = x.kind == Entity::Kind::Function && length == 4 &&
                    !memcmp(identifier, "main", 4);
     /* [impl.clang]: a variable of the global namespace with internal
@@ -107,8 +107,8 @@ bool ItaniumMangler::encoding(EntityIndex e)
     if (x.kind == Entity::Kind::Function && x.name && !x.instantiation) {
         size_t length = 0;
         const char *identifier = spelling(x.name, &length);
-        bool is_main =
-            !x.enclosing && length == 4 && !memcmp(identifier, "main", 4);
+        bool is_main = x.enclosing.global() && length == 4 &&
+                       !memcmp(identifier, "main", 4);
         if (x.c_language_linkage || is_main)
             return source_name(x.name);
     }
@@ -123,7 +123,8 @@ bool ItaniumMangler::encoding(EntityIndex e)
     /* ([impl.clang] an explicit specialization of the member,
        template<> R C<A>::f(), declares no requires-clause: none) */
     if (x.kind == Entity::Kind::Function && x.first_declaration &&
-        x.enclosing && analysis.entity_table[x.enclosing].instantiation &&
+        !x.enclosing.global() &&
+        analysis.entity_table[x.enclosing].instantiation &&
         x.details().explicitly_instantiated !=
             EntityDetails::InstantiationKind::Specialization) {
         SyntaxRef declaration =

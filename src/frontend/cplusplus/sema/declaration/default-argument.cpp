@@ -380,7 +380,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
         EntityIndex owner = declared_in;
         while (owner != c && owner &&
                entity_table[owner].kind == Entity::Kind::ClassType &&
-               entity_table[owner].enclosing)
+               !entity_table[owner].enclosing.global())
             owner = entity_table[owner].enclosing;
         if (owner != c)
             continue;

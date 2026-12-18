@@ -20,7 +20,7 @@ inline Scope Scope::parent() const
     if (global())
         return *this;
     const SemanticAnalysis &analysis = current_analysis();
-    return analysis.scope_at(analysis.entity_table[id].enclosing);
+    return analysis.entity_table[id].enclosing;
 }
 inline Entity &ScopeDeclaration::record() const
 {

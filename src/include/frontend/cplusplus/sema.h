@@ -996,6 +996,13 @@ class EntityDetailsPointer
     Optional<EntityDetails &> details;
 };
 
+} // namespace cplusplus
+
+#include "frontend/cplusplus/sema/scope-type.h"
+
+namespace cplusplus
+{
+
 struct Entity {
     /* [basic.link]/2 */
     enum class Linkage : uint8_t {
@@ -1063,7 +1070,7 @@ struct Entity {
     uint32_t name = 0;
     /* the entity whose scope the name is declared in (a namespace, a
        class, a function); 0 at global namespace scope */
-    EntityIndex enclosing = 0;
+    sema::Scope enclosing;
     QualifiedType type;
     /* the declaration that held the name (declaration() sets it), 0 if
        not known: a refusal of a use of the name gives it
@@ -3228,7 +3235,7 @@ class SemanticAnalysis
     /* the scope e is declared in */
     sema::Scope declaring_scope(EntityIndex e) const
     {
-        return scope_at(entity_table[e].enclosing);
+        return entity_table[e].enclosing;
     }
     /* the function type of e, a function */
     sema::FunctionType signature(EntityIndex e) const

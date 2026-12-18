@@ -1430,7 +1430,7 @@ AnalysisResult SemanticAnalysis::named_member_type(
     }
     /* [namespace.udecl]/19: named in the class whose using-declaration
        introduced it, with that declaration's access */
-    if (entity_table[e].enclosing &&
+    if (!entity_table[e].enclosing.global() &&
         entity_table[entity_table[e].enclosing].kind ==
             Entity::Kind::ClassType &&
         (!accessible(declared_of(index_of(e)), class_or_none(naming)) ||

@@ -784,7 +784,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                               "of a class",
                               "class.conv.fct");
         return qualified_conversion_function(n, conversion,
-                                             scope.entity.class_(), m);
+                                             scope.entity.to_class(), m);
     } else {
         return ill_formed(n,
                           "a qualified-id ending in neither an "
@@ -1068,7 +1068,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
     Optional<sema::Declared> e;
     VTRY(specialized, member_template_specialization(n, id, t, group, e));
     return class_member_value(n, t, declared_of(index_of(e)),
-                              scope.entity.class_(), m);
+                              scope.entity.to_class(), m);
 }
 
 /*
@@ -1305,9 +1305,9 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         /* (call_function's, and the using-declaration's access above) */
     } else if (x.access == Access::Public) {
         VTRY(inherited, member_access_allowed(t, e, naming));
-    } else if (x.access == Access::Protected && x.enclosing &&
+    } else if (x.access == Access::Protected && !x.enclosing.global() &&
                entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
-               !accessible_named_in(class_of(naming), class_of(x.enclosing),
+               !accessible_named_in(class_of(naming), x.enclosing.to_class(),
                                     x.access)) {
         VTRY(denied, access_error(t,
                                   "a protected member named in a class is "

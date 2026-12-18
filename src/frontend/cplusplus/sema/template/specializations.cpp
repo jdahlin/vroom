@@ -387,7 +387,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         current_scope = member_of;
                     }
                     return define_member_class_template_of(
-                        ns.entity.class_(), n, inner, def, false, true);
+                        ns.entity.to_class(), n, inner, def, false, true);
                 }
             }
             if (only && only.is(SyntaxKind::ClassSpecifier))
@@ -448,7 +448,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     explicitly_specialized_class(declared_or_none(ns.entity)))
                     return extraneous_template_header(n);
                 if (is_class_entity(ns.entity))
-                    return define_member_template_of(ns.entity.class_(), n,
+                    return define_member_template_of(ns.entity.to_class(), n,
                                                      inner, def, false, true);
             }
         }
@@ -710,7 +710,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                      .into(ns));
             EntityIndex v = {};
             if (is_class_entity(ns.entity)) {
-                define_waiting_members(ns.entity.class_(), member_name, false);
+                define_waiting_members(ns.entity.to_class(), member_name,
+                                       false);
                 v = entity_table.find(ns.entity,
                                       tokens.identifier(member_name));
             }
@@ -3030,7 +3031,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     /* [temp.explicit]: "shall appear in an enclosing namespace of its
        template" (a qualified name's) */
     bool enclosed = false;
-    for (sema::Scope in = scope_at(c.enclosing);; in = in.parent()) {
+    for (sema::Scope in = c.enclosing;; in = in.parent()) {
         enclosed = enclosed || in == current_scope;
         if (in.global())
             break;
@@ -3357,7 +3358,7 @@ SemanticAnalysis::explicitly_instantiated(sema::Declared f) const
     if (x.kind == Entity::Kind::Variable) {
         if (x.details().explicitly_instantiated !=
                 EntityDetails::InstantiationKind::None ||
-            !x.enclosing ||
+            x.enclosing.global() ||
             entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
             (x.inline_ && !x.inline_for_linkage) || x.instantiation)
             return x.details().explicitly_instantiated;
@@ -3397,8 +3398,7 @@ SemanticAnalysis::class_explicitly_instantiated(const Entity &x) const
        specializations are implicit ones */
     if (x.instantiation)
         return EntityDetails::InstantiationKind::None;
-    for (sema::Scope c = scope_at(x.enclosing); c.class_scope();
-         c = c.parent()) {
+    for (sema::Scope c = x.enclosing; c.class_scope(); c = c.parent()) {
         /* /10 names the members instantiated from the template: an
            explicitly specialized member class (LLVM's
            InnerAnalysisManagerProxy<...>::Result) is not one, its inline

@@ -25,7 +25,7 @@ DefinitionPolicy definition_policy(EntityIndex e)
     if (x.kind == Entity::Kind::Function && x.immediate && !x.virtual_)
         return DefinitionPolicy::None;
     bool instantiated_member =
-        x.enclosing &&
+        !x.enclosing.global() &&
         analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
         analysis.entity_table[x.enclosing].instantiation;
     /* ([abi:vague-inline]: an inline function is emitted where used, so
