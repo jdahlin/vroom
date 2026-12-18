@@ -180,6 +180,27 @@ char *judge(void *ctx, int index)
     char *err = nullptr;
     if (compile_capture(c->root, a.v, a.n, &err, nullptr))
         return text_format("compile: %.300s", text_or_empty(err));
+    /* a shared object beside the program (NAME-lib.c, always -fPIC), which it loads by the image's directory */
+    char *lib_source =
+        text_format("%s/src/test/vlink-dyn/%s-lib.c", c->root, program);
+    if (file_exists(lib_source)) {
+        char *lib_object = text_format("%s/%s-lib.o", c->work, tag);
+        Array<char *> b;
+        b.add() = text_format("--target=%s", c->host.triple);
+        b.add() = text_dup("-O1");
+        b.add() = text_dup("-fPIC");
+        b.add() = text_dup("-c");
+        b.add() = lib_source;
+        b.add() = text_dup("-o");
+        b.add() = lib_object;
+        char *lib_err = nullptr;
+        if (compile_capture(c->root, b.v, b.n, &lib_err, nullptr))
+            return text_format("compile lib: %.300s", text_or_empty(lib_err));
+        if (char *why = native_link_shared(
+                c->host, c->work, text_format("%s/%s-lib.so", c->work, tag),
+                &lib_object, 1))
+            return why;
+    }
     Array<char *> extra;
     for (const char *f : m.link)
         if (*f)
@@ -245,8 +266,15 @@ int run_suite(const Host &h, const Options &o)
         /* NAME.aarch64.c: another target's program is not ours */
         if (strstr(program, ".aarch64") && strcmp(h.cpu, "aarch64"))
             continue;
+        if (strstr(program, ".x86_64") && strcmp(h.cpu, "x86_64"))
+            continue;
+        /* NAME-lib.c: the shared object of NAME, built by its judge */
+        if (strstr(program, "-lib"))
+            continue;
         for (size_t m = 0; m < modes.size(); m++) {
             /* a static link is arm64's (vlink's x86-64 has no IRELATIVE); dlsym needs the loader */
+            if (modes[m].static_link && strstr(program, "shared"))
+                continue;
             if (modes[m].static_link &&
                 (strcmp(h.cpu, "aarch64") || !h.libc_a || !h.crtbegin_t ||
                  !h.libgcc_eh || strstr(program, "canon") ||

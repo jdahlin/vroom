@@ -1,0 +1,315 @@
+// The asm-clang suite: v++ on the inline-asm tests of clang's own test suite (work/testsuites/llvm/clang/test,
+// src/scripts/fetch-testsuites.sh llvm), one verdict per file against clang's.  A file is taken when it has a
+// GNU asm statement `asm (` and its RUN line is for x86-64 or arm64 Linux (not the Microsoft `__asm` blocks, not
+// other targets).  clang's verdict is read off the file (`expected-error` means it rejects); v++'s is
+// -c's: accepted, rejected, or refused ("not implemented yet": the subclause and what is missing).
+// src/test/asm-clang/DIR-NAME.expect holds the three lines; a file whose verdict changes is an error, and
+// `--bless` writes the new one in the commit that moved it.  The refusals are the list of what inline asm
+// still lacks: `grep -h refused src/test/asm-clang/*.expect | sort | uniq -c`.
+#include "collect.h"
+#include "port/fd.h"
+#include <algorithm>
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+bool identifier_char(char c)
+{
+    return c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+           (c >= 'A' && c <= 'Z');
+}
+
+/* the next word of text (letters, digits, '_') after spaces, or "" */
+const char *word_after(const char *p, char *word, size_t size)
+{
+    while (*p == ' ' || *p == '\t' || *p == '\n')
+        p++;
+    size_t n = 0;
+    while (identifier_char(*p) && n + 1 < size)
+        word[n++] = *p++;
+    word[n] = 0;
+    return p;
+}
+
+/* a GNU asm statement: asm, __asm or __asm__, qualifiers, then '(' (or "goto") */
+bool has_gnu_asm(const char *source)
+{
+    for (const char *p = strstr(source, "asm"); p; p = strstr(p + 3, "asm")) {
+        const char *start = p;
+        while (start > source && start[-1] == '_')
+            start--;
+        if (start > source && identifier_char(start[-1]))
+            continue;
+        const char *after = p + 3;
+        while (*after == '_')
+            after++;
+        if (identifier_char(*after))
+            continue;
+        std::array<char, 32> word = {};
+        const char *q = after;
+        for (int k = 0; k < 4; k++) {
+            const char *next = word_after(q, word.data(), word.size());
+            if (!strcmp(word.data(), "volatile") ||
+                !strcmp(word.data(), "__volatile__") ||
+                !strcmp(word.data(), "__volatile") ||
+                !strcmp(word.data(), "goto") || !strcmp(word.data(), "inline"))
+                q = next;
+            else
+                break;
+        }
+        while (*q == ' ' || *q == '\t' || *q == '\n')
+            q++;
+        if (*q == '(')
+            return true;
+    }
+    return false;
+}
+
+/* the first RUN line with a %clang_cc1 command, the lines it continues joined */
+/* the length of the line text starts, without its newline */
+static size_t line_length(const char *text)
+{
+    const char *end = strchr(text, '\n');
+    if (!end)
+        return strlen(text);
+    return static_cast<size_t>(end - text);
+}
+
+char *run_line(const char *source)
+{
+    for (const char *p = strstr(source, "RUN:"); p; p = strstr(p + 4, "RUN:")) {
+        const char *eol = strchr(p, '\n');
+        size_t n = line_length(p);
+        char *line = text_format("%.*s", static_cast<int>(n), p + 4);
+        if (strstr(line, "%clang_cc1")) {
+            while (n && line[strlen(line) - 1] == '\\') {
+                line[strlen(line) - 1] = ' ';
+                if (!eol)
+                    break;
+                const char *next = strstr(eol, "RUN:");
+                if (!next)
+                    break;
+                eol = strchr(next, '\n');
+                size_t m = line_length(next);
+                line =
+                    text_format("%s%.*s", line, static_cast<int>(m), next + 4);
+            }
+            return line;
+        }
+    }
+    return nullptr;
+}
+
+bool contains_word(const char *text, const char *word)
+{
+    return strstr(text, word) != nullptr;
+}
+
+/* the lines of one verdict, from the compile's status and diagnostics */
+char *asm_clang_render(const char *base, const char *path)
+{
+    size_t n = 0;
+    char *source = file_text(path, &n);
+    const bool clang_rejects = source && strstr(source, "expected-error");
+    char *status_text = file_text(text_format("%s.p0.status", base), &n);
+    int status = -1;
+    if (status_text)
+        status = atoi(status_text);
+    char *err = file_text(text_format("%s.p0.err", base), &n);
+    const char *vcc = "accept";
+    char *detail = nullptr;
+    bool refused = false;
+    if (status) {
+        vcc = "reject";
+        const char *e = nullptr;
+        if (err)
+            e = strstr(err, "error: ");
+        if (e) {
+            e += 7;
+            const size_t length = std::min<size_t>(line_length(e), 150);
+            detail = text_format("%.*s", static_cast<int>(length), e);
+            refused =
+                strstr(detail, "not implemented yet") ||
+                strstr(detail, "VIR: ") ||
+                strstr(detail, "not supported yet") ||
+                (strstr(detail, "does not handle") && strstr(detail, " yet"));
+            /* (a source line number in a message is not part of it) */
+            if (refused)
+                vcc = "refused";
+        }
+    }
+    const char *verdict = "agree";
+    if (refused)
+        verdict = "refused";
+    else if (clang_rejects && !status)
+        verdict = "we-accept";
+    else if (!clang_rejects && status)
+        verdict = "we-reject";
+    const char *clang_verdict = "accept";
+    if (clang_rejects)
+        clang_verdict = "reject";
+    char *text = text_format("clang: %s\nvcc: %s\nverdict: %s\n", clang_verdict,
+                             vcc, verdict);
+    if (refused)
+        text = text_format("%srefused: %s\n", text, detail);
+    else if (!clang_rejects && status && detail)
+        text = text_format("%serror: %s\n", text, detail);
+    return text;
+}
+
+void collect_asm_clang(const Host &h, const Options &o, Collected *out)
+{
+    char *work = work_directory(h);
+    char *root = text_format("%s/testsuites/llvm/clang/test", work);
+    char *expectations = text_format("%s/src/test/asm-clang", h.source_root);
+    bool any = false;
+    for (const char *dir : std::array<const char *, 8>{
+             "CodeGen", "CodeGen/X86", "CodeGen/AArch64", "CodeGenCXX", "Sema",
+             "SemaCXX", "C", "Parser"}) {
+        char *directory = text_format("%s/%s", root, dir);
+        for (const char *suffix : {".c", ".cpp"}) {
+            char **names = nullptr;
+            int n = directory_names(directory, suffix, &names);
+            for (int i = 0; i < n; i++) {
+                char *path = text_format("%s/%s", directory, names[i]);
+                size_t length = 0;
+                char *source = file_text(path, &length);
+                if (!source || !has_gnu_asm(source))
+                    continue;
+                char *name = text_format("%s/%s", dir, names[i]);
+                char *run = run_line(source);
+                const char *triple = "x86_64-unknown-linux-gnu";
+                char *given = nullptr;
+                if (run) {
+                    if (const char *t = strstr(run, "-triple")) {
+                        t += 7;
+                        while (*t == ' ' || *t == '=')
+                            t++;
+                        size_t k = 0;
+                        while (t[k] && t[k] != ' ' && t[k] != '\t')
+                            k++;
+                        given = text_format("%.*s", static_cast<int>(k), t);
+                        triple = given;
+                    }
+                    if (const char *t = strstr(run, "--target=")) {
+                        size_t k = 9;
+                        while (t[k] && t[k] != ' ' && t[k] != '\t')
+                            k++;
+                        given =
+                            text_format("%.*s", static_cast<int>(k - 9), t + 9);
+                        triple = given;
+                    }
+                    if (contains_word(run, "-fasm-blocks") ||
+                        contains_word(run, "-fms-") ||
+                        contains_word(run, "-fdeclspec") ||
+                        contains_word(run, "-fgnu-inline-asm") ||
+                        contains_word(run, "-fno-gnu-inline-asm") ||
+                        contains_word(run, "-fobjc") ||
+                        contains_word(run, "-fopenmp") ||
+                        contains_word(run, "-x cuda") ||
+                        contains_word(run, "-x hip") ||
+                        contains_word(run, "-x cl") ||
+                        contains_word(run, "-cl-std")) {
+                        case_drop(out, name,
+                                  "a Microsoft, Objective-C, GPU or option "
+                                  "this suite does not build");
+                        continue;
+                    }
+                }
+                bool other_arch = false;
+                for (const char *r = strstr(source, "RUN:"); r && !other_arch;
+                     r = strstr(r + 4, "RUN:")) {
+                    size_t k = line_length(r);
+                    char *line = text_format("%.*s", static_cast<int>(k), r);
+                    for (const char *arch : std::array<const char *, 14>{
+                             "mips", "m68k", "msp430", "riscv", "ppc",
+                             "powerpc", "s390", "systemz", "sparc", "hexagon",
+                             "avr", "bpf", "nvptx", "wasm"})
+                        if (strstr(line, arch))
+                            other_arch = true;
+                }
+                if (other_arch) {
+                    case_drop(out, name,
+                              "a target other than x86-64 or arm64 Linux");
+                    continue;
+                }
+                const bool x86 = !strncmp(triple, "x86_64", 6);
+                const bool arm = !strncmp(triple, "aarch64", 7) ||
+                                 !strncmp(triple, "arm64", 5);
+                if ((!x86 && !arm) || strstr(triple, "windows") ||
+                    strstr(triple, "darwin") || strstr(triple, "apple") ||
+                    strstr(triple, "msvc") || strstr(triple, "android") ||
+                    strstr(triple, "gnux32")) {
+                    case_drop(out, name,
+                              "a target other than x86-64 or arm64 Linux");
+                    continue;
+                }
+                const bool cxx = !strcmp(suffix, ".cpp");
+                Case &c =
+                    case_add(out, "asm-clang", name, path, o, true, false);
+                for (char *q = c.id; *q; q++)
+                    if (*q == '/' || *q == '.')
+                        *q = '_';
+                c.cwd = directory;
+                Array<char *> argv;
+                argv.add() = text_dup("v++");
+                if (arm)
+                    argv.add() = text_dup("--target=aarch64-linux-gnu");
+                else
+                    argv.add() = text_dup("--target=x86_64-linux-gnu");
+                argv.add() = text_dup("-nostdinc");
+                argv.add() = text_dup("-x");
+                argv.add() = text_dup(choose_text(cxx, "c++", "c"));
+                if (run) {
+                    if (const char *s = strstr(run, "-std=")) {
+                        size_t k = 0;
+                        while (s[k] && s[k] != ' ' && s[k] != '\t')
+                            k++;
+                        argv.add() =
+                            text_format("%.*s", static_cast<int>(k), s);
+                    }
+                }
+                for (const char *a : std::array<const char *, 4>{
+                         "-fno-color-diagnostics", "-w", "-S", "-o"})
+                    argv.add() = text_dup(a);
+                argv.add() = text_dup(port::NULL_DEVICE);
+                argv.add() = text_dup(names[i]);
+                char *stem = text_format("%s-%s", dir, names[i]);
+                for (char *q = stem; *q; q++)
+                    if (*q == '/')
+                        *q = '_';
+                char *expect = text_format("%s/%s.expect", expectations, stem);
+                Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
+                p.format = ProbeFormat::Rendered;
+                p.render = asm_clang_render;
+                p.render_argument = path;
+                p.verify_reads_streams = true;
+                p.expect_path = expect;
+                any = true;
+            }
+        }
+    }
+    if (!any)
+        case_drop(out, "asm-clang",
+                  "no work/testsuites/llvm: src/scripts/fetch-testsuites.sh "
+                  "llvm");
+}
+
+Suite asm_clang_suite = {.name = "asm-clang",
+                         .about = "v++ on the inline asm tests of clang's "
+                                  "own suite, a verdict per file "
+                                  "(src/test/asm-clang)",
+                         .collect = collect_asm_clang,
+                         .snapshot = true};
+SuiteRegistration asm_clang_registration(&asm_clang_suite);
+
+} // namespace
+
+} // namespace vtest_suite

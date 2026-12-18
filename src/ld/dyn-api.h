@@ -31,9 +31,13 @@ enum class DynRelocKind {
     JumpSlot,
     Copy,
     Irelative,
-    TpOffset /* a TLS symbol's offset from the thread pointer */
+    TpOffset, /* a TLS symbol's offset from the thread pointer */
+    DtpMod,   /* a TLS module's id */
+    DtpOff    /* a TLS symbol's offset in its module's block */
 };
 VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind);
+/* a general-dynamic TLS pair of global G is filled by name (two dynamic relocations) */
+VPRIV bool tls_pair_is_symbolic(ld::Context *ctx, uint32_t g);
 /* the offset in .plt of entry INDEX (after the header), and of .plt for COUNT entries */
 VPRIV uint64_t dyn_plt_offset(ld::Context *ctx, uint32_t index);
 VPRIV uint64_t dyn_plt_size(ld::Context *ctx, uint32_t count);

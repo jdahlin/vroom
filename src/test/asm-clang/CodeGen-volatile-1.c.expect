@@ -1,0 +1,4 @@
+clang: accept
+vcc: reject
+verdict: we-reject
+error: void function 'test1' should not return a value [-Wreturn-mismatch]

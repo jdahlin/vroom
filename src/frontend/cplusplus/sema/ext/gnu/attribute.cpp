@@ -226,6 +226,9 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     /* [ext.clang] "uninitialized": a local variable left out of
        -ftrivial-auto-var-init */
     {.name = "uninitialized", .flag = GnuFlag::Uninitialized},
+    /* [ext.clang] "no_destroy": no registration of the static or thread
+       variable's destructor at exit */
+    {.name = "no_destroy", .flag = GnuFlag::NoDestroy},
     {.name = "min_vector_width", .flag = {}},
     {.name = "target", .flag = {}},
     /* [ext.clang] target_version("FEATURES"): function multiversioning,

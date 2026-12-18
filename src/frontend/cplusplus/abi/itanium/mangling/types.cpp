@@ -213,8 +213,7 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     /* [impl.clang] a closure type of a namespace-scope inline variable's
        initializer: its <data-member-prefix> makes it a <nested-name>,
        N <source-name> M Ul... E */
-    if ((x.enclosing.is_global() || is_std(x.enclosing)) &&
-        x.details().closure_variable) {
+    if (!local && x.details().closure_variable) {
         enc.write(Terminal::NNestedName);
         if (!unqualified_name(c))
             return false;
@@ -223,6 +222,25 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     }
     if (x.enclosing.is_global() || is_std(x.enclosing))
         return unscoped_name(c) && class_template_args(c);
+    /* [impl.clang] a closure type of a default argument of a function that
+       is neither inline nor a specialization is unique to the translation
+       unit, $_N: its scope is the function's parameter scope, in a
+       namespace and no other scope (a template's has the template's
+       around it) */
+    if (!local && x.details().lambda && !closure_numbered(c) &&
+        table[x.enclosing].kind == Entity::Kind::BlockScope &&
+        (table[x.enclosing].enclosing.is_global() ||
+         table[table[x.enclosing].enclosing].kind ==
+             Entity::Kind::NamespaceEntity)) {
+        const sema::Scope space = table[x.enclosing].enclosing;
+        if (space.is_global() || is_std(space))
+            return unqualified_name(c);
+        enc.write(Terminal::NNestedName);
+        if (!prefix(space) || !unqualified_name(c))
+            return false;
+        enc.write(Terminal::EEnd);
+        return true;
+    }
     if (local) {
         /* [abi:mangling-scope]: a local class, or one nested in it */
         if (!local_name_scope(local))
@@ -729,6 +747,8 @@ bool ItaniumMangler::type_of_written(QualifiedType t, EntityIndex member_class)
                                     analysis.entity_table[w].first_member);
         ScopedValue<uint32_t> count(written_count,
                                     analysis.entity_table[w].member_count);
+        ScopedValue<EntityIndex> scope(written_scope,
+                                       analysis.entity_table[w].enclosing);
         done = expression_of_written(operand);
         pack_element = UINT32_MAX;
     }
@@ -888,7 +908,13 @@ bool ItaniumMangler::make_integer_seq_of_written(QualifiedType t)
         !type(parts[1]->type))
         return false;
     enc.write(Terminal::XTemplateArgExpression);
-    template_param(parts[2]->pack_position - 1);
+    if (parts[2]->specialization) {
+        /* (a value-dependent argument of the alias that wrote it) */
+        if (!dependent_value(parts[2]->specialization, false))
+            return false;
+    } else {
+        template_param(parts[2]->pack_position - 1);
+    }
     enc.write(Terminal::EEnd);
     enc.write(Terminal::EEnd);
     add_candidate(t);

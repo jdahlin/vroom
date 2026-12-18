@@ -1745,17 +1745,16 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
         !x.cxx_thread_local && !x.enclosing.is_global() &&
         !is_namespace(declared_or_none(x.enclosing)) &&
         entity_table[x.enclosing].kind != Entity::Kind::ClassType;
-    /* [impl.clang] (of a function that is no specialization and not
-       inline, whose local the argument's specialization keeps to this
-       translation unit, as clang does; a specialization's or an inline
-       function's local
-       needs the function emitted with it: not analysed) */
+    /* [impl.clang] (the function emitted with its local, as clang does; a
+       specialization of a function whose return type is deduced is not
+       analysed) */
     if (local_static) {
         EntityIndex owner = declared_of(e).enclosing_function();
         local_static =
-            owner && !entity_table[owner].instantiation &&
-            (!entity_table[owner].inline_ ||
-             entity_table[owner].linkage_of_name == Entity::Linkage::Internal);
+            owner &&
+            tokens.files.behavior.edition >= StandardEdition::Cplusplus17 &&
+            (!entity_table[owner].instantiation ||
+             !entity_table[owner].placeholder_return);
     }
     /* [temp.inst]/4: the address names the member function of a class
        template specialization whose definition is not instantiated yet:

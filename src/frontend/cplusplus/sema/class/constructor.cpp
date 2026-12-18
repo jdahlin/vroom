@@ -5044,7 +5044,9 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, sema::Class c,
         if (written.list) {
             Optional<OwnedArray<SyntaxElement> &> keep;
             require_complete(c);
-            if (entity_table[c].details().first_constructor || is_aggregate(c))
+            if (entity_table[c].details().first_constructor ||
+                entity_table[c].details().constructor_templates ||
+                is_aggregate(c))
                 keep = as_written;
             VTRY_SET(r,
                      expression_list_meanings(written.list, arguments, keep));

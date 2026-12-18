@@ -1682,6 +1682,30 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             if (entity_table[pe].name)
                 entity_table.bind(param_scope, entity_table[pe].name, pe);
         }
+        /* [class.pre]/2: the injected-class-name, the class's own
+           specialization, in a constructor's parameters (libc++'s
+           basic_format_context(O, args<basic_format_context>)); for a
+           template of type parameters only */
+        if (class_name) {
+            OwnedArray<TemplateArgument> own;
+            bool types_only = true;
+            for (EntityIndex parameter : template_parameters_of(ct_rec)) {
+                const struct Type &pt =
+                    type_table[entity_table[parameter].type.unqualified()];
+                if (pt.kind != Type::Kind::TemplateParameter ||
+                    template_parameter_entity_is_pack(declared_of(parameter)))
+                    types_only = false;
+                TemplateArgument a;
+                a.type = entity_table[parameter].type;
+                own.append(a);
+            }
+            if (types_only && !own.empty())
+                make_typedef_name(param_scope, class_name,
+                                  QualifiedType::make(
+                                      dependent_specialization(
+                                          template_name_of(ct_rec.entity), own),
+                                      cv_none));
+        }
         auto members =
             ct_rec.definition.class_specifier().member_specification();
         bool has_constructor = false;
@@ -1764,7 +1788,19 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                     type_table[params[i].unqualified()].kind !=
                         Type::Kind::RvalueReference)
                     atype = QualifiedType::make(atype.unqualified(), cv_none);
-                ok = deduce_type(params[i], atype, values, set, false);
+                /* (a reference to a type that depends on none of the
+                   class's parameters, optional<locale>&&: the type it
+                   refers to is compared, whatever the argument's category) */
+                QualifiedType wanted = params[i];
+                const struct Type &wt = type_table[wanted.unqualified()];
+                if ((wt.kind == Type::Kind::LvalueReference ||
+                     wt.kind == Type::Kind::RvalueReference) &&
+                    !depends_on_template_parameter(wt.operand)) {
+                    wanted = wt.operand;
+                    atype =
+                        QualifiedType::make(atype.unqualified(), atype.cv());
+                }
+                ok = deduce_type(wanted, atype, values, set, false);
             }
             if (!ok)
                 continue;

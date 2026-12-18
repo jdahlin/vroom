@@ -134,7 +134,8 @@ void CEmitter::static_destruction(EntityIndex e, TokenIndex at)
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
-    if (!destructor)
+    /* [impl.clang] no_destroy: no registration of the destructor */
+    if (!destructor || x.gnu_flags.has(GnuFlag::NoDestroy))
         return;
     uint32_t s = symbol(e, at);
     if (!s)
@@ -208,8 +209,9 @@ uint32_t CEmitter::guard_symbol(EntityIndex e, EntityIndex function,
         QualifiedType destroyed_object;
         analysis.warn_static_storage(
             e, false,
-            element_destructor(analysis.entity_table[e].type,
-                               destroyed_object) != 0);
+            !analysis.entity_table[e].gnu_flags.has(GnuFlag::NoDestroy) &&
+                element_destructor(analysis.entity_table[e].type,
+                                   destroyed_object) != 0);
     }
     if (!made) {
         cc::ast_builder_symbol_assembler_name(c, guard, written.data(),

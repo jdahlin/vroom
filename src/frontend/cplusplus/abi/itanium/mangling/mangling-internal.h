@@ -378,6 +378,9 @@ class ItaniumMangler
        (sema.h: written_bindings), and the element of the packs among them
        a fold's pattern is mangled for */
     uint32_t written_first = 0, written_count = 0;
+    /* the scope that type was written in (an alias template's: the names of
+       its expression are looked up from there) */
+    EntityIndex written_scope = 0;
     uint32_t pack_element = UINT32_MAX;
     /* the local parameters of the requires-expression being mangled */
     Optional<const OwnedArray<SemanticAnalysis::RequirementParameter> &>

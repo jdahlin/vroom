@@ -136,6 +136,9 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
+    /* [impl.clang] no_destroy: no registration of the destructor */
+    if (x.gnu_flags.has(GnuFlag::NoDestroy))
+        destructor = {};
     SemanticIndex init =
         n.as<SemanticNode::Kind::DeclarationStatement>().initializer();
     bool constant = constants.static_initialized(e, init);
@@ -1414,6 +1417,9 @@ bool CEmitter::variable_definition(EntityIndex e)
         return false;
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
+    /* [impl.clang] no_destroy: no registration of the destructor */
+    if (x.gnu_flags.has(GnuFlag::NoDestroy))
+        destructor = {};
     analysis.warn_static_storage(
         e, x.definition && !constants.static_initialized(e, x.definition),
         destructor != 0);

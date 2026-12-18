@@ -965,8 +965,8 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
 bool Emitter::inline_return(const SemanticNode &n)
 {
     auto return_statement_node = n.as<SemanticNode::Kind::ReturnStatement>();
-    if (n.op)
-        return refuse("a musttail return in an always_inline function");
+    /* (a musttail return in the body in place is a return: LLVM inlines the
+       function, which leaves no frame to tail call from) */
     Inlined x = inlined.back();
     if (!x.has_result) {
         if (return_statement_node.operand() &&
@@ -1056,8 +1056,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         call_node.arguments_count() != declared ||
         with_this == !call_node.object())
         return refused_here("an always_inline function of this form");
+    /* (a musttail call of a function inlined here is the body in place: LLVM
+       inlines it, which leaves nothing to tail call) */
     if (tail_node == n)
-        return refused_here("a musttail call of an always_inline function");
+        tails++;
     Signature signature;
     Argument result;
     bool returns = false;

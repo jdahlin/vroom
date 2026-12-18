@@ -1168,6 +1168,9 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     }
     if (!prior) {
         entity_table.bind(scope, name, e, true);
+        if (kind == Entity::Kind::ClassType ||
+            kind == Entity::Kind::TypedefName)
+            using_type_sites.append({.scope = scope, .name = name, .at = t});
         used(t, e);
         return AnalysisResult::WellFormed;
     }

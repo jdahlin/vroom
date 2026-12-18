@@ -2108,6 +2108,7 @@ SemanticAnalysis::dependent_pack_element(SyntaxElement pattern)
         AnalysisResult r = AnalysisResult::WellFormed;
         {
             DiagnosticsSuppressedIf hush(diagnostics, true);
+            FlagSet pack(pack_declarator, true);
             r = type_id(TypeId(pattern)).into(structured);
         }
         if (r == AnalysisResult::WellFormed && structured.unqualified() &&
@@ -2116,6 +2117,14 @@ SemanticAnalysis::dependent_pack_element(SyntaxElement pattern)
             pack_pattern_types.append(
                 {.written = v.template_entity, .structured = structured});
         } else {
+            /* [temp.deduct.type]/5.1: a nested-name-specifier names no
+               deducible parameter */
+            if (r == AnalysisResult::WellFormed && structured.unqualified() &&
+                type_table[structured.unqualified()].kind ==
+                    Type::Kind::Dependent &&
+                entity_table[type_table[structured.unqualified()].entity]
+                        .kind == Entity::Kind::DependentMember)
+                non_deduced_pack_patterns.append(v.template_entity);
             unsupported.resize(unsupported_before);
             (void)undo_substitution(mark);
         }

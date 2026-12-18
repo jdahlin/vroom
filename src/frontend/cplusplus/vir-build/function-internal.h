@@ -616,6 +616,7 @@ class Emitter
     OwnedArray<VariableArray> variable_arrays;
     bool asm_statement(const SemanticNode &n);
     bool asm_constant(SemanticIndex index, int64_t &out) const;
+    bool asm_address_constant(SemanticIndex index) const;
     bool asm_register_operand(SemanticIndex index, AsmOperand &made);
     bool jump_allowed();
     bool variable_array(EntityIndex e, QualifiedType t);

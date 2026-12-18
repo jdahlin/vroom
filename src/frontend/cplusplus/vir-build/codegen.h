@@ -127,6 +127,9 @@ struct Synthesis {
     uint32_t target = 0, deallocation = 0;
     EntityIndex destructor;
     bool sized = false;
+    /* a destroying operator delete: it destroys the object, no destructor
+       is called and its tag argument takes no register */
+    bool destroying = false;
     uint64_t size = 0;
     CheckedSpan<const uint32_t> calls;
     uint32_t guard = 0, object = 0;

@@ -533,6 +533,9 @@ enum class GnuFlag : uint64_t {
        definition, weak at link time but, unlike GNU weak, usable in
        constant expressions (clang) */
     Selectany = 1ull << 43,
+    /* clang's no_destroy: a variable of static or thread storage duration
+       whose destructor no exit registers, [impl.clang] */
+    NoDestroy = 1ull << 44,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;
@@ -3244,6 +3247,14 @@ class SemanticAnalysis
         return entity_table[e].enclosing;
     }
     /* the function type of e, a function */
+    /* [basic.stc.dynamic.deallocation]/2: f is a destroying operator delete
+       (its second parameter std::destroying_delete_t) */
+    bool is_destroying_delete(EntityIndex f) const
+    {
+        const sema::FunctionType ft = signature(f);
+        return ft.parameter_count() == 2 &&
+               destroying_delete_tag(ft.parameters()[1]);
+    }
     sema::FunctionType signature(EntityIndex e) const
     {
         return {*this, entity_table[e].type.unqualified()};
@@ -5062,6 +5073,15 @@ class SemanticAnalysis
         TokenIndex at = 0;
     };
     OwnedArray<UsingDirectiveRecord> using_directives;
+    /* where a using-declaration made a class or typedef name visible in a
+       scope: a lookup before it (a template's definition, analysed late)
+       does not see it ([basic.scope.pdecl]) */
+    struct UsingTypeSite {
+        sema::Scope scope;
+        uint32_t name = 0;
+        TokenIndex at = 0;
+    };
+    OwnedArray<UsingTypeSite> using_type_sites;
     /* ... by their scope */
     mutable RecordChains using_directives_by_scope;
     /* lookup_unqualified's namespaces made visible by the directives of a
@@ -9723,6 +9743,9 @@ class SemanticAnalysis
         QualifiedType structured;
     };
     OwnedArray<PackPatternType> pack_pattern_types;
+    /* the written patterns of pack expansions that name a member of a
+       dependent type (typename N::value_type): a non-deduced context */
+    OwnedArray<EntityIndex> non_deduced_pack_patterns;
     QualifiedType
     structured_pack_pattern(sema::Declared written_declared) const;
     /* its types, each once, in the order first written; or dependent */

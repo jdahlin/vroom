@@ -30,6 +30,11 @@ NativeResult native_link_and_run(const Host &h, const char *directory,
                                  int extra_count, bool pie,
                                  bool static_link = false);
 
+/* a shared object of the objects against the host's libc (which brings the loader's __tls_get_addr); null when it
+   linked, else the linker's log */
+char *native_link_shared(const Host &h, const char *directory,
+                         const char *image, char **objects, int object_count);
+
 } // namespace vtest_suite
 
 #endif

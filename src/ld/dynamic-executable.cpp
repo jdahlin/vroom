@@ -73,6 +73,10 @@ VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind)
             return 6; /* R_X86_64_GLOB_DAT */
         case ld::DynRelocKind::TpOffset:
             return 18; /* R_X86_64_TPOFF64 */
+        case ld::DynRelocKind::DtpMod:
+            return 16; /* R_X86_64_DTPMOD64 */
+        case ld::DynRelocKind::DtpOff:
+            return 17; /* R_X86_64_DTPOFF64 */
         case ld::DynRelocKind::JumpSlot:
             return RX8664JumpSlot;
         case ld::DynRelocKind::Copy:
@@ -96,6 +100,9 @@ VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind)
         return RAarch64Copy;
     case ld::DynRelocKind::Irelative:
         return RAarch64Irelative;
+    case ld::DynRelocKind::DtpMod:
+    case ld::DynRelocKind::DtpOff:
+        return 0; /* (the arm64 linker has no general-dynamic TLS in shared objects yet) */
     }
     return 0;
 }
@@ -418,6 +425,14 @@ VPRIV bool got_slot_is_symbolic(ld::Context *ctx, uint32_t g)
     if (s->dso1 && s->state == ld::LdSymbolStateUndefined)
         return true;
     return ld::symbol_is_preemptible(ctx, s);
+}
+
+VPRIV bool tls_pair_is_symbolic(ld::Context *ctx, uint32_t g)
+{
+    const ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+
+    return s->state == ld::LdSymbolStateUndefined || s->demoted ||
+           ld::symbol_is_preemptible(ctx, s);
 }
 
 VPRIV void reloc_where(ld::Context *ctx, const ld::Object *o,

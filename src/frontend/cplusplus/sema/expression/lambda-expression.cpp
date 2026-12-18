@@ -130,7 +130,32 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
        member_default_in_aggregate) */
     bool in_member_default =
         !function_state.active && function_state.this_class;
-    if ((!function_state.active &&
+    /* (a variable template's initializer at namespace scope: its block
+       scope is the context) */
+    bool in_variable_template =
+        !function_state.active &&
+        entity_table[expression_context()].kind == Entity::Kind::BlockScope &&
+        is_namespace(
+            declared_or_none(entity_table[expression_context()].enclosing));
+    /* (a default argument of its call operator is instantiated with the
+       specialization, whose error is not told apart from the use's yet: an
+       '=' before the body) */
+    if (in_variable_template) {
+        for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
+            if (tokens[t].kind == TokenKind::OperatorOrPunctuator &&
+                preprocessing_op_or_punc_primary(tokens[t].op_or_punc) ==
+                    PreprocessingOpOrPunc::LeftBrace)
+                break;
+            if (tokens[t].kind == TokenKind::OperatorOrPunctuator &&
+                preprocessing_op_or_punc_primary(tokens[t].op_or_punc) ==
+                    PreprocessingOpOrPunc::Equal)
+                return not_supported_because(
+                    n, "expr.prim.lambda",
+                    "a lambda with a default argument or an init-capture in "
+                    "a variable template's initializer");
+        }
+    }
+    if ((!function_state.active && !in_variable_template &&
          !is_namespace(declared_or_none(expression_context())) && !in_default &&
          !in_member_default) ||
         (substituting && !function_state.active && !in_member_default &&
@@ -298,10 +323,15 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         type_table.of_entity(Type::Kind::ClassType, c), cv_none);
     entity_table.set(entity_table[c], &EntityDetails::lambda, n);
     closure_entities.append(c);
-    if (!function_state.active && deducing_variable &&
-        entity_table[deducing_variable].inline_)
+    EntityIndex closure_owner = deducing_variable;
+    if (!closure_owner && initializing_variable &&
+        entity_table[initializing_variable].instantiation)
+        closure_owner = initializing_variable;
+    if (!function_state.active && closure_owner &&
+        (entity_table[closure_owner].inline_ ||
+         entity_table[closure_owner].instantiation))
         entity_table.set(entity_table[c], &EntityDetails::closure_variable,
-                         deducing_variable);
+                         closure_owner);
     entity_table[c].defined = true;
     entity_table[c].first_member = class_members.size();
     entity_table.set(entity_table[c], &EntityDetails::first_base,

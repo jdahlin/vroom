@@ -822,9 +822,16 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
         }
         /* (a function template's name; an alias or class template's
            names a type, a functional cast: not mangled yet) */
-        EntityIndex named = analysis.constraint_name(
-            analysis.declaring_scope(encoding_template),
-            template_id.name().token());
+        /* (the scope that wrote it first: an unrelated name of the same
+           spelling in the declaring scope does not take its place) */
+        EntityIndex named = 0;
+        if (written_scope)
+            named = analysis.constraint_name(analysis.scope_at(written_scope),
+                                             template_id.name().token());
+        if (!named)
+            named = analysis.constraint_name(
+                analysis.declaring_scope(encoding_template),
+                template_id.name().token());
         /* (one only the scope of the alias template that wrote it sees, or a
            base class's: with no operands after it, not a cast) */
         SyntaxElement next = SyntaxElement::from_token(id.end_token());

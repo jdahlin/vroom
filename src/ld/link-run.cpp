@@ -7,6 +7,24 @@
 namespace ld
 {
 
+static void tls_slot_add(ld::Context *ctx, const ld::TlsGotEntry &entry)
+{
+    auto &a = ctx->output.got_tls;
+
+    if (a.n == a.cap) {
+        uint32_t cap = 8;
+        if (a.cap)
+            cap = a.cap * 2;
+        auto *grown = static_cast<ld::TlsGotEntry *>(
+            ld::region_alloc(cap * sizeof(ld::TlsGotEntry)));
+        if (a.n)
+            memcpy(grown, a.v, a.n * sizeof(ld::TlsGotEntry));
+        a.v = grown;
+        a.cap = cap;
+    }
+    a.v[a.n++] = entry;
+}
+
 VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
 {
     ld::thread_count = ld::parallel_default_width();
@@ -171,9 +189,12 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::output_sections_adjust(ctx);
     if (ctx->output.got_section != LD_NONE)
         for (auto *object : ctx->inputs.objects)
-            if (object->file_bytes && object->first_global_index)
+            if (object->file_bytes && object->first_global_index) {
                 object->local_needs_got = static_cast<std::atomic<uint8_t> *>(
                     calloc(object->first_global_index, 1));
+                object->local_needs_tlsgd = static_cast<std::atomic<uint8_t> *>(
+                    calloc(object->first_global_index, 1));
+            }
     if (!ctx->inputs.x86 && (ctx->dyn.dynexe || ctx->dyn.deflayout))
         for (auto *object : ctx->inputs.objects)
             if (object->file_bytes && object->first_global_index)
@@ -230,10 +251,64 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
                         .dynamic_relocation_count++;
             }
     }
+    /* shared objects: a pair of slots per general-dynamic TLS target, the
+       dynamic linker's DTPMOD64 and DTPOFF64 */
+    if (ctx->output.got_section != LD_NONE && ctx->options.shared) {
+        auto next_slot = [&] {
+            return ctx->output.got_symbols.n + ctx->output.got_locals.n +
+                   2 * ctx->output.got_tls.n;
+        };
+        uint32_t dyn_count = 0;
+
+        for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
+            uint32_t g = ctx->symbols.order.v[i];
+            ld::GlobalSymbol *s = &ctx->symbols.globals[g];
+
+            if (!std::atomic_load(&s->needs_tlsgd))
+                continue;
+            s->tlsgd_index = next_slot();
+            tls_slot_add(ctx, (ld::TlsGotEntry{.object_index = 0,
+                                               .symbol_index = 0,
+                                               .global = g,
+                                               .module = false}));
+            dyn_count++;
+            if (ld::tls_pair_is_symbolic(ctx, g))
+                dyn_count++;
+        }
+        for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
+            ld::Object *o = ctx->inputs.objects.v[i];
+
+            for (uint32_t k = 0;
+                 o->local_needs_tlsgd && k < o->first_global_index; k++)
+                if (o->local_needs_tlsgd[k]) {
+                    if (!o->local_tlsgd_index)
+                        o->local_tlsgd_index =
+                            static_cast<uint32_t *>(ld::region_alloc(
+                                o->first_global_index * sizeof(uint32_t)));
+                    o->local_tlsgd_index[k] = next_slot();
+                    tls_slot_add(ctx, (ld::TlsGotEntry{.object_index = i,
+                                                       .symbol_index = k,
+                                                       .global = LD_NONE,
+                                                       .module = false}));
+                    dyn_count++;
+                }
+        }
+        if (std::atomic_load(&ctx->output.tls_ld_needed)) {
+            ctx->output.tls_ld_index = next_slot();
+            tls_slot_add(ctx, (ld::TlsGotEntry{.object_index = 0,
+                                               .symbol_index = 0,
+                                               .global = LD_NONE,
+                                               .module = true}));
+            dyn_count++;
+        }
+        ctx->inputs.sections.v[ctx->output.got_section]
+            .dynamic_relocation_count += dyn_count;
+    }
     if (ctx->output.got_section != LD_NONE)
         ctx->inputs.sections.v[ctx->output.got_section].size =
             static_cast<uint64_t>(ctx->output.got_symbols.n +
-                                  ctx->output.got_locals.n) *
+                                  ctx->output.got_locals.n +
+                                  2 * ctx->output.got_tls.n) *
             8;
     if (ctx->inputs.x86 && ctx->dyn.gotplt_isec != LD_NONE && !ctx->dyn.dynexe)
         ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size = 24;

@@ -394,10 +394,11 @@ bool SemanticAnalysis::declaration_visible(
             !tokens.pp.hidden(tokens[tree[node.index()].first_token].location))
             return true;
     }
+    bool redeclared_in_file = false;
     for (const Redeclaration &again : redeclarations)
         if (index_of(again.entity) == e && !tokens.pp.hidden(again.location))
-            return true;
-    return false;
+            redeclared_in_file = true;
+    return redeclared_in_file;
 }
 
 /* what is analysed now is in a header the unit does not include (an inline
@@ -712,6 +713,41 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 declared_around(s, name)) {
                 horizon_hidden++;
                 e = 0;
+            }
+            /* [basic.scope.pdecl]: a namespace first declared after the
+               point of lookup is not there yet, the name goes on to the
+               enclosing scopes (a body analysed at the end of the unit) */
+            if (e && lookup_horizon &&
+                entity_table[e].kind == Entity::Kind::NamespaceEntity &&
+                declaring_token(declared_of(e)) > lookup_horizon) {
+                horizon_hidden++;
+                e = 0;
+            }
+            /* [basic.scope.pdecl]: a type name declared after the point of
+               lookup is not there yet either; an enclosing namespace's
+               declaration of the name is meant */
+            bool past = false;
+            if (e && lookup_horizon &&
+                (entity_table[e].kind == Entity::Kind::TypedefName ||
+                 entity_table[e].kind == Entity::Kind::ClassType)) {
+                past = declaring_token(declared_of(e)) > lookup_horizon;
+                /* (a using-declaration's own place, not the class's) */
+                if (!past && entity_table.bound_by_using(s, name))
+                    for (const UsingTypeSite &u : using_type_sites)
+                        if (u.scope == s && u.name == name &&
+                            u.at > lookup_horizon)
+                            past = true;
+            }
+            if (past) {
+                /* (or the one a using-directive nominates there) */
+                bool elsewhere = declared_around(s, name);
+                for (const VisibleNamespace &v : visible)
+                    if (v.appears_in == s && v.nominated.find(name, filter))
+                        elsewhere = true;
+                if (elsewhere) {
+                    horizon_hidden++;
+                    e = 0;
+                }
             }
             if (e)
                 found_also(r, declared_of(e), declared_or_none(s));

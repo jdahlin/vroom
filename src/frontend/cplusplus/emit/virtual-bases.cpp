@@ -259,12 +259,16 @@ bool CEmitter::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
         return false;
     cc::ast_builder_symbol_flags_add(c, freeing, cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_flags_add(c, destroying, cc::AstSymbolFlagUsed);
+    /* [expr.delete]/6: a destroying operator delete (its second parameter
+       the tag) destroys the object itself */
+    const bool destroys = analysis.is_destroying_delete(d->deallocation);
     cc::ast_builder_symbol_define(c, s);
     return direct_function(e, s, at, 0,
                            {.kind = codegen::Synthesis::Kind::Deleting,
                             .target = destroying,
                             .deallocation = freeing,
                             .sized = d->deallocation_sized,
+                            .destroying = destroys,
                             .size = analysis.entity_table[k].details().size});
 }
 

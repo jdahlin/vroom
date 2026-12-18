@@ -2924,8 +2924,16 @@ AnalysisResult SemanticAnalysis::omitted_element_checks(SyntaxRef list,
 TokenIndex SemanticAnalysis::member_initializer_horizon(sema::Class cls) const
 {
     for (sema::Scope c = cls; !c.is_global(); c = c.parent())
-        if (entity_table[c].instantiation)
+        if (entity_table[c].instantiation) {
+            /* [temp.res]/10: its names are those visible where the class
+               template is declared, not where the use that asked for the
+               specialization is (a concept's evaluation instantiating
+               libc++'s formatter) */
+            const TokenIndex declared = declaring_token(declared_of(c));
+            if (declared)
+                return declared;
             return lookup_horizon;
+        }
     return {};
 }
 

@@ -543,7 +543,14 @@ AnalysisResult SemanticAnalysis::instantiate_variable(
         const InstantiationRecord &x =
             instantiations[InstantiationRef::from_number(prior)];
         /* (one whose initializer uses itself, or that failed) */
-        if (!x.specialization || !x.defined)
+        /* [basic.scope.pdecl]/1: its name is declared before its
+           initializer (type_id<T> = &type_id<T>): the declared type, which
+           a placeholder would not have yet */
+        bool in_own_initializer =
+            x.specialization && x.defining && !x.defined &&
+            entity_table[x.specialization].type.unqualified() &&
+            !contains_placeholder(entity_table[x.specialization].type);
+        if (!in_own_initializer && (!x.specialization || !x.defined))
             return not_supported_because(at, "temp.inst",
                                          "a variable template specialization "
                                          "used by itself or failed before");
@@ -626,6 +633,11 @@ AnalysisResult SemanticAnalysis::define_variable_instantiation(
         /* (its placeholder type is deduced as a variable's) */
         ScopedValue<bool> of_specialization(specialization_declarator,
                                             pattern != 0);
+        /* (the variable whose initializer asked for this instantiation is
+           not the one a lambda in this one's initializer belongs to) */
+        ScopedValue<EntityIndex> deducing(deducing_variable, EntityIndex());
+        ScopedValue<EntityIndex> initializing(initializing_variable,
+                                              EntityIndex());
         r = simple_declaration(definition.declarator);
     }
     declarator_template_id = false;
