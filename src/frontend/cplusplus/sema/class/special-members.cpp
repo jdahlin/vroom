@@ -418,21 +418,21 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
     /* "class X has no virtual functions and no virtual base classes" */
     judged.trivial =
         !c.dynamic(*this) && !entity_table[c].details().virtual_base_count;
-    OwnedArray<EntityIndex> order;
+    OwnedArray<sema::Field> order;
     if (assigns(kind))
-        for (EntityIndex e : c.direct_subobjects(*this))
+        for (sema::Field e : c.direct_subobjects(*this))
             order.append(e);
     else
         construction_order(c, order);
     /* [class.default.ctor]/2.2: a default member initializer of a variant
        member is the one that runs */
     bool variant_initialized = false;
-    for (EntityIndex e : order)
+    for (sema::Field e : order)
         variant_initialized |=
             union_ && entity_table[e].details().default_initializer;
     Optional<const DynamicClass &> dynamic = c.dynamic_record(*this);
     const bool abstract = dynamic && dynamic->abstract;
-    for (EntityIndex e : order) {
+    for (sema::Field e : order) {
         const Entity &member = entity_table[e];
         /* [special]/7 (CWG1658): an abstract class constructs no virtual
            base */

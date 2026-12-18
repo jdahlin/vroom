@@ -8286,7 +8286,7 @@ class SemanticAnalysis
     /* [class.base.init]/13: c's virtual bases, direct bases, then its
        non-static data members, in the order they are constructed */
     void construction_order(sema::Class c,
-                            OwnedArray<EntityIndex> &order) const;
+                            OwnedArray<sema::Field> &order) const;
     /* the subobject object's initialization from value: its bytes, stored
        as by an assignment, a statement; initializes: value is a prvalue
        of the class that initializes the subobject itself ([dcl.init]/17.6.1,

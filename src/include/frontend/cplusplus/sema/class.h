@@ -195,7 +195,11 @@ Class::virtual_base_classes(const SemanticAnalysis &analysis) const
             {{.at = end, .end = end}, true}};
 }
 
-inline EntityIndex SubobjectSteps::value(const Source &s, Position p)
+inline Field SubobjectSteps::value(const Source &s, Position p)
+{
+    return s.field_of(entity_at(s, p));
+}
+inline EntityIndex SubobjectSteps::entity_at(const Source &s, Position p)
 {
     const Entity &x = s.entity_table[p.c];
     if (p.at < p.bases)
@@ -207,7 +211,7 @@ inline SubobjectSteps::Position SubobjectSteps::first_from(const Source &s,
 {
     uint32_t end = p.bases + s.entity_table[p.c].member_count;
     for (; p.at >= p.bases && p.at < end; p.at++) {
-        const Entity &m = s.entity_table[value(s, p)];
+        const Entity &m = s.entity_table[entity_at(s, p)];
         if (!m.base_subobject && (!m.bit_field || m.name))
             break;
     }

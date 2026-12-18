@@ -458,7 +458,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
        the order in which they were declared" (a virtual base by each class
        that names it: "It is unspecified whether subobjects representing
        virtual base classes are assigned more than once") */
-    for (EntityIndex e : c.direct_subobjects(*this)) {
+    for (sema::Field e : c.direct_subobjects(*this)) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
         const struct Type &parameter =
@@ -476,7 +476,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
                                     source.index());
         AnalysisResult r = AnalysisResult::WellFormed;
         if (entity_table[e].base_subobject) {
-            VTRY_SET(r, base_subobject_of(at, field_of(e), from));
+            VTRY_SET(r, base_subobject_of(at, e, from));
         } else {
             VTRY_SET(r, member_access(at, declared_of(e), from));
         }
@@ -484,7 +484,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
         if (move)
             from.category = ValueCategory::Xvalue;
         ExpressionMeaning object;
-        VTRY_SET(r, subobject(at, field_of(e), object));
+        VTRY_SET(r, subobject(at, e, object));
         QualifiedType type = entity_table[e].type;
         const struct Type &record = type_table[type.unqualified()];
         Optional<sema::Class> k = element_class(type);

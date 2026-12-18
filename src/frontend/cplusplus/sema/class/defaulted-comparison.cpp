@@ -490,7 +490,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             function_state.returns = category;
         }
     }
-    for (EntityIndex e : compared_class.direct_subobjects(*this)) {
+    for (sema::Field e : compared_class.direct_subobjects(*this)) {
         bool is_base = entity_table[e].base_subobject;
         QualifiedType type = entity_table[e].type;
         std::array<ExpressionMeaning, 2> sides;

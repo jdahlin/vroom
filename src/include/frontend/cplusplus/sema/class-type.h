@@ -23,7 +23,8 @@ struct SubobjectSteps {
             return at == other.at;
         }
     };
-    static EntityIndex value(const Source &s, Position p);
+    static EntityIndex entity_at(const Source &s, Position p);
+    static Field value(const Source &s, Position p);
     static Position step(const Source &s, Position p)
     {
         p.at++;

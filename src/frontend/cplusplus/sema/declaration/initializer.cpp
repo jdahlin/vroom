@@ -2600,7 +2600,7 @@ void SemanticAnalysis::aggregate_class_elements(
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return;
-    for (EntityIndex k : cls->direct_subobjects(*this)) {
+    for (sema::Field k : cls->direct_subobjects(*this)) {
         const Entity &x = entity_table[k];
         AggregateClassElement e;
         e.type = x.type;

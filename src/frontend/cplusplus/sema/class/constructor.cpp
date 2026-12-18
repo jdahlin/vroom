@@ -2481,10 +2481,10 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
        base-specifier-list ... (13.3) Then, non-static data members are
        initialized in the order they were declared": the subobjects in that
        order */
-    OwnedArray<EntityIndex> subobjects;
+    OwnedArray<sema::Field> subobjects;
     construction_order(c, subobjects);
     uint32_t base_count = 0;
-    for (EntityIndex e : subobjects)
+    for (sema::Field e : subobjects)
         if (entity_table[e].base_subobject)
             base_count++;
     OwnedArray<SemanticIndex> initialized;
@@ -3317,18 +3317,18 @@ AnalysisResult SemanticAnalysis::subobject(TokenIndex at, sema::Field e,
 }
 
 void SemanticAnalysis::construction_order(sema::Class c,
-                                          OwnedArray<EntityIndex> &order) const
+                                          OwnedArray<sema::Field> &order) const
 {
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return;
     /* [class.base.init]/13.1: "First, and only for the constructor of the
        most derived class, virtual base classes are initialized" */
-    for (EntityIndex vbase : cls->virtual_bases(*this))
-        order.append(vbase);
-    for (EntityIndex base_index : cls->bases(*this))
-        if (!entity_table[base_index].virtual_base)
-            order.append(base_index);
+    for (sema::Base vbase : cls->virtual_bases(*this))
+        order.append(field_of(vbase));
+    for (sema::Base base : cls->bases(*this))
+        if (!entity_table[base].virtual_base)
+            order.append(field_of(base));
     for (sema::Field field : cls->data_members(*this))
         order.append(field);
 }
@@ -4391,7 +4391,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
                                                SemanticIndex &built, bool move)
 {
     TokenIndex at = n.first_token();
-    OwnedArray<EntityIndex> order;
+    OwnedArray<sema::Field> order;
     construction_order(c, order);
     OwnedArray<SemanticIndex> statements;
     /* (read once: a virtual base's construct may add a dynamic class and
@@ -4399,7 +4399,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
     bool abstract_class = false;
     if (Optional<const DynamicClass &> dynamic = c.dynamic_record(*this))
         abstract_class = dynamic->abstract;
-    for (EntityIndex e : order) {
+    for (sema::Field e : order) {
         /* [special]/7 (cwg1658): "For an abstract class, the virtual base
            classes are not copied or moved": the abstract class is never a
            most derived class */
@@ -4551,7 +4551,7 @@ SemanticIndex SemanticAnalysis::subobject_destructions(sema::Class c,
     /* a union's members are all variant members: none is destroyed */
     if (c.is_union(*this))
         return {};
-    OwnedArray<EntityIndex> order;
+    OwnedArray<sema::Field> order;
     construction_order(c, order);
     OwnedArray<SemanticIndex> statements;
     for (size_t i = order.size(); i-- > 0;) {
