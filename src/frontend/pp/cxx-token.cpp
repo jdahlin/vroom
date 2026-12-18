@@ -358,21 +358,42 @@ const char *cxx_pragma_text(const pp::CxxToken *t, size_t *len)
     return k->s + i;
 }
 
-uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t)
+uint32_t cxx_spelling_location(pp::Context *p, const pp::CxxToken *t)
 {
     auto s = std::bit_cast<uintptr_t>(t->token.s);
-
-    for (uint32_t i = 0; i < p->file_count; i++) {
+    auto within = [&](uint32_t i) {
         const pp::FileEntry *e = &p->files[i];
+
         if (!e->lex_file) /* (a dependency only) */
-            continue;
+            return false;
         /* addresses as numbers: s may be in no file's text */
         auto src = std::bit_cast<uintptr_t>(e->lex_file->src);
+        return s >= src && s < src + e->lex_file->size;
+    };
+    /* (the preprocessor's own text: pasted, stringized, a builtin's value) */
+    auto made = std::bit_cast<uintptr_t>(p->temporary_region.base);
 
-        if (s >= src && s < src + e->lex_file->size)
-            return e->location_base + static_cast<uint32_t>(s - src);
+    if (s >= made && s < made + p->temporary_region.cap)
+        return 0;
+    /* a macro's tokens come in runs from one file */
+    uint32_t found = p->cxx_spelling_file;
+
+    if (found >= p->file_count || !within(found)) {
+        found = p->file_count;
+        for (uint32_t i = p->file_count; i-- > 0;)
+            if (within(i)) {
+                found = i;
+                break;
+            }
+        if (found == p->file_count)
+            return 0;
+        p->cxx_spelling_file = found;
     }
-    return 0;
+    const pp::FileEntry *e = &p->files[found];
+
+    return e->location_base +
+           static_cast<uint32_t>(s -
+                                 std::bit_cast<uintptr_t>(e->lex_file->src));
 }
 
 } // namespace pp

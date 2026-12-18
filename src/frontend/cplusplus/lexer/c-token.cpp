@@ -201,6 +201,14 @@ static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
 Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
                      IdentifierTable &table)
 {
+    Token out;
+    convert_into(out, pieces, count, table);
+    return out;
+}
+
+void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
+                         IdentifierTable &table)
+{
     OwnedArray<PreprocessingToken> fields;
 
     for (size_t k = 0; k < count; k++) {
@@ -210,8 +218,9 @@ Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
     SpellingSource source = {.pieces = fields.data(), .c_first = *pieces};
 
     if (count > 1)
-        return concatenate(source, count);
-    return convert_from(fields[0], source);
+        out = concatenate(source, count);
+    else
+        convert_from_into(out, fields[0], source);
 }
 
 } // namespace cplusplus

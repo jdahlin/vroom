@@ -38,7 +38,7 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t);
  * definition shared from another translation unit.  Call it before the next
  * token is asked for.
  */
-uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t);
+uint32_t cxx_spelling_location(pp::Context *p, const pp::CxxToken *t);
 
 /*
  * t's spelling as [lex.phases]/1 leaves it: without line splices, except

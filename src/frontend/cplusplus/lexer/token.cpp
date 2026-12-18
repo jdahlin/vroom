@@ -61,6 +61,15 @@ Token Lexer::convert_from(const PreprocessingToken &pp,
                           const SpellingSource &source)
 {
     Token out;
+    convert_from_into(out, pp, source);
+    return out;
+}
+
+/* (written in place, in the caller's slot: a token built on the stack and
+   returned in two registers waited on its narrow bit-field stores) */
+void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
+                              const SpellingSource &source)
+{
     out.take(pp);
     OwnedBuffer spelling_buffer;
     switch (pp.kind) {
@@ -184,7 +193,6 @@ Token Lexer::convert_from(const PreprocessingToken &pp,
         out.kind = TokenKind::Invalid;
         break;
     }
-    return out;
 }
 
 const char *clang_token_name(const Lexer &l, const Token &t)
