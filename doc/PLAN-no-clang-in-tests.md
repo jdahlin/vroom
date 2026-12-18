@@ -22,7 +22,7 @@ style rule is not a separate unit test.  What was done and what is left:
 **N1 (done): `cxx-lint` leaves ctest and CI.**  The `ci_test(generic cxx-lint ...)`
 line and its `heavy` entry are gone; the pre-commit hook `cxx-lint` stays and is
 the only runner.  CI runs it in the `format-lint` job of `x86.yml`
-(`x86 / debian13-x64-clang23-format-lint`): one job for clang-format and every
+(`x86 / debian13-clang23-format-lint`): one job for clang-format and every
 other hook on the changed files (`pre-commit run --from-ref BASE --to-ref HEAD`),
 after the build job, so `vtest` and `compile_commands.json` are there; the text
 scans run on all files.  The old premerge `format` job is gone: **branch

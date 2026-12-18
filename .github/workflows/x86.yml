@@ -32,7 +32,7 @@ permissions:
   packages: read
 jobs:
   build:
-    name: debian13-x64-clang23-build
+    name: debian13-clang23-build
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64
@@ -47,12 +47,12 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
-          key: ci-debian13-x64-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
-          restore-keys: ci-debian13-x64-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
+          key: ci-debian13-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-debian13-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
       - run: cd src && cmake --preset vcc && cmake --build --preset vcc
       - uses: actions/upload-artifact@v7
         with:
-          name: debian13-x64-clang23-build
+          name: debian13-clang23-build
           path: |
             build/linux/src
             build/cmake/vcc
@@ -74,10 +74,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: debian13-x64-clang23-generic,    preset: generic }
-          - { name: debian13-x64-clang23-x86,        preset: x86 }
-          - { name: debian13-x64-clang23-vir-checks, preset: checks }
-          - { name: debian13-x64-clang23-vir-passes, preset: passes }
+          - { name: debian13-clang23-generic,    preset: generic }
+          - { name: debian13-clang23-x86,        preset: x86 }
+          - { name: debian13-clang23-vir-checks, preset: checks }
+          - { name: debian13-clang23-vir-passes, preset: passes }
     steps:
       - uses: actions/checkout@v7
       - run: |
@@ -88,7 +88,7 @@ jobs:
         id: setup
       - uses: actions/download-artifact@v8
         with:
-          name: debian13-x64-clang23-build
+          name: debian13-clang23-build
           path: build
       - run: chmod +x build/linux/src/*
       - uses: actions/cache@v6
@@ -114,7 +114,7 @@ jobs:
   # syntax-audit views against their baselines, with the build above (vtest, compile_commands.json).
   # clang-tidy runs here and in the hook only, never as a test (doc/PLAN-no-clang-in-tests.md).
   format-lint:
-    name: debian13-x64-clang23-format-lint
+    name: debian13-clang23-format-lint
     needs: build
     runs-on: ubuntu-24.04
     container:
@@ -132,7 +132,7 @@ jobs:
       - run: apt-get install -y -q --no-install-recommends pre-commit python3-pip python3-venv
       - uses: actions/download-artifact@v8
         with:
-          name: debian13-x64-clang23-build
+          name: debian13-clang23-build
           path: build
       - run: chmod +x build/linux/src/*
       - uses: actions/cache@v6
@@ -168,9 +168,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: debian13-x64-clang23-asan, preset: asan }
-          - { name: debian13-x64-clang23-tsan, preset: tsan }
-          - { name: debian13-x64-gcc14,        preset: gcc }
+          - { name: debian13-clang23-asan, preset: asan }
+          - { name: debian13-clang23-tsan, preset: tsan }
+          - { name: debian13-gcc14,        preset: gcc }
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
