@@ -42254,6 +42254,12 @@ D	112:16	const int
 E	8:15-8:28	lvalue	const int
 E	8:15-8:33	prvalue	bool	1
 E	8:32-8:33	prvalue	int	4
+E	16:15-16:34	lvalue	const int
+E	16:15-16:39	prvalue	bool	1
+E	16:38-16:39	prvalue	int	3
+E	24:15-24:45	lvalue	const unsigned long
+E	24:15-24:51	prvalue	bool	1
+E	24:49-24:51	prvalue	int	13
 E	39:43-39:47	prvalue	bool	1
 E	42:15-42:27	lvalue	const bool
 E	112:20-112:31	lvalue	int ()
@@ -42265,6 +42271,11 @@ E	11:18-11:46	lvalue	const bool
 E	12:17-12:48	prvalue	bool	1
 E	12:18-12:48	lvalue	const bool
 E	13:17-13:43	lvalue	const bool
+E	61:17-61:41	prvalue	bool	1
+E	61:18-61:41	lvalue	const bool
+E	62:17-62:43	prvalue	bool	1
+E	62:18-62:43	lvalue	const bool
+E	63:17-63:38	lvalue	const bool
 @	CXX/temp/temp.constr/temp.constr.normal/p1.cpp	-std=c++2a
 D	117:6	void ()
 D	122:6	void ()

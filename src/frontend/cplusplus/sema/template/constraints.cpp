@@ -25,7 +25,7 @@ namespace cplusplus
  * [temp.concept]/1, /2: template<template-parameter-list> concept C =
  * constraint-expression;.  /3: "A concept-definition shall inhabit a
  * namespace scope"; /4: "A concept shall not have associated
- * constraints" (no requires-clause, which the parser does not give).
+ * constraints": no requires-clause.
  * Recorded as a template whose definition is the constraint-expression,
  * analysed for each concept-id's arguments (concept_id).
  */
@@ -34,6 +34,12 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
 {
     sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
+    /* [temp.concept]/4: "A concept shall not have associated
+       constraints": a requires-clause in its template-head */
+    if (head_constraint(n))
+        return ill_formed(head_constraint(n),
+                          "a concept shall not have associated constraints",
+                          "temp.concept");
     VTRY(r, template_head_parameters(n, parameters, true));
     SyntaxElement concept_name = first_element(definition.elements(1));
     if (definition.size() != 5 || !concept_name.is_token())

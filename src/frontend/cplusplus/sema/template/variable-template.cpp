@@ -35,7 +35,12 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
 {
     sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
-    VTRY(r, template_head_parameters(n, parameters, true, false, false, true));
+    /* [temp.names]/8: a requires-clause, checked where a template-id
+       names the template; a member's (whose out-of-class definitions and
+       specializations must repeat it, [temp.over.link]/6) has no rules */
+    const bool constrained = current_scope.namespace_scope() && !defining_class;
+    VTRY(r, template_head_parameters(n, parameters, true, constrained, false,
+                                     true));
     uint32_t skip = attributes_without_effect_before(declaration);
     auto item = first_element(declaration.elements(skip + 1));
     if (item.is(SyntaxKind::MemberDeclaratorList) && item.size() == 1)
