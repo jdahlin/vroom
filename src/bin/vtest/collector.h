@@ -112,7 +112,9 @@ class Test
         const char
             *flag); /* one more flag of a native test (a computed list) */
     Test &settings_from_source();
-    Test &native_hosted(); /* compiled for the system's headers and libc */
+    Test &native_hosted();
+    Test &native_strict();
+    /* the shared flags without the lenient diagnostics options (code that must compile cleanly) */ /* compiled for the system's headers and libc */
     Test &native_companion(
         const char *
             path); /* one more source of the program (by name, in the source's directory) */
@@ -170,6 +172,7 @@ class Test
         const char *error_contains = nullptr; /* Probe::error_contains */
     };
     struct Recipe {
+        bool strict = false;
         bool hosted = false;
         Array<char *> companions;
         Array<char *> raw_compile;

@@ -140,6 +140,12 @@ Test &Test::compile_with_runtime(const Array<char *> &argv)
     return *this;
 }
 
+Test &Test::native_strict()
+{
+    recipe_.strict = true;
+    return *this;
+}
+
 Test &Test::native_hosted()
 {
     recipe_.hosted = true;
@@ -571,7 +577,7 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             else
                 made = &native_case_add(host, o, out, suite, instance.id,
                                         source, flags, r.hosted, r.plain_ok,
-                                        &r.companions);
+                                        &r.companions, !r.strict);
             if (!made)
                 continue;
             if (r.settings) {

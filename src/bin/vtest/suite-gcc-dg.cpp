@@ -10,6 +10,7 @@
  * -fno-inline, builtins with -fno-inline-functions, each builtin with its -lib.c and main.c.
  */
 #include "collect.h"
+#include "collector.h"
 #include "gcc-directives.h"
 #include <array>
 #include <host/posix.h>
@@ -59,7 +60,7 @@ bool has_loop(const char *source)
     return found;
 }
 
-void one_test(const Host &h, const Options &o, Collected *out,
+void one_test(const Host &h, const Options &o, Collector &collector,
               Array<SkipEntry> &table, const char *suite, const char *root,
               const char *relative, bool torture)
 {
@@ -71,18 +72,18 @@ void one_test(const Host &h, const Options &o, Collected *out,
     DgConfiguration conf;
     dg_configure(source, torture, &conf);
     if (!conf.action) {
-        case_drop(out, name, conf.reason);
+        collector.drop(text_format("%s: %s", name, conf.reason));
         return;
     }
     if (torture && !strcmp(o.level, "-O3") && !has_loop(source)) {
-        case_drop(
-            out, name,
-            "upstream omits the loop configuration for a source without loops");
+        collector.drop(text_format("%s: upstream omits the loop configuration "
+                                   "for a source without loops",
+                                   name));
         return;
     }
     const SkipEntry *skip = skip_find(table, name);
     if (skip && !strcmp(skip->verb, "drop")) {
-        case_drop(out, name, skip->why);
+        collector.drop(text_format("%s: %s", name, skip->why));
         return;
     }
     Array<char *> companions;
@@ -92,7 +93,7 @@ void one_test(const Host &h, const Options &o, Collected *out,
         const char *c = conf.companions[i];
         size_t n = strlen(c);
         if (n < 2 || strcmp(c + n - 2, ".c")) {
-            case_drop(out, name, "non-C companion source");
+            collector.drop(text_format("%s: non-C companion source", name));
             return;
         }
         companions.add() = text_dup(c);
@@ -102,15 +103,22 @@ void one_test(const Host &h, const Options &o, Collected *out,
     level_extras(o, torture, &flags);
     for (int i = 0; i < conf.flags.n; i++)
         flags.add() = conf.flags[i];
-    Case &c = native_case_add(h, o, out, suite, name, path, flags, true, false,
-                              &companions, false);
-    c.output_free = true;
+    Test &test = collector.test(name)
+                     .source(path)
+                     .native({})
+                     .native_hosted()
+                     .native_strict()
+                     .output_free();
+    for (char *flag : flags)
+        test.native_flag(flag);
+    for (char *companion : companions)
+        test.native_companion(companion);
     if (!strcmp(conf.action, "compile") || !strcmp(conf.action, "assemble"))
-        c.build = Case::Build::CompileOnly;
+        test.compile_only();
     if (!strcmp(conf.action, "link"))
-        c.build = Case::Build::LinkOnly;
+        test.link_only();
     if (skip)
-        c.xfail = text_dup(skip->why);
+        test.xfail(skip->why);
 }
 
 void collect_dg(const Host &h, const Options &o, Collected *out)
@@ -124,6 +132,7 @@ void collect_dg(const Host &h, const Options &o, Collected *out)
     Array<SkipEntry> table;
     char *skip = text_format("%s/src/test/gcc-dg/skip.tsv", h.source_root);
     skip_table_read(skip, &table);
+    Collector collector;
     char **names = nullptr;
     int n = directory_names(root, ".c", &names);
     for (int i = 0; i < n; i++) {
@@ -146,14 +155,15 @@ void collect_dg(const Host &h, const Options &o, Collected *out)
             }
         }
         if (run)
-            one_test(h, o, out, table, "gcc-dg", root, names[i], false);
+            one_test(h, o, collector, table, "gcc-dg", root, names[i], false);
     }
     char *torture = text_format("%s/torture", root);
     n = directory_names(torture, ".c", &names);
     for (int i = 0; i < n; i++) {
         char *relative = text_format("torture/%s", names[i]);
-        one_test(h, o, out, table, "gcc-dg", root, relative, true);
+        one_test(h, o, collector, table, "gcc-dg", root, relative, true);
     }
+    collector_cases("gcc-dg", collector, h, o, out);
 }
 
 Suite dg_suite = {
