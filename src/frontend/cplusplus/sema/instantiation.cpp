@@ -1938,9 +1938,17 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
     /* (one defined after the explicit instantiation definition is not
        instantiated by it, [temp.explicit]/12) */
     bool explicit_definition = !b.after_explicit_instantiation;
+    /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
+       its class's explicit instantiation leaves implicit */
+    bool excluded = false;
+    if (name && lookup_id != entity_table[scope].name) {
+        EntityIndex named = entity_table.find(scope, lookup_id);
+        excluded = named && entities[named].gnu_flags.has(
+                                GnuFlag::ExcludeFromExplicitInstantiation);
+    }
     if (entity_table[scope].details().explicitly_instantiated ==
             EntityDetails::InstantiationKind::Definition &&
-        explicit_definition)
+        explicit_definition && !excluded)
         return true;
     /* [temp.explicit]/11: an explicit instantiation declaration names a
        class whose vtable another unit emits: its virtual functions are not
