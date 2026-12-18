@@ -503,11 +503,12 @@ bool Emitter::build(vir::Function *f)
         result_argument.passing.kind == Passing::Kind::Result)
         result_object = b->result_pointer();
     if (has_result && result_argument.aggregate) {
-        named_return = a.index_of(a.named_return_variable(parts.block()));
+        named_return = a.named_return_variable(parts.block());
         /* (one in an inner block with a destructor is destroyed when its
            block is left without a return) */
         QualifiedType destructible;
-        named_inner = named_return && !declares(parts.block(), named_return) &&
+        named_inner = named_return &&
+                      !declares(parts.block(), a.index_of(named_return)) &&
                       a.emitted_destructor(result_argument.type, destructible);
     }
     OwnedArray<Value> pieces;

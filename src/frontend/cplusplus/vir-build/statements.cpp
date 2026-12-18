@@ -504,7 +504,8 @@ bool Emitter::statement(SemanticIndex index)
         if (!operand)
             return refuse("a return without a value");
         if (result_argument.aggregate && named_return &&
-            a.index_of(a.returned_variable(operand)) == named_return)
+            a.index_of(a.returned_variable(operand)) ==
+                a.index_of(named_return))
             return return_named();
         if (result_argument.aggregate)
             return return_object(operand);
