@@ -1266,14 +1266,26 @@ AnalysisResult SemanticAnalysis::ranked_function(
             const OverloadCandidate &c = candidates[i];
             if (!c.function)
                 continue;
-            SourceLocation here =
-                tokens.location(declaring_token(declared_of(c.function)));
+            /* an implicit member has no declaration: its class's */
+            TokenIndex declared = declaring_token(declared_of(c.function));
+            if (!declared && entity_table[c.function].enclosing)
+                declared = declaring_token(
+                    declared_of(entity_table[c.function].enclosing));
+            SourceLocation here = tokens.location(declared);
+            if (constraint_unsatisfied_now(function_of(c.function))) {
+                diagnostics.issue(DiagnosticId::SemaCandidateConstraints, here);
+                continue;
+            }
             size_t count = type_table[c.type.unqualified()].parameter_count;
             size_t first = 0;
             if (c.member)
                 first = 1;
-            if (n - first > count &&
-                !type_table[c.type.unqualified()].variadic) {
+            /* as the viability check: visible default arguments count */
+            size_t defaults =
+                visible_default_arguments(function_of(c.function));
+            bool too_many =
+                n - first > count && !type_table[c.type.unqualified()].variadic;
+            if (too_many || n - first + defaults < count) {
                 diagnostics.issue(DiagnosticId::SemaCandidateArity, here)
                     << static_cast<int64_t>(count)
                     << static_cast<int64_t>(n - first);
@@ -1285,12 +1297,6 @@ AnalysisResult SemanticAnalysis::ranked_function(
                     bad = k;
                     break;
                 }
-            if (n - first < count && bad == first) {
-                diagnostics.issue(DiagnosticId::SemaCandidateArity, here)
-                    << static_cast<int64_t>(count)
-                    << static_cast<int64_t>(n - first);
-                continue;
-            }
             if (bad == n) {
                 diagnostics.issue(DiagnosticId::SemaCandidate, here);
                 continue;

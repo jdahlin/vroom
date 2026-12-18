@@ -1,10 +1,10 @@
 cxx_static_member_definition_instantiation.cpp:6:36: error: overload resolution fails when there is no viable function for 'CannotInit', and the invocation is ill-formed ([over.match])
-    5 | template<typename T> struct X { static T value; };
+    6 | template<typename T> T X<T>::value = 17;
+      |                                    ^
+    7 | struct CannotInit {};
       | - candidate not viable: takes 0 parameters, got 1
       | |
       | candidate not viable: no conversion from 'int' to 'const CannotInit &' for argument 1
-    6 | template<typename T> T X<T>::value = 17;
-      |                                    ^
-cxx_static_member_definition_instantiation.cpp:5:1: note: candidate not viable: takes 0 parameters, got 1
-cxx_static_member_definition_instantiation.cpp:5:1: note: candidate not viable: no conversion from 'int' to 'const CannotInit &' for argument 1
+cxx_static_member_definition_instantiation.cpp:7:1: note: candidate not viable: takes 0 parameters, got 1
+cxx_static_member_definition_instantiation.cpp:7:1: note: candidate not viable: no conversion from 'int' to 'const CannotInit &' for argument 1
 1 error generated.

@@ -2,13 +2,12 @@ cxx_copy_init_after_error.cpp:5:9: error: use of an undeclared identifier ([basi
     5 | int x = undeclared;
       |         ^
 cxx_copy_init_after_error.cpp:7:6: error: overload resolution fails when there is no viable function for 'u', and the invocation is ill-formed ([over.match])
-    5 | int x = undeclared;
+    6 | union u { int a; char *b; };
       | - candidate not viable: takes 0 parameters, got 1
       | |
       | candidate not viable: no conversion from 'int' to 'const u &' for argument 1
-    6 | union u { int a; char *b; };
     7 | u u3 = 1;
       |      ^
-cxx_copy_init_after_error.cpp:5:1: note: candidate not viable: takes 0 parameters, got 1
-cxx_copy_init_after_error.cpp:5:1: note: candidate not viable: no conversion from 'int' to 'const u &' for argument 1
+cxx_copy_init_after_error.cpp:6:1: note: candidate not viable: takes 0 parameters, got 1
+cxx_copy_init_after_error.cpp:6:1: note: candidate not viable: no conversion from 'int' to 'const u &' for argument 1
 2 errors generated.

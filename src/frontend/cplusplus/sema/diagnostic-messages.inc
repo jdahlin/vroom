@@ -12,6 +12,8 @@ DIAGNOSTIC(SemaCandidateConversion, "sema_candidate_conversion", Note, None, "",
            "candidate not viable: no conversion from '%0' to '%1' for argument %2")
 DIAGNOSTIC(SemaCandidateArity, "sema_candidate_arity", Note, None, "",
            "candidate not viable: takes %0 parameters, got %1")
+DIAGNOSTIC(SemaCandidateConstraints, "sema_candidate_constraints", Note, None,
+           "", "candidate not viable: constraints not satisfied")
 DIAGNOSTIC(SemaCandidate, "sema_candidate", Note, None, "",
            "candidate not viable")
 /* [impl.clang] -Wpsabi: the code generator's text (codegen/psabi-warnings.cpp) */

@@ -362,6 +362,9 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
         else if (r.variadic)
             append(next, "...");
         append(next, ")");
+        /* [conv.fctptr]/1: clang prints the non-throwing specification */
+        if (r.non_throwing)
+            append(next, " noexcept");
         spell_type(a, r.operand, next, out);
         return;
     }
@@ -395,6 +398,13 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
     case Type::Kind::Placeholder:
         append(base, "auto");
         break;
+    case Type::Kind::Complex: {
+        /* [ext:gnu_complex] */
+        OwnedBuffer element;
+        append(base, "_Complex ");
+        spell_type(a, r.operand, element, base);
+        break;
+    }
     default:
         append(base, "auto");
         break;
