@@ -161,9 +161,10 @@ NodeIndex Parser::gnu_asm_statement()
     }
     /* asm goto names at least one label: clang's "expected ':'" and
        "expected identifier" */
-    if (seen_goto && section < 4)
+    /* (a basic asm, no ':' at all, takes the qualifier too: clang) */
+    if (seen_goto && section && section < 4)
         return expected("':' to begin the labels of the asm goto", "ext.gnu");
-    if (seen_goto && !labels)
+    if (seen_goto && section && !labels)
         return expected("a label of the asm goto", "ext.gnu");
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end the asm statement", "ext.gnu");

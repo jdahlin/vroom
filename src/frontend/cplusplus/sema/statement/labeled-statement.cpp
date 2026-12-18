@@ -25,16 +25,82 @@ void SemanticAnalysis::collect_labels(SyntaxElement s)
         return;
     if (s.is(SyntaxKind::LambdaExpression, SyntaxKind::ClassSpecifier))
         return;
+    /* [ext:gnu_local_labels] __label__ a, b; names labels of the block it
+       is in; a use of the name in that block (a nested block's own
+       declaration hides it) is that label, apart from a label of the same
+       name elsewhere in the function */
+    if (s.is(SyntaxKind::CompoundStatement)) {
+        TokenIndex outer_begin = block_begin, outer_end = block_end;
+        block_begin = s.first_token();
+        block_end = s.end_token();
+        for (auto child : s.elements())
+            collect_labels(child);
+        block_begin = outer_begin;
+        block_end = outer_end;
+        return;
+    }
+    if (s.is(SyntaxKind::GnuLocalLabelDeclaration)) {
+        for (auto part : s.elements())
+            if (part.is_token() && part.is_identifier()) {
+                LocalLabel d;
+                d.name = tokens.identifier(part.token());
+                d.begin = block_begin;
+                d.end = block_end;
+                OwnedBuffer spelled;
+                tokens.spelling(part.token(), spelled.get());
+                std::array<char, 320> joined = {};
+                int length = snprintf(
+                    joined.data(), joined.size(), "%.*s.%u",
+                    static_cast<int>(std::min<size_t>(spelled.size(), 300)),
+                    spelled.data(),
+                    static_cast<unsigned>(function_state.local_labels.size()));
+                d.renamed = tokens.files.identifiers.intern(
+                    joined.data(), static_cast<size_t>(length));
+                function_state.local_labels.append(d);
+            }
+        return;
+    }
     if (s.is(SyntaxKind::LabeledStatement) && s.size() &&
         first_element(s.elements()).is_token() &&
         first_element(s.elements()).is_identifier()) {
         LabelRecord l;
-        l.name = tokens.identifier(first_element(s.elements()).token());
+        l.name = label_name(first_element(s.elements()).token());
         l.point.at = first_element(s.elements()).token();
         function_state.labels.append(l);
     }
     for (auto child : s.elements())
         collect_labels(child);
+}
+
+/* the label a name at a token is: the innermost block's __label__
+   declaration of it around the token, else the name itself */
+uint32_t SemanticAnalysis::label_name(TokenIndex at)
+{
+    uint32_t name = tokens.identifier(at);
+    uint32_t found = name;
+    TokenIndex smallest_begin = {};
+    bool any = false;
+    for (const LocalLabel &d : function_state.local_labels)
+        if (d.name == name && d.begin <= at && at < d.end &&
+            (!any || smallest_begin < d.begin)) {
+            found = d.renamed;
+            smallest_begin = d.begin;
+            any = true;
+        }
+    return found;
+}
+
+/* [ext:gnu_local_labels] the declaration itself: the block's labels were
+   collected before its statements; no code */
+AnalysisResult
+SemanticAnalysis::gnu_local_label_declaration(GnuLocalLabelDeclaration n,
+                                              SemanticIndex &built)
+{
+    if (!function_state.active)
+        return not_supported_because(n, "ext.gnu",
+                                     "a local label outside a function body");
+    built = statement_node(SemanticNode::Kind::NullStatement, n.first_token());
+    return AnalysisResult::WellFormed;
 }
 
 /*
@@ -82,7 +148,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
             }
         SemanticIndex labelled = {};
         AnalysisResult r = statement(last, labelled);
-        const NodeOperands label = {.value = tokens.identifier(first)};
+        const NodeOperands label = {.value = label_name(first)};
         built = statement_node(SemanticNode::Kind::IdentifierLabel, first,
                                labelled, 0, 0, 0, &label);
         return r;

@@ -1,0 +1,4 @@
+gcc: accept
+vcc: refused
+verdict: refused
+refused: cannot compile function 'test': VIR: inline asm: a tied input of no register output

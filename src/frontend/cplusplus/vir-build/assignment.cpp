@@ -268,10 +268,20 @@ Value Emitter::increment(const SemanticNode &n, Place &p)
         return atomic_increment(n, p);
     if (!place(increment_node.operand(), p))
         return {};
-    if (p.scalar == Scalar::Bool)
-        return refused("an increment of a bool");
     auto k = n.increment();
     Value old = b->load(p);
+    if (p.scalar == Scalar::Bool) {
+        /* [expr.pre.incr]/1 (C++14, removed in C++17): "If the operand is
+           of type bool, it is set to true"; a decrement is ill-formed */
+        if (k != IncrementKind::PreIncrement &&
+            k != IncrementKind::PostIncrement)
+            return refused("a decrement of a bool");
+        Value truth = b->integer(old.type, 1);
+        b->store(p, truth);
+        if (k == IncrementKind::PostIncrement)
+            return old;
+        return truth;
+    }
     bool down =
         k == IncrementKind::PreDecrement || k == IncrementKind::PostDecrement;
     if (p.scalar == Scalar::Ptr) {

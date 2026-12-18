@@ -916,6 +916,8 @@ enum class ExtensionKeyword : uint8_t {
     CallingConvention,
     /* [ext:microsoft_type_keywords] __int64, _int64: long long */
     Int64,
+    /* [ext:gnu_local_labels] __label__ */
+    LocalLabel,
 };
 
 /*
@@ -1458,6 +1460,7 @@ class Parser
     NodeIndex gnu_extension_expression();
     /* ---- ext/gnu/asm-statement.cpp: asm volatile ("..." : out : in : clobbers); */
     NodeIndex gnu_asm_statement();
+    NodeIndex gnu_local_label_declaration();
     NodeIndex gnu_asm_operand();
     bool gnu_asm_string(const char *what);
     /* ---- ext/gnu/labels-as-values.cpp: &&label, goto *p; */

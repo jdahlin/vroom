@@ -217,6 +217,13 @@ PRODUCTION(gnu_labels_as_values, "gnu-label-address", "&& identifier")
 PRODUCTION(gnu_labels_as_values, "jump-statement", "gnu-computed-goto")
 PRODUCTION(gnu_labels_as_values, "gnu-computed-goto", "goto * expression ;")
 
+/* ---- GCC manual 6.4, Locally Declared Labels ---- */
+
+PRODUCTION(gnu_local_labels, "statement", "gnu-local-label-declaration")
+PRODUCTION(gnu_local_labels, "gnu-local-label-declaration", "__label__ gnu-local-label-list ;")
+PRODUCTION(gnu_local_labels, "gnu-local-label-list", "identifier")
+PRODUCTION(gnu_local_labels, "gnu-local-label-list", "gnu-local-label-list , identifier")
+
 /* ---- GCC manual 6.8, Conditionals with Omitted Operands ---- */
 
 PRODUCTION(gnu_conditional_omitted, "conditional-expression",

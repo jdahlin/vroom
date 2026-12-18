@@ -1,3 +1,6 @@
 clang: reject
 vcc: reject
-verdict: agree
+verdict: other-lines
+error: expected a declarator ([dcl.decl])
+reference lines: 17 26 39 60 61 79 100 124 132 194
+our lines: 43 60 61 100 124 132

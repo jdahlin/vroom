@@ -1,0 +1,6 @@
+gcc: reject
+vcc: reject
+verdict: other-lines
+error: 'arm_sve.h' file not found
+reference lines: 15 16
+our lines: 

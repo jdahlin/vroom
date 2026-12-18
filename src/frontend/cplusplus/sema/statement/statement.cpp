@@ -84,6 +84,9 @@ AnalysisResult SemanticAnalysis::statement(SyntaxElement s,
         },
         [&](GnuComputedGoto c) { return gnu_computed_goto(c, built); },
         [&](GnuAsmStatement c) { return gnu_asm_statement(c, built); },
+        [&](GnuLocalLabelDeclaration c) {
+            return gnu_local_label_declaration(c, built);
+        },
         [&](MicrosoftSehTryStatement c) {
             return microsoft_seh_try_statement(c);
         },
@@ -310,8 +313,9 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
             bool scope =
                 ((spelling.size() == 5 &&
                   !memcmp(spelling.data(), "clang", 5)) ||
-                 (spelling.size() == 3 &&
-                  !memcmp(spelling.data(), "gnu", 3))) &&
+                 (spelling.size() == 3 && !memcmp(spelling.data(), "gnu", 3)) ||
+                 (spelling.size() == 4 &&
+                  !memcmp(spelling.data(), "msvc", 4))) &&
                 is_operator(tokens[t + 1], PreprocessingOpOrPunc::ColonColon);
             bool wrapper =
                 scope || (spelling.size() == 13 &&

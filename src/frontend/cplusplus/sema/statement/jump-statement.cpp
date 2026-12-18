@@ -61,7 +61,7 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
             return not_supported_because(n, "stmt.goto",
                                          "a goto that is not to an identifier");
         GotoRecord g;
-        g.name = tokens.identifier(first_element(n.elements(1)).token());
+        g.name = label_name(first_element(n.elements(1)).token());
         g.point.scope = current_scope;
         g.point.at = first_element(n.elements()).token();
         g.point.region = function_state.jump_region;

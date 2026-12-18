@@ -1,0 +1,6 @@
+gcc: reject
+vcc: reject
+verdict: other-lines
+error: invalid lvalue in asm input for constraint 'm'
+reference lines: 12 15 16 25
+our lines: 15 16

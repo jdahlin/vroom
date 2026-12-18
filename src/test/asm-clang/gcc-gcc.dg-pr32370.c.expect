@@ -1,0 +1,3 @@
+gcc: reject
+vcc: accept
+verdict: we-accept

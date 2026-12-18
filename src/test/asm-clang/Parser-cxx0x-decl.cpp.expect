@@ -1,3 +1,6 @@
 clang: reject
 vcc: reject
-verdict: agree
+verdict: other-lines
+error: expected '{' to begin the enum-specifier's enumerator-list ([dcl.enum])
+reference lines: 25 26 33 34 35 37 41 44 47 48 49 50 51 52 54 55 56 57 58 59 68 71 74 75 78 81 85 88 123 124 125 126 149 150 154 155 159 163 164 165 167 168 169 171 172 177 185 189 192 195 215 216 217 218 225
+our lines: 1 23 33 34 35 37 41 44 47 48 49 50 51 52 54 55 56 57 58 59 69 75 81 85 88 123 125 126 147 149 163 164 167 168 171 172

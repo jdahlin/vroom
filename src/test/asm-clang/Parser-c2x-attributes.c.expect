@@ -1,3 +1,6 @@
 clang: reject
 vcc: reject
-verdict: agree
+verdict: other-lines
+error: expected identifier
+reference lines: 11 14 17 19 24 31 42 43 44 48 49 56 57 71 124 125 126 127 147 151 154 156 159
+our lines: 14 17 42 43 49 57 124 126 147 151 159

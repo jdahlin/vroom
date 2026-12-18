@@ -1226,7 +1226,14 @@ CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a)
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     uint32_t loc = cc::tok(c)->loc;
 
+    /* clang: the label is an ordinary string literal, and not an empty one */
+    bool wide = cc::token_kind_is_string(cc::tok(c)->kind) &&
+                cc::tok(c)->kind != lex::LexTokenString;
     a->asmname = cc::attribute_string_parse(c, 0);
+    if (wide)
+        cc::report_error(c, loc, "cannot use wide string literal in 'asm'");
+    else if (a->asmname && !*c->strs[a->asmname - 1].s)
+        cc::report_error(c, loc, "cannot use an empty string literal in 'asm'");
     cc::token_expect(c, lex::LexTokenRightParen, "')'");
     return loc;
 }

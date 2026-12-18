@@ -116,6 +116,7 @@ VPRIV int gnu_register_variable_number(bool x64, const char *name,
                 return gnu_register_other;
         if (numbered("r", 30, '\0') >= 0 || numbered("v", 31, '\0') >= 0 ||
             numbered("q", 31, '\0') >= 0 || numbered("d", 31, '\0') >= 0 ||
+            numbered("h", 31, '\0') >= 0 || numbered("b", 31, '\0') >= 0 ||
             numbered("s", 31, '\0') >= 0 || numbered("z", 31, '\0') >= 0 ||
             numbered("p", 15, '\0') >= 0 || numbered("pn", 15, '\0') >= 0)
             return gnu_register_other;
@@ -297,11 +298,11 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
             /* (the statement's ';' is no clobber: it was one, empty) */
             clobbers.append(c.token().index());
         } else if (section == 4 && c.is_identifier()) {
-            labels.append(tokens.identifier(c.token()));
+            labels.append(label_name(c.token()));
             /* [stmt.dcl]/3: each label is a jump's target, checked with the
                gotos' at the function's end */
             GotoRecord g;
-            g.name = tokens.identifier(c.token());
+            g.name = label_name(c.token());
             g.point.scope = current_scope;
             g.point.at = c.token();
             g.point.region = function_state.jump_region;
