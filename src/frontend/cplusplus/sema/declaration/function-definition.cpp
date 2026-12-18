@@ -857,7 +857,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     if (function_state.coroutine)
         result = worse(result, coroutine_finish(definition));
     if (!function_state.label_addresses.empty())
-        label_address_functions.append(index_of(function_state.function));
+        label_address_functions.append(
+            function_of(index_of(function_state.function)));
     current_scope = outer_scope;
     function_state.active = false;
     function_state.function = none_value;

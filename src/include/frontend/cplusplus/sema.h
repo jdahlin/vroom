@@ -3336,7 +3336,7 @@ class SemanticAnalysis
     mutable OwnedArray<uint32_t> local_entity_ordinals;
     /* the closure types made, in increasing order: numbering one among
        its context's looks at these, not at every entity */
-    OwnedArray<EntityIndex> closure_entities;
+    OwnedArray<sema::Class> closure_entities;
     /* [expr.const]/4: the values of the variables marked wide_value */
     struct WideVariable {
         EntityIndex entity = 0;
@@ -3438,7 +3438,7 @@ class SemanticAnalysis
     /* the static data members a constexpr declaration at namespace scope
        defines or redeclares ([depr.static.constexpr]/1): emitted weak,
        whether used or not */
-    OwnedArray<EntityIndex> weak_static_members;
+    OwnedArray<sema::Variable> weak_static_members;
     /* the non-static data members of the classes (entity::first_member) */
     OwnedArray<EntityIndex> class_members;
     /* the direct base class subobjects of the classes (entity::first_base) */
@@ -3819,7 +3819,7 @@ class SemanticAnalysis
        lambda whose closure has no mangling number ($_N, in the order the
        symbols of their members are made); numbered only when allowed (by
        lowering) */
-    mutable OwnedArray<EntityIndex> unnumbered_closures;
+    mutable OwnedArray<sema::Declared> unnumbered_closures;
     mutable bool number_closures = false;
 
     /* [stmt.dcl]/2, [class.temporary]/4: the destructor of the object of
@@ -11127,7 +11127,7 @@ class SemanticAnalysis
     OwnedArray<ParameterMeaning> postponed_parameters;
     /* emitted_functions_needed's functions and variables not yet needed,
        and the entities it has looked at */
-    OwnedArray<EntityIndex> emitted_candidates;
+    OwnedArray<sema::Declared> emitted_candidates;
     OwnedArray<Inert, EntityIndex> emitted_inert;
     uint32_t emitted_scanned = 1;
     OwnedArray<PostponedBody> postponed_bodies;
@@ -11745,7 +11745,7 @@ class SemanticAnalysis
         return a.count + 1;
     }
     /* [ext:gnu_labels_as_values] the functions that take a label's address */
-    OwnedArray<EntityIndex> label_address_functions;
+    OwnedArray<sema::Function> label_address_functions;
     bool takes_label_address(sema::Function f) const
     {
         for (EntityIndex g : label_address_functions)
