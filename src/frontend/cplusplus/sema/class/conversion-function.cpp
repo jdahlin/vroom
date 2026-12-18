@@ -233,8 +233,15 @@ AnalysisResult SemanticAnalysis::qualified_conversion_type(
     SyntaxRef declaration, SyntaxRef conversion, QualifiedType &type)
 {
     size_t unsupported_before = unsupported.size();
-    AnalysisResult r = conversion_type(conversion, type);
     SyntaxElement q = DeclaratorParts::of_declaration(declaration).qualifier();
+    /* [class.access]/6: the names of a member's declarator are accessed as
+       the member's own (S::operator S::safe_bool, a private typedef) */
+    Optional<sema::Scope> context =
+        optional_scope(scope_of(declarator_access_class(declaration)));
+    if (!context)
+        context = access_class;
+    ScopedValue<Optional<sema::Scope>> member_access(access_class, context);
+    AnalysisResult r = conversion_type(conversion, type);
     if (r == AnalysisResult::WellFormed || !q)
         return r;
     VTRY_VALUE(ns, nested_name_specifier(q));
