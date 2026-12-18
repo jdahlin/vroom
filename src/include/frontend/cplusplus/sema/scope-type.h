@@ -7,7 +7,29 @@
 
 #include "frontend/cplusplus/sema/declared-type.h"
 
-namespace cplusplus::sema
+namespace cplusplus
+{
+
+/* ---- name lookup ([basic.lookup]) ---- */
+/* which declarations a lookup considers */
+enum class LookupFilter : uint8_t {
+    /* all ([basic.lookup]/1) */
+    Any,
+    /* [basic.lookup.elab]/1: "ignoring any non-type names that have
+       been declared" */
+    Types,
+    /* [basic.lookup.qual]/1: "lookup of the name preceding that ::
+       considers only namespaces, types, and templates whose
+       specializations are types" */
+    Scopes,
+    /* [basic.lookup.udir]/1: "only namespace names are considered" */
+    Namespaces,
+    /* [over.match.oper]/3.2: "all member functions are ignored": the
+       scopes of classes are not searched */
+    NonMembers,
+};
+
+namespace sema
 {
 
 /* [basic.scope]: a namespace, class, function or block whose names are
@@ -51,6 +73,9 @@ class Scope : public Node
     EntityIndex bound(uint32_t name) const;
     /* NAME is bound here by a using-declaration, not declared here */
     bool bound_by_using(uint32_t name) const;
+    /* what NAME is bound to in this scope itself, as the filter sees it
+       (none if nothing; [basic.lookup]) */
+    Optional<Declared> find(uint32_t name, LookupFilter filter) const;
     /* [namespace.def]/7: scope or an element of its inline namespace set */
     bool in_inline_namespace_set_of(Scope scope) const;
 
@@ -87,6 +112,8 @@ class ScopeDeclaration : public Scope
     SemanticAnalysis *writer{};
 };
 
-} // namespace cplusplus::sema
+} // namespace sema
+
+} // namespace cplusplus
 
 #endif

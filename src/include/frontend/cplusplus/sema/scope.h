@@ -30,6 +30,10 @@ inline EntityIndex Scope::bound(uint32_t name) const
 {
     return current_analysis().entity_table.find(index(), name);
 }
+inline Optional<Declared> Scope::find(uint32_t name, LookupFilter filter) const
+{
+    return current_analysis().declared_in(*this, name, filter);
+}
 inline bool Scope::bound_by_using(uint32_t name) const
 {
     return current_analysis().entity_table.bound_by_using(index(), name);

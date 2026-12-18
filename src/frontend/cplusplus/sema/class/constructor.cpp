@@ -2408,7 +2408,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            denotes it, a typedef-name (ICU's `using UNF = ...; : UNF(x)`)
            included, unless a member of that name hides it */
         uint32_t name = tokens.identifier(sole_id.token());
-        EntityIndex found = index_of(declared_in(c, name, LookupFilter::Any));
+        EntityIndex found = index_of(c.scope().find(name, LookupFilter::Any));
         if (!found)
             found = with_value(current_scope, c, [&] { return lookup(name); });
         if (found && entity_table[found].kind == Entity::Kind::TypedefName) {
@@ -2577,7 +2577,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                       "class.base.init");
                 /* ([temp.variadic]/7: in a pack expansion a base pack's
                    name is its element) */
-                e = index_of(declared_in(c, name, LookupFilter::Any));
+                e = index_of(c.scope().find(name, LookupFilter::Any));
             }
             EntityIndex found_name = e;
             EntityIndex named_base = {};

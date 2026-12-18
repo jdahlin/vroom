@@ -1011,8 +1011,8 @@ void SemanticAnalysis::check_late_undeclared_calls()
             continue;
         bool found = false;
         for (uint32_t i = 0; i < c.space_count && !found; i++)
-            found = declared_in(late_undeclared_spaces[c.first_space + i],
-                                c.name, LookupFilter::Any)
+            found = late_undeclared_spaces[c.first_space + i]
+                        .find(c.name, LookupFilter::Any)
                         .has_value();
         if (found)
             continue;

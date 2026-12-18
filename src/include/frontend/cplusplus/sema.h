@@ -4385,22 +4385,6 @@ class SemanticAnalysis
     EntityIndex lookup(uint32_t name) const;
     /* ---- name lookup ([basic.lookup], basic/name-lookup.cpp) ---- */
     /* which declarations a lookup considers */
-    enum class LookupFilter : uint8_t {
-        /* all ([basic.lookup]/1) */
-        Any,
-        /* [basic.lookup.elab]/1: "ignoring any non-type names that have
-           been declared" */
-        Types,
-        /* [basic.lookup.qual]/1: "lookup of the name preceding that ::
-           considers only namespaces, types, and templates whose
-           specializations are types" */
-        Scopes,
-        /* [basic.lookup.udir]/1: "only namespace names are considered" */
-        Namespaces,
-        /* [over.match.oper]/3.2: "all member functions are ignored": the
-           scopes of classes are not searched */
-        NonMembers,
-    };
     /* what a lookup found */
     struct LookupResult {
         /* the entity the name denotes, 0 if there is none or more than

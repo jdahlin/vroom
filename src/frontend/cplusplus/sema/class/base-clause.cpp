@@ -679,7 +679,7 @@ EntityIndex SemanticAnalysis::class_member_lookup(sema::Class c, uint32_t name,
                                                   LookupFilter filter) const
 {
     require_complete(c);
-    if (EntityIndex e = index_of(declared_in(c, name, filter)))
+    if (EntityIndex e = index_of(c.scope().find(name, filter)))
         if (!names_template_argument(c, name, declared_of(e)))
             return e;
     return base_member_lookup(c, name, ambiguous, filter);

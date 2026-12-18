@@ -228,8 +228,7 @@ bool SemanticAnalysis::declared_around(sema::Scope space_scope,
     sema::Scope space = space_scope;
     while (space != global_scope()) {
         space = declaring_scope(space);
-        const Optional<sema::Declared> e =
-            declared_in(space, name, LookupFilter::Any);
+        const Optional<sema::Declared> e = space.find(name, LookupFilter::Any);
         /* (one the definition's lookup sees) */
         if (e && !all_past_horizon(e.value()))
             return true;
@@ -365,7 +364,7 @@ SemanticAnalysis::renamed_parameter(Optional<sema::Class> s_class,
             current_declaration.end_token() <= d.definition.first_token())
             continue;
         const Optional<sema::Declared> own =
-            declared_in(scope_at(d.names), name, filter);
+            scope_at(d.names).find(name, filter);
         if (!own)
             continue;
         bool class_parameter = false;
@@ -700,7 +699,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             }
         }
         if (is_namespace(declared_or_none(s))) {
-            EntityIndex e = index_of(declared_in(s, name, filter));
+            EntityIndex e = index_of(s.find(name, filter));
             /* (the alias's own name: an enclosing namespace's is meant;
                what else is declared after it is the horizon's) */
             if (e && locus &&
@@ -721,7 +720,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             for (const VisibleNamespace &v : visible) {
                 if (v.appears_in != s)
                     continue;
-                e = index_of(declared_in(v.nominated, name, filter));
+                e = index_of(v.nominated.find(name, filter));
                 /* [basic.scope.pdecl]: a type the nominated namespace
                    declares after the point of lookup is not there yet */
                 if (e && lookup_horizon &&
@@ -762,7 +761,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             /* (the scope's own binding, a template-parameter's name
                included: [temp.local]) */
             require_complete(declared_or_none(s));
-            EntityIndex e = index_of(declared_in(s, name, filter));
+            EntityIndex e = index_of(s.find(name, filter));
             if (!e)
                 e = base_member_lookup(class_of(s), name, ambiguous, filter);
             /* (a member alias template named as a template of an
@@ -804,14 +803,14 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     scope_at(e).bound(name) == e)
                     in = e;
                 if (scope_at(in).bound(name) == e)
-                    e = index_of(declared_in(scope_at(in), name, filter));
+                    e = index_of(scope_at(in).find(name, filter));
                 if (e && !r.entity)
                     r.naming_class = declared_or_none(s);
                 if (e)
                     found_also(r, declared_of(e), declared_or_none(in));
             }
         } else {
-            const Optional<sema::Declared> e = declared_in(s, name, filter);
+            const Optional<sema::Declared> e = s.find(name, filter);
             if (e)
                 found_also(r, e.value(), declared_or_none(s));
         }
@@ -955,8 +954,7 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
         }
         bool found = false;
         for (size_t i = first; i < searched.size(); i++) {
-            const Optional<sema::Declared> e =
-                declared_in(searched[i], name, filter);
+            const Optional<sema::Declared> e = searched[i].find(name, filter);
             if (!e) {
                 if (searched[i].entity().unknown_names)
                     mark_unknown(r,
@@ -1076,11 +1074,11 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
             return r;
         EntityIndex in = declared_of(e).entity().enclosing;
         if (scope_at(in).bound(name) == e)
-            e = index_of(declared_in(scope_at(in), name, filter));
+            e = index_of(scope_at(in).find(name, filter));
         if (e)
             found_also(r, declared_of(e), declared_or_none(in));
     } else {
-        const Optional<sema::Declared> e = declared_in(scope, name, filter);
+        const Optional<sema::Declared> e = scope.find(name, filter);
         if (e)
             found_also(r, e.value(), declared_or_none(scope));
     }
