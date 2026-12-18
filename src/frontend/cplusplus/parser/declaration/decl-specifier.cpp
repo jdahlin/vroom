@@ -277,8 +277,15 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                parameter (template<class B> struct M : B) is the argument's:
                no type without typename.  M<A, I>::initialize(x); is a call,
                not a declaration */
-            if (class_name && class_known && p.names.has_dependent_base(scope))
+            if (class_name && class_known &&
+                p.names.has_dependent_base(scope)) {
+                /* outside a template nothing is dependent, and a name with
+                   a declarator-id after it (S::iterator it;) can only be a
+                   type: the argument's base member, for analysis to find */
+                if (!p.names.within_template() && p.at_identifier(after))
+                    return NameClass::Unknown;
                 return NameClass::Dependent;
+            }
             return NameClass::Unknown;
         default:
             return NameClass::NotAType;
