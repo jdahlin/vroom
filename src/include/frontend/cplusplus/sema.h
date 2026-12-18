@@ -5061,6 +5061,15 @@ class SemanticAnalysis
         TokenIndex at = 0;
     };
     OwnedArray<UsingDirectiveRecord> using_directives;
+    /* where a using-declaration made a class or typedef name visible in a
+       scope: a lookup before it (a template's definition, analysed late)
+       does not see it ([basic.scope.pdecl]) */
+    struct UsingTypeSite {
+        sema::Scope scope;
+        uint32_t name = 0;
+        TokenIndex at = 0;
+    };
+    OwnedArray<UsingTypeSite> using_type_sites;
     /* ... by their scope */
     mutable RecordChains using_directives_by_scope;
     /* lookup_unqualified's namespaces made visible by the directives of a

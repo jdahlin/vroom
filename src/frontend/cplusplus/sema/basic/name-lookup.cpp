@@ -726,13 +726,28 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             /* [basic.scope.pdecl]: a type name declared after the point of
                lookup is not there yet either; an enclosing namespace's
                declaration of the name is meant */
+            bool past = false;
             if (e && lookup_horizon &&
                 (entity_table[e].kind == Entity::Kind::TypedefName ||
-                 entity_table[e].kind == Entity::Kind::ClassType) &&
-                declaring_token(declared_of(e)) > lookup_horizon &&
-                declared_around(s, name)) {
-                horizon_hidden++;
-                e = 0;
+                 entity_table[e].kind == Entity::Kind::ClassType)) {
+                past = declaring_token(declared_of(e)) > lookup_horizon;
+                /* (a using-declaration's own place, not the class's) */
+                if (!past && entity_table.bound_by_using(s, name))
+                    for (const UsingTypeSite &u : using_type_sites)
+                        if (u.scope == s && u.name == name &&
+                            u.at > lookup_horizon)
+                            past = true;
+            }
+            if (past) {
+                /* (or the one a using-directive nominates there) */
+                bool elsewhere = declared_around(s, name);
+                for (const VisibleNamespace &v : visible)
+                    if (v.appears_in == s && v.nominated.find(name, filter))
+                        elsewhere = true;
+                if (elsewhere) {
+                    horizon_hidden++;
+                    e = 0;
+                }
             }
             if (e)
                 found_also(r, declared_of(e), declared_or_none(s));
