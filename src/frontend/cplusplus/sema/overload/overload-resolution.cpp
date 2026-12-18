@@ -1246,10 +1246,74 @@ AnalysisResult SemanticAnalysis::ranked_function(
             none_viable.value() = true;
             return AnalysisResult::WellFormed;
         }
-        return ill_formed(at,
-                          "overload resolution fails when there is no viable "
-                          "function, and the invocation is ill-formed",
-                          "over.match");
+        OwnedBuffer rule;
+        auto add = [&](const char *text) {
+            common::buffer_append(rule.get(), text, strlen(text));
+        };
+        add("overload resolution fails when there is no viable function");
+        for (const OverloadCandidate &c : candidates)
+            if (c.function && entity_table[c.function].name) {
+                add(" for '");
+                spell_name(entity_table[c.function].name, rule);
+                add("'");
+                break;
+            }
+        add(", and the invocation is ill-formed");
+        common::buffer_append(rule.get(), "", 1);
+        AnalysisResult failed = ill_formed(at, rule.data(), "over.match");
+        /* a candidate's note: the first argument it cannot take */
+        for (size_t i = 0; i < candidates.size(); i++) {
+            const OverloadCandidate &c = candidates[i];
+            if (!c.function)
+                continue;
+            /* an implicit member has no declaration: its class's */
+            TokenIndex declared = declaring_token(declared_of(c.function));
+            if (!declared && entity_table[c.function].enclosing)
+                declared = declaring_token(
+                    declared_of(entity_table[c.function].enclosing));
+            SourceLocation here = tokens.location(declared);
+            if (constraint_unsatisfied_now(function_of(c.function))) {
+                diagnostics.issue(DiagnosticId::SemaCandidateConstraints, here);
+                continue;
+            }
+            size_t count = type_table[c.type.unqualified()].parameter_count;
+            size_t first = 0;
+            if (c.member)
+                first = 1;
+            /* as the viability check: visible default arguments count */
+            size_t defaults =
+                visible_default_arguments(function_of(c.function));
+            bool too_many =
+                n - first > count && !type_table[c.type.unqualified()].variadic;
+            if (too_many || n - first + defaults < count) {
+                diagnostics.issue(DiagnosticId::SemaCandidateArity, here)
+                    << static_cast<int64_t>(count)
+                    << static_cast<int64_t>(n - first);
+                continue;
+            }
+            size_t bad = n;
+            for (size_t k = first; k < n && k - first < count; k++)
+                if (ics[i * width + 1 + k].kind == Sequence::Form::Bad) {
+                    bad = k;
+                    break;
+                }
+            if (bad == n) {
+                diagnostics.issue(DiagnosticId::SemaCandidate, here);
+                continue;
+            }
+            size_t k = bad;
+            if (c.reversed)
+                k = n - 1 - bad;
+            OwnedBuffer from, to;
+            spell_type_name(arguments[k].type, from);
+            spell_type_name(
+                type_table.parameters(c.type.unqualified())[bad - first], to);
+            diagnostics.issue(DiagnosticId::SemaCandidateConversion, here)
+                    .text(from.data(), from.size())
+                    .text(to.data(), to.size())
+                << static_cast<int64_t>(bad - first + 1);
+        }
+        return failed;
     }
     /* default arguments that are not known matter only where such a
        candidate is chosen, or is not worse than the one chosen */

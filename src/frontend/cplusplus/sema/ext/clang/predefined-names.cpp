@@ -362,6 +362,9 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
         else if (r.variadic)
             append(next, "...");
         append(next, ")");
+        /* [conv.fctptr]/1: clang prints the non-throwing specification */
+        if (r.non_throwing)
+            append(next, " noexcept");
         spell_type(a, r.operand, next, out);
         return;
     }
@@ -395,6 +398,13 @@ static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
     case Type::Kind::Placeholder:
         append(base, "auto");
         break;
+    case Type::Kind::Complex: {
+        /* [ext:gnu_complex] */
+        OwnedBuffer element;
+        append(base, "_Complex ");
+        spell_type(a, r.operand, element, base);
+        break;
+    }
     default:
         append(base, "auto");
         break;
@@ -1211,7 +1221,7 @@ SemanticAnalysis::function_around_block(Optional<sema::Function> f) const
         if (block_functions[i - 1].call == at)
             at = block_functions[i - 1].outer;
     if (at == index_of(f))
-        return EntityIndex();
+        return {};
     return at;
 }
 
@@ -1252,6 +1262,17 @@ bool SemanticAnalysis::predefined_name_text(Optional<sema::Function> f,
     }
     unqualified_function_name(lazy(), index_of(f), out);
     return true;
+}
+
+void SemanticAnalysis::spell_type_name(QualifiedType t, OwnedBuffer &out)
+{
+    OwnedBuffer none;
+    spell_type(*this, t, none, out);
+}
+
+void SemanticAnalysis::spell_name(uint32_t name, OwnedBuffer &out)
+{
+    append_identifier(*this, name, out);
 }
 
 /* the characters of __PRETTY_FUNCTION__ in f, kept for the lowering
