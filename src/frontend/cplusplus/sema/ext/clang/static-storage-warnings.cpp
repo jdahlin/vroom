@@ -29,7 +29,7 @@ void SemanticAnalysis::warn_static_storage(EntityIndex e,
         !x.first_declaration ||
         (x.enclosing && entity_table[x.enclosing].instantiation))
         return;
-    bool in_block = enclosing_function(entity_table, e) != 0;
+    bool in_block = declared_of(e).enclosing_function() != 0;
     DiagnosticId id = DiagnosticId::SemaExitTimeDestructor;
     if (!destroyed) {
         if (!dynamic_initialization || in_block)

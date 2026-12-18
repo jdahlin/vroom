@@ -16,7 +16,7 @@ bool type_without_linkage(QualifiedType t)
                class's, class_specifier) */
             return !x.name && !x.details().linkage_name &&
                    x.linkage_of_name != Entity::Linkage::External &&
-                   !visible_local_class(analysis.entity_table, r.entity);
+                   !analysis.declared_of(r.entity).visible_local_class();
         }
         case Type::Kind::Pointer:
         case Type::Kind::LvalueReference:
