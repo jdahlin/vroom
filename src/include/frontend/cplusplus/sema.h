@@ -8079,7 +8079,8 @@ class SemanticAnalysis
                                              TypeIndex &type);
     /* [dcl.enum]: an enumerator named by an id-expression */
     AnalysisResult enumerator_value(TokenIndex t, sema::Enumerator e,
-                                    ExpressionMeaning &m);
+                                    ExpressionMeaning &m,
+                                    Optional<sema::Class> through = {});
     /* [dcl.type.elab]: class-key identifier, the class's type */
     AnalysisResult elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                              TypeIndex &type);

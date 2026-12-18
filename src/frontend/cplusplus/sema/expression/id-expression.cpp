@@ -959,9 +959,8 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (entity_table[e].kind == Entity::Kind::Enumerator) {
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
            has its access in the naming class */
-        VTRY(allowed, member_access_allowed(t, declared_of(e), c.as_class()));
         m = ExpressionMeaning();
-        return enumerator_value(t, enumerator_of(e), m);
+        return enumerator_value(t, enumerator_of(e), m, c.as_class());
     }
     const Entity &x = entity_table[e];
     if (x.details().member_templates)
