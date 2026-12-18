@@ -2385,6 +2385,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     /* [impl.clang] no_destroy: only for a variable of static or thread
        storage duration, whose destructor is then not odr-used */
     const bool no_destroy = gnu_flags.has(GnuFlag::NoDestroy);
+    /* (a redeclaration keeps what an earlier one gave the entity) */
+    const bool destructor_unused =
+        no_destroy ||
+        (kind == Entity::Kind::Variable &&
+         entity_table[declared_entity].gnu_flags.has(GnuFlag::NoDestroy));
     if (r == AnalysisResult::WellFormed && no_destroy &&
         (kind != Entity::Kind::Variable ||
          entity_table[declared_entity].automatic))
@@ -2393,7 +2398,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                           "variable with static or thread storage duration",
                           "ext.gnu");
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
-        entity_table[declared_entity].defined && !no_destroy)
+        entity_table[declared_entity].defined && !destructor_unused)
         require_destructor_definition(type);
     /* [ext:clang_vla] a variable length array is an automatic variable's */
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
@@ -2414,8 +2419,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        potentially invoked" for an object defined here: a deleted one is
        ill-formed (as clang) [impl.clang] */
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
-        entity_table[declared_entity].defined && !s.extern_ && !no_destroy &&
-        !entity_table[declared_entity].nonstatic_member) {
+        entity_table[declared_entity].defined && !s.extern_ &&
+        !destructor_unused && !entity_table[declared_entity].nonstatic_member) {
         Optional<sema::Class> record = element_class(element_type(type));
         if (record && record->declared() && destructor_deleted(record.value()))
             return ill_formed(declaration,

@@ -270,6 +270,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
             while (!names.empty()) {
                 SyntaxElement a = names.back();
                 names.resize(names.size() - 1);
+                bool with_arguments = false;
                 if (!a.is_token()) {
                     auto an = a;
                     if (an.is(SyntaxKind::AttributeList)) {
@@ -283,6 +284,12 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                     if (!an.is(SyntaxKind::Attribute) || !an.size() ||
                         !first_element(a.elements()).is_token())
                         return false;
+                    /* (an empty clause "()" is none: clang takes it) */
+                    with_arguments =
+                        an.size() > 1 &&
+                        last_element(an.elements()).end_token() -
+                                last_element(an.elements()).first_token() >
+                            2;
                     a = first_element(a.elements());
                 }
                 if (tokens[a.token()].kind == TokenKind::OperatorOrPunctuator)
@@ -293,6 +300,8 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                 size_t length = 0;
                 attribute_name(spelling, &name, &length);
                 GnuFlags kept = preserve_flag(ns, ns_length, name, length);
+                if (kept && with_arguments)
+                    return false;
                 if (name_is(ns, ns_length, "gnu") &&
                     name_is(name, length, "noreturn"))
                     flags |= GnuFlag::Noreturn;
@@ -330,7 +339,9 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                 size_t ns_length = 0, length = 0;
                 attribute_name(head_ns, &ns, &ns_length);
                 attribute_name(head_name, &name, &length);
-                if (preserve_flag(ns, ns_length, name, length))
+                SyntaxElement clause = last_element(c.elements());
+                if (preserve_flag(ns, ns_length, name, length) &&
+                    clause.end_token() - clause.first_token() > 2)
                     return false;
             }
             work.append(first_element(c.elements()));
