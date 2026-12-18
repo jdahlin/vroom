@@ -1,3 +1,4 @@
+/* vcc-flags: -Wl,-z,now */
 /* Integer-power builtins use compiler-runtime helpers, never these wrappers.
  * Supply the helper ABI for the freestanding test runtime as well as libc. */
 #include <limits.h>
