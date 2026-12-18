@@ -277,12 +277,21 @@ constexpr std::array<DirectiveCase, 40> cases = {{
      .expected = "refused"},
 }};
 
+/* the fixture: the scratch directory, made empty */
 struct DirectiveContext {
-    CheckCases cases;
     char *directory = nullptr;
 };
 
-DirectiveContext context;
+Options suite_options;
+FixtureRef<DirectiveContext> workspace;
+
+const char *workspace_up(FixtureFrame &, DirectiveContext &c)
+{
+    c.directory = text_format("%s/gcc-directives", suite_options.out_directory);
+    if (!port::tree_remove(c.directory) || !port::tree_make(c.directory))
+        return "cannot make the scratch directory";
+    return nullptr;
+}
 
 char *joined(const char *head, Array<char *> &flags)
 {
@@ -292,9 +301,10 @@ char *joined(const char *head, Array<char *> &flags)
     return text;
 }
 
-char *judge_directives(void *, int index)
+char *judge_directives(void *, const Instance &instance)
 {
-    const char *name = context.cases.names.v[index];
+    const DirectiveContext &context = instance.get(workspace);
+    const char *name = instance.test;
     const DirectiveCase *c = nullptr;
     for (const DirectiveCase &k : cases)
         if (!strcmp(k.name, name))
@@ -334,22 +344,19 @@ char *judge_directives(void *, int index)
 
 int run_directives(const Host &h, const Options &o)
 {
-    context.directory = text_format("%s/gcc-directives", o.out_directory);
-    if (!port::tree_remove(context.directory) ||
-        !port::tree_make(context.directory))
-        return 1;
+    suite_options = o;
+    Collector collector;
+    workspace = collector.fixtures().add<DirectiveContext, workspace_up>(
+        "workspace", FixtureSuite);
     bool x86 = !strncmp(h.triple, "x86_64", 6);
-    context.cases.suite = "gcc-directives";
     for (const DirectiveCase &c : cases) {
-        if (c.x86_only && !x86) {
-            context.cases.skipped.add() =
-                text_format("%s: names x86-64 triples", c.name);
-            continue;
-        }
-        context.cases.names.add() = text_dup(c.name);
+        if (c.x86_only && !x86)
+            collector.drop(text_format("%s: names x86-64 triples", c.name));
+        else
+            collector.test(c.name).uses({workspace});
     }
-    context.cases.judge = judge_directives;
-    return collector_run_cases(&context.cases, o);
+    return collector_run("gcc-directives", collector, judge_directives, nullptr,
+                         o, false);
 }
 
 Suite directives_suite = {.name = "gcc-directives",
