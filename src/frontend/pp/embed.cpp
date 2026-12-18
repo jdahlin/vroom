@@ -389,18 +389,25 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
             if (m.prefix_count) /* no prefix: m.pre is NULL, and memcpy's arguments are nonnull */
                 memcpy(w, m.prefix, m.prefix_count * sizeof(pp::Ptok)),
                     w += m.prefix_count;
+            /* C++: the bytes are the directive's, as clang's one annot_embed:
+               no expression of its own (the front end's claims skip them) */
+            uint8_t made = 0;
+
+            if (p->options->cxx)
+                made = pp::PpTokenFlagFromMacro;
             for (uint64_t i = 0; i < on; i++) {
                 unsigned char v = raw_.p[ob + i];
 
                 if (i) {
                     *w++ = VCC_LITERAL(pp::Ptok, ",", 1, 0, loc,
-                                       lex::LexTokenComma, 0, 0);
+                                       lex::LexTokenComma, made, 0);
                 }
                 *w++ = VCC_LITERAL(
                     pp::Ptok, pp::embed_digit_spellings.data() + 4 * v,
                     (uint32_t)strlen(pp::embed_digit_spellings.data() + 4 * v),
                     0, loc, lex::LexTokenNumber,
-                    (uint8_t)(i ? lex::LexTokenFlagSpaceBefore : 0), 0);
+                    (uint8_t)((i ? lex::LexTokenFlagSpaceBefore : 0) | made),
+                    0);
             }
             w[-1].flags |= pp::PpTokenFlagEmbedEnd;
             if (m.suffix_count)
