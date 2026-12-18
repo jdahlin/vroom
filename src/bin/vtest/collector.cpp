@@ -650,9 +650,13 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             c.cwd = text_dup(r.cwd);
         if (r.xfail)
             c.xfail = text_dup(r.xfail);
-        c.timeout_milliseconds = r.timeout_milliseconds;
-        c.output_free = r.output_free;
-        c.needs_process = r.needs_process;
+        /* (only what the recipe sets: the source's own settings may have set these already) */
+        if (r.timeout_milliseconds)
+            c.timeout_milliseconds = r.timeout_milliseconds;
+        if (r.output_free)
+            c.output_free = true;
+        if (r.needs_process)
+            c.needs_process = true;
         if (r.build == 1)
             c.build = Case::Build::LinkOnly;
         if (r.build == 2)
