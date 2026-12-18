@@ -108,30 +108,17 @@ inline const Entity &Base::entity(const SemanticAnalysis &analysis) const
     VCHECK(&analysis == &current_analysis());
     return analysis.entity_table[id];
 }
-inline Class Base::cls(const SemanticAnalysis &analysis) const
-{
-    VCHECK(&analysis == &current_analysis());
-    return analysis.base_class_of(id);
-}
 inline Class Base::cls() const
 {
-    return cls(current_analysis());
-}
-inline bool Base::is_virtual(const SemanticAnalysis &analysis) const
-{
-    return entity(analysis).virtual_base;
+    return current_analysis().base_class_of(id);
 }
 inline bool Base::is_virtual() const
 {
-    return is_virtual(current_analysis());
-}
-inline bool Base::dependent(const SemanticAnalysis &analysis) const
-{
-    return entity(analysis).dependent_base;
+    return current_analysis().entity_table[id].virtual_base;
 }
 inline bool Base::dependent() const
 {
-    return dependent(current_analysis());
+    return current_analysis().entity_table[id].dependent_base;
 }
 inline Access Base::access(const SemanticAnalysis &analysis) const
 {

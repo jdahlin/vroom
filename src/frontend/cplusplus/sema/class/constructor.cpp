@@ -2618,7 +2618,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 named_base = base;
                 if (base)
                     for (sema::Base b : c.bases(*this))
-                        if (b.cls(*this) == base)
+                        if (b.cls() == base)
                             e = b;
                 /* [class.base.init]/2: "If a mem-initializer-id is
                    ambiguous because it designates both a direct non-virtual
@@ -3481,8 +3481,8 @@ void SemanticAnalysis::subobject_classes(sema::Class c,
     for (sema::Class base : cls->virtual_base_classes(*this))
         out.append(base);
     for (sema::Base base : cls->bases(*this))
-        if (!base.is_virtual(*this) && is_class_entity(base.cls(*this)))
-            out.append(base.cls(*this));
+        if (!base.is_virtual() && is_class_entity(base.cls()))
+            out.append(base.cls());
     for (sema::Field field : cls->data_members(*this)) {
         QualifiedType t = field.type(*this);
         bool empty = false;

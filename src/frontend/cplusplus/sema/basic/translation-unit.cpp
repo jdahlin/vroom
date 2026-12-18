@@ -403,7 +403,7 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
             return false;
     }
     for (sema::Base base : c.bases(*this)) {
-        if (!const_default_constructible(base.cls(*this)))
+        if (!const_default_constructible(base.cls()))
             return false;
     }
     return true;

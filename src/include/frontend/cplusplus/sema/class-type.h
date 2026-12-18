@@ -104,11 +104,8 @@ class Base
         return id;
     }
     /* its class; a dependent base names none to ask for */
-    Class cls(const SemanticAnalysis &analysis) const;
     Class cls() const;
-    bool is_virtual(const SemanticAnalysis &analysis) const;
     bool is_virtual() const;
-    bool dependent(const SemanticAnalysis &analysis) const;
     bool dependent() const;
     Access access(const SemanticAnalysis &analysis) const;
     Access access() const;

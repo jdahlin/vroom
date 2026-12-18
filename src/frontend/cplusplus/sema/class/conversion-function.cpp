@@ -389,7 +389,7 @@ bool SemanticAnalysis::visible_conversion_functions(
             function_template_overloads(declared_or_none(templates.value()[k]),
                                         own_templates);
     for (sema::Base base_index : c.bases(*this)) {
-        const sema::Class b = base_index.cls(*this);
+        const sema::Class b = base_index.cls();
         if (entity_table[b].kind != Entity::Kind::ClassType)
             return false;
         OwnedArray<sema::Function> inherited;

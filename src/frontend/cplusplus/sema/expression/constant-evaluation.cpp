@@ -11072,11 +11072,11 @@ SemanticIndex SemanticAnalysis::empty_base_pointer_tree(
             return;
         const auto walked_class = class_of(c);
         for (sema::Base b : walked_class.bases(*this)) {
-            sema::Scope bc = scope_at(b.cls(*this));
+            sema::Scope bc = scope_at(b.cls());
             path.append(b);
             if (bc == target.entity) {
                 paths++;
-                if (!b.is_virtual(*this) && paths == 1) {
+                if (!b.is_virtual() && paths == 1) {
                     found.resize(0);
                     for (EntityIndex step : path)
                         found.append(step);

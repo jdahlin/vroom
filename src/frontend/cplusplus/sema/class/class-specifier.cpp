@@ -2334,7 +2334,7 @@ bool SemanticAnalysis::is_aggregate(sema::Class c) const
     if (x.details().base_count && !b.has(LanguageFeature::AggregatesWithBases))
         return false;
     for (sema::Base base_index : c.bases(*this)) {
-        if (base_index.is_virtual(*this) ||
+        if (base_index.is_virtual() ||
             base_index.access(*this) != Access::Public)
             return false;
     }
@@ -2434,7 +2434,7 @@ bool SemanticAnalysis::accessible(sema::Declared member,
             break;
         const auto walked_class = class_of(k.index());
         for (sema::Base base_index : walked_class.bases(*this))
-            if (base_index.dependent(*this))
+            if (base_index.dependent())
                 argument_named = true;
     }
     return false;
@@ -2710,7 +2710,7 @@ bool SemanticAnalysis::friend_of_using_class(sema::Class naming,
                                              uint32_t name) const
 {
     for (sema::Base base_index : naming.bases(*this)) {
-        const sema::Class of = base_index.cls(*this);
+        const sema::Class of = base_index.cls();
         bool ambiguous = false;
         if (of == declared || !base_step(of, declared, ambiguous))
             continue;

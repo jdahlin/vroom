@@ -389,7 +389,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
     OwnedArray<sema::Class> order;
     OwnedArray<EntityIndex> direct;
     for (sema::Base b : c.bases(*this)) {
-        const sema::Class of = b.cls(*this);
+        const sema::Class of = b.cls();
         Optional<sema::Class> bx = as_class(of);
         if (!bx)
             continue;
@@ -403,7 +403,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
                 direct.append(0);
             }
         }
-        if (!b.is_virtual(*this))
+        if (!b.is_virtual())
             continue;
         bool seen = false;
         for (size_t k = 0; k < order.size(); k++)
@@ -555,18 +555,18 @@ bool SemanticAnalysis::in_dependent_base_only(sema::Class c, uint32_t name,
     unknown = false;
     bool dependent = false;
     for (sema::Base base_index : c.bases(*this))
-        if (base_index.dependent(*this))
+        if (base_index.dependent())
             dependent = true;
     if (!dependent || entity_table.find(c, name))
         return false;
     bool in_dependent = false, in_other = false;
     for (sema::Base base : c.bases(*this)) {
-        const sema::Class of = base.cls(*this);
+        const sema::Class of = base.cls();
         bool ambiguous = false;
         EntityIndex e = class_member_lookup(of, name, ambiguous);
         if (!e && !ambiguous)
             continue;
-        if (base.dependent(*this))
+        if (base.dependent())
             in_dependent = true;
         else
             in_other = true;
@@ -747,9 +747,9 @@ void SemanticAnalysis::subobject_graph(sema::Class c,
         uint32_t k = 0;
         const auto walked_class = class_of(of);
         for (sema::Base b : walked_class.bases(*this)) {
-            sema::Class base_of = b.cls(*this);
+            sema::Class base_of = b.cls();
             uint32_t node = UINT32_MAX;
-            if (b.is_virtual(*this))
+            if (b.is_virtual())
                 for (size_t v = 0; v < virtual_classes.size(); v++)
                     if (virtual_classes[v] == base_of)
                         node = virtual_nodes[v];
@@ -759,9 +759,9 @@ void SemanticAnalysis::subobject_graph(sema::Class c,
                     SubobjectNode{.of = base_of,
                                   .first_base = 0,
                                   .base_count = 0,
-                                  .virtual_base = b.is_virtual(*this)});
+                                  .virtual_base = b.is_virtual()});
                 work.append(node);
-                if (b.is_virtual(*this)) {
+                if (b.is_virtual()) {
                     virtual_classes.append(base_of);
                     virtual_nodes.append(node);
                 }
@@ -901,7 +901,7 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
     EntityIndex found = {};
     EntityIndex found_of = {};
     for (sema::Base base_index : c.bases(*this)) {
-        const sema::Class of = base_index.cls(*this);
+        const sema::Class of = base_index.cls();
         EntityIndex one = class_member_lookup(of, name, ambiguous, filter);
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
@@ -1486,8 +1486,8 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
                 continue;
             if (acc == Access::Protected && !derived)
                 continue;
-            const sema::Class of = b.cls(*this);
-            if (of == v.index() && b.is_virtual(*this))
+            const sema::Class of = b.cls();
+            if (of == v.index() && b.is_virtual())
                 return true;
             Optional<sema::Class> below = as_class(of);
             if (below && below.value() != v &&

@@ -41,7 +41,7 @@ bool SemanticAnalysis::offsetof_member(sema::Class c, uint32_t name,
     for (sema::Base base_index : c.bases(*this)) {
         const Entity &b = entity_table[base_index];
         const struct Type &t = type_table[base_index.type(*this).unqualified()];
-        if (base_index.is_virtual(*this) || t.kind != Type::Kind::ClassType ||
+        if (base_index.is_virtual() || t.kind != Type::Kind::ClassType ||
             !offsetof_member(class_of(t.entity), name, at + b.details().offset,
                              found, offset))
             return false;
