@@ -300,9 +300,11 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                          word; word = strtok(nullptr, " \t")) {
                         if (!strncmp(word, "-D", 2) ||
                             !strcmp(word, "-fblocks") ||
-                            !strcmp(word, "-fexceptions") ||
-                            !strcmp(word, "-fcxx-exceptions"))
+                            !strcmp(word, "-fexceptions"))
                             argv.add() = text_dup(word);
+                        /* (cc1's spelling of the driver's -fexceptions for C++) */
+                        if (!strcmp(word, "-fcxx-exceptions"))
+                            argv.add() = text_dup("-fexceptions");
                     }
                 }
                 for (const char *a : std::array<const char *, 4>{

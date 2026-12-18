@@ -1,4 +1,4 @@
 clang: accept
-vcc: reject
-verdict: we-reject
-error: unknown argument: '-fcxx-exceptions'
+vcc: refused
+verdict: refused
+refused: the C++ front end does not handle a declaration the parser kept as tokens yet

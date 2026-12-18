@@ -1,4 +1,4 @@
 clang: reject
 vcc: reject
 verdict: agree
-error: unknown argument: '-fcxx-exceptions'
+error: expected a declarator ([dcl.decl])
