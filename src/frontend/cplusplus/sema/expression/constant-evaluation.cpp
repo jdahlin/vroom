@@ -11665,11 +11665,23 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
     base_node = static_subobject_tree(state, UINT32_MAX, v.base, v.extent,
                                       array_type, at);
     if (!base_node ||
-        type_table[array_type.unqualified()].kind != Type::Kind::Array ||
-        type_table[array_type.unqualified()].operand.unqualified() !=
-            pointee.unqualified())
+        type_table[array_type.unqualified()].kind != Type::Kind::Array)
         return {};
-    return array_element_pointer(m, base_node, index, at);
+    const QualifiedType element_type_found =
+        type_table[array_type.unqualified()].operand;
+    if (element_type_found.unqualified() == pointee.unqualified())
+        return array_element_pointer(m, base_node, index, at);
+    /* [conv.ptr]/2: an element's address converted to cv void* (a member
+       of the object under initialization pointing into its own array) */
+    if (!void_pointer)
+        return {};
+    ExpressionMeaning em = m;
+    em.type =
+        QualifiedType::make(type_table.pointer_to(element_type_found), cv_none);
+    SemanticIndex element_address =
+        array_element_pointer(em, base_node, index, at);
+    return expression_node(SemanticNode::Kind::Conversion, m, at,
+                           element_address, 0, ConversionKind::Pointer);
 }
 
 /* the pointer of meaning m to element index of the array lvalue array:
