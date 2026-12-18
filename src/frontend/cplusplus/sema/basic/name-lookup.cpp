@@ -615,10 +615,10 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
         first = scope_of(defining_class);
     /* (a member class template's specialization, defined in its
        enclosing class's scope: the specialization's first) */
-    for (EntityIndex s = scope_of(defining_class);
-         s && !is_namespace(declared_or_none(first));
-         s = entity_table[s].enclosing)
-        if (entity_table[s].enclosing == first) {
+    for (sema::Scope s = scope_of(defining_class);
+         s != global_scope() && !is_namespace(declared_or_none(first));
+         s = s.parent())
+        if (s.parent() == first) {
             first = scope_of(defining_class);
             break;
         }
@@ -1805,9 +1805,9 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                    failure of deduction (a partial specialization's
                    enable_if_t<T::k> where T is only declared) */
                 bool open = false;
-                for (EntityIndex c = scope_of(defining_class); c;
-                     c = entity_table[c].enclosing)
-                    if (c == e)
+                for (sema::Scope c = scope_of(defining_class);
+                     c != global_scope(); c = c.parent())
+                    if (c.index() == e)
                         open = true;
                 /* (a member class is left refused: of a class template's
                    specialization its use is a hard error, [impl.clang]) */

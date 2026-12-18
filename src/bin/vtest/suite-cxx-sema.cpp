@@ -567,6 +567,14 @@ int compare_text(const void *a, const void *b)
                   *static_cast<char *const *>(b));
 }
 
+/* (an empty array's pointer is null: qsort must not get it) */
+void sort_texts(Array<char *> &texts,
+                int (*compare)(const void *, const void *))
+{
+    if (texts.n > 1)
+        qsort(texts.v, static_cast<size_t>(texts.n), sizeof(char *), compare);
+}
+
 /* "1,1,4" as the Python printed the tuple: "(1, 1, 4)" */
 char *sizes_tuple(const char *sizes)
 {
@@ -1045,10 +1053,8 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
             missing.add() = kept.v[i];
     if (!extra.n && !missing.n)
         return;
-    qsort(extra.v, static_cast<size_t>(extra.n), sizeof(char *),
-          compare_names_text);
-    qsort(missing.v, static_cast<size_t>(missing.n), sizeof(char *),
-          compare_names_text);
+    sort_texts(extra, compare_names_text);
+    sort_texts(missing, compare_names_text);
     failure_add(failed, r, "lower",
                 text_format("v++ -c defines %s clang -O0 does not, not %s",
                             names_list(extra), names_list(missing)));
@@ -1263,10 +1269,8 @@ char *judge_sema(void *, int index)
             continue;
         listed_accepted.add() = const_cast<char *>(line);
     }
-    qsort(now_accepted.v, static_cast<size_t>(now_accepted.n), sizeof(char *),
-          compare_text);
-    qsort(listed_accepted.v, static_cast<size_t>(listed_accepted.n),
-          sizeof(char *), compare_text);
+    sort_texts(now_accepted, compare_text);
+    sort_texts(listed_accepted, compare_text);
     int a = 0, b = 0;
     while (a < now_accepted.n || b < listed_accepted.n) {
         int order = 0;
@@ -1357,10 +1361,8 @@ void lists_bless(const char *base)
         for (int k = 0; k < sema.slots.v[i].accepted.n; k++)
             accepted.add() = sema.slots.v[i].accepted.v[k];
     }
-    qsort(failures.v, static_cast<size_t>(failures.n), sizeof(char *),
-          compare_text);
-    qsort(accepted.v, static_cast<size_t>(accepted.n), sizeof(char *),
-          compare_text);
+    sort_texts(failures, compare_text);
+    sort_texts(accepted, compare_text);
     char *accepted_path = text_format("%s/clang-accepted.txt", base);
     size_t accepted_length = 0;
     char *accepted_old = file_text(accepted_path, &accepted_length);
