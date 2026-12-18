@@ -105,6 +105,9 @@ Test &Test::probe(const ProbeSpec &spec)
     p.checks = spec.checks;
     p.skip_if_fails = spec.skip_if_fails;
     p.verify = spec.verify;
+    p.section = spec.section;
+    p.link = spec.link;
+    p.error_contains = spec.error_contains;
     return *this;
 }
 
@@ -577,6 +580,11 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             p.checks = spec.checks;
             p.skip_if_fails = spec.skip_if_fails;
             p.verify = spec.verify;
+            if (spec.section)
+                p.section = axis_substitute(spec.section, instance);
+            p.link = spec.link;
+            if (spec.error_contains)
+                p.error_contains = text_dup(spec.error_contains);
             p.format = spec.format;
             if (spec.output_file)
                 p.output_file = text_dup(spec.output_file);

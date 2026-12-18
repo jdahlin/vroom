@@ -3,6 +3,7 @@
  * libatomic and run on this host (pthread is in glibc).  A test exits 0 and prints nothing.
  */
 #include "collect.h"
+#include "collector.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,18 +17,18 @@ namespace
 void collect_atomic(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/atomic", h.source_root);
+    Collector collector;
     for (const char *name :
          {"complex_concurrent", "wide", "lock_free_runtime"}) {
         if (!h.libatomic) {
             case_drop(out, name, "no libatomic");
             continue;
         }
-        char *path = text_format("%s/%s.c", dir, name);
-        Array<char *> flags;
-        flags.add() = text_dup("-std=c2y");
-        flags.add() = text_dup("-O2");
-        native_case_add(h, o, out, "atomic", name, path, flags, true);
+        collector.test(name)
+            .source(text_format("%s/%s.c", dir, name))
+            .native({"-std=c2y", "-O2"}, true);
     }
+    collector_cases("atomic", collector, h, o, out);
 }
 
 Suite atomic_suite = {.name = "atomic",

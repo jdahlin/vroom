@@ -86,6 +86,11 @@ class Test
             false; /* the case is dropped when this compile fails */
         bool (*verify)(const char *base, const char *argument,
                        char **detail) = nullptr;
+        const char *section =
+            nullptr; /* Probe::section: a heading of a shared expectation file */
+        bool link =
+            false; /* argv is vlink's (or vobjcopy's, vnm's) command line, run in process */
+        const char *error_contains = nullptr; /* Probe::error_contains */
     };
     /* an argument "{AXIS}" in a probe's argv is the instance's value of AXIS (a flag set per target, per level) */
     Test &source(
@@ -151,6 +156,11 @@ class Test
             false; /* the case is dropped when this compile fails */
         bool (*verify)(const char *base, const char *argument,
                        char **detail) = nullptr;
+        const char *section =
+            nullptr; /* Probe::section: a heading of a shared expectation file */
+        bool link =
+            false; /* argv is vlink's (or vobjcopy's, vnm's) command line, run in process */
+        const char *error_contains = nullptr; /* Probe::error_contains */
     };
     struct Recipe {
         const char *cwd = nullptr;

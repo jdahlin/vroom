@@ -8,6 +8,7 @@
  * absolute pointer in .rodata prevents a PIE link.
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +32,7 @@ void words_split(Array<char *> *out, const char *text)
 void collect_pic(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/pic", h.source_root);
+    Collector collector;
     const std::array<const char *, 4> visibilities = {"hidden", "protected",
                                                       "default", "internal"};
     const std::array<const char *, 3> bases = {"-fPIC", "-fPIE", "-fno-pic"};
@@ -45,10 +47,7 @@ void collect_pic(const Host &h, const Options &o, Collected *out)
         for (int i = 0; i < n; i++) {
             bool cxx = pass != 0;
             char *path = text_format("%s/%s", dir, names[i]);
-            Case &c = case_add(out, "pic", names[i], path, o, true);
-            for (char *p = c.id; *p; p++)
-                if (*p == '.')
-                    *p = '_';
+            Test &test = collector.test(names[i]).source(path);
             Array<char *> modes;
             for (const char *m :
                  {"-fno-pic", "-fPIE", "-fPIC", "-fpie", "-fpic", ""})
@@ -72,7 +71,6 @@ void collect_pic(const Host &h, const Options &o, Collected *out)
             }
             for (int m = 0; m < modes.n; m++) {
                 Array<char *> argv;
-                argv.add() = text_dup("v++");
                 if (cxx) {
                     argv.add() = text_dup("-x");
                     argv.add() = text_dup("c++");
@@ -89,22 +87,25 @@ void collect_pic(const Host &h, const Options &o, Collected *out)
                     argv.add() = text_dup("-std=c++20");
                 argv.add() = text_dup("-o");
                 argv.add() = text_dup("@OBJECT@");
-                Probe &p = probe_add(&c, argv.v, argv.n, c.expect_path);
-                p.format = ProbeFormat::ElfSummary;
-                p.output_file = text_dup("@OBJECT@");
-                if (*modes[m])
-                    p.section = text_dup(modes[m]);
-                else
-                    p.section = text_dup("(default)");
+                const char *section = modes[m];
+                if (!*section)
+                    section = "(default)";
+                test.probe({.argv = {},
+                            .format = ProbeFormat::ElfSummary,
+                            .output_file = "@OBJECT@",
+                            .section = section});
+                test.probe_argument("v++");
+                for (char *a : argv)
+                    test.probe_argument(a);
             }
         }
     }
     /* the section of each data symbol of const-reloc.c: both targets, each model, with and without -fdata-sections */
     char *source = text_format("%s/const-reloc.c", dir);
     char *expect = text_format("%s/const-reloc.sections", dir);
-    Case &c = case_add(out, "pic", "const-reloc.c/sections", source, o, true);
-    c.id = text_dup("pic__const-reloc_sections");
-    c.expect_path = expect;
+    Test &sections = collector.test("const-reloc.c/sections")
+                         .source(source)
+                         .expectation(expect);
     for (const char *target : {"aarch64-linux-gnu", "x86_64-linux-gnu"})
         for (const char *model : {"-fno-pic", "-fPIE", "-fPIC"})
             for (int data = 0; data < 2; data++) {
@@ -115,15 +116,17 @@ void collect_pic(const Host &h, const Options &o, Collected *out)
                 argv.add() = text_dup(model);
                 if (data)
                     argv.add() = text_dup("-fdata-sections");
-                argv.add() = text_dup("-c");
-                argv.add() = text_dup("const-reloc.c");
-                argv.add() = text_dup("-o");
-                argv.add() = text_dup("@OBJECT@");
-                Probe &p = probe_add(&c, argv.v, argv.n, expect);
-                p.format = ProbeFormat::ObjectSections;
-                p.output_file = text_dup("@OBJECT@");
-                p.section = text_format("%s %s %d", target, model, data);
+                for (const char *a : {"-c", "const-reloc.c", "-o", "@OBJECT@"})
+                    argv.add() = text_dup(a);
+                sections.probe(
+                    {.argv = {},
+                     .format = ProbeFormat::ObjectSections,
+                     .output_file = "@OBJECT@",
+                     .section = text_format("%s %s %d", target, model, data)});
+                for (char *a : argv)
+                    sections.probe_argument(a);
             }
+    collector_cases("pic", collector, h, o, out);
     free(dir);
 }
 
