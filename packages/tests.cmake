@@ -28,7 +28,7 @@ if(VCPKG AND NOT MSVC)
   # the installs: the libraries first (the programs of the next ports link them), then the
   # projects; nlohmann-json-tests, openttd and v8 test inside their install (the port runs the project's tests / `openttd -h` / `d8 -e`)
   set(libraries zlib liblzma libpng lzo sqlite3)
-  foreach(port ${libraries} stockfish nlohmann-json-tests openttd v8)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd v8 ffmpeg)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
   set_tests_properties(packages.libpng.${pkg_arch}-linux-vcc packages.openttd.${pkg_arch}-linux-vcc
