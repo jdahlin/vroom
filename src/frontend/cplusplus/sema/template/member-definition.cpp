@@ -586,6 +586,7 @@ bool SemanticAnalysis::member_class_function_unjudged(
            typename to judge) */
         bool plain_chain = true;
         bool first_name = true;
+        uint32_t depth = 0;
         for (TokenIndex t = parts[0].first_token(); t < parts[0].end_token();
              t++) {
             const Token &x = tokens[t];
@@ -596,16 +597,24 @@ bool SemanticAnalysis::member_class_function_unjudged(
                 if (!q.entity || !is_namespace(q.entity))
                     plain_chain = false;
             }
-            if (x.kind == TokenKind::OperatorOrPunctuator &&
-                preprocessing_op_or_punc_primary(x.op_or_punc) ==
-                    PreprocessingOpOrPunc::Less &&
-                !qualified)
-                plain_chain = false;
-            if (x.kind == TokenKind::OperatorOrPunctuator &&
-                preprocessing_op_or_punc_primary(x.op_or_punc) ==
-                    PreprocessingOpOrPunc::ColonColon &&
-                !plain_chain)
-                qualified = true;
+            if (x.kind == TokenKind::OperatorOrPunctuator) {
+                const PreprocessingOpOrPunc op =
+                    preprocessing_op_or_punc_primary(x.op_or_punc);
+                /* (the arguments' own qualifications are theirs) */
+                if (op == PreprocessingOpOrPunc::Less) {
+                    if (!depth)
+                        plain_chain = false;
+                    depth++;
+                } else if (op == PreprocessingOpOrPunc::Greater && depth) {
+                    depth--;
+                } else if (op == PreprocessingOpOrPunc::GreaterGreater &&
+                           depth > 1) {
+                    depth -= 2;
+                } else if (op == PreprocessingOpOrPunc::ColonColon && !depth &&
+                           !plain_chain) {
+                    qualified = true;
+                }
+            }
             if (syntax_parser.keyword_of(x) == StandardKeyword::Typename)
                 typename_seen = true;
         }
