@@ -67,6 +67,21 @@ bool SemanticAnalysis::decltype_of(const ExpressionMeaning &m, bool named,
             type = entity_table[n.entity_b()].type;
             return true;
         }
+        /* [expr.ref]/4: a static member named through an object, e.g.
+           obj.kSize: the object evaluated, then the member's own type */
+        if (n.kind == SemanticNode::Kind::Comma &&
+            n.as<SemanticNode::Kind::Comma>().right() &&
+            semantics[n.as<SemanticNode::Kind::Comma>().right()].kind ==
+                SemanticNode::Kind::Entity &&
+            semantics[n.as<SemanticNode::Kind::Comma>().right()]
+                .as<SemanticNode::Kind::Entity>()
+                .entity()) {
+            type = entity_table
+                       [semantics[n.as<SemanticNode::Kind::Comma>().right()]
+                            .entity_a()]
+                           .type;
+            return true;
+        }
         /* a function template-id (g<int>, one of a specialization): the
            type of the function it names, not a reference to it */
         if (type_table[m.type.unqualified()].kind == Type::Kind::Function &&
