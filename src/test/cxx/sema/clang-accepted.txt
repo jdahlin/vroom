@@ -4094,7 +4094,6 @@ SemaTemplate/explicit-instantiation.cpp:44 -std=gnu++17 -Wno-dynamic-exception-s
 SemaTemplate/ext-vector-type.cpp:12 -std=gnu++17
 SemaTemplate/ext-vector-type.cpp:21 -std=gnu++17
 SemaTemplate/ext-vector-type.cpp:43 -std=gnu++17
-SemaTemplate/extension-sfinae.cpp:11 -std=c++11 -Wno-c++11-narrowing
 SemaTemplate/extern-templates.cpp:48 -std=gnu++17
 SemaTemplate/extern-templates.cpp:48 -std=gnu++17 -DMS
 SemaTemplate/find-unexpanded-packs.cpp:107 -std=c++17 -Wno-unused

@@ -532,12 +532,24 @@ AnalysisResult SemanticAnalysis::extension_used(DiagnosticId id, TokenIndex at,
                                                 const char *argument)
 {
     DiagnosticSeverity severity = diagnostics.severity_at_token(id, at.index());
-    if (diagnostics.system_header_suppressed(id, tokens.location(at)))
+    /* [ext:clang_sfinae_narrowing] clang's narrowing error is a substitution
+       failure whatever header it is in (libc++'s variant converting
+       constructor tests list-initialization from the argument) */
+    /* (not when -Wno-error=narrowing made it a warning: clang goes on) */
+    const bool sfinae_error = substituting &&
+                              id == DiagnosticId::SemaNarrowing &&
+                              severity != DiagnosticSeverity::Warning;
+    if (diagnostics.system_header_suppressed(id, tokens.location(at)) &&
+        !sfinae_error)
         severity = DiagnosticSeverity::Ignored;
     DiagnosticMessage &m =
         diagnostics.issue_as(id, tokens.location(at), severity);
     if (*argument)
         m << argument;
+    if (sfinae_error && severity != DiagnosticSeverity::Fatal) {
+        count_error();
+        return AnalysisResult::IllFormed;
+    }
     if (severity == DiagnosticSeverity::Error ||
         severity == DiagnosticSeverity::Fatal) {
         count_error();
