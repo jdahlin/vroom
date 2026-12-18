@@ -53,7 +53,7 @@ bool ItaniumMangler::non_type_parameter_type(EntityIndex c, uint32_t i,
     alias_value_refused = false;
     if (type(declared))
         return true;
-    if (refused_before[0] || !alias_value_refused)
+    if (refused_before[0])
         return false;
     const char *why = refused, *where = refused_in;
     refused = "";
@@ -65,7 +65,7 @@ bool ItaniumMangler::non_type_parameter_type(EntityIndex c, uint32_t i,
     alias_value_trial = false;
     enc.rewind(before);
     enc.show_candidates(shown);
-    if (!resolved) {
+    if (alias_value_refused && !resolved) {
         refused = why;
         refused_in = where;
         return false;

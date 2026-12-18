@@ -1917,8 +1917,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                           "variables with static or thread storage duration",
                           "ext.gnu");
     if (require_constant_initialization &&
-        (kind != Entity::Kind::Variable || m.qualified_namespace ||
-         !(current_scope.namespace_scope() || function_state.active) ||
+        (kind != Entity::Kind::Variable ||
          (at_block_scope() && !s.static_ && !s.extern_ && !s.c11_thread_local)))
         return not_supported_because(
             declaration, "ext.gnu",
