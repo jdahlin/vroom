@@ -8,6 +8,9 @@
 #include <stddef.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/uio.h>
+#endif
 
 namespace port
 {
@@ -95,6 +98,23 @@ inline void memory_touch(const void *, size_t)
 inline void *memory_map_lazy(size_t n)
 {
     return memory_map(n);
+}
+
+/* up to n bytes of this process's memory at `from`, copied to `to`: the count read, 0 if unmapped (no fault) */
+inline size_t memory_read_own(const void *from, void *to, size_t n)
+{
+#ifdef __linux__
+    iovec local = {.iov_base = to, .iov_len = n};
+    iovec remote = {.iov_base = const_cast<void *>(from), .iov_len = n};
+    ssize_t got = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
+    if (got > 0)
+        return static_cast<size_t>(got);
+#else
+    (void)from;
+    (void)to;
+    (void)n;
+#endif
+    return 0;
 }
 
 } // namespace port

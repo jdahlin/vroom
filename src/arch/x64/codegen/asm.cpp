@@ -221,7 +221,6 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                                    const uint32_t *labels, uint32_t serial)
 {
     cc::Context *c = e->compile_context;
-    X64LoweringContext *context = e->x64_context;
     const char *tp = c->strs[a->tmpl - 1].s;
     uint32_t nops = a->nout + a->nin;
     bool basic = !a->extended;
@@ -387,10 +386,7 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                     break;
                 }
                 case X64AsmOperandMemory:
-                    x64_asm_memory_append(c, rb, &o->lvalue,
-                                          context->winframe &&
-                                              e->walk_state->frame_alignment <=
-                                                  16);
+                    x64_asm_memory_append(c, rb, &o->lvalue, true);
                     break;
                 case X64AsmOperandX87: {
                     const char *selected_6 = nullptr;

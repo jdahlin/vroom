@@ -31,6 +31,8 @@ if(VCPKG AND NOT MSVC)
   foreach(port ${libraries} stockfish nlohmann-json-tests openttd v8)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
   endforeach()
+  # the ffmpeg program is a feature (the default ones are the libraries)
+  package_install(ffmpeg "ffmpeg[ffmpeg]" ${pkg_arch}-linux-vcc)
   set_tests_properties(packages.libpng.${pkg_arch}-linux-vcc packages.openttd.${pkg_arch}-linux-vcc
     PROPERTIES DEPENDS packages.zlib.${pkg_arch}-linux-vcc)
 

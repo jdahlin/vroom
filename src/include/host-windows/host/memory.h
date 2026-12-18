@@ -299,5 +299,14 @@ inline void memory_residency(void *p, size_t n, unsigned char *vec)
     }
 }
 
+/* up to n bytes of this process's memory at `from`, copied to `to`: the count read, 0 if unmapped (no fault) */
+inline size_t memory_read_own(const void *from, void *to, size_t n)
+{
+    SIZE_T got = 0;
+    if (!ReadProcessMemory(GetCurrentProcess(), from, to, n, &got))
+        return 0;
+    return static_cast<size_t>(got);
+}
+
 } // namespace port
 #endif
