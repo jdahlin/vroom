@@ -1517,7 +1517,8 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
         OwnedArray<WrittenBinding> parts;
         if (!function_templates[t].is_parameter &&
             !depends_on_template_parameter(element) && length &&
-            entity_table[length].kind == Entity::Kind::None) {
+            (entity_table[length].kind == Entity::Kind::None ||
+             entity_table[length].kind == Entity::Kind::DependentValue)) {
             WrittenBinding part;
             SyntaxRef whole = id;
             part.cast = whole.index().index();
@@ -1530,8 +1531,11 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
             parts.append(part);
             part.type = QualifiedType();
             part.element = 2;
-            part.pack_position =
-                static_cast<uint32_t>(entity_table[length].value) + 1;
+            if (entity_table[length].kind == Entity::Kind::DependentValue)
+                part.specialization = length;
+            else
+                part.pack_position =
+                    static_cast<uint32_t>(entity_table[length].value) + 1;
             parts.append(part);
         }
         type = dependent_written_type(id, false, parts);

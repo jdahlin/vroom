@@ -906,7 +906,13 @@ bool ItaniumMangler::make_integer_seq_of_written(QualifiedType t)
         !type(parts[1]->type))
         return false;
     enc.write(Terminal::XTemplateArgExpression);
-    template_param(parts[2]->pack_position - 1);
+    if (parts[2]->specialization) {
+        /* (a value-dependent argument of the alias that wrote it) */
+        if (!dependent_value(parts[2]->specialization, false))
+            return false;
+    } else {
+        template_param(parts[2]->pack_position - 1);
+    }
     enc.write(Terminal::EEnd);
     enc.write(Terminal::EEnd);
     add_candidate(t);
