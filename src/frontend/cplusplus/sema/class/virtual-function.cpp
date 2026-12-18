@@ -613,12 +613,12 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
     EntityIndex own = vtable_slots[bg.first_slot + k];
     EntityIndex found = own;
     for (sema::Class b : c.base_classes()) {
-        Optional<const DynamicClass &> bd = dynamic_of(class_of(b.index()));
+        Optional<const DynamicClass &> bd = dynamic_of(b);
         if (b == v || !bd)
             continue;
         for (const VtableGroup &h :
              vtable_groups.run(bd->first_group, bd->group_count)) {
-            if (h.in_virtual_base != v.index() ||
+            if (h.in_virtual_base != Optional<sema::Class>(v) ||
                 h.offset_in_virtual != bg.offset ||
                 h.subobject_class != bg.subobject_class)
                 continue;
@@ -993,7 +993,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     /* the groups of a base's virtual table group that are not in one of
        its virtual bases (each virtual base's are the class's own, after
        the others) */
-    auto secondary = [&](EntityIndex base, EntityIndex virtual_class,
+    auto secondary = [&](EntityIndex base, Optional<sema::Class> virtual_class,
                          const DynamicClass &bd, uint32_t from) {
         for (uint32_t g = from; g < bd.group_count; g++) {
             /* a copy: vtable_groups grows below */
@@ -1015,7 +1015,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                     /* [class.virtual]/2: the final overrider another base
                        of c has for the virtual base's function */
                     vtable_slots.back() = virtual_base_overrider(
-                        cls, class_of(virtual_class), bg, k, ambiguous);
+                        cls, virtual_class.value(), bg, k, ambiguous);
                 }
                 for (const DeclaredVirtual &v : declared_virtuals)
                     if (v.c == c && overrides_function(v.f, function_of(own))) {
@@ -1057,10 +1057,10 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     /* [abi:vtable-construction] category 3: then a virtual table for each
        dynamic virtual base, in inheritance graph order */
     for (sema::Class v : virtual_order) {
-        Optional<const DynamicClass &> vd = dynamic_of(class_of(v.index()));
+        Optional<const DynamicClass &> vd = dynamic_of(v);
         /* the primary virtual base's table is the class's own */
         if (vd && !allocated_with_primary(v) && !primary_of_nonvirtual_base(v))
-            secondary(index_of(virtual_base_of(cls, v)), v.index(), *vd, 0);
+            secondary(index_of(virtual_base_of(cls, v)), v, *vd, 0);
     }
     d.group_count = vtable_groups.size() - d.first_group;
     /* [class.virtual]/2: "In a derived class, if a virtual member function

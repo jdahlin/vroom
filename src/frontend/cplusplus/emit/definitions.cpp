@@ -1062,8 +1062,8 @@ codegen::SymbolIndex CEmitter::address_point(EntityIndex k, uint32_t group,
     if (!s)
         return {};
     TableSpec t;
-    t.k = k;
-    t.layout = k;
+    t.k = analysis.class_of(k);
+    t.layout = t.k;
     TableShape sh;
     l->vtable_layout.table_shape(t, sh);
     cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);

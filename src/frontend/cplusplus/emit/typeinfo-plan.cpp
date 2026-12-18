@@ -220,10 +220,10 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
                     offset = 0;
                     EntityIndex of =
                         analysis.type_table[b.type.unqualified()].entity;
-                    offset =
-                        -8 *
-                        static_cast<int64_t>(
-                            VtableLayout{analysis}.vbase_offset_index(k, of));
+                    offset = -8 * static_cast<int64_t>(
+                                      VtableLayout{analysis}.vbase_offset_index(
+                                          analysis.class_of(k),
+                                          analysis.class_of(of)));
                 }
                 bits |= static_cast<uint64_t>(offset) << 8;
                 integer(4 + 2 * i, bits);

@@ -1000,7 +1000,8 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
         }
         Value where;
         if (from_vtt && group.in_virtual_base) {
-            where = vbase_adjusted(self, k, group.in_virtual_base);
+            where = vbase_adjusted(self, a.class_of(k),
+                                   group.in_virtual_base.value());
             if (!where)
                 return false;
             where =
@@ -1012,14 +1013,15 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
     }
     uint32_t shared = UINT32_MAX;
     if (from_vtt)
-        shared = VtableLayout{a}.primary_virtual_vtt_index(k);
+        shared = VtableLayout{a}.primary_virtual_vtt_index(a.class_of(k));
     if (shared != UINT32_MAX) {
         Value point =
             b->load({.address = b->offset(vtt_parameter, int64_t{shared} * 8),
                      .scalar = Scalar::Ptr,
                      .align = 8});
-        Value where =
-            vbase_adjusted(self, k, VtableLayout{a}.primary_virtual_class(k));
+        Value where = vbase_adjusted(
+            self, a.class_of(k),
+            VtableLayout{a}.primary_virtual_class(a.class_of(k)).value());
         if (!where)
             return false;
         b->store({.address = where, .scalar = Scalar::Ptr, .align = 8}, point);

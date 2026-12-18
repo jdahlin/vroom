@@ -10,23 +10,24 @@ namespace cplusplus::emission
 bool CEmitter::base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const
 {
     const Entity &base = analysis.entity_table[b];
-    EntityIndex of = record(base.type).entity;
+    const sema::Class of = analysis.base_class_of(b);
+    const sema::Class derived = analysis.class_of(k);
     index = UINT32_MAX;
-    if (!analysis.entity_table[of].details().virtual_base_count)
+    if (!of.has_virtual_bases())
         return true;
     uint64_t offset = base.details().offset;
     if (base.virtual_base)
-        offset = vtable_layout.virtual_base_offset(k, of);
+        offset = vtable_layout.virtual_base_offset(derived, of);
     else if (base.enclosing != k)
         return true;
-    index = vtable_layout.sub_vtt_index(k, of, offset);
+    index = vtable_layout.sub_vtt_index(derived, of, offset);
     return index != UINT32_MAX;
 }
 
 uint32_t CEmitter::vtt_group_index(EntityIndex k, uint32_t group) const
 {
     VttLayout layout;
-    vtable_layout.vtt_of(k, layout);
+    vtable_layout.vtt_of(analysis.class_of(k), layout);
     for (uint32_t i = 0; i < layout.entries.size(); i++)
         if (!layout.entries[i].table && layout.entries[i].group == group)
             return i;
