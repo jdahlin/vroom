@@ -1254,6 +1254,8 @@ class Emitter
     bool complex(QualifiedType t) const;
     bool complex_initialize(const Address &x, QualifiedType t,
                             SemanticIndex init, bool &handled);
+    bool complex_wide_initialize(const Address &x, QualifiedType t,
+                                 SemanticIndex init, bool &handled);
     /* x = n's two complex operands of type t added, subtracted (part by
        part), multiplied or divided (Annex G's __mul?c3 and __div?c3) */
     bool complex_binary(const Address &x, QualifiedType t,
@@ -1610,6 +1612,9 @@ bool Emitter::complex(QualifiedType t) const
     if (k.kind != Type::Kind::Complex || t.cv().has(cv_volatile))
         return false;
     Scalar part = Scalar::I64;
+    /* (a long double part is a wide object of its own, in memory) */
+    if (wide(k.operand) && !is_int128(wide_kind(k.operand)))
+        return true;
     return scalar_of(k.operand, part) &&
            (part == Scalar::F32 || part == Scalar::F64);
 }
@@ -2135,6 +2140,19 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         if (result)
             kind = Passing::Kind::Result;
         out.passing = {.kind = kind, .size = size, .align = align};
+        return true;
+    }
+    /* SysV 3.2.3: a _Complex long double is the COMPLEX_X87 class, returned
+       in st(0) and st(1) (each a v128 piece of VIR's, vir::GROUP_X87) */
+    if (result && r.target == vir::Target::X8664linux && complex(t) &&
+        wide_kind(k.operand) == Wide::X87) {
+        out.passing = {.kind = Passing::Kind::Registers,
+                       .pieces = 2,
+                       .classes = {vir::VirClassV128, vir::VirClassV128},
+                       .offsets = {0, 16},
+                       .size = 32,
+                       .align = 16,
+                       .x87 = true};
         return true;
     }
     OwnedArray<Field> fields;
@@ -8963,6 +8981,21 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
             return refuse("a list for what is not a class or array");
         return initialize(
             x, t, a.semantics.nodes(initializer_list_node.elements_first())[0]);
+    }
+    case SemanticNode::Kind::ComplexPart: {
+        /* __real__ and __imag__ of a _Complex long double: the part's bytes */
+        auto complex_part_node = n.as<SemanticNode::Kind::ComplexPart>();
+        if (n.op > 1 || !complex(node(complex_part_node.operand()).type))
+            return refuse("a part of this complex");
+        Address from;
+        if (!object_bytes(complex_part_node.operand(), from))
+            return false;
+        uint64_t at = n.op * a.size_of_type(n.type);
+        copy_object(x,
+                    {.at = b->offset(from.at, static_cast<int64_t>(at)),
+                     .align = align_at(from.align, at)},
+                    t);
+        return true;
     }
     case SemanticNode::Kind::Increment: {
         Address object;
@@ -16050,9 +16083,14 @@ static const char *library_builtin(const Name &whole)
          "log",    "logf",   "logl",   "log2",  "log2f",  "log2l",  "log10",
          "log10f", "log10l", "pow",    "powf",  "powl",   "cbrt"});
     static constexpr auto more = std::to_array<const char *>(
-        {"cbrtf", "cbrtl", "hypot", "hypotf", "hypotl", "expm1", "expm1f",
-         "expm1l", "log1p", "log1pf", "log1pl", "fmod", "fmodf", "fmodl",
-         "nanl", "nansl", "fmaximum_numl", "fminimum_numl"});
+        {"cbrtf",   "cbrtl",         "hypot",         "hypotf",  "hypotl",
+         "expm1",   "expm1f",        "expm1l",        "log1p",   "log1pf",
+         "log1pl",  "fmod",          "fmodf",         "fmodl",   "nanl",
+         "nansl",   "fmaximum_numl", "fminimum_numl", "cabsl",   "cargl",
+         "cacosl",  "cacoshl",       "casinl",        "casinhl", "catanl",
+         "catanhl", "ccosl",         "ccoshl",        "cexpl",   "clogl",
+         "cpowl",   "cprojl",        "csinl",         "csinhl",  "csqrtl",
+         "ctanl",   "ctanhl"});
     static constexpr auto math = std::to_array<const char *>(
         {"floor",       "floorf",      "floorl",     "ceil",       "ceilf",
          "ceill",       "trunc",       "truncf",     "truncl",     "round",
@@ -16630,12 +16668,75 @@ bool Emitter::atomic_update(const Place &raw, Scalar s, Scalar computed,
     return true;
 }
 
+/* a _Complex long double: two wide objects, each part initialized as one;
+   the values the C lowering builds from a pair, and the conjugate */
+bool Emitter::complex_wide_initialize(const Address &x, QualifiedType t,
+                                      SemanticIndex init, bool &handled)
+{
+    const SemanticNode &n = node(init);
+    QualifiedType element = record(t).operand;
+    Wide w = wide_kind(element);
+    uint64_t size = a.size_of_type(element);
+    Address imaginary = {.at = b->offset(x.at, static_cast<int64_t>(size)),
+                         .align = align_at(x.align, size)};
+    handled = true;
+    switch (n.kind) {
+    case SemanticNode::Kind::ComplexValue: {
+        auto complex_value_node = n.as<SemanticNode::Kind::ComplexValue>();
+        return initialize(x, element, complex_value_node.real()) &&
+               initialize(imaginary, element, complex_value_node.imaginary());
+    }
+    case SemanticNode::Kind::ComplexPart: {
+        auto complex_part_node = n.as<SemanticNode::Kind::ComplexPart>();
+        /* the conjugate: the imaginary part's sign flipped */
+        if (n.op != 2)
+            return refuse("a complex value");
+        Address from;
+        if (!object_bytes(complex_part_node.operand(), from))
+            return false;
+        Address from_imaginary = {
+            .at = b->offset(from.at, static_cast<int64_t>(size)),
+            .align = align_at(from.align, size)};
+        copy_object(x, from, element);
+        copy_object(imaginary, from_imaginary, element);
+        uint64_t sign = uint64_t{1} << 63;
+        if (w == Wide::X87)
+            sign = 0x8000;
+        store_words(imaginary, word_at(imaginary, 0),
+                    op(Binary::Xor, word_at(imaginary, 1), word(sign)));
+        return true;
+    }
+    case SemanticNode::Kind::Zero:
+    case SemanticNode::Kind::Call:
+    case SemanticNode::Kind::Comma:
+    case SemanticNode::Kind::Conditional:
+    case SemanticNode::Kind::DefaultArgument:
+    case SemanticNode::Kind::DefaultMemberInitializer:
+    case SemanticNode::Kind::VaArg:
+        handled = false;
+        return false;
+    case SemanticNode::Kind::Conversion:
+        if (n.conversion() == ConversionKind::LvalueToRvalue &&
+            !node(n.as<SemanticNode::Kind::Conversion>().operand())
+                 .type.cv()
+                 .has(cv_volatile)) {
+            handled = false;
+            return false;
+        }
+        return refuse("a conversion to a complex long double");
+    default:
+        return refuse("a complex long double value");
+    }
+}
+
 bool Emitter::complex_initialize(const Address &x, QualifiedType t,
                                  SemanticIndex init, bool &handled)
 {
     const SemanticNode &n = node(init);
     QualifiedType element = record(t).operand;
     Scalar s = Scalar::I64;
+    if (wide(element))
+        return complex_wide_initialize(x, t, init, handled);
     scalar_of(element, s);
     uint64_t size = a.size_of_type(element);
     Place real = {.address = x.at, .scalar = s, .align = x.align};
@@ -16730,6 +16831,8 @@ bool Emitter::complex_binary(const Address &x, QualifiedType t,
 {
     QualifiedType element = record(t).operand;
     Scalar s = Scalar::I64;
+    if (wide(element))
+        return refuse("arithmetic on a complex long double");
     scalar_of(element, s);
     auto size = static_cast<int64_t>(a.size_of_type(element));
     /* each operand's real and imaginary part, the left first */

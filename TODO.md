@@ -1506,6 +1506,14 @@ is Itanium-only).  Each is its own PR, checked against clang's output for
   to or from it, answer unknown; the classification and comparison builtins
   (`__builtin_isnormal`, `isgreater`, ...) and `fabsl`, `fminl` of a value no
   double holds likewise (they work on doubles).
+- **`_Complex long double` arithmetic and conversions**: passing, returning
+  (st(0) and st(1) on x86-64, q0 and q1 on arm64), the parts, the conjugate and
+  the library's `c*l` functions work (`complex-long-double-abi`); `+ - * /` on
+  two of them and a conversion to or from another complex type are refused.
+  Check: `_Complex long double a = b + c;` compiles as clang's.
+- **`__builtin_cpu_init` on arm64** is accepted by C++ and refused by C (LLVM 19
+  has it on AArch64); **`__builtin_elementwise_fma` on x86-64** needs `-mfma`, as
+  clang's, so the consistency suite keeps its rows.
 - **`__float128`**: `evaluated_type` leaves out `Float128`, so `1.0q / 3 < 0.34q` and
   `__builtin_fabsf128` are refused where clang folds them; the long double code
   (`Kind::LongDouble`, binary128 bits) is the model.
