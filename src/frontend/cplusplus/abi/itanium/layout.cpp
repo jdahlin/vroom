@@ -243,7 +243,7 @@ class ClassLayout
         if (empty_class(of))
             return true;
         const Entity &x = table[of];
-        for (EntityIndex base : analysis.bases_of(x)) {
+        for (sema::Base base : analysis.bases_of(x)) {
             const Entity &b = table[base];
             if (b.virtual_base)
                 continue;
@@ -317,7 +317,7 @@ bool ClassLayout::each_subobject(EntityIndex of, uint64_t at, bool complete,
     if (!f(of, at))
         return false;
     const Entity &x = table[of];
-    for (EntityIndex base_index : analysis.bases_of(x)) {
+    for (sema::Base base_index : analysis.bases_of(x)) {
         const Entity &b = table[base_index];
         /* a virtual base is placed by the most derived class (III) */
         if (b.virtual_base)
@@ -430,7 +430,7 @@ static uint64_t nonvirtual_size(SemanticAnalysis &analysis, EntityIndex of)
     uint64_t end = d.details().data_size;
     if (d.details().virtual_base_count)
         end = d.details().nv_size;
-    for (EntityIndex base_index : analysis.bases_of(d)) {
+    for (sema::Base base_index : analysis.bases_of(d)) {
         const Entity &b = table[base_index];
         if (b.virtual_base)
             continue;
@@ -705,7 +705,7 @@ const char *ClassLayout::allocation_of_members()
         if (rule[0])
             return rule;
     }
-    for (EntityIndex specifier : analysis.bases_of(x)) {
+    for (sema::Base specifier : analysis.bases_of(x)) {
         Entity &b = table[specifier];
         if (b.virtual_base || (dyn && dyn->primary_base == specifier))
             continue;
@@ -773,7 +773,7 @@ void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
                 .virtual_class = p, .anchor = anchor, .offset = offset});
     }
     const Entity &x = table[of];
-    for (EntityIndex base_index : analysis.bases_of(x)) {
+    for (sema::Base base_index : analysis.bases_of(x)) {
         const Entity &b = table[base_index];
         EntityIndex k = class_of_component(b);
         if (!b.virtual_base) {

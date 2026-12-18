@@ -385,6 +385,7 @@ namespace sema
 class Enum;
 class Class;
 struct SubobjectSteps;
+struct BaseSteps;
 struct MemberSteps;
 struct ConstructorSteps;
 struct DataMemberSteps;
@@ -1840,9 +1841,8 @@ struct OverloadLink {
         return e.details().next_overload;
     }
 };
-struct BaseSteps : RunSteps {};
 using MemberRun = EntityRange<sema::MemberSteps>;
-using BaseRun = EntityRange<BaseSteps>;
+using BaseRun = EntityRange<sema::BaseSteps>;
 using ConstructorChain = EntityRange<sema::ConstructorSteps>;
 using OverloadChain = EntityRange<ChainSteps<OverloadLink>>;
 static_assert(std::forward_iterator<EntityIterator<RunSteps>>);
@@ -3429,15 +3429,8 @@ class SemanticAnalysis
     MemberRun members_of(sema::Class c) const;
     /* class x's direct base class subobjects, in order
        (entity_details::first_base) */
-    BaseRun bases_of(const Entity &x) const
-    {
-        const EntityDetails &d = x.details();
-        return {class_bases, d.first_base, d.first_base + d.base_count};
-    }
-    BaseRun bases_of(sema::Class c) const
-    {
-        return bases_of(entity_table[c]);
-    }
+    BaseRun bases_of(const Entity &x) const;
+    BaseRun bases_of(sema::Class c) const;
     sema::Class base_class_of(EntityIndex base_spec) const;
     /* class x's constructors that are called, in the order of the chain:
        not the trivial and deleted implicit ones (every_constructor) */

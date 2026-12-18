@@ -410,7 +410,7 @@ void VtableLayout::vtt_tables(VttLayout &out, EntityIndex b, uint64_t at,
     spec.is_virtual = is_virtual;
     out.tables.append(spec);
     vtt_pointer(out, at, table);
-    for (EntityIndex base_index : analysis.bases_of(x)) {
+    for (sema::Base base_index : analysis.bases_of(x)) {
         const Entity &base = analysis.entity_table[base_index];
         if (!base.virtual_base)
             vtt_tables(out, record(base.type).entity,
@@ -451,7 +451,7 @@ void VtableLayout::vtt_secondary_pointers(VttLayout &out, EntityIndex b,
     if (!x.details().virtual_base_count && !morally_virtual)
         return;
     Optional<const DynamicClass &> d = analysis.dynamic_of(b);
-    for (EntityIndex specifier : analysis.bases_of(x)) {
+    for (sema::Base specifier : analysis.bases_of(x)) {
         const Entity &base = analysis.entity_table[specifier];
         EntityIndex of = record(base.type).entity;
         if (!analysis.entity_table[of].details().dynamic)
@@ -480,7 +480,7 @@ void VtableLayout::vtt_virtual(VttLayout &out, EntityIndex b,
                                OwnedArray<EntityIndex> &seen) const
 {
     const Entity &x = analysis.entity_table[b];
-    for (EntityIndex base_index : analysis.bases_of(x)) {
+    for (sema::Base base_index : analysis.bases_of(x)) {
         const Entity &base = analysis.entity_table[base_index];
         EntityIndex of = record(base.type).entity;
         if (base.virtual_base) {

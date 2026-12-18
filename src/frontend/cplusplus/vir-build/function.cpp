@@ -1407,7 +1407,7 @@ bool Emitter::null_member_pointers(QualifiedType t, uint64_t base,
     /* (a union's members overlap: only its first is active, and a -1 would be written over it) */
     if (c.details().virtual_base_count || c.union_)
         return false;
-    for (EntityIndex bi : a.bases_of(c)) {
+    for (sema::Base bi : a.bases_of(c)) {
         const Entity &base_class = a.entity_table[bi];
         if (!null_member_pointers(base_class.type,
                                   base + base_class.details().offset, offsets))
@@ -1523,7 +1523,7 @@ bool Emitter::needs_even_pair(QualifiedType t) const
     if (k.kind != Type::Kind::ClassType)
         return false;
     const Entity &c = a.entity_table[k.entity];
-    for (EntityIndex bi : a.bases_of(c))
+    for (sema::Base bi : a.bases_of(c))
         if (a.alignment_of_type(a.entity_table[bi].type) >= 16)
             return true;
     for (sema::Field m : a.members_of(c)) {
@@ -1937,7 +1937,7 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
     if (c.details().virtual_base_count)
         return false;
     uint64_t before = out.size(), unnamed = 0;
-    for (EntityIndex bi : a.bases_of(c)) {
+    for (sema::Base bi : a.bases_of(c)) {
         const Entity &base_class = a.entity_table[bi];
         if (base_class.virtual_base ||
             !fields_of(base_class.type, base + base_class.details().offset,
@@ -13631,7 +13631,7 @@ bool Emitter::object_bits(QualifiedType t, uint64_t base,
     if (a.class_of(k.entity).polymorphic())
         for (uint64_t i = 0; i < 8 && base + i < bits.size(); i++)
             bits[base + i] = 0xff;
-    for (EntityIndex bi : a.bases_of(c)) {
+    for (sema::Base bi : a.bases_of(c)) {
         const Entity &base_class = a.entity_table[bi];
         if (!object_bits(base_class.type, base + base_class.details().offset,
                          bits))

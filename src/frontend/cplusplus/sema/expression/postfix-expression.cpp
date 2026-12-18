@@ -1505,7 +1505,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                     class_template_of(declared_or_none(classes[i])) == ct;
                 require_complete(declared_or_none(classes[i]));
                 /* (a virtual diamond names a base many times: once each) */
-                for (EntityIndex b : bases_of(entity_table[classes[i]])) {
+                for (sema::Base b : bases_of(entity_table[classes[i]])) {
                     const sema::Class base = class_of(
                         type_table[entity_table[b].type.unqualified()].entity);
                     bool seen = false;

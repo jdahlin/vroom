@@ -23,7 +23,7 @@ CustomChecks:
         Level: Warning
   - Name: vcc-sema-range-entity-index
     Query: |
-      match cxxForRangeStmt(hasLoopVariable(varDecl(hasType(namedDecl(hasName("EntityIndex"))))), hasRangeInit(hasType(namedDecl(anyOf(hasName("EntityRange"), hasName("MemberRun"), hasName("DataMembers"), hasName("Bases"), hasName("VirtualBases"), hasName("BaseClasses"), hasName("Constructors"), hasName("DirectSubobjects")))))).bind("root")
+      match cxxForRangeStmt(hasLoopVariable(varDecl(hasType(namedDecl(hasName("EntityIndex"))))), hasRangeInit(hasType(namedDecl(anyOf(hasName("EntityRange"), hasName("MemberRun"), hasName("BaseRun"), hasName("DataMembers"), hasName("Bases"), hasName("VirtualBases"), hasName("BaseClasses"), hasName("Constructors"), hasName("DirectSubobjects")))))).bind("root")
     Diagnostic:
       - BindName: root
         Message: "range-for loop discards typed sema handle into EntityIndex: bind the handle type directly (doc/SEP-1.md S6d)"

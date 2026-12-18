@@ -994,7 +994,7 @@ AnalysisResult SemanticAnalysis::bound_member_call(
             if (pending_classes[k] != named_in)
                 by_using = entity_table.bound_by_using_access(
                     pending_classes[k], x.name, using_access);
-            for (EntityIndex b : bases_of(w)) {
+            for (sema::Base b : bases_of(w)) {
                 if (by_using)
                     break;
                 if (entity_table[b].access == Access::Public)

@@ -444,7 +444,7 @@ void ItaniumMangler::parameter_object_elements(
     }
     const Entity &c = analysis.entity_table[r.entity];
     uint32_t item = 0, member = 0;
-    for (EntityIndex base_index : analysis.bases_of(c)) {
+    for (sema::Base base_index : analysis.bases_of(c)) {
         const Entity &base = analysis.entity_table[base_index];
         if (base.field == UINT32_MAX) {
             elements.append(ObjectElement{.type = base.type, .node = 0});

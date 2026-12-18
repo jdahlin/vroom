@@ -99,6 +99,10 @@ class Base
     Base(Indexed, EntityIndex specifier) : id(specifier)
     {
     }
+    friend bool operator==(Base a, Base b)
+    {
+        return a.id == b.id;
+    }
     operator EntityIndex() const
     {
         return id;

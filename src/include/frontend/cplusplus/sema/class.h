@@ -260,6 +260,15 @@ inline MemberRun SemanticAnalysis::members_of(sema::Class c) const
 {
     return members_of(entity_table[c]);
 }
+inline BaseRun SemanticAnalysis::bases_of(const Entity &x) const
+{
+    const EntityDetails &d = x.details();
+    return {*this, d.first_base, d.first_base + d.base_count};
+}
+inline BaseRun SemanticAnalysis::bases_of(sema::Class c) const
+{
+    return bases_of(entity_table[c]);
+}
 
 inline Optional<sema::Class> SemanticAnalysis::as_class(EntityIndex e) const
 {
