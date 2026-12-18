@@ -20,13 +20,29 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the work directory and the table of ids the pages are checked against */
 struct Context {
     char *root = nullptr, *work = nullptr, *ids = nullptr;
     size_t ids_size = 0;
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host; /* (the suite's host: the setup of `workspace` reads it) */
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &context)
+{
+    const Host &h = suite_host;
+    context.root = text_dup(h.source_root);
+    context.work = text_format("%s/build/vtest-explain", h.source_root);
+    mkdir(text_format("%s/build", h.source_root), 0777);
+    mkdir(context.work, 0777);
+    context.ids =
+        file_text(text_format("%s/src/diag/diagnostic-ids.inc", h.source_root),
+                  &context.ids_size);
+    if (!context.ids)
+        context.ids = text_dup("");
+    return nullptr;
+}
 
 bool word_char(char c)
 {
@@ -92,10 +108,10 @@ bool shows_id(const char *err, const char *id)
     return false;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
-    const char *id = c->cases.names[index];
+    const Context *c = &instance.get(workspace);
+    const char *id = instance.id;
     char *path = text_format("%s/doc/diag/%s.md", c->root, id);
     size_t length = 0;
     char *page = file_text(path, &length);
@@ -176,21 +192,14 @@ char *judge(void *ctx, int index)
 
 int run_suite(const Host &h, const Options &o)
 {
-    context.root = text_dup(h.source_root);
-    context.work = text_format("%s/build/vtest-explain", h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    mkdir(context.work, 0777);
-    context.ids =
-        file_text(text_format("%s/src/diag/diagnostic-ids.inc", h.source_root),
-                  &context.ids_size);
-    if (!context.ids)
-        context.ids = text_dup("");
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
     char *dir = text_format("%s/doc/diag", h.source_root);
     static constexpr std::array<const char *, 1> suffixes = {".md"};
     Array<char *> pages;
     files_below(dir, suffixes.data(), 1, &pages);
-    CheckCases &k = context.cases;
-    k.suite = "explain";
     for (int i = 0; i < pages.n; i++) {
         char *name = pages[i];
         size_t n = strlen(name);
@@ -198,12 +207,9 @@ int run_suite(const Host &h, const Options &o)
             !islower(static_cast<unsigned char>(name[0])))
             continue;
         name[n - 3] = 0;
-        k.names.add() = name;
+        collector.test(name).uses({workspace});
     }
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return collector_run_cases(&k, o);
+    return collector_run("explain", collector, judge, nullptr, o, true);
 }
 
 Suite explain_suite = {.name = "explain",
