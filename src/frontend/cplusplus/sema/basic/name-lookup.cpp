@@ -713,6 +713,15 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 horizon_hidden++;
                 e = 0;
             }
+            /* [basic.scope.pdecl]: a namespace first declared after the
+               point of lookup is not there yet, the name goes on to the
+               enclosing scopes (a body analysed at the end of the unit) */
+            if (e && lookup_horizon &&
+                entity_table[e].kind == Entity::Kind::NamespaceEntity &&
+                declaring_token(declared_of(e)) > lookup_horizon) {
+                horizon_hidden++;
+                e = 0;
+            }
             if (e)
                 found_also(r, declared_of(e), declared_or_none(s));
             if (e && collected_names)
@@ -1845,8 +1854,9 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
 bool SemanticAnalysis::undefined_specialization(sema::Class c) const
 {
     const Entity &x = c.entity();
+    const uint64_t object_size = c.size();
     if (x.kind != Entity::Kind::ClassType || !c.instantiated() || c.defined() ||
-        c.size())
+        object_size)
         return false;
     const InstantiationRecord &record = instantiations[x.instantiation];
     if (record.defining || record.lazy || record.has_failure ||
