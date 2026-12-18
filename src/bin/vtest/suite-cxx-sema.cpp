@@ -59,6 +59,9 @@ struct LayoutRecord {
 /* what a run produced now: its failure lines and its we-accept lines */
 struct Slot {
     Array<char *> failed, accepted;
+    bool ran = false; /* --by-std: judged (not an edition vcc lacks) */
+    int agree = 0, unsupported = 0, we_reject = 0, we_accept = 0,
+        not_parsed = 0; /* --by-std: the run's declarations by verdict */
 };
 
 /* a use of a name in the test file, with the declaration chains of what clang says it refers to */
@@ -74,7 +77,8 @@ struct SemaContext {
     char *scratch = nullptr; /* the objects of the lowering check */
     Array<SemaRun> runs;
     bool bless = false;
-    Array<Slot> slots; /* --bless: what each run produced now */
+    bool by_std = false; /* --by-std: count verdicts per -std */
+    Array<Slot> slots;   /* --bless, --by-std: what each run produced now */
     Array<LayoutRecord> layouts;
     Array<Use> uses;
     Array<char *> failures;    /* known lines of kind verdict, tree, crash */
@@ -1096,6 +1100,11 @@ char *judge_sema(void *, const Instance &instance)
     int status = compile_capture(dir, args.v, args.n, &err, &out);
     if (status != 0 && strstr(err, "invalid value '") && strstr(err, "-std="))
         return nullptr; /* an edition vcc does not have */
+    Slot *tally = nullptr;
+    if (sema.by_std) {
+        tally = &sema.slots.v[index];
+        tally->ran = true;
+    }
     Array<char *> failed;
     if (status != 0 && status != 1) {
         failure_add(&failed, r, "crash", text_format("status %d", status));
@@ -1163,10 +1172,16 @@ char *judge_sema(void *, const Instance &instance)
             continue;
         if (r.crash && last >= r.crash)
             continue;
-        if (!strcmp(result.data(), "not-parsed") || any_syntax)
+        if (!strcmp(result.data(), "not-parsed") || any_syntax) {
+            if (tally)
+                tally->not_parsed++;
             continue;
-        if (!strcmp(result.data(), "unsupported"))
+        }
+        if (!strcmp(result.data(), "unsupported")) {
+            if (tally)
+                tally->unsupported++;
             continue;
+        }
         /* the use of a specialization whose instantiation failed: judged
            by the error inside it, unless clang rejects the use itself */
         if (!strcmp(result.data(), "inst-failed")) {
@@ -1175,6 +1190,14 @@ char *judge_sema(void *, const Instance &instance)
             snprintf(result.data(), result.size(), "ill-formed");
         }
         bool ill = !strcmp(result.data(), "ill-formed");
+        if (tally) {
+            if (ill == clang_rejects)
+                tally->agree++;
+            else if (ill)
+                tally->we_reject++;
+            else
+                tally->we_accept++;
+        }
         if (ill == clang_rejects)
             continue;
         if (ill) {
@@ -1312,6 +1335,93 @@ char *judge_sema(void *, const Instance &instance)
         }
     }
     return problems;
+}
+
+/* the run's -std, gnu++ as c++ and an old name as its edition's ("default" without one) */
+char *std_mode(const char *opts)
+{
+    const char *p = strstr(opts, "-std=");
+    if (!p)
+        return text_dup("default");
+    p += 5;
+    size_t n = strcspn(p, " ");
+    char *mode = text_format("%.*s", static_cast<int>(n), p);
+    if (starts_with(mode, "gnu++"))
+        mode = text_format("c++%s", mode + 5);
+    static const std::array<std::array<const char *, 2>, 6> old_names = {
+        {{"c++0x", "c++11"},
+         {"c++1y", "c++14"},
+         {"c++1z", "c++17"},
+         {"c++2a", "c++20"},
+         {"c++2b", "c++23"},
+         {"c++2c", "c++26"}}};
+    for (const auto &[old, edition] : old_names)
+        if (!strcmp(mode, old))
+            return text_dup(edition);
+    return mode;
+}
+
+/* the order of the table: c++98 and c++03 before c++11, then by year, others last */
+int mode_rank(const char *mode)
+{
+    if (!starts_with(mode, "c++"))
+        return 1000;
+    int year = atoi(mode + 3);
+    if (year >= 90)
+        return year - 100;
+    return year;
+}
+
+/* --by-std: one row per language mode, a test run in several modes counted in each */
+void by_std_print()
+{
+    Array<char *> modes;
+    Array<Slot> totals;
+    Array<int> runs;
+    for (int i = 0; i < sema.runs.n; i++) {
+        const Slot &s = sema.slots.v[i];
+        if (!s.ran)
+            continue;
+        char *mode = std_mode(sema.runs.v[i].opts);
+        int k = 0;
+        while (k < modes.n && strcmp(modes.v[k], mode))
+            k++;
+        if (k == modes.n) {
+            modes.add() = mode;
+            totals.add();
+            runs.add() = 0;
+        }
+        Slot &t = totals.v[k];
+        runs.v[k]++;
+        t.agree += s.agree;
+        t.unsupported += s.unsupported;
+        t.we_reject += s.we_reject;
+        t.we_accept += s.we_accept;
+        t.not_parsed += s.not_parsed;
+    }
+    printf("| -std | runs | agree | unsupported | we reject | we accept | not "
+           "parsed |\n|---|--:|--:|--:|--:|--:|--:|\n");
+    Slot all;
+    int all_runs = 0;
+    for (int printed = 0; printed < modes.n; printed++) {
+        int k = -1; /* the smallest mode not printed yet */
+        for (int j = 0; j < modes.n; j++)
+            if (runs.v[j] >= 0 &&
+                (k < 0 || mode_rank(modes.v[j]) < mode_rank(modes.v[k])))
+                k = j;
+        const Slot &t = totals.v[k];
+        printf("| %s | %d | %d | %d | %d | %d | %d |\n", modes.v[k], runs.v[k],
+               t.agree, t.unsupported, t.we_reject, t.we_accept, t.not_parsed);
+        all_runs += runs.v[k];
+        runs.v[k] = -1;
+        all.agree += t.agree;
+        all.unsupported += t.unsupported;
+        all.we_reject += t.we_reject;
+        all.we_accept += t.we_accept;
+        all.not_parsed += t.not_parsed;
+    }
+    printf("| total | %d | %d | %d | %d | %d | %d |\n", all_runs, all.agree,
+           all.unsupported, all.we_reject, all.we_accept, all.not_parsed);
 }
 
 /* clang's resource include directory: the first lib/clang/N/include below $LLVM (default /usr/lib/llvm-23) */
@@ -1466,7 +1576,8 @@ int run_sema(const Host &h, const Options &o)
         collector.test(
             text_format("%s %s", sema.runs.v[i].rel, sema.runs.v[i].opts));
     sema.bless = o.bless;
-    if (o.bless) {
+    sema.by_std = o.by_std;
+    if (o.bless || o.by_std) {
         for (int i = 0; i < sema.runs.n; i++)
             sema.slots.add();
     }
@@ -1474,6 +1585,8 @@ int run_sema(const Host &h, const Options &o)
         collector_run("cxx-sema", collector, judge_sema, nullptr, o, !o.bless);
     if (o.bless)
         lists_bless(base);
+    if (o.by_std)
+        by_std_print();
     return status;
 }
 
