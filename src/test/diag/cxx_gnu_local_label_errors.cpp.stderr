@@ -1,0 +1,10 @@
+cxx_gnu_local_label_errors.cpp:1:13: error: a local label is declared before the block's other statements ([ext.gnu])
+    1 | void a(){ ; __label__ L; L:; }
+      |             ^
+cxx_gnu_local_label_errors.cpp:2:11: error: a local label is declared once in a block ([ext.gnu])
+    2 | void b(){ __label__ L, L; L:; }
+      |           ^
+cxx_gnu_local_label_errors.cpp:3:11: error: a local label is defined in its block ([ext.gnu])
+    3 | void c(){ __label__ L; }
+      |           ^
+3 errors generated.

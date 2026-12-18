@@ -1,4 +1,0 @@
-clang: accept
-vcc: reject
-verdict: we-reject
-error: unknown register name 'x15' in asm

@@ -14,6 +14,7 @@
  */
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 namespace common
 {
@@ -27,6 +28,22 @@ struct Vident {
 
 /* the interned identifiers, indexed by id (do not hold across inserts) */
 extern common::Vident *intern_ents;
+
+/* whether the interned name id is the n bytes at s, or that with a trailing
+   ".N" (the front end's rename of a __label__ label, "L.0" for "L"): an asm
+   operand `%l[L]` names it */
+inline bool intern_is_written_name(uint32_t id, const char *s, size_t n)
+{
+    const Vident &e = intern_ents[id];
+    if (e.len == n)
+        return !memcmp(e.s, s, n);
+    if (e.len <= n + 1 || memcmp(e.s, s, n) || e.s[n] != '.')
+        return false;
+    for (size_t i = n + 1; i < e.len; i++)
+        if (e.s[i] < '0' || e.s[i] > '9')
+            return false;
+    return true;
+}
 
 /* the names that take ids 1..n, in order: call before the first vintern_init */
 void intern_preset(const char *const *names, size_t n);

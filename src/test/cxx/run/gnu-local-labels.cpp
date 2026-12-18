@@ -20,10 +20,10 @@
 
 __attribute__((noinline)) int two(int a, int b)
 {
+    __label__ done;
     int x, y;
     FIND(x, a);
     FIND(y, b);
-    __label__ done;
     {
         __label__ done;
         if (a == 9)

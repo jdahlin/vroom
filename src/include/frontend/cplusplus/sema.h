@@ -8818,6 +8818,10 @@ class SemanticAnalysis
     struct LocalLabel {
         uint32_t name = 0, renamed = 0;
         TokenIndex begin, end;
+        /* its declaration's first token; one not first in its block, or a
+           second of the name in the block, is an error */
+        uint32_t at = 0;
+        bool misplaced = false, duplicate = false;
     };
     struct GotoRecord {
         uint32_t name = 0;
@@ -11087,6 +11091,8 @@ class SemanticAnalysis
     void collect_labels(SyntaxElement s);
     /* collect_labels: the block whose declarations are being read */
     TokenIndex block_begin, block_end;
+    /* ... and the token index where its next leading __label__ would start */
+    uint32_t block_next = 0;
     uint32_t label_name(TokenIndex at);
     AnalysisResult gnu_local_label_declaration(GnuLocalLabelDeclaration n,
                                                SemanticIndex &built);

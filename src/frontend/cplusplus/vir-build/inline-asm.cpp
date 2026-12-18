@@ -225,7 +225,8 @@ bool Emitter::asm_statement(const SemanticNode &n)
                                                     "abcdSD")];
                 in_register = true;
             } else if (x64 && made.output && !strncmp(c, "@cc", 3) &&
-                       flag_condition(c + 3)) {
+                       !in_register && !in_memory && !in_vector && !immediate &&
+                       fixed < 0 && flag_condition(c + 3)) {
                 /* [ext:gnu_asm_statements] a flag output "=@cc<condition>":
                    the condition into a register (the lowering's setcc) */
                 if (label_count)

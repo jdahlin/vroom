@@ -6,9 +6,12 @@
 __attribute__((noinline)) int run(bool start, int which)
 {
     bool b = start;
-    if (which == 0)
-        return b++ * 10 + b;
-    return ++b * 10 + b;
+    if (which == 0) {
+        int old = b++;
+        return old * 10 + b;
+    }
+    int now = ++b;
+    return now * 10 + b;
 }
 
 int main()

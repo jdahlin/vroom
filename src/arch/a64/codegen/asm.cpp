@@ -106,9 +106,8 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                     for (uint32_t k = 0; k < a->nlabel; k++) {
                         const Label *lb = &c->labels[a->labels[k]];
 
-                        if (common::intern_ents[lb->name].len == len &&
-                            !memcmp(common::intern_ents[lb->name].s, p + 1,
-                                    len))
+                        if (common::intern_is_written_name(lb->name, p + 1,
+                                                           len))
                             idx = static_cast<int>(nops + k);
                     }
                 if (idx < 0)

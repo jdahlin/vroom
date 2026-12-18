@@ -31,21 +31,32 @@ void SemanticAnalysis::collect_labels(SyntaxElement s)
        name elsewhere in the function */
     if (s.is(SyntaxKind::CompoundStatement)) {
         TokenIndex outer_begin = block_begin, outer_end = block_end;
+        uint32_t outer_next = block_next;
         block_begin = s.first_token();
         block_end = s.end_token();
+        block_next = s.first_token().index() + 1;
         for (auto child : s.elements())
             collect_labels(child);
         block_begin = outer_begin;
         block_end = outer_end;
+        block_next = outer_next;
         return;
     }
     if (s.is(SyntaxKind::GnuLocalLabelDeclaration)) {
+        /* GCC: the declarations come first in their block */
+        bool leading = s.first_token().index() == block_next;
+        block_next = s.end_token().index();
         for (auto part : s.elements())
             if (part.is_token() && part.is_identifier()) {
                 LocalLabel d;
                 d.name = tokens.identifier(part.token());
                 d.begin = block_begin;
                 d.end = block_end;
+                d.at = s.first_token().index();
+                d.misplaced = !leading;
+                for (const LocalLabel &earlier : function_state.local_labels)
+                    if (earlier.name == d.name && earlier.begin == d.begin)
+                        d.duplicate = true;
                 OwnedBuffer spelled;
                 tokens.spelling(part.token(), spelled.get());
                 std::array<char, 320> joined = {};
@@ -54,8 +65,10 @@ void SemanticAnalysis::collect_labels(SyntaxElement s)
                     static_cast<int>(std::min<size_t>(spelled.size(), 300)),
                     spelled.data(),
                     static_cast<unsigned>(function_state.local_labels.size()));
+                /* (an identifier is its table index plus one) */
                 d.renamed = tokens.files.identifiers.intern(
-                    joined.data(), static_cast<size_t>(length));
+                                joined.data(), static_cast<size_t>(length)) +
+                            1;
                 function_state.local_labels.append(d);
             }
         return;
@@ -99,6 +112,26 @@ SemanticAnalysis::gnu_local_label_declaration(GnuLocalLabelDeclaration n,
     if (!function_state.active)
         return not_supported_because(n, "ext.gnu",
                                      "a local label outside a function body");
+    /* (GCC and clang: declared first in the block, once, and defined) */
+    for (const LocalLabel &d : function_state.local_labels) {
+        if (d.at != n.first_token().index())
+            continue;
+        if (d.misplaced)
+            return ill_formed(n,
+                              "a local label is declared before the block's "
+                              "other statements",
+                              "ext.gnu");
+        if (d.duplicate)
+            return ill_formed(n, "a local label is declared once in a block",
+                              "ext.gnu");
+        bool defined = false;
+        for (const LabelRecord &l : function_state.labels)
+            if (l.name == d.renamed)
+                defined = true;
+        if (!defined)
+            return ill_formed(n, "a local label is defined in its block",
+                              "ext.gnu");
+    }
     built = statement_node(SemanticNode::Kind::NullStatement, n.first_token());
     return AnalysisResult::WellFormed;
 }
