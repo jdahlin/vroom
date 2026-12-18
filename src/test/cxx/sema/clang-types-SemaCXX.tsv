@@ -50523,6 +50523,7 @@ E	1318:28-1318:30	prvalue	int	10
 E	1318:32-1318:34	prvalue	int	20
 E	1319:48-1319:63	lvalue	int
 E	1333:9-1333:17	prvalue	int
+E	1344:5-1344:13	prvalue	int
 @	SemaCXX/cxx2a-constexpr-dynalloc-limits.cpp	-std=c++20 -Wvla
 D	4:9	unsigned long
 D	7:7	void *(unsigned long, void *)
@@ -52413,6 +52414,14 @@ E	53:15-53:34	prvalue	bool	1
 E	53:31-53:34	prvalue	int	123
 E	65:3-65:13	prvalue	void
 E	65:10-65:12	prvalue	int	42
+E	72:15-72:22	prvalue	int	42
+E	72:15-72:28	prvalue	bool	1
+E	72:19-72:21	prvalue	int	42
+E	72:26-72:28	prvalue	int	42
+E	79:15-79:22	prvalue	int	42
+E	79:15-79:28	prvalue	bool	1
+E	79:19-79:21	prvalue	int	42
+E	79:26-79:28	prvalue	int	42
 E	87:3-91:34	prvalue	bool
 E	91:32-91:33	prvalue	int	0
 E	92:3-96:18	prvalue	bool
@@ -69639,6 +69648,7 @@ E	251:22-251:24	-
 E	266:20-266:21	-
 E	266:23-266:24	-
 E	295:8-295:9	-
+E	295:17-295:18	prvalue	int	1
 @	SemaCXX/for-range-crash.cpp	-std=c++17
 D	17:6	void ()
 D	18:7	int
@@ -72269,10 +72279,15 @@ E	31:15-31:29	prvalue	bool	1
 E	31:17-31:18	prvalue	int	0
 E	31:20-31:22	prvalue	int	42
 E	31:27-31:29	prvalue	int	42
+E	67:38-67:39	prvalue	int	1
+E	67:41-67:42	prvalue	int	2
+E	67:44-67:45	prvalue	int	3
+E	67:47-67:48	prvalue	int	4
 E	94:13-94:16	prvalue	void
 E	136:3-136:18	prvalue	void
 E	137:3-137:18	prvalue	void
 @	SemaCXX/lambda-unevaluated.cpp	-std=c++20 -Wno-c++23-extensions
+D	17:6	void ()
 D	20:7	int
 D	22:7	unsigned long
 D	41:6	void ()
@@ -72304,6 +72319,11 @@ E	26:16-26:36	lvalue	int ()
 E	26:40-26:61	prvalue	int (*)()
 E	26:41-26:61	lvalue	int ()
 E	30:12-30:13	prvalue	int	0
+E	42:3-42:15	prvalue	void
+E	117:3-117:14	prvalue	void
+E	124:15-124:51	prvalue	bool	1
+E	124:16-124:51	prvalue	bool	?
+E	124:35-124:43	lvalue	void (void (*)(int), int)
 E	175:39-175:40	prvalue	int	0
 E	205:10-205:37	prvalue	bool	1
 E	208:15-208:18	lvalue	bool ()
@@ -72314,6 +72334,7 @@ E	222:28-222:29	prvalue	int	1
 E	280:15-280:45	prvalue	bool	?
 E	287:11-287:12	prvalue	int	0
 @	SemaCXX/lambda-unevaluated.cpp	-std=c++23
+D	17:6	void ()
 D	20:7	int
 D	22:7	unsigned long
 D	41:6	void ()
@@ -72345,6 +72366,11 @@ E	26:16-26:36	lvalue	int ()
 E	26:40-26:61	prvalue	int (*)()
 E	26:41-26:61	lvalue	int ()
 E	30:12-30:13	prvalue	int	0
+E	42:3-42:15	prvalue	void
+E	117:3-117:14	prvalue	void
+E	124:15-124:51	prvalue	bool	1
+E	124:16-124:51	prvalue	bool	?
+E	124:35-124:43	lvalue	void (void (*)(int), int)
 E	175:39-175:40	prvalue	int	0
 E	205:10-205:37	prvalue	bool	1
 E	208:15-208:18	lvalue	bool ()
@@ -72366,6 +72392,7 @@ E	40:3-40:49	prvalue	void
 E	40:47-40:48	prvalue	int	0
 E	48:13-48:18	prvalue	void
 E	48:16-48:17	prvalue	int	0
+E	51:10-51:17	lvalue	int
 @	SemaCXX/lambdas-implicit-explicit-template.cpp	-std=c++17 -DEXPLICIT -Wno-c++20-extensions
 D	21:6	void ()
 D	34:6	void ()
@@ -72378,6 +72405,7 @@ E	40:3-40:49	prvalue	void
 E	40:47-40:48	prvalue	int	0
 E	48:13-48:18	prvalue	void
 E	48:16-48:17	prvalue	int	0
+E	51:10-51:17	lvalue	int
 @	SemaCXX/lambdas-implicit-explicit-template.cpp	-std=c++14
 D	34:6	void ()
 D	38:6	void ()
@@ -72388,6 +72416,7 @@ E	40:3-40:49	prvalue	void
 E	40:47-40:48	prvalue	int	0
 E	48:13-48:18	prvalue	void
 E	48:16-48:17	prvalue	int	0
+E	51:10-51:17	lvalue	int
 @	SemaCXX/libstdcxx_atomic_ns_hack.cpp	-std=c++11
 D	18:13	-
 D	21:14	-

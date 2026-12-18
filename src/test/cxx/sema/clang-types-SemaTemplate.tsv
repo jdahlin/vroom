@@ -285,6 +285,7 @@ E	19:22-19:57	prvalue	int (*)(int *, int *)
 E	20:22-20:55	prvalue	int (*)(int *, int *)
 E	21:22-21:62	prvalue	int (*)(int *, int *)
 @	SemaTemplate/alias-template-with-lambdas.cpp	-std=c++2c
+D	46:8	void ()
 D	48:6	void ()
 D	49:9	void
 D	50:9	void
@@ -296,8 +297,21 @@ D	75:9	int
 D	77:7	int
 D	78:9	void
 D	79:9	void
+D	120:11	int *
+D	128:12	void *
+D	133:12	char *
 D	142:23	void *
 D	166:7	void
+E	103:15-103:40	prvalue	bool	?
+E	109:15-109:42	prvalue	unsigned long	6
+E	109:15-109:60	prvalue	bool	1
+E	109:39-109:41	prvalue	int	42
+E	109:46-109:47	prvalue	int	2
+E	109:46-109:60	prvalue	unsigned long	6
+E	109:50-109:60	prvalue	unsigned long	4
+E	109:56-109:60	prvalue	int	42
+E	109:57-109:59	prvalue	int	42
+E	152:15-152:39	prvalue	bool	?
 E	152:30-152:31	prvalue	int	0
 @	SemaTemplate/alias-templates.cpp	-std=c++11
 D	60:63	bool
@@ -3784,8 +3798,14 @@ E	49:18-49:21	-
 E	59:20-59:25	-
 E	72:34-72:35	-
 E	72:39-72:40	prvalue	int	0
+E	73:17-73:23	lvalue	const int
+E	73:17-73:28	prvalue	bool	1
 E	73:21-73:22	-
+E	73:27-73:28	prvalue	int	6
 E	91:21-91:22	lvalue	int ()
+E	92:17-92:30	lvalue	const unsigned long
+E	92:17-92:35	prvalue	bool	1
+E	92:34-92:35	prvalue	int	0
 @	SemaTemplate/instantiation-backtrace.cpp	-std=gnu++17
 D	15:6	void ()
 D	21:6	void ()

@@ -38525,11 +38525,14 @@ E	51:17-51:19	prvalue	int	20
 D	5:11	const int
 D	30:7	int (int)
 D	30:34	int
+D	31:47	type-parameter-0-0
 D	32:7	int
 E	5:20-5:21	prvalue	int	0
 E	30:15-30:53	prvalue	int
 E	32:11-32:12	lvalue	int (int)
 E	32:11-32:14	prvalue	int
+E	32:11-32:25	prvalue	int
+E	32:17-32:25	prvalue	int
 @	CXX/expr/expr.prim/expr.prim.lambda/p13.cpp	-std=c++17 -Wunused -Wno-unused-lambda-capture -Wno-c++14-extensions
 D	5:11	const int
 D	7:6	void ()
@@ -38547,6 +38550,7 @@ D	23:7	int[2]
 D	25:8	void (int)
 D	30:7	int (int)
 D	30:34	int
+D	31:47	type-parameter-0-0
 D	32:7	int
 E	5:20-5:21	prvalue	int	0
 E	19:24-19:25	prvalue	int	1
@@ -38555,6 +38559,8 @@ E	20:17-20:29	lvalue	int[2]
 E	30:15-30:53	prvalue	int
 E	32:11-32:12	lvalue	int (int)
 E	32:11-32:14	prvalue	int
+E	32:11-32:25	prvalue	int
+E	32:17-32:25	prvalue	int
 @	CXX/expr/expr.prim/expr.prim.lambda/p14.cpp	-std=c++11
 D	46:6	void ()
 D	61:6	void (char, short)

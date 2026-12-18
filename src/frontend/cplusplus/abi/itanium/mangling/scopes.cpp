@@ -363,6 +363,13 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
     if (variable) {
         if (!source_name(table[variable].name))
             return false;
+        /* [impl.clang] a variable template's specialization: its arguments
+           after the name */
+        if (table[variable].instantiation) {
+            add_candidate(analysis.specialized_template(variable));
+            if (!template_args(variable))
+                return false;
+        }
         enc.write(Terminal::MClosurePrefix);
         Candidate x;
         x.scope = variable;
