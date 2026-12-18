@@ -652,6 +652,83 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             return b->convert(test, Scalar::I32, to);
         }
     }
+    /* [ext:gnu_library_builtins] fpclassify(nan, infinite, normal,
+       subnormal, zero, x): the five values first, then the one whose class
+       test (mutually exclusive, ordered comparisons) is true: each test's
+       0 or 1 times its value, summed */
+    if (is("__builtin_fpclassify") && call_node.arguments_count() == 6) {
+        Scalar from = Scalar::F64, to = Scalar::I32;
+        const Wide wide = wide_kind(node(items[5]).type);
+        if ((wide == Wide::Quad || wide == Wide::X87) &&
+            scalar_of(n.type, to)) {
+            std::array<Value, 5> answers;
+            for (size_t i = 0; i < answers.size(); i++) {
+                answers[i] = value(items[i]);
+                if (!answers[i])
+                    return {};
+            }
+            Address x;
+            if (!wide_operand(items[5], x))
+                return {};
+            const std::array<WideClass, 5> classes = {
+                WideClass::Nan, WideClass::Infinite, WideClass::Normal,
+                WideClass::Subnormal, WideClass::Zero};
+            Value sum = b->integer(vir::Type::I32, 0);
+            for (size_t i = 0; i < classes.size(); i++)
+                sum = op(Binary::Add, sum,
+                         op(Binary::Mul,
+                            wide_class_of(x, wide, classes[i], Scalar::I32),
+                            answers[i]));
+            return b->convert(sum, Scalar::I32, to);
+        }
+        if (scalar_of(node(items[5]).type, from) &&
+            (from == Scalar::F32 || from == Scalar::F64) &&
+            scalar_of(n.type, to)) {
+            std::array<Value, 5> answers;
+            for (size_t i = 0; i < answers.size(); i++) {
+                answers[i] = value(items[i]);
+                if (!answers[i])
+                    return {};
+            }
+            Value v = value(items[5]);
+            if (!v)
+                return {};
+            vir::Type t = ::codegen::gen::scalar_type(from);
+            double smallest = 0x1p-1022;
+            if (from == Scalar::F32)
+                smallest = 0x1p-126;
+            Value high = b->floating(t, positive_infinity);
+            Value low = b->floating(t, -positive_infinity);
+            Value origin = b->floating(t, 0);
+            Value up = b->floating(t, smallest);
+            Value down = b->floating(t, -smallest);
+            Value is_nan = b->compare(Compare::Ne, v, v, false);
+            Value at_infinity =
+                op(Binary::Or, b->compare(Compare::Eq, v, high, false),
+                   b->compare(Compare::Eq, v, low, false));
+            Value is_zero = b->compare(Compare::Eq, v, origin, false);
+            Value normal =
+                op(Binary::Or,
+                   op(Binary::And, b->compare(Compare::Ge, v, up, false),
+                      b->compare(Compare::Lt, v, high, false)),
+                   op(Binary::And, b->compare(Compare::Le, v, down, false),
+                      b->compare(Compare::Gt, v, low, false)));
+            Value subnormal =
+                op(Binary::Or,
+                   op(Binary::And, b->compare(Compare::Gt, v, origin, false),
+                      b->compare(Compare::Lt, v, up, false)),
+                   op(Binary::And, b->compare(Compare::Lt, v, origin, false),
+                      b->compare(Compare::Gt, v, down, false)));
+            const std::array<Value, 5> tests = {is_nan, at_infinity, normal,
+                                                subnormal, is_zero};
+            Value sum = b->integer(vir::Type::I32, 0);
+            for (size_t i = 0; i < tests.size(); i++) {
+                Value flag = b->convert(tests[i], Scalar::Bool, Scalar::I32);
+                sum = op(Binary::Add, sum, op(Binary::Mul, flag, answers[i]));
+            }
+            return b->convert(sum, Scalar::I32, to);
+        }
+    }
     if (is("__builtin_assume_aligned") && (call_node.arguments_count() == 2 ||
                                            call_node.arguments_count() == 3)) {
         Value v = value(items[0]);

@@ -298,6 +298,13 @@ Value Emitter::wide_class_test(const SemanticNode &n, WideClass test_for,
     Address x;
     if (!wide_operand(item, x))
         return {};
+    return wide_class_of(x, w, test_for, to);
+}
+
+/* the test of one class on a long double already evaluated into x */
+Value Emitter::wide_class_of(const Address &x, Wide w, WideClass test_for,
+                             Scalar to)
+{
     Value low = word_at(x, 0), high = word_at(x, 1);
     uint64_t exponent = 0x7fff000000000000, magnitude = ~uint64_t{0} >> 1;
     uint64_t sign = uint64_t{1} << 63;

@@ -1193,6 +1193,8 @@ class Emitter
     Value sync_builtin(const SemanticNode &n, Name name, bool &handled);
     Value wide_class_test(const SemanticNode &n, WideClass test_for,
                           bool &handled);
+    Value wide_class_of(const Address &x, Wide w, WideClass test_for,
+                        Scalar to);
     Value signaling_test(const SemanticNode &n, bool &handled);
     Value wide_count(const SemanticNode &n, Name name, bool &handled);
     Value target_builtin(const SemanticNode &n, Name name, bool &handled);
