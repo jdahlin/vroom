@@ -781,6 +781,18 @@ with progress off and on.
 
 ## S3 — Test inputs and comparisons
 
+### S3 status (2026-12-18)
+
+First slice built: `src/bin/vtest/directive.h` is the typed parser of `//%` (and a one-line slash-star `%` comment, and `;%` in
+a `.vir` file): `test`, `tags`, `parametrize` with `//%   v1 v2` rows, `requires` (`os`, `arch`, `abi`, `opt`), `flags` (split into
+tokens before `${a}` is replaced) and `xfail bug=ID [when=opt:L|os:N|arch:N] [stage=] [kind=]`.  Unknown keys, a repeated `test` or
+`parametrize`, a row of the wrong width, an unbound `${name}`, an orphan continuation and a malformed `xfail` are errors
+`FILE:LINE: message`.  The `directives` suite (`src/test/directives`, `--bless` rewrites the `.expect` files) checks what each
+file declares and each error.  The `vcc` suite reads the directives of its sources (`src/test/vcc/directive_rows.c`: a case per
+row, `requires` drops, `xfail when=` applies at the whole case).  Not built: `stage=` and `kind=` precision of an xfail (parsed and
+validated, the case still xfails as a whole), `${...}` in `requires`, quoted tokens, inline diagnostic ids, `tags` selection, the
+other suites' dialects (`cxx-run-*`, `diag-*`, `dg-*`, `abi`), the adapters for upstream corpora, and the VIR pass format.
+
 ### C and C++
 
 Use one typed directive parser. Support `//%` and `/*% ... */` for C and

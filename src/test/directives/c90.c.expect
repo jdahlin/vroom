@@ -1,0 +1,7 @@
+kind=syntax
+tags=
+rows=0
+case: [-std=c90] [-pedantic]
+unmet=requires arch=aarch64, this is x86_64
+xfail-O2=none
+xfail-O0=none
