@@ -678,4 +678,26 @@ bool SemanticAnalysis::alignment_attribute_seq(SyntaxElement c) const
     return true;
 }
 
+/* [ext:clang_ptrauth_vtable_pointer] whether the attribute a (an
+   attribute node) is clang::ptrauth_vtable_pointer */
+bool SemanticAnalysis::ptrauth_vtable_attribute(SyntaxElement a) const
+{
+    if (a.is_token() || !a.is(SyntaxKind::Attribute) || !a.size())
+        return false;
+    SyntaxElement scoped = first_element(a.elements());
+    if (scoped.is_token() || !scoped.is(SyntaxKind::AttributeScopedToken) ||
+        scoped.size() != 3)
+        return false;
+    OwnedBuffer ns_spelling, spelling;
+    tokens.spelling(first_element(scoped.elements()).token(),
+                    ns_spelling.get());
+    tokens.spelling(last_element(scoped.elements()).token(), spelling.get());
+    const char *ns = {}, *name = {};
+    size_t ns_length = 0, length = 0;
+    attribute_name(ns_spelling, &ns, &ns_length);
+    attribute_name(spelling, &name, &length);
+    return name_is(ns, ns_length, "clang") &&
+           name_is(name, length, "ptrauth_vtable_pointer");
+}
+
 } // namespace cplusplus

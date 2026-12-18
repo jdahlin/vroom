@@ -505,6 +505,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        symbols', c_lowering::gnu_attributes), abi_tag (its name's,
        [abi:mangle.abi-tag]) and exclude_from_explicit_instantiation */
     GnuAttributeSet gnu;
+    /* [ext:clang_ptrauth_vtable_pointer] the policies after the class-key */
+    uint32_t ptrauth_policies = 0;
     /* the class-key first, then what follows it */
     for (auto c : head.elements()) {
         if (head_list.empty()) {
@@ -515,6 +517,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     alignas_list.append(k);
         } else if (c.is(SyntaxKind::AlignmentSpecifier)) {
             alignas_list.append(c);
+        } else if (ptrauth_vtable_specifier(c)) {
+            /* [ext:clang_ptrauth_vtable_pointer] */
+            VTRY(r, ptrauth_vtable_attributes(c, ptrauth_policies));
         } else if (class_head_attributes_without_effect(c)) {
             /* [dcl.attr.deprecated] and the like: nothing generated */
         } else if (c.is_node() && gnu_or_without_effect(c)) {
@@ -1731,6 +1736,13 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 result = worse(result, implicit);
         }
     }
+    /* [impl.clang] one policy, on a polymorphic class with no polymorphic
+       base */
+    if (ptrauth_policies > 1 && result == AnalysisResult::WellFormed)
+        result = ill_formed(
+            n, "multiple vtable pointer authentication policies", "ext.clang");
+    if (ptrauth_policies && result == AnalysisResult::WellFormed)
+        result = ptrauth_vtable_class(n, cls);
     current_declaration = outer_declaration;
     function_state = std::move(*enclosing_function);
     block_variables =

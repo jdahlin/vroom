@@ -12388,6 +12388,13 @@ class SemanticAnalysis
     enable_if_answer(SyntaxRef at, sema::Function f, QualifiedType function,
                      const OwnedArray<ExpressionMeaning> &arguments);
     bool plain_string_token(TokenIndex t, OwnedBuffer &text) const;
+    /* [ext:clang_ptrauth_vtable_pointer] */
+    bool ptrauth_vtable_attribute(SyntaxElement a) const;
+    bool ptrauth_vtable_specifier(SyntaxElement c) const;
+    void attributes_of(SyntaxElement c, OwnedArray<SyntaxElement> &out) const;
+    AnalysisResult ptrauth_vtable_attributes(SyntaxElement c, uint32_t &count);
+    AnalysisResult ptrauth_vtable_arguments(SyntaxElement a);
+    AnalysisResult ptrauth_vtable_class(SyntaxRef n, sema::Class c);
     AnalysisResult diagnose_if_attribute(SyntaxRef at, SyntaxElement a,
                                          uint32_t count);
     /* ... the function e declared by declaration, with its parameters in
