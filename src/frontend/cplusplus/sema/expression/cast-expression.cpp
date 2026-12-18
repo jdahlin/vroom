@@ -1279,6 +1279,16 @@ AnalysisResult SemanticAnalysis::cast(SyntaxRef n, ExpressionMeaning &m)
     placeholder_forbidden = "in a cast";
     variable_type_id = true;
     VTRY_VALUE(to, type_id(first_element(n.elements(1))));
+    /* [impl.clang] -Wold-style-cast (off by default): a C-style cast to any
+       type but cv void */
+    const struct Type &target = type_table[to.unqualified()];
+    TokenIndex open = n.first_token();
+    /* (clang: not in a macro of a system header, such as MAP_FAILED) */
+    bool spelled_in_system_header = tokens.spelled_in_system_header(open);
+    if (!(target.kind == Type::Kind::Fundamental &&
+          target.fundamental == FundamentalType::Void) &&
+        !spelled_in_system_header)
+        (void)extension_used(DiagnosticId::SemaOldStyleCast, open);
     /* [over.over]/1: "an explicit type conversion"; [ext:gnu_float128] the
        operand's value is only passed on */
     binary128_value_passes = true;

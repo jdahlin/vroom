@@ -136,3 +136,7 @@ DIAGNOSTIC(SemaReturnWithoutValue, "sema_return_without_value", ExtensionWarning
            "a return statement with no operand shall be used only in a function whose return type is cv void ([stmt.return]/2)")
 DIAGNOSTIC(SemaReturnWithValue, "sema_return_with_value", ExtensionWarning, Error, "return-mismatch",
            "a return statement with an operand that is not of type void shall be used only in a function whose return type is not cv void ([stmt.return]/2)")
+/* [impl.clang] a C-style cast to a type but cv void: clang's -Wold-style-cast,
+   ignored unless asked for */
+DIAGNOSTIC(SemaOldStyleCast, "sema_old_style_cast", Warning, Ignore, "old-style-cast",
+           "use of old-style cast")

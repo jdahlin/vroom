@@ -246,6 +246,16 @@ DiagnosticMessage &DiagnosticMessage::operator<<(const char *t)
     return text(t, strlen(t));
 }
 
+void DiagnosticConsumer::record_mapping_event(MappingEvent::Op op,
+                                              const GroupMapping &mapping)
+{
+    if (mapping_events.empty()) {
+        mappings_before_events.clone_from(mappings);
+        pushes_before_events.clone_from(mapping_pushes);
+    }
+    mapping_events.append({.token = UINT32_MAX, .op = op, .mapping = mapping});
+}
+
 bool DiagnosticConsumer::map_group(const char *group,
                                    DiagnosticSeverity severity)
 {
@@ -255,6 +265,7 @@ bool DiagnosticConsumer::map_group(const char *group,
     GroupMapping m{};
     memcpy(m.group, group, strlen(group));
     m.severity = severity;
+    record_mapping_event(MappingEvent::Op::Map, m);
     mappings.append(m);
     mappings_version++;
     return true;
@@ -262,6 +273,7 @@ bool DiagnosticConsumer::map_group(const char *group,
 
 void DiagnosticConsumer::push_mappings()
 {
+    record_mapping_event(MappingEvent::Op::Push, GroupMapping{});
     mapping_pushes.append(mappings.size());
 }
 
@@ -269,6 +281,7 @@ bool DiagnosticConsumer::pop_mappings()
 {
     if (mapping_pushes.empty())
         return false;
+    record_mapping_event(MappingEvent::Op::Pop, GroupMapping{});
     if (mappings.size() != mapping_pushes.back())
         mappings_version++;
     mappings.resize(mapping_pushes.back());
@@ -286,21 +299,62 @@ DiagnosticSeverity DiagnosticConsumer::severity_now(DiagnosticId id) const
 {
     if (severity_found_at[id] == mappings_version)
         return severity_found[id];
+    DiagnosticSeverity severity = mapped_severity(id, mappings);
+    severity_found_at[id] = mappings_version;
+    severity_found[id] = severity;
+    return severity;
+}
+
+void DiagnosticConsumer::stamp_mapping_events(uint32_t token)
+{
+    for (size_t i = mapping_events.size(); i-- > 0;) {
+        if (mapping_events[i].token != UINT32_MAX)
+            break;
+        mapping_events[i].token = token;
+    }
+}
+
+DiagnosticSeverity DiagnosticConsumer::severity_at_token(DiagnosticId id,
+                                                         uint32_t token) const
+{
+    /* the usual case: nothing was read after the token */
+    if (mapping_events.empty() || mapping_events.back().token <= token)
+        return severity_now(id);
+    OwnedArray<GroupMapping> replayed;
+    OwnedArray<uint32_t> pushes;
+    replayed.clone_from(mappings_before_events);
+    pushes.clone_from(pushes_before_events);
+    for (const MappingEvent &e : mapping_events) {
+        if (e.token > token)
+            break;
+        if (e.op == MappingEvent::Op::Map) {
+            replayed.append(e.mapping);
+        } else if (e.op == MappingEvent::Op::Push) {
+            pushes.append(replayed.size());
+        } else if (!pushes.empty()) {
+            replayed.resize(pushes.back());
+            pushes.resize(pushes.size() - 1);
+        }
+    }
+    return mapped_severity(id, replayed);
+}
+
+DiagnosticSeverity DiagnosticConsumer::mapped_severity(
+    DiagnosticId id, const OwnedArray<GroupMapping> &in_effect) const
+{
     DiagnosticSeverity severity = options.severity(id);
     /* the latest #pragma diagnostic that reaches the diagnostic's group */
     const DiagnosticDescription &d = descriptions[id];
     if (*d.group && severity != DiagnosticSeverity::Note)
-        for (size_t i = mappings.size(); i-- > 0;)
-            if (group_reaches(mappings[i].group, strlen(mappings[i].group),
+        for (size_t i = in_effect.size(); i-- > 0;)
+            if (group_reaches(in_effect[i].group, strlen(in_effect[i].group),
                               d.group, 0)) {
-                severity = mappings[i].severity;
+                severity = in_effect[i].severity;
                 if (severity == DiagnosticSeverity::Warning &&
                     options.no_warnings)
                     severity = DiagnosticSeverity::Ignored;
                 break;
             }
-    severity_found_at[id] = mappings_version;
-    severity_found[id] = severity;
     return severity;
 }
 
