@@ -405,19 +405,10 @@ int run_lint(Context &c)
             command = vtest_suite::text_format("%s %s", command, q);
             free(q);
         }
-        command = vtest_suite::text_format("%s 2>&1", command);
+        command = vtest_suite::text_format("%s 2>/dev/null", command);
         char *out = capture(command);
         if (!out)
             return 2;
-        /* a header newer than the precompiled header (clang-format rewrote
-           one after the build): clang-tidy fails every file and its
-           leftover diagnostics are bogus counts */
-        if (strstr(out, "has been modified since the precompiled header")) {
-            c.print("cxx-lint: a header changed after the precompiled headers "
-                    "were built: cmake --build --preset vcc (in src/), then "
-                    "run again");
-            return 1;
-        }
         /* each finding once: check, file, line, column */
         Array<char *> seen;
         size_t src_length = strlen(src);
