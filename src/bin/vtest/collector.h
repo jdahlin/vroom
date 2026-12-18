@@ -95,6 +95,8 @@ class Test
             false; /* check_same_as_alternative: equal as elf_canonical_text says */
         bool verify_reads_streams =
             false; /* the verifier reads ID.pK.{out,err,status} on disk */
+        char *(*render)(const char *base, const char *argument) =
+            nullptr; /* ProbeFormat::Rendered */
     };
     /* an argument "{AXIS}" in a probe's argv is the instance's value of AXIS (a flag set per target, per level) */
     Test &source(
@@ -184,6 +186,8 @@ class Test
         Array<const char *> alternative;
         bool verify_reads_streams =
             false; /* the verifier reads ID.pK.{out,err,status} on disk */
+        char *(*render)(const char *base, const char *argument) =
+            nullptr; /* ProbeFormat::Rendered */
     };
     struct ExtraSource {
         Array<char *> flags;
