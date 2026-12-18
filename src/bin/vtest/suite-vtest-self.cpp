@@ -18,12 +18,19 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the host the programs are built for */
 struct Context {
     const Host *host = nullptr;
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host;
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.host = &suite_host;
+    return nullptr;
+}
 
 int shell(const char *command)
 {
@@ -60,9 +67,9 @@ bool wanted(const char *text, char *status, size_t cap, char *code,
     return true;
 }
 
-char *judge(void *ctx, int)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
+    const Context *c = &instance.get(workspace);
     const Host &h = *c->host;
     char *self = realpath("/proc/self/exe", nullptr);
     if (!self)
@@ -151,14 +158,12 @@ int run_suite(const Host &h, const Options &o)
         fprintf(stderr, "vtest-self: needs x86-64 Linux with glibc\n");
         return 0;
     }
-    context.host = &h;
-    CheckCases &k = context.cases;
-    k.suite = "vtest-self";
-    k.names.add() = text_dup("build-and-run");
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return collector_run_cases(&k, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    collector.test("build-and-run").uses({workspace});
+    return collector_run("vtest-self", collector, judge, nullptr, o, true);
 }
 
 Suite vtest_self_suite = {.name = "vtest-self",

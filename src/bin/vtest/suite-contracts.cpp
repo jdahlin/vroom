@@ -27,13 +27,28 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the checkout and the v++ beside this vtest */
 struct ContractsContext {
     char *root = nullptr;
     char *vxx = nullptr;
-    CheckCases cases = {};
 };
 
-ContractsContext contracts_context;
+Host suite_host;
+FixtureRef<ContractsContext> workspace;
+
+const char *workspace_up(FixtureFrame &, ContractsContext &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    std::array<char, PATH_MAX> self = {};
+    ssize_t length = port::process_executable(self.data(), self.size());
+    if (length > 0) {
+        char *slash = strrchr(self.data(), '/');
+        if (slash)
+            *slash = 0;
+    }
+    c.vxx = text_format("%s/v++", self.data());
+    return nullptr;
+}
 
 /* run a shell command: its status, its output (standard output, and standard error when with_error) */
 int command_run(const char *command, bool with_error, char **output)
@@ -402,13 +417,11 @@ char *judge_c90(ContractsContext *c, const char *target)
     return problem;
 }
 
-char *judge_contract(void *context, int index)
+char *judge_contract(void *, const Instance &instance)
 {
-    auto *c = static_cast<ContractsContext *>(context);
-    char *name = text_dup(c->cases.names[index]); /* FAMILY:TARGET */
-    char *colon = strchr(name, ':');
-    *colon = 0;
-    const char *target = colon + 1;
+    ContractsContext *c = &instance.get(workspace);
+    const char *name = instance.test;
+    const char *target = instance.value("target");
     if (!strcmp(name, "bitint-constexpr"))
         return judge_constexpr(c, target);
     if (!strcmp(name, "bitint-replay"))
@@ -420,25 +433,17 @@ char *judge_contract(void *context, int index)
 
 int run_contracts(const Host &h, const Options &o)
 {
-    contracts_context.cases.suite = "contracts";
-    contracts_context.root = text_dup(h.source_root);
-    std::array<char, PATH_MAX> self = {};
-    ssize_t length = port::process_executable(self.data(), self.size());
-    if (length > 0) {
-        char *slash = strrchr(self.data(), '/');
-        if (slash)
-            *slash = 0;
-    }
-    contracts_context.vxx = text_format("%s/v++", self.data());
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<ContractsContext, workspace_up>(
+        "workspace", FixtureSuite);
     for (const char *family :
          {"bitint-constexpr", "bitint-replay", "extint-modes", "c90-modes"})
-        for (const char *target : {"x86_64-linux-gnu", "aarch64-linux-gnu"})
-            contracts_context.cases.names.add() =
-                text_format("%s:%s", family, target);
-    contracts_context.cases.judge = judge_contract;
-    contracts_context.cases.context = &contracts_context;
-    contracts_context.cases.forked = true;
-    return collector_run_cases(&contracts_context.cases, o);
+        collector.test(family)
+            .parametrize("target", {"x86_64-linux-gnu", "aarch64-linux-gnu"})
+            .uses({workspace});
+    return collector_run("contracts", collector, judge_contract, nullptr, o,
+                         true);
 }
 
 Suite contracts_suite = {
