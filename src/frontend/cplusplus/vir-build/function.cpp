@@ -15213,6 +15213,51 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             return b->stack_allocate(b->convert(size, from, Scalar::I64));
         }
     }
+    /* [ext:gnu_library_builtins] FLT_ROUNDS: arm64's FPCR.RMode plus one,
+       mod 4; x86-64's MXCSR.RC (nearest, down, up, zero) as 1, 3, 2, 0 */
+    if (is("__builtin_flt_rounds") && !call_node.arguments_count() &&
+        scalar_of(n.type, s)) {
+        using ::codegen::gen::Binary;
+        Value mode;
+        if (r.target == vir::Target::X8664linux) {
+            Value csr;
+            if (!x86_instruction(n, Name{.text = "_mm_getcsr", .length = 10},
+                                 csr))
+                return refused("a rounding mode");
+            Value rc = b->binary(Binary::And,
+                                 b->binary(Binary::Shr, csr,
+                                           b->integer(vir::Type::I32, 13),
+                                           false, false),
+                                 b->integer(vir::Type::I32, 3), false, false);
+            Value table = b->integer(vir::Type::I32, 0x2d);
+            mode = b->binary(Binary::And,
+                             b->binary(Binary::Shr, table,
+                                       b->binary(Binary::Shl, rc,
+                                                 b->integer(vir::Type::I32, 1),
+                                                 false, false),
+                                       false, false),
+                             b->integer(vir::Type::I32, 3), false, false);
+        } else {
+            Value x = b->binary(Binary::Add, b->fp_control(),
+                                b->integer(vir::Type::I64, int64_t{1} << 22),
+                                false, false);
+            x = b->binary(Binary::Shr, x, b->integer(vir::Type::I64, 22), false,
+                          false);
+            mode =
+                b->binary(Binary::And, b->convert(x, Scalar::I64, Scalar::I32),
+                          b->integer(vir::Type::I32, 3), false, false);
+        }
+        return b->convert(mode, Scalar::I32, s);
+    }
+    /* (a size the analysis knows: lock-free to 8 bytes, a power of two) */
+    if (is("__c11_atomic_is_lock_free") && call_node.arguments_count() == 1 &&
+        node(items[0]).evaluation == Constness::Constant &&
+        node(items[0]).value <= 8 &&
+        std::has_single_bit(node(items[0]).value) && scalar_of(n.type, s))
+        return constant(s, 1);
+    /* the stack pointer, after the prologue (as clang) */
+    if (is("__builtin_stack_address") && !call_node.arguments_count())
+        return b->stack_save();
     bool frame = is("__builtin_frame_address");
     if ((frame || is("__builtin_return_address")) &&
         call_node.arguments_count() == 1 &&

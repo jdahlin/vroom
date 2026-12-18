@@ -195,9 +195,6 @@ not-compiled __builtin_elementwise_fma c/x86_64/O2 # '__builtin_elementwise_fma/
 not-compiled __builtin_elementwise_sqrt c++/arm64/O0 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_sqrt c++/arm64/O1 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_sqrt c++/arm64/O2 # C++ code generation does not handle a type-generic vector builtin yet
-not-compiled __builtin_flt_rounds c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_flt_rounds c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_flt_rounds c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
@@ -252,21 +249,9 @@ not-compiled __builtin_setjmp c++/arm64/O2 # C++ code generation does not handle
 not-compiled __builtin_setjmp c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_setjmp c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_setjmp c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_stack_address c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_stack_address c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_stack_address c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_stack_address c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_stack_address c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_stack_address c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_is_lock_free c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_is_lock_free c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_is_lock_free c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_is_lock_free c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_is_lock_free c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_is_lock_free c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
