@@ -1115,9 +1115,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
            its own is not analysed.  [dcl.link]/5: an extern "C" function
            declared again without a linkage-specification keeps its
            language linkage (a definition here is not analysed) */
-        if (!(entity_table[befriended.value()].type == type) ||
-            (entity_table[befriended.value()].c_language_linkage && defines) ||
-            c_language)
+        if (!(entity_table[befriended.value()].type == type) || c_language)
             return not_supported_because(
                 n, "class.friend",
                 "a friend redeclaration with another type, or of an extern "
