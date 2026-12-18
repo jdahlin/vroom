@@ -894,8 +894,8 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
        derived-to-base conversion) */
     const sema::Class owner = class_of(x.enclosing);
     if (owner != c) {
-        QualifiedType base_type = QualifiedType::make(
-            entity_table[owner].type.unqualified(), m.type.cv());
+        QualifiedType base_type =
+            QualifiedType::make(owner.type().unqualified(), m.type.cv());
         QualifiedType to_pointer =
             QualifiedType::make(type_table.pointer_to(base_type), cv_none);
         /* [over.match.funcs]/4: one a using-declaration made a member of a

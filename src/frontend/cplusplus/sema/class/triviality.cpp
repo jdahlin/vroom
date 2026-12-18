@@ -76,8 +76,8 @@ bool SemanticAnalysis::trivial_class(sema::Class c) const
     special_members(c, ImplicitMember::MoveConstructor, members);
     bool available = entity_table[c].bytewise_construction, trivial = true;
     for (sema::Function f : members) {
-        available |= !entity_table[f].deleted;
-        trivial &= entity_table[f].deleted || entity_table[f].trivial;
+        available |= !f.deleted();
+        trivial &= f.deleted() || entity_table[f].trivial;
     }
     return available && trivial && !destroys(c);
 }

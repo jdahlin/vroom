@@ -308,7 +308,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     uint32_t symbol_name = 0;
     if (in_namespace) {
         for (sema::Field member : members_of(x)) {
-            symbol_name = entity_table[member].name;
+            symbol_name = member.name();
             if (symbol_name)
                 break;
         }
@@ -325,7 +325,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
         entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
         /* the variable is defined here, zero-initialized
            ([basic.stc.static]/2) */
-        declare_name(n, e, n.first_token(), entity_table[e].type, false);
+        declare_name(n, e, n.first_token(), e.type(), false);
         return bind_anonymous_members(c, n, u);
     }
     if (in_block) {
@@ -397,7 +397,7 @@ bool SemanticAnalysis::variant_initialized(sema::Field m) const
 {
     if (entity_table[m].details().default_initializer)
         return true;
-    const struct Type &t = type_table[entity_table[m].type.unqualified()];
+    const struct Type &t = type_table[m.type().unqualified()];
     if (t.kind != Type::Kind::ClassType ||
         entity_table[t.entity].details().anonymous_object != m)
         return false;
@@ -1132,7 +1132,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                      head_children[0].token());
     entity_table[cls].first_member = class_members.size();
     entity_table[cls].member_count = 0;
-    type = entity_table[cls].type.unqualified();
+    type = cls.type().unqualified();
 
     /* [class.access]/3: "Members of a class defined with the keyword class
        are private by default.  Members of a class defined with the keywords
@@ -2007,7 +2007,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                               "simple-template-id shall name a class",
                               "dcl.type.elab");
         const sema::Class c = class_of(type_table[t].entity);
-        if (entity_table[c].union_ != is_union)
+        if (c.is_union() != is_union)
             return ill_formed(n,
                               "the union class-key shall be used to refer to a "
                               "union, and only to one",
@@ -2416,7 +2416,7 @@ bool SemanticAnalysis::accessible(sema::Declared member,
         return true;
     if (!instantiation_depth)
         return false;
-    const EntityIndex naming = entity_table[member].enclosing;
+    const EntityIndex naming = member.enclosing();
     if ((entity_table[naming].kind == Entity::Kind::ClassType &&
          entity_table[naming].instantiation) ||
         (object_class && object_class->instantiated()))
@@ -2985,12 +2985,12 @@ bool SemanticAnalysis::constraint_unsatisfied_now(sema::Function f)
     if (!clause)
         return false;
     SyntaxElement constraint = clause.requires_clause().clause().constraint();
-    const sema::Class c = class_of(entity_table[f].enclosing);
+    const sema::Class c = class_of(f.enclosing());
     ScopedValue<sema::Scope> scope(current_scope, c);
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     declarator_this =
         QualifiedType::make(type_table.pointer_to(QualifiedType::make(
-                                entity_table[c].type.unqualified(), cv_none)),
+                                c.type().unqualified(), cv_none)),
                             cv_none);
     bool satisfied = true;
     if (constraint_satisfied(constraint, c, TokenIndex{}, satisfied) !=
@@ -3210,10 +3210,10 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                     "template specialization");
             /* ([expr.prim.this]/2: as for an ordinary member below) */
             ScopedValue<QualifiedType> self(declarator_this, declarator_this);
-            declarator_this = QualifiedType::make(
-                type_table.pointer_to(QualifiedType::make(
-                    entity_table[c].type.unqualified(), cv_none)),
-                cv_none);
+            declarator_this =
+                QualifiedType::make(type_table.pointer_to(QualifiedType::make(
+                                        c.type().unqualified(), cv_none)),
+                                    cv_none);
             VTRY(r, constraint_satisfied(member.constraint(), current_scope,
                                          lookup_horizon, satisfied));
         }
@@ -3357,7 +3357,7 @@ AnalysisResult SemanticAnalysis::unordered_constraints(sema::Class c,
             !entity_table[o].constraint_unsatisfied &&
             entity_table[o].same_qualifiers(entity_table[f]) &&
             same_parameters(type_table, entity_table[o].type.unqualified(),
-                            entity_table[f].type.unqualified()) &&
+                            f.type().unqualified()) &&
             !member_constraint_order(function_of(o), f)) {
             /* (the first is taken, no use is called ambiguous) */
             entity_table[f].constraint_unsatisfied = true;
@@ -3437,10 +3437,10 @@ AnalysisResult SemanticAnalysis::member_declarators(
                requires-clause of a non-static member function (libstdc++'s
                view_interface: requires requires { empty(_M_derived()); }) */
             ScopedValue<QualifiedType> self(declarator_this, declarator_this);
-            declarator_this = QualifiedType::make(
-                type_table.pointer_to(QualifiedType::make(
-                    entity_table[c].type.unqualified(), cv_none)),
-                cv_none);
+            declarator_this =
+                QualifiedType::make(type_table.pointer_to(QualifiedType::make(
+                                        c.type().unqualified(), cv_none)),
+                                    cv_none);
             /* [temp.constr.decl]/3: checked where the function is used, so
                a class that names this one as its base (base<derived>) is
                complete then; a defaulted assignment operator's here, as
@@ -4296,7 +4296,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
            is the call site's, a default argument's use too, and its class
            value is not kept as constant data: it stays a call made at run
            time, which passes the site's __builtin_source_location() */
-        if (entity_table[function].name && named(declared_of(e), "current") &&
+        if (function.name() && named(declared_of(e), "current") &&
             named(c, "source_location")) {
             sema::Scope around = c.enclosing();
             while (!around.global() && entity_table[around].inline_)
@@ -4972,7 +4972,7 @@ SemanticAnalysis::implicit_member_equality(sema::Class c, sema::Function fn)
             return function_or_none(prior);
         return {};
     }
-    TypeIndex fn_t = entity_table[fn].type.unqualified();
+    TypeIndex fn_t = fn.type().unqualified();
     const struct Type &ft = type_table[fn_t];
     OwnedArray<QualifiedType> params;
     for (uint32_t i = 0; i < ft.parameter_count; i++)
@@ -4987,7 +4987,7 @@ SemanticAnalysis::implicit_member_equality(sema::Class c, sema::Function fn)
     eq.declare_nonstatic_member(entity_table[fn].member_cv,
                                 entity_table[fn].member_ref);
     eq.define_implicitly();
-    entity_table[eq].constexpr_ = entity_table[fn].constexpr_;
+    entity_table[eq].constexpr_ = fn.constexpr_function();
     eq.declare_operator(PreprocessingOpOrPunc::EqualEqual);
     eq.declare_exceptions(entity_table[fn].exceptions);
     return function_or_none(eq);
@@ -5157,7 +5157,7 @@ AnalysisResult SemanticAnalysis::defines_member(
     VTRY(r, constexpr_redeclaration(id, e, constexpr_specified));
     VTRY(compatible, compatible_exceptions(id, e, exceptions));
     /* [basic.def.odr]/1 */
-    if (entity_table[e].defined)
+    if (e.defined())
         return ill_formed_at_token(id,
                                    "no translation unit shall contain more "
                                    "than one definition of any function",
@@ -5186,7 +5186,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                                                            SyntaxElement init,
                                                            const Specified &s)
 {
-    QualifiedType type = entity_table[e].type;
+    QualifiedType type = e.type();
     InitializedValue value;
     value.evaluation = Constness::Unknown;
     value.value = 0;
@@ -5285,10 +5285,9 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
             }
         }
         if (entity_table[e].constinit_) {
-            VTRY(r,
-                 constant_initialized(declarator, entity_table[e].type, value));
+            VTRY(r, constant_initialized(declarator, e.type(), value));
         } else {
-            constant_construction(e, entity_table[e].type, value);
+            constant_construction(e, e.type(), value);
         }
         Entity &x = entity_table[e];
         x.definition = value.node;
@@ -5415,9 +5414,8 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
             "initializer shall be a constant expression";
         /* [impl.clang] an instantiation's enumeration value out of range
            leaves the class usable */
-        if (instantiation_depth &&
-            type_table[entity_table[e].type.unqualified()].kind ==
-                Type::Kind::Enumeration) {
+        if (instantiation_depth && type_table[e.type().unqualified()].kind ==
+                                       Type::Kind::Enumeration) {
             /* the template's error, not the declaration's that needs the
                specialization */
             bool recovered = analysing && analysing->recovered;

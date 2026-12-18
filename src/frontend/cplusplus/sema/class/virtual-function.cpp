@@ -36,7 +36,7 @@ SemanticAnalysis::overrides_but_for_object(sema::Function e,
     const Entity &gx = entity_table[g];
     const struct Type &gt = type_table[gx.type.unqualified()];
     const sema::FunctionType et = signature(e);
-    bool same = gx.name == entity_table[e].name &&
+    bool same = gx.name == e.name() &&
                 gx.special == Entity::SpecialMember::None &&
                 gt.parameter_count + 1 == et.parameter_count() &&
                 gt.variadic == et.variadic();
@@ -65,10 +65,9 @@ bool SemanticAnalysis::overrides_function(sema::Function e,
     if (gx.conversion_function &&
         type_table[gx.type.unqualified()].operand != signature(e).result())
         return false;
-    return gx.name == entity_table[e].name &&
-           gx.same_qualifiers(entity_table[e]) &&
+    return gx.name == e.name() && gx.same_qualifiers(entity_table[e]) &&
            same_parameters(type_table, gx.type.unqualified(),
-                           entity_table[e].type.unqualified());
+                           e.type().unqualified());
 }
 
 /*
@@ -99,9 +98,9 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
    a friend of the step's class */
 bool SemanticAnalysis::base_step_accessible(sema::Field step)
 {
-    sema::Scope c = scope_at(entity_table[step].enclosing);
-    return entity_table[step].access == Access::Public ||
-           scope_of(current_class()) == c || in_friend_of(class_of(c));
+    sema::Scope c = scope_at(step.enclosing());
+    return step.access() == Access::Public || scope_of(current_class()) == c ||
+           in_friend_of(class_of(c));
 }
 
 /*
@@ -180,7 +179,7 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
    another return type */
 Optional<sema::Class> SemanticAnalysis::returned_class(sema::Function f) const
 {
-    const struct Type &ft = type_table[entity_table[f].type.unqualified()];
+    const struct Type &ft = type_table[f.type().unqualified()];
     if (ft.kind != Type::Kind::Function)
         return {};
     const struct Type &r = type_table[ft.operand.unqualified()];
@@ -383,7 +382,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
     }
     /* [expr.const]/5: a constexpr virtual function of a local class, whose
        calls and destructions constant evaluation does not diagnose yet */
-    if (is_local_class(c) && entity_table[e].constexpr_)
+    if (is_local_class(c) && e.constexpr_function())
         return not_supported_because(
             declaration, "class.virtual",
             "a constexpr virtual function of a local class");
@@ -407,17 +406,14 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
         /* [except.spec]/8: the overrider may add noexcept, which is no
            part of the return type */
         bool stricter =
-            g.type != entity_table[e].type &&
+            g.type != e.type() &&
             function_pointer_convertible(
-                QualifiedType::make(type_table.pointer_to(entity_table[e].type),
-                                    cv_none),
+                QualifiedType::make(type_table.pointer_to(e.type()), cv_none),
                 QualifiedType::make(type_table.pointer_to(g.type), cv_none));
-        if (g.type != entity_table[e].type && !stricter &&
-            !covariant_override(g.type.unqualified(),
-                                entity_table[e].type.unqualified())) {
+        if (g.type != e.type() && !stricter &&
+            !covariant_override(g.type.unqualified(), e.type().unqualified())) {
             const struct Type &gt = type_table[g.type.unqualified()];
-            const struct Type &et =
-                type_table[entity_table[e].type.unqualified()];
+            const struct Type &et = type_table[e.type().unqualified()];
             if (gt.kind == Type::Kind::Function &&
                 et.kind == Type::Kind::Function && gt.operand != et.operand) {
                 const struct Type &br = type_table[gt.operand.unqualified()];
@@ -490,9 +486,9 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
             if (gt.kind == Type::Kind::Function &&
                 et.kind == Type::Kind::Function &&
                 !depends_on_template_parameter(g.type) &&
-                !depends_on_template_parameter(entity_table[e].type)) {
+                !depends_on_template_parameter(e.type())) {
                 const struct Type &overrider =
-                    type_table[entity_table[e].type.unqualified()];
+                    type_table[e.type().unqualified()];
                 /* [impl.clang] clang reports it and keeps the override; not
                    with a pointer or reference, whose thunk has no class */
                 const char *rule =
@@ -588,7 +584,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                                    "of a virtual function",
                                    "class.mem");
     }
-    if (entity_table[e].deleted)
+    if (e.deleted())
         return not_supported_because(
             declaration, "class.virtual",
             "a deleted virtual function that overrides nothing");

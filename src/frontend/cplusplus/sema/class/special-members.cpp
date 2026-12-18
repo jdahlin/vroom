@@ -135,7 +135,7 @@ void SemanticAnalysis::yield_if_ignored(
         if (!x.trailing_requires && !x.implicit &&
             x.same_qualifiers(entity_table[f]) &&
             same_parameters(type_table, x.type.unqualified(),
-                            entity_table[f].type.unqualified()))
+                            f.type().unqualified()))
             x.constraint_unsatisfied = false;
     }
 }
@@ -150,7 +150,7 @@ SemanticAnalysis::user_declared_member(sema::Class c, ImplicitMember kind) const
     Optional<sema::Function> found;
     /* (one whose constraints are not satisfied is declared too) */
     for (sema::Function f : members)
-        if ((!entity_table[f].implicit || entity_table[f].defaulted) &&
+        if ((!f.implicit() || f.defaulted()) &&
             (!found || (entity_table[found.value()].constraint_unsatisfied &&
                         !entity_table[f].constraint_unsatisfied)))
             found = f;
@@ -165,7 +165,7 @@ bool SemanticAnalysis::user_provided_copy_assignment(sema::Class c) const
     special_members(c, ImplicitMember::CopyAssignment, operators);
     bool provided = false;
     for (sema::Function f : operators)
-        if (!entity_table[f].implicit)
+        if (!f.implicit())
             provided |= !function_of(f).deleted_as_declared();
     return provided;
 }
@@ -271,8 +271,7 @@ bool SemanticAnalysis::trivially_declared(sema::Class c, ImplicitMember kind,
         special_members(c, copying(kind), members);
     bool trivial = !members.empty() || bytewise_member(c, kind);
     for (sema::Function f : members)
-        trivial &=
-            entity_table[f].trivial && !(usable && entity_table[f].deleted);
+        trivial &= entity_table[f].trivial && !(usable && f.deleted());
     return trivial;
 }
 
@@ -375,7 +374,7 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
         const sema::Class k_class = k.value();
         special_members(k_class, kind, members);
         for (sema::Function f : members)
-            if (entity_table[f].implicit && entity_table[f].deleted)
+            if (f.implicit() && f.deleted())
                 return {.use = SpecialMemberChoice::Use::Deleted,
                         .trivial = trivially_declared(k_class, kind)};
     }
@@ -503,11 +502,9 @@ void SemanticAnalysis::judge_member(sema::Class c, sema::Function f,
 {
     Qualifiers source_cv;
     if (kind != ImplicitMember::DefaultConstructor)
-        source_cv =
-            type_table[type_table
-                           .parameters(entity_table[f].type.unqualified())[0]
-                           .unqualified()]
-                .operand.cv();
+        source_cv = type_table[type_table.parameters(f.type().unqualified())[0]
+                                   .unqualified()]
+                        .operand.cv();
     /* ([except.spec]/13: a default constructor's is needed later, when the
        default member initializers it uses can be analysed) */
     ScopedValue<bool> unasked(exceptions_unasked,

@@ -659,7 +659,7 @@ bool SemanticAnalysis::same_signature(sema::Function f,
                                       QualifiedType type) const
 {
     return entity_table[f].kind == Entity::Kind::Function &&
-           same_parameters(type_table, entity_table[f].type.unqualified(),
+           same_parameters(type_table, f.type().unqualified(),
                            type.unqualified());
 }
 
@@ -906,7 +906,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
             inline_set_functions(declared_of(named), functions);
             bool plain = false;
             for (sema::Function f : functions)
-                if (entity_table[f].type == type)
+                if (f.type() == type)
                     plain = true;
             if (!plain)
                 return friend_specialization(c, n, leading);
@@ -1002,8 +1002,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
         OwnedArray<sema::Function> functions;
         inline_set_functions(declared_of(prior), functions);
         for (sema::Function f : functions)
-            if (entity_table[f].enclosing != space &&
-                same_signature(function_of(f), type))
+            if (f.enclosing() != space && same_signature(function_of(f), type))
                 conflicting = true;
     }
     /* [namespace.udecl]/14: a friend with the parameters of a function a
@@ -1243,7 +1242,7 @@ AnalysisResult SemanticAnalysis::befriend_function(
         /* [temp.inst]/1 with [basic.def.odr]/1: the same definition
            instantiated in another specialization of its class template
            (a signature that does not depend on the specialization) */
-        if (entity_table[f].defined || defined_again_by_friend(f, n, c))
+        if (f.defined() || defined_again_by_friend(f, n, c))
             return ill_formed(n,
                               "redefinition of a function defined in a "
                               "friend declaration",
@@ -1380,10 +1379,10 @@ bool SemanticAnalysis::implicitly_declares(sema::Class k, bool destructor,
     }
     bool user_constructor = false, user_copy = false, user_move = false;
     for (sema::Function o : constructors_of(x)) {
-        if (entity_table[o].implicit)
+        if (o.implicit())
             continue;
         user_constructor = true;
-        CopyKind kind = copy_parameter(k, entity_table[o].type);
+        CopyKind kind = copy_parameter(k, o.type());
         if (kind == CopyKind::Copy)
             user_copy = true;
         else if (kind == CopyKind::Move)
@@ -1723,8 +1722,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
         OwnedArray<sema::Function> functions;
         inline_set_functions(declared_of(held), functions);
         for (sema::Function f : functions)
-            if (entity_table[f].enclosing == scope &&
-                entity_table[f].type == type &&
+            if (f.enclosing() == scope && f.type() == type &&
                 !entity_table[f].c_language_linkage) {
                 entity_table.add_declaration(f, n);
                 befriend(c, declared_of(f));
@@ -1837,7 +1835,7 @@ EntityIndex SemanticAnalysis::lexical_parent(sema::Declared s) const
         for (size_t i = 0; i + 1 < c_linkage_definition_scopes.size(); i += 2)
             if (c_linkage_definition_scopes[i] == s)
                 return c_linkage_definition_scopes[i + 1];
-    return entity_table[s].enclosing;
+    return s.enclosing();
 }
 
 bool SemanticAnalysis::defined_again_by_friend(sema::Function f, SyntaxRef n,
@@ -1887,8 +1885,8 @@ SemanticAnalysis::friend_defined_by(SyntaxRef n, sema::Class c) const
  */
 void SemanticAnalysis::withdraw_friend_equality(sema::Class c, sema::Function f)
 {
-    if (!entity_table[f].implicit || entity_table[f].details().implemented !=
-                                         PreprocessingOpOrPunc::EqualEqual)
+    if (!f.implicit() || entity_table[f].details().implemented !=
+                             PreprocessingOpOrPunc::EqualEqual)
         return;
     for (FriendDefinition &d : friend_definitions)
         if (d.granting == c && d.function == f) {
@@ -1933,7 +1931,7 @@ SemanticAnalysis::declare_friend_equality(sema::Class c, SyntaxRef definition,
             entity_table[fr.befriended].name == eq_name)
             return {};
     sema::Scope space = c.scope().innermost_namespace();
-    TypeIndex fn_t = entity_table[f].type.unqualified();
+    TypeIndex fn_t = f.type().unqualified();
     const struct Type &ft = type_table[fn_t];
     OwnedArray<QualifiedType> params;
     for (uint32_t i = 0; i < ft.parameter_count; i++)
@@ -1953,7 +1951,7 @@ SemanticAnalysis::declare_friend_equality(sema::Class c, SyntaxRef definition,
     Entity &made = entity_table[eq];
     eq.declare_type(eq_type);
     eq.define_implicitly();
-    made.constexpr_ = entity_table[f].constexpr_;
+    made.constexpr_ = f.constexpr_function();
     eq.declare_operator(PreprocessingOpOrPunc::EqualEqual);
     eq.declare_exceptions(entity_table[f].exceptions);
     eq.declare_linkage(Entity::Linkage::External);
@@ -2011,12 +2009,10 @@ AnalysisResult SemanticAnalysis::friend_function_body(
             ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
                                                         class_of(c));
             r = analyse_function_body(definition, body);
-            if (entity_table[f].name ==
-                operator_name(PreprocessingOpOrPunc::EqualEqual))
+            if (f.name() == operator_name(PreprocessingOpOrPunc::EqualEqual))
                 note_defaulted_equality(c, f);
             /* [class.spaceship]/3's implicit friend operator== */
-            if (entity_table[f].name ==
-                operator_name(PreprocessingOpOrPunc::Spaceship))
+            if (f.name() == operator_name(PreprocessingOpOrPunc::Spaceship))
                 note_defaulted_equality(c, f);
             if (r == AnalysisResult::WellFormed)
                 r = implicit_friend_equality(c, definition, body, f);

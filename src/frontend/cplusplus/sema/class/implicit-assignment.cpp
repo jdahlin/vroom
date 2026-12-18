@@ -91,7 +91,7 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
                                                     ImplicitMember kind,
                                                     Qualifiers source_cv)
 {
-    TypeIndex self = entity_table[c].type.unqualified();
+    TypeIndex self = c.type().unqualified();
     TypeIndex source =
         type_table.lvalue_reference_to(QualifiedType::make(self, source_cv));
     if (kind == ImplicitMember::MoveAssignment)
@@ -316,8 +316,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
         if (entity_table[f].implicit && !entity_table[f].deleted &&
             !entity_table[f].definition && (named || !entity_table[f].trivial))
             operators.append(function_of(f));
-    QualifiedType self =
-        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
+    QualifiedType self = QualifiedType::make(c.type().unqualified(), cv_none);
     QualifiedType returns =
         QualifiedType::make(type_table.lvalue_reference_to(self), cv_none);
     for (sema::Function f : operators) {
@@ -366,7 +365,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
 AnalysisResult
 SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n, sema::Function f)
 {
-    const Optional<sema::Class> cls = as_class(entity_table[f].enclosing);
+    const Optional<sema::Class> cls = as_class(f.enclosing());
     if (!cls || (!copy_assignment_operator(f, cls.value()) &&
                  !move_assignment_operator(f, cls.value())))
         return not_supported_because(
@@ -382,7 +381,7 @@ SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n, sema::Function f)
                           "dcl.fct.def.default");
     QualifiedType returns =
         QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
-                                entity_table[c].type.unqualified(), cv_none)),
+                                c.type().unqualified(), cv_none)),
                             cv_none);
     QualifiedType declared =
         QualifiedType::make(signature(f).result().unqualified(), cv_none);
@@ -414,8 +413,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(sema::Class c,
                                                           QualifiedType returns)
 {
     TokenIndex at = n.first_token();
-    QualifiedType self =
-        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
+    QualifiedType self = QualifiedType::make(c.type().unqualified(), cv_none);
     SynthesizedFunction sf;
     begin_synthesized(
         sf, f, returns,
@@ -460,8 +458,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
     for (sema::Field e : c.direct_subobjects()) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
-        const struct Type &parameter =
-            type_table[entity_table[source].type.unqualified()];
+        const struct Type &parameter = type_table[source.type().unqualified()];
         from.type = parameter.operand;
         /* ([impl.clang] before C++11 a defaulted move assignment copies
            its subobjects by their copy assignment operators, chosen with
@@ -484,7 +481,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
             from.category = ValueCategory::Xvalue;
         ExpressionMeaning object;
         VTRY_SET(r, subobject(at, e, object));
-        QualifiedType type = entity_table[e].type;
+        QualifiedType type = e.type();
         const struct Type &record = type_table[type.unqualified()];
         Optional<sema::Class> k = element_class(type);
         if (record.kind == Type::Kind::ClassType) {

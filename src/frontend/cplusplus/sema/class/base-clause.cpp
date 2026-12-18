@@ -355,7 +355,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
                                            "class more than once",
                                            "class.mi");
         const sema::VariableDeclaration e = new_variable(0, c);
-        e.declare_type(entity_table[base].type);
+        e.declare_type(base.type());
         e.declare_nonstatic_member();
         entity_table[e].base_subobject = true;
         entity_table[e].dependent_base = dependent_base_specifier(c, name);
@@ -660,7 +660,7 @@ bool SemanticAnalysis::names_template_argument(sema::Class c, uint32_t name,
 {
     if (!c.instantiated())
         return false;
-    if (!entity_table[e].argument_bound && entity_table[e].enclosing == c)
+    if (!entity_table[e].argument_bound && e.enclosing() == c)
         return false;
     const InstantiationRecord &record =
         instantiations[entity_table[c].instantiation];
@@ -1111,8 +1111,8 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
 {
     {
         ExpressionMeaning result;
-        result.type = QualifiedType::make(entity_table[step].type.unqualified(),
-                                          m.type.cv());
+        result.type =
+            QualifiedType::make(step.type().unqualified(), m.type.cv());
         /* [expr.ref]/6.2: "If E1 is an lvalue, then E1.E2 is an lvalue;
            otherwise E1.E2 is an xvalue" */
         result.category = ValueCategory::Xvalue;
@@ -1254,7 +1254,7 @@ SemanticAnalysis::direct_base_by_microsoft_extension(sema::Class from,
         if (base_class_of(b) != to.index())
             continue;
         /* (only the ambiguity is overlooked: a public base) */
-        if (entity_table[b].access != Access::Public)
+        if (b.access() != Access::Public)
             return {};
         if (entity_table[b].virtual_base)
             return index_of(virtual_base_of(from, to));
@@ -1270,8 +1270,8 @@ AnalysisResult SemanticAnalysis::base_pointer_access(TokenIndex at,
                                                      sema::Class c,
                                                      sema::Field step)
 {
-    if (entity_table[step].access == Access::Public ||
-        access_enclosing_class() == c || in_friend_of(c))
+    if (step.access() == Access::Public || access_enclosing_class() == c ||
+        in_friend_of(c))
         return AnalysisResult::WellFormed;
     /* [class.access.base]/5: "an invented public member of B" accessible
        as a member of c here (a member or friend of c, a class nested in
@@ -1501,7 +1501,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
 bool SemanticAnalysis::public_path_to(sema::Class c, sema::Class v) const
 {
     for (sema::Base b : c.bases()) {
-        if (entity_table[b].access != Access::Public)
+        if (b.access() != Access::Public)
             continue;
         Optional<sema::Class> of = as_class(base_class_of(b));
         if (!of)
