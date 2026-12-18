@@ -1,5 +1,9 @@
 #include "fpu-state.h"
+#include "port/fd.h"
+#include "port/memory.h"
+#include <algorithm>
 #include <array>
+#include <stdarg.h>
 #include <bit>
 #include <fenv.h>
 #include <stdio.h>
@@ -7,15 +11,32 @@
 
 #if defined(__x86_64__) && defined(__linux__)
 #include <signal.h>
-#include <sys/uio.h>
 #include <ucontext.h>
-#include <unistd.h>
 #endif
 
 namespace vtest_fpu
 {
 
 #if defined(__x86_64__) && defined(__linux__)
+
+namespace
+{
+
+/* printf to a file descriptor through port (one write of up to 511 bytes: a line or two of a report) */
+[[gnu::format(printf, 2, 3)]] void emit(int fd, const char *format, ...)
+{
+    std::array<char, 512> text = {};
+    va_list arguments;
+    va_start(arguments, format);
+    int length = vsnprintf(text.data(), text.size(), format, arguments);
+    va_end(arguments);
+    if (length > 0)
+        port::file_write_bytes(
+            fd, text.data(),
+            std::min(static_cast<size_t>(length), text.size() - 1));
+}
+
+} // namespace
 
 namespace
 {
@@ -63,11 +84,11 @@ void print_stack(int fd, const State &s)
             continue;
         long double value = 0;
         memcpy(&value, s.stack[static_cast<size_t>(i)].data(), 10);
-        dprintf(fd, "          st%d=0x", i);
+        emit(fd, "          st%d=0x", i);
         for (int k = 9; k >= 0; k--)
-            dprintf(fd, "%02x",
-                    s.stack[static_cast<size_t>(i)][static_cast<size_t>(k)]);
-        dprintf(fd, "   (%Lg)\n", value);
+            emit(fd, "%02x",
+                 s.stack[static_cast<size_t>(i)][static_cast<size_t>(k)]);
+        emit(fd, "   (%Lg)\n", value);
     }
 }
 
@@ -102,15 +123,10 @@ void incident_save(int sig, const void *info_pointer, const void *context)
     if (uc->uc_mcontext.fpregs)
         incident.fpu = from_fxsave(static_cast<const unsigned char *>(
             static_cast<const void *>(uc->uc_mcontext.fpregs)));
-    /* the stack at sp, read so that an unmapped sp is an error and not another fault */
-    iovec local = {.iov_base = incident.stack_bytes.data(),
-                   .iov_len = incident.stack_bytes.size()};
-    iovec remote = {.iov_base = std::bit_cast<void *>(incident.sp),
-                    .iov_len = incident.stack_bytes.size()};
-    ssize_t got = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
-    incident.stack_count = 0;
-    if (got > 0)
-        incident.stack_count = static_cast<size_t>(got);
+    /* the stack at sp, read so that an unmapped sp is a short count and not another fault */
+    incident.stack_count = port::memory_read_own(
+        std::bit_cast<const void *>(incident.sp), incident.stack_bytes.data(),
+        incident.stack_bytes.size());
     incident.valid = true;
 }
 
@@ -119,34 +135,34 @@ void incident_print(int fd, const char *test)
     if (!incident.valid)
         return;
     const Incident &i = incident;
-    dprintf(fd, "%s: incident: signal %d\n", test, i.sig);
-    dprintf(fd,
-            "  address 0x%llx\n  pc      0x%llx\n  sp      0x%llx\n  flags   "
-            "0x%llx\n",
-            i.address, i.pc, i.sp, i.flags);
+    emit(fd, "%s: incident: signal %d\n", test, i.sig);
+    emit(fd,
+         "  address 0x%llx\n  pc      0x%llx\n  sp      0x%llx\n  flags   "
+         "0x%llx\n",
+         i.address, i.pc, i.sp, i.flags);
     const std::array<const char *, 16> names = {
         "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "r8",
         "r9",  "r10", "r11", "r12", "r13", "r14", "r15", "rsp"};
-    dprintf(fd, "  regs   ");
+    emit(fd, "  regs   ");
     for (size_t k = 0; k < 16; k++) {
-        dprintf(fd, " %s=0x%llx", names[k], i.regs[k]);
+        emit(fd, " %s=0x%llx", names[k], i.regs[k]);
         if (k % 4 == 3 && k != 15)
-            dprintf(fd, "\n         ");
+            emit(fd, "\n         ");
     }
-    dprintf(fd, "\n          err=0x%llx trapno=0x%llx cr2=0x%llx\n", i.err,
-            i.trapno, i.cr2);
+    emit(fd, "\n          err=0x%llx trapno=0x%llx cr2=0x%llx\n", i.err,
+         i.trapno, i.cr2);
     if (i.fpu.valid) {
-        dprintf(fd, "  x87     cw=0x%x sw=0x%x tag=0x%x mxcsr=0x%x\n",
-                i.fpu.control, i.fpu.status, i.fpu.tag, i.fpu.mxcsr);
+        emit(fd, "  x87     cw=0x%x sw=0x%x tag=0x%x mxcsr=0x%x\n",
+             i.fpu.control, i.fpu.status, i.fpu.tag, i.fpu.mxcsr);
         print_stack(fd, i.fpu);
     }
     if (i.stack_count > 0) {
-        dprintf(fd, "  stack at sp:\n");
+        emit(fd, "  stack at sp:\n");
         for (size_t at = 0; at < i.stack_count; at += 16) {
-            dprintf(fd, "    +%04zx ", at);
+            emit(fd, "    +%04zx ", at);
             for (size_t k = at; k < at + 16 && k < i.stack_count; k++)
-                dprintf(fd, "%02x", i.stack_bytes[k]);
-            dprintf(fd, "\n");
+                emit(fd, "%02x", i.stack_bytes[k]);
+            emit(fd, "\n");
         }
     }
     incident.valid = false;
@@ -156,8 +172,8 @@ void print(int fd, const char *test, const char *when, const State &s)
 {
     if (!s.valid)
         return;
-    dprintf(fd, "%s: fpu %s: cw=0x%x sw=0x%x tag=0x%x mxcsr=0x%x\n", test, when,
-            s.control, s.status, s.tag, s.mxcsr);
+    emit(fd, "%s: fpu %s: cw=0x%x sw=0x%x tag=0x%x mxcsr=0x%x\n", test, when,
+         s.control, s.status, s.tag, s.mxcsr);
     print_stack(fd, s);
 }
 
