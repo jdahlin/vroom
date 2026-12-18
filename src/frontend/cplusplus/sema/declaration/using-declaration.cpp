@@ -179,10 +179,27 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
                                                    sema::Function head,
                                                    sema::Function e)
 {
+    /* (the member function templates of a function's name are carried by
+       the copy of it: one base's, with no templates among the class's own
+       or another base's: Boost.Cobalt's await_transform) */
+    Optional<sema::Declared> template_holder;
+    bool one_holder = true;
     auto plain = [&](sema::Declared f) {
         const Entity &x = entity_table[f];
-        return x.kind == Entity::Kind::Function &&
-               !x.details().member_templates && !x.conversion_function &&
+        if (x.kind == Entity::Kind::Function && x.details().member_templates &&
+            !x.conversion_function &&
+            x.special == Entity::SpecialMember::None) {
+            if (x.enclosing == c ||
+                (template_holder &&
+                 entity_table[template_holder.value()]
+                         .details()
+                         .member_templates !=
+                     x.details().member_templates))
+                one_holder = false;
+            template_holder = f;
+            return one_holder;
+        }
+        return x.kind == Entity::Kind::Function && !x.conversion_function &&
                x.special == Entity::SpecialMember::None;
     };
     auto same_signature = [&](sema::Declared a, sema::Declared b) {
@@ -260,6 +277,24 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
                     "two introduced functions with the same signature");
         if (!skip)
             introduced.append(f);
+    }
+    /* (the templates are found through the first function of the name's
+       chain: the holder's copy has to be it) */
+    if (template_holder) {
+        Optional<sema::Declared> first_of_chain;
+        if (own_count || copies)
+            first_of_chain = chain[0];
+        else if (!present.empty())
+            first_of_chain = present[0];
+        else if (!introduced.empty())
+            first_of_chain = introduced[0];
+        if (own_count || !first_of_chain ||
+            entity_table[first_of_chain.value()].details().member_templates !=
+                entity_table[template_holder.value()].details().member_templates)
+            return not_supported_because(
+                n, "namespace.udecl",
+                "member function templates of a base after another function "
+                "of the name");
     }
     auto shadow = [&](sema::Function f) {
         Entity copy = entity_table[f];
