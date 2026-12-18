@@ -587,15 +587,17 @@ int asm_register_variable(CodegenContext *e, uint32_t en)
 
 /* the next free general register for an operand: x0-x15, then x19-x28
    (callee-saved: the asm clobbers it); on x86-64 the
-   caller-saved ones but r10 and r11 (the lowering's), then rbx, r13-r15 */
+   caller-saved ones but r10 and r11 (the lowering's), then rbx, r13-r15 and,
+   last, r12 (a realigned frame's base: the function cannot then be lowered) */
 uint8_t asm_register_take(CodegenContext *e, uint32_t *used)
 {
     static const auto x64_order = std::to_array<const uint8_t>(
-        {Rax, Rcx, Rdx, Rsi, Rdi, R8, R9, Rbx, R13, R14, R15});
+        {Rax, Rcx, Rdx, Rsi, Rdi, R8, R9, Rbx, R13, R14, R15, R12});
 
     if (CODEGEN_IS_X64(e->compile_context)) {
         for (uint8_t r : x64_order)
-            if (!(*used >> r & 1)) {
+            if (!(*used >> r & 1) &&
+                (r != R12 || e->walk_state->frame_alignment <= 16)) {
                 *used |= 1u << r;
                 return r;
             }
@@ -819,10 +821,10 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
     uint32_t used_float =
         clobbered_float | 0xff00u; /* (v8-v15: callee-saved) */
     if (x64) {
-        /* (the stack and frame pointers, r10 and r11 the lowering's, r12 the
-           base of a realigned frame; xmm14 and xmm15 the lowering's) */
-        used |=
-            (1u << Rsp) | (1u << Rbp) | (1u << R10) | (1u << R11) | (1u << R12);
+        /* (the stack and frame pointers, r10 and r11 the lowering's; r12, the
+           base of a realigned frame, is the last an operand is given;
+           xmm14 and xmm15 the lowering's) */
+        used |= (1u << Rsp) | (1u << Rbp) | (1u << R10) | (1u << R11);
         used_float = clobbered_float | 0xc000u;
     }
     /* inputs that are inlined parameters still holding their constant
