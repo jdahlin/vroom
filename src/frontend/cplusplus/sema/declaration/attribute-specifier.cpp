@@ -140,6 +140,7 @@ SemanticAnalysis::statement_attribute_at(TokenIndex t) const
         {.name = "musttail", .attribute = StatementAttribute::Musttail},
         {.name = "always_inline", .attribute = StatementAttribute::Inlining},
         {.name = "noinline", .attribute = StatementAttribute::Inlining},
+        {.name = "forceinline", .attribute = StatementAttribute::Inlining},
     });
     OwnedBuffer spelling;
     tokens.spelling(t, spelling.get());
