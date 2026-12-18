@@ -752,7 +752,7 @@ void CTypeTable::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
         return;
     const Entity x = analysis.entity_table[e];
     OwnedArray<uint32_t> pairs;
-    for (sema::Base base_index : analysis.bases_of(x)) {
+    for (sema::Base base_index : analysis.class_of(e).bases()) {
         const Entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;

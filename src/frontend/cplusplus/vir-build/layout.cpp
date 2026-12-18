@@ -43,7 +43,7 @@ bool Emitter::null_member_pointers(QualifiedType t, uint64_t base,
     /* (a union's members overlap: only its first is active, and a -1 would be written over it) */
     if (c.details().virtual_base_count || c.union_)
         return false;
-    for (sema::Base bi : a.bases_of(c)) {
+    for (sema::Base bi : a.class_of(k.entity).bases()) {
         const Entity &base_class = a.entity_table[bi];
         if (!null_member_pointers(base_class.type,
                                   base + base_class.details().offset, offsets))
@@ -159,7 +159,7 @@ bool Emitter::lone_half(QualifiedType t) const
         Wide w = wide_kind(member.type);
         half = w == Wide::Half || w == Wide::Bfloat || lone_half(member.type);
     }
-    return members == 1 && half && a.bases_of(c).empty();
+    return members == 1 && half && a.class_of(k.entity).bases().empty();
 }
 
 /* AAPCS64 C.8: a member (not the class's own alignment-specifier) aligned
@@ -172,7 +172,7 @@ bool Emitter::needs_even_pair(QualifiedType t) const
     if (k.kind != Type::Kind::ClassType)
         return false;
     const Entity &c = a.entity_table[k.entity];
-    for (sema::Base bi : a.bases_of(c))
+    for (sema::Base bi : a.class_of(k.entity).bases())
         if (a.alignment_of_type(a.entity_table[bi].type) >= 16)
             return true;
     for (sema::Field m : a.members_of(c)) {
@@ -590,7 +590,7 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
     if (c.details().virtual_base_count)
         return false;
     uint64_t before = out.size(), unnamed = 0;
-    for (sema::Base bi : a.bases_of(c)) {
+    for (sema::Base bi : a.class_of(k.entity).bases()) {
         const Entity &base_class = a.entity_table[bi];
         if (base_class.virtual_base ||
             !fields_of(base_class.type, base + base_class.details().offset,
@@ -632,7 +632,7 @@ QualifiedType Emitter::sole_member(QualifiedType t) const
     if (k.kind != Type::Kind::ClassType)
         return t;
     const Entity &c = a.entity_table[k.entity];
-    if (c.details().virtual_base_count || !a.bases_of(c).empty())
+    if (c.details().virtual_base_count || !a.class_of(k.entity).bases().empty())
         return t;
     QualifiedType only = t;
     uint32_t members = 0;

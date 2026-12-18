@@ -753,7 +753,7 @@ static bool class_layout_general(sema::Class index, MicrosoftLayout &out,
             alignment = std::min<uint32_t>(alignment, pack);
     }
     Optional<sema::Class> previous;
-    /* (the empty bases are among bases_of only) */
+    /* (the empty bases are among bases() only) */
     for (sema::Base id : order) {
         const Entity &member = analysis.entity_table[id];
         SizeAlign field;

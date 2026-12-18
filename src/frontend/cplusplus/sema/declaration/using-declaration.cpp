@@ -983,7 +983,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                        "namespace.udecl");
         bool ambiguous = false;
         bool dependent_bases = false;
-        for (sema::Base base_index : bases_of(entity_table[c]))
+        for (sema::Base base_index : c.bases())
             if (entity_table[base_index].dependent_base)
                 dependent_bases = true;
         if (!base_step(c, q.entity.to_class(), ambiguous) && !dependent_bases &&

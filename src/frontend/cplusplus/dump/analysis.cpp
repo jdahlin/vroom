@@ -711,7 +711,7 @@ static void dump_layout_claims(TokenStream &tokens, common::Buffer *out)
            ones (clang's dump sorts them: a primary base declared after
            another base comes first) */
         OwnedArray<EntityIndex> bases;
-        for (sema::Base e : analysis.bases_of(x)) {
+        for (sema::Base e : analysis.class_of(c).bases()) {
             if (analysis.entity_table[e].virtual_base)
                 continue;
             size_t at_slot = bases.size();

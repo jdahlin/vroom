@@ -1736,7 +1736,7 @@ class Entities
 
 /*
  * The entities a class's or a function's links lead to, as ranges for a
- * range-based for (semantic_analysis::members_of, bases_of,
+ * range-based for (semantic_analysis::members_of,
  * constructors_of, overloads_of).  Each kind is a type of its own, so a
  * range of members is not taken for one of bases.  An element is read
  * from the table when the loop reaches it, not copied when it starts: a
@@ -3532,8 +3532,6 @@ class SemanticAnalysis
     MemberRun members_of(sema::Class c) const;
     /* class x's direct base class subobjects, in order
        (entity_details::first_base) */
-    BaseRun bases_of(const Entity &x) const;
-    BaseRun bases_of(sema::Class c) const;
     sema::Class base_class_of(EntityIndex base_spec) const;
     /* class x's constructors that are called, in the order of the chain:
        not the trivial and deleted implicit ones (every_constructor) */
