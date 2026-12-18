@@ -404,7 +404,12 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out,
         e = cc::expr(c);
         cc::token_expect(c, lex::LexTokenRightParen, "')'");
         if (out) {
-            if (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue))
+            if (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
+                AST_NODE(e)->op == cc::AstNodeCast)
+                cc::report_error(c, AST_NODE(e)->loc,
+                                 "invalid use of a cast in an inline asm "
+                                 "context requiring an lvalue");
+            else if (!(AST_NODE(e)->flags & cc::AstNodeFlagLvalue))
                 cc::report_error(c, AST_NODE(e)->loc,
                                  "invalid lvalue in asm output");
         } else {
@@ -413,10 +418,17 @@ static void asm_operands_parse(cc::Context *c, cc::IdList *ops, bool out,
             /* (a cast or a statement expression is clang's warning under
                -fheinous-gnu-extensions, not this error) */
             if (cons && !(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
-                AST_NODE(e)->op != cc::AstNodeCast &&
-                AST_NODE(e)->op != cc::AstNodeStatementExpression &&
-                *c->strs[cons - 1].s &&
+                AST_NODE(e)->op == cc::AstNodeCast && *c->strs[cons - 1].s &&
                 !c->strs[cons - 1].s[strspn(c->strs[cons - 1].s, "moV%&,")])
+                cc::report_error(c, AST_NODE(e)->loc,
+                                 "invalid use of a cast in an inline asm "
+                                 "context requiring an lvalue");
+            else if (cons && !(AST_NODE(e)->flags & cc::AstNodeFlagLvalue) &&
+                     AST_NODE(e)->op != cc::AstNodeCast &&
+                     AST_NODE(e)->op != cc::AstNodeStatementExpression &&
+                     *c->strs[cons - 1].s &&
+                     !c->strs[cons - 1]
+                          .s[strspn(c->strs[cons - 1].s, "moV%&,")])
                 cc::report_error(c, AST_NODE(e)->loc,
                                  "invalid lvalue in asm input for constraint "
                                  "'%s'",
@@ -465,17 +477,28 @@ CC_PRIVATE uint32_t asm_statement_parse(cc::Context *c, bool toplevel)
     cc::next(c);
     for (;;) {
         int kw = cc::token_keyword(cc::tok(c));
+        const char *qualifier = "";
+        auto *seen = &a->vol;
 
         if (kw == cc::KW_volatile || kw == cc::KW___volatile__ ||
             kw == cc::KW___volatile)
-            a->vol = 1;
+            qualifier = "volatile", seen = &a->vol;
         else if (kw == cc::KW_inline || kw == cc::KW___inline__ ||
                  kw == cc::KW___inline)
-            a->inl = 1;
+            qualifier = "inline", seen = &a->inl;
         else if (kw == cc::KW_goto)
-            a->go = 1;
+            qualifier = "goto", seen = &a->go;
         else
             break;
+        /* clang: a qualifier is given once, and means nothing outside a function */
+        if (*seen)
+            cc::report_error(c, cc::tok(c)->loc, "duplicate asm qualifier '%s'",
+                             qualifier);
+        else if (toplevel)
+            cc::report_error(c, cc::tok(c)->loc,
+                             "meaningless '%s' on asm outside function",
+                             qualifier);
+        *seen = 1;
         cc::next(c);
     }
     cc::id_list_init(&outs), cc::id_list_init(&ins), cc::id_list_init(&clob),

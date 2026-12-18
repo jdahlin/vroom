@@ -1,6 +1,4 @@
 gcc: reject
 vcc: reject
-verdict: other-lines
+verdict: agree
 error: expected '('
-reference lines: 5 6 7 8 9
-our lines: 5 7

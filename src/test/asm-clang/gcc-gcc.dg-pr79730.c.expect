@@ -1,4 +1,4 @@
 gcc: reject
 vcc: reject
 verdict: agree
-error: unknown register name '' in asm
+error: cannot use an empty string literal in 'asm'

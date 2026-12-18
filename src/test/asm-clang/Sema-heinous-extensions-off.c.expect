@@ -1,6 +1,4 @@
 clang: reject
 vcc: reject
-verdict: other-lines
-error: invalid lvalue in asm output
-reference lines: 6 8
-our lines: 8
+verdict: agree
+error: invalid use of a cast in an inline asm context requiring an lvalue
