@@ -527,7 +527,6 @@
   "src/frontend/cplusplus/sema/ext/gnu/pragma-diagnostic.cpp": 1,
   "src/frontend/cplusplus/sema/intro/diagnostics.cpp": 1,
   "src/frontend/cplusplus/sema/template/declared-templates.cpp": 3,
-  "src/frontend/cplusplus/vir-build/function.cpp": 1,
   "src/frontend/lex/lex.cpp": 3,
   "src/frontend/pp/builtin.cpp": 6,
   "src/frontend/pp/dircache.cpp": 1,
@@ -1358,7 +1357,8 @@
   "src/frontend/cplusplus/sema/expression/constant-evaluation.cpp": 1,
   "src/frontend/cplusplus/sema/template/member-definition.cpp": 1,
   "src/frontend/cplusplus/sema/template/partial-ordering.cpp": 1,
-  "src/frontend/cplusplus/vir-build/function.cpp": 2
+  "src/frontend/cplusplus/vir-build/new-delete.cpp": 1,
+  "src/frontend/cplusplus/vir-build/vectors.cpp": 1
  },
  "readability-use-anyofallof": {
   "src/arch/x64/as/asm.cpp": 2,
@@ -1428,7 +1428,8 @@
   "src/frontend/cplusplus/sema/template/template-argument.cpp": 2,
   "src/frontend/cplusplus/sema/template/template-parameter-object.cpp": 1,
   "src/frontend/cplusplus/sema/template/variadic-template.cpp": 2,
-  "src/frontend/cplusplus/vir-build/function.cpp": 2,
+  "src/frontend/cplusplus/vir-build/declarations.cpp": 1,
+  "src/frontend/cplusplus/vir-build/layout.cpp": 1,
   "src/frontend/lex/lex.cpp": 1,
   "src/include/frontend/cplusplus/sema.h": 1,
   "src/include/vir/register-allocation.h": 1,
