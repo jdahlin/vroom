@@ -5028,14 +5028,15 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, sema::Class c,
 {
     QualifiedType type = c.type();
     require_complete(c);
-    if (!c.size() && !c.defined() && substituting)
+    const uint64_t object_size = c.size();
+    if (!object_size && !c.defined() && substituting)
         /* /1: "the specified type shall not be an incomplete type" but
            void (a substitution failure: requires { std::tuple_size<T>(); }) */
         return ill_formed(n, "a type conversion to an incomplete class",
                           "expr.type.conv");
     /* ([temp.inst]/1: a specialization whose implicit instantiation this
        declaration found ill-formed, reported there) */
-    if (!c.size()) {
+    if (!object_size) {
         InstantiationRef made = entity_table[c].instantiation;
         if (made && instantiations[made].class_ill_formed &&
             instantiations[made].failed_in == current_declaration)
@@ -5057,7 +5058,9 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, sema::Class c,
         if (written.list) {
             Optional<OwnedArray<SyntaxElement> &> keep;
             require_complete(c);
-            if (entity_table[c].details().first_constructor || is_aggregate(c))
+            if (entity_table[c].details().first_constructor ||
+                entity_table[c].details().constructor_templates ||
+                is_aggregate(c))
                 keep = as_written;
             VTRY_SET(r,
                      expression_list_meanings(written.list, arguments, keep));
@@ -5095,7 +5098,8 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
 {
     QualifiedType type = c.type();
     require_complete(c);
-    if (!c.size())
+    const uint64_t object_size = c.size();
+    if (!object_size)
         return not_supported_because(
             n, "expr.type.conv",
             "a direct initialization of a class with no size");

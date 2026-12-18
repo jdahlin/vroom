@@ -104,7 +104,20 @@ int SemanticAnalysis::compare_conversions(const ConversionSequence &a,
         bool same_aggregate = a.from_list && b.from_list && !a.function &&
                               !b.function &&
                               a.target.unqualified() == b.target.unqualified();
-        if ((!same_aggregate && (!a.function || a.function != b.function)) ||
+        /* (a constructor template specialized by a closure type of the
+           list's lambda, made once per candidate's probe: the same
+           constructor template, the same list) */
+        bool same_list_template = false;
+        if (a.from_list && b.from_list && a.function && b.function &&
+            a.function != b.function) {
+            InstantiationRef made_a = entity_table[a.function].instantiation;
+            InstantiationRef made_b = entity_table[b.function].instantiation;
+            same_list_template = made_a && made_b &&
+                                 instantiations[made_a].template_entity ==
+                                     instantiations[made_b].template_entity;
+        }
+        if ((!same_aggregate && !same_list_template &&
+             (!a.function || a.function != b.function)) ||
             a.ambiguous || b.ambiguous)
             return 0;
         return compare_standard_conversions(a, b);
