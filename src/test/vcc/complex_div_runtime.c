@@ -23,6 +23,17 @@ extern _Complex long double __divxc3(long double, long double, long double, long
 } while (0)
 int main(void)
 {
+    {
+        unsigned short cw = 0;
+        unsigned char env[28] = {0};
+        __asm__ volatile("fnstcw %0" : "=m"(cw));
+        __asm__ volatile("fnstenv %0" : "=m"(env));
+        __asm__ volatile("fldenv %0" : : "m"(env));
+        if (cw != 0x37f) return 101;
+        if ((env[4] | env[5] << 8) & 0x3f) return 102; /* status: exceptions */
+        if (((env[4] | env[5] << 8) >> 11 & 7) != 0) return 103; /* top */
+        if ((env[8] | env[9] << 8) != 0xffff) return 104; /* tags: all empty */
+    }
     CHECK(float, __divsc3, 0x1p100f, 0x1p-140f, __builtin_inff(), 10);
     CHECK(double, __divdc3, 0x1p1000, 0x1p-1070, __builtin_inf(), 20);
 #ifdef DIVL

@@ -23,6 +23,17 @@ double powi(double x, int n) { return __builtin_powi(x, n); }
 long double powil(long double x, int n) { return __builtin_powil(x, n); }
 int main(void)
 {
+    {
+        unsigned short cw = 0;
+        unsigned char env[28] = {0};
+        __asm__ volatile("fnstcw %0" : "=m"(cw));
+        __asm__ volatile("fnstenv %0" : "=m"(env));
+        __asm__ volatile("fldenv %0" : : "m"(env));
+        if (cw != 0x37f) return 101;
+        if ((env[4] | env[5] << 8) & 0x3f) return 102; /* status: exceptions */
+        if (((env[4] | env[5] << 8) >> 11 & 7) != 0) return 103; /* top */
+        if ((env[8] | env[9] << 8) != 0xffff) return 104; /* tags: all empty */
+    }
   if (__builtin_powi(base(), exponent()) != -0.125 || base_calls != 1 || exponent_calls != 1) return 1;
   if (powif(2.f, 5) != 32.f) return 21; if (powi(2., -5) != .03125) return 22; if (powil(2.L, -5) != .03125L) return 23;
   if (powif(-1.f, INT_MIN) != 1.f || powi(-1., INT_MIN) != 1. || powil(-1.L, INT_MIN) != 1.L) return 3;
