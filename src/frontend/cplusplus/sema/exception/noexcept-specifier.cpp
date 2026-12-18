@@ -142,7 +142,13 @@ bool SemanticAnalysis::noexcept_needs_itself(TokenIndex first, TokenIndex end,
 
 bool SemanticAnalysis::awaits_definition(QualifiedType t, unsigned depth) const
 {
+    if (depth > 8)
+        return false;
     const struct Type &r = type_table[t.unqualified()];
+    if (r.kind == Type::Kind::Pointer ||
+        r.kind == Type::Kind::LvalueReference ||
+        r.kind == Type::Kind::RvalueReference)
+        return awaits_definition(r.operand, depth + 1);
     if (r.kind != Type::Kind::ClassType ||
         entity_table[r.entity].kind != Entity::Kind::ClassType ||
         entity_table[r.entity].details().size)
@@ -160,6 +166,15 @@ bool SemanticAnalysis::awaits_definition(QualifiedType t, unsigned depth) const
         if (argument.kind == TemplateArgument::KindT::Type &&
             awaits_definition(argument.type, depth + 1))
             return true;
+        if (argument.kind == TemplateArgument::KindT::Pack) {
+            for (uint32_t j = 0; j < argument.count; j++) {
+                const TemplateArgument &elem =
+                    pack_arguments[argument.value + j];
+                if (elem.kind == TemplateArgument::KindT::Type &&
+                    awaits_definition(elem.type, depth + 1))
+                    return true;
+            }
+        }
     }
     return false;
 }
@@ -207,10 +222,18 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
         for (uint32_t i = 0; i < x.argument_count; i++) {
             const TemplateArgument &argument =
                 template_arguments[x.first_argument + i];
-            if (argument.kind != TemplateArgument::KindT::Type)
-                continue;
-            if (awaits_definition(argument.type))
+            if (argument.kind == TemplateArgument::KindT::Type &&
+                awaits_definition(argument.type))
                 return result;
+            if (argument.kind == TemplateArgument::KindT::Pack) {
+                for (uint32_t j = 0; j < argument.count; j++) {
+                    const TemplateArgument &elem =
+                        pack_arguments[argument.value + j];
+                    if (elem.kind == TemplateArgument::KindT::Type &&
+                        awaits_definition(elem.type))
+                        return result;
+                }
+            }
         }
     }
     for (const PendingNoexcept &p : mine) {
@@ -621,9 +644,38 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
         !entity_table[scope_of(defining_class)].details().size &&
         !names_dependent_entity(n.first_token(), n.end_token()) &&
         names_parameter_of_class(n, defining_class.value());
+    bool awaits_argument = false;
+    if (member && defining_class &&
+        entity_table[scope_of(defining_class)].instantiation.number() != 0) {
+        const InstantiationRecord &x =
+            instantiations[entity_table[scope_of(defining_class)]
+                               .instantiation];
+        for (uint32_t i = 0; i < x.argument_count; i++) {
+            const TemplateArgument &argument =
+                template_arguments[x.first_argument + i];
+            if (argument.kind == TemplateArgument::KindT::Type &&
+                awaits_definition(argument.type)) {
+                awaits_argument = true;
+                break;
+            }
+            if (argument.kind == TemplateArgument::KindT::Pack) {
+                for (uint32_t j = 0; j < argument.count; j++) {
+                    const TemplateArgument &elem =
+                        pack_arguments[argument.value + j];
+                    if (elem.kind == TemplateArgument::KindT::Type &&
+                        awaits_definition(elem.type)) {
+                        awaits_argument = true;
+                        break;
+                    }
+                }
+                if (awaits_argument)
+                    break;
+            }
+        }
+    }
     if (friend_of_class ||
         (member && !names_dependent_entity(n.first_token(), n.end_token()) &&
-         (noexcept_needs_complete_class(n) ||
+         (awaits_argument || noexcept_needs_complete_class(n) ||
           noexcept_names_later_member(n)))) {
         /* [class.mem]/6: the noexcept-specifier is a complete-class context
            and it names the class being defined (libc++'s
