@@ -1156,7 +1156,8 @@ int suite_main(int argc, char **argv)
     }
     double collected = port::clock_seconds();
     RunRecord record;
-    if (o.record) {
+    /* (a snapshot suite opens its archive itself, once: a second open would truncate the first's selection) */
+    if (o.record && !suite->snapshot) {
         if (!run_record_open(&record, o.record, suite->name, o.level, o.seed)) {
             fprintf(stderr, "%s: cannot write %s/run.jsonl\n", suite->name,
                     o.record);

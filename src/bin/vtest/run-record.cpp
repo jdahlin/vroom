@@ -761,6 +761,31 @@ void xml_text(FILE *f, const char *s)
 
 } // namespace
 
+/* GitHub's workflow-command encoding: `%`, CR and LF in the data; also `:` and `,` in a property; the first 200 bytes */
+static char *workflow_encode(const char *text, bool property)
+{
+    std::array<char, 1024> out = {};
+    size_t n = 0;
+    for (size_t i = 0; text[i] && i < 200 && n + 4 < out.size(); i++) {
+        char c = text[i];
+        if (c == '%' || c == '\r' || c == '\n' ||
+            (property && (c == ':' || c == ',')))
+            n += static_cast<size_t>(snprintf(out.data() + n, 4, "%%%02X",
+                                              static_cast<unsigned>(c)));
+        else
+            out[n++] = c;
+    }
+    return text_dup(out.data());
+}
+static char *workflow_property(const char *text)
+{
+    return workflow_encode(text, true);
+}
+static char *workflow_data(const char *text)
+{
+    return workflow_encode(text, false);
+}
+
 int run_record_report(int argc, char **argv)
 {
     const char *directory = nullptr, *junit = nullptr, *summary = nullptr;
@@ -803,8 +828,9 @@ int run_record_report(int argc, char **argv)
                 continue;
             fprintf(m, "- `%s` %s [%s]\n", r.id, r.outcome,
                     text_or_empty(r.stage));
-            printf("::error title=%s %s::%.200s\n", r.outcome, r.id,
-                   text_or_empty(r.detail));
+            printf("::error title=%s %s::%s\n", workflow_property(r.outcome),
+                   workflow_property(r.id),
+                   workflow_data(text_or_empty(r.detail)));
         }
         fprintf(m,
                 "\nArchive: `%s` (`vtest --show %s`, `vtest --rerun %s --case "
@@ -943,14 +969,26 @@ int run_record_rerun(int argc, char **argv)
         s.cwd = text_dup(new_root);
     }
     /* an exact rerun needs the same tool: refuse another build (inspection with `show` stays possible) */
-    if (s.tool_digest) {
-        char *digest = file_digest(s.command[0]);
+    /* the program that runs is this one, never a path the archive names: it must be the vtest that made the archive */
+    char *self_path = realpath("/proc/self/exe", nullptr);
+    if (!self_path || !s.tool_digest) {
+        printf("rerun: the archive has no tool identity to check (inspect it "
+               "with --show)\n");
+        return 2;
+    }
+    {
+        char *digest = file_digest(self_path);
         if (strcmp(digest, s.tool_digest)) {
             printf("rerun: %s is not the vtest that made the archive (%s, "
                    "recorded %s)\n",
-                   s.command[0], digest, s.tool_digest);
+                   self_path, digest, s.tool_digest);
             return 2;
         }
+    }
+    if (s.command.n < 2 || strcmp(s.command[1], "suite")) {
+        /* (a recorded command is `vtest suite NAME ...`: the part the rerun reaches) */
+        printf("rerun: the recorded command is not a suite run\n");
+        return 2;
     }
     /* the recorded command, without its --record and case filters, narrowed to the case */
     char *absolute = realpath(directory, nullptr);
@@ -967,7 +1005,7 @@ int run_record_rerun(int argc, char **argv)
         return 2;
     }
     /* (the recorded vector is the parts' own, `suite NAME ...`: reached by --internal) */
-    char *line = text_format("%s --internal", shell_quote(s.command[0]));
+    char *line = text_format("%s --internal", shell_quote(self_path));
     char *environment = text_dup("");
     for (const char *entry : s.environment) {
         if (entry[0] == '!')
@@ -1128,6 +1166,19 @@ static void show_incident(const char *directory, int number)
         }
         char *module = text_dup(frame);
         module[plus - frame] = 0;
+        /* archive text is data: only a plain path and a hexadecimal offset reach the shell */
+        bool plain = module[0] && plus[1] == '0' && plus[2] == 'x' && plus[3];
+        for (const char *t = module; *t; t++)
+            if (!isalnum(static_cast<unsigned char>(*t)) &&
+                !strchr("/._-+", *t))
+                plain = false;
+        for (const char *t = plus + 3; *t; t++)
+            if (!isxdigit(static_cast<unsigned char>(*t)))
+                plain = false;
+        if (!plain) {
+            printf("  %s\n", frame);
+            continue;
+        }
         FILE *pipe = popen(text_format("addr2line -f -C -e '%s' %s 2>/dev/null",
                                        module, plus + 1),
                            "r");
