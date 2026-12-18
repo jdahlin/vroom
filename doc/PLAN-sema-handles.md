@@ -180,3 +180,12 @@ loops over `bases()` and `members()` (typed ranges) became `Base` / `Field`.
 Writes: `entity_table.set(..., next_overload, ...)` in allocation-functions
 and `declare`, `bind` calls, and the `hidden_type` copies stay explicit table
 mutations.
+
+SEP-2 B5, `prior` in `declare`: it stays an `EntityIndex`.  Every assignment is
+an unclassified result (`entity_table.find`, `block_declared`,
+`find_c_linkage`, `lookup_in_namespace`: a held template name of kind None, a
+class, a typedef, a variable or a function), which the SEP keeps as an index
+until a branch proves the kind; those branches hold typed handles
+(`prior_function`, `Optional<Function>` from `declared_unbound` and
+`function_beside_template`).  Typing `prior` as `Optional<Declared>` needs a
+`.value()` at about 80 sites and narrows nothing (tried, reverted).
