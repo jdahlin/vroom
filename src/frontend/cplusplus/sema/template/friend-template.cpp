@@ -392,8 +392,8 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
     uint32_t index = 0, first = 0;
     sema::Scope scope;
     VTRY(sr, template_parameter_scope(n, parameters,
-                                      c.scope().innermost_namespace(),
-                                      0, index, scope, first));
+                                      c.scope().innermost_namespace(), 0, index,
+                                      scope, first));
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
@@ -659,8 +659,7 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
             /* a member of the templated class (T variable; using Alias =
                T;): [temp.dep.expr]/3, [temp.dep.type]/7 make it
                dependent on the enclosing parameters */
-            for (sema::Scope k = c; !k.namespace_scope();
-                 k = k.parent())
+            for (sema::Scope k = c; !k.namespace_scope(); k = k.parent())
                 if (entity_table[k].kind == Entity::Kind::ClassType &&
                     entity_table.find(k, id))
                     return true;
@@ -873,8 +872,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
     size_t records = function_templates.size();
     AnalysisResult r{};
     {
-        ScopedValue in_scope(current_scope,
-                             c.scope().innermost_namespace());
+        ScopedValue in_scope(current_scope, c.scope().innermost_namespace());
         ScopedValue in_class(defining_class, c);
         ScopedValue allowed(friend_allowed, true);
         r = function_template_definition(n, inner);

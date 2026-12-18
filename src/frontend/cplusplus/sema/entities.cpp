@@ -15,8 +15,7 @@
 namespace cplusplus::sema
 {
 
-constinit thread_local const SemanticAnalysis *AmbientAnalysis::current =
-    nullptr;
+constinit thread_local const SemanticAnalysis *AmbientAnalysis::current = {};
 
 VNORETURN VCOLD void missing_active_analysis()
 {

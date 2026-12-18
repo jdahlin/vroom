@@ -5,8 +5,10 @@
 #include <atomic>
 #include <setjmp.h>
 #include <stdio.h>
+#ifndef _WIN32
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 #include "common/fail.h"
 #include "frontend/cplusplus/compile.h"
 #include "frontend/cplusplus/cplusplus.h"
@@ -107,6 +109,7 @@ void test_nested_and_threads(const Unit &a, const Unit &b, sema::Class cls)
     VCHECK(cplusplus_analysis_binding_save() == nullptr);
 }
 
+#ifndef _WIN32
 void test_unbound_fails_in_child()
 {
     fflush(stdout);
@@ -124,6 +127,7 @@ void test_unbound_fails_in_child()
     VCHECK(WIFEXITED(status));
     VCHECK(WEXITSTATUS(status) == common::internal_error_status);
 }
+#endif
 
 void test_longjmp_recovery(const Unit &a, const Unit &b, sema::Class cls)
 {
@@ -155,6 +159,7 @@ void test_longjmp_recovery(const Unit &a, const Unit &b, sema::Class cls)
     VCHECK(cplusplus_analysis_binding_save() == nullptr);
 }
 
+#ifndef _WIN32
 void test_prefix_copy_on_write()
 {
     /* Prefix declares forward struct S; two children complete it differently. */
@@ -229,6 +234,7 @@ void test_prefix_copy_on_write()
     sema::AnalysisBoundary::with(prefix.analysis,
                                  [&]() { VCHECK(!prefix_s.complete()); });
 }
+#endif
 
 } // namespace
 
@@ -246,9 +252,13 @@ int main()
     VCHECK(cls_a.index() == cls_b.index());
 
     test_nested_and_threads(a, b, cls_a);
+#ifndef _WIN32
     test_unbound_fails_in_child();
+#endif
     test_longjmp_recovery(a, b, cls_a);
+#ifndef _WIN32
     test_prefix_copy_on_write();
+#endif
 
     printf("ambient-analysis-test: ok\n");
     return 0;

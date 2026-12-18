@@ -240,8 +240,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
                           "an anonymous struct or class shall be a class "
                           "member",
                           "class.union.anon");
-    if (in_namespace && !s.static_ &&
-        !scope_at(c).within_unnamed_namespace())
+    if (in_namespace && !s.static_ && !scope_at(c).within_unnamed_namespace())
         return ill_formed(n,
                           "an anonymous union declared in a namespace shall "
                           "be declared static",
@@ -1260,8 +1259,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 entity_table[cls].member_ill_formed = true;
                 /* (a specialization's error is the template's, reported
                    there: its instantiation recovers as the definition) */
-                if (analysing && !cls.instantiated() &&
-                    !instantiation_depth)
+                if (analysing && !cls.instantiated() && !instantiation_depth)
                     record_recovered_error();
                 continue;
             }
@@ -1271,8 +1269,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                a syntax error there) */
             if (!declaration && member.is(SyntaxKind::ExplicitInstantiation)) {
                 entity_table[cls].member_ill_formed = true;
-                if (analysing && !cls.instantiated() &&
-                    !instantiation_depth)
+                if (analysing && !cls.instantiated() && !instantiation_depth)
                     result = worse(
                         result,
                         ill_formed(member,
@@ -1331,8 +1328,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     declaration.size() == 2 &&
                     DeclarationTail(declaration, 0)
                         .second.is(PreprocessingOpOrPunc::Semicolon);
-            if (declared == AnalysisResult::IllFormed &&
-                cls.instantiated() && !anonymous_member)
+            if (declared == AnalysisResult::IllFormed && cls.instantiated() &&
+                !anonymous_member)
                 for (EntityIndex e = before_member;
                      e.index() < entity_table.size(); e++)
                     if (entity_table[e].enclosing == cls &&
@@ -1354,8 +1351,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                member of a class clang goes on with: the class is
                completed and its uses analysed, its definition judged
                ill-formed at its end (recovered) */
-            if (declared == AnalysisResult::IllFormed &&
-                !cls.instantiated() && !instantiation_depth && analysing) {
+            if (declared == AnalysisResult::IllFormed && !cls.instantiated() &&
+                !instantiation_depth && analysing) {
                 record_recovered_error();
                 declared = AnalysisResult::WellFormed;
             }
@@ -1712,9 +1709,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             b.declaration = postponed_declaration;
             b.implicit = true;
             postponed_bodies.append(b);
-        } else if (outer && outer->declared() &&
-                   !cls.instantiated() && !outer->instantiated() &&
-                   cls.name() &&
+        } else if (outer && outer->declared() && !cls.instantiated() &&
+                   !outer->instantiated() && cls.name() &&
                    default_initializer_names_later_member(cls)) {
             /* [class.mem]/6: a default member initializer of a nested
                class is a complete-class context of the enclosing class:
@@ -2333,8 +2329,7 @@ bool SemanticAnalysis::is_aggregate(sema::Class c) const
     if (x.details().base_count && !b.has(LanguageFeature::AggregatesWithBases))
         return false;
     for (sema::Base base_index : c.bases()) {
-        if (base_index.is_virtual() ||
-            base_index.access() != Access::Public)
+        if (base_index.is_virtual() || base_index.access() != Access::Public)
             return false;
     }
     /* (a base's access is the base-specifier's, checked above) */
