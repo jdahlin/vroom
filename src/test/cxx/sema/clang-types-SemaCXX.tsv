@@ -793,6 +793,7 @@ D	50:7	int
 D	61:6	void ()
 D	62:7	int
 D	67:9	int
+D	68:9	int
 E	29:3-29:31	prvalue	void
 E	35:3-35:27	prvalue	void
 E	35:8-35:20	lvalue	int
@@ -817,6 +818,7 @@ D	50:7	int
 D	61:6	void ()
 D	62:7	int
 D	67:9	int
+D	68:9	int
 E	29:3-29:31	prvalue	void
 E	35:3-35:27	prvalue	void
 E	35:8-35:20	lvalue	int
@@ -942,6 +944,7 @@ D	159:7	int[4]
 D	170:8	void ()
 D	197:8	void ()
 D	202:8	void ()
+D	214:14	bool (*)()
 E	46:30-46:31	prvalue	int	0
 E	47:30-47:32	prvalue	int	42
 E	77:30-77:31	prvalue	int	0
@@ -6849,6 +6852,10 @@ E	56:62-56:63	prvalue	int	0
 @	SemaCXX/builtin-bitreverseg.cpp	-std=gnu++17
 D	4:6	void ()
 D	46:6	void ()
+D	52:8	unsigned long
+D	55:8	int
+D	58:8	short
+D	61:8	char
 D	65:16	int (int)
 D	69:6	void ()
 D	70:7	int
@@ -7033,6 +7040,10 @@ E	232:52-232:58	prvalue	int	4660
 @	SemaCXX/builtin-bswapg.cpp	-std=gnu++17
 D	4:6	void ()
 D	46:6	void ()
+D	52:8	unsigned long
+D	55:8	int
+D	58:8	short
+D	61:8	char
 D	65:16	int (int)
 D	69:6	void ()
 D	70:7	int
@@ -8011,6 +8022,7 @@ D	77:6	void ()
 D	78:20	const unsigned long
 D	79:9	auto *
 D	80:9	int *
+D	82:9	int (*)[42]
 D	85:6	void ()
 D	86:54	char
 D	90:6	void ()
@@ -32417,9 +32429,12 @@ E	1544:17-1544:28	prvalue	bool	?
 E	1544:27-1544:28	prvalue	int	0
 @	SemaCXX/constant-expression-cxx2b.cpp	-std=c++20 -Wno-c++23-extensions
 D	139:5	int ()
+D	141:22	const int
+D	145:8	int
 D	148:22	const int
 D	163:18	const int
 D	185:5	int ()
+D	190:22	const int
 D	194:8	int
 D	195:18	const int
 D	198:18	const int
@@ -32427,6 +32442,7 @@ D	211:18	const int
 D	214:18	const int
 D	224:18	const int
 D	228:18	const int
+D	241:16	const int
 D	246:18	double ()
 E	254:10-254:13	prvalue	<bound member function type>
 E	254:10-254:15	prvalue	double
@@ -32475,11 +32491,14 @@ D	123:15	const int
 D	125:15	int ()
 D	131:15	const int
 D	139:5	int ()
+D	141:22	const int
+D	145:8	int
 D	148:22	const int
 D	163:18	const int
 D	175:18	const int
 D	178:18	const int
 D	185:5	int ()
+D	190:22	const int
 D	194:8	int
 D	195:18	const int
 D	198:18	const int
@@ -32487,6 +32506,7 @@ D	211:18	const int
 D	214:18	const int
 D	224:18	const int
 D	228:18	const int
+D	241:16	const int
 D	246:18	double ()
 E	14:24-14:25	lvalue	int
 E	16:10-16:11	lvalue	const int
@@ -32570,6 +32590,7 @@ E	256:46-256:48	prvalue	int	84
 @	SemaCXX/constant-expression-p2280r4.cpp	-std=c++23 -Winvalid-constexpr
 D	4:7	unsigned long
 D	17:6	void (const int (&)[2])
+D	18:18	const unsigned long
 D	22:13	const int
 D	72:6	void ()
 D	74:17	const int
@@ -37871,6 +37892,8 @@ E	15:10-15:11	lvalue	unsigned int
 @	SemaCXX/constexpr-value-init.cpp	-Wno-uninitialized -std=c++17
 D	19:6	void ()
 D	47:15	const int
+D	71:6	int
+D	72:6	int
 E	29:15-29:21	lvalue	const int
 E	29:15-29:26	prvalue	bool
 E	29:25-29:26	prvalue	int	1
@@ -45027,13 +45050,19 @@ D	664:15	const int
 D	671:15	const int
 D	689:5	int
 D	693:5	int ()
+D	696:11	int
 D	705:9	int
+D	707:11	int
 D	717:9	int
 D	728:9	int
 D	741:5	int
 D	747:14	int
 D	749:8	int &
 D	762:5	int ()
+D	764:8	int
+D	765:8	int
+D	767:8	double
+D	768:8	double
 D	789:5	int ()
 D	792:9	int (*)(int)
 D	795:10	char (*)(char)
@@ -45073,6 +45102,7 @@ D	1256:5	int
 D	1263:7	int
 D	1268:5	int ()
 D	1277:7	int
+D	1290:8	int
 D	1295:5	int ()
 D	1299:8	int
 D	1309:12	int (int)
@@ -45084,6 +45114,7 @@ D	1439:6	void ()
 D	1465:6	void ()
 D	1494:6	void ()
 D	1522:6	void ()
+D	1535:8	int
 E	9:27-9:39	prvalue	unsigned long	1
 E	56:3-56:9	prvalue	void
 E	56:7-56:8	prvalue	int	3
@@ -45319,13 +45350,19 @@ D	664:15	const int
 D	671:15	const int
 D	689:5	int
 D	693:5	int ()
+D	696:11	int
 D	705:9	int
+D	707:11	int
 D	717:9	int
 D	728:9	int
 D	741:5	int
 D	747:14	int
 D	749:8	int &
 D	762:5	int ()
+D	764:8	int
+D	765:8	int
+D	767:8	double
+D	768:8	double
 D	789:5	int ()
 D	792:9	int (*)(int)
 D	795:10	char (*)(char)
@@ -45365,6 +45402,7 @@ D	1256:5	int
 D	1263:7	int
 D	1268:5	int ()
 D	1277:7	int
+D	1290:8	int
 D	1295:5	int ()
 D	1299:8	int
 D	1309:12	int (int)
@@ -45376,6 +45414,7 @@ D	1439:6	void ()
 D	1465:6	void ()
 D	1494:6	void ()
 D	1522:6	void ()
+D	1535:8	const int
 E	9:27-9:39	prvalue	unsigned long	1
 E	56:3-56:9	prvalue	void
 E	56:7-56:8	prvalue	int	3
@@ -45893,10 +45932,14 @@ D	217:11	int (&)(int)
 D	218:12	int (&&)(int)
 D	222:11	int (int)
 D	223:11	int (void *)
+D	236:7	int
+D	237:7	int
+D	238:7	int
 D	243:8	void (int)
 D	249:5	int ()
 D	260:7	int
 D	271:7	int
+D	301:8	int
 D	324:9	int (*)(double, int, const char *)
 D	343:10	char (*)(const char *, int, const char *, double, const char *, int)
 D	363:10	char (*)(const char *, int, const char *, double, const char *, int)
@@ -46179,10 +46222,14 @@ D	217:11	int (&)(int)
 D	218:12	int (&&)(int)
 D	222:11	int (int)
 D	223:11	int (void *)
+D	236:7	int
+D	237:7	int
+D	238:7	int
 D	243:8	void (int)
 D	249:5	int ()
 D	260:7	int
 D	271:7	int
+D	301:8	int
 D	324:9	int (*)(double, int, const char *)
 D	343:10	char (*)(const char *, int, const char *, double, const char *, int)
 D	363:10	char (*)(const char *, int, const char *, double, const char *, int)
@@ -46465,10 +46512,14 @@ D	217:11	int (&)(int)
 D	218:12	int (&&)(int)
 D	222:11	int (int)
 D	223:11	int (void *)
+D	236:7	int
+D	237:7	int
+D	238:7	int
 D	243:8	void (int)
 D	249:5	int ()
 D	260:7	int
 D	271:7	int
+D	301:8	int
 D	324:9	int (*)(double, int, const char *)
 D	343:10	char (*)(const char *, int, const char *, double, const char *, int)
 D	363:10	char (*)(const char *, int, const char *, double, const char *, int)
@@ -46751,10 +46802,14 @@ D	217:11	int (&)(int)
 D	218:12	int (&&)(int)
 D	222:11	int (int)
 D	223:11	int (void *)
+D	236:7	int
+D	237:7	int
+D	238:7	int
 D	243:8	void (int)
 D	249:5	int ()
 D	260:7	int
 D	271:7	int
+D	301:8	int
 D	324:9	int (*)(double, int, const char *)
 D	343:10	char (*)(const char *, int, const char *, double, const char *, int)
 D	363:10	char (*)(const char *, int, const char *, double, const char *, int)
@@ -47418,6 +47473,7 @@ D	420:9	int
 D	426:11	float
 D	429:12	double
 D	471:7	int
+D	483:16	const bool
 E	28:15-28:22	lvalue	int
 E	29:16-29:24	lvalue	const int
 E	30:18-30:28	lvalue	double
@@ -47571,6 +47627,7 @@ D	420:9	int
 D	426:11	float
 D	429:12	double
 D	471:7	int
+D	483:16	const bool
 D	536:6	void ()
 D	537:20	const int
 E	28:15-28:22	lvalue	int
@@ -47728,6 +47785,7 @@ D	420:9	int
 D	426:11	float
 D	429:12	double
 D	471:7	int
+D	483:16	const bool
 D	536:6	void ()
 D	537:20	const int
 E	28:15-28:22	lvalue	int
@@ -47885,6 +47943,7 @@ D	420:9	int
 D	426:11	float
 D	429:12	double
 D	471:7	int
+D	483:16	const bool
 D	536:6	void ()
 D	537:20	const int
 E	28:15-28:22	lvalue	int
@@ -48171,6 +48230,7 @@ E	689:11-689:16	lvalue	int[10]
 E	689:18-689:19	prvalue	int	1
 @	SemaCXX/cxx1z-constexpr-lambdas.cpp	-std=c++1z -fblocks
 D	43:15	const int
+D	50:16	volatile int
 D	79:17	const int
 D	93:6	void ()
 D	94:14	const char
@@ -48182,6 +48242,7 @@ D	114:18	char (*const)(char)
 D	115:20	double (*const)(double)
 D	116:25	const char *(*const)(const char *)
 D	119:23	const char *const
+D	122:35	int
 D	123:17	int (*const)(int)
 D	124:15	const int
 D	130:35	int
@@ -48191,6 +48252,7 @@ D	161:7	int
 D	165:16	const unsigned long
 D	177:15	const int
 D	183:10	double
+D	194:16	const unsigned long
 D	289:15	const int
 D	299:7	int[3]
 D	301:7	int
@@ -48388,6 +48450,7 @@ E	405:17-405:30	prvalue	bool
 E	405:29-405:30	prvalue	int	1
 @	SemaCXX/cxx1z-constexpr-lambdas.cpp	-std=c++20 -fblocks
 D	43:15	const int
+D	50:16	volatile int
 D	79:17	const int
 D	93:6	void ()
 D	94:14	const char
@@ -48399,6 +48462,7 @@ D	114:18	char (*const)(char)
 D	115:20	double (*const)(double)
 D	116:25	const char *(*const)(const char *)
 D	119:23	const char *const
+D	122:35	int
 D	123:17	int (*const)(int)
 D	124:15	const int
 D	130:35	int
@@ -48408,6 +48472,7 @@ D	161:7	int
 D	165:16	const unsigned long
 D	177:15	const int
 D	183:10	double
+D	194:16	const unsigned long
 D	289:15	const int
 D	299:7	int[3]
 D	301:7	int
@@ -49243,13 +49308,19 @@ E	25:15-25:45	prvalue	bool	?
 E	25:34-25:38	lvalue	int
 E	26:15-26:48	prvalue	bool	?
 E	26:34-26:38	lvalue	double
+E	38:10-38:11	prvalue	int	0
+E	38:13-38:14	prvalue	int	0
 E	55:9-55:10	prvalue	int	1
 E	56:15-56:47	prvalue	bool	?
 E	56:34-56:37	lvalue	double
 E	134:5-134:6	prvalue	int	2
+E	149:11-149:12	prvalue	int	1
 E	167:3-167:9	prvalue	<bound member function type>
 E	167:3-167:11	prvalue	void
+E	185:9-185:12	prvalue	double	f0x1.0000000000000p+0
+E	185:14-185:17	prvalue	double	f0x1.0000000000000p+1
 E	202:12-202:13	-
+E	203:11-203:14	lvalue	double[3]
 E	218:9-218:10	prvalue	int	0
 E	234:9-234:10	prvalue	int	0
 E	235:8-235:9	lvalue	int
@@ -49264,9 +49335,13 @@ E	253:15-253:52	prvalue	bool	?
 E	253:34-253:45	xvalue	int
 E	253:39-253:42	prvalue	double	f0x1.0000000000000p+0
 E	286:10-286:11	prvalue	int	1
+E	319:9-319:10	lvalue	<dependent type>	?
+E	329:10-329:17	prvalue	<string literal initializing an array>
 E	358:7-358:10	prvalue	double	f0x1.0000000000000p+0
 E	361:15-361:46	prvalue	bool	?
 E	361:34-361:39	lvalue	int
+E	441:14-441:15	prvalue	int	0
+E	441:17-441:18	prvalue	int	1
 E	492:7-492:10	prvalue	int	100
 E	493:15-493:47	prvalue	bool	?
 E	533:9-533:11	prvalue	int	42
@@ -49827,6 +49902,7 @@ D	101:6	void ()
 D	103:17	const int
 D	106:17	const int
 D	112:18	const int
+D	114:18	const int
 D	128:18	const bool
 D	155:16	void ()
 D	159:6	void ()
@@ -49978,6 +50054,7 @@ D	236:5	int
 D	238:15	int (int)
 D	240:7	int
 D	246:15	int (int)
+D	256:7	int
 D	260:6	int (*)(int)
 D	279:6	void ()
 D	319:6	void ()
@@ -50044,11 +50121,17 @@ D	900:15	int ()
 D	920:5	int ()
 D	928:15	int (int)
 D	961:6	void ()
+D	962:18	const char
 D	986:6	void ()
+D	987:18	const int
 D	992:16	bool ()
 D	999:6	void ()
+D	1000:18	const bool
 D	1008:6	void ()
+D	1009:18	const bool
 D	1012:7	int
+D	1016:18	const int
+D	1018:18	const int
 D	1026:6	void ()
 D	1027:24	int
 D	1028:24	int
@@ -52405,9 +52488,16 @@ E	55:10-55:13	prvalue	double	f0x0.0p+0
 @	SemaCXX/cxx2b-consteval-propagate.cpp	-std=c++2a -Wno-unused-value
 D	6:15	int (int)
 D	7:16	char (char)
+D	16:6	int (*)(char)
 D	31:16	bool (int)
 D	35:5	int
 D	49:5	int
+D	88:6	int (*)(char)
+D	89:6	int (*)(int)
+D	96:6	int (*)(char)
+D	97:6	int (*)(int)
+D	109:6	int (*)(char)
+D	110:6	int (*)(int)
 D	120:15	int (int)
 D	131:6	void ()
 D	137:15	int (int)
@@ -52546,9 +52636,16 @@ E	723:5-723:32	prvalue	void
 @	SemaCXX/cxx2b-consteval-propagate.cpp	-std=c++2b -Wno-unused-value
 D	6:15	int (int)
 D	7:16	char (char)
+D	16:6	int (*)(char)
 D	31:16	bool (int)
 D	35:5	int
 D	49:5	int
+D	88:6	int (*)(char)
+D	89:6	int (*)(int)
+D	96:6	int (*)(char)
+D	97:6	int (*)(int)
+D	109:6	int (*)(char)
+D	110:6	int (*)(int)
 D	120:15	int (int)
 D	131:6	void ()
 D	137:15	int (int)
@@ -53718,14 +53815,14 @@ E	7:3-7:18	prvalue	int
 E	11:26-11:57	prvalue	int
 E	38:11-38:24	prvalue	int	297
 @	SemaCXX/cxx98-compat-pedantic.cpp	-std=c++1y -DCXX1Y -Wc++98-compat-pedantic -DCXX1Y2
-D	32781:7	-
-D	32782:8	-
-D	32783:7	-
-D	32788:6	-
-D	32798:11	-
-D	32800:20	-
-D	32803:5	-
-D	32835:5	-
+D	32781:7	void *()
+D	32782:8	void (*)()
+D	32783:7	void *
+D	32788:6	int *
+D	32798:11	long long
+D	32800:20	unsigned long long
+D	32803:5	int
+D	32835:5	int
 E	32782:19-32782:37	-
 E	32782:30-32782:35	-
 E	32782:30-32782:37	-
@@ -53737,14 +53834,14 @@ E	32799:11-32799:15	-
 E	32801:20-32801:25	-
 E	32803:9-32803:15	-
 @	SemaCXX/cxx98-compat-pedantic.cpp	-std=c++1y -DCXX1Y -Wc++98-compat -Werror -DCXX1Y2
-D	32781:7	-
-D	32782:8	-
-D	32783:7	-
-D	32788:6	-
-D	32798:11	-
-D	32800:20	-
-D	32803:5	-
-D	32835:5	-
+D	32781:7	void *()
+D	32782:8	void (*)()
+D	32783:7	void *
+D	32788:6	int *
+D	32798:11	long long
+D	32800:20	unsigned long long
+D	32803:5	int
+D	32835:5	int
 E	32782:19-32782:37	-
 E	32782:30-32782:35	-
 E	32782:30-32782:37	-
@@ -53756,14 +53853,14 @@ E	32799:11-32799:15	-
 E	32801:20-32801:25	-
 E	32803:9-32803:15	-
 @	SemaCXX/cxx98-compat-pedantic.cpp	-std=c++11 -Wc++98-compat-pedantic
-D	32781:7	-
-D	32782:8	-
-D	32783:7	-
-D	32788:6	-
-D	32798:11	-
-D	32800:20	-
-D	32803:5	-
-D	32835:5	-
+D	32781:7	void *()
+D	32782:8	void (*)()
+D	32783:7	void *
+D	32788:6	int *
+D	32798:11	long long
+D	32800:20	unsigned long long
+D	32803:5	int
+D	32835:5	int
 E	32782:19-32782:37	-
 E	32782:30-32782:35	-
 E	32782:30-32782:37	-
@@ -53776,14 +53873,14 @@ E	32799:11-32799:15	-
 E	32801:20-32801:25	-
 E	32803:9-32803:15	-
 @	SemaCXX/cxx98-compat-pedantic.cpp	-std=c++11 -Wc++98-compat -Werror
-D	32781:7	-
-D	32782:8	-
-D	32783:7	-
-D	32788:6	-
-D	32798:11	-
-D	32800:20	-
-D	32803:5	-
-D	32835:5	-
+D	32781:7	void *()
+D	32782:8	void (*)()
+D	32783:7	void *
+D	32788:6	int *
+D	32798:11	long long
+D	32800:20	unsigned long long
+D	32803:5	int
+D	32835:5	int
 E	32782:19-32782:37	-
 E	32782:30-32782:35	-
 E	32782:30-32782:37	-
@@ -53796,14 +53893,14 @@ E	32799:11-32799:15	-
 E	32801:20-32801:25	-
 E	32803:9-32803:15	-
 @	SemaCXX/cxx98-compat-pedantic.cpp	-std=c++98 -Werror -DCXX98
-D	32781:7	-
-D	32782:8	-
-D	32783:7	-
-D	32788:6	-
-D	32798:11	-
-D	32800:20	-
-D	32803:5	-
-D	32835:5	-
+D	32781:7	void *()
+D	32782:8	void (*)()
+D	32783:7	void *
+D	32788:6	int *
+D	32798:11	long long
+D	32800:20	unsigned long long
+D	32803:5	int
+D	32835:5	int
 E	32782:19-32782:37	-
 E	32782:30-32782:35	-
 E	32782:30-32782:37	-
@@ -53816,14 +53913,14 @@ E	32799:11-32799:15	-
 E	32801:20-32801:25	-
 E	32803:9-32803:15	-
 @	SemaCXX/cxx98-compat-pedantic.cpp	-std=c++1y -Wc++98-compat-pedantic -Wno-pre-c++14-compat-pedantic -DCXX1Y2
-D	32781:7	-
-D	32782:8	-
-D	32783:7	-
-D	32788:6	-
-D	32798:11	-
-D	32800:20	-
-D	32803:5	-
-D	32835:5	-
+D	32781:7	void *()
+D	32782:8	void (*)()
+D	32783:7	void *
+D	32788:6	int *
+D	32798:11	long long
+D	32800:20	unsigned long long
+D	32803:5	int
+D	32835:5	int
 E	32782:19-32782:37	-
 E	32782:30-32782:35	-
 E	32782:30-32782:37	-
@@ -55237,12 +55334,15 @@ D	188:10	float &
 D	189:11	double &
 D	190:11	double &
 D	195:10	void ()
+D	196:12	int (*)()
 D	197:14	int (*)()
 D	198:13	int (*)()
 D	208:10	void ()
+D	209:12	int (*)(int)
 D	210:14	int (*)(int)
 D	211:13	int (*)(int)
 D	221:10	void ()
+D	222:12	int (*)(int)
 D	223:14	int (*)(int)
 D	224:13	int (*)(int)
 D	260:6	int ()
@@ -55288,6 +55388,7 @@ D	477:7	int
 D	508:6	int *()
 D	510:8	int *(*())()
 D	512:6	int *(*)()
+D	525:6	int *(*)(int)
 D	532:16	int (const char *)
 D	540:6	void ()
 D	541:5	int ()
@@ -55468,12 +55569,15 @@ D	188:10	float &
 D	189:11	double &
 D	190:11	double &
 D	195:10	void ()
+D	196:12	int (*)()
 D	197:14	int (*)()
 D	198:13	int (*)()
 D	208:10	void ()
+D	209:12	int (*)(int)
 D	210:14	int (*)(int)
 D	211:13	int (*)(int)
 D	221:10	void ()
+D	222:12	int (*)(int)
 D	223:14	int (*)(int)
 D	224:13	int (*)(int)
 D	260:6	int ()
@@ -55519,6 +55623,7 @@ D	477:7	int
 D	508:6	int *()
 D	510:8	int *(*())()
 D	512:6	int *(*)()
+D	525:6	int *(*)(int)
 D	532:16	int (const char *)
 D	540:6	void ()
 D	541:5	int ()
@@ -55699,12 +55804,15 @@ D	188:10	float &
 D	189:11	double &
 D	190:11	double &
 D	195:10	void ()
+D	196:12	int (*)()
 D	197:14	int (*)()
 D	198:13	int (*)()
 D	208:10	void ()
+D	209:12	int (*)(int)
 D	210:14	int (*)(int)
 D	211:13	int (*)(int)
 D	221:10	void ()
+D	222:12	int (*)(int)
 D	223:14	int (*)(int)
 D	224:13	int (*)(int)
 D	260:6	int ()
@@ -55750,6 +55858,7 @@ D	477:7	int
 D	508:6	int *()
 D	510:8	int *(*())()
 D	512:6	int *(*)()
+D	525:6	int *(*)(int)
 D	532:16	int (const char *)
 D	540:6	void ()
 D	541:5	int ()
@@ -55932,12 +56041,15 @@ D	188:10	float &
 D	189:11	double &
 D	190:11	double &
 D	195:10	void ()
+D	196:12	int (*)()
 D	197:14	int (*)()
 D	198:13	int (*)()
 D	208:10	void ()
+D	209:12	int (*)(int)
 D	210:14	int (*)(int)
 D	211:13	int (*)(int)
 D	221:10	void ()
+D	222:12	int (*)(int)
 D	223:14	int (*)(int)
 D	224:13	int (*)(int)
 D	260:6	int ()
@@ -55983,6 +56095,7 @@ D	477:7	int
 D	508:6	int *()
 D	510:8	int *(*())()
 D	512:6	int *(*)()
+D	525:6	int *(*)(int)
 D	532:16	int (const char *)
 D	540:6	void ()
 D	541:5	int ()
@@ -56165,12 +56278,15 @@ D	188:10	float &
 D	189:11	double &
 D	190:11	double &
 D	195:10	void ()
+D	196:12	int (*)()
 D	197:14	int (*)()
 D	198:13	int (*)()
 D	208:10	void ()
+D	209:12	int (*)(int)
 D	210:14	int (*)(int)
 D	211:13	int (*)(int)
 D	221:10	void ()
+D	222:12	int (*)(int)
 D	223:14	int (*)(int)
 D	224:13	int (*)(int)
 D	260:6	int ()
@@ -56216,6 +56332,7 @@ D	477:7	int
 D	508:6	int *()
 D	510:8	int *(*())()
 D	512:6	int *(*)()
+D	525:6	int *(*)(int)
 D	532:16	int (const char *)
 D	540:6	void ()
 D	541:5	int ()
@@ -56398,12 +56515,15 @@ D	188:10	float &
 D	189:11	double &
 D	190:11	double &
 D	195:10	void ()
+D	196:12	int (*)()
 D	197:14	int (*)()
 D	198:13	int (*)()
 D	208:10	void ()
+D	209:12	int (*)(int)
 D	210:14	int (*)(int)
 D	211:13	int (*)(int)
 D	221:10	void ()
+D	222:12	int (*)(int)
 D	223:14	int (*)(int)
 D	224:13	int (*)(int)
 D	260:6	int ()
@@ -56449,6 +56569,7 @@ D	477:7	int
 D	508:6	int *()
 D	510:8	int *(*())()
 D	512:6	int *(*)()
+D	525:6	int *(*)(int)
 D	532:16	int (const char *)
 D	540:6	void ()
 D	541:5	int ()
@@ -67702,7 +67823,9 @@ D	338:6	void (int *)
 D	339:6	void (char *)
 D	341:6	void ()
 D	342:9	void (*)(int *)
+D	345:8	void (*)(int *)
 D	347:9	void (*)(char *)
+D	350:8	void (*)(char *)
 D	353:6	void ()
 D	355:9	void (*)(int *)
 D	358:18	void (*const)(int *)
@@ -67759,9 +67882,9 @@ D	640:6	void ()
 D	663:6	void ()
 D	689:8	void (int)
 D	690:8	void ()
-D	12345:8	-
-D	12348:8	-
-D	12350:8	-
+D	12345:8	void ()
+D	12348:8	void ()
+D	12350:8	void ()
 E	31:44-31:48	-
 E	32:43-32:48	-
 E	34:42-34:47	-
@@ -67922,7 +68045,9 @@ D	338:6	void (int *)
 D	339:6	void (char *)
 D	341:6	void ()
 D	342:9	void (*)(int *)
+D	345:8	void (*)(int *)
 D	347:9	void (*)(char *)
+D	350:8	void (*)(char *)
 D	353:6	void ()
 D	355:9	void (*)(int *)
 D	358:18	void (*const)(int *)
@@ -67983,9 +68108,9 @@ D	640:6	void ()
 D	663:6	void ()
 D	689:8	void (int)
 D	690:8	void ()
-D	12345:8	-
-D	12348:8	-
-D	12350:8	-
+D	12345:8	void ()
+D	12348:8	void ()
+D	12350:8	void ()
 E	31:44-31:48	-
 E	32:43-32:48	-
 E	34:42-34:47	-
@@ -71232,9 +71357,9 @@ E	30:52-30:53	prvalue	int	6
 E	34:42-34:45	-
 E	46:42-46:46	-
 @	SemaCXX/init-priority-attr.cpp	-std=gnu++17 -DSYSTEM
-D	11:16	-
-D	48:5	Two ()
-D	50:5	int
+D	11:16	int
+D	48:5	int
+D	50:5	int ()
 E	26:38-26:41	-
 E	26:47-26:48	-
 E	26:50-26:51	-
@@ -71837,6 +71962,7 @@ D	218:9	int
 D	218:16	int
 D	218:23	int
 D	285:8	void ()
+D	302:10	int
 D	310:8	void ()
 D	341:8	void ()
 D	345:8	void ()
@@ -71909,6 +72035,7 @@ D	217:8	void ()
 D	218:9	int
 D	218:16	int
 D	218:23	int
+D	302:10	int
 D	310:8	void ()
 D	341:8	void ()
 D	345:8	void ()
@@ -71972,6 +72099,7 @@ D	218:9	int
 D	218:16	int
 D	218:23	int
 D	285:8	void ()
+D	302:10	int
 D	310:8	void ()
 D	341:8	void ()
 D	345:8	void ()
@@ -72050,6 +72178,7 @@ D	218:9	int
 D	218:16	int
 D	218:23	int
 D	285:8	void ()
+D	302:10	int
 D	310:8	void ()
 D	341:8	void ()
 D	345:8	void ()
@@ -72154,6 +72283,7 @@ D	183:6	void ()
 D	187:10	bool
 D	203:16	bool ()
 D	216:18	const int
+D	222:16	const int
 D	259:6	void ()
 D	287:7	int
 E	5:9-5:29	-
@@ -72194,6 +72324,7 @@ D	183:6	void ()
 D	187:10	bool
 D	203:16	bool ()
 D	216:18	const int
+D	222:16	const int
 D	259:6	void ()
 D	287:7	int
 E	5:9-5:29	-
@@ -80428,6 +80559,7 @@ D	4:5	int
 D	5:16	const bool
 @	SemaCXX/ptrauth-type-traits.cpp	-std=c++26 -Wno-deprecated-builtins
 D	26:31	int *
+D	262:8	void (*)()
 E	67:16-67:49	prvalue	bool	?
 E	68:16-68:51	prvalue	bool	?
 E	69:16-69:52	prvalue	bool	?
@@ -83947,21 +84079,21 @@ D	260:30	const int
 D	261:30	const int
 D	262:20	const int
 D	266:25	const int
-D	319:19	-
-D	320:18	-
-D	341:23	-
-D	342:23	-
-D	345:23	-
-D	348:16	-
+D	319:19	const char *const
+D	320:18	const char
+D	341:23	const char *(const char *)
+D	342:23	const char *(const char *)
+D	345:23	const char *()
+D	348:16	bool ()
 D	375:6	void ()
-D	378:22	-
-D	464:15	-
-D	493:8	-
-D	564:17	-
-D	567:19	-
-D	580:19	-
-D	581:19	-
-D	812:23	-
+D	378:22	const char *
+D	464:15	const int
+D	493:8	void ()
+D	564:17	const int
+D	567:19	const int
+D	580:19	const int
+D	581:19	const int
+D	812:23	const char *(const char *)
 E	42:15-42:31	-
 E	42:15-42:44	-
 E	42:35-42:44	-
@@ -84291,21 +84423,21 @@ D	260:30	const int
 D	261:30	const int
 D	262:20	const int
 D	266:25	const int
-D	319:19	-
-D	320:18	-
-D	341:23	-
-D	342:23	-
-D	345:23	-
-D	348:16	-
+D	319:19	const char *const
+D	320:18	const char
+D	341:23	const char *(const char *)
+D	342:23	const char *(const char *)
+D	345:23	const char *()
+D	348:16	bool ()
 D	375:6	void ()
-D	378:22	-
-D	464:15	-
-D	493:8	-
-D	564:17	-
-D	567:19	-
-D	580:19	-
-D	581:19	-
-D	812:23	-
+D	378:22	const char *
+D	464:15	const int
+D	493:8	void ()
+D	564:17	const int
+D	567:19	const int
+D	580:19	const int
+D	581:19	const int
+D	812:23	const char *(const char *)
 E	42:15-42:31	-
 E	42:15-42:44	-
 E	42:35-42:44	-
@@ -84635,21 +84767,21 @@ D	260:30	const int
 D	261:30	const int
 D	262:20	const int
 D	266:25	const int
-D	319:19	-
-D	320:18	-
-D	341:23	-
-D	342:23	-
-D	345:23	-
-D	348:16	-
+D	319:19	const char *const
+D	320:18	const char
+D	341:23	const char *(const char *)
+D	342:23	const char *(const char *)
+D	345:23	const char *()
+D	348:16	bool ()
 D	375:6	void ()
-D	378:22	-
-D	464:15	-
-D	493:8	-
-D	564:17	-
-D	567:19	-
-D	580:19	-
-D	581:19	-
-D	812:23	-
+D	378:22	const char *
+D	464:15	const int
+D	493:8	void ()
+D	564:17	const int
+D	567:19	const int
+D	580:19	const int
+D	581:19	const int
+D	812:23	const char *(const char *)
 E	42:15-42:31	-
 E	42:15-42:44	-
 E	42:35-42:44	-
@@ -84979,21 +85111,21 @@ D	260:30	const int
 D	261:30	const int
 D	262:20	const int
 D	266:25	const int
-D	319:19	-
-D	320:18	-
-D	341:23	-
-D	342:23	-
-D	345:23	-
-D	348:16	-
+D	319:19	const char *const
+D	320:18	const char
+D	341:23	const char *(const char *)
+D	342:23	const char *(const char *)
+D	345:23	const char *()
+D	348:16	bool ()
 D	375:6	void ()
-D	378:22	-
-D	464:15	-
-D	493:8	-
-D	564:17	-
-D	567:19	-
-D	580:19	-
-D	581:19	-
-D	812:23	-
+D	378:22	const char *
+D	464:15	const int
+D	493:8	void ()
+D	564:17	const int
+D	567:19	const int
+D	580:19	const int
+D	581:19	const int
+D	812:23	const char *(const char *)
 E	42:15-42:31	-
 E	42:15-42:44	-
 E	42:35-42:44	-
@@ -85323,21 +85455,21 @@ D	260:30	const int
 D	261:30	const int
 D	262:20	const int
 D	266:25	const int
-D	319:19	-
-D	320:18	-
-D	341:23	-
-D	342:23	-
-D	345:23	-
-D	348:16	-
+D	319:19	const char *const
+D	320:18	const char
+D	341:23	const char *(const char *)
+D	342:23	const char *(const char *)
+D	345:23	const char *()
+D	348:16	bool ()
 D	375:6	void ()
-D	378:22	-
-D	464:15	-
-D	493:8	-
-D	564:17	-
-D	567:19	-
-D	580:19	-
-D	581:19	-
-D	812:23	-
+D	378:22	const char *
+D	464:15	const int
+D	493:8	void ()
+D	564:17	const int
+D	567:19	const int
+D	580:19	const int
+D	581:19	const int
+D	812:23	const char *(const char *)
 E	42:15-42:31	-
 E	42:15-42:44	-
 E	42:35-42:44	-
@@ -85660,6 +85792,7 @@ E	911:26-911:49	-
 E	911:51-911:72	-
 @	SemaCXX/source_location_err.cpp	-std=c++1z -DTEST=5
 D	76:16	int
+D	90:6	signed char
 E	90:15-90:22	prvalue	signed char
 E	386:15-386:25	-
 E	387:15-387:25	-
@@ -98763,6 +98896,7 @@ D	51:6	void (int)
 D	57:6	void ()
 D	82:6	void ()
 D	89:6	void ()
+D	97:6	int
 D	100:6	int (*)()
 D	105:9	void (*)()
 D	107:8	void ()
@@ -100192,6 +100326,7 @@ D	25:22	char
 D	39:7	unsigned int
 D	62:6	void ()
 D	72:7	unsigned int
+D	77:6	unsigned int (*)()
 E	18:15-18:62	-
 E	26:15-26:53	-
 E	26:43-26:44	-
@@ -100672,6 +100807,7 @@ D	141:7	int
 D	144:6	void (const int &)
 D	145:5	int ()
 D	146:7	int
+D	152:26	int
 E	9:3-9:12	lvalue	int (int &)
 E	9:3-9:15	prvalue	int
 E	9:13-9:14	lvalue	int
@@ -100907,6 +101043,7 @@ D	616:5	int (int)
 D	617:7	int
 D	620:9	int
 D	629:5	int ()
+D	630:37	int
 D	725:14	int
 D	726:14	int
 D	727:14	int
@@ -102390,6 +102527,7 @@ D	616:5	int (int)
 D	617:7	int
 D	620:9	int
 D	629:5	int ()
+D	630:37	int
 D	725:14	int
 D	726:14	int
 D	727:14	int
@@ -111450,53 +111588,53 @@ E	18:32-18:33	prvalue	int	1
 E	11:36-11:37	prvalue	int	1
 E	18:32-18:33	prvalue	int	1
 @	SemaCXX/warn-float-conversion.cpp	-std=gnu++17 -Wno-literal-conversion -Wfloat-conversion -DFLOAT_CONVERSION -DZERO -DBOOL -DCONSTANT_BOOL -DOVERFLOW
-D	3:9	-
+D	3:9	float
 D	5:7	float ()
-D	7:6	-
+D	7:6	void ()
 D	8:6	bool (float)
-D	8:7	-
-D	9:7	-
-D	10:8	-
-D	11:7	-
+D	8:7	int
+D	9:7	int
+D	10:8	bool
+D	11:7	int
 D	12:6	char (float)
-D	14:6	-
+D	14:6	void ()
 D	16:5	int (float)
-D	16:7	-
-D	17:7	-
-D	19:7	-
+D	16:7	int
+D	17:7	int
+D	19:7	int
 D	20:6	long (float)
-D	20:7	-
-D	22:7	-
-D	23:7	-
+D	20:7	int
+D	22:7	int
+D	23:7	int
 D	24:6	void (float, double, long double)
 D	25:8	bool
-D	25:15	-
+D	25:15	const float
 D	26:8	char
 D	27:7	int
-D	28:7	-
+D	28:7	int
 D	28:8	long
-D	30:7	-
-D	31:12	-
-D	36:6	-
-D	37:15	-
-D	38:7	-
-D	39:7	-
-D	40:7	-
+D	30:7	int
+D	31:12	unsigned int
+D	36:6	void ()
+D	37:15	const float
+D	38:7	int
+D	39:7	int
+D	40:7	int
 D	44:6	void ()
-D	45:6	-
+D	45:6	void ()
 D	45:7	int
-D	46:8	-
-D	47:8	-
-D	49:15	-
-D	50:8	-
-D	51:8	-
+D	46:8	char
+D	47:8	char
+D	49:15	const float
+D	50:8	char
+D	51:8	char
 D	52:7	int
-D	53:8	-
+D	53:8	char
 D	54:9	float
 D	55:10	double
-D	84:6	-
-D	85:9	-
-D	86:8	-
+D	84:6	void ()
+D	85:9	float
+D	86:8	char
 E	3:13-3:17	-
 E	8:12-8:16	-
 E	8:12-8:20	-
@@ -113247,10 +113385,12 @@ E	341:5-341:11	prvalue	void
 E	341:9-341:10	lvalue	int
 @	SemaCXX/warn-max-unsigned-zero.cpp	-Wmax-unsigned-zero -std=c++11
 D	9:6	void (unsigned int)
+D	10:8	unsigned int
 D	15:8	unsigned int
 D	20:8	unsigned int
 D	25:8	unsigned int
 D	32:6	void (int)
+D	33:8	int
 D	34:8	int
 D	35:8	int
 D	36:8	int
@@ -114628,13 +114768,35 @@ E	36:17-36:23	lvalue	int
 @	SemaCXX/warn-shadow-in-lambdas.cpp	-std=c++14 -Wshadow -DAVOID
 D	7:6	void (int)
 D	8:7	int
+D	13:25	int
+D	14:25	int
+D	17:32	int
+D	18:32	int
 D	33:13	int
+D	35:11	int
 D	43:11	int
+D	44:11	int
 D	52:11	int
 D	53:11	int
+D	54:11	int
 D	60:11	int
+D	61:13	int
+D	64:11	int
+D	70:24	int
+D	72:32	int
+D	74:39	int
+D	75:31	int
+D	89:11	int
 D	98:9	int
+D	102:11	int
+D	114:11	int
+D	120:24	int
+D	121:25	int
+D	127:13	int
 D	129:11	int
+D	130:11	int
+D	135:11	int
+D	140:18	int
 D	156:6	void ()
 D	157:7	int
 D	165:6	void ()
@@ -114645,13 +114807,35 @@ E	167:11-167:12	prvalue	int	0
 @	SemaCXX/warn-shadow-in-lambdas.cpp	-std=c++14 -Wshadow -Wshadow-uncaptured-local
 D	7:6	void (int)
 D	8:7	int
+D	20:25	int
+D	21:25	int
+D	24:32	int
+D	25:32	int
 D	33:13	int
+D	35:11	int
 D	43:11	int
+D	44:11	int
 D	52:11	int
 D	53:11	int
+D	54:11	int
 D	60:11	int
+D	61:13	int
+D	64:11	int
+D	77:24	int
+D	79:32	int
+D	81:39	int
+D	82:31	int
+D	89:11	int
 D	100:9	int
+D	102:11	int
+D	116:11	int
+D	123:24	int
+D	124:25	int
+D	127:13	int
 D	129:11	int
+D	130:11	int
+D	135:11	int
+D	140:18	int
 D	156:6	void ()
 D	157:7	int
 D	165:6	void ()
@@ -114662,13 +114846,35 @@ E	167:11-167:12	prvalue	int	0
 @	SemaCXX/warn-shadow-in-lambdas.cpp	-std=c++14 -Wshadow-all
 D	7:6	void (int)
 D	8:7	int
+D	20:25	int
+D	21:25	int
+D	24:32	int
+D	25:32	int
 D	33:13	int
+D	35:11	int
 D	43:11	int
+D	44:11	int
 D	52:11	int
 D	53:11	int
+D	54:11	int
 D	60:11	int
+D	61:13	int
+D	64:11	int
+D	77:24	int
+D	79:32	int
+D	81:39	int
+D	82:31	int
+D	89:11	int
 D	100:9	int
+D	102:11	int
+D	116:11	int
+D	123:24	int
+D	124:25	int
+D	127:13	int
 D	129:11	int
+D	130:11	int
+D	135:11	int
+D	140:18	int
 D	156:6	void ()
 D	157:7	int
 D	165:6	void ()
@@ -114679,13 +114885,35 @@ E	167:11-167:12	prvalue	int	0
 @	SemaCXX/warn-shadow-in-lambdas.cpp	-std=c++17 -Wshadow-all
 D	7:6	void (int)
 D	8:7	int
+D	20:25	int
+D	21:25	int
+D	24:32	int
+D	25:32	int
 D	33:13	int
+D	35:11	int
 D	43:11	int
+D	44:11	int
 D	52:11	int
 D	53:11	int
+D	54:11	int
 D	60:11	int
+D	61:13	int
+D	64:11	int
+D	77:24	int
+D	79:32	int
+D	81:39	int
+D	82:31	int
+D	89:11	int
 D	100:9	int
+D	102:11	int
+D	116:11	int
+D	123:24	int
+D	124:25	int
+D	127:13	int
 D	129:11	int
+D	130:11	int
+D	135:11	int
+D	140:18	int
 D	156:6	void ()
 D	157:7	int
 D	165:6	void ()
@@ -114700,13 +114928,35 @@ E	267:8-267:9	lvalue	int
 @	SemaCXX/warn-shadow-in-lambdas.cpp	-std=c++20 -Wshadow-all
 D	7:6	void (int)
 D	8:7	int
+D	20:25	int
+D	21:25	int
+D	24:32	int
+D	25:32	int
 D	33:13	int
+D	35:11	int
 D	43:11	int
+D	44:11	int
 D	52:11	int
 D	53:11	int
+D	54:11	int
 D	60:11	int
+D	61:13	int
+D	64:11	int
+D	77:24	int
+D	79:32	int
+D	81:39	int
+D	82:31	int
+D	89:11	int
 D	100:9	int
+D	102:11	int
+D	116:11	int
+D	123:24	int
+D	124:25	int
+D	127:13	int
 D	129:11	int
+D	130:11	int
+D	135:11	int
+D	140:18	int
 D	156:6	void ()
 D	157:7	int
 D	165:6	void ()
@@ -134090,6 +134340,7 @@ D	169:7	int[40]
 D	173:7	int
 D	201:6	void ()
 D	203:18	const char[14]
+D	206:8	bool
 D	209:7	int[3][4]
 E	9:14-9:16	-
 E	11:3-11:9	lvalue	int[10]
@@ -136697,6 +136948,7 @@ D	58:9	int
 D	64:9	int
 D	70:9	int
 D	77:6	void ()
+D	80:9	int
 D	93:6	void ()
 D	94:9	int *
 D	99:6	void (int *, ...)
@@ -136793,6 +137045,7 @@ D	58:9	int
 D	64:9	int
 D	70:9	int
 D	77:6	void ()
+D	80:9	int
 D	93:6	void ()
 D	94:9	int *
 D	99:6	void (int *, ...)
@@ -149153,6 +149406,7 @@ D	25:5	int ()
 D	29:6	void ()
 D	30:7	int
 D	31:13	const int
+D	45:62	int
 D	79:16	volatile int
 D	191:6	void ()
 D	196:5	int

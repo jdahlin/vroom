@@ -636,6 +636,8 @@ def libclang_main():
     sig('clang_Location_isFromMainFile', C.c_int, CXSourceLocation)
     sig('clang_getExpansionLocation', None, CXSourceLocation, C.POINTER(C.c_void_p), C.POINTER(C.c_uint),
         C.POINTER(C.c_uint), C.POINTER(C.c_uint))
+    sig('clang_getPresumedLocation', None, CXSourceLocation, C.POINTER(CXString), C.POINTER(C.c_uint),
+        C.POINTER(C.c_uint))
     sig('clang_getCursorType', CXType, CXCursor)
     sig('clang_getCanonicalType', CXType, CXType)
     sig('clang_getTypeSpelling', CXString, CXType)
@@ -658,8 +660,10 @@ def libclang_main():
         return r
 
     def where(location):
-        f, line, col, off = C.c_void_p(), C.c_uint(), C.c_uint(), C.c_uint()
-        lib.clang_getExpansionLocation(location, C.byref(f), C.byref(line), C.byref(col), C.byref(off))
+        # the presumed place, after #line and linemarkers, as v++ counts lines
+        f, line, col = CXString(), C.c_uint(), C.c_uint()
+        lib.clang_getPresumedLocation(location, C.byref(f), C.byref(line), C.byref(col))
+        lib.clang_disposeString(f)
         return line.value, col.value
 
     def spelled(t):
@@ -739,7 +743,7 @@ def clang_types(job):
         except (subprocess.TimeoutExpired, ValueError):
             return {'error': 'libclang'}
     # (kept like clang's other answers: the same libclang, file, options and places give the same types)
-    got = cxxparse.cached('libclang-types-2:' + hashlib.sha256(request.encode()).hexdigest(), clang, test, opts,
+    got = cxxparse.cached('libclang-types-3:' + hashlib.sha256(request.encode()).hexdigest(), clang, test, opts,
                           ask_libclang)
     if 'error' in got:
         return ['!libclang']

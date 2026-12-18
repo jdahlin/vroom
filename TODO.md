@@ -327,6 +327,24 @@ by a test in src/test/cxx/run or the cxx-sema suite when fixed.
   class pattern's is not rejected as a redefinition (specializations.cpp,
   first_declaration stays in the pattern).
 
+## C++ front end: review findings of PR #1454 not fixed there
+Each was checked against the code; fix with a test in src/test/cxx/run.
+- Alias template CTAD matches the alias's target against the guide's deduced
+  class, not its parameter types ([over.match.class.deduct]/3): `template<class
+  X, class Y> struct P { P(X, Y); }; template<class T> using A = P<T, int>;
+  A a{2.5, short{3}};` is refused (clang: P<double, int>).
+- An empty explicit template-argument list before C++20's ADL rule
+  (`f<>(N::A())` with no `f` declared) is not an ADL call: `written` is empty
+  there, so postfix-expression.cpp's ADL branch is skipped (also in C++20).
+- A static local of an inline constructor with virtual bases belongs to the
+  base-object variant only (`symbols[function]`): when only the complete-object
+  variant is emitted its unreferenced static and guard are not claimed
+  (definitions.cpp, static-storage.cpp).
+- cxx-sema `inst-failed` (suite-cxx-sema.cpp): a use whose instantiation failed
+  is dropped when clang accepts it, though the inner error may have no analysis
+  record of its own (class instantiation analyses members directly): suppress
+  only when another compared record accounts for it.
+
 ## Tier 1: silent wrong code
 
 - [ ] **arm64: unary minus on `__int128` vector lanes keeps 32 bits.**
@@ -1492,6 +1510,22 @@ structure, not only in name.  Then the Microsoft exception model
 (`__CxxFrameHandler4`, `.xdata` unwind and handler tables; `codegen/eh-table.cpp`
 is Itanium-only).  Each is its own PR, checked against clang's output for
 `x86_64-pc-windows-msvc`.
+
+## Constant evaluation left after long double (2026-12-18)
+- **Wide long double in objects**: a constexpr variable of class or array type
+  whose long double members no double holds (`constexpr P p{1.0L / 3, ...}`) is
+  still initialized at run time (`value_tree` has no node for the value, so only
+  scalar variables are emitted as data).  Check: `-S -O0` of
+  `src/test/cxx/run/constexpr-long-double-wide-arith.cpp` with `p` used in main.
+- **`__float128`**: `evaluated_type` leaves out `Float128`, so `1.0q / 3 < 0.34q` and
+  `__builtin_fabsf128` are refused where clang folds them; the long double code
+  (`Kind::LongDouble`, binary128 bits) is the model.
+- **Scalar `__builtin_elementwise_*`**: `abs`, `fma`, `min`/`max` of integers,
+  `add_sat`, `popcount` are not evaluated on scalars (clang folds them).
+- C++23 immediate-escalating functions (P2564), C++26 placement new and labeled
+  `break`/`continue` in constant evaluation: `clang-failures.txt`'s
+  `cxx2b-consteval-propagate`, `cxx2c-constexpr-placement-new`,
+  `labeled-break-continue-constexpr`.
 
 ## From CodeRabbit on the combined exceptions PR (#1383)
 - C++ constant evaluation: `locate_element_array` gives a recovered array

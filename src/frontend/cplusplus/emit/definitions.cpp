@@ -170,10 +170,7 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     /* [impl.clang]: a static local is emitted with its function, referred to
        or not; an inline function's where the function is */
-    if (analysis.entity_table[enclosing_function(e)].inline_)
-        cc::ast_builder_symbol_with_function(c, s);
-    else
-        cc::ast_builder_symbol_keep(c, s);
+    cc::ast_builder_symbol_with_function(c, s, symbols[enclosing_function(e)]);
 }
 
 /* the static locals declared in the statement n */
@@ -1326,6 +1323,47 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
     return true;
 }
 
+/* [impl.clang] whether the initialization of e is left out: clang emits
+   a variable of internal linkage where it is used, so one nothing names
+   whose initializer has no side effect (names, constants, arithmetic of
+   non-volatile objects) has no code, and its initializer is no use of
+   what it reads */
+bool CEmitter::initialization_unneeded(EntityIndex e, SemanticIndex init)
+{
+    const Entity &x = analysis.entity_table[e];
+    if (x.linkage_of_name != Entity::Linkage::Internal || x.automatic ||
+        x.c11_thread_local || x.cxx_thread_local || x.inline_ ||
+        (x.gnu_flags & GnuFlag::Used) || e.index() >= named_entities.size() ||
+        named_entities[e] == 1)
+        return false;
+    Type::Kind kind = analysis.type_table[x.type.unqualified()].kind;
+    if (kind != Type::Kind::Fundamental && kind != Type::Kind::Pointer)
+        return false;
+    if ((x.type.cv() & cv_volatile) != cv_none)
+        return false;
+    return initializer_pure(init);
+}
+
+bool CEmitter::initializer_pure(SemanticIndex i)
+{
+    const SemanticNode &n = analysis.semantics[i];
+    if ((n.type.cv() & cv_volatile) != cv_none)
+        return false;
+    switch (n.kind) {
+    case SemanticNode::Kind::Constant:
+    case SemanticNode::Kind::Entity:
+        return true;
+    case SemanticNode::Kind::Conversion:
+        return initializer_pure(
+            n.as<SemanticNode::Kind::Conversion>().operand());
+    case SemanticNode::Kind::Binary:
+        return initializer_pure(n.as<SemanticNode::Kind::Binary>().left()) &&
+               initializer_pure(n.as<SemanticNode::Kind::Binary>().right());
+    default:
+        return false;
+    }
+}
+
 bool CEmitter::variable_definition(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
@@ -1349,15 +1387,20 @@ bool CEmitter::variable_definition(EntityIndex e)
                     "at run time",
                     at);
     }
-    if (x.wide_value) {
+    if (x.wide_value || x.long_double_value) {
         /* [basic.start.static]/2: constant-initialized with a 128-bit
            value the evaluator found (semantic_analysis::wide_variables) */
         common::UInt128 value =
             analysis.wide_variable_value(analysis.variable_of(e));
         /* its bytes, as the target stores them */
         std::array<uint8_t, 16> bytes = {};
-        for (uint32_t i = 0; i < 16; i++)
-            bytes[i] = static_cast<uint8_t>(value >> (8 * i));
+        if (x.long_double_value && analysis.long_double_fraction_bits() == 63) {
+            /* x87's 10 bytes of the binary128 bits held */
+            common::softfloat_to_x87(value, bytes.data());
+        } else {
+            for (uint32_t i = 0; i < 16; i++)
+                bytes[i] = static_cast<uint8_t>(value >> (8 * i));
+        }
         uint64_t size = analysis.size_of_type(x.type);
         if (size > bytes.size())
             return fail("a constant wider than 128 bits",
@@ -1414,6 +1457,8 @@ bool CEmitter::variable_definition(EntityIndex e)
             if (needs_thread_wrapper(e)) {
                 return thread_initializer(e);
             }
+            if (!destructor && initialization_unneeded(e, x.definition))
+                return true;
             return global_initializer(e, false);
         }
         if (destructor && !needs_thread_wrapper(e)) {
@@ -1598,14 +1643,39 @@ bool CEmitter::translation_unit()
        made before any function */
     /* ([basic.stc.thread], clang: an external declaration nothing names
            has no wrapper) */
-    OwnedArray<uint8_t, EntityIndex> named;
+    OwnedArray<uint8_t, EntityIndex> &named = named_entities;
     named.resize(analysis.entity_table.size());
     for (uint8_t &flag : named)
         flag = 0;
+    /* [impl.clang] a node that is no operand of another is the root of an
+       expression or a definition; the operand of an unevaluated sizeof,
+       decltype or noexcept is one no root reaches, and names nothing the
+       code uses (named_entities) */
+    OwnedArray<uint8_t, SemanticIndex> operand;
+    operand.resize(analysis.semantics.size());
+    for (uint8_t &flag : operand)
+        flag = 0;
     for (SemanticIndex i(1u); analysis.semantics.contains(i); i++) {
         const SemanticNode &x = analysis.semantics[i];
-        if (x.kind == SemanticNode::Kind::Entity && x.entity_a())
+        for (SemanticIndex child : x.children())
+            if (analysis.semantics.contains(child))
+                operand[child] = 1;
+        if (x.list_count()) {
+            CheckedSpan<const uint32_t> items =
+                analysis.semantics.items(x.list_first());
+            for (uint32_t k = 0; k < x.list_count() && k < items.size(); k++)
+                if (analysis.semantics.contains(SemanticIndex(items[k])))
+                    operand[SemanticIndex(items[k])] = 1;
+        }
+    }
+    for (SemanticIndex i(1u); analysis.semantics.contains(i); i++) {
+        const SemanticNode &x = analysis.semantics[i];
+        if (x.kind != SemanticNode::Kind::Entity || !x.entity_a())
+            continue;
+        if (operand[i])
             named[x.entity_a()] = 1;
+        else if (named[x.entity_a()] == 0)
+            named[x.entity_a()] = 2;
     }
     for (EntityIndex k{1u}; k.index() < analysis.entity_table.size(); k++) {
         const Entity &t = analysis.entity_table[k];

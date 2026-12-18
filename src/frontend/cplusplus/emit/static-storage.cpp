@@ -214,7 +214,7 @@ uint32_t CEmitter::guard_symbol(EntityIndex e, EntityIndex function,
     if (!made) {
         cc::ast_builder_symbol_assembler_name(c, guard, written.data(),
                                               written.size());
-        cc::ast_builder_symbol_keep(c, guard);
+        cc::ast_builder_symbol_with_function(c, guard, symbols[function]);
     }
     return guard;
 }
@@ -232,7 +232,7 @@ bool CEmitter::guarded_static_symbols(EntityIndex e)
     if (!s)
         return false;
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
-    cc::ast_builder_symbol_keep(c, s);
+    cc::ast_builder_symbol_with_function(c, s, symbols[function]);
     uint32_t guard = guard_symbol(e, function, TokenIndex());
     if (!guard)
         return false;

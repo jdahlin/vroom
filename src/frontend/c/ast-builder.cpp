@@ -381,9 +381,11 @@ void ast_builder_symbol_keep(cc::Context *c, uint32_t s)
         cc::ast_builder_toplevel(c, s);
 }
 
-void ast_builder_symbol_with_function(cc::Context *c, uint32_t s)
+void ast_builder_symbol_with_function(cc::Context *c, uint32_t s,
+                                      uint32_t function)
 {
-    ast_builder_attributes(c, s)->used = 1;
+    ast_builder_symbol_keep(c, s);
+    ast_builder_attributes(c, s)->emit_owner = function;
 }
 
 /* a string of the symbol's attributes: its index + 1 */

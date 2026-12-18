@@ -563,6 +563,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool lowering_waiting = false;
     bool lower_waiting_functions();
     bool variable_definition(EntityIndex e);
+    bool initialization_unneeded(EntityIndex e, SemanticIndex init);
+    bool initializer_pure(SemanticIndex i);
+    /* by entity: 1 where an expression of the unit names it */
+    OwnedArray<uint8_t, EntityIndex> named_entities;
     bool raw_object(uint32_t s, QualifiedType object, SemanticIndex definition,
                     EntityIndex variable);
     /* [ext:microsoft_throw] the type_info vftable the descriptors

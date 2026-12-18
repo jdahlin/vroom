@@ -1,0 +1,4 @@
+cxx-adl-only-template-id-cxx17.cpp:10:9: warning: use of function template name with no prior declaration in function call with explicit template arguments is a C++20 extension ([temp.names]/2) [-Wc++20-extensions]
+   10 | int x = f<N::A>(N::A());
+      |         ^
+1 warning generated.

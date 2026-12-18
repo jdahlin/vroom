@@ -160,6 +160,10 @@ enum class BuiltinFloatOp : uint8_t {
     Iszero,
     Issubnormal,
     Isfpclass,
+    Fmin,
+    Fmax,
+    FminimumNum,
+    FmaximumNum,
 };
 
 enum class BuiltinStringOp : uint8_t {

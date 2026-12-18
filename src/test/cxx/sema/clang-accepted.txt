@@ -3365,10 +3365,7 @@ SemaCXX/nullability-declspec.cpp:8 -std=gnu++17 -fblocks -Werror=nullability-dec
 SemaCXX/nullability-declspec.cpp:9 -std=gnu++17 -fblocks -Werror=nullability-declspec
 SemaCXX/nullability.cpp:200 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs
 SemaCXX/nullability.cpp:201 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs
-SemaCXX/nullability.cpp:22 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs
 SemaCXX/nullability.cpp:30 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs
-SemaCXX/nullability.cpp:39 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs
-SemaCXX/nullability.cpp:41 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs
 SemaCXX/nullability.cpp:45 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs
 SemaCXX/nullability.cpp:66 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs
 SemaCXX/nullability.cpp:68 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs

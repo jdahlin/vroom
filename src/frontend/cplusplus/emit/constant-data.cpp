@@ -90,7 +90,7 @@ bool ConstantData::constant_extended_temporary(EntityIndex e)
         return false;
     QualifiedType element;
     if (r.kind == Type::Kind::Array &&
-        analysis.element_destructor(type, element))
+        analysis.emitted_destructor(type, element))
         return false;
     return judged(temporaries, e, type, prvalue) != Verdict::RunTime;
 }
@@ -192,7 +192,7 @@ bool ConstantData::needs_thread_wrapper(EntityIndex e)
         x.automatic || cplusplus::enclosing_function(analysis.entity_table, e))
         return false;
     QualifiedType object;
-    bool destroyed = analysis.element_destructor(x.type, object).has_value();
+    bool destroyed = analysis.emitted_destructor(x.type, object).has_value();
     if (!x.defined)
         /* another translation unit's: [dcl.constinit]/1 says it needs no
            code, unless it is destroyed */

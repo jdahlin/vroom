@@ -1,0 +1,13 @@
+cxx-nullability-non-pointer.cpp:9:1: error: a nullability specifier cannot be applied to a non-pointer type ([ext.clang])
+    9 | typedef _Nonnull int number;
+      | ^
+cxx-nullability-non-pointer.cpp:11:5: error: a nullability specifier cannot be applied to a non-pointer type ([ext.clang])
+   11 |     typedef _Nonnull T type;
+      |     ^
+cxx-nullability-non-pointer.cpp:14:1: error: the implicit instantiation of this specialization is ill-formed ([temp.inst])
+   14 | AddNonNull<int>::type bad;
+      | ^
+cxx-nullability-non-pointer.cpp:14:1: error: the implicit instantiation of this specialization is ill-formed ([temp.inst])
+   14 | AddNonNull<int>::type bad;
+      | ^
+4 errors generated.

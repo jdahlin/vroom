@@ -25,6 +25,11 @@ bool Parser::parameters_follow(DeclaratorForm form)
 {
     if (!at(PreprocessingOpOrPunc::LeftParenthesis))
         return false;
+    /* ( ... pack ): a parameter pack's declarator-id in parentheses
+       (int(...pack)[N]), no parameters, which a ... alone ends */
+    if (at(PreprocessingOpOrPunc::Ellipsis, 1) && at_identifier(2) &&
+        at(PreprocessingOpOrPunc::RightParenthesis, 3))
+        return false;
     if (at(PreprocessingOpOrPunc::RightParenthesis, 1) ||
         at(PreprocessingOpOrPunc::Ellipsis, 1))
         return true;
