@@ -7,6 +7,7 @@
  * caller.c; a test named avx512* needs AVX-512, avx* AVX, in /proc/cpuinfo.
  */
 #include "collect.h"
+#include "collector.h"
 #include "host-cpu.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +45,7 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
     char *dir = text_format("%s/src/test/abi", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, "", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         const char *name = names[i];
         char *caller = text_format("%s/%s/caller.c", dir, name);
@@ -59,36 +61,37 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
         const bool x86 = !strcmp(h.cpu, "x86_64");
         if (!x86 &&
             (!strncmp(name, "avx", 3) || !strcmp(name, "msabi_calls"))) {
-            case_drop(out, name, "an x86-64 ABI test");
+            collector.drop(text_format("%s: an x86-64 ABI test", name));
             continue;
         }
         if (!strncmp(name, "avx512", 6) && !cpu_has("avx512bw")) {
-            case_drop(out, name, "this host has no AVX-512");
+            collector.drop(text_format("%s: this host has no AVX-512", name));
             continue;
         }
         if (!strncmp(name, "avx", 3) && strncmp(name, "avx512", 6) &&
             !cpu_has("avx")) {
-            case_drop(out, name, "this host has no AVX");
+            collector.drop(text_format("%s: this host has no AVX", name));
             continue;
         }
         Array<char *> flags;
         flags.add() = text_dup("-I");
         flags.add() = text_format("%s/%s", dir, name);
         flags_of(caller_source, &flags);
-        Case &c = native_case_add(h, o, out, "abi", name, caller, flags, false);
+        Test &test = collector.test(name).source(caller).native({});
+        for (char *f : flags)
+            test.native_flag(f);
         Array<char *> second;
-        c_native_flags(h, o, &second, false);
         second.add() = text_dup("-I");
         second.add() = text_format("%s/%s", dir, name);
         flags_of(callee_source, &second);
-        for (int k = 0; k < o.vflags.n; k++)
-            second.add() = text_dup(o.vflags.v[k]);
-        second.add() = text_dup("callee.c");
-        compile_add(&c, second.v, second.n);
-        c.xfail = directive_text(caller_source, "vcc-xfail");
-        if (!c.xfail && x86)
-            c.xfail = directive_text(caller_source, "vcc-xfail-x86");
+        test.native_source(second, "callee.c");
+        char *xfail = directive_text(caller_source, "vcc-xfail");
+        if (!xfail && x86)
+            xfail = directive_text(caller_source, "vcc-xfail-x86");
+        if (xfail)
+            test.xfail(xfail);
     }
+    collector_cases("abi", collector, h, o, out);
 }
 
 Suite abi_suite = {.name = "abi",
