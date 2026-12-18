@@ -102422,11 +102422,46 @@ E	1490:14-1490:15	-
 E	1491:14-1491:15	-
 E	1496:24-1496:39	prvalue	<string literal initializing an array>
 E	1497:7-1497:8	lvalue	bool
+E	1553:3-1553:15	prvalue	void
+E	1558:14-1558:16	prvalue	int	12
+E	1559:57-1559:60	prvalue	int	100
 E	1603:30-1603:31	-
 E	1619:30-1619:31	-
 E	1622:30-1622:31	-
 E	1624:30-1624:31	-
 E	1626:30-1626:31	-
+E	1663:3-1663:24	prvalue	void
+E	1663:12-1663:13	prvalue	int	1
+E	1663:15-1663:16	prvalue	int	2
+E	1663:18-1663:19	prvalue	int	3
+E	1663:21-1663:22	prvalue	int	4
+E	1664:3-1664:34	prvalue	void
+E	1664:18-1664:21	prvalue	int	100
+E	1664:29-1664:32	prvalue	int	100
+E	1665:3-1665:23	prvalue	void
+E	1665:18-1665:21	prvalue	int	100
+E	1667:3-1667:20	prvalue	void
+E	1667:9-1667:20	prvalue	unsigned long	16
+E	1669:13-1669:16	prvalue	int	100
+E	1669:24-1669:27	prvalue	int	100
+E	1670:3-1670:10	prvalue	void
+E	1672:13-1672:16	prvalue	int	100
+E	1673:3-1673:10	prvalue	void
+E	1676:3-1676:14	prvalue	void
+E	1678:25-1678:28	prvalue	int	100
+E	1678:36-1678:39	prvalue	int	100
+E	1679:3-1679:14	prvalue	void
+E	1718:3-1718:10	prvalue	void
+E	1723:13-1723:14	prvalue	int	1
+E	1724:3-1724:10	prvalue	void
+E	1729:13-1729:14	prvalue	int	5
+E	1734:12-1734:13	prvalue	int	0
+E	1735:3-1735:10	prvalue	void
+E	1741:3-1741:10	prvalue	void
+E	1756:3-1756:10	prvalue	void
+E	1759:3-1759:12	prvalue	void
+E	1762:3-1762:20	prvalue	void
+E	1765:3-1765:29	prvalue	void
 E	1768:3-1768:29	prvalue	void
 @	SemaCXX/uninitialized.cpp	-Wall -Wc++20-compat -Wuninitialized -Wno-unused-value -Wno-unused-lambda-capture -Wno-uninitialized-const-reference -std=c++20
 D	35:5	int (int)
@@ -103906,11 +103941,60 @@ E	1490:14-1490:15	-
 E	1491:14-1491:15	-
 E	1496:24-1496:39	prvalue	<string literal initializing an array>
 E	1497:7-1497:8	lvalue	bool
+E	1553:3-1553:15	prvalue	void
+E	1558:14-1558:16	prvalue	int	12
+E	1559:57-1559:60	prvalue	int	100
 E	1603:30-1603:31	-
 E	1617:30-1617:31	-
 E	1622:30-1622:31	-
 E	1624:30-1624:31	-
 E	1626:30-1626:31	-
+E	1663:3-1663:24	prvalue	void
+E	1663:12-1663:13	prvalue	int	1
+E	1663:15-1663:16	prvalue	int	2
+E	1663:18-1663:19	prvalue	int	3
+E	1663:21-1663:22	prvalue	int	4
+E	1664:3-1664:34	prvalue	void
+E	1664:18-1664:21	prvalue	int	100
+E	1664:29-1664:32	prvalue	int	100
+E	1665:3-1665:23	prvalue	void
+E	1665:18-1665:21	prvalue	int	100
+E	1667:3-1667:20	prvalue	void
+E	1667:9-1667:20	prvalue	unsigned long	16
+E	1669:13-1669:16	prvalue	int	100
+E	1669:24-1669:27	prvalue	int	100
+E	1670:3-1670:10	prvalue	void
+E	1672:13-1672:16	prvalue	int	100
+E	1673:3-1673:10	prvalue	void
+E	1676:3-1676:14	prvalue	void
+E	1678:25-1678:28	prvalue	int	100
+E	1678:36-1678:39	prvalue	int	100
+E	1679:3-1679:14	prvalue	void
+E	1685:12-1685:13	prvalue	int	0
+E	1686:3-1686:11	prvalue	void
+E	1691:13-1691:14	prvalue	int	0
+E	1692:3-1692:11	prvalue	void
+E	1696:16-1696:17	prvalue	int	0
+E	1696:20-1696:21	prvalue	int	0
+E	1697:3-1697:11	prvalue	void
+E	1702:13-1702:14	prvalue	int	0
+E	1703:3-1703:11	prvalue	void
+E	1707:10-1707:11	prvalue	int	0
+E	1707:14-1707:15	prvalue	int	0
+E	1708:3-1708:11	prvalue	void
+E	1712:13-1712:14	prvalue	int	0
+E	1712:17-1712:18	prvalue	int	0
+E	1713:3-1713:11	prvalue	void
+E	1723:13-1723:14	prvalue	int	1
+E	1724:3-1724:10	prvalue	void
+E	1729:13-1729:14	prvalue	int	5
+E	1734:12-1734:13	prvalue	int	0
+E	1735:3-1735:10	prvalue	void
+E	1741:3-1741:10	prvalue	void
+E	1756:3-1756:10	prvalue	void
+E	1759:3-1759:12	prvalue	void
+E	1762:3-1762:20	prvalue	void
+E	1765:3-1765:29	prvalue	void
 E	1768:3-1768:29	prvalue	void
 @	SemaCXX/union-assign-constexpr.cpp	-std=c++17
 D	11:15	int ()
