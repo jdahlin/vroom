@@ -549,7 +549,7 @@ void SemanticAnalysis::record_using_defaults(sema::Function e, sema::Scope from,
                                              uint32_t name)
 {
     bool through = entity_table.bound_by_using(from, name);
-    for (EntityIndex o : overloads_of(e)) {
+    for (sema::Declared o : overloads_of(e)) {
         uint32_t seen = entity_table[o].details().default_arguments;
         if (through)
             for (const UsingDefaultsView &v : using_default_views)

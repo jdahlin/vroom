@@ -263,7 +263,7 @@ Optional<sema::Function>
 SemanticAnalysis::conversion_function_declared_by(sema::Class c,
                                                   SyntaxRef definition)
 {
-    for (EntityIndex overload : overloads_of(own_conversion_functions(c)))
+    for (sema::Declared overload : overloads_of(own_conversion_functions(c)))
         if (declared_by(declared_of(overload), definition))
             return function_or_none(overload);
     return {};
@@ -353,7 +353,7 @@ bool SemanticAnalysis::visible_conversion_functions(
     size_t templates_first = 0;
     if (templates)
         templates_first = templates.value().size();
-    for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
+    for (sema::Declared overload : overloads_of(own_conversion_functions(c))) {
         /* [temp.mem]/1: a conversion function template, held under the
            name, needs [temp.deduct.conv] */
         if (!entity_table[overload].conversion_function) {

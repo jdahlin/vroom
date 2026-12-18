@@ -176,7 +176,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             return not_supported_because(
                 n, "stmt.ranged",
                 "a begin or end member that is no plain function");
-        for (EntityIndex overload : overloads_of(e))
+        for (sema::Declared overload : overloads_of(e))
             if (contains_placeholder(signature(overload).result()))
                 deduce_member_body_now(function_of(overload));
         overloaded_callee = at;

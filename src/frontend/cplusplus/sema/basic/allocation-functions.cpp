@@ -84,7 +84,7 @@ static bool find_declared_overload(const SemanticAnalysis &analysis,
                                    EntityIndex &last)
 {
     const QualifiedType type = analysis.declared_of(e).type();
-    for (EntityIndex overload : analysis.overloads_of(first)) {
+    for (sema::Declared overload : analysis.overloads_of(first)) {
         last = overload;
         if (overload != e && analysis.declared_of(overload).type() == type)
             return true;

@@ -4219,7 +4219,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
            member function declaration."  The cv-qualifier-seq of a member
            function is part of its type ([dcl.fct]/1), so one that differs
            in it is another function */
-        for (EntityIndex o : overloads_of(prior)) {
+        for (sema::Declared o : overloads_of(prior)) {
             const Entity &x = entity_table[o];
             /* the base's functions after the class's own are no conflict */
             if (x.enclosing != c)
@@ -4987,7 +4987,7 @@ SemanticAnalysis::member_function_definition(sema::Class c,
        M<1, B>::operator=: LLVM's PointerUnion, whose operator=(A) was
        never defined) */
     last_declared = 0;
-    for (EntityIndex o :
+    for (sema::Declared o :
          overloads_of(entity_table.find(c, tokens.identifier(m.id))))
         if (entity_table[o].enclosing == c &&
             declared_by(declared_of(o), definition))

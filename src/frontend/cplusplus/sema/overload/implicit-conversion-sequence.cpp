@@ -437,7 +437,7 @@ bool SemanticAnalysis::has_implicit_conversion_functions(sema::Class c) const
     if (entity_table[c].kind != Entity::Kind::ClassType ||
         base_has_conversion_functions(c))
         return true;
-    for (EntityIndex f : overloads_of(own_conversion_functions(c)))
+    for (sema::Declared f : overloads_of(own_conversion_functions(c)))
         if (!entity_table[f].conversion_function || !entity_table[f].explicit_)
             return true;
     return false;

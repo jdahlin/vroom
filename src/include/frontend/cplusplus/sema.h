@@ -1863,9 +1863,18 @@ struct OverloadLink {
 using MemberRun = EntityRange<sema::MemberSteps>;
 using BaseRun = EntityRange<sema::BaseSteps>;
 using ConstructorChain = EntityRange<sema::ConstructorSteps>;
-using OverloadChain = EntityRange<ChainSteps<OverloadLink>>;
+/* the overloads of a name: each a function or a function template */
+struct OverloadSteps {
+    using Source = Entities;
+    using Position = EntityIndex;
+    static sema::Declared value(const Source &, Position at);
+    static Position step(const Source &t, Position at)
+    {
+        return OverloadLink::next(t[at]);
+    }
+};
+using OverloadChain = EntityRange<OverloadSteps>;
 static_assert(std::forward_iterator<EntityIterator<RunSteps>>);
-static_assert(std::forward_iterator<EntityIterator<ChainSteps<OverloadLink>>>);
 
 /* ---- analysis ----------------------------------------------------------- */
 

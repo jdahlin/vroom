@@ -244,6 +244,10 @@ inline DirectSubobjects Class::direct_subobjects() const
 
 namespace cplusplus
 {
+inline sema::Declared OverloadSteps::value(const Source &, Position at)
+{
+    return sema::current_analysis().declared_of(at);
+}
 
 inline ConstructorChain SemanticAnalysis::constructors_of(const Entity &x) const
 {

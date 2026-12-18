@@ -192,7 +192,7 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
     /* the class's own functions, which come first in the chain, and the
        copies at its end if it has any */
     OwnedArray<EntityIndex> chain;
-    for (EntityIndex overload : overloads_of(head))
+    for (sema::Declared overload : overloads_of(head))
         chain.append(overload);
     size_t own_count = 0;
     while (own_count < chain.size() &&
@@ -1006,7 +1006,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         if (kind == Entity::Kind::None)
             return not_supported_because(n, "namespace.udecl",
                                          "a using of a held name");
-        for (EntityIndex overload : overloads_of(e)) {
+        for (sema::Declared overload : overloads_of(e)) {
             if (!accessible(declared_of(overload), c))
                 return ill_formed_at_token(
                     t, "a using-declaration shall name an accessible member",
@@ -1231,7 +1231,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                namespace's overloads: <cmath>'s std::abs after ::abs, then
                math.h's using std::abs; linking it back would close the
                chain on itself) */
-            for (EntityIndex o : overloads_of(e))
+            for (sema::Declared o : overloads_of(e))
                 if (o == prior && o != e)
                     return using_join_chains(
                         n, t, scope, name, function_of(prior), function_of(e));

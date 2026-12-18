@@ -236,7 +236,7 @@ bool SemanticAnalysis::other_function_of_placeholder(sema::Declared prior,
 {
     const Entity &first = entity_table[prior];
     if (first.kind == Entity::Kind::Function) {
-        for (EntityIndex overload : overloads_of(prior))
+        for (sema::Declared overload : overloads_of(prior))
             if (entity_table[overload].kind != Entity::Kind::Function ||
                 same_signature(function_of(overload), type))
                 return false;
@@ -330,7 +330,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
         scope = m.namespace_qualifier;
     EntityIndex prior = entity_table.find(scope, tokens.identifier(m.id));
     if (!placeholder) {
-        for (EntityIndex f : overloads_of(prior)) {
+        for (sema::Declared f : overloads_of(prior)) {
             if (entity_table[f].kind != Entity::Kind::Function ||
                 !entity_table[f].placeholder_return)
                 continue;
@@ -365,7 +365,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
        a placeholder "shall also use that placeholder" */
     if (prior && kind == Entity::Kind::Function &&
         entity_table[prior].kind == Entity::Kind::Function) {
-        for (EntityIndex f : overloads_of(prior)) {
+        for (sema::Declared f : overloads_of(prior)) {
             const Entity &x = entity_table[f];
             if (x.kind != Entity::Kind::Function || !x.placeholder_return ||
                 !same_parameters(type_table, x.type.unqualified(),
