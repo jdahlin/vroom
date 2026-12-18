@@ -2948,17 +2948,13 @@ TokenIndex SemanticAnalysis::member_initializer_horizon(sema::Class cls) const
 {
     for (sema::Scope c = cls; !c.global(); c = c.parent())
         if (entity_table[c].instantiation) {
-            /* [temp.res]/10: the names of the member's initializer are those
-               visible at the class template's definition (its members
-               included: a complete-class context), not where the
-               use that asked for it is (a concept's evaluation instantiating
+            /* [temp.res]/10: its names are those visible where the class
+               template is declared, not where the use that asked for the
+               specialization is (a concept's evaluation instantiating
                libc++'s formatter) */
-            const InstantiationRecord &made =
-                instantiations[entity_table[c].instantiation];
-            TemplateRef t =
-                class_template_of(declared_or_none(made.template_entity));
-            if (t && function_templates[t].definition)
-                return function_templates[t].definition.end_token();
+            const TokenIndex declared = declaring_token(declared_of(c));
+            if (declared)
+                return declared;
             return lookup_horizon;
         }
     return {};
