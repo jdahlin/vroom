@@ -291,9 +291,13 @@ struct Options {
         nullptr; /* --replay FILE: run only the cases in FILE, in that exact order */
 };
 
+class Collector;
 struct Collected {
     Array<Case> cases;
     Array<Dropped> dropped;
+    /* the same declarations as tests of a Collector (collector.h): case_add and case_drop make them, so that a duplicate
+       name is a collection error where it is declared and `--collect-only` lists what the run would */
+    Collector *tests = nullptr;
 };
 
 /* a suite: where its tests are, how each is built */

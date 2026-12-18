@@ -3,6 +3,7 @@
  * reason, the directives a test's comments carry, the flags the C suites use.
  */
 #include "collect.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <algorithm>
 #include <array>
@@ -15,11 +16,20 @@
 namespace vtest_suite
 {
 
+static Collector &collected_tests(Collected *c)
+{
+    if (!c->tests)
+        c->tests = new (malloc(sizeof(Collector)))
+            Collector; // (no C++ runtime: placement new, never freed)
+    return *c->tests;
+}
+
 void case_drop(Collected *c, const char *name, const char *why)
 {
     Dropped &d = c->dropped.add();
     d.name = text_dup(name);
     d.why = why;
+    collected_tests(c).drop(text_format("%s: %s", name, why));
 }
 
 void compile_add(Case *c, const char *const *argv, int argc)
@@ -36,6 +46,7 @@ Case &case_add(Collected *c, const char *suite, const char *name,
                bool read_expect)
 {
     Case &k = c->cases.add();
+    collected_tests(c).test(text_format("%s/%s", suite, name));
     k.id = text_format("%s__%s", suite, name);
     for (char *p = k.id; *p; p++)
         if (*p == '/')

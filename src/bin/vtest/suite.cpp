@@ -1152,16 +1152,14 @@ int suite_main(int argc, char **argv)
     }
     /* the suite's cases are the tests of a Collector like any other suite's: one declaration of each id (a duplicate is a
        collection error), the same expansion that `--collect-only` and the run archive list */
-    Collector collector;
-    for (int i = 0; i < all.cases.n; i++)
-        collector.test(all.cases[i].name);
     Array<Instance> instances;
     Array<char *> collector_dropped;
-    collector.expand(&instances, &collector_dropped);
+    if (all.tests)
+        all.tests->expand(&instances, &collector_dropped);
     Array<Case> cases;
     /* (a test without axes has one instance, in declaration order: instance k is case k) */
     for (int i = 0; i < instances.n && i < all.cases.n; i++)
-        if (matches_filter(o, instances[i].id))
+        if (matches_filter(o, all.cases[i].name))
             cases.add() = all.cases[i];
     double collected = port::clock_seconds();
     RunRecord record;

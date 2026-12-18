@@ -79,6 +79,86 @@ Test &Test::uses(std::initializer_list<FixtureAny> fixtures)
     return *this;
 }
 
+Test &Test::source(const char *path)
+{
+    recipe_.source = path;
+    return *this;
+}
+
+Test &Test::expectation(const char *path)
+{
+    recipe_.expectation = path;
+    return *this;
+}
+
+Test &Test::probe(const ProbeSpec &spec)
+{
+    OwnedProbe &p = recipe_.probes.add();
+    for (const char *a : spec.argv)
+        p.argv.add() = text_dup(a);
+    p.format = spec.format;
+    p.output_file = spec.output_file;
+    p.mask_x87_padding = spec.mask_x87_padding;
+    p.expectation = spec.expectation;
+    p.copy_directory = spec.copy_directory;
+    return *this;
+}
+
+Test &Test::probe_argument(const char *argument)
+{
+    recipe_.probes[recipe_.probes.n - 1].argv.add() = text_dup(argument);
+    return *this;
+}
+
+Test &Test::xfail(const char *item)
+{
+    recipe_.xfail = item;
+    return *this;
+}
+
+Test &Test::timeout(int milliseconds)
+{
+    recipe_.timeout_milliseconds = milliseconds;
+    return *this;
+}
+
+Test &Test::output_free()
+{
+    recipe_.output_free = true;
+    return *this;
+}
+
+Test &Test::link_only()
+{
+    recipe_.build = 1;
+    return *this;
+}
+
+Test &Test::compile_only()
+{
+    recipe_.build = 2;
+    return *this;
+}
+
+Test &Test::needs_process()
+{
+    recipe_.needs_process = true;
+    return *this;
+}
+
+Test &Test::stdin_text(const char *text)
+{
+    recipe_.stdin_text = text;
+    return *this;
+}
+
+Test &Test::arguments(std::initializer_list<const char *> argv)
+{
+    for (const char *a : argv)
+        recipe_.arguments.add() = a;
+    return *this;
+}
+
 Test &Test::row(const char *name, std::initializer_list<Binding> bindings)
 {
     Row &r = rows_.add();
@@ -367,6 +447,85 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
     int status = check_run(&cases, o);
     fixtures.suite_down();
     return status;
+}
+
+} // namespace vtest_suite
+
+namespace vtest_suite
+{
+
+/* "{axis}" in TEXT replaced by the instance's value of that axis (all occurrences) */
+static char *axis_substitute(const char *text, const Instance &instance)
+{
+    char *out = text_dup(text);
+    for (const Binding &b : instance.bindings) {
+        char *needle = text_format("{%s}", b.axis);
+        char *at = nullptr;
+        while ((at = strstr(out, needle))) {
+            *at = 0;
+            out = text_format("%s%s%s", out, b.value, at + strlen(needle));
+        }
+    }
+    return out;
+}
+
+int collector_cases(const char *suite, Collector &collector, const Host &,
+                    const Options &o, Collected *out)
+{
+    Array<Instance> instances;
+    Array<char *> dropped;
+    collector.expand(&instances, &dropped);
+    for (char *why : dropped) {
+        char *colon = strstr(why, ": ");
+        if (colon) {
+            *colon = 0;
+            case_drop(out, why, colon + 2);
+        } else
+            case_drop(out, suite, why);
+    }
+    for (const Instance &instance : instances) {
+        const Test *t = nullptr;
+        for (const Test *candidate : collector.tests_)
+            if (!strcmp(candidate->name_, instance.test))
+                t = candidate;
+        const Test::Recipe &r = t->recipe_;
+        if (!r.source)
+            collection_error(
+                instance.test,
+                "has no source: a recipe test names its main source");
+        Case &c = case_add(out, suite, instance.id, r.source, o, true, true);
+        if (r.expectation)
+            c.expect_path = text_dup(r.expectation);
+        for (const Test::OwnedProbe &spec : r.probes) {
+            Array<char *> argv;
+            for (const char *a : spec.argv)
+                argv.add() = axis_substitute(a, instance);
+            const char *expect = c.expect_path;
+            if (spec.expectation)
+                expect = spec.expectation;
+            Probe &p = probe_add(&c, argv.v, argv.n, expect);
+            if (spec.copy_directory)
+                p.copy_directory = text_dup(spec.copy_directory);
+            p.format = spec.format;
+            if (spec.output_file)
+                p.output_file = text_dup(spec.output_file);
+            p.mask_x87_padding = spec.mask_x87_padding;
+        }
+        if (r.xfail)
+            c.xfail = text_dup(r.xfail);
+        c.timeout_milliseconds = r.timeout_milliseconds;
+        c.output_free = r.output_free;
+        c.needs_process = r.needs_process;
+        if (r.build == 1)
+            c.build = Case::Build::LinkOnly;
+        if (r.build == 2)
+            c.build = Case::Build::CompileOnly;
+        if (r.stdin_text)
+            c.stdin_text = text_dup(r.stdin_text);
+        for (const char *a : r.arguments)
+            c.args.add() = text_dup(a);
+    }
+    return 0;
 }
 
 } // namespace vtest_suite

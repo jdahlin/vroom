@@ -6,6 +6,7 @@
  * src/scripts/vcc-bflayout.py: random structs, a seed); a change that moves a layout shows as a diff.
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,24 +47,28 @@ void collect_bflayout(const Host &h, const Options &o, Collected *out)
          .source = "bf32ms.c",
          .flags = "--target=x86_64-w64-mingw32 -mno-ms-bitfields"},
     }};
+    Collector collector;
     for (const Target &t : targets) {
-        char *path = text_format("%s/%s", dir, t.source);
-        Case &c = case_add(out, "bflayout", t.name, path, o, true);
-        c.expect_path = text_format("%s/%s.expect", dir, t.name);
-        Array<char *> argv;
-        argv.add() = text_dup("v++");
+        Test &test = collector.test(t.name)
+                         .source(text_format("%s/%s", dir, t.source))
+                         .expectation(text_format("%s/%s.expect", dir, t.name));
+        std::array<const char *, 12> argv = {"v++"};
+        size_t n = 1;
         char *flags = text_dup(t.flags);
         char *rest = flags;
         for (char *w = nullptr; (w = strsep(&rest, " "));)
-            argv.add() = text_dup(w);
-        argv.add() = text_dup("--vcc-layout-checks");
-        argv.add() = text_dup("-o");
-        argv.add() = text_dup("@OBJECT@");
-        argv.add() = text_dup(t.source);
-        Probe &p = probe_add(&c, argv.v, argv.n, c.expect_path);
-        p.format = ProbeFormat::OutputFile;
-        p.output_file = text_dup("@OBJECT@");
+            argv[n++] = w;
+        argv[n++] = "--vcc-layout-checks";
+        argv[n++] = "-o";
+        argv[n++] = "@OBJECT@";
+        argv[n++] = t.source;
+        test.probe({.argv = {},
+                    .format = ProbeFormat::OutputFile,
+                    .output_file = "@OBJECT@"});
+        for (size_t i = 0; i < n; i++)
+            test.probe_argument(argv[i]);
     }
+    collector_cases("bflayout", collector, h, o, out);
     free(dir);
 }
 

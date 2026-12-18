@@ -65,6 +65,43 @@ class Test
     /* the fixtures its cases need (and, through them, theirs): see fixture.h */
     Test &uses(std::initializer_list<FixtureAny> fixtures);
 
+    /* ---- the recipe of a snapshot or build-and-run test (what `collector_cases` turns into a suite.h Case) ----
+       t.source("src/test/ldconst/ld.c").expectation(".../x86_64.expect")
+        .probe({.argv = {"v++", "--target=x86_64-linux-gnu", "-c", "ld.c", "-o", "@OBJECT@"},
+                .format = ProbeFormat::ElfData, .output_file = "@OBJECT@"}); */
+    struct ProbeSpec {
+        std::initializer_list<const char *> argv;
+        ProbeFormat format = ProbeFormat::Stderr;
+        const char *output_file = nullptr;
+        bool mask_x87_padding = false;
+        const char *expectation =
+            nullptr; /* this probe's own expectation file (default: the test's) */
+        const char *copy_directory =
+            nullptr; /* the job runs in a copy of this directory */
+    };
+    /* an argument "{AXIS}" in a probe's argv is the instance's value of AXIS (a flag set per target, per level) */
+    Test &source(
+        const char
+            *path); /* the main source: the case's directory is its directory */
+    Test &expectation(
+        const char *path); /* NAME.expect, when it is not source + ".expect" */
+    Test &probe(
+        const ProbeSpec &
+            spec); /* a compile run in process whose output is compared with the expectation */
+    Test &probe_argument(
+        const char *
+            argument); /* one more argument on the last probe's command line (a computed argv) */
+    Test &xfail(const char *item);   /* a known failure: the TODO.md item */
+    Test &timeout(int milliseconds); /* the case's limit */
+    Test &output_free();             /* only the exit status is checked */
+    Test &link_only();               /* built and linked, not run */
+    Test &compile_only();            /* compiled, not linked or run */
+    Test &
+    needs_process(); /* linked for the system's loader, run in a process of its own */
+    Test &stdin_text(const char *text); /* what the program reads */
+    Test &arguments(std::initializer_list<const char *>
+                        argv); /* the program's arguments after argv[0] */
+
   private:
     friend class Collector;
     friend int collector_run(const char *, Collector &, InstanceJudge, void *,
@@ -81,6 +118,33 @@ class Test
         Array<Binding> bindings = {};
         const char *why = nullptr;
     };
+    struct
+        OwnedProbe { /* a ProbeSpec whose argv is copied (an initializer_list dies with its statement) */
+        Array<const char *> argv;
+        ProbeFormat format = ProbeFormat::Stderr;
+        const char *output_file = nullptr;
+        bool mask_x87_padding = false;
+        const char *expectation = nullptr;
+        const char *copy_directory = nullptr;
+    };
+    struct Recipe {
+        const char *source = nullptr;
+        const char *expectation = nullptr;
+        Array<OwnedProbe> probes;
+        const char *xfail = nullptr;
+        int timeout_milliseconds = 0;
+        bool output_free = false, needs_process = false;
+        int build = 0; /* 0 run, 1 link only, 2 compile only */
+        const char *stdin_text = nullptr;
+        Array<const char *> arguments;
+    };
+    Recipe &recipe()
+    {
+        return recipe_;
+    }
+    friend int collector_cases(const char *, Collector &, const Host &,
+                               const Options &, Collected *);
+    Recipe recipe_;
     const char *name_ = nullptr;
     Array<Axis> axes_ = {};
     Array<Row> rows_ = {};
@@ -108,12 +172,19 @@ class Collector
     void describe(FILE *out);
 
   private:
+    friend int collector_cases(const char *, Collector &, const Host &,
+                               const Options &, Collected *);
     Array<Test *> tests_ = {};
     Array<char *> suite_drops_ = {};
     FixtureSet fixtures_ = {};
     friend int collector_run(const char *, Collector &, InstanceJudge, void *,
                              const Options &, bool);
 };
+
+/* the cases of a build-and-run or snapshot suite from the recipes of its tests: each instance becomes a Case of SUITE named
+   after its id (`case_add`, so a duplicate is an error as ever); a test without a source is an error of the suite */
+int collector_cases(const char *suite, Collector &collector, const Host &host,
+                    const Options &o, Collected *out);
 
 /* a suite whose cases are a list of names (`cases->names`, judged by position, `skipped` dropped): each name is a test of
    its own, so the cases go through the collector like any other (the same ids, `--collect-only`, fixtures to be added);
