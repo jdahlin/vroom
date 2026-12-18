@@ -832,10 +832,10 @@ over/over.match.class.deduct.1.cpp:21	pass
 over/over.match.class.deduct.1.cpp:22	pass
 over/over.match.class.deduct.1.cpp:23	pass
 over/over.match.class.deduct.1.cpp:30	refused
-over/over.match.class.deduct.1.cpp:50	refused
-over/over.match.class.deduct.1.cpp:51	refused
+over/over.match.class.deduct.1.cpp:50	pass
+over/over.match.class.deduct.1.cpp:51	pass
 over/over.match.class.deduct.1.cpp:52	pass
-over/over.match.class.deduct.1.cpp:54	refused
+over/over.match.class.deduct.1.cpp:54	pass
 over/over.match.class.deduct.1.cpp:55	pass
 over/over.match.class.deduct.1.cpp:63	pass
 over/over.match.class.deduct.1.cpp:76	pass
