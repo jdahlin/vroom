@@ -954,6 +954,8 @@ D	295:9	int ()
 D	10:34	const unsigned long
 D	14:29	const unsigned long
 @	CXX/class.access/class.friend/p1.cpp	-std=c++98
+D	21:6	void ()
+D	45:8	void ()
 D	74:8	void ()
 D	87:8	void ()
 D	91:8	void ()
@@ -990,6 +992,8 @@ E	337:5-337:17	prvalue	<bound member function type>
 E	337:5-337:19	prvalue	void
 E	378:17-378:43	lvalue	void *
 @	CXX/class.access/class.friend/p1.cpp	-std=c++11
+D	21:6	void ()
+D	45:8	void ()
 D	74:8	void ()
 D	87:8	void ()
 D	91:8	void ()
@@ -1026,6 +1030,8 @@ E	337:5-337:17	prvalue	<bound member function type>
 E	337:5-337:19	prvalue	void
 E	378:17-378:43	lvalue	void *
 @	CXX/class.access/class.friend/p1.cpp	-std=c++14
+D	21:6	void ()
+D	45:8	void ()
 D	74:8	void ()
 D	87:8	void ()
 D	91:8	void ()
@@ -1062,6 +1068,8 @@ E	337:5-337:17	prvalue	<bound member function type>
 E	337:5-337:19	prvalue	void
 E	378:17-378:43	lvalue	void *
 @	CXX/class.access/class.friend/p1.cpp	-std=gnu++17
+D	21:6	void ()
+D	45:8	void ()
 D	74:8	void ()
 D	87:8	void ()
 D	91:8	void ()

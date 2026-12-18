@@ -979,7 +979,7 @@ operand_field_masks_make()
                 m[op] |= static_cast<uint8_t>(8u << k);
         }
         /* the opcodes operand_iterator_init_lists gives a list of extra words, or none at all */
-        vir::Op o = static_cast<vir::Op>(op);
+        auto o = static_cast<vir::Op>(op);
         bool lists = o == vir::Op::Call || o == vir::Op::Ret ||
                      o == vir::Op::Invoke || o == vir::Op::Br ||
                      o == vir::Op::Asm || o == vir::Op::Asmgoto ||
