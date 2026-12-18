@@ -511,7 +511,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
         }
     }
     if (is_class_entity(e) && x.details().lambda)
-        return closure_type_name(e);
+        return closure_type_name(analysis.class_of(e));
     bool unnamed = !x.name && !x.details().linkage_name &&
                    (is_class_entity(e) || is_enum_entity(e));
     if (unnamed) {

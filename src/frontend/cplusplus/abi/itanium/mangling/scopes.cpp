@@ -336,7 +336,7 @@ static bool same_lambda_signature(TypeIndex a, TypeIndex b)
 
 /* whether closure type c's lambda has template-param-decls or a
    requires-clause of its own in its <lambda-sig> */
-bool ItaniumMangler::explicit_head(EntityIndex c) const
+bool ItaniumMangler::explicit_head(sema::Class c) const
 {
     const Entities &table = analysis.entity_table;
     EntityIndex call = table[c].details().call_operator;
@@ -350,7 +350,7 @@ bool ItaniumMangler::explicit_head(EntityIndex c) const
         analysis.lambda_constraint(table[c].details().lambda, trailing));
 }
 
-bool ItaniumMangler::closure_type_name(EntityIndex c)
+bool ItaniumMangler::closure_type_name(sema::Class c)
 {
     const Entities &table = analysis.entity_table;
     EntityIndex call = table[c].details().call_operator;
@@ -451,7 +451,8 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
         /* (a template-head of its own, template-param-decls or a
            requires-clause, is part of the <lambda-sig>: only lambdas
            without one are alike by their parameters' positions) */
-        bool positional = !explicit_head(c) && !explicit_head(other);
+        bool positional =
+            !explicit_head(c) && !explicit_head(analysis.class_of(other));
         bool alike = false;
         if (positional)
             alike = same_lambda_signature(

@@ -343,7 +343,7 @@ bool itanium_typeinfo_name(const SemanticAnalysis &analysis,
 }
 
 bool itanium_vtable_name(const SemanticAnalysis &analysis,
-                         const Preprocessor &pp, EntityIndex c,
+                         const Preprocessor &pp, sema::Class c,
                          common::Buffer *out)
 {
     ItaniumMangler m(analysis, pp, out, 2);
@@ -351,15 +351,15 @@ bool itanium_vtable_name(const SemanticAnalysis &analysis,
 }
 
 bool itanium_vtt_name(const SemanticAnalysis &analysis, const Preprocessor &pp,
-                      EntityIndex c, common::Buffer *out)
+                      sema::Class c, common::Buffer *out)
 {
     ItaniumMangler m(analysis, pp, out, 2);
     return m.vtt_name(c);
 }
 
 bool itanium_construction_vtable_name(const SemanticAnalysis &analysis,
-                                      const Preprocessor &pp, EntityIndex c,
-                                      uint64_t offset, EntityIndex base,
+                                      const Preprocessor &pp, sema::Class c,
+                                      uint64_t offset, sema::Class base,
                                       common::Buffer *out)
 {
     ItaniumMangler m(analysis, pp, out, 2);
