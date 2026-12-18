@@ -226,8 +226,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t pure_virtual = 0;
     /* __cxa_deleted_virtual, the slot of a destructor defined as deleted */
     uint32_t deleted_virtual = 0;
-    bool tables_elsewhere(EntityIndex k) const;
-    uint32_t vtable(EntityIndex k, TokenIndex at);
+    bool tables_elsewhere(sema::Class k) const;
+    uint32_t vtable(sema::Class k, TokenIndex at);
     /* [abi:rtti]: type t's std::type_info object, the symbol _ZTI <type>
        (the exception lowering's way to a thrown or caught type's: call
        typeinfo_address for the void * a __cxa_throw or a handler's match
@@ -238,7 +238,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        rules yet.  The table of a class's virtual table uses it too */
     uint32_t typeinfo(TypeIndex t, TokenIndex at) override;
     bool typeinfo_internal(TypeIndex t) const;
-    bool class_internal(EntityIndex k) const;
+    bool class_internal(sema::Class k) const;
     uint32_t typeinfo_class_vtable(const char *name);
     bool fundamental_typeinfos();
     OwnedArray<TypeIndex> typeinfo_types;
@@ -247,7 +247,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the library's virtual tables of the type_info classes, by name */
     OwnedArray<const char *> runtime_vtable_names;
     OwnedArray<uint32_t> runtime_vtables;
-    cc::AstQualifiedType vtable_type(EntityIndex k);
+    cc::AstQualifiedType vtable_type(sema::Class k);
     /* the address point of class k's virtual table: &vtable[2]
        ([abi:vtable-general]: after the offset to top and the RTTI
        pointer), a void ** */
@@ -259,8 +259,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     void define_table(uint32_t s, const OwnedArray<TableEntry> &entries);
     /* the table's initializer, its symbol s defined with it */
     bool table_definition(const TableSpec &t, uint32_t s, TokenIndex at);
-    uint32_t vtt(EntityIndex k, TokenIndex at);
-    uint32_t vtt_define(EntityIndex k, uint32_t table, int storage,
+    uint32_t vtt(sema::Class k, TokenIndex at);
+    uint32_t vtt_define(sema::Class k, uint32_t table, int storage,
                         uint32_t flags, TokenIndex at);
     /* lowering a constructor's or destructor's body as one variant
        ([abi:mangling-special-ctor-dtor]): 1 complete object, 2 base object
@@ -382,9 +382,9 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t vtt_group(EntityIndex k, uint32_t group) override;
     /* the element of class k's VTT that is the sub-VTT of its base
        subobject b, UINT32_MAX if b takes none; false: not found */
-    bool base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const;
+    bool base_sub_vtt(sema::Class k, EntityIndex b, uint32_t &index) const;
     /* the element of class k's VTT vtable group group is stored from */
-    uint32_t vtt_group_index(EntityIndex k, uint32_t group) const;
+    uint32_t vtt_group_index(sema::Class k, uint32_t group) const;
     codegen::SymbolIndex address_point(EntityIndex k, uint32_t group,
                                        int64_t *offset) override;
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
