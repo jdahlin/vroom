@@ -248,6 +248,9 @@ class UnitServices
     /* the back end's record of an asm statement that reads the thread
        pointer into its one register output; false: the target has none */
     virtual bool thread_pointer_asm(uint32_t *index) = 0;
+    /* an asm statement of a template with no operands of its own (the
+       registers are fixed by the descriptors the caller builds) */
+    virtual bool plain_asm(const char *text, uint32_t *index) = 0;
     /* mrs of a system register, its name a string of letters, digits, _ */
     virtual bool system_register_asm(const char *name, uint32_t *index) = 0;
     /* the no-operation coroutine's frame (two pointers, zero until stored)

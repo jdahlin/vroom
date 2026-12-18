@@ -677,6 +677,17 @@ bool CEmitter::thread_pointer_asm(uint32_t *index)
     return true;
 }
 
+bool CEmitter::plain_asm(const char *text, uint32_t *index)
+{
+    CEmitter *l = this;
+    cc::AstBuilderAsmOperand none = {};
+    uint32_t made =
+        cc::ast_builder_asm(l->c, {.text = text, .length = strlen(text)}, true,
+                            false, true, &none, 0, 0);
+    *index = cc::ast_builder_ast(l->c)->nodes[made].a;
+    return true;
+}
+
 bool CEmitter::system_register_asm(const char *name, uint32_t *index)
 {
     CEmitter *l = this;
