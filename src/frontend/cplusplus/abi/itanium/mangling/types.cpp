@@ -220,6 +220,17 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     }
     if (x.enclosing == 0 || is_std(x.enclosing))
         return unscoped_name(c) && class_template_args(c);
+    /* [impl.clang] a closure type of a default argument of a function that
+       is neither inline nor a specialization is unique to the translation
+       unit, $_N: its scope is the function's parameter scope, in a
+       namespace and no other scope (a template's has the template's
+       around it) */
+    if (!local && x.details().lambda && !closure_numbered(c) &&
+        table[x.enclosing].kind == Entity::Kind::BlockScope &&
+        (!table[x.enclosing].enclosing ||
+         table[table[x.enclosing].enclosing].kind ==
+             Entity::Kind::NamespaceEntity))
+        return unqualified_name(c);
     if (local) {
         /* [abi:mangling-scope]: a local class, or one nested in it */
         if (!local_name_scope(local))
