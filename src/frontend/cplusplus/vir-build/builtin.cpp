@@ -1214,7 +1214,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     named_inner = inner;
     named_flag = {};
     Address outer_object = named_object;
-    EntityIndex outer_destructor = named_destructor;
+    Optional<sema::Function> outer_destructor = named_destructor;
     named_destroyed = false;
     size_t outer_labels = label_scope, outer_gotos = goto_scope;
     label_scope = named_labels.size();

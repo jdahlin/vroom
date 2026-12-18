@@ -66,7 +66,7 @@ struct Saved {
    ([stmt.dcl]/2, [except.ctor]/3) */
 struct Cleanup {
     Value object;
-    EntityIndex destructor;
+    Optional<sema::Function> destructor;
     /* a base subobject's sub-VTT, none for a complete object */
     Value vtt;
     /* ... or the deallocation of a new-expression's storage
@@ -809,7 +809,7 @@ class Emitter
        length array's storage is released too */
     bool run_pad_cleanups(const Pad &p, bool handled);
     void clear_pad_flag(Value normal);
-    EntityIndex named_destructor;
+    Optional<sema::Function> named_destructor;
 
     /* every refusal goes through here: the first reason is kept */
     bool refuse(const char *reason)

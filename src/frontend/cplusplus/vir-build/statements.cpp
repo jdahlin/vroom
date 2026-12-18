@@ -31,7 +31,7 @@ bool Emitter::goto_statement(const SemanticNode &n)
         if (!leave(target.depth, false))
             return false;
         if (named_destroyed && !target.named &&
-            !destroy(named_object.at, a.function_of(named_destructor), {}))
+            !destroy(named_object.at, named_destructor.value(), {}))
             return false;
         b->branch(target.label);
         return true;
@@ -89,7 +89,7 @@ bool Emitter::identifier_label(const SemanticNode &n)
         if (!left)
             return false;
         if (g.named && !l.named &&
-            !destroy(named_object.at, a.function_of(named_destructor), {}))
+            !destroy(named_object.at, named_destructor.value(), {}))
             return false;
         b->branch(l.label);
     }

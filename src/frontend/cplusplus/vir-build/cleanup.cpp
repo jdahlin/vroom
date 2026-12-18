@@ -31,7 +31,7 @@ bool Emitter::destroy(Value object, sema::Function destructor, Value vtt)
 bool Emitter::cleanup_of(QualifiedType t, Value object, Cleanup &c) const
 {
     QualifiedType element;
-    EntityIndex d = a.index_of(a.emitted_destructor(t, element));
+    Optional<sema::Function> d = a.emitted_destructor(t, element);
     if (!d)
         return false;
     c = {.object = object, .destructor = d};
@@ -103,7 +103,7 @@ bool Emitter::run(const Cleanup &c)
         b->store(flag, b->integer(vir::Type::I32, 0));
     }
     if (!c.step) {
-        if (!destroy(c.object, a.function_of(c.destructor), c.vtt))
+        if (!destroy(c.object, c.destructor.value(), c.vtt))
             return false;
     } else {
         /* where a throwing element's destructor unwinds to; without it the
@@ -137,8 +137,7 @@ bool Emitter::run(const Cleanup &c)
                       false, false);
         cleanup_pad = to;
         cleanup_pad_set = padded;
-        if (!destroy(b->offset(c.object, offset), a.function_of(c.destructor),
-                     {}))
+        if (!destroy(b->offset(c.object, offset), c.destructor.value(), {}))
             return false;
         b->branch(head);
         b->place(end);
@@ -165,7 +164,7 @@ bool Emitter::may_throw(const Cleanup &c) const
         return c.function_throws;
     if (c.deallocation || !c.destructor)
         return false;
-    return !function_cannot_throw(a.entity_table[c.destructor]);
+    return !function_cannot_throw(a.entity_table[c.destructor.value()]);
 }
 
 bool Emitter::exit_cleanup(size_t i)
