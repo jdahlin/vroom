@@ -1,0 +1,35 @@
+# QEMU's own configure (meson underneath), compiler v++ in the *-vcc triplets and clang in the stock ones (the
+# reference).  Scope: x86_64-linux-user plus tools; the port runs `meson test` (the unit tests) inside the install.
+vcpkg_download_distfile(ARCHIVE
+    URLS "https://download.qemu.org/qemu-${VERSION}.tar.xz"
+    FILENAME "qemu-${VERSION}.tar.xz"
+    SHA512 40102a009a539f9e7836d7aa9d26a2b31bd796531fd684fc9d8a88aee1cfe3f4ed50e43c4e9fa5968465e3762fbc3e7e946120b4471c32a5941fdd224368cc6b)
+vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}")
+
+if(DEFINED ENV{VCC_BUILD})
+    set(vcc_bin "$ENV{VCC_BUILD}")
+else()
+    get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
+endif()
+if(VCPKG_CHAINLOAD_TOOLCHAIN_FILE MATCHES "vcc-toolchain")
+    set(QEMU_CC "${vcc_bin}/v++")
+    set(QEMU_CXX "${vcc_bin}/v++")
+else()
+    set(QEMU_CC clang)
+    set(QEMU_CXX clang++)
+endif()
+
+vcpkg_find_acquire_program(PYTHON3)
+set(build "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
+file(REMOVE_RECURSE "${build}")
+file(MAKE_DIRECTORY "${build}")
+vcpkg_execute_required_process(
+    COMMAND "${SOURCE_PATH}/configure" --cc=${QEMU_CC} --cxx=${QEMU_CXX} --host-cc=${QEMU_CC}
+        --prefix=${CURRENT_PACKAGES_DIR} --target-list=x86_64-linux-user --disable-system --disable-docs
+        --disable-werror --disable-download --python=${PYTHON3}
+    WORKING_DIRECTORY "${build}"
+    LOGNAME configure-${TARGET_TRIPLET})
+vcpkg_execute_required_process(COMMAND ninja WORKING_DIRECTORY "${build}" LOGNAME build-${TARGET_TRIPLET})
+vcpkg_execute_required_process(COMMAND ninja test WORKING_DIRECTORY "${build}" LOGNAME test-${TARGET_TRIPLET})
+vcpkg_execute_required_process(COMMAND ninja install WORKING_DIRECTORY "${build}" LOGNAME install-${TARGET_TRIPLET})
+file(INSTALL "${SOURCE_PATH}/COPYING" DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}" RENAME copyright)

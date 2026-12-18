@@ -196,8 +196,8 @@ VPRIV int directive_cfi(as::Context *a, as::Text w, const char *p,
             if (p < e && *p == ',')
                 p = as::whitespace_skip(p + 1, e);
         }
-        if (dbg)
-            return as::error_report(a, ".debug_frame is not supported");
+        /* selecting .debug_frame is accepted; a frame described while it is selected is the error (eh_frame_emit) */
+        a->cfi_debug_frame_selected = dbg;
         a->cfi_eh_frame_selected = !eh;
         return 0;
     }
@@ -382,7 +382,13 @@ VPRIV void eh_frame_emit(as::Context *a)
         as::error_report(a, "unfinished frame");
         return;
     }
-    if (!a->frame_description_count || a->cfi_eh_frame_selected)
+    if (!a->frame_description_count)
+        return;
+    if (a->cfi_debug_frame_selected) {
+        as::error_report(a, ".debug_frame is not supported");
+        return;
+    }
+    if (a->cfi_eh_frame_selected)
         return;
     int x86 = o->machine == obj::EmX8664, coff = o->format == obj::ObjCoff;
     /* COFF (MC for x86_64-w64-mingw32): a data alignment factor of -4 and absolute 8-byte FDE addresses */
