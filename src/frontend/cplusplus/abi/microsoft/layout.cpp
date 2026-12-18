@@ -136,13 +136,12 @@ static bool has_empty_subobject(sema::Class c, unsigned depth)
     const SemanticAnalysis &analysis = sema::current_analysis();
     if (depth >= 256)
         return true;
-    const Entity &x = analysis.entity_table[c];
     for (sema::Base id : c.bases()) {
         if (empty_record(id.cls()) || has_empty_subobject(id.cls(), depth + 1))
             return true;
     }
     bool found = false;
-    for (sema::Field id : analysis.members_of(x)) {
+    for (sema::Field id : c.members()) {
         const Entity &member = analysis.entity_table[id];
         found = found || (!member.base_subobject &&
                           type_has_empty_subobject(member.type, depth));
@@ -181,7 +180,7 @@ static bool empty_extent_unmodelled(sema::Class c, unsigned depth)
     const Entity &e = analysis.entity_table[c];
     if (e.details().requested_alignment)
         return true;
-    for (sema::Field m : analysis.members_of(e)) {
+    for (sema::Field m : c.members()) {
         if (!analysis.entity_table[m].base_subobject)
             return true;
     }
@@ -321,7 +320,7 @@ static bool class_layout_first(sema::Class index, MicrosoftLayout &out,
     /* an empty member beside an empty base: MSVC's placement is refused */
     bool has_empty_member = false;
     uint32_t listed_bases = 0;
-    for (sema::Field id : analysis.members_of(x)) {
+    for (sema::Field id : index.members()) {
         const Entity &member = analysis.entity_table[id];
         const Type &t = analysis.type_table[member.type.unqualified()];
         if (member.base_subobject) {
@@ -632,7 +631,7 @@ static bool holds_no_bytes(sema::Class c, unsigned depth)
     const Entity &x = analysis.entity_table[c];
     if (depth >= 256 || x.details().dynamic)
         return false;
-    for (sema::Field id : analysis.members_of(x)) {
+    for (sema::Field id : c.members()) {
         const Entity &member = analysis.entity_table[id];
         if (member.bit_field)
             return false;
@@ -663,7 +662,6 @@ static bool ends_with_zero_sized(sema::Class c, unsigned depth)
         return true;
     if (depth >= 256)
         return false;
-    const Entity &x = analysis.entity_table[c];
     bool ends = false;
     OwnedArray<sema::Base> order;
     bases_in_layout_order(c, order);
@@ -671,7 +669,7 @@ static bool ends_with_zero_sized(sema::Class c, unsigned depth)
         ends = ends_with_zero_sized(
             analysis.base_class_of(order[order.size() - 1]), depth + 1);
     }
-    for (sema::Field id : analysis.members_of(x)) {
+    for (sema::Field id : c.members()) {
         const Entity &member = analysis.entity_table[id];
         if (member.base_subobject)
             continue;

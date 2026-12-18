@@ -1855,8 +1855,7 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
    initializer is initialized by it after the zeros ([class.mem]/10) */
 bool SemanticAnalysis::has_default_member_initializer(sema::Class c) const
 {
-    const Entity &k = entity_table[c];
-    for (sema::Field member_index : members_of(k)) {
+    for (sema::Field member_index : c.members()) {
         const Entity &m = entity_table[member_index];
         if (m.details().default_initializer)
             return true;
@@ -1875,8 +1874,7 @@ bool SemanticAnalysis::has_default_member_initializer(sema::Class c) const
    none reads a member, or anything, before its lifetime */
 bool SemanticAnalysis::default_initializers_name_nothing(sema::Class c) const
 {
-    const Entity &k = entity_table[c];
-    for (sema::Field member_index : members_of(k)) {
+    for (sema::Field member_index : c.members()) {
         const Entity &m = entity_table[member_index];
         if (m.details().default_initializer &&
             !initializer_names_nothing(m.details().default_initializer))
@@ -5150,8 +5148,8 @@ Constness SemanticAnalysis::derived_object_place(
             whole.value.kind != ConstantValue::Kind::ClassObject ||
             !whole.value.designator)
             return CONST_UNKNOWN;
-        const Entity &held = entity_table[whole.value.designator];
-        for (sema::Field member_index : members_of(held))
+        for (sema::Field member_index :
+             class_of(whole.value.designator).members())
             if (member_index == base)
                 return CONST_UNKNOWN;
         return CONST_NOT_CONSTANT_NOTE(rule_note::cast_dynamic_type);
@@ -10843,7 +10841,7 @@ bool SemanticAnalysis::bases_construct_nothing(sema::Class c) const
         if (x.details().constructor_template ||
             x.details().constructor_templates)
             return false;
-        for (sema::Field member : members_of(x))
+        for (sema::Field member : k.members())
             if (entity_table[member].details().default_initializer)
                 return false;
         bool provided = false;

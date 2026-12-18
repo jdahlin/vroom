@@ -3629,7 +3629,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
     if (c.is_union()) {
         VTRY(union_members, cxx03_union_members(c, n));
     }
-    for (sema::Field member_index : members_of(x)) {
+    for (sema::Field member_index : c.members()) {
         const Entity &m = entity_table[member_index];
         QualifiedType t = m.type;
         const Optional<sema::ArrayType> ar = as_array_type(t);
@@ -5221,8 +5221,8 @@ AnalysisResult SemanticAnalysis::parenthesized_values(
         if (w.is(SyntaxKind::BracedInitList))
             return class_list_initialization(n, written, type, true, result);
     /* (a reference member's temporary: the list's path has its storage) */
-    const Entity &x = entity_table[type_table[type.unqualified()].entity];
-    for (sema::Field member_index : members_of(x)) {
+    for (sema::Field member_index :
+         class_of(type_table[type.unqualified()].entity).members()) {
         Type::Kind k = type_table[member_index.type().unqualified()].kind;
         if (k == Type::Kind::LvalueReference ||
             k == Type::Kind::RvalueReference)

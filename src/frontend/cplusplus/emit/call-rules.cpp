@@ -50,8 +50,7 @@ bool built_in_place(QualifiedType t)
 bool holds_address(EntityIndex class_entity)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
-    const Entity &x = analysis.entity_table[class_entity];
-    for (sema::Field member : analysis.members_of(x)) {
+    for (sema::Field member : analysis.class_of(class_entity).members()) {
         QualifiedType t = analysis.entity_table[member].type;
         while (analysis.type_table[t.unqualified()].kind == Type::Kind::Array)
             t = analysis.type_table[t.unqualified()].operand;

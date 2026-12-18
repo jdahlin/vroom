@@ -314,11 +314,10 @@ static bool assign_trait(int which)
 bool SemanticAnalysis::pod_before_cxx11(sema::Class c, bool &answer)
 {
     answer = false;
-    const Entity &x = entity_table[c];
     for (sema::Function ctor : c.constructors())
         if (!ctor.implicit())
             return true;
-    for (sema::Field member : members_of(x)) {
+    for (sema::Field member : c.members()) {
         const Entity &m = entity_table[member];
         if (m.base_subobject)
             return true;

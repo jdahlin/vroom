@@ -86,7 +86,7 @@ bool empty_class(sema::Class c)
        pointer */
     if (x.details().dynamic)
         return false;
-    for (sema::Field member_index : a.members_of(x)) {
+    for (sema::Field member_index : c.members()) {
         const Entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.details().bit_width)
             continue;
@@ -136,7 +136,7 @@ bool pod_for_layout(sema::Class c)
     for (sema::Function k : a.constructors_of(x))
         if (!keeps_pod(k))
             return false;
-    for (sema::Field member_index : a.members_of(x)) {
+    for (sema::Field member_index : c.members()) {
         const Entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.name)
             continue;

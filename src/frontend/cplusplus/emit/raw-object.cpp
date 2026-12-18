@@ -703,7 +703,7 @@ bool ConstantData::null_member_pointers(QualifiedType t, uint64_t base,
     const Entity &x = analysis.entity_table[r.entity];
     if (x.details().virtual_base_count)
         return false;
-    for (sema::Field member : analysis.members_of(x)) {
+    for (sema::Field member : analysis.class_of(r.entity).members()) {
         const Entity &m = analysis.entity_table[member];
         if (m.bit_field)
             continue;

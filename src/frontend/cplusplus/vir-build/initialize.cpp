@@ -609,7 +609,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         if (n.as<SemanticNode::Kind::InitializerList>().union_member())
             chosen = n.entity_a();
         else
-            for (sema::Field m : a.members_of(c))
+            for (sema::Field m : a.class_of(k.entity).members())
                 if (!chosen && a.initializer_member(a.field_of(m)))
                     chosen = m;
         if (initializer_list_node.elements_count() != 1 || !chosen ||
@@ -629,7 +629,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         at_offset = 0;
     }
     uint32_t i = 0;
-    for (sema::Field m : a.members_of(c)) {
+    for (sema::Field m : a.class_of(k.entity).members()) {
         const Entity &member = a.entity_table[m];
         /* [class.bit]/2: an unnamed bit-field is no member */
         if (member.bit_field && !a.initializer_member(a.field_of(m)))
