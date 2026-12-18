@@ -4,26 +4,19 @@
 // type through EnableIf<LifetimeBoundK<K, true>> whose alias body mentions
 // Cond::value.
 // EXPECT: pass
-template <bool B, typename T = int>
-struct EnableIfT {};
-
-template <typename T>
-struct EnableIfT<true, T> {
-    using type = T;
-};
+#include <type_traits>
 
 template <typename Cond>
-using EnableIf = typename EnableIfT<Cond::value, int>::type;
+using EnableIf = std::enable_if_t<Cond::value, int>;
 
 template <typename K, bool B, typename P = K *>
-struct CondT {
-    static constexpr bool value = B;
-};
+struct CondT : std::integral_constant<bool, B> {};
 
 template <typename T>
 struct Map {
     template <typename K = T, typename... Args,
-              EnableIf<CondT<K, true>> = 0>
+              EnableIf<CondT<K, true>> = 0,
+              std::enable_if_t<!std::is_same_v<K, int>, int> = 0>
     void try_emplace(const K &, Args &&...)
     {
     }

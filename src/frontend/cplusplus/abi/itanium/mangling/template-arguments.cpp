@@ -49,16 +49,20 @@ bool ItaniumMangler::non_type_parameter_type(EntityIndex c, uint32_t i,
                                              QualifiedType declared)
 {
     ItaniumEncoder::Mark before = enc.position();
+    size_t shown = enc.hide_candidates();
     const char *refused_before = refused;
     alias_value_refused = false;
-    if (type(declared))
+    if (type(declared)) {
+        enc.show_candidates(shown);
         return true;
-    if (refused_before[0])
+    }
+    if (refused_before[0]) {
+        enc.show_candidates(shown);
         return false;
+    }
     const char *why = refused, *where = refused_in;
     refused = "";
     enc.rewind(before);
-    size_t shown = enc.hide_candidates();
     uint64_t written = template_params_written;
     alias_value_trial = true;
     bool resolved = type(declared) && written == template_params_written;
