@@ -3028,6 +3028,39 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                             r = initialize_with(item, expanded[0], type,
                                                 InitForm::Direct)
                                     .into(value);
+                        } else if (expanded.size() == 1 &&
+                                   entity_table[e].field == UINT32_MAX) {
+                            /* T(static_cast<Args &&>(args)...) of an empty
+                               base, as T(arg) ([temp.variadic]/7) */
+                            VTRY(rb, initialize_with(item, expanded[0], type,
+                                                     InitForm::Direct)
+                                         .into(value));
+                            set_slot(
+                                slot, id,
+                                statement_node(
+                                    SemanticNode::Kind::ExpressionStatement, id,
+                                    value.node));
+                            continue;
+                        } else if (expanded.size() == 1) {
+                            /* as T(arg) of a base without constructors,
+                               copied from its own class's expression: its
+                               bytes, where it has no tail padding a later
+                               member may use */
+                            ExpressionMeaning source = expanded[0];
+                            const Entity &base = entity_table[record.entity];
+                            if (record.kind != Type::Kind::ClassType ||
+                                source.type.unqualified() !=
+                                    type.unqualified() ||
+                                !copies_bytes(class_of(type)) ||
+                                base.details().data_size != base.object_size())
+                                return not_supported_because(
+                                    item, "class.base.init",
+                                    "a base class initialized from a single "
+                                    "expression that is not a constructor "
+                                    "call");
+                            r = initialize_with(item, source, type,
+                                                InitForm::Direct)
+                                    .into(value);
                         } else {
                             return not_supported_because(
                                 item, "temp.variadic",
