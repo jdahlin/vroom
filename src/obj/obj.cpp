@@ -10,7 +10,8 @@
 #include "port/job-regions.h"
 
 constexpr auto FRAG_CAP =
-    1u << 20; /* frag ids: sections grow up, subsections down */
+    1u << 23; /* frag ids: sections grow up, subsections down (address space
+                 only: it is mapped where touched) */
 #define ARENA_CAP ((size_t)1 << 32)
 #define SYMS_CAP ((size_t)256 << 20)
 #define FIX_CAP ((size_t)1 << 30)
@@ -554,7 +555,7 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
         cap = 256 - sizeof(obj::ElfChunk);
     }
     if (cap > (1u << 20))
-        cap = 1u << 20;
+        cap = 1u << 23;
     if (cap < n)
         cap = n;
     auto *c = static_cast<obj::ElfChunk *>(
