@@ -12,51 +12,26 @@
 namespace cplusplus::sema
 {
 
-inline bool Class::complete(const SemanticAnalysis &analysis) const
-{
-    VCHECK(&analysis == &current_analysis());
-    return size(analysis) != 0;
-}
 inline bool Class::complete() const
 {
-    return complete(current_analysis());
-}
-inline uint64_t Class::size(const SemanticAnalysis &analysis) const
-{
-    VCHECK(&analysis == &current_analysis());
-    return entity(analysis).details().size;
+    return size() != 0;
 }
 inline uint64_t Class::size() const
 {
-    return size(current_analysis());
-}
-inline bool Class::is_union(const SemanticAnalysis &analysis) const
-{
-    VCHECK(&analysis == &current_analysis());
-    return entity(analysis).union_;
+    return entity(current_analysis()).details().size;
 }
 inline bool Class::is_union() const
 {
-    return is_union(current_analysis());
-}
-inline bool Class::dynamic(const SemanticAnalysis &analysis) const
-{
-    VCHECK(&analysis == &current_analysis());
-    return entity(analysis).details().dynamic;
+    return entity(current_analysis()).union_;
 }
 inline bool Class::dynamic() const
 {
-    return dynamic(current_analysis());
-}
-inline bool Class::is_anonymous(const SemanticAnalysis &analysis) const
-{
-    VCHECK(&analysis == &current_analysis());
-    return static_cast<bool>(
-        analysis.entity_table[id].details().anonymous_object);
+    return entity(current_analysis()).details().dynamic;
 }
 inline bool Class::is_anonymous() const
 {
-    return is_anonymous(current_analysis());
+    return static_cast<bool>(
+        current_analysis().entity_table[id].details().anonymous_object);
 }
 
 inline bool Class::destructor_is_deleted(const SemanticAnalysis &analysis) const
@@ -72,14 +47,9 @@ Class::destructor_is_user_provided(const SemanticAnalysis &analysis) const
            !analysis.entity_table[destructor(analysis)].implicit;
 }
 
-inline bool Class::has_virtual_bases(const SemanticAnalysis &analysis) const
-{
-    VCHECK(&analysis == &current_analysis());
-    return entity(analysis).details().virtual_base_count != 0;
-}
 inline bool Class::has_virtual_bases() const
 {
-    return has_virtual_bases(current_analysis());
+    return entity(current_analysis()).details().virtual_base_count != 0;
 }
 inline bool Class::aggregate(const SemanticAnalysis &analysis) const
 {

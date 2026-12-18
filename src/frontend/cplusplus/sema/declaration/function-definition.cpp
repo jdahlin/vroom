@@ -529,7 +529,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            reports it at the class */
         OwnedArray<sema::Class> subobjects;
         const sema::Class owner = class_of(entity_table[f].enclosing);
-        if (!owner.is_union(*this))
+        if (!owner.is_union())
             subobject_classes(owner, subobjects, false);
         for (sema::Class sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&

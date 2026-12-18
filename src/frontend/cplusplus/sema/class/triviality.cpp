@@ -99,7 +99,7 @@ bool SemanticAnalysis::trivial_special_members(sema::Class c) const
           ImplicitMember::MoveConstructor, ImplicitMember::CopyAssignment,
           ImplicitMember::MoveAssignment})
         special_members(c, kind, members);
-    bool trivial = !c.dynamic(*this) && !destroys(c);
+    bool trivial = !c.dynamic() && !destroys(c);
     for (sema::Function f : members)
         trivial &= entity_table[f].trivial;
     return trivial;

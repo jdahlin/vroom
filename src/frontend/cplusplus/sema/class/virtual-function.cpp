@@ -87,7 +87,7 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
     for (QualifiedType parameter : p) {
         Optional<sema::Class> of = as_class(referenced_type(parameter));
         unrelated = of && of.value() != cls.value() &&
-                    !cls->derives_from(*this, of.value());
+                    !cls->derives_from(of.value());
         if (unrelated)
             break;
     }
@@ -235,7 +235,7 @@ SemanticAnalysis::returned_at_start(Optional<sema::Class> k_class,
     Optional<sema::Field> primary = primary_field;
     if (k == base)
         return true;
-    if (!base.dynamic(*this)) {
+    if (!base.dynamic()) {
         if (k == c) {
             /* (an empty base of a dynamic class shares its offset 0) */
             if (empty_class(base) &&
@@ -346,7 +346,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
          entity_table[e].details().implemented ==
              PreprocessingOpOrPunc::EqualEqual &&
          function_of(e).defaulted_as_declared(*this)) ||
-        c.is_union(*this))
+        c.is_union())
         /* a defaulted virtual operator==, which a defaulted operator<=>
            declares again ([class.compare.default]/4), [class.union]/2's "A
            union shall not have virtual functions": not analysed (a
@@ -480,7 +480,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
             Optional<sema::Class> derived = returned_class(e),
                                   base =
                                       returned_class(function_of(overridden));
-            if (derived && base && derived->derives_from(*this, base.value()) &&
+            if (derived && base && derived->derives_from(base.value()) &&
                 !nonvirtual_subobjects(derived.value(), base.value()))
                 return not_supported_because(
                     declaration, "class.virtual",
@@ -647,7 +647,7 @@ Optional<sema::Field> SemanticAnalysis::primary_base_choice(sema::Class c) const
         if (entity_table[specifier].virtual_base)
             continue;
         Optional<sema::Class> base = as_class(base_class_of(specifier));
-        if (base && base->dynamic(*this))
+        if (base && base->dynamic())
             return field_of(specifier);
     }
     return {};
@@ -710,7 +710,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             subobjects.append(base);
         Optional<sema::Class> chosen, first;
         for (sema::Class v : virtual_order) {
-            if (!v.dynamic(*this) ||
+            if (!v.dynamic() ||
                 entity_table[v.index()].details().nv_size != pointer_size())
                 continue;
             if (!first)
@@ -1328,7 +1328,7 @@ bool SemanticAnalysis::abstract_class(QualifiedType t) const
 SemanticIndex SemanticAnalysis::vtable_pointer_store(sema::Class c,
                                                      TokenIndex at)
 {
-    if (!c.dynamic(*this))
+    if (!c.dynamic())
         return {};
     ExpressionMeaning self;
     if (this_pointer(at, self) != AnalysisResult::WellFormed)

@@ -142,8 +142,7 @@ bool SemanticAnalysis::implicit_is_bytewise(sema::Class c,
                                             bool constructs) const
 {
     const Entity &x = entity_table[c];
-    if (c.dynamic(*this) || c.has_virtual_bases(*this) ||
-        x.closure_assignment_deleted)
+    if (c.dynamic() || c.has_virtual_bases() || x.closure_assignment_deleted)
         return false;
     for (sema::Field e : members_of(x)) {
         const Entity &m = entity_table[e];
@@ -289,7 +288,7 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(sema::Class c,
 {
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->complete(*this))
+    if (!cls || !cls->complete())
         return AnalysisResult::WellFormed;
     if (entity_table[c].bytewise_assignment &&
         !entity_table.find(c, operator_name(PreprocessingOpOrPunc::Equal)))

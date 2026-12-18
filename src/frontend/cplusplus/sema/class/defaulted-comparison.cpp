@@ -443,7 +443,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         return defaulted_inequality(at, parameters, of_class, block);
     /* [class.eq]/3: the expanded list of subobjects: the direct base
        classes in order, then the members ([class.compare.default]/6) */
-    if (compared.has_virtual_bases(*this))
+    if (compared.has_virtual_bases())
         return not_supported_because(
             current_declaration, "class.compare.default",
             "a defaulted comparison of a class with virtual bases");

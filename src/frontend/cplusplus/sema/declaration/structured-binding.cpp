@@ -494,7 +494,7 @@ SemanticAnalysis::binding_members_class(SyntaxRef n, sema::Class c,
 {
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->complete(*this) || cls->has_virtual_bases(*this))
+    if (!cls || !cls->complete() || cls->has_virtual_bases())
         return not_supported_because(
             n, "dcl.struct.bind",
             "an incomplete class or one with virtual bases");

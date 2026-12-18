@@ -133,7 +133,7 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
                 return explicit_conversion(n, to, m, CastKind::Static);
         }
         Optional<sema::Class> source = as_class(src);
-        if (!source || !source->polymorphic(*this))
+        if (!source || !source->polymorphic())
             return ill_formed(
                 n, "the operand of a runtime dynamic_cast shall be polymorphic",
                 "expr.dynamic.cast");
@@ -207,7 +207,7 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     if (src == dst || base_step(class_or_none(src), class_of(dst), ambiguous))
         return explicit_conversion(n, to, m, CastKind::Static);
     Optional<sema::Class> source = as_class(src);
-    if (!source || !source->polymorphic(*this))
+    if (!source || !source->polymorphic())
         return ill_formed(
             n, "the operand of a runtime dynamic_cast shall be polymorphic",
             "expr.dynamic.cast");

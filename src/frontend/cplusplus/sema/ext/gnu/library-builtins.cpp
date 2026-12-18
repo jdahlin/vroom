@@ -957,7 +957,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
                     "on an object of a class that is not "
                     "trivially copyable");
             require_complete(c);
-            uint64_t bytes = c.size(*this);
+            uint64_t bytes = c.size();
             if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8 &&
                 bytes != 16)
                 return not_supported_builtin(
@@ -1345,7 +1345,7 @@ SemanticAnalysis::vtable_pointer_result(SyntaxRef n, sema::Function called,
                           "with a complete type",
                           "ext.clang");
     Optional<sema::Class> cls = as_class(pointee);
-    if (!cls || !cls->polymorphic(*this))
+    if (!cls || !cls->polymorphic())
         return ill_formed(n,
                           "__builtin_get_vtable_pointer requires an argument "
                           "of polymorphic class pointer type",

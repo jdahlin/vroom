@@ -140,7 +140,7 @@ AnalysisResult SemanticAnalysis::class_specifier(ClassSpecifier n,
             entity_table.bind(held_in, name, e);
             note_held(declared_of(e));
         } else if (Optional<sema::Class> declared = as_class(e);
-                   declared && !declared->complete(*this)) {
+                   declared && !declared->complete()) {
             /* (a complete class, a second definition of which is the
                error, stays the class it is: others derive from it) */
             entity_table[e].kind = Entity::Kind::None;
@@ -286,7 +286,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
-    if (in_block && (!u.is_union(*this) || !trivial_class(u)))
+    if (in_block && (!u.is_union() || !trivial_class(u)))
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
@@ -347,7 +347,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     class_members.append(e);
     entity_table[c].member_count++;
     entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
-    if (!u.is_union(*this)) {
+    if (!u.is_union()) {
         VTRY(struct_members, cxx03_union_members(class_of(u), n));
     }
     if (entity_table[c].union_ && variant_initialized(field_of(e)))
@@ -1379,7 +1379,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            modelled: the class keeps the Itanium layout, which the lowering's
            own vtables and base offsets follow; it is not cl.exe's, so such
            a class does not interoperate with MSVC-built code */
-        if (layout_rule[0] && cls.has_virtual_bases(*this))
+        if (layout_rule[0] && cls.has_virtual_bases())
             layout_rule = itanium_class_layout(*this, cls);
     } else
         layout_rule = itanium_class_layout(*this, cls);
@@ -2310,7 +2310,7 @@ bool SemanticAnalysis::is_aggregate(sema::Class c) const
     const Entity &x = entity_table[c];
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     /* /1.3: "no virtual functions" */
-    if (cls->dynamic(*this))
+    if (cls->dynamic())
         return false;
     /* [dcl.init.aggr]/1.1: "no user-declared or inherited constructors"
        (C++20); "no user-provided, explicit, or inherited constructors"
@@ -3746,7 +3746,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                 d, "class.abstract",
                 "an initializer on a member declaration that declares no "
                 "variable");
-        if (c.is_union(*this)) {
+        if (c.is_union()) {
             /* [class.union]/2: "At most one variant member of a union may
                have a default member initializer" */
             const Entity &x = entity_table[c];
@@ -4282,7 +4282,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
            ([dcl.inline])" */
         /* clang, in every edition: "constexpr member function not allowed in
            struct with virtual base class" */
-        if (s.constexpr_ && !is_static && c.has_virtual_bases(*this))
+        if (s.constexpr_ && !is_static && c.has_virtual_bases())
             return ill_formed(declaration,
                               "a constexpr member function is not allowed in "
                               "a class with virtual base classes",
@@ -4439,7 +4439,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                        "dcl.inline");
         /* a copy: size_of_type and define_class_instantiation can grow type_table */
         const struct Type record = type_table[type.unqualified()];
-        if (c.is_union(*this) &&
+        if (c.is_union() &&
             (record.kind == Type::Kind::LvalueReference ||
              record.kind == Type::Kind::RvalueReference) &&
             !tokens.files.behavior.microsoft_extensions)

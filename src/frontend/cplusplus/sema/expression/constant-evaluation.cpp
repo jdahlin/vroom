@@ -1587,7 +1587,7 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
            of empty classes and unions of no member [impl.clang]; a union's
            copy reads its member) */
         const struct Type &t = type_table[m.type.unqualified()];
-        if (!cls->is_union(*this) && t.kind == Type::Kind::ClassType &&
+        if (!cls->is_union() && t.kind == Type::Kind::ClassType &&
             copy_reads_nothing(class_of(t.entity), true))
             continue;
         if (m.mutable_member || has_mutable_subobject(m.type))
@@ -9513,7 +9513,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                 Optional<sema::Class> held = as_class(vtable_returns[slot]);
                 if (vtable_slots[slot] == index_of(function) && held &&
                     single_nonvirtual_path(got.value(), held.value()) &&
-                    held->derives_from(*this, expected.value()))
+                    held->derives_from(expected.value()))
                     through = held.value();
             }
         OwnedArray<sema::Field> steps, rest;

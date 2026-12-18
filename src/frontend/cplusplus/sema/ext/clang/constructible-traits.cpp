@@ -148,7 +148,7 @@ bool SemanticAnalysis::default_initializer_pending(sema::Class c) const
         Optional<sema::Class> enc = as_class(e);
         if (!enc)
             break;
-        if (!enc->complete(*this))
+        if (!enc->complete())
             return true;
     }
     return false;
@@ -245,14 +245,14 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
            required complete here (libc++'s allocator of a container's
            element) */
         uint32_t record = entity_table[c].instantiation.number();
-        if (record && !cls->defined(*this) && !cls->complete(*this) &&
+        if (record && !cls->defined(*this) && !cls->complete() &&
             !instantiations[InstantiationRef::from_number(record)].defining &&
             instantiations[InstantiationRef::from_number(record)]
                     .specialization == c) {
             Optional<sema::Declared> done = declared_or_none(c);
             VTRY(defined, define_class_outside(n, record - 1, done));
         }
-        if (!cls->complete(*this))
+        if (!cls->complete())
             return not_supported_because(
                 n, "dcl.init",
                 "a constructibility trait of a class that has no size");

@@ -168,20 +168,14 @@ class Class : public Declared
     /* false for one given up after an error */
     bool declared(const SemanticAnalysis &analysis) const;
     /* [class.mem]/6: defined, with its size known */
-    bool complete(const SemanticAnalysis &analysis) const;
     bool complete() const;
-    uint64_t size(const SemanticAnalysis &analysis) const;
     uint64_t size() const;
-    bool is_union(const SemanticAnalysis &analysis) const;
     bool is_union() const;
     /* [abi:definitions] dynamic class: it has a virtual function or a
        virtual base, so a virtual table pointer */
-    bool dynamic(const SemanticAnalysis &analysis) const;
     bool dynamic() const;
-    bool has_virtual_bases(const SemanticAnalysis &analysis) const;
     bool has_virtual_bases() const;
     /* the class of an anonymous union or struct */
-    bool is_anonymous(const SemanticAnalysis &analysis) const;
     bool is_anonymous() const;
     /* [class.dtor]: its declared destructor */
     bool destructor_is_deleted(const SemanticAnalysis &analysis) const;
@@ -193,15 +187,15 @@ class Class : public Declared
 
     /* [class.prop]/2: no non-static data member but bit-fields of size zero,
        no virtual function or base, every base empty; not a union */
-    bool empty(const SemanticAnalysis &analysis) const;
+    bool empty() const;
     /* [class.virtual]/1: it declares or inherits a virtual function (a
        virtual base alone does not make it so) */
-    bool polymorphic(const SemanticAnalysis &analysis) const;
+    bool polymorphic() const;
     /* [class.dtor]/9: its destructor, or that of a base, is virtual */
-    bool has_virtual_destructor(const SemanticAnalysis &analysis) const;
+    bool has_virtual_destructor() const;
     /* [class.derived]/2: whether base is a direct or indirect base class of
        it, virtual ones included */
-    bool derives_from(const SemanticAnalysis &analysis, Class base) const;
+    bool derives_from(Class base) const;
 
     /* its non-static data members in declaration order, without the base
        subobjects class_members lists among them; with the unnamed

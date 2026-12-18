@@ -63,7 +63,7 @@ bool SemanticAnalysis::destructor_deleted_in(
         return false;
     /* (only a class with virtual bases is met again: one of them is a
        base of several of its subobjects) */
-    if (cls->has_virtual_bases(*this)) {
+    if (cls->has_virtual_bases()) {
         for (sema::Class met : seen)
             if (met == c)
                 return false;
@@ -71,7 +71,7 @@ bool SemanticAnalysis::destructor_deleted_in(
     }
     /* an anonymous union's destructor is never invoked: its owner's
        checks its variant members (below) */
-    if (c.is_anonymous(*this) && c.is_union(*this))
+    if (c.is_anonymous() && c.is_union())
         return false;
     /* (C++03: no deleted destructor, its error reported at the class) */
     for (sema::Class reported : cxx03_ill_formed_destructors)
@@ -89,10 +89,10 @@ bool SemanticAnalysis::destructor_deleted_in(
         const struct Type &t = type_table[field.type(*this).unqualified()];
         if (t.kind == Type::Kind::ClassType) {
             const sema::Class inner = class_of(t.entity);
-            if (inner.is_anonymous(*this) && inner.is_union(*this))
+            if (inner.is_anonymous() && inner.is_union())
                 owner = inner;
         }
-        if (owner == c && !c.is_union(*this))
+        if (owner == c && !c.is_union())
             continue;
         for (sema::Field variant : owner.data_members(*this)) {
             Optional<sema::Class> vk = element_class(variant.type(*this));

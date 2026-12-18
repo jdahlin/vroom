@@ -78,7 +78,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
     Optional<sema::Class> cls = as_class(c);
     if (!cls || !cls->defined(*this))
         return Constness::Unknown;
-    if (cls->has_virtual_bases(*this))
+    if (cls->has_virtual_bases())
         return Constness::NotConstant;
     const Entity &x = entity_table[c];
     bool uninitialized_allowed =
@@ -129,17 +129,17 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
         const struct Type &mk = type_table[t.unqualified()];
         if (mk.kind == Type::Kind::ClassType) {
             Constness k = subobject_class(mk.entity);
-            if (cls->is_union(*this)) {
+            if (cls->is_union()) {
                 if (k == Constness::Constant)
                     union_initialized = true;
                 continue;
             }
             result = both(result, k);
-        } else if (!cls->is_union(*this) && !uninitialized_allowed) {
+        } else if (!cls->is_union() && !uninitialized_allowed) {
             result = Constness::NotConstant;
         }
     }
-    if (cls->is_union(*this) && x.member_count && !union_initialized &&
+    if (cls->is_union() && x.member_count && !union_initialized &&
         !uninitialized_allowed)
         result = Constness::NotConstant;
     return result;
@@ -232,7 +232,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
     /* before C++20 the destructor must be trivial: a union with a variant
        member of a class with a non-trivial one has it deleted, and is
        not literal (clang's __is_literal, llvm-project issue 85550) */
-    if (cls->is_union(*this) &&
+    if (cls->is_union() &&
         !tokens.files.behavior.has(LanguageFeature::ConstexprDestructors)) {
         for (EntityIndex member_index : cls->members(*this)) {
             QualifiedType m = entity_table[member_index].type;
@@ -243,7 +243,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
                 return Constness::NotConstant;
         }
     }
-    if (cls->is_union(*this) && x.member_count)
+    if (cls->is_union() && x.member_count)
         members = Constness::NotConstant;
     /* (a base is judged below: once, or a tuple of n elements, a chain of n
        bases, takes 2^n steps) */
@@ -252,7 +252,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
         Constness literal = Constness::NotConstant;
         if (!m.cv().has(cv_volatile))
             literal = literal_type(m);
-        if (!cls->is_union(*this))
+        if (!cls->is_union())
             members = both(members, literal);
         else if (literal == Constness::Constant)
             members = Constness::Constant;

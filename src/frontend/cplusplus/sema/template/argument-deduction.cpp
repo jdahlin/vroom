@@ -1319,7 +1319,7 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
     if (!argument_class.defined(*this) && argument_class.instantiated(*this))
         require_complete(argument_class);
     if (!argument_class.defined(*this)) {
-        if (!argument_class.instantiated(*this) && !argument_class.size(*this))
+        if (!argument_class.instantiated(*this) && !argument_class.size())
             return 0;
         return -1;
     }

@@ -13628,7 +13628,7 @@ bool Emitter::object_bits(QualifiedType t, uint64_t base,
         return false;
     /* [abi:vtable]: a dynamic class's first word is its virtual table
        pointer */
-    if (a.class_of(k.entity).polymorphic(a))
+    if (a.class_of(k.entity).polymorphic())
         for (uint64_t i = 0; i < 8 && base + i < bits.size(); i++)
             bits[base + i] = 0xff;
     for (EntityIndex bi : a.bases_of(c)) {

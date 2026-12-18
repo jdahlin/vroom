@@ -39,9 +39,9 @@ class Enum
     {
         return properties(analysis).scoped;
     }
-    bool complete(const SemanticAnalysis &analysis) const
+    bool complete() const
     {
-        return properties(analysis).complete();
+        return properties(current_analysis()).complete();
     }
     /* [dcl.enum]/6: incomplete as the program has it (in its own
        enumerator-list, or declared by no enum-specifier yet), not because

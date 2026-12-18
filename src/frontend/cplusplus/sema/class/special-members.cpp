@@ -413,12 +413,12 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
 {
     EntityIndex inherited = index_of(inherited_field);
     /* (copies: a trial may make entities, which moves the table) */
-    const bool union_ = c.is_union(*this);
+    const bool union_ = c.is_union();
     const bool defaults = kind == ImplicitMember::DefaultConstructor;
     SpecialMemberJudgement judged;
     /* "class X has no virtual functions and no virtual base classes" */
     judged.trivial =
-        !c.dynamic(*this) && !entity_table[c].details().virtual_base_count;
+        !c.dynamic() && !entity_table[c].details().virtual_base_count;
     OwnedArray<sema::Field> order;
     if (assigns(kind))
         for (sema::Field e : c.direct_subobjects(*this))

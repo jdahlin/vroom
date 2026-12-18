@@ -378,7 +378,7 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
 Optional<sema::Enum> SemanticAnalysis::enumeration_of(QualifiedType t) const
 {
     auto found = as_enumeration(t);
-    if (found && !found->complete(*this))
+    if (found && !found->complete())
         return none_value;
     return found;
 }

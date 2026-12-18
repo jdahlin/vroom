@@ -20,7 +20,7 @@ namespace cplusplus
 bool SemanticAnalysis::empty_class(sema::Class c) const
 {
     Optional<sema::Class> cls = as_class(c);
-    return !cls || cls->empty(*this);
+    return !cls || cls->empty();
 }
 
 /* [class.copy.ctor]/14: a class whose implicit copy reads no value: no
@@ -29,12 +29,12 @@ bool SemanticAnalysis::copy_reads_nothing(sema::Class c,
                                           bool empty_unions) const
 {
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || (cls->is_union(*this) && !empty_unions) ||
-        cls->dynamic(*this) || cls->has_virtual_bases(*this))
+    if (!cls || (cls->is_union() && !empty_unions) || cls->dynamic() ||
+        cls->has_virtual_bases())
         return false;
     for (sema::Field field : cls->data_members(*this)) {
         Optional<sema::Class> field_cls = as_class(field.type(*this));
-        if (cls->is_union(*this) || !field_cls ||
+        if (cls->is_union() || !field_cls ||
             !copy_reads_nothing(field_cls.value(), empty_unions))
             return false;
     }
@@ -188,8 +188,7 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                     n, "meta.rel",
                     "a base-of trait with a derived class that has no size");
             Optional<sema::Class> base = as_class(bk.entity);
-            value =
-                base && class_of(dk.entity).derives_from(*this, base.value());
+            value = base && class_of(dk.entity).derives_from(base.value());
         }
         /* [meta.rel] is_pointer_interconvertible_base_of: "Derived is
            a standard-layout class and Base is Derived or one of its
@@ -583,7 +582,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         return unique_representation(t, answer);
     }
     case UnaryTraitKind::IsPolymorphic:
-        answer = !array && cls && cls->polymorphic(*this);
+        answer = !array && cls && cls->polymorphic();
         return true;
     case UnaryTraitKind::IsAggregate:
         /* [ext:clang_type_traits] a GNU or ext vector is one too */
@@ -591,10 +590,10 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                  kind == Type::Kind::Vector || kind == Type::Kind::ExtVector;
         return true;
     case UnaryTraitKind::IsEmpty:
-        answer = !array && cls && cls->empty(*this);
+        answer = !array && cls && cls->empty();
         return true;
     case UnaryTraitKind::HasVirtualDestructor:
-        answer = !array && cls && cls->has_virtual_destructor(*this);
+        answer = !array && cls && cls->has_virtual_destructor();
         return true;
     case UnaryTraitKind::IsTrivial:
         /* [class.prop]/3: trivially copyable with a trivial default
@@ -724,7 +723,7 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
         (void)self;
     };
     sema::Class cls = c;
-    if (cls.is_union(*this)) {
+    if (cls.is_union()) {
         for (sema::Field field : cls.data_members(*this))
             add(add, field.type(*this));
         return;
@@ -743,8 +742,7 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
         if (field.unnamed_bit_field(*this))
             continue;
         Optional<sema::Class> of = as_class(field.type(*this));
-        bool zero_size =
-            field.no_unique_address(*this) && of && of->empty(*this);
+        bool zero_size = field.no_unique_address(*this) && of && of->empty();
         if (first || zero_size)
             add(add, field.type(*this));
         first = false;
@@ -763,7 +761,7 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
     answer = false;
     if (!cls)
         return false;
-    if (cls->dynamic(*this) || cls->has_virtual_bases(*this))
+    if (cls->dynamic() || cls->has_virtual_bases())
         return true;
     Optional<Access> first_access;
     for (sema::Field field : cls->data_members(*this)) {
@@ -931,13 +929,13 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     answer = false;
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->size(*this))
+    if (!cls || !cls->size())
         return false;
-    if (cls->is_union(*this))
+    if (cls->is_union())
         return true;
     const Entity &x = entity_table[c];
     if (c.is_lambda(*this)) {
-        answer = cls->empty(*this);
+        answer = cls->empty();
         return true;
     }
     Optional<sema::Declared> chosen;
@@ -1090,12 +1088,12 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
     extent = 0;
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->size(*this))
+    if (!cls || !cls->size())
         return false;
     /* (check_copyable false: as clang's __is_trivially_equality_comparable
        asks, CheckIfTriviallyCopyable) */
-    if ((check_copyable && !class_trivially_copyable(c)) ||
-        cls->dynamic(*this) || cls->has_virtual_bases(*this))
+    if ((check_copyable && !class_trivially_copyable(c)) || cls->dynamic() ||
+        cls->has_virtual_bases())
         return true;
     struct Piece {
         uint64_t offset, size;
@@ -1126,7 +1124,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
             continue;
         /* an empty [[no_unique_address]] member has no bytes */
         Optional<sema::Class> of = as_class(m.type);
-        if (m.no_unique_address && of && of->empty(*this))
+        if (m.no_unique_address && of && of->empty())
             continue;
         bool sub = false;
         uint64_t covered = 0;
@@ -1164,8 +1162,8 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
                            type_table.pointer_to(m.type), cv_none));
         if (!size)
             continue;
-        if (cls->is_union(*this)) {
-            if (!m.bit_field && size != 8 * cls->size(*this))
+        if (cls->is_union()) {
+            if (!m.bit_field && size != 8 * cls->size())
                 return true;
             pieces_in_union = true;
             continue;
@@ -1177,9 +1175,9 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
             pieces.append(
                 Piece{.offset = 8 * m.details().offset, .size = size});
     }
-    if (cls->is_union(*this)) {
+    if (cls->is_union()) {
         unique = pieces_in_union;
-        extent = 8 * cls->size(*this);
+        extent = 8 * cls->size();
         return true;
     }
     uint64_t end = 0;
@@ -1269,11 +1267,11 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     require_complete(declared_or_none(d));
     Optional<sema::Class> p = as_class(c);
     Optional<sema::Class> q = as_class(d);
-    if (!p || !q || !p->size(*this) || !q->size(*this)) {
+    if (!p || !q || !p->size() || !q->size()) {
         known = false;
         return false;
     }
-    if (p->is_union(*this) != q->is_union(*this))
+    if (p->is_union() != q->is_union())
         return false;
     bool layout_p = false, layout_q = false;
     if (!standard_layout_class(class_of(c), layout_p) ||
@@ -1283,7 +1281,7 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     }
     if (!layout_p || !layout_q)
         return false;
-    if (p->has_virtual_bases(*this) || q->has_virtual_bases(*this)) {
+    if (p->has_virtual_bases() || q->has_virtual_bases()) {
         known = false;
         return false;
     }
@@ -1299,7 +1297,7 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     /* [class.mem]/26 for unions: each member matched with a distinct
        layout-compatible one of the other, in any order (clang's
        isLayoutCompatibleUnion: the members' alignment is not compared) */
-    if (p->is_union(*this)) {
+    if (p->is_union()) {
         OwnedArray<bool> taken;
         for (uint32_t j = 0; j < second.size(); j++)
             taken.append(false);
@@ -1447,7 +1445,7 @@ bool SemanticAnalysis::copy_or_move_available(sema::Class c) const
 bool SemanticAnalysis::trivial_for_calls(sema::Class c) const
 {
     sema::Class cls = c;
-    if (cls.dynamic(*this))
+    if (cls.dynamic())
         return false;
     for (sema::Function ctor : cls.constructors(*this))
         if (!ctor.implicit(*this) && !ctor.deleted(*this) &&
@@ -1668,7 +1666,7 @@ bool SemanticAnalysis::holds_data_member_pointer(QualifiedType t) const
 bool SemanticAnalysis::trivial_abi_applies(sema::Class c) const
 {
     sema::Class cls = c;
-    if (cls.dynamic(*this) || cls.has_virtual_bases(*this))
+    if (cls.dynamic() || cls.has_virtual_bases())
         return false;
     OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
@@ -1706,25 +1704,25 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
     }
     require_complete(declared_or_none(record.entity));
     Optional<sema::Class> cls = as_class(record.entity);
-    if (!cls || !cls->size(*this)) {
+    if (!cls || !cls->size()) {
         known = false;
         return false;
     }
-    if (cls->has_virtual_bases(*this))
+    if (cls->has_virtual_bases())
         return false;
     /* [impl.clang] clang's own rule: a class it passes in registers by
        its trivial_abi */
     if (!cpp26 && entity_table[cls->index()].trivial_abi_attribute &&
         passes_in_registers(cls.value()))
         return true;
-    if (cls->dynamic(*this) && !cpp26)
+    if (cls->dynamic() && !cpp26)
         return false;
     /* a user-declared move assignment operator: user-provided or deleted */
     if (cpp26 &&
         user_declared_member(cls.value(), ImplicitMember::MoveAssignment) &&
         !defaults_member(cls.value(), ImplicitMember::MoveAssignment))
         return false;
-    if (cls->is_union(*this)) {
+    if (cls->is_union()) {
         /* a union of members that copy as bytes */
         known = class_trivially_copyable(cls.value());
         return known;
