@@ -400,7 +400,8 @@ const char *ClassLayout::initialization()
        bases and members (clang's) */
     if (table[c].details().requested_alignment)
         raise_alignment(table[c].details().requested_alignment);
-    Optional<const DynamicClass &> d = analysis.dynamic_of(c);
+    Optional<const DynamicClass &> d =
+        analysis.dynamic_of(analysis.class_of(c));
     if (d && !d->primary_base) {
         uint64_t pointer = analysis.pointer_size();
         size = pointer;
@@ -699,7 +700,8 @@ const char *ClassLayout::allocation_of_members()
         return "cpp.pragma";
     /* [abi:class-types] II: the primary base (virtual or non-virtual) is
        allocated first, at offset 0 */
-    Optional<const DynamicClass &> dyn = analysis.dynamic_of(c);
+    Optional<const DynamicClass &> dyn =
+        analysis.dynamic_of(analysis.class_of(c));
     if (dyn && dyn->primary_base) {
         const char *rule = base(table[dyn->primary_base]);
         if (rule[0])
@@ -762,7 +764,8 @@ void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
                                          OwnedArray<PrimaryClaim> &claims,
                                          OwnedArray<EntityIndex> &visited) const
 {
-    Optional<const DynamicClass &> dyn = analysis.dynamic_of(of);
+    Optional<const DynamicClass &> dyn =
+        analysis.dynamic_of(analysis.class_of(of));
     if (dyn && dyn->primary_base && dyn->primary_is_virtual) {
         sema::Class p = analysis.base_class_of(dyn->primary_base);
         bool claimed = false;
@@ -805,7 +808,8 @@ const char *ClassLayout::virtual_base_allocation()
     auto subobject_of = [&](EntityIndex v) -> Entity & {
         return table[analysis.virtual_base_of(cls, analysis.class_of(v))];
     };
-    Optional<const DynamicClass &> dyn = analysis.dynamic_of(c);
+    Optional<const DynamicClass &> dyn =
+        analysis.dynamic_of(analysis.class_of(c));
     OwnedArray<PrimaryClaim> claims;
     OwnedArray<EntityIndex> visited, placed, work;
     indirect_primary_bases(c, {}, 0, claims, visited);

@@ -135,7 +135,7 @@ inline bool Class::is_lambda() const
 }
 inline Optional<const DynamicClass &> Class::dynamic_record() const
 {
-    return current_analysis().dynamic_of(id);
+    return current_analysis().dynamic_of(*this);
 }
 inline Field MemberSteps::value(const Source &s, Position p)
 {

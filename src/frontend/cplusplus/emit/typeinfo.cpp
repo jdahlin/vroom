@@ -88,7 +88,7 @@ uint32_t CEmitter::typeinfo(TypeIndex t, TokenIndex at)
     TypeinfoPlan plan;
     plan_typeinfo(t, typeinfo_in_runtime(t), typeinfo_internal(t),
                   r.kind == Type::Kind::ClassType &&
-                      analysis.dynamic_of(r.entity) &&
+                      analysis.dynamic_of(analysis.class_of(r.entity)) &&
                       tables_elsewhere(r.entity),
                   plan);
     if (plan.refused)

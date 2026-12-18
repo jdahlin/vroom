@@ -5413,7 +5413,7 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
     const ConstantValue &o = place_value(state, top);
     if (o.kind != ConstantValue::Kind::ClassObject || !o.designator)
         return CONST_UNKNOWN;
-    Optional<const DynamicClass &> d = dynamic_of(o.designator);
+    Optional<const DynamicClass &> d = dynamic_of(class_of(o.designator));
     if (!d || !d->group_count)
         return CONST_UNKNOWN;
     const VtableGroup &first = vtable_groups[d->first_group];
@@ -9820,7 +9820,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
            expects */
         sema::Class through = expected.value();
         Optional<const DynamicClass &> d =
-            dynamic_of(entity_table[function].enclosing);
+            dynamic_of(entity_table[function].enclosing.as_class().value());
         if (d && !single_nonvirtual_path(got.value(), expected.value()))
             for (uint32_t k = 0; k < d->slot_count; k++) {
                 uint32_t slot = d->first_slot + k;

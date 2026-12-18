@@ -156,7 +156,8 @@ bool CEmitter::vcall_thunk_definitions()
 bool CEmitter::thunk_definitions(EntityIndex f, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[f];
-    Optional<const DynamicClass &> d = analysis.dynamic_of(x.enclosing);
+    Optional<const DynamicClass &> d =
+        analysis.dynamic_of(x.enclosing.as_class().value());
     if (!d)
         return true;
     for (uint32_t g = 0; g < d->group_count; g++) {
@@ -246,7 +247,8 @@ bool CEmitter::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
     if (!define)
         return true;
     EntityIndex k = x.enclosing;
-    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
+    Optional<const DynamicClass &> d =
+        analysis.dynamic_of(analysis.class_of(k));
     if (!d || !d->deallocation) {
         fail("a deleting destructor without a deallocation function", at);
         return false;

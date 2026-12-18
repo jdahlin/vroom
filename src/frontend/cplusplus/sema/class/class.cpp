@@ -2,6 +2,8 @@
  * class.cpp: sema::Class, one class ([class]): what its members and bases
  * determine.
  */
+#include <algorithm>
+
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/class.h"
@@ -28,22 +30,19 @@ bool Class::empty() const
         if (!m.bit_field || m.details().bit_width)
             return false;
     }
-    for (Class base : base_classes())
-        if (!base.empty())
-            return false;
-    return true;
+    return std::ranges::all_of(base_classes(),
+                               [](Class base) { return base.empty(); });
 }
 
 bool Class::polymorphic() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    if (Optional<const DynamicClass &> d = analysis.dynamic_of(id))
+    if (Optional<const DynamicClass &> d =
+            analysis.dynamic_of(analysis.class_of(id)))
         if (d->slot_count)
             return true;
-    for (Class base : base_classes())
-        if (base.polymorphic())
-            return true;
-    return false;
+    return std::ranges::any_of(base_classes(),
+                               [](Class base) { return base.polymorphic(); });
 }
 
 bool Class::has_virtual_destructor() const
@@ -51,18 +50,16 @@ bool Class::has_virtual_destructor() const
     const SemanticAnalysis &analysis = current_analysis();
     if (destructor() && analysis.entity_table[destructor()].virtual_)
         return true;
-    for (Class base : base_classes())
-        if (base.has_virtual_destructor())
-            return true;
-    return false;
+    return std::ranges::any_of(base_classes(), [](Class base) {
+        return base.has_virtual_destructor();
+    });
 }
 
 bool Class::derives_from(Class base) const
 {
-    for (Class direct : base_classes())
-        if (direct == base || direct.derives_from(base))
-            return true;
-    return false;
+    return std::ranges::any_of(base_classes(), [base](Class direct) {
+        return direct == base || direct.derives_from(base);
+    });
 }
 
 } // namespace cplusplus::sema
