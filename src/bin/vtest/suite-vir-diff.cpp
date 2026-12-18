@@ -91,6 +91,8 @@ int run_suite(const Host &h, const Options &o)
     char **dirs = nullptr;
     int nd = directory_names(context.dir, "", &dirs);
     for (int d = 0; d < nd; d++) {
+        if (dirs[d][0] == '.')
+            continue;
         char **names = nullptr;
         char *sub = text_format("%s/%s", context.dir, dirs[d]);
         int n = directory_names(sub, ".vir", &names);
