@@ -4037,7 +4037,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
         }
         VTRY_VALUE(t,
                    typedef_declarator(declaration, m.id, type, s, m.aligned));
-        return member_typedef(c, declaration, t, access);
+        AnalysisResult made = member_typedef(c, declaration, t, access);
+        if (type_table[type.unqualified()].kind == Type::Kind::Function &&
+            type_table[s.type.unqualified()].kind != Type::Kind::Function) {
+            EntityIndex e = entity_table.find(c, tokens.identifier(t.name));
+            if (e && entity_table[e].kind == Entity::Kind::TypedefName)
+                function_declarator_typedefs.append(e);
+        }
+        return made;
     }
     if (m.ext_vector.given())
         return not_supported_because(
@@ -4090,7 +4097,23 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                    "only to a declaration of a variable with "
                                    "static or thread storage duration",
                                    "dcl.constinit");
-    if (is_function && !s.typedef_ &&
+    /* (a function type a member typedef of the class gives, written with a
+       function declarator (typedef Token &state_type(Token &);), is no
+       function type a dependent type gave) */
+    bool typedef_with_declarator = false;
+    for (TokenIndex t = declaration.first_token();
+         is_function && !s.typedef_ && t < m.id; t++) {
+        if (tokens[t].kind != TokenKind::Identifier)
+            continue;
+        EntityIndex named = entity_table.find(c, tokens.identifier(t));
+        if (!named)
+            continue;
+        for (EntityIndex f : function_declarator_typedefs)
+            if (entity_table[f].name == entity_table[named].name &&
+                entity_table[f].enclosing == entity_table[named].enclosing)
+                typedef_with_declarator = true;
+    }
+    if (is_function && !s.typedef_ && !typedef_with_declarator &&
         type_table[s.type.unqualified()].kind == Type::Kind::Function &&
         type == s.type && c.instantiated())
         /* [temp.spec]/8: "If a function declaration acquired its function type

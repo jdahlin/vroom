@@ -8992,6 +8992,9 @@ class SemanticAnalysis
                             bool usable = false) const;
     /* a special member is judged without its exception specification */
     bool exceptions_unasked = false;
+    /* [temp.spec]/8: the member typedefs whose function type their own
+       declarator wrote (typedef T &f(T &);), not a dependent type's */
+    OwnedArray<EntityIndex> function_declarator_typedefs;
     void judge_member(sema::Class c, sema::Function f, ImplicitMember kind);
     void every_constructor(sema::Class c,
                            OwnedArray<sema::Function> &out) const;
