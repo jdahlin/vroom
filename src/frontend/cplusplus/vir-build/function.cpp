@@ -1031,6 +1031,7 @@ class Emitter
                                 EntityIndex complete, uint64_t offset);
     bool construct(const SemanticNode &n, Value object, Value vtt = {});
     bool destroy(Value object, EntityIndex destructor, Value vtt = {});
+    bool is_noreturn_call_statement(SemanticIndex index);
     /* the destructor calls of cleanups[mark ..], last first; pop: and
        forget them */
     bool leave(uint32_t mark, bool pop);
@@ -5942,6 +5943,24 @@ bool Emitter::identifier_label(const SemanticNode &n)
     return statement(identifier_label_node.substatement());
 }
 
+/* whether statement index is an expression statement that calls a function
+   declared noreturn by name */
+bool Emitter::is_noreturn_call_statement(SemanticIndex index)
+{
+    if (node(index).kind != SemanticNode::Kind::ExpressionStatement)
+        return false;
+    SemanticIndex called =
+        node(index).as<SemanticNode::Kind::ExpressionStatement>().expression();
+    if (node(called).kind != SemanticNode::Kind::Call)
+        return false;
+    SemanticIndex callee = node(called).as<SemanticNode::Kind::Call>().callee();
+    if (node(callee).kind == SemanticNode::Kind::Conversion)
+        callee = node(callee).as<SemanticNode::Kind::Conversion>().operand();
+    return node(callee).kind == SemanticNode::Kind::Entity &&
+           a.entity_table[node(callee).entity_a()].gnu_flags.has(
+               GnuFlag::Noreturn);
+}
+
 bool Emitter::statement(SemanticIndex index)
 {
     if (!index)
@@ -5979,9 +5998,22 @@ bool Emitter::statement(SemanticIndex index)
             count = list.declarations_count();
         }
         NodeList items = a.semantics.nodes(first);
-        for (uint32_t i = 0; i < count; i++)
+        /* [impl.clang] no code after a call of a noreturn function, as
+           clang's: the expression and return statements that follow it, up
+           to any other statement (a label may be jumped to), are not lowered
+           and what they name has no symbol */
+        bool dead = false;
+        for (uint32_t i = 0; i < count; i++) {
+            const SemanticNode &item = node(items[i]);
+            if (dead && (item.kind == SemanticNode::Kind::ExpressionStatement ||
+                         item.kind == SemanticNode::Kind::ReturnStatement ||
+                         item.kind == SemanticNode::Kind::NullStatement))
+                continue;
+            dead = false;
             if (!statement(items[i]))
                 return false;
+            dead = is_noreturn_call_statement(items[i]);
+        }
         /* (a declarations node's variables are the enclosing block's) */
         if (n.kind == SemanticNode::Kind::Declarations)
             return true;
