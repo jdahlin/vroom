@@ -52,9 +52,10 @@ SemanticAnalysis::clang_source_location_object(SyntaxRef n,
                 LookupFilter::Types)
                 .entity);
         if (named && entity_table[named].kind == Entity::Kind::ClassType)
-            impl = declared_in(scope_at(named),
-                               tokens.files.identifiers.intern("__impl", 6) + 1,
-                               LookupFilter::Types);
+            impl = index_of(
+                declared_in(scope_at(named),
+                            tokens.files.identifiers.intern("__impl", 6) + 1,
+                            LookupFilter::Types));
     }
     if (!impl || entity_table[impl].kind != Entity::Kind::ClassType)
         return ill_formed(n,

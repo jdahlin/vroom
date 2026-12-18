@@ -4518,8 +4518,9 @@ class SemanticAnalysis
     OwnedArray<RenamedMemberDefinition> renamed_member_definitions;
     /* ... by member_of */
     mutable RecordChains renamed_by_class;
-    EntityIndex renamed_parameter(Optional<sema::Class> s_class, uint32_t name,
-                                  LookupFilter filter) const;
+    Optional<sema::Declared> renamed_parameter(Optional<sema::Class> s_class,
+                                               uint32_t name,
+                                               LookupFilter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in
        namespaces: the overload set of functions of several */
     mutable Optional<OwnedArray<EntityIndex> &> collected_names;
@@ -4580,9 +4581,9 @@ class SemanticAnalysis
     LookupResult lookup_qualified(sema::Scope scope, uint32_t name,
                                   LookupFilter filter) const;
     /* the entity name is bound to in scope itself, as the filter sees
-       it: 0 if none */
-    EntityIndex declared_in(sema::Scope scope, uint32_t name,
-                            LookupFilter filter) const;
+       it: none if there is no such */
+    Optional<sema::Declared> declared_in(sema::Scope scope, uint32_t name,
+                                         LookupFilter filter) const;
     /* one more declaration found for a name: r's entity if it is the same
        entity or the first, else ambiguous or unknown */
     bool all_past_horizon(sema::Declared e) const;
