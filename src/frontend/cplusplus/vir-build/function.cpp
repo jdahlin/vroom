@@ -11700,16 +11700,25 @@ Value Emitter::conversion(const SemanticNode &n)
                                data_member_pointer(x.type);
                 /* (an internal const pointer's constant initializer too,
                    as clang folds it and drops the variable) */
+                /* (a function's name converted: not the result of a call
+                   that is converted, which runs once at initialization) */
+                bool function_name = false;
+                if (x.definition &&
+                    node(x.definition).kind == SemanticNode::Kind::Conversion &&
+                    node(x.definition).conversion() ==
+                        ConversionKind::FunctionToPointer)
+                    function_name =
+                        node(node(x.definition)
+                                 .as<SemanticNode::Kind::Conversion>()
+                                 .operand())
+                            .kind == SemanticNode::Kind::Entity;
                 bool folded =
                     x.constexpr_ ||
                     (!x.automatic &&
                      x.linkage_of_name != Entity::Linkage::External &&
                      x.type.cv().has(cv_const) && x.definition &&
                      (node(x.definition).evaluation == Constness::Constant ||
-                      (node(x.definition).kind ==
-                           SemanticNode::Kind::Conversion &&
-                       node(x.definition).conversion() ==
-                           ConversionKind::FunctionToPointer)));
+                      function_name));
                 if (address && folded && x.definition &&
                     node(x.definition).category == ValueCategory::Prvalue &&
                     record(node(x.definition).type).kind == record(x.type).kind)

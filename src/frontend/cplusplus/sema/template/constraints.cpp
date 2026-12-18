@@ -503,7 +503,18 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
             OwnedArray<SyntaxElement> parts;
             for (SyntaxElement x : e.elements())
                 parts.append(x);
-            if (parts[2].is(PreprocessingOpOrPunc::BarBar)) {
+            /* [temp.variadic]/10: a fold's pattern contains a pack: with
+               none, the fold is ill-formed, not one evaluation */
+            bool has_pack = false;
+            for (size_t i = 1; i + 1 < parts.size(); i += 2) {
+                uint32_t ignored = 0;
+                ScopedValue in_scope(current_scope, scope);
+                if (!parts[i].is(PreprocessingOpOrPunc::Ellipsis) &&
+                    expansion_count(first_token(parts[i]),
+                                    element_end(parts[i]), ignored))
+                    has_pack = true;
+            }
+            if (has_pack && parts[2].is(PreprocessingOpOrPunc::BarBar)) {
                 for (size_t i = 1; i + 1 < parts.size() && !satisfied; i += 2) {
                     const SyntaxElement side = parts[i];
                     if (side.is(PreprocessingOpOrPunc::Ellipsis))
