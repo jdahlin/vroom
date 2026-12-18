@@ -3911,7 +3911,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                assignment to another one makes it active ([class.union]/6) */
             const Entity &m = entity_table[member_node.member()];
             Type::Kind mk = type_table[m.type.unqualified()].kind;
-            if (m.mutable_member || mk == Type::Kind::LvalueReference ||
+            if ((state.reading && m.mutable_member) ||
+                mk == Type::Kind::LvalueReference ||
                 mk == Type::Kind::RvalueReference)
                 return CONST_UNKNOWN;
             if (o.member != field_or_none(member_node.member())) {
