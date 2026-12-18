@@ -593,7 +593,7 @@ SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     if (m.destructor)
-        return function_or_none(s.destructor(*this));
+        return s.destructor(*this);
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
         return function_or_none(overload_of_type(

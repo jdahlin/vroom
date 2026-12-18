@@ -77,10 +77,10 @@ bool SemanticAnalysis::class_trivially_copyable(sema::Class c) const
    deleted destructor is trivial too, a virtual one never */
 bool SemanticAnalysis::trivial_or_deleted_destructor(sema::Class c) const
 {
-    EntityIndex d = c.destructor(*this);
-    if (d && (entity_table[d].virtual_ ||
-              (!entity_table[d].implicit &&
-               !function_of(d).deleted_as_declared(*this))))
+    Optional<sema::Function> d = c.destructor(*this);
+    if (d && (entity_table[d.value()].virtual_ ||
+              (!entity_table[d.value()].implicit &&
+               !d.value().deleted_as_declared(*this))))
         return false;
     OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
@@ -1453,7 +1453,7 @@ bool SemanticAnalysis::trivial_for_calls(sema::Class c) const
         if (!ctor.implicit(*this) && !ctor.deleted(*this) &&
             copy_or_move_constructor(c, ctor))
             return false;
-    EntityIndex destructor = cls.destructor(*this);
+    Optional<sema::Function> destructor = cls.destructor(*this);
     if (destructor && !entity_table[destructor].implicit &&
         !entity_table[destructor].deleted)
         return false;

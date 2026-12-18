@@ -3485,7 +3485,7 @@ void SemanticAnalysis::subobject_classes(sema::Class c,
 bool SemanticAnalysis::implicit_destructor_constexpr(sema::Class c,
                                                      unsigned depth)
 {
-    EntityIndex destructor = c.destructor(*this);
+    Optional<sema::Function> destructor = c.destructor(*this);
     if (!destructor || entity_table[destructor].constexpr_)
         return true;
     if (!entity_table[destructor].implicit || depth > 64 ||
@@ -3632,32 +3632,34 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
     bool destruction = false;
     for (sema::Class k : classes)
         destruction |= destroys(k);
-    if (EntityIndex f = c.destructor(*this)) {
+    if (Optional<sema::Function> f = c.destructor(*this)) {
         /* [class.dtor]/4: overload resolution selects none of the
            prospective destructors */
-        if (entity_table[f].constraint_unsatisfied)
+        if (entity_table[f.value()].constraint_unsatisfied)
             return ill_formed(n,
                               "no prospective destructor of the class is "
                               "viable",
                               "class.dtor");
-        if (!destruction && entity_table[f].defaulted &&
-            entity_table[f].implicit && !entity_table[f].virtual_) {
-            entity_table[f].trivial = true;
+        if (!destruction && entity_table[f.value()].defaulted &&
+            entity_table[f.value()].implicit &&
+            !entity_table[f.value()].virtual_) {
+            entity_table[f.value()].trivial = true;
             entity_table.set(entity_table[c], &EntityDetails::destructor,
                              EntityIndex());
             entity_table.set(entity_table[c],
-                             &EntityDetails::uncalled_destructor, f);
+                             &EntityDetails::uncalled_destructor, f.value());
         }
     } else if (destruction) {
         declare_implicit(c, ImplicitMember::Destructor);
     }
     /* [except.spec]/8: an implicit destructor, or one with no specification
        written, throws when a subobject's does */
-    EntityIndex destructor = c.destructor(*this);
+    Optional<sema::Function> destructor = c.destructor(*this);
     bool throws = false;
     for (sema::Class k : classes)
         class_destructible(k, throws);
-    if (destructor && throws && !entity_table[destructor].exceptions.written) {
+    if (destructor && throws &&
+        !entity_table[destructor.value()].exceptions.written) {
         Entity &f = entity_table[destructor];
         f.exceptions.allows = ExceptionSpecification::Allowance::All;
         f.type = QualifiedType::make(
@@ -4370,8 +4372,9 @@ AnalysisResult SemanticAnalysis::implicit_definitions(sema::Class c,
     for (sema::Function ctor : c.constructors(*this))
         if (ctor.implicit(*this) && !ctor.deleted(*this))
             implicit.append(ctor);
-    if (c.destructor(*this) && entity_table[c.destructor(*this)].implicit)
-        implicit.append(c.destructor(*this));
+    if (Optional<sema::Function> dtor = c.destructor(*this))
+        if (entity_table[dtor.value()].implicit)
+            implicit.append(dtor.value());
     for (EntityIndex f : implicit) {
         ScopedValue deferred(needs_deferred_by);
         if (!entity_table[f].member_definition_needed)
@@ -4689,13 +4692,13 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         OwnedArray<sema::Class> subobjects;
         subobject_classes(class_of(f.enclosing), subobjects);
         for (sema::Class sub : subobjects) {
-            EntityIndex dtor = sub.destructor(*this);
-            if (!dtor || entity_table[dtor].constexpr_)
+            Optional<sema::Function> dtor = sub.destructor(*this);
+            if (!dtor || entity_table[dtor.value()].constexpr_)
                 continue;
             /* (an implicit destructor is constexpr when its own subobjects'
                are: a class of an anonymous struct holding a member whose
                destructor is constexpr, libc++'s compressed pair) */
-            if (entity_table[dtor].implicit &&
+            if (entity_table[dtor.value()].implicit &&
                 implicit_destructor_constexpr(sub))
                 continue;
             /* [dcl.constexpr]/6: a member of an instantiated class
@@ -4736,10 +4739,10 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                                     "potentially invoked by the delegating "
                                     "constructor and it is deleted",
                                     "except.ctor"));
-        EntityIndex dtor = owner.destructor(*this);
+        Optional<sema::Function> dtor = owner.destructor(*this);
         if (dtor && !instantiation_depth) {
-            entity_table[dtor].member_needed_by = definition;
-            mark_needed(function_or_variable_of(dtor));
+            entity_table[dtor.value()].member_needed_by = definition;
+            mark_needed(function_or_variable_of(dtor.value()));
         }
     }
     if (g.special == Entity::SpecialMember::Constructor &&
@@ -4775,11 +4778,11 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                 continue;
             if (entity_table[sub].details().anonymous_object)
                 subobject_classes(sub, pending);
-            EntityIndex dtor = sub.destructor(*this);
+            Optional<sema::Function> dtor = sub.destructor(*this);
             if (!dtor || instantiation_depth)
                 continue;
-            entity_table[dtor].member_needed_by = definition;
-            mark_needed(function_or_variable_of(dtor));
+            entity_table[dtor.value()].member_needed_by = definition;
+            mark_needed(function_or_variable_of(dtor.value()));
         }
     }
     return result;

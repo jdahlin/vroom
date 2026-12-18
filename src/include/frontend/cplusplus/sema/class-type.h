@@ -169,7 +169,7 @@ class Class : public Declared
     bool destructor_is_user_provided(const SemanticAnalysis &analysis) const;
     bool aggregate(const SemanticAnalysis &analysis) const;
     /* none while it has none declared, implicitly or not */
-    EntityIndex destructor(const SemanticAnalysis &analysis) const;
+    Optional<Function> destructor(const SemanticAnalysis &analysis) const;
     Constructors constructors(const SemanticAnalysis &analysis) const;
 
     /* [class.prop]/2: no non-static data member but bit-fields of size zero,

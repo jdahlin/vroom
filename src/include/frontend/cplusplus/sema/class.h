@@ -55,9 +55,10 @@ inline bool Class::aggregate(const SemanticAnalysis &analysis) const
 {
     return analysis.is_aggregate(*this);
 }
-inline EntityIndex Class::destructor(const SemanticAnalysis &analysis) const
+inline Optional<Function>
+Class::destructor(const SemanticAnalysis &analysis) const
 {
-    return entity(analysis).details().destructor;
+    return analysis.function_or_none(entity(analysis).details().destructor);
 }
 inline Function ConstructorSteps::value(const Source &s, Position at)
 {

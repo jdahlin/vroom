@@ -83,13 +83,15 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return false;
+    bool unrelated = false;
     for (QualifiedType parameter : p) {
         Optional<sema::Class> of = as_class(referenced_type(parameter));
-        if (of && of.value() != cls.value() &&
-            !cls->derives_from(*this, of.value()))
-            return true;
+        unrelated = of && of.value() != cls.value() &&
+                    !cls->derives_from(*this, of.value());
+        if (unrelated)
+            break;
     }
-    return false;
+    return unrelated;
 }
 
 /* [class.virtual]/8: whether a direct base step is accessible where the
@@ -212,12 +214,14 @@ bool SemanticAnalysis::holds_subobject(sema::Class c, sema::Class k) const
     for (sema::Class base : c.base_classes(*this))
         if (base == k || holds_subobject(base, k))
             return true;
+    bool holds = false;
     for (sema::Field field : c.data_members(*this)) {
         const Optional<sema::Class> of = element_class(field.type(*this));
-        if (of && (of.value() == k || holds_subobject(of.value(), k)))
-            return true;
+        holds = of && (of.value() == k || holds_subobject(of.value(), k));
+        if (holds)
+            break;
     }
-    return false;
+    return holds;
 }
 
 /* A dynamic base is at offset 0 exactly when it is on the primary base
@@ -759,24 +763,24 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        destructor, its destructor (whether user- or implicitly-declared)
        is virtual": the implicit one declared here, before the virtual
        table that has it ([class.dtor]/4) */
-    EntityIndex written = c.destructor(*this);
-    if (!written ||
-        (entity_table[written].implicit && !entity_table[written].virtual_)) {
+    Optional<sema::Function> written = c.destructor(*this);
+    if (!written || (entity_table[written.value()].implicit &&
+                     !entity_table[written.value()].virtual_)) {
         bool virtual_destructor = false;
         for (sema::Base base_index : c.bases(*this)) {
             const sema::Class b = class_of(base_index.cls(*this));
-            EntityIndex bd = b.destructor(*this);
-            if (bd && entity_table[bd].virtual_)
-                virtual_destructor = true;
+            Optional<sema::Function> bd = b.destructor(*this);
+            virtual_destructor |= bd && entity_table[bd.value()].virtual_;
         }
         if (virtual_destructor) {
-            EntityIndex e = written;
+            Optional<sema::Function> e = written;
             if (!e)
-                e = declare_implicit(c, ImplicitMember::Destructor);
-            entity_table[e].virtual_ = true;
+                e = function_of(
+                    declare_implicit(c, ImplicitMember::Destructor));
+            entity_table[e.value()].virtual_ = true;
             DeclaredVirtual v;
             v.c = c;
-            v.f = function_of(e);
+            v.f = e.value();
             v.declaration = n;
             declared_virtuals.append(v);
         }
@@ -795,13 +799,13 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         if (!(subobject_destructor_inaccessible(c, k) ||
               (kd && entities[kd].deleted)))
             continue;
-        EntityIndex own = c.destructor(*this);
+        Optional<sema::Function> own = c.destructor(*this);
         /* (a user-provided destructor's subobject destructions are checked
            where it is defined, [class.dtor]/13) */
-        if (own && !entity_table[own].implicit &&
-            !function_of(own).defaulted_as_declared(*this))
+        if (own && !entity_table[own.value()].implicit &&
+            !own.value().defaulted_as_declared(*this))
             continue;
-        if (own && !entity_table[own].implicit)
+        if (own && !entity_table[own.value()].implicit)
             return not_supported_because(
                 n, "class.dtor",
                 "a subobject's destructor is deleted or inaccessible (the "
@@ -809,7 +813,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         /* C++03 has no deleted functions: [impl.clang] a virtual implicit
            destructor is defined with the class (its virtual table), whose
            definition is ill-formed, the class complete all the same */
-        if (own && entity_table[own].virtual_ &&
+        if (own && entity_table[own.value()].virtual_ &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
             /* (an instantiated class's: reported where its destructor is
                first used, require_destructor_definition; nothing is
@@ -863,7 +867,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         }
         break;
     }
-    EntityIndex destructor = c.destructor(*this);
+    Optional<sema::Function> destructor = c.destructor(*this);
     DynamicClass d;
     d.primary_base = primary;
     d.primary_is_virtual = primary_virtual;
@@ -1339,13 +1343,16 @@ bool SemanticAnalysis::destructor_vtable_store_unneeded(sema::Class c)
     const Entity &x = entity_table[c];
     if (x.final_)
         return true;
+    bool destroyed = false;
     for (sema::Field field : c.data_members(*this)) {
         Optional<sema::Class> k = element_class(field.type(*this));
-        if (k && entity_table[k.value()].kind == Entity::Kind::ClassType &&
-            destroys(k.value()))
-            return false;
+        destroyed = k &&
+                    entity_table[k.value()].kind == Entity::Kind::ClassType &&
+                    destroys(k.value());
+        if (destroyed)
+            break;
     }
-    return true;
+    return !destroyed;
 }
 
 } // namespace cplusplus
