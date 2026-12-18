@@ -677,13 +677,26 @@ bool CEmitter::thread_pointer_asm(uint32_t *index)
     return true;
 }
 
-bool CEmitter::plain_asm(const char *text, uint32_t *index)
+bool CEmitter::plain_asm(const char *text, uint32_t inputs,
+                         uint32_t vector_mask, uint32_t *index)
 {
     CEmitter *l = this;
-    cc::AstBuilderAsmOperand none = {};
+    std::array<cc::AstBuilderAsmOperand, 8> operands = {};
+    cc::AstQualifiedType word = cc::ast_builder_type_basic(cc::AstTypeLong);
+    cc::AstQualifiedType lanes = cc::ast_builder_type_vector(
+        l->c, cc::ast_builder_type_basic(cc::AstTypeLongLong), 2);
+    if (inputs + 1 > operands.size())
+        return false;
+    for (uint32_t k = 0; k <= inputs; k++) {
+        operands[k].constraint = {.text = "r", .length = 1};
+        operands[k].type = word;
+        if (vector_mask >> k & 1)
+            operands[k].type = lanes;
+    }
+    operands[0].constraint = {.text = "=r", .length = 2};
     uint32_t made =
         cc::ast_builder_asm(l->c, {.text = text, .length = strlen(text)}, true,
-                            false, true, &none, 0, 0);
+                            false, true, operands.data(), 1, inputs + 1);
     *index = cc::ast_builder_ast(l->c)->nodes[made].a;
     return true;
 }

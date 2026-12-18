@@ -4630,7 +4630,12 @@ bool Emitter::x86_string_compare(const SemanticNode &n, const Name &whole,
     snprintf(text.data(), text.size(), "pcmp%cstr%c $%u, %%%%xmm1, %%%%xmm0%s",
              length_kind, instruction, static_cast<unsigned>(control), flag);
     uint32_t statement = 0;
-    if (!r.unit.plain_asm(text.data(), &statement)) {
+    /* (operand 0 is the result, a vector for the mask forms, then the
+       vectors, then the lengths) */
+    uint32_t vector_mask = 1U << 1 | 1U << 2;
+    if (result_kind == 'm')
+        vector_mask |= 1U;
+    if (!r.unit.plain_asm(text.data(), input_count, vector_mask, &statement)) {
         refuse("an instruction of this target");
         return true;
     }
