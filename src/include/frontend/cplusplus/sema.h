@@ -4762,8 +4762,8 @@ class SemanticAnalysis
        namespace of, if given (a base's follow a class's own); 0 is the
        global namespace, so any_scope is none */
     static constexpr EntityIndex any_scope{UINT32_MAX};
-    EntityIndex last_overload(Optional<sema::Function> first_function,
-                              Optional<sema::Scope> of_scope = {}) const;
+    sema::Function last_overload(Optional<sema::Function> first_function,
+                                 Optional<sema::Scope> of_scope = {}) const;
     /* f is a function with the parameter-type-list of type */
     bool same_signature(sema::Function f, QualifiedType type) const;
     /* class c's constructor with type's parameters, 0 if none */

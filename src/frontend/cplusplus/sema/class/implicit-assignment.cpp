@@ -125,7 +125,7 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
         entity_table.bind(c, name, e);
         return function_of(e);
     }
-    EntityIndex last = last_overload(function_or_none(head), scope_at(c));
+    sema::Function last = last_overload(function_or_none(head), scope_at(c));
     entity_table.set(entity_table[e], &EntityDetails::next_overload,
                      entity_table[last].details().next_overload);
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);
@@ -247,7 +247,7 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
         Qualifiers source_cv = cv_const;
         if (!subobjects_copy_from_const(c, ImplicitMember::CopyAssignment))
             source_cv = cv_none;
-        EntityIndex f =
+        sema::Function f =
             declare_assignment(c, ImplicitMember::CopyAssignment, source_cv);
         entity_table[f].deleted = deletes_copy;
     }
@@ -310,18 +310,18 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
                                                                  bool named)
 {
     uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
-    OwnedArray<EntityIndex> operators;
+    OwnedArray<sema::Function> operators;
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload)
         if (entity_table[f].implicit && !entity_table[f].deleted &&
             !entity_table[f].definition && (named || !entity_table[f].trivial))
-            operators.append(f);
+            operators.append(function_of(f));
     QualifiedType self =
         QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
     QualifiedType returns =
         QualifiedType::make(type_table.lvalue_reference_to(self), cv_none);
-    for (EntityIndex f : operators) {
+    for (sema::Function f : operators) {
         size_t before = unsupported.size();
         AnalysisResult r = AnalysisResult::WellFormed;
         {

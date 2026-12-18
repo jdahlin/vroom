@@ -1085,7 +1085,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 /* the name is a base's already (another using-declaration) */
                 return using_join_chains(n, t, c, name, function_of(own),
                                          function_of(e));
-            EntityIndex last =
+            sema::Function last =
                 last_overload(function_or_none(own), scope_at(c));
             if (entity_table[last].details().next_overload == e) {
                 /* [namespace.udecl]/9: again */
@@ -1205,7 +1205,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 if (o == prior && o != e)
                     return using_join_chains(
                         n, t, scope, name, function_of(prior), function_of(e));
-            EntityIndex last = last_overload(function_or_none(prior), scope);
+            sema::Function last = last_overload(function_or_none(prior), scope);
             if (entity_table[last].details().next_overload == e) {
                 used(t, e);
                 return AnalysisResult::WellFormed;

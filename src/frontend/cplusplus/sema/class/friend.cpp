@@ -644,19 +644,19 @@ SemanticAnalysis::overload_with_parameters(sema::Declared first,
     return {};
 }
 
-EntityIndex
+sema::Function
 SemanticAnalysis::last_overload(Optional<sema::Function> first_function,
                                 Optional<sema::Scope> of_scope) const
 {
     EntityIndex of = any_scope;
     if (of_scope)
         of = index_of(of_scope);
-    EntityIndex first = index_of(first_function);
+    sema::Function first = first_function.value();
     for (;;) {
         EntityIndex next = entity_table[first].details().next_overload;
         if (!next || (of != any_scope && entity_table[next].enclosing != of))
             return first;
-        first = next;
+        first = function_of(next);
     }
 }
 
