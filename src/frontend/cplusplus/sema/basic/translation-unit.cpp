@@ -1606,13 +1606,18 @@ AnalysisResult SemanticAnalysis::redeclares(
            return type was deduced uses the declared placeholder
            (placeholder_declaration checked it): it declares the
            function of the deduced type */
-        if (!(e.type == type) && e.details().declared_returns.unqualified() &&
-            function_returning(e.type, e.details().declared_returns) == type)
-            type = e.type;
+        /* (e may be the frozen record: the type just declared is read through
+           prior) */
+        const QualifiedType prior_type = prior.entity().type;
+        if (!(prior_type == type) &&
+            e.details().declared_returns.unqualified() &&
+            function_returning(prior_type, e.details().declared_returns) ==
+                type)
+            type = prior_type;
         /* [over.load]/2: "Function declarations that differ only in the
            return type, the exception specification, or both cannot be
            overloaded." */
-        if (!(e.type == type))
+        if (!(prior.entity().type == type))
             return ill_formed_at_token(id,
                                        "function declarations that differ "
                                        "only in the return type cannot be "

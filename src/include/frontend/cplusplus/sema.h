@@ -4459,8 +4459,7 @@ class SemanticAnalysis
     void template_name_detail(TokenIndex t, const LookupResult &found,
                               Optional<sema::Declared> named_declared);
     void name_held_detail(TokenIndex t, EntityDetails::HeldCause by);
-    const char *
-    unknown_scope_subclause(Optional<sema::Declared> s_declared) const;
+    const char *unknown_scope_subclause(sema::Scope s) const;
     LookupResult lookup_unqualified(uint32_t name, LookupFilter filter) const;
     LookupResult lookup_unqualified_chain(uint32_t name,
                                           LookupFilter filter) const;

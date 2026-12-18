@@ -191,12 +191,10 @@ void SemanticAnalysis::mark_unknown(LookupResult &r, const char *because,
 
 /* why a scope's names are not all known: the refusal of the declaration
    that made them so, else the using-directive's */
-const char *SemanticAnalysis::unknown_scope_subclause(
-    Optional<sema::Declared> s_declared) const
+const char *SemanticAnalysis::unknown_scope_subclause(sema::Scope s) const
 {
-    Optional<sema::Declared> s = s_declared;
-    if (s && s->entity().details().unknown_because[0])
-        return s->entity().details().unknown_because;
+    if (s.entity().details().unknown_because[0])
+        return s.entity().details().unknown_because;
     return "namespace.udir";
 }
 
@@ -520,10 +518,8 @@ void SemanticAnalysis::note_chosen(Optional<sema::Declared> e_declared) const
        is chosen among its class's, which no header adds to; a function
        that is no member, argument-dependent lookup's, is still checked) */
     if ((instantiation_depth || finishing) &&
-        (declared_of(e->entity().enclosing).entity().kind ==
-             Entity::Kind::ClassType ||
-         declared_of(e->entity().enclosing).entity().kind ==
-             Entity::Kind::TemplateSpecialization))
+        (e->enclosing().entity().kind == Entity::Kind::ClassType ||
+         e->enclosing().entity().kind == Entity::Kind::TemplateSpecialization))
         return;
     /* (an explicit specialization the file does not include; a
        specialization the prefix itself made implicitly is declared where
@@ -752,10 +748,9 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     found_also(r, declared_of(e),
                                declared_or_none(v.nominated));
                 else if (v.nominated.entity().unknown_names)
-                    mark_unknown(
-                        r,
-                        unknown_scope_subclause(declared_or_none(v.nominated)),
-                        v.nominated.entity().details().unknown_by);
+                    mark_unknown(r,
+                                 unknown_scope_subclause(scope_at(v.nominated)),
+                                 v.nominated.entity().details().unknown_by);
             }
         } else if (s.entity().kind == Entity::Kind::ClassType) {
             if (EntityIndex own =
@@ -830,7 +825,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
         /* a scope with names analysis did not follow: one not found so
            far may be among them */
         if (!r.entity && s.entity().unknown_names)
-            mark_unknown(r, unknown_scope_subclause(declared_or_none(s)),
+            mark_unknown(r, unknown_scope_subclause(scope_at(s)),
                          s.entity().details().unknown_by);
         if (r.entity || r.unknown || r.ambiguous || s == global_scope())
             break;
@@ -969,10 +964,9 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
             EntityIndex e = declared_in(searched[i], name, filter);
             if (!e) {
                 if (searched[i].entity().unknown_names)
-                    mark_unknown(
-                        r,
-                        unknown_scope_subclause(declared_or_none(searched[i])),
-                        searched[i].entity().details().unknown_by);
+                    mark_unknown(r,
+                                 unknown_scope_subclause(scope_at(searched[i])),
+                                 searched[i].entity().details().unknown_by);
                 continue;
             }
             found_also(r, declared_of(e), declared_or_none(searched[i]));
