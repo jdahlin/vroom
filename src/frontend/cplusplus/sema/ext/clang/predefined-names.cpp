@@ -568,6 +568,17 @@ static void join_token(SemanticAnalysis &a, TokenIndex t, OwnedBuffer &out)
     join(out, spelled.data(), spelled.size());
 }
 
+/* a binary operator token printed with a space on each side (clang's
+   expression printer: C1 || !C2) */
+static void spaced_operator(SemanticAnalysis &a, TokenIndex t, OwnedBuffer &out)
+{
+    OwnedBuffer spelled;
+    a.token_spelling(t, spelled.get());
+    common::buffer_append(out.get(), " ", 1);
+    common::buffer_append(out.get(), spelled.data(), spelled.size());
+    common::buffer_append(out.get(), " ", 1);
+}
+
 /* the tokens of element e, joined */
 static void join_element(SemanticAnalysis &a, SyntaxElement e, OwnedBuffer &out)
 {
@@ -884,7 +895,8 @@ static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
    is not found */
 static bool written_signature(SemanticAnalysis &a, sema::Function f,
                               SyntaxElement &seq, OwnedBuffer &operators,
-                              SyntaxElement &parameters, bool &trailing)
+                              SyntaxElement &parameters, bool &trailing,
+                              SyntaxElement &trailing_type)
 {
     trailing = false;
     const Entity &x = a.entity_table[f];
@@ -948,10 +960,11 @@ static bool written_signature(SemanticAnalysis &a, sema::Function f,
     if (declarator.is(SyntaxKind::Declarator)) {
         SyntaxElement inner;
         for (SyntaxElement part : declarator.elements()) {
-            if (part.is(SyntaxKind::TrailingReturnType))
+            if (part.is(SyntaxKind::TrailingReturnType)) {
                 trailing = true;
-            else if (part.is(SyntaxKind::PtrDeclarator) ||
-                     part.is(SyntaxKind::NoptrDeclarator))
+                trailing_type = part;
+            } else if (part.is(SyntaxKind::PtrDeclarator) ||
+                       part.is(SyntaxKind::NoptrDeclarator))
                 inner = part;
         }
         if (!inner)
@@ -973,15 +986,19 @@ static bool written_signature(SemanticAnalysis &a, sema::Function f,
     if (!declarator.is(SyntaxKind::NoptrDeclarator))
         return false;
     for (SyntaxElement c : declarator.elements()) {
-        if (c.is(SyntaxKind::TrailingReturnType))
+        if (c.is(SyntaxKind::TrailingReturnType)) {
             trailing = true;
+            trailing_type = c;
+        }
         /* a function returning a pointer to function, (*f(int))(char) */
         if (c.is_token() && spelled_token(a, c.token(), "("))
             return false;
         if (c.is(SyntaxKind::ParametersAndQualifiers)) {
             for (SyntaxElement part : c.elements())
-                if (part.is(SyntaxKind::TrailingReturnType))
+                if (part.is(SyntaxKind::TrailingReturnType)) {
                     trailing = true;
+                    trailing_type = part;
+                }
             parameters = c;
         }
     }
@@ -1004,8 +1021,9 @@ static bool function_prefix(SemanticAnalysis &a, sema::Scope e,
             SyntaxElement seq, parameters;
             OwnedBuffer operators;
             bool trailing = false;
+            SyntaxElement trailing_type;
             if (!written_signature(a, function, seq, operators, parameters,
-                                   trailing))
+                                   trailing, trailing_type))
                 return false;
             OwnedBuffer list;
             if (!written_parameters(a, parameters, function, list))
@@ -1060,11 +1078,13 @@ static bool pretty_function(SemanticAnalysis &a, sema::Function f,
     SyntaxElement seq, parameters;
     OwnedBuffer operators;
     bool trailing = false;
+    SyntaxElement trailing_type;
     bool implicit_default_ctor =
         x.implicit && x.special == Entity::SpecialMember::Constructor &&
         !a.type_table[x.type.unqualified()].parameter_count;
     if (!implicit_default_ctor &&
-        !written_signature(a, f, seq, operators, parameters, trailing))
+        !written_signature(a, f, seq, operators, parameters, trailing,
+                           trailing_type))
         return false;
     /* a trailing return type: clang prints the type it denotes (int for
        -> decltype(42)); of a template's specialization or a member of a
@@ -1093,7 +1113,23 @@ static bool pretty_function(SemanticAnalysis &a, sema::Function f,
               a.entity_table[closure].details().call_operator));
     if (trailing && lambda_call && !function_templated)
         trailing = false;
-    if (trailing && templated)
+    /* (a function template's specialization prints the trailing type as
+       written, from the template: typename std::enable_if<C, bool>::type; not
+       one that names decltype, which clang prints as <dependent type>) */
+    bool trailing_written = false;
+    if (trailing && templated && function_templated && !lambda_call &&
+        x.special == Entity::SpecialMember::None && !x.conversion_function &&
+        trailing_type) {
+        trailing_written = true;
+        for (TokenIndex t = trailing_type.first_token();
+             t < trailing_type.end_token(); t++)
+            if (spelled_token(a, t, "decltype") ||
+                spelled_token(a, t, "auto") || spelled_token(a, t, "sizeof") ||
+                spelled_token(a, t, "__typeof__") ||
+                spelled_token(a, t, "typeof"))
+                trailing_written = false;
+    }
+    if (trailing && templated && !trailing_written)
         return false;
     OwnedBuffer name;
     if (!function_prefix(a, x.enclosing, name))
@@ -1117,7 +1153,15 @@ static bool pretty_function(SemanticAnalysis &a, sema::Function f,
        function's is its target; a lambda's call operator's is auto */
     if (x.special == Entity::SpecialMember::None) {
         OwnedBuffer result;
-        if (x.conversion_function || trailing) {
+        if (trailing_written) {
+            /* (after the arrow) */
+            for (TokenIndex t = trailing_type.first_token() + 1;
+                 t < trailing_type.end_token(); t++)
+                if (spelled_token(a, t, "||") || spelled_token(a, t, "&&"))
+                    spaced_operator(a, t, result);
+                else
+                    join_token(a, t, result);
+        } else if (x.conversion_function || trailing) {
             OwnedBuffer none;
             spell_type(a, a.type_table[x.type.unqualified()].operand, none,
                        result);
