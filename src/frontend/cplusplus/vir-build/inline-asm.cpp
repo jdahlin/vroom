@@ -34,8 +34,15 @@ bool Emitter::asm_address_constant(SemanticIndex index) const
 {
     const SemanticNode &n = node(index);
     Scalar s = Scalar::I64;
-    return n.category == ValueCategory::Prvalue && scalar_of(n.type, s) &&
-           s == Scalar::Ptr;
+    if (!scalar_of(n.type, s) || s != Scalar::Ptr)
+        return false;
+    if (n.category == ValueCategory::Prvalue)
+        return true;
+    if (n.kind != SemanticNode::Kind::Entity)
+        return false;
+    const Entity &v = a.entity_table[n.entity_a()];
+    return v.kind == Entity::Kind::Variable && v.constexpr_ && v.definition &&
+           node(v.definition).category == ValueCategory::Prvalue;
 }
 
 /* the type of operand o in a general or vector register, and where it is
@@ -365,8 +372,17 @@ bool Emitter::asm_statement(const SemanticNode &n)
                 made.value = word(static_cast<uint64_t>(held));
             } else {
                 /* an address constant: the symbol's address */
-                made.value = value(
-                    o.as<SemanticNode::Kind::GnuAsmOperand>().expression());
+                SemanticIndex expr =
+                    o.as<SemanticNode::Kind::GnuAsmOperand>().expression();
+                if (node(expr).category != ValueCategory::Prvalue &&
+                    node(expr).kind == SemanticNode::Kind::Entity) {
+                    const Entity &v = a.entity_table[node(expr).entity_a()];
+                    if (v.kind == Entity::Kind::Variable && v.constexpr_ &&
+                        v.definition &&
+                        node(v.definition).category == ValueCategory::Prvalue)
+                        expr = v.definition;
+                }
+                made.value = value(expr);
                 if (!made.value || !b->is_constant(made.value))
                     return refuse("an asm operand that is not a constant "
                                   "address");
