@@ -126,7 +126,7 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
         entity_table.bind(c, name, e);
         return function_of(e);
     }
-    sema::Function last = last_overload(function_or_none(head), scope_at(c));
+    sema::Function last = last_overload(function_or_none(head), c.scope());
     entity_table.set(entity_table[e], &EntityDetails::next_overload,
                      entity_table[last].details().next_overload);
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);

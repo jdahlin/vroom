@@ -503,7 +503,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                                  declared_of(entity_index_in(parameters[k])),
                                  sides[k], false);
             if (r == AnalysisResult::WellFormed && is_base)
-                r = to_base(at, class_of(base_class_of(e)), sides[k]);
+                r = to_base(at, base_class_of(e), sides[k]);
             else if (r == AnalysisResult::WellFormed)
                 r = member_access(at, declared_of(e), sides[k]);
             VTRY(side, r);

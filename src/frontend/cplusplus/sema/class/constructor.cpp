@@ -2160,7 +2160,7 @@ AnalysisResult SemanticAnalysis::construct(
     }
     /* [class.protected]/1: a derived class's own code constructs its base
        class subobjects alone */
-    sema::Scope object_class = scope_at(c);
+    sema::Scope object_class = c.scope();
     if (constructing_base)
         object_class = {};
     VTRY(allowed,
@@ -3722,7 +3722,7 @@ bool SemanticAnalysis::inherits_trivial_default(sema::Class c) const
     bool inherits = false;
     for (const InheritingDeclaration &d : inheriting)
         inherits |=
-            d.c == c && trivial_member(class_of(base_class_of(d.base)),
+            d.c == c && trivial_member(base_class_of(d.base),
                                        ImplicitMember::DefaultConstructor);
     return inherits &&
            !user_declared_member(c, ImplicitMember::DefaultConstructor);

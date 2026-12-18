@@ -1414,7 +1414,7 @@ bool SemanticAnalysis::nonvirtual_path(sema::Class c, sema::Class base,
         if (!step)
             return false;
         steps.append(step.value());
-        c = class_of(base_class_of(step.value()));
+        c = base_class_of(step.value());
     }
     return true;
 }

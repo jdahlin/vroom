@@ -202,7 +202,7 @@ uint64_t SemanticAnalysis::base_path_offset(sema::Class c,
     while (c != base) {
         sema::Field step = nonvirtual_step(c, base).value();
         at += entity_table[step].details().offset;
-        c = class_of(base_class_of(step));
+        c = base_class_of(step);
     }
     return at;
 }
@@ -239,8 +239,7 @@ SemanticAnalysis::returned_at_start(Optional<sema::Class> k_class,
             /* (an empty base of a dynamic class shares its offset 0) */
             if (empty_class(base) &&
                 !(primary &&
-                  holds_subobject(class_of(base_class_of(primary.value())),
-                                  base)))
+                  holds_subobject(base_class_of(primary.value()), base)))
                 return true;
             return none_value;
         }
