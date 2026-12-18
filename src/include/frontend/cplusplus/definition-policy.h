@@ -24,18 +24,16 @@ enum class DefinitionPolicy : uint8_t {
     WhenUsed,
 };
 
-DefinitionPolicy definition_policy(const SemanticAnalysis &analysis,
-                                   EntityIndex e);
+DefinitionPolicy definition_policy(EntityIndex e);
 
 /* a WhenUsed function that no use has asked for yet waits for one (its
    definition is lowered when a lowered definition calls it) rather than
    being lowered at once */
-bool definition_waits_for_use(const SemanticAnalysis &analysis, EntityIndex e);
+bool definition_waits_for_use(EntityIndex e);
 
 /* an implicitly declared default constructor of a class whose default
    construction is trivial */
-bool implicit_trivial_default_constructor(const SemanticAnalysis &analysis,
-                                          EntityIndex e);
+bool implicit_trivial_default_constructor(EntityIndex e);
 
 } // namespace cplusplus
 

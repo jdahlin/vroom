@@ -15,39 +15,42 @@ static bool class_type_of(const SemanticAnalysis &analysis, QualifiedType t,
     return true;
 }
 
-bool passed_indirectly(const SemanticAnalysis &analysis, QualifiedType t)
+bool passed_indirectly(QualifiedType t)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     EntityIndex k;
     return class_type_of(analysis, t, &k) &&
            !analysis.passes_in_registers(analysis.class_of(k));
 }
 
-bool nontrivial_object(const SemanticAnalysis &analysis, QualifiedType t)
+bool nontrivial_object(QualifiedType t)
 {
-    if (passed_indirectly(analysis, t))
+    const SemanticAnalysis &analysis = sema::current_analysis();
+    if (passed_indirectly(t))
         return true;
     EntityIndex k;
     return class_type_of(analysis, t, &k) &&
            !analysis.trivial_class(analysis.class_of(k));
 }
 
-bool result_in_memory(const SemanticAnalysis &analysis, QualifiedType t)
+bool result_in_memory(QualifiedType t)
 {
-    if (passed_indirectly(analysis, t))
+    const SemanticAnalysis &analysis = sema::current_analysis();
+    if (passed_indirectly(t))
         return true;
     EntityIndex k;
     return class_type_of(analysis, t, &k) &&
-           analysis.entity_table[k].details().size > 16 &&
-           holds_address(analysis, k);
+           analysis.entity_table[k].details().size > 16 && holds_address(k);
 }
 
-bool built_in_place(const SemanticAnalysis &analysis, QualifiedType t)
+bool built_in_place(QualifiedType t)
 {
-    return nontrivial_object(analysis, t) || result_in_memory(analysis, t);
+    return nontrivial_object(t) || result_in_memory(t);
 }
 
-bool holds_address(const SemanticAnalysis &analysis, EntityIndex class_entity)
+bool holds_address(EntityIndex class_entity)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[class_entity];
     for (EntityIndex member : analysis.members_of(x)) {
         QualifiedType t = analysis.entity_table[member].type;
@@ -59,36 +62,38 @@ bool holds_address(const SemanticAnalysis &analysis, EntityIndex class_entity)
             r.kind == Type::Kind::RvalueReference)
             return true;
         EntityIndex k;
-        if (class_type_of(analysis, t, &k) && holds_address(analysis, k))
+        if (class_type_of(analysis, t, &k) && holds_address(k))
             return true;
     }
     return false;
 }
 
-bool drops_trivial_abi(const SemanticAnalysis &analysis, QualifiedType t)
+bool drops_trivial_abi(QualifiedType t)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     EntityIndex k;
     return class_type_of(analysis, t, &k) &&
            analysis.passes_by_dropped_trivial_abi(analysis.class_of(k));
 }
 
-QualifiedType member_object_type(const SemanticAnalysis &analysis,
-                                 EntityIndex function)
+QualifiedType member_object_type(EntityIndex function)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[function];
     return QualifiedType::make(
         analysis.entity_table[x.enclosing].type.unqualified(),
         object_cv(x.member_cv));
 }
 
-bool indirect_parameter(const SemanticAnalysis &analysis, EntityIndex e)
+bool indirect_parameter(EntityIndex e)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     return x.kind == Entity::Kind::Variable && x.enclosing &&
            analysis.entity_table[x.enclosing].kind ==
                Entity::Kind::BlockScope &&
            analysis.entity_table[x.enclosing].parameter_scope &&
-           passed_indirectly(analysis, x.type);
+           passed_indirectly(x.type);
 }
 
 } // namespace cplusplus

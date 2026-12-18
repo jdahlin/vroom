@@ -302,7 +302,7 @@ bool CEmitter::complete_variants()
 
 bool CEmitter::with_virtual_bases(EntityIndex e) const
 {
-    return structor_with_virtual_bases(analysis, e);
+    return structor_with_virtual_bases(e);
 }
 
 } // namespace cplusplus::emission

@@ -77,8 +77,7 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
             parameters.append(p);
     }
     /* (the inliners do not follow the result object) */
-    if (built_in_place(analysis, f.operand) &&
-        result_in_memory(analysis, f.operand))
+    if (built_in_place(f.operand) && result_in_memory(f.operand))
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagNoinline);
     /* [impl.clang] the parameters destroyed here, not by the caller: their
        address is taken.  An inheriting constructor hands its own on to the
@@ -1123,7 +1122,7 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
 
 bool CEmitter::function_definition_or_drop(EntityIndex e)
 {
-    switch (definition_policy(analysis, e)) {
+    switch (definition_policy(e)) {
     case DefinitionPolicy::None:
         return true;
     case DefinitionPolicy::Always:
@@ -1133,7 +1132,7 @@ bool CEmitter::function_definition_or_drop(EntityIndex e)
     }
     /* (a use lowered before this definition: its symbol is called) */
     bool used = worklist.used(e);
-    if (!used && !lowering_waiting && definition_waits_for_use(analysis, e)) {
+    if (!used && !lowering_waiting && definition_waits_for_use(e)) {
         worklist.wait(e);
         return true;
     }

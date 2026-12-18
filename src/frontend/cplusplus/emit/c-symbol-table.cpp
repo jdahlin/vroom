@@ -144,7 +144,7 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
     cover_tables();
     /* (a copy: mangling the symbol makes entities, which moves the table) */
     const Entity x = analysis.entity_table[e];
-    switch (symbol_refusal_early(analysis, e, declaring_symbols, symbols[e])) {
+    switch (symbol_refusal_early(e, declaring_symbols, symbols[e])) {
     case SymbolRefusal::UnsupportedBody: {
         const UnsupportedConstruct &u =
             analysis.body_failures[x.details().unsupported_body - 1];
@@ -185,9 +185,8 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
        base is not an alias but the base object one itself (clang replaces
        a discardable symbol's uses, ItaniumCXXABI's RAUW): there is no C1
        or D1 symbol (function_definition) */
-    variant = structor_variant_used(analysis, e, variant,
-                                    target_id != pp::PpDarwin &&
-                                        target_id != pp::PpWin64);
+    variant = structor_variant_used(
+        e, variant, target_id != pp::PpDarwin && target_id != pp::PpWin64);
     /* the table this variant's symbol is kept in, found again for each
        write: what runs below (the type, the mangling) may have the
        analysis add entities, which grows the tables (cover_tables) */
@@ -198,7 +197,7 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
         table = &deleting_symbols;
     if ((*table)[e])
         return (*table)[e];
-    switch (symbol_refusal_entity(analysis, e)) {
+    switch (symbol_refusal_entity(e)) {
     case SymbolRefusal::NotFunctionOrVariable:
         return fail("an entity that is not a function or variable", at);
     case SymbolRefusal::DeletedFunction:
@@ -213,9 +212,8 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
     cc::AstQualifiedType t = entity_type(e, at);
     if (variant == 2 && with_virtual_bases(e))
         t = structor_type(e, at);
-    if (symbol_object_const(analysis, e) &&
-        symbol_object_written(analysis, e,
-                              constants.static_initialized(e, x.definition)))
+    if (symbol_object_const(e) &&
+        symbol_object_written(e, constants.static_initialized(e, x.definition)))
         t = writable_type(x.type, at);
     OwnedBuffer name;
     uint32_t s = 0;
