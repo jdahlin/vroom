@@ -596,8 +596,8 @@ class ItaniumMangler
                               EntityIndex &scope) const;
     uint64_t constraint_level(EntityIndex t) const;
     bool type_constraint(EntityIndex t, SyntaxElement q);
-    bool template_param_of_constraint(EntityIndex t, EntityIndex parameter);
-    bool template_param_of_written(EntityIndex parameter);
+    bool template_param_of_constraint(EntityIndex t, sema::Declared parameter);
+    bool template_param_of_written(sema::Declared parameter);
 
     /* ---- expressions-written.cpp: an expression as written ---- */
     bool expression_of_written(SyntaxElement expression);

@@ -722,12 +722,12 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
         enc.write(Terminal::XTemplateArgExpression);
         /* (in a requires-clause, the constraint's own parameter keeps its
            level: TL) */
-        EntityIndex own{};
+        Optional<sema::Declared> own = {};
         if (leveled_template)
             own = analysis.constraint_own_value_parameter(
                 analysis.template_name_of(leveled_template), parameter - 1);
         if (own) {
-            if (!template_param_of_constraint(leveled_template, own))
+            if (!template_param_of_constraint(leveled_template, own.value()))
                 return false;
         } else {
             template_param(parameter - 1);

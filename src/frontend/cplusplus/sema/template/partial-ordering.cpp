@@ -997,35 +997,34 @@ EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
     for (SyntaxElement x : q.elements()) {
         if (!x.is_identifier())
             continue;
-        EntityIndex named = {};
+        Optional<sema::Declared> named = {};
         if (from)
-            named = index_of(lookup_qualified(scope_at(index_of(from)),
-                                              tokens.identifier(x.token()),
-                                              LookupFilter::Any)
-                                 .entity);
+            named = lookup_qualified(scope_at(index_of(from)),
+                                     tokens.identifier(x.token()),
+                                     LookupFilter::Any)
+                        .entity;
         else
             named = constraint_name(scope, x.token());
         if (!named)
             return scope;
-        from = optional_scope(named);
+        from = optional_scope(index_of(named));
     }
     if (!from)
         return scope;
     return index_of(from);
 }
 
-EntityIndex SemanticAnalysis::constraint_member_concept(sema::Scope scope,
-                                                        TokenIndex i)
+Optional<sema::Declared>
+SemanticAnalysis::constraint_member_concept(sema::Scope scope, TokenIndex i)
 {
-    EntityIndex e = constraint_concept(scope, i);
+    Optional<sema::Declared> e = constraint_concept(scope, i);
     if (!e)
-        e = index_of(
-            lookup_qualified(scope, tokens.identifier(i), LookupFilter::Any)
-                .entity);
+        e = lookup_qualified(scope, tokens.identifier(i), LookupFilter::Any)
+                .entity;
     /* declared in an inline namespace of scope ([namespace.def]/4) */
-    if (!e || !concept_of(declared_or_none(e)))
+    if (!e || !concept_of(e))
         e = constraint_member(scope, i);
-    if (e && concept_of(declared_or_none(e)))
+    if (e && concept_of(e))
         return e;
     return {};
 }
@@ -1193,11 +1192,11 @@ void SemanticAnalysis::constraint_atoms(
     }
     if (id.is(SyntaxKind::SimpleTemplateId) && id.size() >= 4 &&
         first_element(id.elements()).is_token() && depth < 32) {
-        EntityIndex named = constraint_member_concept(
+        Optional<sema::Declared> named = constraint_member_concept(
             scope_at(index_of(from)), first_element(id.elements()).token());
         TemplateRef ct;
         if (named)
-            ct = concept_of(declared_or_none(named));
+            ct = concept_of(named);
         if (ct) {
             OwnedArray<SyntaxElement> written;
             OwnedArray<bool> expansion;
@@ -1431,10 +1430,10 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
             name = first_element(q.elements(at));
         TemplateRef ct;
         if (name.is_token()) {
-            EntityIndex named = constraint_member_concept(
+            Optional<sema::Declared> named = constraint_member_concept(
                 scope_at(index_of(from)), name.token());
             if (named)
-                ct = concept_of(declared_or_none(named));
+                ct = concept_of(named);
         }
         if (!ct) {
             conjoin_atom(atoms, constraint_mapping(q, env) ^

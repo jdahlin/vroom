@@ -8649,7 +8649,7 @@ class SemanticAnalysis
         SyntaxElement constraint;
         /* the concept it names alone (C auto), for the mangling; 0 when
            the type-constraint has arguments or a qualifier */
-        EntityIndex named;
+        Optional<sema::Declared> named;
     };
     OwnedArray<PlaceholderConstraintEntry> placeholder_constraints;
     /* two placeholders of one kind, each constrained by the same concept */
@@ -10906,7 +10906,8 @@ class SemanticAnalysis
     uint64_t concept_argument_mapping(SyntaxElement a,
                                       const OwnedArray<ConstraintBinding> &env);
     EntityIndex constraint_qualifier(sema::Scope scope, SyntaxElement q);
-    EntityIndex constraint_member_concept(sema::Scope scope, TokenIndex i);
+    Optional<sema::Declared> constraint_member_concept(sema::Scope scope,
+                                                       TokenIndex i);
     void specialization_atoms(uint32_t s, OwnedArray<uint64_t> &atoms);
     bool more_constrained_specialization(uint32_t s, uint32_t t);
     bool template_parameter_alone(TemplateRef t, uint32_t i) const;
@@ -11531,16 +11532,19 @@ class SemanticAnalysis
                             QualifiedType &value_type) const;
     /* template t's own parameter token i names, or that of a class
        template t is a member of (from the innermost out) */
-    EntityIndex constraint_parameter(sema::TemplateName t, TokenIndex i) const;
+    Optional<sema::Declared> constraint_parameter(sema::TemplateName t,
+                                                  TokenIndex i) const;
     /* whether parameter p is one of t's own (not of an enclosing class
        template's) */
-    EntityIndex
+    Optional<sema::Declared>
     constraint_alias_parameter(sema::TemplateName t, TokenIndex i,
                                Optional<sema::Class> members = {}) const;
-    EntityIndex constraint_own_type_parameter(sema::TemplateName t,
-                                              uint64_t position) const;
-    EntityIndex constraint_own_value_parameter(sema::TemplateName t,
-                                               uint64_t position) const;
+    Optional<sema::Declared>
+    constraint_own_type_parameter(sema::TemplateName t,
+                                  uint64_t position) const;
+    Optional<sema::Declared>
+    constraint_own_value_parameter(sema::TemplateName t,
+                                   uint64_t position) const;
     /* the type-id of a member alias-declaration of class members named by
        token i (using B = maybe_const<C, V>;), none for another name */
     SyntaxElement constraint_member_alias_type_id(Optional<sema::Class> members,
@@ -11595,29 +11599,32 @@ class SemanticAnalysis
         sema::TemplateName t, SyntaxElement list, QualifiedType &function_type,
         OwnedArray<RequirementParameter> &names) const;
     /* what token i names, looked up from scope outward (0: none) */
-    EntityIndex constraint_name(sema::Scope scope, TokenIndex i) const;
+    Optional<sema::Declared> constraint_name(sema::Scope scope,
+                                             TokenIndex i) const;
     /* the name a qualifier of a qualified-id written in scope's template
        finds ([basic.lookup.qual]/1: namespaces, types and templates), from
        scope outward, a namespace with its using-directives
        ([namespace.qual]/2) (0: none) */
     EntityIndex constraint_qualifier(sema::Scope scope, uint32_t name) const;
     /* the concept token i names, looked up from scope outward (0: none) */
-    EntityIndex constraint_concept(sema::Scope scope, TokenIndex i) const;
+    Optional<sema::Declared> constraint_concept(sema::Scope scope,
+                                                TokenIndex i) const;
     /* the class token i names, looked up from scope outward (0: none) */
     Optional<sema::Class> constraint_class(sema::Scope scope,
                                            TokenIndex i) const;
     /* the class template token i names, looked up from scope outward (0:
        none): Q of Q<args>::name in a requires-clause */
-    EntityIndex constraint_class_template(sema::Scope scope,
-                                          TokenIndex i) const;
+    Optional<sema::Declared> constraint_class_template(sema::Scope scope,
+                                                       TokenIndex i) const;
     /* the concept or variable template token i names in namespace ns, as
        ns::v<args> in a requires-clause ([basic.lookup.qual], its inline
        namespaces too; 0: none) */
-    EntityIndex constraint_member(sema::Scope ns, TokenIndex i) const;
+    Optional<sema::Declared> constraint_member(sema::Scope ns,
+                                               TokenIndex i) const;
     /* [abi:mangle.type]: the concept a placeholder type's type-constraint
        names alone (C auto) for the placeholder's constraint position
        (0: with arguments or a qualifier) */
-    EntityIndex placeholder_concept(uint32_t at) const
+    Optional<sema::Declared> placeholder_concept(uint32_t at) const
     {
         return placeholder_constraints[at - 1].named;
     }

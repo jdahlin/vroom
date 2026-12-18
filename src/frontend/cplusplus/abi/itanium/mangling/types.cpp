@@ -165,7 +165,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
             analysis.constraint_parameter_is_own(
                 analysis.template_name_of(leveled_template),
                 analysis.declared_of(t2))) {
-            if (!template_param_of_constraint(leveled_template, t2))
+            if (!template_param_of_constraint(leveled_template,
+                                              analysis.declared_of(t2)))
                 return false;
             Candidate y;
             y.scope = t2;
@@ -402,16 +403,17 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
         partial_alias_pattern) {
         EntityIndex pattern = partial_alias_pattern;
         ScopedValue<EntityIndex> written(partial_alias_pattern, 0);
-        return template_param_of_constraint(pattern, r.entity);
+        return template_param_of_constraint(pattern,
+                                            analysis.declared_of(r.entity));
     }
     if (!t.cv() && r.kind == Type::Kind::TemplateParameter &&
         leveled_template) {
-        EntityIndex own = analysis.constraint_own_type_parameter(
+        Optional<sema::Declared> own = analysis.constraint_own_type_parameter(
             analysis.template_name_of(leveled_template),
             analysis.entity_table[r.entity].value);
         if (!own)
             return refuse("a template parameter in a constraint's type");
-        return template_param_of_constraint(leveled_template, own);
+        return template_param_of_constraint(leveled_template, own.value());
     }
     /* [abi:mangling-type] <type> ::= <substitution> */
     if (substitution(t, member_class))
@@ -574,14 +576,14 @@ bool ItaniumMangler::placeholder_type(const struct Type &r)
     if ((r.entity.index() & 3) == 3)
         return template_template_arg(
             analysis.deduced_template_name(EntityIndex{at}), 0);
-    EntityIndex concept_entity;
+    Optional<sema::Declared> concept_entity;
     if (at)
         concept_entity = analysis.placeholder_concept(at);
     /* (a type-constraint with arguments or a qualifier: no rule yet) */
     if (at && !concept_entity)
         return false;
     enc.write(codes[at != 0][(r.entity.index() & 3) == 2]);
-    return !at || name(analysis.declared_of(concept_entity));
+    return !at || name(concept_entity.value());
 }
 
 /* [abi:mangle.pointer-to-member-type]: "Pointer-to-member types encode the
