@@ -1,4 +1,4 @@
 gcc: accept
-vcc: reject
-verdict: we-reject
-error: unknown register name 'q0' in asm
+vcc: refused
+verdict: refused
+refused: cannot compile function 'store_q': VIR: inline asm: a vector output of this type, or of asm goto

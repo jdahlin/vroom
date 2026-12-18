@@ -274,11 +274,12 @@ CC_PRIVATE bool asm_register_name_is_known(cc::Context *c, const char *s)
             const char *prefix;
             int limit;
         } numbered[] = {
-            {.prefix = "x", .limit = 31}, {.prefix = "w", .limit = 31},
-            {.prefix = "r", .limit = 30}, {.prefix = "v", .limit = 31},
-            {.prefix = "d", .limit = 31}, {.prefix = "s", .limit = 31},
-            {.prefix = "z", .limit = 31}, {.prefix = "pn", .limit = 15},
-            {.prefix = "p", .limit = 15}};
+            {.prefix = "x", .limit = 31},  {.prefix = "w", .limit = 31},
+            {.prefix = "r", .limit = 30},  {.prefix = "v", .limit = 31},
+            {.prefix = "d", .limit = 31},  {.prefix = "s", .limit = 31},
+            {.prefix = "q", .limit = 31},  {.prefix = "h", .limit = 31},
+            {.prefix = "b", .limit = 31},  {.prefix = "z", .limit = 31},
+            {.prefix = "pn", .limit = 15}, {.prefix = "p", .limit = 15}};
 
         for (const char *n : names)
             if (!strcmp(s, n))

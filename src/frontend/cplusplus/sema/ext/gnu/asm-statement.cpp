@@ -116,6 +116,7 @@ VPRIV int gnu_register_variable_number(bool x64, const char *name,
                 return gnu_register_other;
         if (numbered("r", 30, '\0') >= 0 || numbered("v", 31, '\0') >= 0 ||
             numbered("q", 31, '\0') >= 0 || numbered("d", 31, '\0') >= 0 ||
+            numbered("h", 31, '\0') >= 0 || numbered("b", 31, '\0') >= 0 ||
             numbered("s", 31, '\0') >= 0 || numbered("z", 31, '\0') >= 0 ||
             numbered("p", 15, '\0') >= 0 || numbered("pn", 15, '\0') >= 0)
             return gnu_register_other;
