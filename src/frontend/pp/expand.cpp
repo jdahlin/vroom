@@ -626,7 +626,7 @@ static VNOINLINE VCOLD size_t ucn_length(const char *s, size_t n, size_t i)
 }
 
 /* the kind of the single token spelled s[0..n), or -1 */
-static int paste_result_classify(const char *s, size_t n, int rkind)
+static int paste_result_classify(const char *s, size_t n, int rkind, bool raw)
 {
     size_t i;
 
@@ -651,7 +651,10 @@ static int paste_result_classify(const char *s, size_t n, int rkind)
         if (pp::kind_is_string_literal(rkind)) {
             size_t pl = i;
 
-            if (s[pl] == '"' || s[pl] == '\'') {
+            /* a raw string's R belongs to the quote: LR"(x)" is prefix L */
+            if (raw && pl > 1 && s[pl - 1] == 'R' && s[pl] == '"')
+                pl--;
+            if (s[pl] == '"' || s[pl] == '\'' || (raw && s[pl] == 'R')) {
                 bool ch = s[pl] == '\'';
 
                 if (pl == 1 && s[0] == 'L') {
@@ -715,8 +718,9 @@ static bool paste_is_valid(const pp::Ptok *l, const pp::Ptok *r)
     char *b = VALLOCA(char, l->len + r->len + 1), *w = pp::token_spell_to(b, l);
 
     w = pp::token_spell_to(w, r);
-    return pp::paste_result_classify(b, static_cast<size_t>(w - b), r->kind) >=
-           0;
+    return pp::paste_result_classify(b, static_cast<size_t>(w - b), r->kind,
+                                     (r->flags & lex::LexTokenFlagRawString) !=
+                                         0) >= 0;
 }
 
 static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
@@ -733,7 +737,8 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
     ll = static_cast<uint32_t>(w - b);
     w = pp::token_spell_to_padded(w, r);
     memset(w, 0, 17);
-    k = pp::paste_result_classify(b, static_cast<size_t>(w - b), r->kind);
+    bool raw = (r->flags & lex::LexTokenFlagRawString) != 0;
+    k = pp::paste_result_classify(b, static_cast<size_t>(w - b), r->kind, raw);
     if (p->options->no_digraphs &&
         ((w - b == 2 && ((b[0] == '<' && (b[1] == ':' || b[1] == '%')) ||
                          (b[0] == ':' && b[1] == '>') ||
@@ -758,6 +763,8 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
     } else {
         t.id = 0;
     }
+    if (raw && k != lex::LexTokenIdentifier)
+        t.flags |= lex::LexTokenFlagRawString;
     if (r->ctr && p->recording.on) [[unlikely]]
         t.ctr = pp::header_cache_counter_provenance_chain(
             p, l->ctr, 0,
