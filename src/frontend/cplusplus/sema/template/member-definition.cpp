@@ -690,7 +690,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     OwnedArray<SyntaxRef> parameters;
     /* [class.access]/6: the template-head of a member's definition has the
        member's access too; of C::T<...>::m, at least that of C */
-    EntityIndex head_access = access_class;
+    Optional<sema::Scope> head_access = access_class;
     if (definition.is(SyntaxKind::FunctionDefinition)) {
         SyntaxRef qualified = out_of_class_nested(definition);
         Qualification path(qualified);
@@ -699,12 +699,12 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
                 tokens.identifier(path.outer.token()), LookupFilter::Any);
             if (first_part.entity &&
                 entity_table[first_part.entity].kind == Entity::Kind::ClassType)
-                head_access = index_of(first_part.entity);
+                head_access = optional_scope(index_of(first_part.entity));
         }
     }
     AnalysisResult r = AnalysisResult::WellFormed;
     {
-        ScopedValue<EntityIndex> access(access_class, head_access);
+        ScopedValue<Optional<sema::Scope>> access(access_class, head_access);
         VTRY_SET(
             r, template_head_parameters(n, parameters, true, true, true, true));
     }
@@ -924,7 +924,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     uint32_t index = 0, first = 0;
     sema::Scope scope;
     {
-        ScopedValue<EntityIndex> access(access_class, head_access);
+        ScopedValue<Optional<sema::Scope>> access(access_class, head_access);
         VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index,
                                              scope, first));
     }
@@ -1330,17 +1330,19 @@ Optional<sema::Class> SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
     /* [class.access]/6, /7: the names of the declarator-id of a member
        defined outside its class are checked as in that class (a private
        nested class is named by the nested-name-specifier) */
-    EntityIndex declarator_context = scope_of(qualifier_class(nested));
+    Optional<sema::Scope> declarator_context =
+        optional_scope(scope_of(qualifier_class(nested)));
     if (!declarator_context)
         declarator_context = access_class;
-    ScopedValue<EntityIndex> member_context(access_class, declarator_context);
+    ScopedValue<Optional<sema::Scope>> member_context(access_class,
+                                                      declarator_context);
     {
         DiagnosticsSuppressedIf hush(diagnostics, true);
         /* [class.access]/6: the qualified declarator-id of a member's
            definition has the member's access (Outer::Private::member) */
-        ScopedValue<EntityIndex> access(
-            access_class,
-            scope_of(qualifier_class(NestedNameSpecifier(nested))));
+        ScopedValue<Optional<sema::Scope>> access(
+            access_class, optional_scope(scope_of(
+                              qualifier_class(NestedNameSpecifier(nested)))));
         r = nested_name_specifier(nested, false).into(scope);
     }
     unsupported.resize(u);
@@ -1384,7 +1386,7 @@ SemanticAnalysis::defined_special_member(sema::Class specialization,
     if (d && (declared_by(declared_of(d), o.definition) ||
               declared_by(declared_of(d), o.declaration)))
         return function_or_none(d);
-    for (EntityIndex k : constructors_of(class_of(specialization)))
+    for (sema::Function k : constructors_of(class_of(specialization)))
         if (declared_by(declared_of(k), o.definition) ||
             declared_by(declared_of(k), o.declaration))
             return function_or_none(k);
@@ -1641,7 +1643,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
        qualified declarator-id too, has the access of the class whose member
        it defines (declarator_access_class does not follow a
        simple-template-id) */
-    ScopedValue<EntityIndex> member_access(access_class, x.specialization);
+    ScopedValue<Optional<sema::Scope>> member_access(
+        access_class, optional_scope(x.specialization));
     AnalysisResult r = AnalysisResult::WellFormed;
     if (member_variable_template) {
         /* [temp.static]/1: the member variable template of this

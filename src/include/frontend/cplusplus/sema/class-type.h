@@ -23,7 +23,8 @@ struct SubobjectSteps {
             return at == other.at;
         }
     };
-    static EntityIndex value(const Source &s, Position p);
+    static EntityIndex entity_at(const Source &s, Position p);
+    static Field value(const Source &s, Position p);
     static Position step(const Source &s, Position p)
     {
         p.at++;
@@ -48,6 +49,17 @@ struct ConstructorSteps {
     using Position = EntityIndex;
     static Function value(const Source &s, Position at);
     static Position step(const Source &s, Position at);
+};
+
+/* those of members_of and Class::members: class_members, the base
+   subobjects among them */
+struct MemberSteps : RunSteps {
+    using Source = SemanticAnalysis;
+    static Field value(const Source &s, Position p);
+    static Position step(const Source &, Position p)
+    {
+        return p + 1;
+    }
 };
 
 struct DataMemberSteps {
@@ -168,7 +180,7 @@ class Class : public Declared
     bool destructor_is_user_provided(const SemanticAnalysis &analysis) const;
     bool aggregate(const SemanticAnalysis &analysis) const;
     /* none while it has none declared, implicitly or not */
-    EntityIndex destructor(const SemanticAnalysis &analysis) const;
+    Optional<Function> destructor(const SemanticAnalysis &analysis) const;
     Constructors constructors(const SemanticAnalysis &analysis) const;
 
     /* [class.prop]/2: no non-static data member but bit-fields of size zero,

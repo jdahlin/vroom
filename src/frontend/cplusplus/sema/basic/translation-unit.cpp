@@ -352,7 +352,7 @@ bool SemanticAnalysis::type_without_external_linkage(QualifiedType t,
 bool SemanticAnalysis::const_default_constructible(sema::Class c) const
 {
     const Entity &x = entity_table[c];
-    for (EntityIndex k : constructors_of(x))
+    for (sema::Function k : constructors_of(x))
         if (!entity_table[k].implicit &&
             signature(k).parameter_count() ==
                 entity_table[k].details().default_arguments)
@@ -376,7 +376,7 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
     }
     if (c.is_union(*this) && x.member_count)
         return false;
-    for (EntityIndex member_index : members_of(x)) {
+    for (sema::Field member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
         /* an unnamed bit-field is not a member ([class.bit]/2) */
         if (m.bit_field && !m.name)
@@ -490,8 +490,8 @@ AnalysisResult SemanticAnalysis::declare(
         if (kind == Entity::Kind::Function && holder &&
             entity_table[holder].kind == Entity::Kind::None &&
             entity_table[holder].held_by_template) {
-            beside_template =
-                function_beside_template(declared_of(holder), type, scope);
+            beside_template = index_of(
+                function_beside_template(declared_of(holder), type, scope));
             if (!beside_template &&
                 function_beside_template(declared_of(holder), type))
                 return ill_formed_at_token(
@@ -1114,12 +1114,13 @@ AnalysisResult SemanticAnalysis::declare(
                 "a function beside an unusable function template of its name");
         held_name = prior;
         prior = 0;
-        prior = function_beside_template(declared_of(held_name), type);
+        prior =
+            index_of(function_beside_template(declared_of(held_name), type));
         if (!prior && !qualified) {
             /* [namespace.memdef]/3: a function a friend declaration
                declared first, its name not bound: it is now one of the
                non-template functions of the name */
-            prior = declared_unbound(scope, name, type);
+            prior = index_of(declared_unbound(scope, name, type));
             if (prior) {
                 TemplateNameFunction x;
                 x.name = held_name;
@@ -1145,7 +1146,7 @@ AnalysisResult SemanticAnalysis::declare(
             /* [namespace.memdef]/3, [class.friend]/6: the definition (or
                redeclaration) in the namespace is of the function the friend
                declaration declared there; it now joins the name's set */
-            EntityIndex u = declared_unbound(scope, name, type);
+            EntityIndex u = index_of(declared_unbound(scope, name, type));
             if (u) {
                 if (entity_table[prior].named_by_using ||
                     entity_table[u].details().next_overload)
@@ -1153,7 +1154,7 @@ AnalysisResult SemanticAnalysis::declare(
                         declaration, "class.friend",
                         "a friend-declared function that cannot join the "
                         "overload set");
-                EntityIndex last = last_overload(function_or_none(prior));
+                sema::Function last = last_overload(function_or_none(prior));
                 entity_table.set(entity_table[last],
                                  &EntityDetails::next_overload, u);
                 entity_table.set(entity_table[u], &EntityDetails::hidden_type,
@@ -1222,7 +1223,7 @@ AnalysisResult SemanticAnalysis::declare(
             e.kind == Entity::Kind::Function) {
             /* [dcl.fct.default]/4: a friend declaration that specifies a
                default argument is the function's only declaration */
-            for (EntityIndex f : friend_default_functions)
+            for (sema::Function f : friend_default_functions)
                 if (f == prior)
                     static_cast<void>(recovered_error_at(
                         id,
@@ -1311,7 +1312,7 @@ AnalysisResult SemanticAnalysis::declare(
         } else if (overloads) {
             /* another function of the set: last in its chain, the name
                still bound to the first */
-            EntityIndex last = last_overload(function_or_none(overloads));
+            sema::Function last = last_overload(function_or_none(overloads));
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              e);
             entity_table.set(entity_table[e], &EntityDetails::hidden_type,
@@ -1427,7 +1428,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
     if (!is_namespace(declared_or_none(scope)) &&
         entity_table[scope].kind != Entity::Kind::ClassType)
         home = scope.innermost_namespace(*this);
-    OwnedArray<EntityIndex> introduced;
+    OwnedArray<sema::Function> introduced;
     overload_set(function_or_none(prior), introduced);
     for (EntityIndex f : introduced)
         if (entity_table[f].kind == Entity::Kind::Function &&
@@ -1631,7 +1632,7 @@ EntityIndex SemanticAnalysis::linked_function(Optional<sema::Function> first,
                                               QualifiedType type,
                                               bool enable_if) const
 {
-    OwnedArray<EntityIndex> functions;
+    OwnedArray<sema::Function> functions;
     if (first)
         overload_set(first, functions);
     for (EntityIndex f : functions)
@@ -1639,7 +1640,7 @@ EntityIndex SemanticAnalysis::linked_function(Optional<sema::Function> first,
             same_signature(function_of(f), type) &&
             entity_table[f].gnu_flags.has(GnuFlag::EnableIf) == enable_if)
             return f;
-    return declared_unbound(space, name, type);
+    return index_of(declared_unbound(space, name, type));
 }
 
 /* declaration declares entity, named at id (0: no name to claim) */
@@ -1915,7 +1916,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     if (here && overloading) {
         /* another function of the name this block declared: it follows
            them in the block's overload set */
-        EntityIndex last = last_overload(function_or_none(here));
+        sema::Function last = last_overload(function_or_none(here));
         if (last != target)
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
                              target);

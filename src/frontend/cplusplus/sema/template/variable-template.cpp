@@ -76,12 +76,12 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
        declarator-id of a member's definition outside its class (A::B<T>::m,
        with a private B) have the access of the class (the plain names
        before the first template-id) */
-    EntityIndex declarator_context =
-        scope_of(declarator_access_class(declaration));
+    Optional<sema::Scope> declarator_context =
+        optional_scope(scope_of(declarator_access_class(declaration)));
     if (!declarator_context)
         declarator_context = access_class;
-    ScopedValue<EntityIndex> declarator_access(access_class,
-                                               declarator_context);
+    ScopedValue<Optional<sema::Scope>> declarator_access(access_class,
+                                                         declarator_context);
     Specified s;
     DeclaratorMeaning m;
     /* [dcl.spec.auto]/4: a placeholder in a variable template's

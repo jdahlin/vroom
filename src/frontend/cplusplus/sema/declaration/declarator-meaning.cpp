@@ -2463,7 +2463,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         if (class_id) {
             /* (the class whose member-declaration this is: a special
                member's, else the class being defined, = default's) */
-            Optional<sema::Scope> owner = optional_scope(special_member_class);
+            Optional<sema::Scope> owner = special_member_class;
             if (!owner)
                 owner = scope_of(defining_class);
             VTRY(r,

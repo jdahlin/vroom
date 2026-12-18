@@ -245,14 +245,14 @@ uint32_t CEmitter::ms_throw_info(QualifiedType object, TokenIndex at,
                 analysis.class_of(r.entity),
                 SemanticAnalysis::ImplicitMember::CopyConstructor)) {
             /* [class.copy.ctor]: cl.exe's runtime copies the object by this function when it is caught */
-            OwnedArray<EntityIndex> copies;
+            OwnedArray<sema::Function> copies;
             analysis.special_members(
                 analysis.class_of(r.entity),
                 SemanticAnalysis::ImplicitMember::CopyConstructor, copies);
             /* (from a const object; const X& is better than const volatile
                X&, [over.ics.rank]/3.2.6) */
             EntityIndex copy;
-            for (EntityIndex f : copies) {
+            for (sema::Function f : copies) {
                 QualifiedType from = analysis.type_table.parameters(
                     analysis.entity_table[f].type.unqualified())[0];
                 Qualifiers cv =

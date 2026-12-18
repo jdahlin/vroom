@@ -55,9 +55,10 @@ inline bool Class::aggregate(const SemanticAnalysis &analysis) const
 {
     return analysis.is_aggregate(*this);
 }
-inline EntityIndex Class::destructor(const SemanticAnalysis &analysis) const
+inline Optional<Function>
+Class::destructor(const SemanticAnalysis &analysis) const
 {
-    return entity(analysis).details().destructor;
+    return analysis.function_or_none(entity(analysis).details().destructor);
 }
 inline Function ConstructorSteps::value(const Source &s, Position at)
 {
@@ -133,6 +134,10 @@ Class::dynamic_record(const SemanticAnalysis &analysis) const
 {
     return analysis.dynamic_of(id);
 }
+inline Field MemberSteps::value(const Source &s, Position p)
+{
+    return s.field_of(s.class_members[p]);
+}
 inline MemberRun Class::members(const SemanticAnalysis &analysis) const
 {
     return analysis.members_of(entity(analysis));
@@ -195,7 +200,11 @@ Class::virtual_base_classes(const SemanticAnalysis &analysis) const
             {{.at = end, .end = end}, true}};
 }
 
-inline EntityIndex SubobjectSteps::value(const Source &s, Position p)
+inline Field SubobjectSteps::value(const Source &s, Position p)
+{
+    return s.field_of(entity_at(s, p));
+}
+inline EntityIndex SubobjectSteps::entity_at(const Source &s, Position p)
 {
     const Entity &x = s.entity_table[p.c];
     if (p.at < p.bases)
@@ -207,7 +216,7 @@ inline SubobjectSteps::Position SubobjectSteps::first_from(const Source &s,
 {
     uint32_t end = p.bases + s.entity_table[p.c].member_count;
     for (; p.at >= p.bases && p.at < end; p.at++) {
-        const Entity &m = s.entity_table[value(s, p)];
+        const Entity &m = s.entity_table[entity_at(s, p)];
         if (!m.base_subobject && (!m.bit_field || m.name))
             break;
     }
@@ -228,6 +237,23 @@ Class::direct_subobjects(const SemanticAnalysis &analysis) const
 
 namespace cplusplus
 {
+
+inline ConstructorChain SemanticAnalysis::constructors_of(const Entity &x) const
+{
+    return {*this, x.details().first_constructor, EntityIndex{}};
+}
+inline ConstructorChain SemanticAnalysis::constructors_of(sema::Class c) const
+{
+    return constructors_of(entity_table[c]);
+}
+inline MemberRun SemanticAnalysis::members_of(const Entity &x) const
+{
+    return {*this, x.first_member, x.first_member + x.member_count};
+}
+inline MemberRun SemanticAnalysis::members_of(sema::Class c) const
+{
+    return members_of(entity_table[c]);
+}
 
 inline Optional<sema::Class> SemanticAnalysis::as_class(EntityIndex e) const
 {

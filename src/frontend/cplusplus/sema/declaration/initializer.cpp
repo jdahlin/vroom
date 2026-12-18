@@ -309,8 +309,8 @@ bool SemanticAnalysis::reference_related(QualifiedType t1, QualifiedType t2,
     return x.kind == Type::Kind::ClassType && y.kind == Type::Kind::ClassType &&
            entity_table[x.entity].kind == Entity::Kind::ClassType &&
            entity_table[y.entity].kind == Entity::Kind::ClassType &&
-           base_step(class_or_none(y.entity), class_of(x.entity), ambiguous) !=
-               EntityIndex{};
+           static_cast<bool>(base_step(class_or_none(y.entity),
+                                       class_of(x.entity), ambiguous));
 }
 
 /* [dcl.init.ref]/4: ""cv1 T1" is reference-compatible with "cv2 T2" if a
@@ -1022,7 +1022,7 @@ AnalysisResult SemanticAnalysis::elided_copy_default_arguments(SyntaxRef at,
         return AnalysisResult::WellFormed;
     EntityIndex failed;
     bool known_move = false;
-    for (EntityIndex k : constructors_of(x)) {
+    for (sema::Function k : constructors_of(x)) {
         const sema::FunctionType f = signature(k);
         if (!f.parameter_count())
             continue;
@@ -1091,8 +1091,8 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
     bool ambiguous = false;
     const bool related =
         !same && source.kind == Type::Kind::ClassType &&
-        base_step(class_or_none(source.entity), class_of(target.entity),
-                  ambiguous) != EntityIndex{};
+        static_cast<bool>(base_step(class_or_none(source.entity),
+                                    class_of(target.entity), ambiguous));
     const bool before17 =
         tokens.files.behavior.edition < StandardEdition::Cplusplus17;
     /* before C++17 a prvalue of the class initializes the object by its
@@ -2114,7 +2114,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                 "an initializer_list with no element type argument");
         QualifiedType elem = template_arguments[inst.first_argument].type;
         OwnedArray<EntityIndex> fields;
-        for (EntityIndex m : members_of(c)) {
+        for (sema::Field m : members_of(c)) {
             if (entity_table[m].kind == Entity::Kind::Variable &&
                 entity_table[m].nonstatic_member)
                 fields.append(m);
@@ -2550,7 +2550,7 @@ bool SemanticAnalysis::may_be_default_constructible(sema::Class c)
     if (defaults_member(c, ImplicitMember::DefaultConstructor) ||
         x.details().constructor_templates || !x.details().first_constructor)
         return true;
-    for (EntityIndex k : constructors_of(x)) {
+    for (sema::Function k : constructors_of(x)) {
         const Entity &f = entity_table[k];
         if (f.implicit)
             continue;
@@ -2600,7 +2600,7 @@ void SemanticAnalysis::aggregate_class_elements(
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return;
-    for (EntityIndex k : cls->direct_subobjects(*this)) {
+    for (sema::Field k : cls->direct_subobjects(*this)) {
         const Entity &x = entity_table[k];
         AggregateClassElement e;
         e.type = x.type;
@@ -3074,10 +3074,10 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
     if (entity_table[t.entity].details().dynamic ||
         entity_table[t.entity].details().destructor)
         return true;
-    for (EntityIndex k : constructors_of(x))
+    for (sema::Function k : constructors_of(x))
         if (!entity_table[k].implicit)
             return true;
-    for (EntityIndex member_index : members_of(x))
+    for (sema::Field member_index : members_of(x))
         if (entity_table[member_index].details().default_initializer)
             return true;
     OwnedArray<sema::Class> classes;
@@ -3105,7 +3105,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
            closure type with the constructors' */
         EntityIndex initialized = {};
         if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
-            for (EntityIndex k : members_of(class_of(index_of(owner)))) {
+            for (sema::Field k : members_of(class_of(index_of(owner)))) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)
                     initialized = k;
@@ -3156,7 +3156,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
     }
     /* (an aggregate's defaulted private default constructor is not
        named) */
-    OwnedArray<EntityIndex> defaults;
+    OwnedArray<sema::Function> defaults;
     if (of_element.kind == Type::Kind::ClassType)
         special_members(class_of(of_element.entity),
                         ImplicitMember::DefaultConstructor, defaults);
@@ -3710,7 +3710,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
 bool SemanticAnalysis::anonymous_member_declares(sema::Class cls, uint32_t name)
 {
     const Entity &x = entity_table[cls];
-    for (EntityIndex member_index : members_of(x)) {
+    for (sema::Field member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
         if (m.name == name)
             return true;

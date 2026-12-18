@@ -239,7 +239,7 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
     if (potential_constant(compared.node) == Constness::NotConstant)
         constant = false;
     /* the variable c of type R, initialized by the comparison */
-    EntityIndex v = make_automatic_variable(current_scope, 0, category);
+    sema::Variable v = make_automatic_variable(current_scope, 0, category);
     VTRY_VALUE(initial, initialize_with(current_declaration, compared, category,
                                         InitForm::Copy));
     entity_table[v].definition = initial.node;
@@ -394,7 +394,7 @@ bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
     const Entity &x = entity_table[c];
     if (x.details().base_count)
         return false;
-    for (EntityIndex member : members_of(x)) {
+    for (sema::Field member : members_of(x)) {
         QualifiedType t = entity_table[member].type;
         t = element_type(t);
         Type::Kind k = type_table[t.unqualified()].kind;
@@ -461,7 +461,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         category = signature(last_declared).result();
         if (category == placeholder_type(false)) {
             const char *cname = "strong_ordering";
-            for (EntityIndex mem : members_of(x)) {
+            for (sema::Field mem : members_of(x)) {
                 if (!entity_table[mem].name && entity_table[mem].bit_field)
                     continue;
                 if (is_floating(entity_table[mem].type))
@@ -490,7 +490,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             function_state.returns = category;
         }
     }
-    for (EntityIndex e : compared_class.direct_subobjects(*this)) {
+    for (sema::Field e : compared_class.direct_subobjects(*this)) {
         bool is_base = entity_table[e].base_subobject;
         QualifiedType type = entity_table[e].type;
         std::array<ExpressionMeaning, 2> sides;

@@ -218,7 +218,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     /* [namespace.udir]/6: literal operators of several namespaces (std's
        string_literals and chrono_literals operator""s, nominated by using
        namespace std) are one overload set */
-    OwnedArray<EntityIndex> set;
+    OwnedArray<sema::Function> set;
     bool several =
         !lookup_horizon && functions_of_several_namespaces(found, declared);
     if (several) {

@@ -162,7 +162,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
 {
     OwnedArray<SyntaxElement> arguments;
     OwnedArray<ExpressionMeaning> early;
-    OwnedArray<EntityIndex> set;
+    OwnedArray<sema::Function> set;
     ExpressionMeaning f = range;
     SemanticIndex object = {};
     EntityIndex chosen = {};
@@ -201,7 +201,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
            ([basic.lookup.unqual]) is not performed. -- end note]" */
         OwnedArray<QualifiedType> types;
         types.append(range.type);
-        OwnedArray<EntityIndex> found;
+        OwnedArray<sema::Function> found;
         OwnedArray<EntityIndex> templates;
         if (!argument_dependent_lookup(name, types, found, {}, templates))
             return not_supported_because(
@@ -220,7 +220,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                     if (!function_templates[t].hidden_friend)
                         group.append(t);
             }
-            OwnedArray<EntityIndex> functions;
+            OwnedArray<sema::Function> functions;
             for (EntityIndex e : found)
                 overload_set(function_or_none(e), functions);
             for (EntityIndex held : templates)

@@ -310,7 +310,7 @@ bool VtableLayout::subobject_location(const TableSpec &t, EntityIndex f,
     const sema::Class k = analysis.class_of(t.k), to = analysis.class_of(f);
     auto nonvirtual = [&](sema::Class from, int64_t at) {
         while (from != to) {
-            EntityIndex step = analysis.nonvirtual_step(from, to);
+            sema::Field step = analysis.nonvirtual_step(from, to).value();
             at += static_cast<int64_t>(
                 analysis.entity_table[step].details().offset);
             from = analysis.base_class_of(step);

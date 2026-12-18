@@ -427,10 +427,10 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        names (ambiguous) */
     if (scoped || qualifier)
         current_scope = scope_at(enumeration.index());
-    EntityIndex context = access_class;
+    Optional<sema::Scope> context = access_class;
     if (qualifier && !is_namespace(scope))
-        context = index_of(scope);
-    ScopedValue<EntityIndex> enumerator_access(access_class, context);
+        context = optional_scope(index_of(scope));
+    ScopedValue<Optional<sema::Scope>> enumerator_access(access_class, context);
     /* [temp.spec]/6: an enumerator-list is checked */
     FlagSet checked(explicit_declaration_names, false);
     for (SyntaxElement c : enumerators) {

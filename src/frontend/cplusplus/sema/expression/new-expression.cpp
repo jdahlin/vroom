@@ -147,7 +147,7 @@ bool SemanticAnalysis::parenthesized_array_type_id(SyntaxElement n,
 
 AnalysisResult SemanticAnalysis::allocation_functions(
     SyntaxRef n, AllocationFunction kind, Optional<sema::Class> c,
-    OwnedArray<EntityIndex> &set, bool &in_class, bool class_complete,
+    OwnedArray<sema::Function> &set, bool &in_class, bool class_complete,
     Optional<EntityIndex &> templates)
 {
     implicit_allocation_functions();
@@ -262,7 +262,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
     AllocationFunction kind = AllocationFunction::Delete;
     if (array)
         kind = AllocationFunction::DeleteArray;
-    OwnedArray<EntityIndex> set;
+    OwnedArray<sema::Function> set;
     bool in_class = false;
     EntityIndex templates;
     VTRY(r, allocation_functions(n, kind, class_or_none(scope), set, in_class,
@@ -665,7 +665,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         if (value_initialized && c) {
             /* [class.free]: an ambiguous operator delete[] of the class is
                found here too (the lookup refuses it) */
-            OwnedArray<EntityIndex> deallocations;
+            OwnedArray<sema::Function> deallocations;
             bool in_class_delete = false;
             VTRY_SET(r, allocation_functions(n, AllocationFunction::DeleteArray,
                                              class_or_none(c), deallocations,
@@ -808,7 +808,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     AllocationFunction kind = AllocationFunction::New;
     if (array)
         kind = AllocationFunction::NewArray;
-    OwnedArray<EntityIndex> set;
+    OwnedArray<sema::Function> set;
     bool in_class = false;
     sema::Scope scope = scope_at(c);
     if (global)
@@ -920,7 +920,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             AllocationFunction free_kind = AllocationFunction::Delete;
             if (array)
                 free_kind = AllocationFunction::DeleteArray;
-            OwnedArray<EntityIndex> deallocations;
+            OwnedArray<sema::Function> deallocations;
             bool in_class_delete = false;
             VTRY_SET(r, allocation_functions(n, free_kind, class_or_none(c),
                                              deallocations, in_class_delete,

@@ -286,7 +286,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             if (!base_step(class_or_none(t.entity), class_of(f.entity),
                            ambiguous))
                 return of_form(Sequence::Form::Bad);
-            OwnedArray<EntityIndex> steps;
+            OwnedArray<sema::Field> steps;
             if (ambiguous ||
                 !nonvirtual_path(class_of(t.entity), class_of(f.entity), steps))
                 return of_form(Sequence::Form::Unknown);

@@ -556,9 +556,9 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
            or move constructor */
         const sema::Class c = class_of(type_table[t.unqualified()].entity);
         bool trivial = entity_table[c].bytewise_construction;
-        OwnedArray<EntityIndex> constructors;
+        OwnedArray<sema::Function> constructors;
         every_constructor(c, constructors);
-        for (EntityIndex k : constructors)
+        for (sema::Function k : constructors)
             trivial |= entity_table[k].trivial && !entity_table[k].deleted;
         answer = trivial;
         break;

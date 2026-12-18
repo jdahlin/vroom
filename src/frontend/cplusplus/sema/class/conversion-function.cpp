@@ -282,9 +282,8 @@ bool SemanticAnalysis::conversion_ignores_value_category(sema::Class c) const
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return false;
-    for (EntityIndex base_spec : cls->bases(*this))
-        if (!conversion_ignores_value_category(
-                class_of(base_class_of(base_spec))))
+    for (sema::Base base : cls->bases(*this))
+        if (!conversion_ignores_value_category(base.cls(*this)))
             return false;
     return std::ranges::none_of(
         overloads_of(own_conversion_functions(c)), [&](EntityIndex f) {
@@ -298,7 +297,7 @@ bool SemanticAnalysis::base_has_conversion_functions(sema::Class c) const
     if (!cls)
         return false;
     for (sema::Class base : cls->base_classes(*this))
-        if (has_conversion_functions(class_of(base.index())))
+        if (has_conversion_functions(base))
             return true;
     return false;
 }
@@ -347,7 +346,7 @@ SemanticAnalysis::conversion_function_result(sema::Function f) const
  * conversion ambiguous, which the conversion refuses.
  */
 bool SemanticAnalysis::visible_conversion_functions(
-    sema::Class c, OwnedArray<EntityIndex> &out,
+    sema::Class c, OwnedArray<sema::Function> &out,
     Optional<OwnedArray<EntityIndex> &> templates)
 {
     size_t first = out.size();
@@ -366,7 +365,7 @@ bool SemanticAnalysis::visible_conversion_functions(
         if (templates && entity_table[overload].details().member_templates)
             templates.value().append(
                 entity_table[overload].details().member_templates);
-        out.append(overload);
+        out.append(function_of(overload));
     }
     /* [namespace.udecl]/1, [class.member.lookup]/2: a using-declaration's
        conversion functions are declarations of the class's own */
@@ -377,7 +376,7 @@ bool SemanticAnalysis::visible_conversion_functions(
                 if (out[k] == u.member)
                     listed = true;
             if (!listed)
-                out.append(u.member);
+                out.append(function_of(u.member));
         }
     size_t own_end = out.size();
     size_t templates_own_end = templates_first;
@@ -393,7 +392,7 @@ bool SemanticAnalysis::visible_conversion_functions(
         const sema::Class b = base_index.cls(*this);
         if (entity_table[b].kind != Entity::Kind::ClassType)
             return false;
-        OwnedArray<EntityIndex> inherited;
+        OwnedArray<sema::Function> inherited;
         size_t templates_before = 0;
         if (templates)
             templates_before = templates.value().size();
@@ -424,7 +423,7 @@ bool SemanticAnalysis::visible_conversion_functions(
             }
             all.resize(kept);
         }
-        for (EntityIndex f : inherited) {
+        for (sema::Function f : inherited) {
             /* the declared type: operator int and operator int& convert to
                different types, though both give an int */
             TypeIndex to = signature(f).result().unqualified();
@@ -510,7 +509,7 @@ QualifiedType SemanticAnalysis::qualification_deduced_argument(QualifiedType p,
 
 bool SemanticAnalysis::deduce_conversion_templates(
     const OwnedArray<EntityIndex> &conv_templates, QualifiedType to,
-    OwnedArray<EntityIndex> &candidates, bool implicit_only)
+    OwnedArray<sema::Function> &candidates, bool implicit_only)
 {
     /* [temp.deduct.conv]/1: "Template argument deduction is done by
        comparing the return type of the conversion function template (call
@@ -669,7 +668,7 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 continue;
             if (r != AnalysisResult::WellFormed || !spec)
                 return false;
-            candidates.append(index_of(spec));
+            candidates.append(function_of(index_of(spec)));
         }
     }
     return true;
@@ -723,9 +722,10 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     const struct Type &x = type_table[t.unqualified()];
     if (x.kind != Type::Kind::ClassType)
         return true;
-    EntityIndex d = entity_table[x.entity].details().destructor;
-    return !d || (accessible(declared_of(d), class_or_none(x.entity)) &&
-                  !entity_table[d].deleted);
+    Optional<sema::Function> d =
+        function_or_none(entity_table[x.entity].details().destructor);
+    return !d || (accessible(d.value(), class_or_none(x.entity)) &&
+                  !entity_table[d.value()].deleted);
 }
 
 /* whether a class is among c's bases more than once (by two paths,
@@ -733,16 +733,14 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
    followed */
 bool SemanticAnalysis::repeated_base_class(sema::Class c) const
 {
-    OwnedArray<EntityIndex> seen, work;
+    OwnedArray<sema::Class> seen, work;
     work.append(c);
     while (!work.empty()) {
-        const EntityIndex k = work.back();
+        const sema::Class k = work.back();
         work.resize(work.size() - 1);
-        if (entity_table[k].kind != Entity::Kind::ClassType)
-            return true;
-        for (EntityIndex base_index : bases_of(entity_table[k])) {
-            const sema::Class b = class_of(base_class_of(base_index));
-            for (EntityIndex x : seen)
+        for (sema::Base base : k.bases(*this)) {
+            const sema::Class b = base.cls(*this);
+            for (sema::Class x : seen)
                 if (x == b)
                     return true;
             seen.append(b);
@@ -866,7 +864,8 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
         else if (entity_table[f].instantiation) {
             /* (their partial ordering, [temp.func.order], is not trusted
                to find an ambiguity here) */
-            OwnedArray<EntityIndex> functions, templates;
+            OwnedArray<sema::Function> functions;
+            OwnedArray<EntityIndex> templates;
             OwnedArray<TemplateRef> group;
             bool all =
                 visible_conversion_functions(class_of(c), functions, templates);
@@ -907,7 +906,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
             bool twice = false;
             if (u.member == f &&
                 (u.c == c ||
-                 base_step(class_or_none(c), u.c, twice) != EntityIndex{}))
+                 static_cast<bool>(base_step(class_or_none(c), u.c, twice))))
                 introduced = true;
         }
         bool repeated = false;

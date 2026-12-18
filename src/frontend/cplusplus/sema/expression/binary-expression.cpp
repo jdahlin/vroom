@@ -1157,12 +1157,12 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     bool ambiguous = false;
     bool to_is_base =
         source_class && target_class &&
-        base_step(class_or_none(source.entity), class_of(target.entity),
-                  ambiguous) != EntityIndex{};
+        static_cast<bool>(base_step(class_or_none(source.entity),
+                                    class_of(target.entity), ambiguous));
     bool from_is_base =
         source_class && target_class &&
-        base_step(class_or_none(target.entity), class_of(source.entity),
-                  ambiguous) != EntityIndex{};
+        static_cast<bool>(base_step(class_or_none(target.entity),
+                                    class_of(source.entity), ambiguous));
     bool cv_included = !from.type.cv().without(to.type.cv());
     if (ambiguous)
         return not_supported_because(

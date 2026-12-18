@@ -723,11 +723,12 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                           "an operand of incomplete class type in a "
                           "contextual integral conversion",
                           "expr.const");
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<EntityIndex> templates;
     bool followed = visible_conversion_functions(cls, functions, templates);
     TypeIndex to = {};
     unsigned types = 0, integral_functions = 0;
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         if (entity_table[f].explicit_)
             continue;
         QualifiedType result = conversion_function_result(function_of(f)).type;
@@ -780,7 +781,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
        "statement requires expression of integral or enumeration type" */
     if (followed && templates.empty() && !integral_functions) {
         bool any_integral = false;
-        for (EntityIndex f : functions) {
+        for (sema::Function f : functions) {
             QualifiedType result =
                 conversion_function_result(function_of(f)).type;
             const struct Type &r = type_table[result.unqualified()];
@@ -809,7 +810,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
        the operand's class); a class not complete has none at all */
     if (!converted && followed && templates.empty() && !integral_functions) {
         bool explicit_integral = false;
-        for (EntityIndex f : functions) {
+        for (sema::Function f : functions) {
             QualifiedType result =
                 conversion_function_result(function_of(f)).type;
             explicit_integral =

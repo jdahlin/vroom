@@ -136,7 +136,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
     if (analysing_member_defaults) {
         member = entity_table[x.enclosing].kind == Entity::Kind::ClassType;
         /* (or a friend's, which waits for the befriending class's }) */
-        for (EntityIndex friend_function : friend_default_functions)
+        for (sema::Function friend_function : friend_default_functions)
             if (friend_function == f)
                 member = true;
     }
@@ -235,14 +235,16 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
             default_argument_substituting, substituting);
         size_t needs_before = default_argument_needed.size();
         const auto errors_before = diagnostics.error_count;
-        AnalysisResult r = with_value(default_argument_function, f, [&] {
-            /* (a function declarator analysed meanwhile, in a partial
+        AnalysisResult r = with_value(
+            default_argument_function, Optional<sema::Function>(function_of(f)),
+            [&] {
+                /* (a function declarator analysed meanwhile, in a partial
                specialization the conversion matches, makes the parameters
                its own: the last declarator to finish is the function's) */
-            FunctionParameterGuard guard(*this, false);
-            return initialize_from(p.declaration, p.default_argument, type,
-                                   InitForm::Copy, value);
-        });
+                FunctionParameterGuard guard(*this, false);
+                return initialize_from(p.declaration, p.default_argument, type,
+                                       InitForm::Copy, value);
+            });
         /* an ill-formed one is reported, and the function stays declared,
            what a call passes unknown */
         if (r == AnalysisResult::IllFormed && !substituting &&

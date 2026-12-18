@@ -559,7 +559,7 @@ bool SemanticAnalysis::declared_past_horizon(sema::Function e,
 }
 
 void SemanticAnalysis::overload_set(Optional<sema::Function> e,
-                                    OwnedArray<EntityIndex> &out) const
+                                    OwnedArray<sema::Function> &out) const
 {
     size_t first = out.size();
     for (EntityIndex overload : overloads_of(index_of(e))) {
@@ -572,7 +572,7 @@ void SemanticAnalysis::overload_set(Optional<sema::Function> e,
         while (entity_table[current].details().using_shadow_of)
             current = entity_table[current].details().using_shadow_of;
         bool seen = false;
-        for (EntityIndex other : out)
+        for (sema::Function other : out)
             if (other == current)
                 seen = true;
         /* [namespace.udecl]/15 (C++20 /14): "When a using-declarator brings
@@ -597,7 +597,7 @@ void SemanticAnalysis::overload_set(Optional<sema::Function> e,
                     seen = true;
             }
         if (!seen)
-            out.append(current);
+            out.append(function_of(current));
     }
 }
 

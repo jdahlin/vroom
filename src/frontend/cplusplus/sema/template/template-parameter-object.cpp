@@ -33,7 +33,7 @@ bool SemanticAnalysis::structural_class(sema::Class c) const
             !structural_member_type(base_index.type(*this)))
             return false;
     }
-    for (EntityIndex member : members_of(k)) {
+    for (sema::Field member : members_of(k)) {
         const Entity &m = entity_table[member];
         if (m.base_subobject)
             continue;

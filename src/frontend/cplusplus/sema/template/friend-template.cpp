@@ -525,7 +525,8 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
            shall be accessible in the scope of the class containing the
            friend declaration": its names are used as the granting class's
            (typename T::type with T = the class itself, a private member) */
-        ScopedValue<EntityIndex> access(access_class, f.granting);
+        ScopedValue<Optional<sema::Scope>> access(access_class,
+                                                  optional_scope(f.granting));
         if (f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
             member_class = redeclares_member_class(f.member, s);
         else
@@ -593,7 +594,7 @@ SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     if (m.destructor)
-        return function_or_none(s.destructor(*this));
+        return s.destructor(*this);
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
         return function_or_none(overload_of_type(

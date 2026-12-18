@@ -282,7 +282,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             entity_table.set(copy, &EntityDetails::member_templates, held);
             entity_table[shadow] = copy;
             /* each of the base's overloads, not only the first */
-            OwnedArray<EntityIndex> rest;
+            OwnedArray<sema::Function> rest;
             overload_set(
                 function_or_none(entity_table[prior].details().next_overload),
                 rest);
@@ -676,7 +676,7 @@ uint32_t SemanticAnalysis::explicit_object_members(sema::Declared held)
             implicit_object = true;
     }
     if (entity_table[held].kind == Entity::Kind::Function) {
-        OwnedArray<EntityIndex> functions;
+        OwnedArray<sema::Function> functions;
         overload_set(function_or_none(held), functions);
         for (EntityIndex fn : functions) {
             if (entity_table[fn].explicit_object)
@@ -776,7 +776,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
        template takes template arguments */
     EntityIndex templates = member_templates_of(held);
     if (!written && entity_table[held].kind == Entity::Kind::Function) {
-        OwnedArray<EntityIndex> functions;
+        OwnedArray<sema::Function> functions;
         overload_set(function_or_none(held), functions);
         /* [dcl.spec.auto]/12: the return type of the function chosen is
            deduced from its body, below; a candidate's body is not

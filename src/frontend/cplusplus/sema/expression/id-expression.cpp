@@ -383,7 +383,7 @@ bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t,
             p == PreprocessingOpOrPunc::Ampersand)
             return false;
     }
-    OwnedArray<EntityIndex> set;
+    OwnedArray<sema::Function> set;
     overload_set(e, set);
     for (EntityIndex f : set)
         if (entity_table[f].kind != Entity::Kind::Function ||
@@ -1367,14 +1367,15 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
     QualifiedType target;
     VTRY(r, conversion_type(conversion, target));
     require_complete(c);
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<EntityIndex> templates;
     if (!visible_conversion_functions(c, functions, templates) ||
         !templates.empty())
         return not_supported_because(n, "class.conv.fct",
                                      "a qualified conversion function name "
                                      "in a class with conversion templates");
     EntityIndex found;
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         if (signature(f).result() != target)
             continue;
         if (found)

@@ -74,7 +74,7 @@ bool SemanticAnalysis::destructor_deleted_in(
     if (c.is_anonymous(*this) && c.is_union(*this))
         return false;
     /* (C++03: no deleted destructor, its error reported at the class) */
-    for (EntityIndex reported : cxx03_ill_formed_destructors)
+    for (sema::Class reported : cxx03_ill_formed_destructors)
         if (reported == c)
             return false;
     if (c.destructor_is_deleted(*this))
@@ -120,7 +120,7 @@ bool SemanticAnalysis::destructor_deleted_in(
    defaulted copy and move constructors (/1: no default one) */
 bool SemanticAnalysis::default_constructor_deleted(sema::Class c) const
 {
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, ImplicitMember::DefaultConstructor, members);
     const EntityDetails &d = entity_table[c].details();
     if (members.empty())

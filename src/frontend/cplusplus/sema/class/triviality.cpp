@@ -28,7 +28,7 @@ bool SemanticAnalysis::trivial_default_constructor(sema::Class c) const
    its default constructor is trivial and can be used anywhere */
 bool SemanticAnalysis::constructs_nothing(sema::Class c) const
 {
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, ImplicitMember::DefaultConstructor, members);
     return trivial_member(c, ImplicitMember::DefaultConstructor) &&
            (members.empty() ||
@@ -40,12 +40,12 @@ bool SemanticAnalysis::constructs_nothing(sema::Class c) const
    its bytes, from a source that is not volatile */
 bool SemanticAnalysis::copies_bytes(sema::Class c) const
 {
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, ImplicitMember::CopyConstructor, members);
     special_members(c, ImplicitMember::MoveConstructor, members);
     bool bytes = trivial_member(c, ImplicitMember::CopyConstructor) &&
                  copies_from_const(c, ImplicitMember::CopyConstructor);
-    for (EntityIndex f : members) {
+    for (sema::Function f : members) {
         const Entity &x = entity_table[f];
         bytes &= x.trivial && !x.deleted && x.access == Access::Public;
     }
@@ -71,11 +71,11 @@ bool SemanticAnalysis::destroys(sema::Class c) const
    is passed as its bytes and destroyed by nothing */
 bool SemanticAnalysis::trivial_class(sema::Class c) const
 {
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, ImplicitMember::CopyConstructor, members);
     special_members(c, ImplicitMember::MoveConstructor, members);
     bool available = entity_table[c].bytewise_construction, trivial = true;
-    for (EntityIndex f : members) {
+    for (sema::Function f : members) {
         available |= !entity_table[f].deleted;
         trivial &= entity_table[f].deleted || entity_table[f].trivial;
     }
@@ -93,14 +93,14 @@ bool SemanticAnalysis::trivial_class(sema::Class c) const
  */
 bool SemanticAnalysis::trivial_special_members(sema::Class c) const
 {
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     for (ImplicitMember kind :
          {ImplicitMember::DefaultConstructor, ImplicitMember::CopyConstructor,
           ImplicitMember::MoveConstructor, ImplicitMember::CopyAssignment,
           ImplicitMember::MoveAssignment})
         special_members(c, kind, members);
     bool trivial = !c.dynamic(*this) && !destroys(c);
-    for (EntityIndex f : members)
+    for (sema::Function f : members)
         trivial &= entity_table[f].trivial;
     return trivial;
 }

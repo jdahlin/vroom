@@ -77,10 +77,10 @@ bool SemanticAnalysis::class_trivially_copyable(sema::Class c) const
    deleted destructor is trivial too, a virtual one never */
 bool SemanticAnalysis::trivial_or_deleted_destructor(sema::Class c) const
 {
-    EntityIndex d = c.destructor(*this);
-    if (d && (entity_table[d].virtual_ ||
-              (!entity_table[d].implicit &&
-               !function_of(d).deleted_as_declared(*this))))
+    Optional<sema::Function> d = c.destructor(*this);
+    if (d && (entity_table[d.value()].virtual_ ||
+              (!entity_table[d.value()].implicit &&
+               !d.value().deleted_as_declared(*this))))
         return false;
     OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
@@ -258,7 +258,7 @@ bool SemanticAnalysis::gnu_member_trait(int which, sema::Class c, bool &answer)
     default:
         return false;
     }
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, kind, members);
     /* ([class.copy.ctor]/8, [class.copy.assign]/4: a class with another
        special member of the user's has no implicit move one) */
@@ -270,7 +270,7 @@ bool SemanticAnalysis::gnu_member_trait(int which, sema::Class c, bool &answer)
     const bool exists = !members.empty() || (bytewise_member(c, kind) &&
                                              (moves || copying(kind) == kind));
     bool trivial = exists || !needs_existence, throws = false, known = true;
-    for (EntityIndex f : members) {
+    for (sema::Function f : members) {
         const Entity &x = entity_table[f];
         trivial &= x.trivial;
         if (x.deleted)
@@ -319,7 +319,7 @@ bool SemanticAnalysis::pod_before_cxx11(sema::Class c, bool &answer)
     for (sema::Function ctor : c.constructors(*this))
         if (!ctor.implicit(*this))
             return true;
-    for (EntityIndex member : members_of(x)) {
+    for (sema::Field member : members_of(x)) {
         const Entity &m = entity_table[member];
         if (m.base_subobject)
             return true;
@@ -1428,10 +1428,10 @@ bool SemanticAnalysis::class_head_has_trivial_abi(SyntaxRef head) const
    deleted */
 bool SemanticAnalysis::copy_or_move_available(sema::Class c) const
 {
-    OwnedArray<EntityIndex> constructors;
+    OwnedArray<sema::Function> constructors;
     every_constructor(c, constructors);
     bool available = entity_table[c].bytewise_construction;
-    for (EntityIndex k : constructors)
+    for (sema::Function k : constructors)
         available |= !entity_table[k].deleted &&
                      copy_or_move_constructor(c, function_of(k));
     return available;
@@ -1453,7 +1453,7 @@ bool SemanticAnalysis::trivial_for_calls(sema::Class c) const
         if (!ctor.implicit(*this) && !ctor.deleted(*this) &&
             copy_or_move_constructor(c, ctor))
             return false;
-    EntityIndex destructor = cls.destructor(*this);
+    Optional<sema::Function> destructor = cls.destructor(*this);
     if (destructor && !entity_table[destructor].implicit &&
         !entity_table[destructor].deleted)
         return false;
@@ -1483,9 +1483,9 @@ bool SemanticAnalysis::passable_through_ellipsis(sema::Class c) const
         return false;
     if (!copies_from_const(c, ImplicitMember::CopyConstructor))
         return false;
-    OwnedArray<EntityIndex> constructors;
+    OwnedArray<sema::Function> constructors;
     every_constructor(c, constructors);
-    for (EntityIndex k : constructors)
+    for (sema::Function k : constructors)
         /* (a private or protected one is accessed from the call's context,
            which is not decided here: not passed) */
         if ((entity_table[k].deleted ||
@@ -1771,7 +1771,7 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         known = false;
         return false;
     }
-    OwnedArray<EntityIndex> constructors;
+    OwnedArray<sema::Function> constructors;
     special_members(members, ImplicitMember::CopyConstructor, constructors);
     if (!defaulted_pair && !cpp26 && !constructors.empty() &&
         entity_table[constructors[0]].deleted) {

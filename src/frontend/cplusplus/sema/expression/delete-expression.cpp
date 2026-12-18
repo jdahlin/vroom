@@ -58,13 +58,14 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         const sema::Class cls =
             class_of(type_table[operand.type.unqualified()].entity);
         require_complete(cls);
-        OwnedArray<EntityIndex> functions, templates;
+        OwnedArray<sema::Function> functions;
+        OwnedArray<EntityIndex> templates;
         QualifiedType to;
         unsigned pointers = 0;
         bool followed = visible_conversion_functions(cls, functions, templates);
         /* (clang skips conversion function templates here) */
         if (followed)
-            for (EntityIndex f : functions) {
+            for (sema::Function f : functions) {
                 if (entity_table[f].explicit_)
                     continue;
                 QualifiedType result =
@@ -201,7 +202,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        that destroys the object, no destructor is invoked */
     EntityIndex destroying = {};
     if (c && !global && !array) {
-        OwnedArray<EntityIndex> set;
+        OwnedArray<sema::Function> set;
         bool in_class = false;
         VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete,
                                          class_or_none(c), set, in_class));
@@ -384,7 +385,7 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n,
         return AnalysisResult::WellFormed;
     bool needed = destroys(class_of(index_of(c)));
     if (!needed && !global) {
-        OwnedArray<EntityIndex> set;
+        OwnedArray<sema::Function> set;
         bool in_class = false;
         VTRY(r, allocation_functions(n, AllocationFunction::DeleteArray, c, set,
                                      in_class));
@@ -431,7 +432,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
     AllocationFunction kind = AllocationFunction::Delete;
     if (array)
         kind = AllocationFunction::DeleteArray;
-    OwnedArray<EntityIndex> set;
+    OwnedArray<sema::Function> set;
     bool in_class = false;
     Optional<sema::Scope> scope = optional_scope(index_of(c));
     if (how.has(Deallocation::Global))

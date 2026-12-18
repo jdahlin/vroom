@@ -383,7 +383,7 @@ AnalysisResult SemanticAnalysis::alias_declaration(AliasDeclaration n)
         has_variable_bound(alias.type)) {
         VTRY_SET(r,
                  variable_length_declaration(n, alias.type, true, false, true));
-        block_variables.append(index_of(declared));
+        block_variables.append(declared.value());
         JumpPoint point;
         point.scope = current_scope;
         point.at = alias.name;
@@ -936,11 +936,12 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
     ScopedValue<bool> group(placeholder_group, false);
     /* (a template's declaration being substituted keeps its context) */
-    EntityIndex declarator_context =
-        scope_of(declarator_access_class(declaration));
+    Optional<sema::Scope> declarator_context =
+        optional_scope(scope_of(declarator_access_class(declaration)));
     if (!declarator_context)
         declarator_context = access_class;
-    ScopedValue<EntityIndex> member_context(access_class, declarator_context);
+    ScopedValue<Optional<sema::Scope>> member_context(access_class,
+                                                      declarator_context);
     ScopedValue<ClassHeadContext> function_context(
         friend_function_head, declarator_function_name(declaration));
     ClassHeadContext template_qualifier =
@@ -1402,7 +1403,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
            a member before its lifetime, which the evaluator does not
            see: unless they name nothing, `uint32_t bits_ = 0;`) */
         bool written = false;
-        for (EntityIndex k : constructors_of(record.value()))
+        for (sema::Function k : constructors_of(record.value()))
             if (!entity_table[k].implicit &&
                 signature(k).parameter_count() ==
                     entity_table[k].details().default_arguments)
@@ -1651,7 +1652,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             m.qualifier, tokens.identifier(m.id), LookupFilter::Any);
         if (found.entity &&
             entity_table[found.entity].kind == Entity::Kind::Function) {
-            OwnedArray<EntityIndex> set;
+            OwnedArray<sema::Function> set;
             overload_set(function_or_none(index_of(found.entity)), set);
             for (EntityIndex f : set)
                 entity_table[f].unknown_defaults = true;
@@ -2381,7 +2382,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         declared_in_scope == current_scope &&
         !is_namespace(
             declared_or_none(entity_table[declared_entity].enclosing)))
-        block_variables.append(index_of(declared_entity));
+        block_variables.append(declared_entity.value());
     /* [class.dtor]/16, [dcl.fct.def.delete]/2: "the destructor is
        potentially invoked" for an object defined here: a deleted one is
        ill-formed (as clang) [impl.clang] */

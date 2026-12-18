@@ -105,7 +105,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
         return r;
     entity_table[v].definition = value.node;
     if (function_state.active) {
-        block_variables.append(index_of(v));
+        block_variables.append(v.value());
     } else {
         /* of namespace scope: lowering defines it, the dump claims its
            symbol (no name to claim a type for) */
@@ -165,7 +165,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
     semantics.set_list(list.node, {elements.data(), elements.size()});
     e = make_automatic_variable(current_scope, 0, array);
     entity_table[e].definition = list.node;
-    block_variables.append(index_of(e));
+    block_variables.append(e.value());
     return AnalysisResult::WellFormed;
 }
 
@@ -814,7 +814,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                 "static bindings of members of a base class"));
         const Entity &h = entity_table[holder];
         uint32_t k = 0;
-        for (EntityIndex x : members_of(h)) {
+        for (sema::Field x : members_of(h)) {
             if (!binding_data_member(entity_table[x]))
                 continue;
             if (!automatic && entity_table[x].access != Access::Public)

@@ -42,7 +42,8 @@ bool SemanticAnalysis::conversion_function_candidates(
     const struct Type source = type_table[a.type.unqualified()];
     if (source.kind != Type::Kind::ClassType)
         return true;
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<EntityIndex> templates;
     require_complete(declared_or_none(source.entity));
     conversion_receiver = source.entity;
     if (!visible_conversion_functions(class_of(source.entity), functions,
@@ -57,7 +58,7 @@ bool SemanticAnalysis::conversion_function_candidates(
         direct &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
         type_table[to.unqualified()].kind == Type::Kind::ClassType;
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         if (explicit_only && !entity_table[f].explicit_)
             continue;
         const ExpressionMeaning yields =

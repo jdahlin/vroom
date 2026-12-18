@@ -1262,14 +1262,14 @@ void SemanticAnalysis::function_template_overloads(
     out.resize(kept);
 }
 
-void SemanticAnalysis::inline_set_functions(sema::Declared held_declared,
-                                            OwnedArray<EntityIndex> &out) const
+void SemanticAnalysis::inline_set_functions(
+    sema::Declared held_declared, OwnedArray<sema::Function> &out) const
 {
     EntityIndex held = held_declared;
     if (!held)
         return;
-    auto add = [&](EntityIndex f) {
-        for (EntityIndex g : out)
+    auto add = [&](sema::Function f) {
+        for (sema::Function g : out)
             if (g == f)
                 return;
         out.append(f);
@@ -1313,9 +1313,9 @@ void SemanticAnalysis::inline_set_functions(sema::Declared held_declared,
         if (!e || e == held)
             continue;
         if (entity_table[e].kind == Entity::Kind::Function) {
-            OwnedArray<EntityIndex> chain;
+            OwnedArray<sema::Function> chain;
             overload_set(function_or_none(e), chain);
-            for (EntityIndex f : chain)
+            for (sema::Function f : chain)
                 add(f);
         } else if (entity_table[e].kind == Entity::Kind::None)
             add_held(e);

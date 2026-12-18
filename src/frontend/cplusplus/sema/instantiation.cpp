@@ -137,7 +137,8 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
         /* [temp.deduct]/8: "Access checking is done as part of the
            substitution process", in the template's context: the template
            is a friend of the class that befriends it ([temp.friend]/3) */
-        ScopedValue<EntityIndex> access(access_class, template_entity);
+        ScopedValue<Optional<sema::Scope>> access(
+            access_class, optional_scope(template_entity));
         ScopedValue own_access(unrelated_access_context, false);
         if (guide && ft.implicit_guide) {
             stage = GuideType;
@@ -572,7 +573,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     quiet_member_bodies += quiet;
     /* [temp.inst]/4: a specialization nobody uses is not instantiated, so
        what a quiet definition needs is needed once the specialization is */
-    ScopedValue<EntityIndex> deferring(needs_deferred_by, needs_deferred_by);
+    ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
+                                                    needs_deferred_by);
     defer_next_body_needs = quiet;
     /* (leave_instantiation drops the claims of the template's expressions:
        they are about one specialization, which clang makes none of) */
@@ -653,7 +655,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         ScopedValue saved_friend(friend_allowed, ft.friend_class != 0);
         /* (its declarator again, in the template's context, as when the
            declaration was substituted) */
-        ScopedValue<EntityIndex> access(access_class, template_entity);
+        ScopedValue<Optional<sema::Scope>> access(
+            access_class, optional_scope(template_entity));
         r = function_definition(ft.definition);
     }
     member_template_declarator(0);
@@ -1953,7 +1956,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                  explicitly_instantiated(declared_of(d)) ==
                      EntityDetails::InstantiationKind::Definition))
                 return true;
-        for (EntityIndex constructor : constructors_of(class_of(scope)))
+        for (sema::Function constructor : constructors_of(class_of(scope)))
             if (entity_table[constructor].member_definition_needed ||
                 (explicit_definition &&
                  explicitly_instantiated(declared_of(constructor)) ==

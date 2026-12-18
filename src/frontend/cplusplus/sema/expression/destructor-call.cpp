@@ -145,7 +145,7 @@ SemanticAnalysis::called_destructor(TokenIndex at, sema::Class c,
                                   "the class in which it is declared",
                                   "class.access"));
     }
-    destructor = declared_or_none(c.destructor(*this));
+    destructor = declared_or_none(index_of(c.destructor(*this)));
     if (!destructor)
         return AnalysisResult::WellFormed;
     return deleted_use(at, function_of(index_of(destructor)));

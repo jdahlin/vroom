@@ -124,8 +124,8 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
        inline); the other kinds are not analysed */
     bool in_default =
         !function_state.active && default_argument_function &&
-        entity_table[entity_table[default_argument_function].enclosing].kind ==
-            Entity::Kind::ClassType;
+        entity_table[entity_table[default_argument_function.value()].enclosing]
+                .kind == Entity::Kind::ClassType;
     /* (an aggregate's default member initializer: the class's scope,
        member_default_in_aggregate) */
     bool in_member_default =
@@ -248,18 +248,19 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     bool in_default_call = false;
     if (!in_default && function_state.active && default_argument_function &&
         !current_lambda() &&
-        entity_table[entity_table[default_argument_function].enclosing].kind ==
-            Entity::Kind::ClassType) {
+        entity_table[entity_table[default_argument_function.value()].enclosing]
+                .kind == Entity::Kind::ClassType) {
         EntityIndex outermost = current_scope;
         while (outermost &&
                entity_table[outermost].kind == Entity::Kind::BlockScope)
             outermost = entity_table[outermost].enclosing;
         in_default_call =
             outermost &&
-            outermost == entity_table[default_argument_function].enclosing;
+            outermost ==
+                entity_table[default_argument_function.value()].enclosing;
     }
     if ((in_default || in_default_call) && !current_lambda()) {
-        scope = scope_at(default_argument_function);
+        scope = scope_at(index_of(default_argument_function));
         /* [abi:closure-types] "d [<number>] _": the parameter, counted
            from the last (omitted), 0 the one before it */
         default_parameter = default_argument_from_end;
@@ -814,8 +815,8 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     saved.function = std::move(function_state);
     function_state = FunctionContext();
     saved.block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-    block_variables = OwnedArray<EntityIndex>();
+        static_cast<OwnedArray<sema::Declared> &&>(block_variables);
+    block_variables = OwnedArray<sema::Declared>();
     saved.scope = current_scope;
     saved.last_declared = last_declared;
     saved.declaration = current_declaration;
@@ -859,7 +860,7 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     restore_function_declarator(std::move(saved.declarator));
     function_state = std::move(saved.function);
     block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(saved.block_variables);
+        static_cast<OwnedArray<sema::Declared> &&>(saved.block_variables);
     current_scope = scope_at(saved.scope);
     last_declared = saved.last_declared;
     current_declaration = saved.declaration;

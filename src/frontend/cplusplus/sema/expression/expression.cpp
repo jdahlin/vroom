@@ -370,14 +370,15 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
        among the class's, it names nothing ("use of undeclared 'operator
        float'", whatever converts to T) */
     const sema::Class c = class_of(type_table[m.type.unqualified()].entity);
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<EntityIndex> templates;
     if (!unknown && entity_table[c].kind == Entity::Kind::ClassType &&
         c.size(*this) &&
         visible_conversion_functions(c, functions, templates) &&
         templates.empty()) {
         size_t named = 0;
         EntityIndex exact;
-        for (EntityIndex g : functions)
+        for (sema::Function g : functions)
             if (signature(g).result() == target) {
                 named++;
                 exact = g;

@@ -98,10 +98,10 @@ void SemanticAnalysis::mark_needed(sema::FunctionOrVariable function)
     if (needs_deferred_by) {
         /* ([basic.def.odr]: a recursive function's use of itself in a
            body nothing is known to use makes it no more used) */
-        if (function == needs_deferred_by)
+        if (function == needs_deferred_by.value())
             return;
         DeferredNeed d;
-        d.by = needs_deferred_by;
+        d.by = needs_deferred_by.value();
         d.needed = function;
         deferred_needs.append(d);
         return;

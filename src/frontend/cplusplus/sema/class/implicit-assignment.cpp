@@ -125,7 +125,7 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
         entity_table.bind(c, name, e);
         return function_of(e);
     }
-    EntityIndex last = last_overload(function_or_none(head), scope_at(c));
+    sema::Function last = last_overload(function_or_none(head), scope_at(c));
     entity_table.set(entity_table[e], &EntityDetails::next_overload,
                      entity_table[last].details().next_overload);
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);
@@ -145,7 +145,7 @@ bool SemanticAnalysis::implicit_is_bytewise(sema::Class c,
     if (c.dynamic(*this) || c.has_virtual_bases(*this) ||
         x.closure_assignment_deleted)
         return false;
-    for (EntityIndex e : members_of(x)) {
+    for (sema::Field e : members_of(x)) {
         const Entity &m = entity_table[e];
         Type::Kind form = type_table[m.type.unqualified()].kind;
         if (form == Type::Kind::LvalueReference ||
@@ -221,12 +221,12 @@ bool SemanticAnalysis::declares_implicit_move(sema::Class c,
  */
 void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
 {
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Function> declared;
     special_members(c, ImplicitMember::CopyAssignment, declared);
     special_members(c, ImplicitMember::MoveAssignment, declared);
     /* ([temp.constr.decl]/3 leaves a member's constraint for its use; which
        special members are eligible is known from the class's end) */
-    for (EntityIndex f : declared)
+    for (sema::Function f : declared)
         constraint_unsatisfied_now(function_of(f));
     keep_most_constrained(declared);
     const bool deletes_copy =
@@ -247,7 +247,7 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
         Qualifiers source_cv = cv_const;
         if (!subobjects_copy_from_const(c, ImplicitMember::CopyAssignment))
             source_cv = cv_none;
-        EntityIndex f =
+        sema::Function f =
             declare_assignment(c, ImplicitMember::CopyAssignment, source_cv);
         entity_table[f].deleted = deletes_copy;
     }
@@ -310,18 +310,18 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
                                                                  bool named)
 {
     uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
-    OwnedArray<EntityIndex> operators;
+    OwnedArray<sema::Function> operators;
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload)
         if (entity_table[f].implicit && !entity_table[f].deleted &&
             !entity_table[f].definition && (named || !entity_table[f].trivial))
-            operators.append(f);
+            operators.append(function_of(f));
     QualifiedType self =
         QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
     QualifiedType returns =
         QualifiedType::make(type_table.lvalue_reference_to(self), cv_none);
-    for (EntityIndex f : operators) {
+    for (sema::Function f : operators) {
         size_t before = unsupported.size();
         AnalysisResult r = AnalysisResult::WellFormed;
         {
@@ -332,10 +332,10 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
             /* [class.copy.assign]/12: defined when odr-used: what its body
                needs waits for its use (as constructor.cpp's defaulted
                members) */
-            ScopedValue<EntityIndex> deferring(needs_deferred_by,
-                                               needs_deferred_by);
+            ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
+                                                            needs_deferred_by);
             if (!entity_table[f].member_definition_needed)
-                needs_deferred_by = f;
+                needs_deferred_by = function_of(f);
             r = implicit_assignment_body(c, n, function_of(f), returns);
         }
         if (r == AnalysisResult::WellFormed)
@@ -422,7 +422,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(sema::Class c,
         sf, f, returns,
         QualifiedType::make(type_table.pointer_to(self), cv_none));
     QualifiedType parameter = signature(f).parameters()[0];
-    EntityIndex source = synthesized_variable(sf, parameter, true);
+    sema::Variable source = synthesized_variable(sf, parameter, true);
     /* ([impl.clang] before C++11 the subobjects are copied, as
        choose_special_member has it) */
     bool move = type_table[parameter.unqualified()].kind ==
@@ -458,7 +458,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
        the order in which they were declared" (a virtual base by each class
        that names it: "It is unspecified whether subobjects representing
        virtual base classes are assigned more than once") */
-    for (EntityIndex e : c.direct_subobjects(*this)) {
+    for (sema::Field e : c.direct_subobjects(*this)) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
         const struct Type &parameter =
@@ -476,7 +476,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
                                     source.index());
         AnalysisResult r = AnalysisResult::WellFormed;
         if (entity_table[e].base_subobject) {
-            VTRY_SET(r, base_subobject_of(at, field_of(e), from));
+            VTRY_SET(r, base_subobject_of(at, e, from));
         } else {
             VTRY_SET(r, member_access(at, declared_of(e), from));
         }
@@ -484,7 +484,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
         if (move)
             from.category = ValueCategory::Xvalue;
         ExpressionMeaning object;
-        VTRY_SET(r, subobject(at, field_of(e), object));
+        VTRY_SET(r, subobject(at, e, object));
         QualifiedType type = entity_table[e].type;
         const struct Type &record = type_table[type.unqualified()];
         Optional<sema::Class> k = element_class(type);

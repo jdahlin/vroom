@@ -201,7 +201,7 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
         own_count++;
     bool copies = own_count < chain.size() &&
                   entity_table[chain[own_count]].details().using_shadow_of;
-    OwnedArray<EntityIndex> visible;
+    OwnedArray<sema::Function> visible;
     overload_set(head, visible);
     OwnedArray<EntityIndex> present; /* what the base's functions are */
     for (EntityIndex f : visible) {
@@ -221,7 +221,7 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
        until a call: ambiguous, [namespace.udecl]/12 example) */
     bool is_class = entity_table[c].kind == Entity::Kind::ClassType;
     OwnedArray<EntityIndex> introduced;
-    OwnedArray<EntityIndex> found;
+    OwnedArray<sema::Function> found;
     overload_set(e, found);
     for (EntityIndex f : found) {
         if (!plain(f))
@@ -327,13 +327,14 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
             n, "namespace.udecl",
             "a using of a conversion function of a class not found as a base");
     const sema::Class c = defining_class.value();
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<EntityIndex> templates;
     if (!visible_conversion_functions(class_of(q.entity), functions, templates))
         return not_supported_because(
             n, "namespace.udecl",
             "a using of a conversion function that is not known");
     bool named = false;
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         if (signature(f).result() != type)
             continue;
         if (!accessible(declared_of(f), class_or_none(c)))
@@ -756,7 +757,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             if (entity_table[prior].kind == Entity::Kind::Function) {
                 /* (as function_template_definition holds the name of
                    functions declared before a template) */
-                OwnedArray<EntityIndex> functions;
+                OwnedArray<sema::Function> functions;
                 overload_set(function_or_none(prior), functions);
                 prior = entity_table.make(Entity::Kind::None, name, scope);
                 entity_table[prior].held_by_template = true;
@@ -1036,7 +1037,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                    member function templates of this name; shadow the base's
                    functions so the templates join the overload set without
                    mutating the base's bindings */
-                OwnedArray<EntityIndex> introduced;
+                OwnedArray<sema::Function> introduced;
                 overload_set(function_or_none(e), introduced);
                 EntityIndex head{};
                 EntityIndex last{};
@@ -1093,7 +1094,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 /* the name is a base's already (another using-declaration) */
                 return using_join_chains(n, t, c, name, function_of(own),
                                          function_of(e));
-            EntityIndex last =
+            sema::Function last =
                 last_overload(function_or_none(own), scope_at(c));
             if (entity_table[last].details().next_overload == e) {
                 /* [namespace.udecl]/9: again */
@@ -1158,7 +1159,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             entity_table[prior].held_by_template &&
             is_namespace(declared_or_none(scope)) &&
             function_template_of(declared_or_none(prior))) {
-            OwnedArray<EntityIndex> functions;
+            OwnedArray<sema::Function> functions;
             overload_set(function_or_none(e), functions);
             for (EntityIndex f : functions) {
                 bool present = false;
@@ -1213,7 +1214,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 if (o == prior && o != e)
                     return using_join_chains(
                         n, t, scope, name, function_of(prior), function_of(e));
-            EntityIndex last = last_overload(function_or_none(prior), scope);
+            sema::Function last = last_overload(function_or_none(prior), scope);
             if (entity_table[last].details().next_overload == e) {
                 used(t, e);
                 return AnalysisResult::WellFormed;
