@@ -35,10 +35,10 @@ struct Context {
     char *root = nullptr, *work = nullptr;
     Array<Probe> probes;
     Array<char *> variadic; /* "forward-direct:32-vector", ... */
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host;
+FixtureRef<Context> workspace;
 
 void parse_probes(Context *c)
 {
@@ -210,40 +210,56 @@ char *judge_variadic(Context *c, int index, const char *name)
     return nullptr;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
+    Context *c = &instance.get(workspace);
+    int index = instance.index;
     if (index < c->probes.n)
         return judge_probe(c, index, c->probes[index]);
     return judge_variadic(c, index, c->variadic[index - c->probes.n]);
 }
 
+void variadic_names(const Host &h, Array<char *> *names)
+{
+    if (!host_has_runtime(h))
+        return;
+    for (const char *tag : {"32-vector", "32-struct", "32-union", "64-vector",
+                            "64-struct", "64-union"})
+        for (const char *kind : {"direct", "indirect", "reverse"})
+            names->add() = text_format("%s:%s", kind, tag);
+}
+
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.host = suite_host;
+    c.root = text_dup(suite_host.source_root);
+    mkdir(text_format("%s/build", c.root), 0777);
+    c.work = text_format("%s/build/vtest-x86target", c.root);
+    mkdir(c.work, 0777);
+    parse_probes(&c);
+    variadic_names(suite_host, &c.variadic);
+    return nullptr;
+}
+
 int run_suite(const Host &h, const Options &o)
 {
-    context.host = h;
-    context.root = text_dup(h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-x86target", h.source_root);
-    mkdir(context.work, 0777);
-    parse_probes(&context);
-    CheckCases &k = context.cases;
-    k.suite = "x86target";
-    for (int i = 0; i < context.probes.n; i++)
-        k.names.add() = text_dup(context.probes[i].name);
-    if (host_has_runtime(h)) {
-        for (const char *tag : {"32-vector", "32-struct", "32-union",
-                                "64-vector", "64-struct", "64-union"})
-            for (const char *kind : {"direct", "indirect", "reverse"}) {
-                char *name = text_format("%s:%s", kind, tag);
-                context.variadic.add() = name;
-                k.names.add() = text_format("variadic-%s", name);
-            }
-    } else
-        k.skipped.add() = text_dup("variadic-*: needs x86-64 Linux with glibc");
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return collector_run_cases(&k, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    Context
+        names; /* (the cases are the probes, then the variadic calls: listed here, read again by the fixture) */
+    names.root = text_dup(h.source_root);
+    parse_probes(&names);
+    for (int i = 0; i < names.probes.n; i++)
+        collector.test(names.probes[i].name).uses({workspace});
+    Array<char *> variadic;
+    variadic_names(h, &variadic);
+    for (char *name : variadic)
+        collector.test(text_format("variadic-%s", name)).uses({workspace});
+    if (!host_has_runtime(h))
+        collector.drop("variadic-*: needs x86-64 Linux with glibc");
+    return collector_run("x86target", collector, judge, nullptr, o, true);
 }
 
 Suite target_suite = {
