@@ -1164,8 +1164,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         if (dr == AnalysisResult::IllFormed && dtor_defined &&
             tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             unsupported.size() == unsupported_before &&
-            entity_table[destructor].implicit &&
-            !bases_of(entity_table[c]).empty()) {
+            entity_table[destructor].implicit && !c.bases().empty()) {
             record_recovered_error();
             entity_table[destructor].deleted = true;
             implicit_destructor_errors.append(c);

@@ -7888,7 +7888,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 base_subobjects(class_of(dyn_class), dst) == 1) {
                 EntityIndex base_member;
                 auto find_member = [&](auto &self, EntityIndex c_ent) -> void {
-                    /* (bases_of: the members leave the empty ones out) */
+                    /* (bases(): the members leave the empty ones out) */
                     const auto walked_class = class_of(c_ent);
                     for (sema::Base m : walked_class.bases()) {
                         if (base_member)

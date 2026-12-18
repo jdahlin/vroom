@@ -1395,7 +1395,7 @@ SemanticAnalysis::aggregate_element(QualifiedType t,
     const Entity &x = entity_table[aggregate.value()];
     if (aggregate->is_union())
         return AggregateDeduction::Unknown;
-    for (sema::Base b : bases_of(x)) {
+    for (sema::Base b : aggregate.value().bases()) {
         AggregateDeduction r = aggregate_element(entity_table[b].type, state);
         if (r != AggregateDeduction::Deduced)
             return r;
@@ -1797,7 +1797,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                     class_template_of(declared_or_none(classes[i])) == ct;
                 require_complete(declared_or_none(classes[i]));
                 /* (a virtual diamond names a base many times: once each) */
-                for (sema::Base b : bases_of(entity_table[classes[i]])) {
+                for (sema::Base b : class_of(classes[i]).bases()) {
                     const sema::Class base = class_of(
                         type_table[entity_table[b].type.unqualified()].entity);
                     bool seen = false;
