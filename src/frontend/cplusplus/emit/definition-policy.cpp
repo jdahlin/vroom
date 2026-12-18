@@ -69,7 +69,9 @@ bool definition_waits_for_use(EntityIndex e)
         analysis.semantics[x.definition].at.index() < analysis.prefix_tokens;
     return (x.inline_ || of_prefix) &&
            (of_prefix || !x.member_definition_needed || x.trivial ||
-            implicit_trivial_default_constructor(e));
+            implicit_trivial_default_constructor(e) ||
+            (x.special == Entity::SpecialMember::Destructor &&
+             analysis.elided_destructor(analysis.function_of(e))));
 }
 
 } // namespace cplusplus

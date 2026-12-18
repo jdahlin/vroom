@@ -66,6 +66,49 @@ bool SemanticAnalysis::destroys(sema::Class c) const
     return static_cast<bool>(c.destructor());
 }
 
+/*
+ * [ext:clang_codegen] (clang's code generation, not the standard's): a
+ * constexpr destructor whose body is empty, of a class with no base and no
+ * member that is destroyed, is no code: clang emits neither the function
+ * nor a call of it, nor a global's registration with __cxa_atexit.
+ */
+bool SemanticAnalysis::elided_destructor(sema::Function d) const
+{
+    const Entity &x = entity_table[d];
+    if (!x.constexpr_ || x.deleted || x.virtual_ ||
+        x.special != Entity::SpecialMember::Destructor)
+        return false;
+    sema::Class cls = class_of(x.enclosing);
+    if (cls.base_classes(*this).begin() != cls.base_classes(*this).end())
+        return false;
+    for (sema::Field field : cls.data_members(*this)) {
+        QualifiedType t = field.type(*this);
+        while (type_table[t.unqualified()].kind == Type::Kind::Array)
+            t = type_table[t.unqualified()].operand;
+        if (type_table[t.unqualified()].kind == Type::Kind::ClassType &&
+            destroys(class_of(type_table[t.unqualified()].entity)))
+            return false;
+    }
+    for (uint32_t k = x.first_declaration; k;
+         k = entity_table.declaration(k).next) {
+        auto definition =
+            entity_table.declaration(k).node.function_definition();
+        if (!definition)
+            continue;
+        auto body = definition.function_body();
+        if (!body.plain())
+            return false;
+        /* (the braces and nothing between them) */
+        uint32_t elements = 0;
+        for (SyntaxElement e : body.compound_statement().elements()) {
+            (void)e;
+            elements++;
+        }
+        return elements == 2;
+    }
+    return false;
+}
+
 /* [class.temporary]/3: a class with a copy or move constructor that is not
    deleted, each of those trivial, and a trivial destructor: an object of it
    is passed as its bytes and destroyed by nothing */

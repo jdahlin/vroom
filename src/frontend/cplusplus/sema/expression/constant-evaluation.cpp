@@ -1659,6 +1659,16 @@ SemanticAnalysis::element_destructor(QualifiedType type,
             .destructor);
 }
 
+Optional<sema::Function>
+SemanticAnalysis::emitted_destructor(QualifiedType type,
+                                     QualifiedType &element) const
+{
+    Optional<sema::Function> d = element_destructor(type, element);
+    if (d && elided_destructor(d.value()))
+        return {};
+    return d;
+}
+
 /* [stmt.dcl]/2, [expr.call]/8: the object just made (the last of the
    evaluation's objects) of this type is destroyed when its scope ends */
 void SemanticAnalysis::add_destroyed(ConstantEvaluation &state,

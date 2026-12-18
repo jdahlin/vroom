@@ -60,7 +60,7 @@ uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
 EntityIndex CEmitter::element_destructor(QualifiedType type,
                                          QualifiedType &element) const
 {
-    return analysis.index_of(analysis.element_destructor(type, element));
+    return analysis.index_of(analysis.emitted_destructor(type, element));
 }
 
 /* ... the temporary of a member access bound (LitType{}.value): the whole

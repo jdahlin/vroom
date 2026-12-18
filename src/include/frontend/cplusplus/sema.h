@@ -3722,6 +3722,11 @@ class SemanticAnalysis
        the innermost element type (type itself when not an array) */
     Optional<sema::Function> element_destructor(QualifiedType type,
                                                 QualifiedType &element) const;
+    /* element_destructor as the object code has it: none for one clang
+       emits no call of (elided_destructor) */
+    Optional<sema::Function> emitted_destructor(QualifiedType type,
+                                                QualifiedType &element) const;
+    bool elided_destructor(sema::Function d) const;
     /* the i-th type of a dynamic exception specification that allows types */
     /* the node of a placement allocation call's argument node whose value or address is kept: a
        reference parameter's object (the deallocation function binds its own reference) */
