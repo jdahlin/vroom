@@ -1,7 +1,6 @@
 # failures of vtest suite cxx-sema on clang's C++ tests that are known (xfail): KIND TEST OPTIONS: reason.
 # --check fails on a failure not listed here and on a listed one that passes now: fix it, then
 # `vtest suite cxx-sema --bless` in the same commit.  Never add a line to hide a regression.
-claims SemaCXX/nullability.cpp -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs: the declaration at 39:37: `nonnull_int_ptr_3` is no `std::nullptr_t`, clang `int`
 claims SemaCXX/recovery-expr-type.cpp -std=gnu++17: the declaration at 19:7: `array` is no `int [1]`, clang `int[ss]`
 claims SemaCXX/recovery-expr-type.cpp -std=gnu++20: the declaration at 19:7: `array` is no `int [1]`, clang `int[ss]`
 lookup CXX/dcl.dcl/dcl.attr/dcl.attr.noreturn/p1.cpp -std=c++11: 50:3: `test_type` finds the function declared at 38:17, clang the one at 37:27

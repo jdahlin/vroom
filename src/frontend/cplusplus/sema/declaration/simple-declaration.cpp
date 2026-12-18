@@ -299,6 +299,15 @@ SemanticAnalysis::typedef_declarator(SyntaxRef declaration, TokenIndex id,
                                      uint64_t aligned)
 {
     TypedefMeaning t{.name = id, .type = type, .alignment = 0};
+    /* [ext:clang_nullability] a nullability specifier is for a pointer
+       (a dependent type is checked in its specializations) */
+    const Type::Kind kind = type_table[type.unqualified()].kind;
+    if (s.nullability &&
+        (kind == Type::Kind::Fundamental || kind == Type::Kind::Enumeration))
+        return ill_formed(declaration,
+                          "a nullability specifier cannot be applied to a "
+                          "non-pointer type",
+                          "ext.clang");
     VTRY(r, typedef_name_alignment(declaration, type, aligned,
                                    typedef_alignment_of(s, type), t.alignment));
     return t;

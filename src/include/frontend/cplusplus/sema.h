@@ -4155,6 +4155,10 @@ class SemanticAnalysis
            declared object or member of that type, not a pointer to it,
            is aligned so (the type table has no type for the name) */
         uint32_t typedef_aligned = 0;
+        /* [ext:clang_nullability] a _Nonnull, _Nullable ... among the
+           decl-specifiers: it moves to a pointer declarator, and is an
+           error on a typedef-name of another type */
+        bool nullability = false;
     };
     /* [dcl.typedef]: what a typedef-name's declaration declares, analysed
        once: its identifier, its type and the alignment its attributes ask

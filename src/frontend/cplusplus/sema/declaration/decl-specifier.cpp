@@ -643,10 +643,19 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             named_at = t;
             continue;
         }
-        /* [ext:clang_nullability]: no effect on the type */
+        /* [ext:clang_nullability]: no effect on the type (checked below) */
         if (syntax_parser.extension_keyword_of(tok) ==
-            ExtensionKeyword::Nullability)
+            ExtensionKeyword::Nullability) {
+            /* (the calling conventions share the keyword kind: they
+               start with __ or one _ and a letter, nullability's with _
+               and a capital) */
+            OwnedBuffer word;
+            tokens.spelling(t, word.get());
+            if (word.size() > 2 && word.data()[0] == '_' &&
+                word.data()[1] >= 'A' && word.data()[1] <= 'Z')
+                s.nullability = true;
             continue;
+        }
         /* [ext:microsoft_unaligned] a cv-qualifier of the type */
         if (syntax_parser.extension_keyword_of(tok) ==
             ExtensionKeyword::Unaligned) {
