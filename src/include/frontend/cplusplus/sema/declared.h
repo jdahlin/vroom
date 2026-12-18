@@ -10,10 +10,6 @@
 namespace cplusplus::sema
 {
 
-inline const Entity &Node::entity(const SemanticAnalysis &analysis) const
-{
-    return analysis.entity_table[id];
-}
 inline const Entity &Node::entity() const
 {
     return current_analysis().entity_table[id];
@@ -25,7 +21,7 @@ inline uint32_t Declared::name() const
 inline Scope Declared::enclosing() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    return analysis.scope_at(entity(analysis).enclosing);
+    return analysis.scope_at(analysis.entity_table[id].enclosing);
 }
 inline QualifiedType Declared::type() const
 {

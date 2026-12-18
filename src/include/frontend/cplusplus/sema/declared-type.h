@@ -107,7 +107,6 @@ class Node
     Node(Indexed, EntityIndex entity_index) : id(entity_index)
     {
     }
-    const Entity &entity(const SemanticAnalysis &analysis) const;
     const Entity &entity() const;
     EntityIndex id;
 };

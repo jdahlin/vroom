@@ -13,14 +13,14 @@ inline uint32_t Scope::name() const
 {
     if (global())
         return 0;
-    return entity(current_analysis()).name;
+    return entity().name;
 }
 inline Scope Scope::parent() const
 {
     if (global())
         return *this;
     const SemanticAnalysis &analysis = current_analysis();
-    return analysis.scope_at(entity(analysis).enclosing);
+    return analysis.scope_at(analysis.entity_table[id].enclosing);
 }
 inline Entity &ScopeDeclaration::record() const
 {

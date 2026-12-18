@@ -18,15 +18,15 @@ inline bool Class::complete() const
 }
 inline uint64_t Class::size() const
 {
-    return entity(current_analysis()).details().size;
+    return entity().details().size;
 }
 inline bool Class::is_union() const
 {
-    return entity(current_analysis()).union_;
+    return entity().union_;
 }
 inline bool Class::dynamic() const
 {
-    return entity(current_analysis()).details().dynamic;
+    return entity().details().dynamic;
 }
 inline bool Class::is_anonymous() const
 {
@@ -37,20 +37,20 @@ inline bool Class::is_anonymous() const
 inline bool Class::destructor_is_deleted() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    EntityIndex d = entity(analysis).details().destructor;
+    EntityIndex d = analysis.entity_table[id].details().destructor;
     return d && analysis.entity_table[d].deleted;
 }
 
 inline bool Class::destructor_is_user_provided() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    EntityIndex d = entity(analysis).details().destructor;
+    EntityIndex d = analysis.entity_table[id].details().destructor;
     return d && !analysis.entity_table[d].implicit;
 }
 
 inline bool Class::has_virtual_bases() const
 {
-    return entity(current_analysis()).details().virtual_base_count != 0;
+    return entity().details().virtual_base_count != 0;
 }
 inline bool Class::aggregate() const
 {
@@ -59,7 +59,8 @@ inline bool Class::aggregate() const
 inline Optional<Function> Class::destructor() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    return analysis.function_or_none(entity(analysis).details().destructor);
+    return analysis.function_or_none(
+        analysis.entity_table[id].details().destructor);
 }
 inline Function ConstructorSteps::value(const Source &s, Position at)
 {
@@ -72,7 +73,7 @@ inline EntityIndex ConstructorSteps::step(const Source &s, Position at)
 inline Constructors Class::constructors() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    return {analysis, entity(analysis).details().first_constructor,
+    return {analysis, analysis.entity_table[id].details().first_constructor,
             EntityIndex{}};
 }
 inline const Entity &Base::entity() const
@@ -110,27 +111,27 @@ inline Base VirtualBaseSteps::value(const Source &s, Position p)
 inline Bases Class::bases() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    const EntityDetails &d = entity(analysis).details();
+    const EntityDetails &d = analysis.entity_table[id].details();
     return {analysis, d.first_base, d.first_base + d.base_count};
 }
 inline VirtualBases Class::virtual_bases() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    const EntityDetails &d = entity(analysis).details();
+    const EntityDetails &d = analysis.entity_table[id].details();
     return {analysis, d.first_virtual_base,
             d.first_virtual_base + d.virtual_base_count};
 }
 inline Entity::Linkage Class::linkage_of_name() const
 {
-    return entity(current_analysis()).linkage_of_name;
+    return entity().linkage_of_name;
 }
 inline bool Class::instantiated() const
 {
-    return static_cast<bool>(entity(current_analysis()).instantiation);
+    return static_cast<bool>(entity().instantiation);
 }
 inline bool Class::is_lambda() const
 {
-    return static_cast<bool>(entity(current_analysis()).details().lambda);
+    return static_cast<bool>(entity().details().lambda);
 }
 inline Optional<const DynamicClass &> Class::dynamic_record() const
 {
@@ -143,7 +144,7 @@ inline Field MemberSteps::value(const Source &s, Position p)
 inline MemberRun Class::members() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    return analysis.members_of(entity(analysis));
+    return analysis.members_of(analysis.entity_table[id]);
 }
 
 inline Field DataMemberSteps::value(const Source &s, Position p)
@@ -159,7 +160,7 @@ inline FilteredPosition DataMemberSteps::first_from(const Source &s, Position p)
 inline DataMembers Class::data_members() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    const Entity &x = entity(analysis);
+    const Entity &x = analysis.entity_table[id];
     uint32_t end = x.first_member + x.member_count;
     return {analysis,
             DataMemberSteps::first_from(analysis,
@@ -187,7 +188,7 @@ inline BaseClassSteps::Position BaseClassSteps::first_from(const Source &s,
 inline BaseClasses Class::base_classes() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    const EntityDetails &d = entity(analysis).details();
+    const EntityDetails &d = analysis.entity_table[id].details();
     uint32_t end = d.first_base + d.base_count;
     return {analysis,
             BaseClassSteps::first_from(
@@ -197,7 +198,7 @@ inline BaseClasses Class::base_classes() const
 inline BaseClasses Class::virtual_base_classes() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    const EntityDetails &d = entity(analysis).details();
+    const EntityDetails &d = analysis.entity_table[id].details();
     uint32_t end = d.first_virtual_base + d.virtual_base_count;
     return {analysis,
             BaseClassSteps::first_from(
@@ -230,7 +231,7 @@ inline SubobjectSteps::Position SubobjectSteps::first_from(const Source &s,
 inline DirectSubobjects Class::direct_subobjects() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    const Entity &x = entity(analysis);
+    const Entity &x = analysis.entity_table[id];
     uint32_t bases = x.details().base_count;
     return {analysis,
             SubobjectSteps::first_from(analysis,

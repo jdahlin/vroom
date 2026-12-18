@@ -145,7 +145,7 @@ class Enumeration : public Declared
   public:
     Enumeration() = default;
     /* [basic.scope]: the scope it introduces */
-    Scope scope(const SemanticAnalysis &analysis) const;
+    Scope scope() const;
     friend bool operator==(Enumeration a, Enumeration b)
     {
         return a.id == b.id;
@@ -157,9 +157,9 @@ class Enumeration : public Declared
   private:
     friend class cplusplus::SemanticAnalysis;
 };
-inline Scope Enumeration::scope(const SemanticAnalysis &analysis) const
+inline Scope Enumeration::scope() const
 {
-    return analysis.scope_at(id);
+    return current_analysis().scope_at(id);
 }
 
 class EnumerationDeclaration : public Declaring<Enumeration>
