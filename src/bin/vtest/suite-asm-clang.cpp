@@ -8,6 +8,7 @@
 // still lacks: `grep -h refused src/test/asm-clang/*.expect | sort | uniq -c`.
 #include "collect.h"
 #include "port/fd.h"
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +52,7 @@ bool has_gnu_asm(const char *source)
             after++;
         if (identifier_char(*after))
             continue;
-        std::array<char, 32> word;
+        std::array<char, 32> word = {};
         const char *q = after;
         for (int k = 0; k < 4; k++) {
             const char *next = word_after(q, word.data(), word.size());
@@ -76,7 +77,7 @@ char *run_line(const char *source)
 {
     for (const char *p = strstr(source, "RUN:"); p; p = strstr(p + 4, "RUN:")) {
         const char *eol = strchr(p, '\n');
-        size_t n = eol ? static_cast<size_t>(eol - p) : strlen(p);
+        size_t n = strcspn(p, "\n");
         char *line = text_format("%.*s", static_cast<int>(n), p + 4);
         if (strstr(line, "%clang_cc1")) {
             while (n && line[strlen(line) - 1] == '\\') {
@@ -87,7 +88,7 @@ char *run_line(const char *source)
                 if (!next)
                     break;
                 eol = strchr(next, '\n');
-                size_t m = eol ? static_cast<size_t>(eol - next) : strlen(next);
+                size_t m = strcspn(next, "\n");
                 line =
                     text_format("%s%.*s", line, static_cast<int>(m), next + 4);
             }
@@ -109,20 +110,22 @@ char *asm_clang_render(const char *base, const char *path)
     char *source = file_text(path, &n);
     const bool clang_rejects = source && strstr(source, "expected-error");
     char *status_text = file_text(text_format("%s.p0.status", base), &n);
-    int status = status_text ? atoi(status_text) : -1;
+    int status = -1;
+    if (status_text)
+        status = atoi(status_text);
     char *err = file_text(text_format("%s.p0.err", base), &n);
     const char *vcc = "accept";
     char *detail = nullptr;
     bool refused = false;
     if (status) {
         vcc = "reject";
-        const char *e = err ? strstr(err, "error: ") : nullptr;
+        const char *e = nullptr;
+        if (err)
+            e = strstr(err, "error: ");
         if (e) {
             e += 7;
-            const char *eol = strchr(e, '\n');
-            size_t length = eol ? static_cast<size_t>(eol - e) : strlen(e);
-            if (length > 150)
-                length = 150;
+            size_t length = strcspn(e, "\n");
+            length = std::min<size_t>(length, 150);
             detail = text_format("%.*s", static_cast<int>(length), e);
             refused =
                 strstr(detail, "not implemented yet") ||
@@ -142,7 +145,8 @@ char *asm_clang_render(const char *base, const char *path)
     else if (!clang_rejects && status)
         verdict = "we-reject";
     char *text = text_format("clang: %s\nvcc: %s\nverdict: %s\n",
-                             clang_rejects ? "reject" : "accept", vcc, verdict);
+                             choose_text(clang_rejects, "reject", "accept"),
+                             vcc, verdict);
     if (refused)
         text = text_format("%srefused: %s\n", text, detail);
     else if (!clang_rejects && status && detail)
@@ -212,8 +216,7 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                 bool other_arch = false;
                 for (const char *r = strstr(source, "RUN:"); r && !other_arch;
                      r = strstr(r + 4, "RUN:")) {
-                    const char *eol = strchr(r, '\n');
-                    size_t k = eol ? static_cast<size_t>(eol - r) : strlen(r);
+                    size_t k = strcspn(r, "\n");
                     char *line = text_format("%.*s", static_cast<int>(k), r);
                     for (const char *arch : std::array<const char *, 14>{
                              "mips", "m68k", "msp430", "riscv", "ppc",

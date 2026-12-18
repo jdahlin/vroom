@@ -1,3 +1,4 @@
+/* cxx-run-requires: cpu=x86_64 */
 /* [ext:gnu_asm_statements] a flag output "=@cc<condition>" (x86-64): the
    condition after the asm as a value, in the output's register; the C++ front
    end refused the '@' ("an asm constraint of this form"). */
