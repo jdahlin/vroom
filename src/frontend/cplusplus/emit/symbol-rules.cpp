@@ -96,7 +96,7 @@ bool symbol_object_written(EntityIndex e, bool constant_initializer)
     QualifiedType element;
     const QualifiedType type = analysis.entity_table[e].type;
     return !constant_initializer ||
-           analysis.element_destructor(type, element) ||
+           analysis.emitted_destructor(type, element) ||
            has_mutable_subobject(type);
 }
 

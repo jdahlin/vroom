@@ -299,6 +299,15 @@ SemanticAnalysis::typedef_declarator(SyntaxRef declaration, TokenIndex id,
                                      uint64_t aligned)
 {
     TypedefMeaning t{.name = id, .type = type, .alignment = 0};
+    /* [ext:clang_nullability] a nullability specifier is for a pointer
+       (a dependent type is checked in its specializations) */
+    const Type::Kind kind = type_table[type.unqualified()].kind;
+    if (s.nullability &&
+        (kind == Type::Kind::Fundamental || kind == Type::Kind::Enumeration))
+        return ill_formed(declaration,
+                          "a nullability specifier cannot be applied to a "
+                          "non-pointer type",
+                          "ext.clang");
     VTRY(r, typedef_name_alignment(declaration, type, aligned,
                                    typedef_alignment_of(s, type), t.alignment));
     return t;
@@ -1323,9 +1332,12 @@ AnalysisResult SemanticAnalysis::constant_initialized(
             VTRY(r, evaluate_constant(declaration, value.node, v, constant));
             if (constant && v.kind == ConstantValue::Kind::LongDouble) {
                 /* a long double literal no double holds: constant
-                   initialization, its value not modelled (the initializer
-                   stays what the variable's data is made from) */
+                   initialization, the initializer stays what the
+                   variable's data is made from; the evaluator keeps the
+                   value for its readers */
                 value.evaluation = Constness::Constant;
+                if (variable_handle)
+                    keep_long_double_value(variable_handle.value(), v);
             } else if (constant) {
                 ExpressionMeaning folded;
                 folded.type = semantics[value.node].type;
@@ -1424,7 +1436,9 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
             Constness c = Constness::Unknown;
             /* [class.default.ctor]/4: a constructor of a class with
                virtual bases is not constexpr */
-            if (!entity_table[record.value()].details().virtual_base_count)
+            /* [impl.clang] and before C++11 no constructor is constexpr */
+            if (!entity_table[record.value()].details().virtual_base_count &&
+                tokens.files.behavior.edition >= StandardEdition::Cplusplus11)
                 c = evaluate_variable(object, value.node,
                                       semantics[value.node].at, data, e);
             /* each element's value, an array's elements alike */
@@ -2567,7 +2581,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* [dcl.array]/7: an array of unknown bound completed by its
            initializer, whether or not what follows is analysed */
         entity_table[declared_entity].type = type;
-        declared_names.back().type = type;
+        /* (not the last name: a lambda in the initializer declared its own) */
+        for (size_t k = declared_names.size(); k-- > 0;)
+            if (declared_names[k].entity == declared_entity) {
+                declared_names[k].type = type;
+                break;
+            }
     }
     /* [stmt.ranged]/1: "= *begin" reads the variable begin, which is not
        usable in constant expressions ([expr.const]) */
@@ -2804,7 +2823,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             VTRY_SET(r,
                      evaluate_constant(declaration, value.node, v, constant));
             if (constant && v.kind == ConstantValue::Kind::LongDouble) {
-                /* (a use of the variable is not folded: no value kept) */
+                /* (a use of the variable is not folded; the evaluator's
+                   readers have the value) */
+                keep_long_double_value(variable_of(index_of(declared_entity)),
+                                       v);
             } else if (constant) {
                 ExpressionMeaning folded;
                 folded.type = semantics[value.node].type;

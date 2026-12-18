@@ -52,6 +52,11 @@ DIAGNOSTIC(SemaConstexprFunctionTryBlock, "sema_constexpr_function_try_block", E
    before C++20 clang's -Wc++20-extensions */
 DIAGNOSTIC(SemaMissingTypename, "sema_missing_typename", ExtensionWarning, Warning, "c++20-extensions",
            "missing 'typename' prior to a dependent type name is a C++20 extension ([temp.res]/5)")
+/* [temp.names]/2 of C++20 (P0846R0): an undeclared unqualified name before
+   < in a call is a template-name for argument-dependent lookup; before
+   C++20 clang's -Wc++20-extensions */
+DIAGNOSTIC(SemaAdlOnlyTemplateId, "sema_adl_only_template_id", ExtensionWarning, Warning, "c++20-extensions",
+           "use of function template name with no prior declaration in function call with explicit template arguments is a C++20 extension ([temp.names]/2)")
 DIAGNOSTIC(SemaRemovedRegister, "sema_removed_register", ExtensionWarning, Error, "register",
            "ISO C++17 does not allow the '%0' storage class specifier ([dcl.stc])")
 DIAGNOSTIC(SemaDeprecatedRegister, "sema_deprecated_register", ExtensionWarning, Warning, "deprecated-register",

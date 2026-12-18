@@ -346,7 +346,7 @@ places; bool as i1; declarations in conditions as scopes.  Gate as above,
 plus: these functions produce VIR that `-fvir-verify` accepts and, at
 -O2, identical code to today's path on `cxx/run` (`vcc-same.py`-style
 check by function).  Status: in progress.  Done (2026-12-08):
-`frontend/cplusplus/vir-build/` (`codegen.h`, `function.cpp`) builds a
+`frontend/cplusplus/vir-build/` (`codegen.h`, `function-internal.h` and one file per topic of the emitter: `layout.cpp`, `vectors.cpp`, `function-body.cpp`, `calls.cpp`, `wide.cpp`, ...) builds a
 function whose parameters, locals and result are arithmetic, enumeration
 or pointer scalars: blocks, declarations, if, while, for, do, break,
 continue, return; constants, lvalue-to-rvalue, integral, floating and

@@ -395,7 +395,7 @@ common::UInt128 long_double_bits_of(const ConstantValue &v)
 {
     if (v.kind == ConstantValue::Kind::LongDouble)
         return v.integer;
-    return common::softfloat_of_double(v.floating);
+    return floating_value_bits(v.floating);
 }
 
 /* a value of long double from its binary128 bits: Floating when a double
@@ -672,6 +672,28 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
     if (v.kind == ConstantValue::Kind::None)
         return true;
     common::UInt128 bits = 0;
+    if (f == FundamentalType::LongDouble &&
+        v.kind == ConstantValue::Kind::LongDouble &&
+        fundamental_of(t) != FundamentalType::Float128 &&
+        (fraction_bits == 63 || fraction_bits == 112)) {
+        /* a value no double holds: x87's 10 bytes, or binary128's 16 */
+        std::array<uint8_t, 16> image = {};
+        uint32_t value_bytes = 16;
+        if (fraction_bits == 63) {
+            common::softfloat_to_x87(v.integer, image.data());
+            value_bytes = 10;
+        } else {
+            for (uint32_t i = 0; i < 16; i++)
+                image[i] = static_cast<uint8_t>(v.integer >> (8 * i));
+        }
+        if (value_bytes > size)
+            return false;
+        for (uint32_t i = 0; i < value_bytes; i++) {
+            bytes[i] = image[i];
+            set[i] = 1;
+        }
+        return true;
+    }
     if (f == FundamentalType::LongDouble) {
         /* (x87's padding bytes, past its 10, give no value) */
         uint32_t value_bytes = 0;
@@ -817,6 +839,27 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
             }
             bits |= static_cast<common::UInt128>(bytes[i]) << (8 * i);
         }
+        if (fundamental_of(t) != FundamentalType::Float128 &&
+            (fraction_bits == 63 || fraction_bits == 112)) {
+            /* binary128 bits of the value; x87's explicit integer bit must
+               agree with its exponent (no pseudo-denormal or unnormal) */
+            common::UInt128 wide = bits;
+            if (fraction_bits == 63) {
+                auto significand = static_cast<uint64_t>(bits);
+                auto sign_exponent = static_cast<unsigned>(bits >> 64) & 0xffff;
+                unsigned exponent = sign_exponent & 0x7fff;
+                if ((exponent != 0) != static_cast<bool>(significand >> 63))
+                    return false;
+                wide = static_cast<common::UInt128>(sign_exponent >> 15)
+                           << 127 |
+                       static_cast<common::UInt128>(exponent) << 112 |
+                       static_cast<common::UInt128>(significand &
+                                                    ((UINT64_C(1) << 63) - 1))
+                           << 49;
+            }
+            out = long_double_value(wide);
+            return true;
+        }
         double d = 0;
         if (!long_double_decode(fraction_bits, bits, d))
             return false;
@@ -885,13 +928,8 @@ Constness SemanticAnalysis::evaluate_conversion(ConstantValue &v,
 {
     if (from == FundamentalType::None || to == FundamentalType::None)
         return CONST_UNKNOWN;
-    /* (a NaN a double holds converts as the narrower formats' do: payload
-       and quieting) */
-    if ((wide_long_double(tokens.files.behavior, from) ||
-         wide_long_double(tokens.files.behavior, to)) &&
-        !(v.kind == ConstantValue::Kind::Floating &&
-          (isnan(v.floating) || to == FundamentalType::Float16 ||
-           to == FundamentalType::Bfloat16)))
+    if (wide_long_double(tokens.files.behavior, from) ||
+        wide_long_double(tokens.files.behavior, to))
         return evaluate_long_double_conversion(v, from, to);
     if (wide_integer(from) || wide_integer(to)) {
         /* [conv.integral]/2, /3: the value modulo 2^N; /1 for bool (a
@@ -970,11 +1008,6 @@ Constness SemanticAnalysis::evaluate_long_double_conversion(
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     int fraction_bits = b.long_double_fraction_bits;
-    /* a rounding mode a pragma sets changes what an inexact conversion
-       gives: only to nearest is evaluated */
-    using Mode = SourceFiles::FloatingRoundingMode;
-    Mode mode = floating_pragma_here();
-    bool nearest = mode == Mode::Default || mode == Mode::Tonearest;
     bool from_floating =
         from == FundamentalType::Float || from == FundamentalType::Double ||
         from == FundamentalType::LongDouble || from == FundamentalType::Float16;
@@ -986,19 +1019,15 @@ Constness SemanticAnalysis::evaluate_long_double_conversion(
                 return CONST_UNKNOWN;
             bits = common::softfloat_to_precision(long_double_bits_of(v),
                                                   fraction_bits);
-            /* (a NaN's payload and quieting are not modelled) */
+            /* a conversion quiets a signaling NaN, keeping the payload */
             if (common::softfloat_is_nan(bits))
-                return CONST_UNKNOWN;
+                bits |= static_cast<common::UInt128>(1) << 111;
         } else if (fundamental_type_is_integral(from)) {
             if (v.kind != ConstantValue::Kind::Integer)
                 return CONST_UNKNOWN;
             bits = common::softfloat_of_integer_with_precision(
                 static_cast<common::Int128>(v.integer),
                 fundamental_type_is_signed(b, from), fraction_bits);
-            /* (a 64-bit integer is exact in x87's 64 bits: only a wider one
-               rounds) */
-            if (!nearest && fundamental_type_width(b, from) > 64)
-                return CONST_UNKNOWN;
         } else {
             return CONST_UNKNOWN;
         }
@@ -1010,20 +1039,25 @@ Constness SemanticAnalysis::evaluate_long_double_conversion(
         return CONST_UNKNOWN;
     common::UInt128 bits = long_double_bits_of(v);
     if (common::softfloat_is_nan(bits) && to != FundamentalType::Bool)
-        return CONST_UNKNOWN;
+        bits |= static_cast<common::UInt128>(1) << 111;
     if (to == FundamentalType::Bool) {
         v = value_of(to, common::softfloat_is_nonzero(bits) ||
                              common::softfloat_is_nan(bits));
         return Constness::Constant;
     }
     if (to == FundamentalType::Double || to == FundamentalType::Float) {
-        if (!nearest)
-            return CONST_UNKNOWN;
         v = ConstantValue();
         v.kind = ConstantValue::Kind::Floating;
         v.floating = common::softfloat_to_double(bits);
         if (to == FundamentalType::Float)
             v.floating = static_cast<double>(common::softfloat_to_float(bits));
+        return Constness::Constant;
+    }
+    if (to == FundamentalType::Float16) {
+        /* ([conv.double]: as the narrower formats', through the double) */
+        v = ConstantValue();
+        v.kind = ConstantValue::Kind::Floating;
+        v.floating = half_rounded(common::softfloat_to_double(bits));
         return Constness::Constant;
     }
     if (!fundamental_type_is_integral(to))
@@ -1038,17 +1072,22 @@ Constness SemanticAnalysis::evaluate_long_double_conversion(
     if (common::softfloat_is_nan(bits) || common::softfloat_is_infinity(bits))
         return CONST_NOT_CONSTANT_RULE;
     exponent -= 16383;
-    /* the integer part is the top `exponent` bits of the fraction: the
-       value truncated toward zero is -2^(width-1) for -128.5 as well */
     bool fits = true;
     if (exponent >= 0) {
         if (is_signed) {
             fits = exponent < static_cast<int>(width) - 1;
-            if (!fits && sign && exponent == static_cast<int>(width) - 1 &&
-                (bits & ((static_cast<common::UInt128>(1) << 112) - 1)) >>
-                        std::max(0, 112 - exponent) ==
-                    0)
-                fits = true;
+            /* the type's minimum, -2^(width-1), is one */
+            /* (or one that truncates to it: -2147483648.5 for a 32-bit
+               int, whose fraction bits after the integer part are the
+               truncated away ones) */
+            if (!fits && sign && exponent == static_cast<int>(width) - 1) {
+                common::UInt128 fraction =
+                    bits & ((static_cast<common::UInt128>(1) << 112) - 1);
+                int shift = 0;
+                if (exponent < 112)
+                    shift = 112 - exponent;
+                fits = (fraction >> shift) == 0;
+            }
         } else {
             fits = !sign && exponent < static_cast<int>(width);
         }
@@ -1564,6 +1603,23 @@ bool SemanticAnalysis::keep_wide_value(sema::Variable e, SemanticIndex node)
     return true;
 }
 
+/* [expr.const]/4: a long double variable usable in constant expressions
+   whose value no double holds (the analysis keeps 64 bits): the evaluator's
+   value, binary128 bits, kept apart (usable stays as the analysis left it) */
+void SemanticAnalysis::keep_long_double_value(sema::Variable e,
+                                              const ConstantValue &v)
+{
+    if (v.kind != ConstantValue::Kind::LongDouble ||
+        !wide_long_double(tokens.files.behavior,
+                          evaluated_type(entity_table[e].type)))
+        return;
+    WideVariable w;
+    w.entity = e;
+    w.value = v.integer;
+    wide_variables.append(w);
+    entity_table[e].long_double_value = true;
+}
+
 /* the value variable e's own initializer gives the object: it reads nothing
    for the expression that names e, and of static storage duration or
    constexpr it is manifestly constant-evaluated ([expr.const]/14) */
@@ -1855,6 +1911,16 @@ SemanticAnalysis::element_destructor(QualifiedType type,
         entity_table[type_table[element.unqualified()].entity]
             .details()
             .destructor);
+}
+
+Optional<sema::Function>
+SemanticAnalysis::emitted_destructor(QualifiedType type,
+                                     QualifiedType &element) const
+{
+    Optional<sema::Function> d = element_destructor(type, element);
+    if (d && elided_destructor(d.value()))
+        return {};
+    return d;
 }
 
 /* [stmt.dcl]/2, [expr.call]/8: the object just made (the last of the
@@ -4559,6 +4625,15 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             return CONST_NOT_CONSTANT_NOTE(rule_note::use_of_this);
         if (e.kind != Entity::Kind::Variable || !e.name)
             return CONST_UNKNOWN;
+        /* ([expr.const]/4: the bits are the variable's initialization, which a
+           constant expression reads only where the variable is usable:
+           not a mutable constinit variable or a weak one) */
+        if (e.long_double_value && e.usable != Constness::NotConstant &&
+            !e.gnu_flags.has(GnuFlag::Weak)) {
+            v = long_double_value(
+                wide_variable_value(variable_of(x.entity_a())));
+            return Constness::Constant;
+        }
         if (e.wide_value) {
             v = ConstantValue();
             v.kind = ConstantValue::Kind::Integer;
@@ -8623,7 +8698,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
     case SemanticNode::Kind::NewObject: {
         /* [expr.const]/2.18 (C++17): a new-expression or delete-expression
            is no core constant expression before C++20 */
-        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
+            !state.folding) {
             if (!state.potential)
                 return CONST_NOT_CONSTANT_RULE;
             return CONST_NOT_CONSTANT;
@@ -9049,7 +9125,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         auto delete_object_node = x.as<SemanticNode::Kind::DeleteObject>();
         /* [expr.const]/2.18 (C++17): a new-expression or delete-expression
            is no core constant expression before C++20 */
-        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
+            !state.folding) {
             if (!state.potential)
                 return CONST_NOT_CONSTANT_RULE;
             return CONST_NOT_CONSTANT;
@@ -9197,12 +9274,9 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             /* a long double's exact value, as the lexer rounded it to the
                target's format */
             const Token &literal = tokens[x.at];
-            if (wide == FundamentalType::LongDouble) {
-                /* (a literal the lexer left unknown, too long to read, is
-                   no value to compute with) */
-                if (literal.literal != LiteralKind::FloatingPointLiteral ||
-                    !literal.value_known)
-                    return CONST_UNKNOWN;
+            if (wide == FundamentalType::LongDouble &&
+                literal.literal == LiteralKind::FloatingPointLiteral &&
+                literal.value_known) {
                 const LiteralValue &lit = tokens.files.value_of(literal);
                 if (!lit.long_double_in_double)
                     v = long_double_value(
@@ -10372,7 +10446,9 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
         !call_operator && !e.nonstatic_member && !e.implicit &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
     bool implicit_constexpr =
-        call_operator || invoker || (e.implicit && e.definition);
+        call_operator || invoker ||
+        (e.implicit && e.definition &&
+         tokens.files.behavior.edition >= StandardEdition::Cplusplus11);
     if (!state.potential && entity_table[f].details().invalid_body) {
         invalid_specialization_called = true;
         return CONST_NOT_CONSTANT_RULE;
@@ -10393,6 +10469,11 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
            one that calls what is not constexpr is no constant expression
            itself, the same answer; one with no definition (not analysed)
            is not known */
+        /* [impl.clang] before C++11 there is no constexpr: no implicitly
+           declared special member is one */
+        if (e.implicit &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus11)
+            return CONST_NOT_CONSTANT_RULE;
         if (e.implicit)
             return CONST_UNKNOWN;
         /* [class.compare.default]/3: a defaulted comparison of a class

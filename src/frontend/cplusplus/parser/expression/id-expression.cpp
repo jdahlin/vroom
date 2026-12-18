@@ -555,7 +555,14 @@ NodeIndex Parser::id_expression(bool member)
                 if (failed())
                     return 0;
             } else if (known && !member && !qualifier &&
-                       names_template(kind, false, false)) {
+                       (names_template(kind, false, false) ||
+                        (kind == NameKind::NotDeclared &&
+                         undeclared_for_certain(name) &&
+                         angle_group_follows_call_with_arguments()))) {
+                /* ([impl.clang] before C++20 a name that lookup found
+                   nothing for is one only where a call with arguments
+                   follows, which argument-dependent lookup searches: as
+                   clang's extension) */
                 /* [temp.names]/2: "A name is also considered to refer to a
                    template if it is an unqualified-id followed by a < and
                    name lookup either finds one or more functions or finds

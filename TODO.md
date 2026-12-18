@@ -327,6 +327,24 @@ by a test in src/test/cxx/run or the cxx-sema suite when fixed.
   class pattern's is not rejected as a redefinition (specializations.cpp,
   first_declaration stays in the pattern).
 
+## C++ front end: review findings of PR #1454 not fixed there
+Each was checked against the code; fix with a test in src/test/cxx/run.
+- Alias template CTAD matches the alias's target against the guide's deduced
+  class, not its parameter types ([over.match.class.deduct]/3): `template<class
+  X, class Y> struct P { P(X, Y); }; template<class T> using A = P<T, int>;
+  A a{2.5, short{3}};` is refused (clang: P<double, int>).
+- An empty explicit template-argument list before C++20's ADL rule
+  (`f<>(N::A())` with no `f` declared) is not an ADL call: `written` is empty
+  there, so postfix-expression.cpp's ADL branch is skipped (also in C++20).
+- A static local of an inline constructor with virtual bases belongs to the
+  base-object variant only (`symbols[function]`): when only the complete-object
+  variant is emitted its unreferenced static and guard are not claimed
+  (definitions.cpp, static-storage.cpp).
+- cxx-sema `inst-failed` (suite-cxx-sema.cpp): a use whose instantiation failed
+  is dropped when clang accepts it, though the inner error may have no analysis
+  record of its own (class instantiation analyses members directly): suppress
+  only when another compared record accounts for it.
+
 ## Tier 1: silent wrong code
 
 - [ ] **arm64: unary minus on `__int128` vector lanes keeps 32 bits.**
@@ -1336,7 +1354,7 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
 `-fvir-cxx=only` plus skip-body became the default.
 - (Done 2026-12-09 for the complete-object destructor with virtual bases and a throwing member or base destructor (vir-direct-throwing-subobject-destructor); a throwing destructor in other positions is still refused, "destroying_subobjects", array elements.) A complete-object destructor that may throw (`~D() noexcept(false)` with a
   virtual base, any `noexcept(false)` destructor under `-fexceptions`) is
-  refused (`vir-build/function.cpp` `complete_destructor`; six "a destructor
+  refused (`vir-build/function-body.cpp` `complete_destructor`; six "a destructor
   that may throw" sites).
 - (Declined as the C lowering did, since 2026-12-09) `static const int &r = S{get()}.x;` in a function: the temporary S is bound
   to the static; the C initializer refused it, the VIR initializer takes a
@@ -1578,7 +1596,7 @@ vcc now rejects; each is checked by `src/scripts/cxx-sema.py` (its row is in
   `(B&&)D{}` to a private base (`expression/cast-expression.cpp`); a delete
   operand with a conversion function template (`expression/delete-expression.cpp`);
   the lifetime of `T{7}.*&T::n` bound to a reference
-  (`vir-build/function.cpp` `bound_temporary`); the access of a defaulted copy
+  (`vir-build/calls.cpp` `bound_temporary`); the access of a defaulted copy
   or move constructor passed through `...`, from a nested member or beside a
   private move (`expression/postfix-expression.cpp`); a friend `constexpr K::K(K&)`
   with no such constructor (`class/friend.cpp`); the access of two defaulted

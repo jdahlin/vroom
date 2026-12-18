@@ -14,9 +14,10 @@ class ConstantData
 {
   public:
     ConstantData(SemanticAnalysis &evaluator, const VtableLayout &vtable_layout,
-                 bool x86_64, bool microsoft)
+                 bool x86_64, bool microsoft, bool before_cxx11)
         : analysis(evaluator), evaluator(evaluator),
-          vtable_layout(vtable_layout), x86_64(x86_64), microsoft(microsoft)
+          vtable_layout(vtable_layout), x86_64(x86_64), microsoft(microsoft),
+          before_cxx11(before_cxx11)
     {
     }
     /* whether variable e's initializer (0: none) is constant data */
@@ -71,6 +72,8 @@ class ConstantData
        flag of a member function pointer is in ptr, else in adj */
     bool x86_64;
     bool microsoft;
+    /* [impl.clang] no constexpr: a constructor call is code */
+    bool before_cxx11;
     /* each variable's initializer, and the temporary its reference extends */
     OwnedArray<Verdict, EntityIndex> initializers;
     OwnedArray<Verdict, EntityIndex> temporaries;

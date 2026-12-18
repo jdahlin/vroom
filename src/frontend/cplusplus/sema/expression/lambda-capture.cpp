@@ -437,12 +437,22 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
     }
     record.variable = e;
     record.at = name;
-    QualifiedType type;
+    QualifiedType type = x.type;
     QualifiedType captured = x.type;
     if (record.by_reference)
         captured = enclosing_capture_type(declared_of(e), lambdas.size(),
                                           l.first_capture);
     VTRY(r, capture_type(n, captured, record.by_reference, type));
+    /* [impl.clang] a copy of an array of a class with an invalid member is
+       an invalid capture: clang's closure has no field for it */
+    const Type copied = type_table[type.unqualified()];
+    if (!record.by_reference && copied.kind == Type::Kind::Array &&
+        type_table[copied.operand.unqualified()].kind ==
+            Type::Kind::ClassType &&
+        entity_table[type_table[copied.operand.unqualified()].entity]
+            .member_ill_formed)
+        type = QualifiedType::make(type_table.array_of(copied.operand, 1),
+                                   cv_none);
     record.member = make_data_member(l.closure, 0, type);
     entity_table[record.member].captures_object =
         record.by_reference && !reference_entity(variable_or_binding_of(e));
@@ -467,8 +477,8 @@ AnalysisResult SemanticAnalysis::pack_capture(SyntaxRef n, LambdaContext &l,
             n, "temp.variadic",
             "a capture pack expansion of a name that is not a pack");
     auto first = static_cast<uint32_t>(entity_table[pack].value);
-    uint32_t count = entity_table[pack].member_count;
-    for (auto &pack_element : pack_elements.run(first, count)) {
+    for (auto &pack_element :
+         pack_elements.run(first, entity_table[pack].member_count)) {
         EntityIndex e = pack_element;
         VTRY(r, variable_capture(n, l, declared_of(e), name, by_reference));
     }

@@ -581,6 +581,7 @@ D	48:7	int
 D	52:7	int
 D	58:8	void ()
 D	59:7	int ()
+E	44:11-44:26	prvalue	int
 E	48:11-48:12	-
 E	52:11-52:12	-
 E	61:5-61:6	lvalue	void ()
@@ -599,6 +600,7 @@ D	48:7	int
 D	52:7	int
 D	58:8	void ()
 D	59:7	int ()
+E	44:11-44:26	prvalue	int
 E	48:11-48:12	-
 E	52:11-52:12	-
 E	61:5-61:6	lvalue	void ()
@@ -4529,6 +4531,7 @@ D	29:23	const int
 D	30:15	double
 D	38:6	void ()
 D	57:9	int **
+D	98:10	int (*)(int)
 D	99:11	int (*)(int)
 E	12:12-12:29	lvalue	const char[16]
 E	12:36-12:38	prvalue	const char **
@@ -4560,6 +4563,7 @@ D	29:23	const int
 D	30:15	double
 D	38:6	void ()
 D	57:9	int **
+D	98:10	int (*)(int)
 D	99:11	int (*)(int)
 E	12:12-12:29	lvalue	const char[16]
 E	12:36-12:38	prvalue	const char **
@@ -37214,6 +37218,14 @@ E	471:24-471:25	prvalue	int	0
 E	476:11-476:12	prvalue	int	2
 E	492:20-492:21	prvalue	int	0
 E	502:22-502:23	prvalue	int	0
+E	504:13-504:24	lvalue	int
+E	504:14-504:24	prvalue	int *
+E	504:22-504:23	prvalue	int	4
+E	505:13-505:26	prvalue	int
+E	505:14-505:22	prvalue	void
+E	505:14-505:25	prvalue	int
+E	505:21-505:22	lvalue	int *const
+E	505:24-505:25	prvalue	int	2
 E	513:22-513:24	prvalue	int *
 E	513:23-513:24	lvalue	int
 E	513:31-513:33	prvalue	int *
@@ -38436,6 +38448,8 @@ E	42:34-42:35	prvalue	int	6
 D	3:6	void ()
 D	4:7	int
 @	CXX/expr/expr.prim/expr.prim.lambda/expr.prim.lambda.closure/p3.cpp	-std=c++2a
+D	7:6	char
+D	20:6	int
 E	7:13-7:20	prvalue	char	97
 E	7:16-7:19	prvalue	char	97
 E	20:13-20:35	prvalue	int	2
@@ -38454,6 +38468,8 @@ D	29:14	int
 @	CXX/expr/expr.prim/expr.prim.lambda/p11-1y.cpp	-std=c++1y
 D	3:13	const char *
 D	5:8	double
+D	7:9	float
+D	11:9	double &
 D	18:6	void ()
 D	19:8	char
 D	42:6	void ()
@@ -38490,6 +38506,7 @@ D	36:6	void (int)
 D	50:6	void (int)
 D	51:13	const int
 D	53:15	const int
+D	55:11	int[20][30]
 D	65:11	int
 D	66:11	int
 D	69:15	int
@@ -38691,6 +38708,7 @@ E	43:5-43:6	prvalue	int	5
 E	64:3-64:39	prvalue	void
 E	64:36-64:38	prvalue	int	10
 @	CXX/expr/expr.prim/expr.prim.lambda/p5-generic-lambda-1y.cpp	-std=c++1y -DCXX1Y
+D	9:6	unsigned int
 D	27:7	int
 D	45:7	int
 D	51:6	bool
@@ -42179,6 +42197,7 @@ E	22:34-22:60	-
 E	22:52-22:59	-
 @	CXX/temp/temp.constr/temp.constr.constr/non-function-templates.cpp	-std=c++2a
 D	39:35	const bool
+D	112:16	const int
 E	8:15-8:28	lvalue	const int
 E	8:15-8:33	prvalue	bool	1
 E	8:32-8:33	prvalue	int	4
@@ -43569,6 +43588,7 @@ E	9:14-9:26	lvalue	int
 D	22:8	void ()
 D	31:18	void (*)(...)
 D	45:8	void ()
+D	47:10	int (*)(int, int)
 E	23:16-23:17	-
 E	24:16-24:17	-
 E	25:16-25:17	-
@@ -44788,10 +44808,8 @@ E	104:24-104:25	-
 E	105:24-105:25	-
 E	106:24-106:25	-
 E	109:23-109:24	-
-E	110:25-110:26	-
 E	111:23-111:24	-
 E	114:24-114:25	-
-E	115:26-115:27	-
 E	117:24-117:25	-
 E	137:3-137:9	prvalue	<bound member function type>
 E	137:3-137:13	prvalue	void

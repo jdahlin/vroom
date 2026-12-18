@@ -1336,6 +1336,8 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
     c = {};
     bool through_alias = deduction_through_alias;
     deduction_through_alias = false;
+    TemplateRef alias = deduction_alias;
+    deduction_alias = 0;
     OwnedArray<SyntaxElement> clauses;
     /* (a braced list's pack expansions) */
     OwnedArray<uint32_t> packs;
@@ -1642,6 +1644,24 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                     n, "over.match.class.deduct",
                     "class template argument deduction from a "
                     "specialization of itself, beside such a guide");
+            if (alias) {
+                /* [over.match.class.deduct]/3: the guide's return type is
+                   matched against the alias's, which gives its parameters */
+                if (!entity_table[returned.entity].instantiation)
+                    return not_supported_because(
+                        n, "over.match.class.deduct",
+                        "an alias template deduced through a guide that "
+                        "returns no specialization");
+                const InstantiationRecord &made =
+                    instantiations[entity_table[returned.entity].instantiation];
+                OwnedArray<TemplateArgument> values;
+                OwnedArray<bool> set;
+                for (uint32_t i = 0; i < made.argument_count; i++) {
+                    values.append(template_arguments[made.first_argument + i]);
+                    set.append(true);
+                }
+                return alias_deduced_class(n, ct, alias, values, set, c);
+            }
             c = declared_or_none(returned.entity);
             return AnalysisResult::WellFormed;
         }
@@ -1755,6 +1775,17 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             }
             if (!ok)
                 continue;
+            if (alias) {
+                /* (the class template's parameters the arguments leave
+                   out are the alias's written arguments' to give) */
+                OwnedArray<TemplateArgument> checked;
+                if (!alias_deduced_arguments(alias, values, set, checked) ||
+                    dependent_arguments(checked))
+                    continue;
+                expressions.resize(expressions_before);
+                name_uses.resize(uses_before);
+                return alias_deduced_class(n, ct, alias, values, set, c);
+            }
             if (default_template_arguments(n, ct, values, set) !=
                 AnalysisResult::WellFormed)
                 continue;
@@ -3032,9 +3063,16 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
            that argument-dependent lookup finds: the call does that
            (template_call, function_template 0) */
         if (adl_template_calls && !qualified && !written.empty() && !x.entity &&
-            !x.unknown_entity && !x.unknown && !x.ambiguous &&
-            tokens.files.behavior.has(
-                LanguageFeature::FunctionNamesBeforeLess)) {
+            !x.unknown_entity && !x.unknown && !x.ambiguous) {
+            /* [impl.clang] before C++20 an extension (a name that names
+               functions is still no template-name there) */
+            if (!tokens.files.behavior.has(
+                    LanguageFeature::FunctionNamesBeforeLess)) {
+                AnalysisResult extended = extension_used(
+                    DiagnosticId::SemaAdlOnlyTemplateId, id.first_token());
+                if (extended != AnalysisResult::WellFormed)
+                    return extended;
+            }
             overloaded_written.clear();
             overloaded_written_expansion.clear();
             for (SyntaxElement a : written)

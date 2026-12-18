@@ -1728,16 +1728,25 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
             state, semantics.nodes(invocation.arguments_first())[0], argument);
         if (r != Constness::Constant)
             return r;
-        if (argument.kind != ConstantValue::Kind::Floating)
+        /* the value as binary128 bits: a signaling NaN has the top bit of
+           its fraction clear */
+        common::UInt128 bits = 0;
+        if (argument.kind == ConstantValue::Kind::Floating)
+            bits = floating_value_bits(argument.floating);
+        else if (argument.kind == ConstantValue::Kind::LongDouble)
+            bits = argument.integer;
+        else
             return Constness::Unknown;
-        uint64_t bits = floating_kept(argument.floating);
+        const common::UInt128 positive_infinity =
+            static_cast<common::UInt128>(0x7fff) << 112;
         v = ConstantValue();
         v.kind = ConstantValue::Kind::Integer;
         if (kind == FloatingBuiltin::IsSignaling)
-            v.integer = floating_is_signaling_nan(bits);
-        else if (bits == UINT64_C(0x7ff0000000000000))
+            v.integer = common::softfloat_is_nan(bits) && !((bits >> 111) & 1);
+        else if (bits == positive_infinity)
             v.integer = 1;
-        else if (bits == UINT64_C(0xfff0000000000000))
+        else if (bits ==
+                 (positive_infinity | static_cast<common::UInt128>(1) << 127))
             v.integer = static_cast<common::UInt128>(-1);
         return Constness::Constant;
     }

@@ -251,8 +251,7 @@ bool Parser::abstract_pack_follows()
     return at(PreprocessingOpOrPunc::Ellipsis) &&
            tokens.files.behavior.has(LanguageFeature::VariadicTemplates) &&
            !named_pack_follows() &&
-           !at(PreprocessingOpOrPunc::RightParenthesis, 1) &&
-           !at(PreprocessingOpOrPunc::LeftBracket, 1);
+           !at(PreprocessingOpOrPunc::RightParenthesis, 1);
 }
 
 NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)

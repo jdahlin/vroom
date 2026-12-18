@@ -1209,6 +1209,9 @@ struct Entity {
        every reader of value, and the evaluator reads the value from
        semantic_analysis::wide_variables */
     bool wide_value : 1 = false;
+    /* the same for a long double whose value no double holds: the bits in
+       wide_variables, read as binary128 */
+    bool long_double_value : 1 = false;
     /* [temp.dep]: in an instantiation, a name whose meaning came from the
        template arguments: a template-parameter's name bound to its
        argument, a local variable, parameter or this declared with one; a
@@ -2158,6 +2161,8 @@ Constness combined_constness(Constness a, Constness b);
 /* a floating-point value as an expression_meaning keeps it */
 double floating_value(uint64_t kept);
 bool floating_is_signaling_nan(uint64_t kept);
+/* a double's value as binary128 bits, a signaling NaN kept signaling */
+common::UInt128 floating_value_bits(double d);
 uint32_t float_storage_bits(uint64_t kept);
 uint64_t floating_kept(double v);
 /* v rounded to _Float16's value (binary16, to nearest, ties to even) */
@@ -3252,7 +3257,17 @@ class SemanticAnalysis
     /* [dcl.asm] each asm-declaration's string-literal token, in order */
     OwnedArray<TokenIndex> file_asms;
     common::UInt128 wide_variable_value(sema::Variable e) const;
+    /* the fraction bits of the target's long double: 52 binary64, 63 x87's
+       80 bits, 112 binary128 */
+    uint8_t long_double_fraction_bits() const
+    {
+        return tokens.files.behavior.long_double_fraction_bits;
+    }
     OwnedArray<AnalysedDeclaration> declarations;
+    /* [impl.clang] the declarations whose only error is that a
+       specialization they use failed to instantiate: clang reports the
+       error inside the instantiation, and judges the use well-formed */
+    OwnedArray<SyntaxRef> failed_instantiation_uses;
     /* [temp.dep.candidate]/1: a call in an instantiated body whose name
        neither unqualified lookup at the definition nor argument-dependent
        lookup found so far; argument-dependent lookup is at the point of
@@ -3731,6 +3746,11 @@ class SemanticAnalysis
        the innermost element type (type itself when not an array) */
     Optional<sema::Function> element_destructor(QualifiedType type,
                                                 QualifiedType &element) const;
+    /* element_destructor as the object code has it: none for one clang
+       emits no call of (elided_destructor) */
+    Optional<sema::Function> emitted_destructor(QualifiedType type,
+                                                QualifiedType &element) const;
+    bool elided_destructor(sema::Function d) const;
     /* the i-th type of a dynamic exception specification that allows types */
     /* the node of a placement allocation call's argument node whose value or address is kept: a
        reference parameter's object (the deallocation function binds its own reference) */
@@ -4159,6 +4179,10 @@ class SemanticAnalysis
            declared object or member of that type, not a pointer to it,
            is aligned so (the type table has no type for the name) */
         uint32_t typedef_aligned = 0;
+        /* [ext:clang_nullability] a _Nonnull, _Nullable ... among the
+           decl-specifiers: it moves to a pointer declarator, and is an
+           error on a typedef-name of another type */
+        bool nullability = false;
     };
     /* [dcl.typedef]: what a typedef-name's declaration declares, analysed
        once: its identifier, its type and the alignment its attributes ask
@@ -8899,6 +8923,11 @@ class SemanticAnalysis
            instantiated, waits (pending_definitions) or is being
            analysed */
         EntityIndex scope = 0;
+        /* ... and the declaration's own: where the definition renamed the
+           template parameters ([temp.local]/1), a name of the definition
+           (a member template's T beside the class's T) is not one the
+           declaration's text sees; 0 where scope serves both */
+        EntityIndex declaration_scope = 0;
         bool defined = false, pending = false, defining = false;
         /* (its definition waited after a use: [expr.const]/18's
            escalation found then is too late for the uses before) */
@@ -9167,6 +9196,7 @@ class SemanticAnalysis
     /* an initializer of a 128-bit integer type the evaluator finds
        constant with a value 64 bits do not hold: e keeps it (wide_value) */
     bool keep_wide_value(sema::Variable e, SemanticIndex node);
+    void keep_long_double_value(sema::Variable e, const ConstantValue &v);
     /* per template-parameter: a type parameter's typedef-name of its
        template_parameter type, or a non-type parameter's entity (kind
        none, so that the template's own declarator cannot use its value;
@@ -9593,6 +9623,32 @@ class SemanticAnalysis
        deduct]/1.4 is for a class template, not an alias) */
     bool deduction_through_alias = false;
     TemplateRef forwarded_class_template(TemplateRef alias);
+    /* the alias template named by the deduction that class_template_for_
+       deduction started when the alias is more than a forward of its class
+       template (template<class T> using AA = A<T, T{}>): the deduction's
+       class template arguments give the alias's parameters
+       ([over.match.class.deduct]/3), and the alias's specialization is the
+       type; 0 for none */
+    TemplateRef deduction_alias = 0;
+    /* the class template an alias template's defining-type-id names with
+       arguments written: written, whether each is just the alias's own
+       parameter in order (identity) */
+    TemplateRef alias_target(TemplateRef alias,
+                             OwnedArray<SyntaxElement> &written,
+                             bool &identity);
+    /* the alias's arguments that the class template's deduced values give,
+       by the parameters its defining-type-id names alone; false when one
+       is left without */
+    /* the specialization of alias that the deduced class template
+       arguments give, as the class c it names */
+    AnalysisResult alias_deduced_class(
+        SyntaxRef n, TemplateRef class_template, TemplateRef alias,
+        const OwnedArray<TemplateArgument> &values, const OwnedArray<bool> &set,
+        Optional<sema::Declared> &c);
+    bool alias_deduced_arguments(TemplateRef alias,
+                                 const OwnedArray<TemplateArgument> &values,
+                                 const OwnedArray<bool> &set,
+                                 OwnedArray<TemplateArgument> &arguments);
     TemplateRef template_of_form(Optional<sema::Declared> e_declared,
                                  bool FunctionTemplate::*form) const;
     bool template_id_name(SyntaxRef id, LookupResult &x,
@@ -9822,6 +9878,9 @@ class SemanticAnalysis
                       const OwnedArray<TemplateArgument> &arguments,
                       bool &satisfied);
     bool same_constraints(SyntaxRef a, SyntaxRef b);
+    /* [temp.pre]/1: whether a template-head has a requires-clause or a
+       type-constraint */
+    bool head_has_constraint(SyntaxRef n) const;
     bool template_head_constrained(SyntaxRef n);
     bool argument_is_parameter(const TemplateArgument &a,
                                sema::Declared pe_declared) const;

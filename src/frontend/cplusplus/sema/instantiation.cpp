@@ -94,6 +94,9 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
         size_t expressions_before = expressions.size();
         size_t uses_before = name_uses.size();
         current_scope = scope_at(instantiations.at_index(index).scope);
+        if (instantiations.at_index(index).declaration_scope)
+            current_scope =
+                scope_at(instantiations.at_index(index).declaration_scope);
         /* [temp.res]/10: the declaration's names that do not depend on a
            parameter are those in scope at the template's declaration, not
            at the call (or the constraint) that asks for the
@@ -1535,6 +1538,7 @@ SemanticAnalysis::define_class_instantiation(SyntaxRef at, uint32_t index,
         !instantiations.at_index(index).has_failure) {
         instantiations.at_index(index).class_ill_formed = true;
         instantiations.at_index(index).failed_in = current_declaration;
+        failed_instantiation_uses.append(current_declaration);
         return ill_formed(
             at,
             "the implicit instantiation of this specialization is ill-formed",
@@ -1938,9 +1942,17 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
     /* (one defined after the explicit instantiation definition is not
        instantiated by it, [temp.explicit]/12) */
     bool explicit_definition = !b.after_explicit_instantiation;
+    /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
+       its class's explicit instantiation leaves implicit */
+    bool excluded = false;
+    if (name && lookup_id != entity_table[scope].name) {
+        EntityIndex named = entity_table.find(scope, lookup_id);
+        excluded = named && entities[named].gnu_flags.has(
+                                GnuFlag::ExcludeFromExplicitInstantiation);
+    }
     if (entity_table[scope].details().explicitly_instantiated ==
             EntityDetails::InstantiationKind::Definition &&
-        explicit_definition)
+        explicit_definition && !excluded)
         return true;
     /* [temp.explicit]/11: an explicit instantiation declaration names a
        class whose vtable another unit emits: its virtual functions are not

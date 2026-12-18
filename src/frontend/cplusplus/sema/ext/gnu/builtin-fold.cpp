@@ -109,46 +109,72 @@ Constness SemanticAnalysis::evaluate_integer_builtin(ConstantEvaluation &state,
     return Constness::Constant;
 }
 
-/* a floating value of a float argument kept as the double it converts to */
-static bool is_single(FundamentalType f)
-{
-    return f == FundamentalType::Float;
-}
-
 /* the classes of fpclassify, in clang's order of its five arguments */
 enum class FpClass : uint8_t { Nan, Infinite, Normal, Subnormal, Zero };
 
-static FpClass classify_floating_value(double d, bool single)
+/* the exponent of the least normal number of a floating type: [basic.fundamental]/12's
+   binary16, binary32, binary64, x87's 80 bits and binary128 */
+static int least_normal_exponent(const ImplementationDefinedBehavior &behavior,
+                                 FundamentalType f)
 {
-    if (isnan(d))
+    if (f == FundamentalType::Float)
+        return -126;
+    if (f == FundamentalType::Float16)
+        return -14;
+    if (f == FundamentalType::LongDouble &&
+        behavior.long_double_fraction_bits != 52)
+        return -16382;
+    return -1022;
+}
+
+/* a value's class, from its binary128 bits (every format's values are one) */
+static FpClass classify_floating_bits(common::UInt128 bits, int least)
+{
+    if (common::softfloat_is_nan(bits))
         return FpClass::Nan;
-    if (isinf(d))
+    if (common::softfloat_is_infinity(bits))
         return FpClass::Infinite;
-    if (d == 0)
+    if (!common::softfloat_is_nonzero(bits))
         return FpClass::Zero;
-    double least = 2.2250738585072014e-308;
-    if (single)
-        least = 1.17549435082228750797e-38;
-    if (fabs(d) < least)
+    int exponent = static_cast<int>((bits >> 112) & 0x7fff) - 16383;
+    if (exponent < least)
         return FpClass::Subnormal;
     return FpClass::Normal;
 }
 
-/* a double that is a NaN whose quiet bit is clear */
-static bool is_signaling(double d)
+/* the exact value of a floating operand as binary128 bits; an integer one
+   (the classification builtins take them) as the double it converts to */
+static bool floating_operand_bits(const ConstantValue &x, common::UInt128 &bits)
 {
-    uint64_t bits = 0;
-    memcpy(&bits, &d, sizeof bits);
-    return isnan(d) && !(bits & (UINT64_C(1) << 51));
+    if (x.kind == ConstantValue::Kind::Integer) {
+        bits = common::softfloat_of_double(
+            static_cast<double>(static_cast<common::Int128>(x.integer)));
+        return true;
+    }
+    if (x.kind == ConstantValue::Kind::Floating) {
+        bits = floating_value_bits(x.floating);
+        return true;
+    }
+    if (x.kind == ConstantValue::Kind::LongDouble) {
+        bits = x.integer;
+        return true;
+    }
+    return false;
 }
 
-static double quieted(double d)
+/* a floating result from binary128 bits: the double when it holds the
+   value, long double's own kind when not */
+static ConstantValue floating_result(common::UInt128 bits)
 {
-    uint64_t bits = 0;
-    memcpy(&bits, &d, sizeof bits);
-    bits |= UINT64_C(1) << 51;
-    memcpy(&d, &bits, sizeof d);
-    return d;
+    ConstantValue r;
+    r.floating = common::softfloat_to_double(bits);
+    if (common::softfloat_of_double(r.floating) == bits) {
+        r.kind = ConstantValue::Kind::Floating;
+        return r;
+    }
+    r.kind = ConstantValue::Kind::LongDouble;
+    r.integer = bits;
+    return r;
 }
 
 Constness SemanticAnalysis::evaluate_floating_classification(
@@ -157,7 +183,6 @@ Constness SemanticAnalysis::evaluate_floating_classification(
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
-    uint32_t last = invocation.arguments_count() - 1;
     std::array<ConstantValue, 2> x;
     /* fpclassify's five leading arguments are the classes' values */
     uint32_t first = 0;
@@ -166,8 +191,8 @@ Constness SemanticAnalysis::evaluate_floating_classification(
     uint32_t operands = invocation.arguments_count() - first;
     if (operands < 1 || operands > 2)
         return Constness::Unknown;
-    (void)last;
-    bool single = true;
+    std::array<common::UInt128, 2> operand_bits = {};
+    FundamentalType first_type = FundamentalType::None;
     for (uint32_t i = 0; i < operands; i++) {
         Constness c = evaluate_node(state, items[first + i], x[i]);
         if (c != Constness::Constant)
@@ -176,18 +201,22 @@ Constness SemanticAnalysis::evaluate_floating_classification(
         if (!fundamental_type_is_floating(f) &&
             !fundamental_type_is_integral(f))
             return Constness::Unknown;
-        if (!is_single(f))
-            single = false;
-        if (x[i].kind == ConstantValue::Kind::Integer)
-            x[i].floating =
-                static_cast<double>(static_cast<common::Int128>(x[i].integer));
-        else if (x[i].kind != ConstantValue::Kind::Floating)
+        if (i == 0)
+            first_type = f;
+        if (!floating_operand_bits(x[i], operand_bits[i]))
             return Constness::Unknown;
     }
-    double a = x[0].floating, c2 = x[1].floating;
-    FpClass k = classify_floating_value(a, single);
-    bool unordered = isnan(a) || isnan(c2);
+    common::UInt128 a = operand_bits[0], c2 = operand_bits[1];
+    FpClass k = classify_floating_bits(
+        a, least_normal_exponent(tokens.files.behavior, first_type));
+    bool unordered =
+        common::softfloat_is_nan(a) || common::softfloat_is_nan(c2);
+    const common::UInt128 sign = static_cast<common::UInt128>(1) << 127;
+    bool negative = (a & sign) != 0;
     long result = 0;
+    auto compared = [&](common::Comparison comparison) {
+        return common::float_compare(comparison, a, c2);
+    };
     switch (static_cast<BuiltinFloatOp>(b.which)) {
     case BuiltinFloatOp::Isnan:
         result = k == FpClass::Nan;
@@ -202,12 +231,12 @@ Constness SemanticAnalysis::evaluate_floating_classification(
         result = k == FpClass::Normal;
         break;
     case BuiltinFloatOp::Signbit:
-        result = signbit(a) != 0;
+        result = negative;
         break;
     case BuiltinFloatOp::IsinfSign:
         if (k == FpClass::Infinite)
             result = 1;
-        if (k == FpClass::Infinite && signbit(a))
+        if (k == FpClass::Infinite && negative)
             result = -1;
         break;
     case BuiltinFloatOp::Fpclassify: {
@@ -222,19 +251,19 @@ Constness SemanticAnalysis::evaluate_floating_classification(
         return Constness::Constant;
     }
     case BuiltinFloatOp::Isgreater:
-        result = !unordered && a > c2;
+        result = compared(common::Comparison::Greater);
         break;
     case BuiltinFloatOp::Isgreaterequal:
-        result = !unordered && a >= c2;
+        result = compared(common::Comparison::GreaterEqual);
         break;
     case BuiltinFloatOp::Isless:
-        result = !unordered && a < c2;
+        result = compared(common::Comparison::Less);
         break;
     case BuiltinFloatOp::Islessequal:
-        result = !unordered && a <= c2;
+        result = compared(common::Comparison::LessEqual);
         break;
     case BuiltinFloatOp::Islessgreater:
-        result = !unordered && a != c2;
+        result = !unordered && compared(common::Comparison::NotEqual);
         break;
     case BuiltinFloatOp::Isunordered:
         result = unordered;
@@ -248,14 +277,12 @@ Constness SemanticAnalysis::evaluate_floating_classification(
     case BuiltinFloatOp::Isfpclass: {
         /* LLVM's FPClassTest bits: signalling and quiet NaN, then negative
            infinity, normal, subnormal, zero and the positive ones; a NaN
-           is signalling when the quiet bit of its double is clear */
-        auto bits = std::bit_cast<uint64_t>(a);
-        bool negative = (bits >> 63) != 0;
+           is signalling when the top bit of its fraction is clear */
         unsigned selected = 0;
         switch (k) {
         case FpClass::Nan:
             selected = 1;
-            if ((bits >> 51) & 1)
+            if ((a >> 111) & 1)
                 selected = 2;
             break;
         case FpClass::Infinite:
@@ -279,21 +306,18 @@ Constness SemanticAnalysis::evaluate_floating_classification(
                 selected = 0x20;
             break;
         }
-        result = (static_cast<unsigned>(c2) & selected) != 0;
+        result = (static_cast<unsigned>(x[1].integer) & selected) != 0;
         break;
     }
     case BuiltinFloatOp::Fabs:
-        v = ConstantValue();
-        v.kind = ConstantValue::Kind::Floating;
-        v.floating = fabs(a);
+        v = floating_result(a & ~sign);
         return Constness::Constant;
     case BuiltinFloatOp::Copysign:
-        v = ConstantValue();
-        v.kind = ConstantValue::Kind::Floating;
-        v.floating = copysign(a, c2);
+        v = floating_result((a & ~sign) | (c2 & sign));
         return Constness::Constant;
-    /* llvm::minnum, maxnum, minimumnum and maximumnum on APFloat: a NaN
-       operand gives the other one; the *_num pair also orders -0 below +0 */
+    /* llvm::minnum, maxnum, minimumnum and maximumnum on APFloat: a quiet
+       NaN operand gives the other one; the *_num pair also orders -0 below
+       +0 */
     case BuiltinFloatOp::Fmin:
     case BuiltinFloatOp::Fmax:
     case BuiltinFloatOp::FminimumNum:
@@ -301,35 +325,40 @@ Constness SemanticAnalysis::evaluate_floating_classification(
         auto op = static_cast<BuiltinFloatOp>(b.which);
         bool maximum =
             op == BuiltinFloatOp::Fmax || op == BuiltinFloatOp::FmaximumNum;
-        double chosen = a;
-        /* minnum and maxnum return a signaling NaN operand quieted, the
-           first one first; the *_num pair takes the other operand */
-        bool numeric = op == BuiltinFloatOp::FminimumNum ||
-                       op == BuiltinFloatOp::FmaximumNum;
-        if (!numeric && (is_signaling(a) || is_signaling(c2))) {
-            if (is_signaling(a))
-                chosen = quieted(a);
+        /* (both NaN: the *_num pair's result is a quiet one, LLVM's) */
+        const bool numbers = op == BuiltinFloatOp::FminimumNum ||
+                             op == BuiltinFloatOp::FmaximumNum;
+        const common::UInt128 quiet = static_cast<common::UInt128>(1) << 111;
+        if (common::softfloat_is_nan(a)) {
+            if (numbers && common::softfloat_is_nan(c2))
+                v = floating_result(c2 | quiet);
             else
-                chosen = quieted(c2);
-        } else if (isnan(a))
-            chosen = c2;
-        else if (isnan(c2))
-            chosen = a;
-        else if ((op == BuiltinFloatOp::FminimumNum ||
-                  op == BuiltinFloatOp::FmaximumNum) &&
-                 a == 0 && c2 == 0)
-        /* the maximum is the second zero when the first is -0, the
+                v = floating_result(c2);
+            return Constness::Constant;
+        }
+        if (common::softfloat_is_nan(c2)) {
+            v = floating_result(a);
+            return Constness::Constant;
+        }
+        bool zeros = !common::softfloat_is_nonzero(a) &&
+                     !common::softfloat_is_nonzero(c2);
+        common::UInt128 chosen = a;
+        if ((op == BuiltinFloatOp::FminimumNum ||
+             op == BuiltinFloatOp::FmaximumNum) &&
+            zeros) {
+            /* -0 is the least of the two zeros */
+            /* the maximum is the second zero when the first is -0, the
                minimum when it is +0 */
-        {
-            if (maximum == (signbit(a) != 0))
+            bool a_negative = (a & sign) != 0;
+            if (maximum == a_negative)
                 chosen = c2;
-        } else if (maximum)
-            chosen = std::max(a, c2);
-        else
-            chosen = std::min(a, c2);
-        v = ConstantValue();
-        v.kind = ConstantValue::Kind::Floating;
-        v.floating = chosen;
+        } else if (maximum) {
+            if (common::float_compare(common::Comparison::Less, a, c2))
+                chosen = c2;
+        } else if (common::float_compare(common::Comparison::Less, c2, a)) {
+            chosen = c2;
+        }
+        v = floating_result(chosen);
         return Constness::Constant;
     }
     }

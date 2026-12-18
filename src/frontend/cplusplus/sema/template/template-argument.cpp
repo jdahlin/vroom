@@ -764,10 +764,23 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                               "a literal is not a type, the template argument "
                               "of a type parameter",
                               "temp.arg.type");
-        if (!written.is(SyntaxKind::TypeId))
+        if (!written.is(SyntaxKind::TypeId)) {
+            /* [impl.clang] a name that names nothing is the template
+               definition's error (clang: "use of undeclared identifier"
+               where it is written), whatever the arguments: a name only a
+               dependent base could supply is not found at an
+               instantiation either ([temp.dep]/3) */
+            bool unnamed =
+                written.is_token() && written.is_identifier() &&
+                !lookup_unqualified(tokens.identifier(written.token()),
+                                    LookupFilter::Any)
+                     .entity;
+            ScopedValue<bool> definition_error(argument_named,
+                                               argument_named && !unnamed);
             return ill_formed(at,
                               "a type template argument that is not a type-id",
                               "temp.arg");
+        }
         placeholder_forbidden = "in a template argument";
         return type_id(written).into(out.type);
     }

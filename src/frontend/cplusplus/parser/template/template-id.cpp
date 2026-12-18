@@ -212,6 +212,15 @@ bool Parser::angle_group_follows_call()
                    at(PreprocessingOpOrPunc::ColonColon, end));
 }
 
+/* ... and the call has an argument ([impl.clang] a call of an undeclared
+   name that has none searches nothing) */
+bool Parser::angle_group_follows_call_with_arguments()
+{
+    unsigned end = angle_group_end(0);
+    return end && at(PreprocessingOpOrPunc::LeftParenthesis, end) &&
+           !at(PreprocessingOpOrPunc::RightParenthesis, end + 1);
+}
+
 bool Parser::accept_closing_angle()
 {
     if (at(PreprocessingOpOrPunc::Greater))
