@@ -1,6 +1,4 @@
 gcc: reject
 vcc: reject
-verdict: other-lines
-error: this lvalue is not supported by the shared code generator yet
-reference lines: 8 9 10 11
-our lines: 8
+verdict: agree
+error: invalid lvalue in asm input for constraint 'm'

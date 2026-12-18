@@ -1,0 +1,7 @@
+c_asm_operand_checks.c:7:26: error: invalid lvalue in asm input for constraint 'm'
+    7 |     __asm__("" : : "m"(i + 1));
+      |                          ^
+c_asm_operand_checks.c:8:46: error: duplicate use of asm operand name "data"
+    8 |     __asm__("" : [data] "=r"(i) : [data] "i"(100));
+      |                                              ^
+2 errors generated.
