@@ -140,6 +140,9 @@ class Declared : public Node
        closure type (or a class nested in one) is named in other translation
        units */
     bool visible_local_class() const;
+    /* [dcl.typedef]/1: a typedef-name, class or enumeration: what a type is
+       named by */
+    bool names_type() const;
 
   protected:
     using Node::Node;

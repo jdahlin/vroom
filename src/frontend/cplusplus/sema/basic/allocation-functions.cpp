@@ -233,6 +233,21 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
     return found;
 }
 
+/* whether the type t is the class or enumeration of that kind and NAME in
+   namespace std */
+bool SemanticAnalysis::named_in_std(TypeIndex t, Entity::Kind kind,
+                                    const char *name) const
+{
+    const struct Type &k = type_table[t];
+    if (!k.entity || declared_of(k.entity).entity().kind != kind)
+        return false;
+    uint32_t wanted = tokens.files.identifiers.intern(
+                          name, static_cast<uint32_t>(strlen(name))) +
+                      1;
+    return declared_of(k.entity).name() == wanted &&
+           declaring_scope(k.entity).std_namespace();
+}
+
 /* [ext:gnu_library_builtins] the function a __builtin_operator_new or
    __builtin_operator_delete call chose is a usual one, as clang has it
    (its "selects non-usual allocation function"): std::size_t (void * for
@@ -251,16 +266,6 @@ bool SemanticAnalysis::usual_global_allocation(sema::Function f,
     TypeIndex size = type_table.fundamental(size_fundamental_type());
     TypeIndex pointer = type_table.pointer_to(QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none));
-    auto std_named = [&](TypeIndex t, Entity::Kind kind, const char *name) {
-        const struct Type &k = type_table[t];
-        if (!k.entity || declared_of(k.entity).entity().kind != kind)
-            return false;
-        uint32_t wanted = tokens.files.identifiers.intern(
-                              name, static_cast<uint32_t>(strlen(name))) +
-                          1;
-        return declared_of(k.entity).name() == wanted &&
-               declaring_scope(k.entity).std_namespace();
-    };
     TypeIndex first = size;
     if (deallocation)
         first = pointer;
@@ -273,16 +278,16 @@ bool SemanticAnalysis::usual_global_allocation(sema::Function f,
         tokens.files.behavior.has(LanguageFeature::SizedDeallocation))
         i++;
     if (i < parameters.size() && !parameters[i].cv() &&
-        std_named(parameters[i].unqualified(), Entity::Kind::Enumeration,
-                  "align_val_t") &&
+        named_in_std(parameters[i].unqualified(), Entity::Kind::Enumeration,
+                     "align_val_t") &&
         tokens.files.behavior.has(LanguageFeature::AlignedAllocation))
         i++;
     if (i < parameters.size()) {
         const struct Type &r = type_table[parameters[i].unqualified()];
         if (r.kind == Type::Kind::LvalueReference &&
             r.operand.cv() == cv_const &&
-            std_named(r.operand.unqualified(), Entity::Kind::ClassType,
-                      "nothrow_t"))
+            named_in_std(r.operand.unqualified(), Entity::Kind::ClassType,
+                         "nothrow_t"))
             i++;
     }
     return i == parameters.size();

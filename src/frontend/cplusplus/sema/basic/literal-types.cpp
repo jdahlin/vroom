@@ -60,6 +60,35 @@ Constness SemanticAnalysis::literal_type(QualifiedType t) const
     }
 }
 
+/* the default construction of a subobject of class k, for
+   implicit_default_constexpr */
+Constness SemanticAnalysis::subobject_default_constexpr(sema::Class k) const
+{
+    if (k.aggregate()) {
+        /* an aggregate's default initialization: as its implicit
+           constructor would do */
+        return implicit_default_constexpr(k);
+    }
+    if (k.entity().details().constructor_templates)
+        return Constness::Unknown;
+    bool declared = false;
+    for (sema::Function ctor : k.constructors()) {
+        if (ctor.implicit())
+            continue;
+        declared = true;
+        if (!type_table[ctor.type().unqualified()].parameter_count) {
+            if (ctor.constexpr_function())
+                return Constness::Constant;
+            return Constness::NotConstant;
+        }
+    }
+    if (declared)
+        /* none without parameters (one with default arguments is not
+           followed) */
+        return Constness::Unknown;
+    return implicit_default_constexpr(k);
+}
+
 /*
  * [class.default.ctor]/4: the implicit default constructor of c is
  * constexpr when the user-written X() {} would satisfy
@@ -83,36 +112,11 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
     bool uninitialized_allowed =
         tokens.files.behavior.has(LanguageFeature::ConstexprDestructors);
     Constness result = Constness::Constant;
-    auto subobject_class = [&](sema::Class k) {
-        if (k.aggregate()) {
-            /* an aggregate's default initialization: as its implicit
-               constructor would do */
-            return implicit_default_constexpr(k);
-        }
-        if (k.entity().details().constructor_templates)
-            return Constness::Unknown;
-        bool declared = false;
-        for (sema::Function ctor : k.constructors()) {
-            if (ctor.implicit())
-                continue;
-            declared = true;
-            if (!type_table[ctor.type().unqualified()].parameter_count) {
-                if (ctor.constexpr_function())
-                    return Constness::Constant;
-                return Constness::NotConstant;
-            }
-        }
-        if (declared)
-            /* none without parameters (one with default arguments is not
-               followed) */
-            return Constness::Unknown;
-        return implicit_default_constexpr(k);
-    };
     for (sema::Base base : c.bases()) {
         Optional<sema::Class> b = element_class(base.type());
         if (!b)
             return Constness::Unknown;
-        result = both(result, subobject_class(b.value()));
+        result = both(result, subobject_default_constexpr(b.value()));
     }
     bool union_initialized = false;
     for (sema::Field field : c.data_members()) {
@@ -127,7 +131,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
             Optional<sema::Class> sub = class_or_none(mk.entity);
             Constness k = Constness::Unknown;
             if (sub)
-                k = subobject_class(sub.value());
+                k = subobject_default_constexpr(sub.value());
             if (c.is_union()) {
                 if (k == Constness::Constant)
                     union_initialized = true;

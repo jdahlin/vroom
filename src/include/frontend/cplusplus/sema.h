@@ -3581,6 +3581,7 @@ class SemanticAnalysis
        analysis cannot tell; basic/literal-types.cpp) */
     Constness literal_type(QualifiedType t) const;
     Constness implicit_default_constexpr(sema::Class c) const;
+    Constness subobject_default_constexpr(sema::Class k) const;
     Constness literal_class(sema::Class c) const;
     /* [special]: which special member functions are trivial
        (class/triviality.cpp) */
@@ -4441,7 +4442,7 @@ class SemanticAnalysis
     /* the subclause an unsupported use of the name found as r (not
        known, kind none) waits for: [temp.names] for a template's name,
        else otherwise */
-    const char *unknown_name_subclause(Optional<sema::Declared> e_declared,
+    const char *unknown_name_subclause(Optional<sema::Declared> e,
                                        const char *otherwise) const;
     const char *unknown_name_subclause(const LookupResult &r,
                                        const char *otherwise) const;
@@ -4490,9 +4491,9 @@ class SemanticAnalysis
     };
     OwnedArray<UsingSite> using_sites;
     bool declaration_visible(Optional<sema::Declared> e_declared) const;
-    void note_hidden(Optional<sema::Declared> e_declared) const;
+    void note_hidden(Optional<sema::Declared> e) const;
     bool in_hidden_code() const;
-    void note_chosen(Optional<sema::Declared> e_declared) const;
+    void note_chosen(Optional<sema::Declared> e) const;
     /* by class: where its definition is, 0 for none recorded */
     OwnedArray<SourceLocation, EntityIndex> class_definitions;
     /* the declarations of a class that declare it again (class C;), which
@@ -4621,7 +4622,7 @@ class SemanticAnalysis
                          bool complete = true) const;
     /* [basic.scope.namespace]: whether s is a namespace (0: the global
        one), and the innermost namespace that encloses the scope s */
-    bool is_namespace(Optional<sema::Declared> s_declared) const;
+    bool is_namespace(Optional<sema::Declared> s) const;
     /* whether analysis is at block scope (in a function's body or its
        parameters) */
     bool at_block_scope() const
@@ -5446,6 +5447,7 @@ class SemanticAnalysis
     /* whether f is a usual global allocation (or deallocation) function,
        one __builtin_operator_new (or _delete) may call */
     bool usual_global_allocation(sema::Function f, bool deallocation);
+    bool named_in_std(TypeIndex t, Entity::Kind kind, const char *name) const;
     bool builtin_letter_type(char letter, QualifiedType &t);
     bool builtin_signature_next(const char *&s, QualifiedType &t);
     EntityIndex compiler_builtin(uint32_t name, const char *spelling,
@@ -12170,6 +12172,25 @@ class SemanticAnalysis
         Optional<sema::Class> list_class);
     /* inside a question of the compiler's own */
     mutable unsigned querying = 0;
+    /* a question of the compiler's own, for the scope it is made in */
+    class QueryScope
+    {
+      public:
+        explicit QueryScope(const SemanticAnalysis &analysis)
+            : analysis(analysis)
+        {
+            analysis.querying++;
+        }
+        ~QueryScope()
+        {
+            analysis.querying--;
+        }
+        QueryScope(const QueryScope &) = delete;
+        QueryScope &operator=(const QueryScope &) = delete;
+
+      private:
+        const SemanticAnalysis &analysis;
+    };
     /* whether the braced-init-list list converts to the class x with no
        user-defined conversion ([over.ics.list]) */
     bool list_is_identity(SyntaxElement list, sema::Declared x_declared);

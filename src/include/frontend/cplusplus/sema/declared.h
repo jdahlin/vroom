@@ -43,6 +43,12 @@ inline EntityIndex Declared::enclosing_function() const
 {
     return cplusplus::enclosing_function(current_analysis().entity_table, id);
 }
+inline bool Declared::names_type() const
+{
+    const Entity::Kind k = entity().kind;
+    return k == Entity::Kind::TypedefName || k == Entity::Kind::ClassType ||
+           k == Entity::Kind::Enumeration;
+}
 inline bool Declared::visible_local_class() const
 {
     return cplusplus::visible_local_class(current_analysis().entity_table, id);

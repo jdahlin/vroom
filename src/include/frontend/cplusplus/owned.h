@@ -337,6 +337,20 @@ template <typename T, typename Index = size_t> class OwnedArray
         elements[count] = copy;
         return elements[count++];
     }
+    /* whether an element equals value */
+    bool contains(const T &value) const
+    {
+        for (size_t i = 0; i < count; i++)
+            if (elements[i] == value)
+                return true;
+        return false;
+    }
+    /* append, unless an element equals value already */
+    void append_unique(const T &value)
+    {
+        if (!contains(value))
+            append(value);
+    }
     /* n elements more, their bytes unset; returns the first */
     T *extend(size_t n)
     {
