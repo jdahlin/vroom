@@ -317,6 +317,8 @@ E	11:18-11:27	lvalue	const int
 D	11:7	int
 @	src/test/cxx/sema/gram/basic.lookup.unqual-unparsed-class-using-declares-nothing.cpp	-std=c++98
 D	14:6	void ()
+@	src/test/cxx/sema/gram/basic.scope-after-erroneous-declaration.cpp	-std=c++17
+D	5:6	void (char)
 @	src/test/cxx/sema/gram/basic.scope.declarative-class-named-like-namespace.cpp	-std=c++98
 D	6:7	int
 D	12:5	int ()
@@ -3616,6 +3618,9 @@ E	14:45-14:47	-
 D	11:14	int
 D	15:5	int ()
 D	18:6	void ()
+D	23:6	void (int)
+D	25:6	void (int)
+D	27:6	void (char)
 E	14:21-14:28	prvalue	void
 E	15:20-15:25	prvalue	int
 @	src/test/cxx/sema/gram/class.abstract.construction.cpp	-std=c++17
@@ -4222,10 +4227,17 @@ E	5:49-5:51	-
 E	5:66-5:68	-
 E	6:54-6:56	-
 E	6:71-6:72	-
+@	src/test/cxx/sema/gram/dcl.fct.default-ill-formed-argument-recovered.cpp	-std=c++17
+D	4:5	int (int, int)
+D	5:5	int
+E	5:9-5:10	-
+E	5:11-5:12	-
 @	src/test/cxx/sema/gram/dcl.fct.default-in-error-call.cpp	-std=c++98
 D	5:5	int (int, int)
 D	6:5	int
 D	7:5	int
+E	6:9-6:10	-
+E	6:11-6:12	-
 E	7:9-7:10	-
 E	7:9-7:16	-
 E	7:11-7:12	-
@@ -4473,6 +4485,10 @@ E	40:22-40:24	lvalue	int ()
 E	43:16-43:17	lvalue	void (int (*)())
 E	43:16-43:21	prvalue	void
 E	43:18-43:20	lvalue	int ()
+@	src/test/cxx/sema/gram/dcl.spec.auto-non-static-member-recovered.cpp	-std=c++17
+D	8:6	void ()
+E	8:16-8:17	prvalue	int	0
+E	8:19-8:20	prvalue	int	1
 @	src/test/cxx/sema/gram/dcl.spec.auto-parameter-of-function-pointer.cpp	-std=c++98
 D	7:6	void (int)
 D	11:6	void ()
@@ -8240,6 +8256,20 @@ E	12:29-12:31	lvalue	std::__va_list
 E	13:3-13:19	prvalue	<builtin fn type>
 E	13:3-13:23	prvalue	void
 E	13:20-13:22	lvalue	std::__va_list
+@	src/test/cxx/sema/gram/ext.gnu-vector-invalid-element-still-declares.cpp	-std=c++17
+D	4:13	int[4]
+D	5:6	void (int (*)[4], int (*)[4])
+E	5:37-5:43	lvalue	int[4]
+E	5:37-5:46	lvalue	int
+E	5:37-5:57	lvalue	int
+E	5:38-5:42	lvalue	int[4]
+E	5:39-5:42	lvalue	int (*)[4]
+E	5:44-5:45	prvalue	int	0
+E	5:49-5:54	lvalue	int[4]
+E	5:49-5:57	lvalue	int
+E	5:50-5:53	lvalue	int[4]
+E	5:51-5:53	lvalue	int (*)[4]
+E	5:55-5:56	prvalue	int	0
 @	src/test/cxx/sema/gram/ext.gnu-vector-logical-scalar-operand.cpp	-std=c++98
 E	5:44-5:45	-
 E	6:44-6:45	-
@@ -9243,6 +9273,47 @@ E	8:16-8:17	lvalue	int[2]
 E	9:15-9:21	lvalue	const int
 E	9:15-9:26	prvalue	bool	1
 E	9:25-9:26	prvalue	int	0
+@	src/test/cxx/sema/gram/temp.arg.explicit-expanded-non-type-pack.cpp	-std=c++11
+E	9:15-9:25	prvalue	int	0
+E	9:15-9:30	prvalue	bool	1
+E	9:29-9:30	prvalue	int	0
+E	10:15-10:29	prvalue	int	1
+E	10:15-10:34	prvalue	bool	1
+E	10:25-10:26	-
+E	10:33-10:34	prvalue	int	1
+E	11:15-11:26	prvalue	int	1
+E	11:15-11:31	prvalue	bool	1
+E	11:22-11:23	-
+E	11:30-11:31	prvalue	int	1
+E	12:15-12:28	prvalue	int	2
+E	12:15-12:33	prvalue	bool	1
+E	12:22-12:23	-
+E	12:24-12:25	-
+E	12:32-12:33	prvalue	int	2
+E	13:15-13:29	prvalue	int	10
+E	13:15-13:35	prvalue	bool	1
+E	13:25-13:26	-
+E	13:33-13:35	prvalue	int	10
+E	14:15-14:31	prvalue	int	11
+E	14:15-14:37	prvalue	bool	1
+E	14:25-14:26	-
+E	14:27-14:28	-
+E	14:35-14:37	prvalue	int	11
+E	15:15-15:37	prvalue	int	21
+E	15:15-15:43	prvalue	bool	1
+E	15:29-15:30	-
+E	15:31-15:32	-
+E	15:33-15:34	-
+E	15:41-15:43	prvalue	int	21
+E	19:15-19:26	prvalue	int	1
+E	19:15-19:31	prvalue	bool	1
+E	19:22-19:23	-
+E	19:30-19:31	prvalue	int	1
+E	20:15-20:32	prvalue	int	2
+E	20:15-20:37	prvalue	bool	1
+E	20:25-20:26	-
+E	20:28-20:29	-
+E	20:36-20:37	prvalue	int	2
 @	src/test/cxx/sema/gram/temp.arg.explicit-template-id-incomplete-beside-other.cpp	-std=c++98
 D	11:5	int
 E	11:9-11:19	prvalue	int
@@ -9363,6 +9434,36 @@ E	12:34-12:35	prvalue	int	1
 E	13:15-13:27	lvalue	const int
 E	13:15-13:32	prvalue	bool	1
 E	13:31-13:32	prvalue	int	2
+@	src/test/cxx/sema/gram/temp.constr.fold-disjunction.cpp	-std=c++2c
+E	12:15-12:26	prvalue	int	1
+E	12:15-12:31	prvalue	bool	1
+E	12:30-12:31	prvalue	int	1
+E	13:15-13:26	prvalue	int	1
+E	13:15-13:31	prvalue	bool	1
+E	13:30-13:31	prvalue	int	1
+E	14:15-14:26	prvalue	int	2
+E	14:15-14:31	prvalue	bool	1
+E	14:30-14:31	prvalue	int	2
+E	15:15-15:26	prvalue	int	2
+E	15:15-15:31	prvalue	bool	1
+E	15:30-15:31	prvalue	int	2
+@	src/test/cxx/sema/gram/temp.constr.order-equivalent-template-arguments.cpp	-std=c++20
+D	12:5	int
+D	17:5	int
+E	8:36-8:37	prvalue	int	1
+E	9:44-9:53	prvalue	int	1
+E	9:49-9:53	prvalue	char	1
+E	12:9-12:13	prvalue	int
+E	12:11-12:12	prvalue	int	0
+@	src/test/cxx/sema/gram/temp.constr.order-fold-expanded.cpp	-std=c++2c
+E	9:15-9:19	prvalue	int	1
+E	9:15-9:24	prvalue	bool	1
+E	9:17-9:18	prvalue	int	0
+E	9:23-9:24	prvalue	int	1
+E	12:15-12:19	prvalue	int	1
+E	12:15-12:24	prvalue	bool	1
+E	12:17-12:18	prvalue	int	0
+E	12:23-12:24	prvalue	int	1
 @	src/test/cxx/sema/gram/temp.deduct-all-explicit-failure.cpp	-std=c++98
 D	8:6	void ()
 @	src/test/cxx/sema/gram/temp.deduct-default-template-argument-substitution-failure.cpp	-std=c++98 -Wno-c++11-extensions
@@ -9554,6 +9655,31 @@ E	20:33-20:41	prvalue	void
 E	20:37-20:40	prvalue	char
 E	20:43-20:46	prvalue	<bound member function type>
 E	20:43-20:48	prvalue	void
+@	src/test/cxx/sema/gram/temp.expl.spec-replaces-class-scope.cpp	-std=c++17
+E	9:42-9:43	-
+E	10:39-10:40	-
+E	10:45-10:46	-
+E	10:65-10:66	prvalue	int	4
+E	11:15-11:28	prvalue	int	1
+E	11:15-11:33	prvalue	bool	1
+E	11:17-11:18	-
+E	11:24-11:25	-
+E	11:32-11:33	prvalue	int	1
+E	12:15-12:28	prvalue	int	2
+E	12:15-12:33	prvalue	bool	1
+E	12:17-12:18	-
+E	12:24-12:25	-
+E	12:32-12:33	prvalue	int	2
+E	13:15-13:28	prvalue	int	3
+E	13:15-13:33	prvalue	bool	1
+E	13:17-13:18	-
+E	13:24-13:25	-
+E	13:32-13:33	prvalue	int	3
+E	14:15-14:28	prvalue	int	4
+E	14:15-14:33	prvalue	bool	1
+E	14:17-14:18	-
+E	14:24-14:25	-
+E	14:32-14:33	prvalue	int	4
 @	src/test/cxx/sema/gram/temp.expl.spec-variable-array.cpp	-std=c++98 -Wno-c++14-extensions -Wno-c++11-extensions
 D	8:5	int
 D	9:5	int
@@ -9682,6 +9808,10 @@ E	12:28-12:39	prvalue	unsigned long	4
 D	18:6	int &
 E	18:10-18:16	prvalue	<bound member function type>
 E	18:10-18:18	lvalue	int
+@	src/test/cxx/sema/gram/temp.inst-recovered-member-error.cpp	-std=c++17
+D	9:5	int
+D	11:5	int
+E	11:9-11:18	prvalue	unsigned long	1
 @	src/test/cxx/sema/gram/temp.inst-scoped-member-enum.cpp	-std=c++17
 E	33:15-33:34	prvalue	unsigned long	16
 E	33:15-33:53	prvalue	bool	1
@@ -9690,6 +9820,7 @@ E	33:38-33:53	prvalue	unsigned long	16
 E	33:42-33:53	prvalue	unsigned long	4
 @	src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization-in-instantiation.cpp	-std=c++98
 D	8:6	void ()
+E	8:12-8:18	prvalue	void
 @	src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization.cpp	-std=c++98
 D	7:6	void ()
 @	src/test/cxx/sema/gram/temp.inst.argument-dependent-use.cpp	-std=c++17

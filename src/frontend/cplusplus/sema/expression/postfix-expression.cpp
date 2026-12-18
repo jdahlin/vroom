@@ -3155,8 +3155,13 @@ AnalysisResult SemanticAnalysis::explicit_function_arguments(
             TemplateArgument x2;
             AnalysisResult r = AnalysisResult::WellFormed;
             {
+                /* by parameter, as the argument's type sees them */
+                OwnedArray<TemplateArgument> before;
+                for (const TemplateArgument &one : specified)
+                    before.append(one);
+                group_expanded_packs(ft, before);
                 ExpansionScope scope2(*this, expansion[w], k, true);
-                r = template_argument_for(id, ft, position, a, specified.data(),
+                r = template_argument_for(id, ft, position, a, before.data(),
                                           x2);
             }
             if (r != AnalysisResult::WellFormed)
@@ -3164,6 +3169,8 @@ AnalysisResult SemanticAnalysis::explicit_function_arguments(
             specified.append(x2);
         }
     }
+    if (!specified.empty())
+        group_expanded_packs(ft, specified);
     return AnalysisResult::WellFormed;
 }
 
@@ -3195,24 +3202,81 @@ bool SemanticAnalysis::undo_substitution(const SubstitutionMark &m)
     return true;
 }
 
-/* [temp.arg.explicit]/9: the template parameter explicit template
-   argument i of function template ft is for, those from a trailing
-   pack's position on that pack's; UINT32_MAX for one too many (/6) */
-uint32_t SemanticAnalysis::explicit_argument_position(TemplateRef ft,
-                                                      uint32_t i) const
+bool SemanticAnalysis::expanded_pack_size(TemplateRef ft, uint32_t k,
+                                          uint32_t &size)
 {
     const FunctionTemplate &f = function_templates[ft];
-    /* the first template parameter pack, wherever it is: explicit arguments from
-       its position on are its elements */
-    for (uint32_t k = 0; k < f.parameter_count; k++)
-        if (template_parameter_is_pack(f.first_parameter + k)) {
-            if (i >= k)
-                return k;
-            return i;
+    if (!template_parameter_is_pack(f.first_parameter + k))
+        return false;
+    TemplateParameterParts form;
+    if (!template_parameter_form(
+            template_parameter_nodes[f.first_parameter + k], form) ||
+        form.type || form.template_template)
+        return false;
+    SyntaxElement specifiers = first_element(
+        template_parameter_nodes[f.first_parameter + k].elements());
+    /* the enclosing specialization's packs, as the parameter sees them */
+    ScopedValue<sema::Scope> in_scope(
+        current_scope,
+        scope_at(
+            entity_table[template_parameter_entities[f.first_parameter + k]]
+                .enclosing));
+    return expansion_count(specifiers.first_token(), specifiers.end_token(),
+                           size);
+}
+
+/* [temp.arg.explicit]/9: the template parameter explicit template
+   argument i of function template ft is for, those from a trailing
+   pack's position on that pack's, but a pack expanded from an enclosing
+   one takes its size only; UINT32_MAX for one too many (/6) */
+uint32_t SemanticAnalysis::explicit_argument_position(TemplateRef ft,
+                                                      uint32_t i)
+{
+    const FunctionTemplate &f = function_templates[ft];
+    for (uint32_t k = 0; k < f.parameter_count; k++) {
+        uint32_t size = 1;
+        /* the first pack of unknown size: explicit arguments from its
+           position on are its elements */
+        if (template_parameter_is_pack(f.first_parameter + k) &&
+            !expanded_pack_size(ft, k, size))
+            return k;
+        if (i < size)
+            return k;
+        i -= size;
+    }
+    return UINT32_MAX;
+}
+
+void SemanticAnalysis::group_expanded_packs(
+    TemplateRef ft, OwnedArray<TemplateArgument> &arguments)
+{
+    const uint32_t parameters = function_templates[ft].parameter_count;
+    OwnedArray<TemplateArgument> grouped;
+    uint32_t next = 0;
+    bool changed = false;
+    for (uint32_t k = 0; k < parameters; k++) {
+        uint32_t size = 0;
+        const bool expanded = expanded_pack_size(ft, k, size);
+        if (expanded && next + size <= arguments.size()) {
+            grouped.append(make_pack({arguments.data() + next, size}));
+            next += size;
+            changed = true;
+        } else if (!expanded &&
+                   !template_parameter_is_pack(
+                       function_templates[ft].first_parameter + k) &&
+                   next < arguments.size()) {
+            grouped.append(arguments[next++]);
+        } else {
+            break;
         }
-    if (i >= f.parameter_count)
-        return UINT32_MAX;
-    return i;
+    }
+    if (!changed)
+        return;
+    while (next < arguments.size())
+        grouped.append(arguments[next++]);
+    arguments.resize(0);
+    for (const TemplateArgument &a : grouped)
+        arguments.append(a);
 }
 
 bool SemanticAnalysis::deduction_failure_undecided(
@@ -3322,9 +3386,13 @@ AnalysisResult SemanticAnalysis::template_candidates(
                     }
                     TemplateArgument x;
                     {
+                        OwnedArray<TemplateArgument> before;
+                        for (const TemplateArgument &one : d)
+                            before.append(one);
+                        group_expanded_packs(g, before);
                         ExpansionScope scope(*this, is_exp, k, true);
                         r = template_argument_for(written_at, g, position, a,
-                                                  d.data(), x);
+                                                  before.data(), x);
                     }
                     if (r != AnalysisResult::WellFormed)
                         break;
@@ -3334,6 +3402,8 @@ AnalysisResult SemanticAnalysis::template_candidates(
                     break;
             }
         }
+        if (r == AnalysisResult::WellFormed && !failed && !d.empty())
+            group_expanded_packs(g, d);
         bool value_use =
             target_function &&
             type_table[target_function.value().unqualified()].kind ==

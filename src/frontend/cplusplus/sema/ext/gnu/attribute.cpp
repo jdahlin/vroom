@@ -725,6 +725,9 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         tokens.spelling(name_token, spelling.get());
         Optional<const GnuAttributeRule &> rule =
             gnu_attribute_rule_of(spelling.data(), spelling.size());
+        if (reading_abi_tag_only &&
+            !(rule && rule.value().flag.has(GnuFlag::AbiTag)))
+            continue;
         /* [ext:microsoft_declspec] selectany is a COMDAT definition on the
            Microsoft ABI's targets (the general table's ignored one is
            clang's aarch64 and Linux behaviour) */

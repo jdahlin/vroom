@@ -88,6 +88,7 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
         /* [temp.fct]/1: "A function template defines an unbounded set of
            related functions." */
         [&](FunctionDefinition f) {
+            defaulted_or_deleted_extension(f);
             /* [temp.mem.func]/1: "A member function of a class template
                may be defined outside of the class template definition in
                which it is declared." */
@@ -850,8 +851,9 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                     at + 1 < p.end_token() &&
                     !is_operator(tokens[at], PreprocessingOpOrPunc::Ellipsis))
                     at++;
-                VTRY(r, extension_used(DiagnosticId::SemaCxx11Extension, at,
-                                       "variadic templates"));
+                VTRY(r, recoverable_extension_used(
+                            DiagnosticId::SemaCxx11Extension, at,
+                            "variadic templates"));
             }
         }
     auto first = template_parameter_entities.size();

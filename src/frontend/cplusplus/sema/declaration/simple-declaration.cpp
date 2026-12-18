@@ -612,6 +612,17 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
             entity_table[f].inline_ = declared_inline;
             return defined;
         }
+        /* [impl.clang] a defaulted ++ or -- (rejected by the parser)
+           stays declared */
+        if (entity_table[f].name ==
+                operator_name(PreprocessingOpOrPunc::PlusPlus) ||
+            entity_table[f].name ==
+                operator_name(PreprocessingOpOrPunc::MinusMinus))
+            return recovered_error_at(n.first_token(),
+                                      "only a special member function or a "
+                                      "comparison operator function is "
+                                      "explicitly defaulted",
+                                      "dcl.fct.def.default");
         /* [class.compare.default]/1: "a friend of C" when not a member */
         const Entity &e = entity_table[f];
         if (entity_table[e.enclosing].kind != Entity::Kind::ClassType &&
@@ -1218,6 +1229,9 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 return r;
             }
         }
+        /* (a call of an invalid specialization excuses its own
+           declarator's initializer only) */
+        invalid_specialization_called = false;
         r = init_declarator(declaration, item, s, definition);
         if (r == AnalysisResult::IllFormed)
             result = r;
@@ -2925,7 +2939,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             if (value.node && refuted_by_rule(value.node))
                 entity_table[declared_entity].unusable_initializer = true;
         }
-        if (value.evaluation == Constness::NotConstant)
+        if (value.evaluation == Constness::NotConstant &&
+            !invalid_specialization_called)
             return ill_formed_at_token(m.id,
                                        "in any constexpr variable "
                                        "declaration, the full-expression of "

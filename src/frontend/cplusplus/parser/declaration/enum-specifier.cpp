@@ -261,7 +261,8 @@ NodeIndex Parser::enum_specifier_or_elaborated(DeclSpecifierFacts &facts)
         return violates("no enumeration defined in a friend declaration",
                         "class.friend", facts.friend_at);
     facts.declares_type = true;
-    if (!at(PreprocessingOpOrPunc::LeftBrace) || facts.type_specifier_seq) {
+    if (!at(PreprocessingOpOrPunc::LeftBrace) ||
+        (facts.type_specifier_seq && !facts.definitions_parsed)) {
         if (scoped || attributes || base)
             return expected("'{' to begin the enum-specifier's "
                             "enumerator-list",

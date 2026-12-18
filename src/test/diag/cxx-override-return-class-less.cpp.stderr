@@ -1,0 +1,4 @@
+cxx-override-return-class-less.cpp:6:23: error: the return type of an overriding function shall be either identical to the return type of the overridden function or covariant with the classes of the functions ([class.virtual])
+    6 | struct D : A, B { int f(); };
+      |                       ^
+1 error generated.

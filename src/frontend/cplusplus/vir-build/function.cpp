@@ -800,6 +800,7 @@ class Emitter
     bool throw_expression(const SemanticNode &n);
     /* what __cxa_begin_catch gave the handler being built */
     Value caught;
+    void keep_handler_typeinfo(const SemanticNode &handlers);
     bool end_try(const SemanticNode &handlers, bool rethrown);
     /* the pad's cleanups, last first */
     /* handled: the pad branches to a handler of this frame, so a variable
@@ -7355,6 +7356,29 @@ bool Emitter::discard(SemanticIndex index)
     if (n.kind == SemanticNode::Kind::ThrowException)
         return throw_expression(n);
     if (n.category != ValueCategory::Prvalue) {
+        /* [impl.clang] a discarded name of a std::type_info object or of
+           an internal variable refers to it: clang emits it */
+        /* (not in an internal function, which may be dropped with its
+           reference) */
+        if (n.kind == SemanticNode::Kind::Entity &&
+            a.entity_table[r.function].linkage_of_name ==
+                Entity::Linkage::External) {
+            const Entity &named = a.entity_table[n.entity_a()];
+            if (named.kind == Entity::Kind::Variable && !named.automatic &&
+                (named.details().typeinfo_of ||
+                 named.linkage_of_name == Entity::Linkage::Internal)) {
+                SymbolIndex symbol = r.unit.symbol_of(n.entity_a());
+                if (symbol)
+                    r.unit.keep_symbol(symbol);
+            }
+            /* (and a function template's specialization, used, is
+               defined) */
+            if (named.kind == Entity::Kind::Function && named.instantiation) {
+                SymbolIndex symbol = r.unit.symbol_of(n.entity_a());
+                if (symbol)
+                    r.unit.keep_symbol(symbol);
+            }
+        }
         /* an object of class or array type: its address is evaluated */
         Scalar kept = Scalar::I64;
         if (!scalar_of(n.type, kept)) {
@@ -10408,12 +10432,32 @@ bool Emitter::handler(const SemanticNode &h, Value exception, bool rethrown)
     return ok && leave(mark, true);
 }
 
+void Emitter::keep_handler_typeinfo(const SemanticNode &handlers)
+{
+    auto statement_node = handlers.as<SemanticNode::Kind::TryStatement>();
+    NodeList items = a.semantics.nodes(statement_node.handlers_first());
+    for (uint32_t k = 0; k < statement_node.handlers_count(); k++) {
+        const SemanticNode &h = node(items[k]);
+        if (h.as<SemanticNode::Kind::Handler>().caught() == QualifiedType())
+            continue;
+        if (SymbolIndex type = r.unit.typeinfo_symbol(
+                h.as<SemanticNode::Kind::Handler>().caught().unqualified(),
+                h.at))
+            r.unit.keep_symbol(type);
+    }
+}
+
 bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
 {
     auto try_statement_node = handlers.as<SemanticNode::Kind::TryStatement>();
     TryScope t = tries.back();
     /* nothing may throw into the handlers: they have no code */
     if (try_pads.size() == t.first_pad && !t.reached) {
+        /* [impl.clang] their std::type_info objects are emitted all the
+           same */
+        if (r.unit.has_rtti() && a.entity_table[r.function].linkage_of_name ==
+                                     Entity::Linkage::External)
+            keep_handler_typeinfo(handlers);
         tries.resize(tries.size() - 1);
         return true;
     }
@@ -11654,7 +11698,28 @@ Value Emitter::conversion(const SemanticNode &n)
                    the variable is not odr-used */
                 bool address = record(x.type).kind == Type::Kind::Pointer ||
                                data_member_pointer(x.type);
-                if (address && x.constexpr_ && x.definition &&
+                /* (an internal const pointer's constant initializer too,
+                   as clang folds it and drops the variable) */
+                /* (a function's name converted: not the result of a call
+                   that is converted, which runs once at initialization) */
+                bool function_name = false;
+                if (x.definition &&
+                    node(x.definition).kind == SemanticNode::Kind::Conversion &&
+                    node(x.definition).conversion() ==
+                        ConversionKind::FunctionToPointer)
+                    function_name =
+                        node(node(x.definition)
+                                 .as<SemanticNode::Kind::Conversion>()
+                                 .operand())
+                            .kind == SemanticNode::Kind::Entity;
+                bool folded =
+                    x.constexpr_ ||
+                    (!x.automatic &&
+                     x.linkage_of_name != Entity::Linkage::External &&
+                     x.type.cv().has(cv_const) && x.definition &&
+                     (node(x.definition).evaluation == Constness::Constant ||
+                      function_name));
+                if (address && folded && x.definition &&
                     node(x.definition).category == ValueCategory::Prvalue &&
                     record(node(x.definition).type).kind == record(x.type).kind)
                     return value(x.definition);

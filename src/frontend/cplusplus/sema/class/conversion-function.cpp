@@ -77,6 +77,17 @@ AnalysisResult SemanticAnalysis::conversion_type(SyntaxRef id,
             "a conversion-type-id with no type or with another specifier than "
             "a type-specifier");
     type = s.type;
+    /* [class.conv.fct]/1 via [dcl.type]/3: no type is defined in a
+       conversion-type-id; [impl.clang] declared all the same, as clang does */
+    for (SyntaxElement x : seq.elements())
+        if (x.is(SyntaxKind::ClassSpecifier) ||
+            x.is(SyntaxKind::EnumSpecifier)) {
+            VTRY(reported,
+                 recovered_error_at(x.first_token(),
+                                    "a type shall not be defined in a "
+                                    "type-specifier-seq",
+                                    "dcl.type"));
+        }
     if (t == seq)
         return AnalysisResult::WellFormed;
     /* the ptr-operators, in source order (a conversion-declarator nests

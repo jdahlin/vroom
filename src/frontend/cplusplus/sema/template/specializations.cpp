@@ -248,6 +248,8 @@ AnalysisResult
 SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
 {
     FlagSet exempt(explicit_declaration_names, true);
+    ScopedValue<size_t> mark(instantiated_before_specialization,
+                             instantiations.size());
     if (!nested_explicit_specialization && extraneous_template_headers(n))
         return ill_formed(n,
                           "extraneous 'template<>' in the declaration of a "
@@ -798,16 +800,21 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     if (!defines)
         return AnalysisResult::WellFormed;
     /* (one of a deduced return type is not followed here) */
-    if (entity_table[e].defined && !contains_placeholder(entity_table[e].type))
+    if (entity_table[e].defined &&
+        !contains_placeholder(entity_table[e].type) &&
+        !defined_by_class_pattern(e))
         /* [basic.def.odr]/1: a second definition */
         return ill_formed(n,
                           "an explicit specialization shall not be defined "
                           "twice",
                           "basic.def.odr");
-    if (entity_table[e].defined)
-        return not_supported_because(
-            n, "basic.def.odr",
-            "a second definition of an explicit specialization");
+    if (entity_table[e].defined) {
+        if (!defined_by_class_pattern(e))
+            return not_supported_because(
+                n, "basic.def.odr",
+                "a second definition of an explicit specialization");
+        entity_table[e].defined = false;
+    }
     /* [dcl.fct.def.delete]/4: = delete on the specialization's first
        declaration; no body to analyse */
     if (deleted_body) {
@@ -2755,7 +2762,10 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
                                          "of an unsuitable specialization");
     }
     /* [temp.explicit]/10: an explicit instantiation defines the class */
-    require_complete(c);
+    {
+        ScopedValue<bool> hard(explicitly_instantiating, !extern_);
+        require_complete(c);
+    }
     const Entity &k = entity_table[c];
     /* a definition that failed when the explicit instantiation completed
        it ([temp.inst]/2: a lazy one is defined here first) */
@@ -3397,6 +3407,27 @@ SemanticAnalysis::class_explicitly_instantiated(const Entity &x) const
             return EntityDetails::InstantiationKind::None;
     }
     return EntityDetails::InstantiationKind::None;
+}
+
+/* whether e's definition is one a class template's definition gives its
+   members (a class-scope explicit specialization of a member template),
+   which an explicit specialization for the class replaces */
+bool SemanticAnalysis::defined_by_class_pattern(EntityIndex e) const
+{
+    const uint32_t first = entity_table[e].first_declaration;
+    const Entity &owner = entity_table[entity_table[e].enclosing];
+    if (!first || !owner.instantiation)
+        return false;
+    const InstantiationRecord &record = instantiations[owner.instantiation];
+    TemplateRef pattern =
+        template_record(template_name_of(record.template_entity));
+    if (record.pattern)
+        pattern = TemplateRef::from_number(record.pattern);
+    if (!pattern || !function_templates[pattern].definition)
+        return false;
+    const TokenIndex at = entity_table.declaration(first).node.first_token();
+    const SyntaxElement definition = function_templates[pattern].definition;
+    return at >= definition.first_token() && at < definition.end_token();
 }
 
 } // namespace cplusplus

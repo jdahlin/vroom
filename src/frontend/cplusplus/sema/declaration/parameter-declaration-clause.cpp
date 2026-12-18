@@ -803,11 +803,18 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                return type for a function definition shall not be a (possibly
                cv-qualified) class type that is ... abstract within the
                function body" */
-            if (defines_function(parameters))
-                return ill_formed(declarations2[k],
-                                  "the type of a parameter of a function "
-                                  "definition shall not be an abstract class",
-                                  "dcl.fct.def.general");
+            /* [impl.clang] the function is declared all the same: a later
+               declaration of the name is judged on its own */
+            if (defines_function(parameters)) {
+                AnalysisResult checked =
+                    access_error(declarations2[k],
+                                 "the type of a parameter of a function "
+                                 "definition shall not be an abstract "
+                                 "class",
+                                 "dcl.fct.def.general");
+                if (checked != AnalysisResult::WellFormed)
+                    return checked;
+            }
         }
         if (record.kind == Type::Kind::Array)
             t = QualifiedType::make(type_table.pointer_to(record.operand),
@@ -1028,11 +1035,16 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            may lack it here) */
         if (defines_function(parameters) && defining_class)
             classes_kept_ill_formed.append(scope_of(defining_class));
-        if (defines_function(parameters))
-            return ill_formed(parameters,
-                              "the return type of a function definition "
-                              "shall not be an abstract class",
-                              "dcl.fct.def.general");
+        if (defines_function(parameters)) {
+            AnalysisResult checked =
+                access_error(parameters,
+                             "the return type of a function "
+                             "definition shall not be an abstract "
+                             "class",
+                             "dcl.fct.def.general");
+            if (checked != AnalysisResult::WellFormed)
+                return checked;
+        }
         /* (a declaration alone has it, P0929R2) */
     }
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it

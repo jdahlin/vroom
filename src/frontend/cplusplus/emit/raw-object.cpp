@@ -301,8 +301,16 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
                 return true;
         }
         if (floating) {
-            if (!evaluator.floating_constant(index, value, manifest))
-                return false;
+            if (!evaluator.floating_constant(index, value, manifest)) {
+                /* [basic.start.static]/3, as clang: a fold reads a const
+                   floating variable */
+                ConstantValue folded;
+                if (evaluator.fold_constant(index, folded, manifest) !=
+                        Constness::Constant ||
+                    folded.kind != ConstantValue::Kind::Floating)
+                    return false;
+                value = std::bit_cast<uint64_t>(folded.floating);
+            }
         } else if (!evaluator.integer_constant(index, value, manifest)) {
             /* (the old offsetof's distance, which only a fold evaluates) */
             ConstantValue folded;

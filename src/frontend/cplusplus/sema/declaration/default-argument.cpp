@@ -234,6 +234,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
         ScopedValue<unsigned> recording_substitution(
             default_argument_substituting, substituting);
         size_t needs_before = default_argument_needed.size();
+        const auto errors_before = diagnostics.error_count;
         AnalysisResult r = with_value(
             default_argument_function, Optional<sema::Function>(function_of(f)),
             [&] {
@@ -244,6 +245,14 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
                 return initialize_from(p.declaration, p.default_argument, type,
                                        InitForm::Copy, value);
             });
+        /* an ill-formed one is reported, and the function stays declared,
+           what a call passes unknown */
+        if (r == AnalysisResult::IllFormed && !substituting &&
+            diagnostics.error_count != errors_before) {
+            record_recovered_error();
+            entity_table[f].unknown_defaults = true;
+            return AnalysisResult::WellFormed;
+        }
         if (r != AnalysisResult::WellFormed)
             return r;
         /* an argument that made no node (__builtin_source_location(), whose

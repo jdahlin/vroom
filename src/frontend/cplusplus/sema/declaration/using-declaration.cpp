@@ -872,6 +872,15 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                           "namespace.udecl");
     /* the declarations found in more than one namespace, or none (which
        may be ones analysis has no rules for) */
+    /* (only declarations in error may declare it: a follow-on) */
+    if (!found.ambiguous && !found.entity &&
+        unparsed_declarers_in_error(name)) {
+        AnalysisResult refused = not_supported_because(
+            n, "namespace.udecl",
+            "a using-declaration of a name only declarations in error "
+            "declare");
+        return refused;
+    }
     if (found.ambiguous || !found.entity)
         return ill_formed(n,
                           "a using-declaration of an ambiguous or unfound name",

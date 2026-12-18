@@ -310,6 +310,23 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   -Winvalid-pp-token, `#pragma GCC warning` from `_Pragma`; assignment to a
   multi-component swizzle.
 
+## C++ front end: review findings of PR #1446 not fixed there
+Each was checked against the code; none is a regression of the PR.  Validated
+by a test in src/test/cxx/run or the cxx-sema suite when fixed.
+- Access of a default template argument in a template head is not checked
+  at all (`class C { static const int n = 1; }; template<int = C::n> struct F;`
+  is accepted, clang: private).
+- Cast recovery in constant evaluation (`without_address_casts` retries) repeats an
+  operand's side effects (`(char*)p++ == (char*)(a+1)` in a folded arm), and
+  compares an `IntegralToPointer` result at the integer's width, not the
+  pointer's.
+- `fold_subsumes` (partial-ordering.cpp) ignores the unexpanded packs of a
+  fold ([temp.constr.fold]); the argument hash of a parameter mapping hashes
+  the expression's type, not the converted argument (`X<1,T>` vs `X<1u,T>`).
+- A second definition of an explicit specialization's member that replaced the
+  class pattern's is not rejected as a redefinition (specializations.cpp,
+  first_declaration stays in the pattern).
+
 ## Tier 1: silent wrong code
 
 - [ ] **arm64: unary minus on `__int128` vector lanes keeps 32 bits.**

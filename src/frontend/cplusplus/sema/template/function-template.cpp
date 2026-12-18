@@ -216,6 +216,19 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     OwnedArray<SyntaxRef> parameters;
     /* [temp.param]/14: a function template's pack may be followed by
        parameters that are deduced or have defaults */
+    /* [class.friend]/2, [class.access]/6: the template-head of a friend
+       function template belongs to the befriended entity */
+    ClassHeadContext befriended_head;
+    if (is_namespace(declared_or_none(outer)) && !function_state.active) {
+        SyntaxElement id = DeclaratorParts::of_declaration(definition).id;
+        if (id && id.is_identifier()) {
+            befriended_head.scope = outer;
+            befriended_head.name = tokens.identifier(id.token());
+            befriended_head.template_head = true;
+        }
+    }
+    ScopedValue<ClassHeadContext> head_context(friend_function_head,
+                                               befriended_head);
     VTRY(head, template_head_parameters(n, parameters, true, true, true, true));
     /* a function-definition, or a simple-declaration of one declarator
        without an initializer: the template declared, defined later;
@@ -305,7 +318,22 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                  Type::Kind::ClassType ||
              type_table[entity_table[tp].type.unqualified()].kind ==
                  Type::Kind::Placeholder);
-        if (parameters.size() != 1 || (!char_pack && !class_nttp) ||
+        /* [impl.clang] template<class C, C...>, a string literal's */
+        bool string_pack = false;
+        if (parameters.size() == 2 && template_parameter_entities[first] &&
+            template_parameter_entities[first + 1] &&
+            !template_parameter_is_pack(first) &&
+            template_parameter_is_pack(first + 1)) {
+            const Entity &type_parameter =
+                entity_table[template_parameter_entities[first]];
+            const Entity &pack =
+                entity_table[template_parameter_entities[first + 1]];
+            string_pack = type_parameter.kind == Entity::Kind::TypedefName &&
+                          pack.kind == Entity::Kind::None &&
+                          pack.type == type_parameter.type;
+        }
+        if ((!string_pack &&
+             (parameters.size() != 1 || (!char_pack && !class_nttp))) ||
             type_table[type.unqualified()].parameter_count != 0)
             return ill_formed(n,
                               "a literal operator template whose parameter "

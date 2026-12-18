@@ -1177,9 +1177,14 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
                     "an explicit template argument with no matching parameter");
             TemplateArgument a;
             {
+                /* by parameter, as the argument's type sees them */
+                OwnedArray<TemplateArgument> before;
+                for (const TemplateArgument &one : specified)
+                    before.append(one);
+                group_expanded_packs(ft, before);
                 ExpansionScope each(*this, expansion[i], k, true);
                 VTRY_SET(r, template_argument_for(id, ft, position, written[i],
-                                                  specified.data(), a));
+                                                  before.data(), a));
             }
             if (depends_on_template_parameter(a.type) || a.template_entity ||
                 a.kind == TemplateArgument::KindT::Pack)
@@ -1189,6 +1194,13 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
             specified.append(a);
         }
     }
+    /* [temp.arg.explicit]/9: a pack expanded from an enclosing one is
+       one argument, a pack of its elements */
+    uint32_t expanded_size = 0;
+    if (trailing_pack)
+        trailing_pack = !expanded_pack_size(ft, parameters - 1, expanded_size);
+    if (!specified.empty())
+        group_expanded_packs(ft, specified);
     uint32_t fixed = parameters - trailing_pack;
     if (specified.size() < fixed ||
         (!trailing_pack && specified.size() != fixed))

@@ -515,6 +515,16 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
         entity_table[member].defined && !entity_table[member].instantiation &&
         entity_table[member].details().explicitly_instantiated !=
             EntityDetails::InstantiationKind::Specialization) {
+        /* [impl.clang] clang accepts it where this declaration's own
+           instantiation of the enclosing specialization is what needed
+           the member complete (CWG108's A<int>::B) */
+        if (record > instantiated_before_specialization) {
+            result = not_supported_because(
+                n, "temp.expl.spec",
+                "a member class specialized that the enclosing "
+                "specialization this declaration instantiates defined");
+            return true;
+        }
         result = ill_formed(n,
                             "a specialization shall be declared before the "
                             "first use that would cause an implicit "

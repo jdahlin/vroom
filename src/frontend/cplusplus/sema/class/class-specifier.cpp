@@ -1259,11 +1259,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 /* [impl.clang] a member whose syntax error was reported:
                    dropped, the class goes on without it (parsed_completely) */
                 entity_table[cls].member_ill_formed = true;
+                /* (a specialization's error is the template's, reported
+                   there: its instantiation recovers as the definition) */
                 if (analysing && !cls.instantiated(*this) &&
                     !instantiation_depth)
                     record_recovered_error();
-                else
-                    result = worse(result, AnalysisResult::IllFormed);
                 continue;
             }
             auto declaration = member.member_declaration();
@@ -2519,7 +2519,15 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
             if ((friend_names_class(f, scope_at(friend_head.scope),
                                     friend_head.name) ||
                  friend_names(f, declared_or_none(entity_table.find(
-                                     friend_head.scope, friend_head.name)))) &&
+                                     friend_head.scope, friend_head.name))) ||
+                 /* [impl.clang] and a friend class of the template's name
+                    in another class's scope, which clang takes it to maybe
+                    be (a friend of a namespace's is that entity only) */
+                 (f.befriended &&
+                  entity_table[f.befriended].kind == Entity::Kind::ClassType &&
+                  entity_table[f.befriended].name == friend_head.name &&
+                  entity_table[entity_table[f.befriended].enclosing].kind ==
+                      Entity::Kind::ClassType)) &&
                 as_member_of(f.granting))
                 return true;
     /* [class.access]/6: so do the types of a friend function's declaration
@@ -2530,11 +2538,20 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
             EntityIndex named = f.befriended;
             if (!named)
                 named = f.template_entity;
-            if (!named)
+            /* (one not declared before is recorded by its name) */
+            if (!named) {
+                if (friend_names_class(f, scope_at(friend_function_head.scope),
+                                       friend_function_head.name) &&
+                    as_member_of(f.granting))
+                    return true;
                 continue;
+            }
             const Entity &function = entity_table[named];
-            if ((function.kind == Entity::Kind::Function ||
-                 function.kind == Entity::Kind::TemplateEntity) &&
+            /* [impl.clang] (a friend function that is no template is not
+               the template declared: its head's private names are errors) */
+            if ((function.kind == Entity::Kind::TemplateEntity ||
+                 (function.kind == Entity::Kind::Function &&
+                  !friend_function_head.template_head)) &&
                 function.name == friend_function_head.name &&
                 function.enclosing == friend_function_head.scope &&
                 as_member_of(f.granting))
@@ -3981,16 +3998,23 @@ AnalysisResult SemanticAnalysis::member_declarator(
         /* [dcl.spec.auto]/6: the subclause lists where a placeholder type may
            appear: a non-static data member is none of them
            ("'auto' not allowed in non-static struct member") */
-        if (!is_static)
-            return ill_formed_at_token(m.id,
-                                       "a placeholder type is not allowed in "
-                                       "a non-static data member",
-                                       "dcl.spec.auto");
+        if (!is_static) {
+            AnalysisResult checked =
+                access_error(m.id,
+                             "a placeholder type is not allowed in a "
+                             "non-static data member",
+                             "dcl.spec.auto");
+            if (checked != AnalysisResult::WellFormed)
+                return checked;
+            /* ([impl.clang] the member stays, of type int) */
+            type = QualifiedType::make(
+                type_table.fundamental(FundamentalType::Int), cv_none);
+        }
         /* [dcl.spec.auto]/4 with [dcl.type.auto.deduct]: the type is
            deduced from the initializer, and a declaration without one has
            nothing to deduce it from (clang: "declaration of variable 'a'
            with deduced type 'const auto' requires an initializer") */
-        if (!initialized)
+        if (is_static && !initialized)
             return ill_formed_at_token(m.id,
                                        "a static data member whose type has "
                                        "a placeholder needs an initializer",
@@ -4496,6 +4520,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             /* [class.mem]/15: "The type of a non-static data member shall
                not be an incomplete type"; clang drops the member and
                goes on with the class complete */
+            entity_table[c].member_ill_formed = true;
             return recovered_error_at(m.id,
                                       "the type of a non-static data member "
                                       "shall not be an incomplete type",
@@ -4508,13 +4533,17 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                        "the type of a non-static data member "
                                        "shall not be an abstract class type",
                                        "basic.def");
-        if (is_void)
+        if (is_void) {
             /* [class.mem]/15: "The type of a non-static data member shall
-               not be an incomplete type" */
-            return ill_formed_at_token(m.id,
-                                       "the type of a non-static data member "
-                                       "shall not be an incomplete type",
-                                       "class.mem");
+               not be an incomplete type"; clang drops the member and
+               goes on with the class (an explicit instantiation's error
+               is its own) */
+            const char *rule = "the type of a non-static data member shall "
+                               "not be an incomplete type";
+            if (explicitly_instantiating)
+                return ill_formed_at_token(m.id, rule, "class.mem");
+            return recovered_error_at(m.id, rule, "class.mem");
+        }
         /* (an array of unknown bound, clang's and GCC's flexible array
            member, and an array of zero elements, their extension
            (declarator_meaning warns of it), take no bytes: glibc's struct
@@ -5386,12 +5415,26 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
             declarator, "class.temporary",
             "a static data member initializer with temporaries that is not "
             "folded");
-    if (value.evaluation == Constness::NotConstant)
-        return ill_formed(declarator,
-                          "every initializer-clause of a static data "
-                          "member's in-class initializer shall be a "
-                          "constant expression",
-                          "class.static.data");
+    if (value.evaluation == Constness::NotConstant) {
+        const char *rule =
+            "every initializer-clause of a static data member's in-class "
+            "initializer shall be a constant expression";
+        /* [impl.clang] an instantiation's enumeration value out of range
+           leaves the class usable */
+        if (instantiation_depth &&
+            type_table[entity_table[e].type.unqualified()].kind ==
+                Type::Kind::Enumeration) {
+            /* the template's error, not the declaration's that needs the
+               specialization */
+            bool recovered = analysing && analysing->recovered;
+            AnalysisResult reported = recovered_error_at(
+                declarator.first_token(), rule, "class.static.data");
+            if (analysing)
+                analysing->recovered = recovered;
+            return reported;
+        }
+        return ill_formed(declarator, rule, "class.static.data");
+    }
     if (value.evaluation != Constness::Constant && !wide)
         return not_supported_because(
             declarator, "expr.const",
