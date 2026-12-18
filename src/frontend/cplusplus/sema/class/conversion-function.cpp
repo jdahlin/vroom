@@ -899,13 +899,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
         /* [over.match.funcs]/4: one a using-declaration made a member of a
            derived class ([namespace.udecl]/19) takes the object whatever
            the base's access */
-        bool introduced = false;
-        for (const UsingAccess &u : using_accesses) {
-            bool twice = false;
-            if (u.member == f && (u.c == c || static_cast<bool>(base_step(
-                                                  c.as_class(), u.c, twice))))
-                introduced = true;
-        }
+        bool introduced = member_introduced_by_using(f, c.to_class());
         bool repeated = false;
         const sema::Class owner_class = owner;
         base_step(c.as_class(), owner_class, repeated);

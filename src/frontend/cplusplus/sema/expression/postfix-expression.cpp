@@ -4159,6 +4159,20 @@ SemanticAnalysis::call_function(SyntaxRef n, TokenIndex at, sema::Function f,
 
 /* the address node object converted to a pointer to the class of the
    non-static member function member, when that is a base of its class */
+/* whether a using-declaration in class c, or in a base of it, made member
+   f a member of that class ([namespace.udecl]/19) */
+bool SemanticAnalysis::member_introduced_by_using(sema::Function f,
+                                                  sema::Class c) const
+{
+    for (const UsingAccess &u : using_accesses) {
+        bool twice = false;
+        if (u.member == f &&
+            (u.c == c || static_cast<bool>(base_step(c, u.c, twice))))
+            return true;
+    }
+    return false;
+}
+
 AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
                                                         sema::Function member,
                                                         SemanticIndex &object)
@@ -4182,7 +4196,18 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
         type_table.pointer_to(QualifiedType::make(
             entity_table[to].type.unqualified(), pointer.operand.cv())),
         cv_none);
-    VTRY(r, pointer_to_base(at, class_of(from), to.to_class(), type, m));
+    /* [over.match.funcs]/4: a member a using-declaration made one of a
+       derived class takes the object whatever the base's access */
+    const sema::Class from_class = class_of(from);
+    bool repeated = false;
+    base_step(from_class, to.to_class(), repeated);
+    if (member_introduced_by_using(member, from_class) && !repeated &&
+        nonvirtual_subobjects(from_class, to.to_class())) {
+        VTRY(r, pointer_along_path(at, from_class, to.to_class(), type, false,
+                                   false, m));
+    } else {
+        VTRY(r, pointer_to_base(at, from_class, to.to_class(), type, m));
+    }
     object = m.node;
     return AnalysisResult::WellFormed;
 }
