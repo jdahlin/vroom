@@ -1204,11 +1204,10 @@ void cplusplus_prefix_destroy(struct CplusplusPrefix *prefix)
 
 const void *cplusplus_analysis_binding_save(void)
 {
-    return cplusplus::sema::AmbientAnalysis::current;
+    return cplusplus::sema::AnalysisBoundary::save();
 }
 
 void cplusplus_analysis_binding_restore(const void *saved)
 {
-    cplusplus::sema::AmbientAnalysis::current =
-        static_cast<const cplusplus::SemanticAnalysis *>(saved);
+    cplusplus::sema::AnalysisBoundary::restore(saved);
 }

@@ -34,37 +34,56 @@ VNORETURN VCOLD void missing_active_analysis();
 struct AnalysisBoundary {
     template <class Fn>
     static decltype(auto) with(const SemanticAnalysis &analysis, Fn &&fn);
+    static const void *save();
+    static void restore(const void *saved);
 };
 
 class AmbientAnalysis
 {
     static constinit thread_local const SemanticAnalysis *current;
 
+    static const SemanticAnalysis *get()
+    {
+        return current;
+    }
+    static void set(const SemanticAnalysis *analysis)
+    {
+        current = analysis;
+    }
+
     friend inline const SemanticAnalysis &current_analysis();
     friend struct AnalysisBoundary;
-    friend const void * ::cplusplus_analysis_binding_save(void);
-    friend void ::cplusplus_analysis_binding_restore(const void *saved);
 };
 
 inline const SemanticAnalysis &current_analysis()
 {
-    const SemanticAnalysis *analysis = AmbientAnalysis::current;
+    const SemanticAnalysis *analysis = AmbientAnalysis::get();
     if (!analysis) [[unlikely]]
         missing_active_analysis();
     return *analysis;
 }
 
+inline const void *AnalysisBoundary::save()
+{
+    return AmbientAnalysis::get();
+}
+
+inline void AnalysisBoundary::restore(const void *saved)
+{
+    AmbientAnalysis::set(static_cast<const SemanticAnalysis *>(saved));
+}
+
 template <class Fn>
 decltype(auto) AnalysisBoundary::with(const SemanticAnalysis &analysis, Fn &&fn)
 {
-    const SemanticAnalysis *previous = AmbientAnalysis::current;
-    AmbientAnalysis::current = &analysis;
+    const SemanticAnalysis *previous = AmbientAnalysis::get();
+    AmbientAnalysis::set(&analysis);
     if constexpr (std::is_void_v<decltype(fn())>) {
         fn();
-        AmbientAnalysis::current = previous;
+        AmbientAnalysis::set(previous);
     } else {
         auto result = fn();
-        AmbientAnalysis::current = previous;
+        AmbientAnalysis::set(previous);
         return result;
     }
 }
