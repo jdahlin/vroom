@@ -108,24 +108,6 @@ not-compiled __builtin_clogl c++/arm64/O2 # C++ code generation does not handle 
 not-compiled __builtin_clogl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_clogl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_clogl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
-not-compiled __builtin_complex c++/arm64/O0 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_complex c++/arm64/O1 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_complex c++/arm64/O2 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_complex c++/x86_64/O0 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_complex c++/x86_64/O1 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_complex c++/x86_64/O2 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conj c++/arm64/O0 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conj c++/arm64/O1 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conj c++/arm64/O2 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conj c++/x86_64/O0 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conj c++/x86_64/O1 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conj c++/x86_64/O2 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conjf c++/arm64/O0 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conjf c++/arm64/O1 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conjf c++/arm64/O2 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conjf c++/x86_64/O0 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conjf c++/x86_64/O1 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conjf c++/x86_64/O2 # C++ code generation does not handle a value that is not a scalar yet
 not-compiled __builtin_conjl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_conjl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_conjl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
