@@ -252,6 +252,17 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     const char *end = k->s + k->len;
     const pp::Ptok *n = nullptr;
 
+    /* [lex.ccon]/1 (C++17, N4267): u8'c' is one character-literal, which
+       the lexer (shared with C before C23) gives as u8 and 'c' */
+    if (k->kind == lex::LexTokenIdentifier && k->len == 2 && k->s[0] == 'u' &&
+        k->s[1] == '8' && p->options->cxx >= 17 && p->options->cxx < 98 &&
+        (*end == '\'' || pp::cxx_replayed(p)) && (n = pp::cxx_touching(p, k)) &&
+        n->kind == lex::LexTokenCharacter) {
+        pp::cxx_join(p, k);
+        k->kind = lex::LexTokenUtf8Character;
+        end = k->s + k->len;
+        n = nullptr;
+    }
     switch (k->kind) {
     case lex::LexTokenLessEqual:
         if ((*end == '>' || pp::cxx_replayed(p)) &&
