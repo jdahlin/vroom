@@ -270,7 +270,7 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
             const sema::Class cx =
                 class_of(type_table[px.unqualified()].entity);
             EntityIndex cy = type_table[py.unqualified()].entity;
-            bool complete = cx.size() && entity_table[cy].details().size;
+            bool complete = cx.complete() && entity_table[cy].details().size;
             if (cx == cy ||
                 (complete && base_subobjects(cx, declared_or_none(cy))))
                 member_of[n] = cx;
@@ -339,7 +339,7 @@ bool SemanticAnalysis::known_bases(sema::Class c) const
     const Entity &x = entity_table[c];
     if (x.kind != Entity::Kind::ClassType)
         return false;
-    return c.size() || (!c.defined() && !c.instantiated());
+    return c.complete() || (!c.defined() && !c.instantiated());
 }
 
 AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,

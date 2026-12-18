@@ -1846,7 +1846,7 @@ bool SemanticAnalysis::undefined_specialization(sema::Class c) const
 {
     const Entity &x = c.entity();
     if (x.kind != Entity::Kind::ClassType || !c.instantiated() || c.defined() ||
-        c.size())
+        c.complete())
         return false;
     const InstantiationRecord &record = instantiations[x.instantiation];
     if (record.defining || record.lazy || record.has_failure ||

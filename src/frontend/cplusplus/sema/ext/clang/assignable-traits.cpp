@@ -189,7 +189,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                 declared_or_none(type_table[from.type.unqualified()].entity));
             const sema::Class uc =
                 class_of(type_table[from.type.unqualified()].entity);
-            if (!uc.size()) {
+            if (!uc.complete()) {
                 /* [dcl.init.ref]/5.1: an lvalue of the referred type, or of
                    a type reference-related to it, is bound directly, and
                    clang asks nothing of an incomplete class then

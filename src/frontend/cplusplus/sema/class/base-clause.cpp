@@ -1004,7 +1004,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             entity_table[c].kind == Entity::Kind::ClassType &&
             entity_table[base].kind == Entity::Kind::ClassType &&
             entity_table[c].defined && entity_table[c].details().size &&
-            base.defined() && base.size() &&
+            base.defined() && base.complete() &&
             !base_subobjects(class_of(c), base))
             return ill_formed_at_token(at,
                                        "the member named is a member of "

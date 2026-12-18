@@ -14,9 +14,9 @@ namespace cplusplus::sema
 
 inline bool Class::complete() const
 {
-    return size() != 0;
+    return byte_size() != 0;
 }
-inline uint64_t Class::size() const
+inline uint64_t Class::byte_size() const
 {
     return entity().details().size;
 }

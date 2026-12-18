@@ -2203,9 +2203,9 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     /* a member class of a specialization whose argument is being defined
        (CRTP: AbstractManglingParser<Derived, ...>::OperatorInfo in libc++abi)
        waits for it, unless an object of it is made, as here */
-    if (!c.size() && !c.instantiated())
+    if (!c.complete() && !c.instantiated())
         define_deferred_member_class(c, true);
-    if (!c.size())
+    if (!c.complete())
         /* [dcl.init.list]/3: list-initialization of an incomplete class:
            clang's "incomplete type" error */
         return not_supported_because(

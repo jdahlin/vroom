@@ -963,7 +963,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
                     "on an object of a class that is not "
                     "trivially copyable");
             require_complete(c);
-            uint64_t bytes = c.size();
+            uint64_t bytes = c.byte_size();
             if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8 &&
                 bytes != 16)
                 return not_supported_builtin(

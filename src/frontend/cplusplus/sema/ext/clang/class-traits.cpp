@@ -929,7 +929,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     answer = false;
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->size())
+    if (!cls || !cls->complete())
         return false;
     if (cls->is_union())
         return true;
@@ -1088,7 +1088,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
     extent = 0;
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->size())
+    if (!cls || !cls->complete())
         return false;
     /* (check_copyable false: as clang's __is_trivially_equality_comparable
        asks, CheckIfTriviallyCopyable) */
@@ -1163,7 +1163,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
         if (!size)
             continue;
         if (cls->is_union()) {
-            if (!m.bit_field && size != 8 * cls->size())
+            if (!m.bit_field && size != 8 * cls->byte_size())
                 return true;
             pieces_in_union = true;
             continue;
@@ -1177,7 +1177,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
     }
     if (cls->is_union()) {
         unique = pieces_in_union;
-        extent = 8 * cls->size();
+        extent = 8 * cls->byte_size();
         return true;
     }
     uint64_t end = 0;
@@ -1267,7 +1267,7 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     require_complete(declared_or_none(d));
     Optional<sema::Class> p = as_class(c);
     Optional<sema::Class> q = as_class(d);
-    if (!p || !q || !p->size() || !q->size()) {
+    if (!p || !q || !p->complete() || !q->complete()) {
         known = false;
         return false;
     }
@@ -1704,7 +1704,7 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
     }
     require_complete(declared_or_none(record.entity));
     Optional<sema::Class> cls = as_class(record.entity);
-    if (!cls || !cls->size()) {
+    if (!cls || !cls->complete()) {
         known = false;
         return false;
     }

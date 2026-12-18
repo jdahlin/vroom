@@ -170,7 +170,7 @@ class Class : public Declared
     bool declared() const;
     /* [class.mem]/6: defined, with its size known */
     bool complete() const;
-    uint64_t size() const;
+    uint64_t byte_size() const;
     bool is_union() const;
     /* [abi:definitions] dynamic class: it has a virtual function or a
        virtual base, so a virtual table pointer */
