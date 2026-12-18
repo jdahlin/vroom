@@ -41,7 +41,7 @@ bool SemanticAnalysis::converts_to_non_class(sema::Class c,
        same way (a derived class's function that hides a base's of the same
        type is not told apart: assumed to convert) */
     for (sema::Base base_index : c.bases())
-        if (converts_to_non_class(class_of(base_index.cls()), explicit_counts))
+        if (converts_to_non_class(base_index.cls(), explicit_counts))
             return true;
     for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
         if (!entity_table[overload].conversion_function) {

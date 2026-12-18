@@ -285,7 +285,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
     /* [class.virtual]/17 holds against every function overridden */
     bool overrides_deleted = false, overrides_live = false;
     for (sema::Base base_index : c.bases()) {
-        const sema::Class b = class_of(base_index.cls());
+        const sema::Class b = base_index.cls();
         Optional<const DynamicClass &> d = dynamic_of(b);
         if (!d)
             continue;
@@ -780,7 +780,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                      !entity_table[written.value()].virtual_)) {
         bool virtual_destructor = false;
         for (sema::Base base_index : c.bases()) {
-            const sema::Class b = class_of(base_index.cls());
+            const sema::Class b = base_index.cls();
             Optional<sema::Function> bd = b.destructor();
             virtual_destructor |= bd && entity_table[bd.value()].virtual_;
         }

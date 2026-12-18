@@ -159,8 +159,7 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
     for (sema::Function f : functions) {
         if (entity_table[f].explicit_)
             continue;
-        const ExpressionMeaning yields =
-            conversion_function_result(function_of(f));
+        const ExpressionMeaning yields = conversion_function_result(f);
         add_builtin_types(yields, types);
         arithmetic += arithmetic_or_enumeration(yields.type);
     }
@@ -417,8 +416,7 @@ AnalysisResult SemanticAnalysis::surrogate_candidates(
     for (sema::Function f : functions) {
         if (entity_table[f].explicit_)
             continue;
-        const ExpressionMeaning yields =
-            conversion_function_result(function_of(f));
+        const ExpressionMeaning yields = conversion_function_result(f);
         QualifiedType to =
             QualifiedType::make(yields.type.unqualified(), cv_none);
         const struct Type t = type_table[to.unqualified()];

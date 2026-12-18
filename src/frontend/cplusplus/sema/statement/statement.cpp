@@ -782,8 +782,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     if (followed && templates.empty() && !integral_functions) {
         bool any_integral = false;
         for (sema::Function f : functions) {
-            QualifiedType result =
-                conversion_function_result(function_of(f)).type;
+            QualifiedType result = conversion_function_result(f).type;
             const struct Type &r = type_table[result.unqualified()];
             if (r.kind == Type::Kind::LvalueReference ||
                 r.kind == Type::Kind::RvalueReference)
@@ -811,8 +810,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     if (!converted && followed && templates.empty() && !integral_functions) {
         bool explicit_integral = false;
         for (sema::Function f : functions) {
-            QualifiedType result =
-                conversion_function_result(function_of(f)).type;
+            QualifiedType result = conversion_function_result(f).type;
             explicit_integral =
                 explicit_integral || (entity_table[f].explicit_ &&
                                       (is_integral(result) ||
