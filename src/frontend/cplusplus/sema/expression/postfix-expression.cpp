@@ -2902,7 +2902,7 @@ AnalysisResult SemanticAnalysis::member_callee(
         if (tokens.identifier(name) ==
             operator_name(PreprocessingOpOrPunc::Equal)) {
             VTRY(declared,
-                 named_assignment_operators(class_of(scope.entity), callee));
+                 named_assignment_operators(scope.entity.class_(), callee));
         }
         x = lookup_qualified(scope.entity, tokens.identifier(name),
                              LookupFilter::Any);

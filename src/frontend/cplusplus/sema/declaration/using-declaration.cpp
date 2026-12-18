@@ -321,7 +321,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
     bool ambiguous = false;
     if (!defining_class || is_namespace(declared_or_none(q.entity)) ||
         entity_table[q.entity].kind != Entity::Kind::ClassType ||
-        !base_step(class_or_none(defining_class->index()), class_of(q.entity),
+        !base_step(class_or_none(defining_class->index()), q.entity.class_(),
                    ambiguous))
         return not_supported_because(
             n, "namespace.udecl",
@@ -329,7 +329,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
     const sema::Class c = defining_class.value();
     OwnedArray<sema::Function> functions;
     OwnedArray<EntityIndex> templates;
-    if (!visible_conversion_functions(class_of(q.entity), functions, templates))
+    if (!visible_conversion_functions(q.entity.class_(), functions, templates))
         return not_supported_because(
             n, "namespace.udecl",
             "a using of a conversion function that is not known");
@@ -571,7 +571,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     if (defining_class && !is_namespace(declared_or_none(q.entity)) &&
         entity_table[q.entity].kind == Entity::Kind::ClassType) {
         if (name == entity_table[q.entity].name)
-            return inheriting_using(n, t, class_of(q.entity));
+            return inheriting_using(n, t, q.entity.class_());
         /* [class.qual]/2.2: "in a using-declarator of a using-declaration
            that is a member-declaration, if the name specified after the
            nested-name-specifier is the same as the identifier or the
@@ -596,18 +596,18 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             }
         }
         if (later && last_name == name)
-            return inheriting_using(n, t, class_of(q.entity));
+            return inheriting_using(n, t, q.entity.class_());
         EntityIndex alias = entity_table.find(scope_of(defining_class), name);
         if (later && alias &&
             entity_table[alias].kind == Entity::Kind::TypedefName &&
             entity_table[alias].type.unqualified() ==
                 entity_table[q.entity].type.unqualified())
-            return inheriting_using(n, t, class_of(q.entity));
+            return inheriting_using(n, t, q.entity.class_());
     }
     /* (the base's implicit assignment operators are named: entities) */
     if (defining_class && is_class_entity(q.entity) &&
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
-        VTRY(declared, named_assignment_operators(class_of(q.entity), n));
+        VTRY(declared, named_assignment_operators(q.entity.class_(), n));
     }
     LookupResult found = lookup_qualified(q.entity, name, LookupFilter::Any);
     /* [temp.res]/5 (with [namespace.udecl]/20's typename): a qualifier
@@ -686,7 +686,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
          alias_template_of(declared_or_none(held)))) {
         bool amb = false;
         if (base_step(class_or_none(scope_of(defining_class)),
-                      class_of(q.entity), amb)) {
+                      q.entity.class_(), amb)) {
             if (name == entity_table[scope_of(defining_class)].name)
                 return ill_formed(n,
                                   "a member shall not have the name of its "
@@ -721,7 +721,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         member_function_template_of(held)) {
         bool amb = false;
         if (base_step(class_or_none(scope_of(defining_class)),
-                      class_of(q.entity), amb))
+                      q.entity.class_(), amb))
             class_base_template_using = true;
     }
     if (found.unknown && !found.ambiguous && held &&
@@ -987,7 +987,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         for (sema::Base base_index : bases_of(entity_table[c]))
             if (entity_table[base_index].dependent_base)
                 dependent_bases = true;
-        if (!base_step(c, class_of(q.entity), ambiguous) && !dependent_bases &&
+        if (!base_step(c, q.entity.class_(), ambiguous) && !dependent_bases &&
             entity_table[q.entity].kind == Entity::Kind::ClassType &&
             entity_table[q.entity].defined)
             return ill_formed_at_token(
@@ -996,7 +996,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 "using-declarator shall have a nested-name-specifier naming "
                 "a base class of the class being defined",
                 "namespace.udecl");
-        if (!base_step(c, class_of(q.entity), ambiguous))
+        if (!base_step(c, q.entity.class_(), ambiguous))
             return not_supported_because(
                 n, "namespace.udecl",
                 "a using of a member of a class not found as a base");

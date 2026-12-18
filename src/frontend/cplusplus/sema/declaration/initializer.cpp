@@ -1084,10 +1084,9 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
             at, "dcl.init", "a class initialized from an unknown type");
     const bool same = m.type.unqualified() == type.unqualified();
     bool ambiguous = false;
-    const bool related =
-        !same && source.kind == Type::Kind::ClassType &&
-        static_cast<bool>(
-            base_step(class_or_none(source.entity), class_of(type), ambiguous));
+    const bool related = !same && source.kind == Type::Kind::ClassType &&
+                         static_cast<bool>(base_step(
+                             class_or_none(m.type), class_of(type), ambiguous));
     const bool before17 =
         tokens.files.behavior.edition < StandardEdition::Cplusplus17;
     /* before C++17 a prvalue of the class initializes the object by its
@@ -2684,7 +2683,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
             if (!arraylike)
                 default_initializer = members[i].default_initializer;
             VTRY(r, omitted_element_value(list, element, default_initializer,
-                                          class_or_none(target.entity), one));
+                                          class_or_none(type), one));
         }
         all = combined_constness(all, one.evaluation);
         elements.append(one.node);
@@ -3666,7 +3665,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
         VTRY(r, omitted_element_checks(list, element,
                                        static_cast<bool>(default_initializer)));
         VTRY_SET(r, omitted_element_value(list, element, default_initializer,
-                                          class_or_none(target.entity), one));
+                                          class_or_none(type), one));
         all = combined_constness(all, one.evaluation);
         elements.append(one.node);
     }

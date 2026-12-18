@@ -387,7 +387,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         current_scope = member_of;
                     }
                     return define_member_class_template_of(
-                        class_of(ns.entity), n, inner, def, false, true);
+                        ns.entity.class_(), n, inner, def, false, true);
                 }
             }
             if (only && only.is(SyntaxKind::ClassSpecifier))
@@ -448,7 +448,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     explicitly_specialized_class(declared_or_none(ns.entity)))
                     return extraneous_template_header(n);
                 if (is_class_entity(ns.entity))
-                    return define_member_template_of(class_of(ns.entity), n,
+                    return define_member_template_of(ns.entity.class_(), n,
                                                      inner, def, false, true);
             }
         }
@@ -710,7 +710,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                      .into(ns));
             EntityIndex v = {};
             if (is_class_entity(ns.entity)) {
-                define_waiting_members(class_of(ns.entity), member_name, false);
+                define_waiting_members(ns.entity.class_(), member_name, false);
                 v = entity_table.find(ns.entity,
                                       tokens.identifier(member_name));
             }

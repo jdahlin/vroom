@@ -851,9 +851,9 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
     bool ambiguous = false;
     const sema::Class tp_class = class_of(target_pointee);
     bool upward = static_cast<bool>(
-        base_step(class_or_none(fp.entity), tp_class, ambiguous));
+        base_step(class_or_none(pointee), tp_class, ambiguous));
     bool to_derived =
-        !upward && static_cast<bool>(base_step(class_or_none(tp.entity),
+        !upward && static_cast<bool>(base_step(class_or_none(target_pointee),
                                                class_of(pointee), ambiguous));
     if (!upward && !to_derived)
         return AnalysisResult::WellFormed;

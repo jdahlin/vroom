@@ -784,7 +784,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                               "of a class",
                               "class.conv.fct");
         return qualified_conversion_function(n, conversion,
-                                             class_of(scope.entity), m);
+                                             scope.entity.class_(), m);
     } else {
         return ill_formed(n,
                           "a qualified-id ending in neither an "
@@ -1068,7 +1068,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
     Optional<sema::Declared> e;
     VTRY(specialized, member_template_specialization(n, id, t, group, e));
     return class_member_value(n, t, declared_of(index_of(e)),
-                              class_of(scope.entity), m);
+                              scope.entity.class_(), m);
 }
 
 /*

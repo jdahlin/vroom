@@ -323,6 +323,15 @@ inline Optional<sema::Class> SemanticAnalysis::access_enclosing_class() const
     return current_class();
 }
 
+inline sema::Class sema::Scope::class_() const
+{
+    return current_analysis().class_of(index());
+}
+inline Optional<sema::Class> sema::Scope::as_class() const
+{
+    return current_analysis().as_class(index());
+}
+
 inline bool sema::Class::declared() const
 {
     return current_analysis().entity_table[index()].kind ==
@@ -332,6 +341,12 @@ inline bool sema::Class::declared() const
 inline sema::Class SemanticAnalysis::class_of(QualifiedType t) const
 {
     return class_of(type_table[t.unqualified()].entity);
+}
+
+inline Optional<sema::Class>
+SemanticAnalysis::class_or_none(QualifiedType t) const
+{
+    return class_or_none(type_table[t.unqualified()].entity);
 }
 
 inline Optional<sema::Class> SemanticAnalysis::as_class(QualifiedType t) const

@@ -711,7 +711,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             (is_namespace(declared_or_none(q.entity)) ||
              (entity_table[q.entity].kind == Entity::Kind::ClassType &&
               entity_table[q.entity].defined &&
-              !class_defined_with_errors(class_of(q.entity))));
+              !class_defined_with_errors(q.entity.class_())));
         if (!found.ambiguous && !found.unknown && !found.entity &&
             !found.unknown_entity && complete_scope && !instantiation_depth &&
             !unparsed_may_declare_in(tokens.identifier(t), q.entity))

@@ -161,7 +161,7 @@ bool SemanticAnalysis::same_or_derived_class(const ExpressionMeaning &a,
     if (k.kind != Type::Kind::ClassType)
         return false;
     bool ambiguous = false;
-    return k.entity == c || base_step(class_or_none(k.entity), c, ambiguous);
+    return k.entity == c || base_step(class_or_none(a.type), c, ambiguous);
 }
 
 /* [temp.deduct]/8's way: the initialization of type from a, whose failure

@@ -2615,7 +2615,7 @@ Optional<sema::Class> SemanticAnalysis::evaluated_class(QualifiedType t) const
     const Entity &x = entity_table[record.entity];
     if (!x.defined || entity_table[record.entity].details().virtual_base_count)
         return {};
-    return class_or_none(record.entity);
+    return class_or_none(t);
 }
 
 /* the value v of a class or array stored in the object at place: the

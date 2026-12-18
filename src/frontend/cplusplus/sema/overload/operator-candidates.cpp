@@ -217,7 +217,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 members_looked_up = false;
         }
         if (members_looked_up) {
-            const sema::Class c = class_of(t1.entity);
+            const sema::Class c = class_of(operand(0).type);
             /* ([temp.inst]/1: a specialization whose implicit
                instantiation this declaration found ill-formed) */
             InstantiationRef made = entity_table[c].instantiation;

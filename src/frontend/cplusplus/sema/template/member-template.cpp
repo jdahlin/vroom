@@ -524,10 +524,10 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
                         bool ambiguous = false;
                         if (o.kind == Type::Kind::ClassType &&
                             (o.entity == inherited_from ||
-                             base_step(class_or_none(o.entity),
+                             base_step(class_or_none(p.operand),
                                        class_of(inherited_from), ambiguous)) &&
                             (o.entity == c ||
-                             base_step(c, class_of(o.entity), ambiguous)))
+                             base_step(c, class_of(p.operand), ambiguous)))
                             excluded = true;
                     }
                 }

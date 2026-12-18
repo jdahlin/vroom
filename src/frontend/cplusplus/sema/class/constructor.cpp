@@ -2034,7 +2034,7 @@ AnalysisResult SemanticAnalysis::construct(
                 bool ambiguous = false;
                 if (o.kind == Type::Kind::ClassType &&
                     (o.entity == from ||
-                     base_step(class_or_none(o.entity), class_of(from),
+                     base_step(class_or_none(p.operand), class_of(from),
                                ambiguous)) &&
                     (o.entity == c ||
                      base_step(c, class_of(p.operand), ambiguous)))

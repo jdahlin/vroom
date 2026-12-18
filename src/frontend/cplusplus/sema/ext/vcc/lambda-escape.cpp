@@ -62,7 +62,7 @@ bool SemanticAnalysis::keeps_reference_closure(sema::Class c) const
         for (sema::Field field : c.data_members()) {
             const struct Type &t = type_table[field.type().unqualified()];
             found = found || (t.kind == Type::Kind::ClassType &&
-                              captures_by_reference(class_of(t.entity)));
+                              captures_by_reference(class_of(field.type())));
         }
     for (sema::Class base : c.base_classes())
         found = found || keeps_reference_closure(base);

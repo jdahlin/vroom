@@ -189,7 +189,7 @@ Optional<sema::Class> SemanticAnalysis::returned_class(sema::Function f) const
     const struct Type &k = type_table[r.operand.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return {};
-    return class_or_none(k.entity);
+    return class_or_none(r.operand);
 }
 
 /* the offset in class c, laid out, of its base class base, reached by

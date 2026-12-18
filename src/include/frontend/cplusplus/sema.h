@@ -3252,6 +3252,8 @@ class SemanticAnalysis
     /* the class t is the type of, known to be one (also one given up
        after an error) */
     sema::Class class_of(QualifiedType t) const;
+    /* class_or_none of the entity of type t: none when it has none */
+    Optional<sema::Class> class_or_none(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */
     Optional<sema::Enum> as_enumeration(EntityIndex e) const;
     /* the enumeration t is the type of, complete or not */

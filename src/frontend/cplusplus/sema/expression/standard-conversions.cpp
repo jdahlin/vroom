@@ -1219,7 +1219,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 tp.kind == Type::Kind::ClassType &&
                 entity_table[fp.entity].details().size &&
                 !pointee.cv().without(target_pointee.cv() | cv_unaligned) &&
-                base_step(class_or_none(fp.entity), class_of(target_pointee),
+                base_step(class_or_none(pointee), class_of(target_pointee),
                           ambiguous))
                 return pointer_to_base(at.first_token(), class_of(pointee),
                                        class_of(target_pointee), to, m);
@@ -1235,7 +1235,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 entity_table[fp.entity].kind == Entity::Kind::ClassType &&
                 entity_table[tp.entity].kind == Entity::Kind::ClassType &&
                 (!entity_table[fp.entity].details().size ||
-                 !base_step(class_or_none(fp.entity), class_of(target_pointee),
+                 !base_step(class_or_none(pointee), class_of(target_pointee),
                             ambiguous)))
                 return ill_formed(at, rule, "dcl.init");
             /* a function pointer conversion: not analysed yet.  Between other object types (int* to a class

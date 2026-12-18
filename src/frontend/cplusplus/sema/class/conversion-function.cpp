@@ -724,7 +724,7 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
         return true;
     Optional<sema::Function> d =
         function_or_none(entity_table[x.entity].details().destructor);
-    return !d || (accessible(d.value(), class_or_none(x.entity)) &&
+    return !d || (accessible(d.value(), class_or_none(t)) &&
                   !entity_table[d.value()].deleted);
 }
 

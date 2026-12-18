@@ -87,7 +87,7 @@ bool SemanticAnalysis::destructor_deleted_in(
         sema::Class owner = c;
         const struct Type &t = type_table[field.type().unqualified()];
         if (t.kind == Type::Kind::ClassType) {
-            const sema::Class inner = class_of(t.entity);
+            const sema::Class inner = class_of(field.type());
             if (inner.is_anonymous() && inner.is_union())
                 owner = inner;
         }

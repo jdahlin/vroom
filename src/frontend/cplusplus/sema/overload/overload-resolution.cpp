@@ -318,7 +318,7 @@ bool SemanticAnalysis::list_is_identity(SyntaxElement list,
         return false;
     bool ambiguous = false;
     return t.entity == x ||
-           base_step(class_or_none(t.entity), class_of(x), ambiguous);
+           base_step(class_or_none(e.type), class_of(x), ambiguous);
 }
 
 /*
