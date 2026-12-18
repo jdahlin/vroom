@@ -2181,7 +2181,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return ill_formed(declaration,
                               "init_priority applies only to variables",
                               "ext.gnu");
-        /* (a static data member defined at namespace scope is a file-scope
+        /* [impl.clang] (a static data member defined at namespace scope is a file-scope
            definition, as clang takes it) */
         const bool at_file_scope =
             is_namespace(declared_or_none(x.enclosing)) ||

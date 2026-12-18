@@ -562,7 +562,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
     /* [class.dtor]/13, [expr.delete]/6: a deleting destructor of a class with
        a destroying operator delete calls that function in place of the
        destructor and the deallocation function ([abi:mangling-special-ctor-dtor]
-       D0, as clang) */
+       D0, as clang: [impl.clang]) */
     if (!function && in_class && how.has(Deallocation::ClassComplete)) {
         for (EntityIndex f : set) {
             const sema::FunctionType ft = signature(f);

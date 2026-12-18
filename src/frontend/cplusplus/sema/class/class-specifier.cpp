@@ -3722,8 +3722,31 @@ AnalysisResult SemanticAnalysis::member_declarator(
             return r;
         EntityIndex e = last_declared;
         if (e && entity_table[e].kind == Entity::Kind::Variable &&
-            !entity_table[e].nonstatic_member)
-            return static_member_initializer(d, variable_of(e), initializer, s);
+            !entity_table[e].nonstatic_member) {
+            /* [temp.inst]/3: the implicit instantiation of a class does not
+               instantiate its static data members' definitions; a constexpr
+               or inline one's in-class initializer is analysed when the
+               member is used (clang), so one that is ill-formed makes
+               the specialization no worse (libc++'s
+               basic_format_string<wchar_t, ...>::__handles_); the member
+               stays undefined */
+            const bool lazy =
+                instantiation_depth && !explicitly_instantiating &&
+                literal_type(entity_table[e].type) == Constness::Constant &&
+                (s.constexpr_ || s.inline_);
+            size_t refusals_before = unsupported.size();
+            AnalysisResult analysed = AnalysisResult::WellFormed;
+            {
+                DiagnosticsSuppressedIf hush(diagnostics, lazy);
+                analysed = static_member_initializer(d, variable_of(e),
+                                                     initializer, s);
+            }
+            if (lazy && analysed == AnalysisResult::IllFormed) {
+                unsupported.resize(refusals_before);
+                return AnalysisResult::WellFormed;
+            }
+            return analysed;
+        }
         if (e && entity_table[e].kind == Entity::Kind::Function &&
             entity_table[e].pure)
             return AnalysisResult::WellFormed;

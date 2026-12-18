@@ -1751,6 +1751,12 @@ D	30:18	const int
 D	31:18	const int
 D	35:14	const int
 D	53:15	const int
+E	51:15-51:24	lvalue	const int
+E	51:15-51:29	prvalue	bool	1
+E	51:28-51:29	prvalue	int	0
+E	53:27-53:44	prvalue	int	0
+E	53:28-53:43	prvalue	int	0
+E	53:42-53:43	prvalue	int	0
 @	CXX/class/class.static/class.static.data/p3.cpp	-std=c++1z
 D	9:24	const int
 D	10:24	const int
@@ -1770,6 +1776,12 @@ D	30:18	const int
 D	31:18	const int
 D	35:14	const int
 D	53:15	const int
+E	51:15-51:24	lvalue	const int
+E	51:15-51:29	prvalue	bool	1
+E	51:28-51:29	prvalue	int	0
+E	53:27-53:44	prvalue	int	0
+E	53:28-53:43	prvalue	int	0
+E	53:42-53:43	prvalue	int	0
 @	CXX/class/class.static/class.static.data/p4.cpp	-std=gnu++17
 D	3:20	const int
 D	5:35	const int

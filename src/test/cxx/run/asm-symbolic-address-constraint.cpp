@@ -1,3 +1,4 @@
+/* cxx-run-requires: cpu=x86_64 */
 // [ext:gnu_asm_statements]: x86's "Ws" constraint and "i" of an address
 // constant, printed through %p (protobuf's StrongPointer: a relocation with no
 // instruction)
