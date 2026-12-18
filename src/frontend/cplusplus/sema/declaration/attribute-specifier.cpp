@@ -46,7 +46,8 @@ constexpr auto gnu_without_effect = std::to_array<const char *>(
  * implementation-defined", here as GCC's and clang's.  GCC's, as
  * gnu::NAME: nodebug, unused, deprecated, returns_nonnull, alloc_size,
  * alloc_align, nonnull, pure, const; clang's, as clang::NAME (also _Clang::NAME):
- * preferred_name, no_specializations, lifetimebound, availability (the names clang 23
+ * preferred_name, no_specializations, lifetimebound, availability,
+ * require_explicit_initialization (the names clang 23
  * knows in each namespace; another is an unknown attribute to clang).
  */
 bool attribute_without_effect(const char *ns, size_t ns_length,
@@ -70,7 +71,11 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
          "lto_visibility_public", "no_speculative_load_hardening",
          "speculative_load_hardening", "optnone",
          /* -Wunsafe-buffer-usage */
-         "unsafe_buffer_usage"});
+         "unsafe_buffer_usage",
+         /* a diagnostic for an aggregate member left out of an initializer
+            (absl's ABSL_REQUIRE_EXPLICIT_INIT); a valid program gives it a
+            value, so nothing is generated for the attribute */
+         "require_explicit_initialization"});
     if (!ns_length) {
         for (const char *s : standard)
             if (name_is(name, length, s))
