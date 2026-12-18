@@ -2014,7 +2014,8 @@ AnalysisResult SemanticAnalysis::construct(
            object of type cv2 D if the argument list has exactly one
            argument and C is reference-related to P and P is
            reference-related to D." */
-        EntityIndex inherited = entity_table[k].details().inherited_constructor;
+        Optional<sema::Function> inherited =
+            function_or_none(entity_table[k].details().inherited_constructor);
         if (inherited && arguments.size() == 1 &&
             signature(k).parameter_count()) {
             const struct Type &p =
@@ -2022,7 +2023,7 @@ AnalysisResult SemanticAnalysis::construct(
             if (p.kind == Type::Kind::LvalueReference ||
                 p.kind == Type::Kind::RvalueReference) {
                 const struct Type &o = type_table[p.operand.unqualified()];
-                EntityIndex from = entity_table[inherited].enclosing;
+                EntityIndex from = entity_table[inherited.value()].enclosing;
                 bool ambiguous = false;
                 if (o.kind == Type::Kind::ClassType &&
                     (o.entity == from ||
@@ -2067,9 +2068,9 @@ AnalysisResult SemanticAnalysis::construct(
        sequences are not considered" */
     /* (/4's last case: the second phase of [over.match.list] with one
        element that is itself an initializer list) */
-    EntityIndex list_class = {};
+    Optional<sema::Class> list_class;
     if (nested_list)
-        list_class = c;
+        list_class = cls;
     /* [over.match.copy]/1.2, and [impl.clang] (CWG2327) in a
        direct-initialization: the conversion functions of an unrelated source
        class are candidates beside the constructors */
@@ -2105,7 +2106,7 @@ AnalysisResult SemanticAnalysis::construct(
          best_viable_function(at, candidates, none_value, arguments, best,
                               no_viable_out,
                               (!copy || same_class_copy) && !second_conversion,
-                              written_arguments, class_or_none(list_class)));
+                              written_arguments, list_class));
     if (no_viable)
         return parenthesized_aggregate_initialization(at, type, arguments,
                                                       result);
