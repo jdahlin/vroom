@@ -211,7 +211,7 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     /* [impl.clang] a closure type of a namespace-scope inline variable's
        initializer: its <data-member-prefix> makes it a <nested-name>,
        N <source-name> M Ul... E */
-    if ((!x.enclosing || is_std(x.enclosing)) && x.details().closure_variable) {
+    if (!local && x.details().closure_variable) {
         enc.write(Terminal::NNestedName);
         if (!unqualified_name(c))
             return false;
