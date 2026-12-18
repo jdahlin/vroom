@@ -72,7 +72,7 @@ static bool scalar_layout(FundamentalType type, SizeAlign &out)
     }
 }
 
-static bool class_layout(EntityIndex index, MicrosoftLayout &out,
+static bool class_layout(sema::Class index, MicrosoftLayout &out,
                          unsigned depth);
 
 /* the most direct bases any class of c's hierarchy has; false when one
@@ -284,7 +284,8 @@ static bool type_layout(QualifiedType type, SizeAlign &out, unsigned depth)
     }
     case Type::Kind::ClassType: {
         MicrosoftLayout nested;
-        if (!t.entity || !class_layout(t.entity, nested, depth + 1))
+        if (!t.entity ||
+            !class_layout(analysis.class_of(t.entity), nested, depth + 1))
             return false;
         out = {.size = nested.size,
                .alignment = nested.alignment,
@@ -305,7 +306,7 @@ static bool align_checked(uint64_t n, uint32_t alignment, uint64_t &result)
     return true;
 }
 
-static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
+static bool class_layout_first(sema::Class index, MicrosoftLayout &out,
                                unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
@@ -344,12 +345,10 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
     }
     /* [msvc.layout.base] an empty base of several empty bases takes bytes
        (clang puts the second at offset 1), which is not modelled */
-    for (sema::Base b : analysis.bases_of(x)) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        if (of && analysis.entity_table[of].details().base_count > 1 &&
-            empty_record(analysis.class_of(of)))
+    for (sema::Base b : index.bases()) {
+        const sema::Class of = analysis.base_class_of(b);
+        if (analysis.entity_table[of].details().base_count > 1 &&
+            empty_record(of))
             return false;
     }
     /* [msvc.layout.base] the members list holds the bases that are not
@@ -362,9 +361,9 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
                             !listed_bases && !x.member_count;
     if (only_empty_bases) {
         uint32_t seen = 0;
-        for (sema::Base b : analysis.bases_of(x)) {
+        for (sema::Base b : index.bases()) {
             TypeIndex base_type = analysis.entity_table[b].type.unqualified();
-            for (sema::Base c : analysis.bases_of(x)) {
+            for (sema::Base c : index.bases()) {
                 if (c == b)
                     break;
                 if (analysis.entity_table[c].type.unqualified() == base_type)
@@ -386,11 +385,9 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
     bool empty_with_one = false;
     if (listed_bases && !has_empty_member && !x.details().dynamic) {
         empty_with_one = true;
-        for (sema::Base b : analysis.bases_of(x)) {
-            EntityIndex of =
-                analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                    .entity;
-            if (!of || analysis.entity_table[of].details().base_count)
+        for (sema::Base b : index.bases()) {
+            const sema::Class of = analysis.base_class_of(b);
+            if (analysis.entity_table[of].details().base_count)
                 empty_with_one = false;
         }
     }
@@ -400,11 +397,9 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
     /* (an empty base left out of the members list that carries an alignment attribute raises the
        class's alignment: the general path's; a class of empty bases only collects them above) */
     if (listed_bases != x.details().base_count && !only_empty_bases) {
-        for (sema::Base b : analysis.bases_of(x)) {
-            EntityIndex of =
-                analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                    .entity;
-            if (of && empty_extent_unmodelled(analysis.class_of(of), 0))
+        for (sema::Base b : index.bases()) {
+            const sema::Class of = analysis.base_class_of(b);
+            if (empty_extent_unmodelled(of, 0))
                 return false;
         }
     }
@@ -435,11 +430,9 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
         x.details().dynamic && dynamic_base && !dynamic_first_base;
     /* (a second base with a vfptr is placed by the general path's rules) */
     uint32_t dynamic_bases = 0;
-    for (sema::Base b : analysis.bases_of(x)) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        if (of && analysis.entity_table[of].details().dynamic)
+    for (sema::Base b : index.bases()) {
+        const sema::Class of = analysis.base_class_of(b);
+        if (analysis.entity_table[of].details().dynamic)
             dynamic_bases++;
     }
     if (dynamic_bases > 1)
@@ -462,11 +455,9 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
        the run before each listed base, and the one before the members */
     OwnedArray<uint32_t> runs;
     uint32_t run = 0, next_run = 0;
-    for (sema::Base b : analysis.bases_of(x)) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        if (of && empty_record(analysis.class_of(of))) {
+    for (sema::Base b : index.bases()) {
+        const sema::Class of = analysis.base_class_of(b);
+        if (empty_record(of)) {
             run++;
         } else {
             runs.append(run);
@@ -609,7 +600,7 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
     alignment = std::max(alignment, x.details().requested_alignment);
     /* [msvc.layout.empty] a class with no bytes is as big as it is
        aligned (1 when it has no alignment of its own) */
-    out.zero_sized = !size && !empty_record(analysis.class_of(index));
+    out.zero_sized = !size && !empty_record(index);
     if (!size)
         size = alignment;
     if (!align_checked(size, alignment, out.size))
@@ -620,17 +611,12 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
 
 /* the direct bases in layout order: those with a vfptr first, in
    declaration order (the first is clang's primary base), then the others */
-static void bases_in_layout_order(const Entity &x,
-                                  OwnedArray<EntityIndex> &order)
+static void bases_in_layout_order(sema::Class c, OwnedArray<sema::Base> &order)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     for (int pass = 0; pass < 2; pass++)
-        for (sema::Base id : analysis.bases_of(x)) {
-            EntityIndex of =
-                analysis
-                    .type_table[analysis.entity_table[id].type.unqualified()]
-                    .entity;
-            bool dynamic = of && analysis.entity_table[of].details().dynamic;
+        for (sema::Base id : c.bases()) {
+            bool dynamic = analysis.base_class_of(id).dynamic();
             if (dynamic == (pass == 0))
                 order.append(id);
         }
@@ -638,10 +624,10 @@ static void bases_in_layout_order(const Entity &x,
 
 /* whether a class holds no byte before the one a complete object is given:
    empty, or of zero-length arrays and such classes alone */
-static bool holds_no_bytes(EntityIndex c, unsigned depth)
+static bool holds_no_bytes(sema::Class c, unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
-    if (empty_record(analysis.class_of(c)))
+    if (empty_record(c))
         return true;
     const Entity &x = analysis.entity_table[c];
     if (depth >= 256 || x.details().dynamic)
@@ -660,11 +646,8 @@ static bool holds_no_bytes(EntityIndex c, unsigned depth)
         }
         if (no_elements && !member.base_subobject)
             continue;
-        EntityIndex of = analysis.type_table[t.unqualified()].entity;
-        if (!of ||
-            analysis.type_table[t.unqualified()].kind !=
-                Type::Kind::ClassType ||
-            !holds_no_bytes(of, depth + 1))
+        Optional<sema::Class> of = analysis.as_class(t);
+        if (!of || !holds_no_bytes(of.value(), depth + 1))
             return false;
     }
     return true;
@@ -673,7 +656,7 @@ static bool holds_no_bytes(EntityIndex c, unsigned depth)
 /* [msvc.layout.base] clang's EndsWithZeroSizedObject: true for an empty
    class; else the last base's, overwritten by each member of class type (or
    array of one); members of other types leave it */
-static bool ends_with_zero_sized(EntityIndex c, unsigned depth)
+static bool ends_with_zero_sized(sema::Class c, unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     if (holds_no_bytes(c, depth))
@@ -682,15 +665,11 @@ static bool ends_with_zero_sized(EntityIndex c, unsigned depth)
         return false;
     const Entity &x = analysis.entity_table[c];
     bool ends = false;
-    OwnedArray<EntityIndex> order;
-    bases_in_layout_order(x, order);
+    OwnedArray<sema::Base> order;
+    bases_in_layout_order(c, order);
     if (!order.empty()) {
-        EntityIndex last =
-            analysis
-                .type_table[analysis.entity_table[order[order.size() - 1]]
-                                .type.unqualified()]
-                .entity;
-        ends = last && ends_with_zero_sized(last, depth + 1);
+        ends = ends_with_zero_sized(
+            analysis.base_class_of(order[order.size() - 1]), depth + 1);
     }
     for (sema::Field id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
@@ -699,32 +678,27 @@ static bool ends_with_zero_sized(EntityIndex c, unsigned depth)
         QualifiedType t = member.type;
         while (analysis.type_table[t.unqualified()].kind == Type::Kind::Array)
             t = analysis.type_table[t.unqualified()].operand;
-        EntityIndex of = analysis.type_table[t.unqualified()].entity;
-        if (of &&
-            analysis.type_table[t.unqualified()].kind == Type::Kind::ClassType)
-            ends = ends_with_zero_sized(of, depth + 1);
+        Optional<sema::Class> of = analysis.as_class(t);
+        if (of)
+            ends = ends_with_zero_sized(of.value(), depth + 1);
     }
     return ends;
 }
 
 /* [msvc.layout.base] clang's LeadsWithZeroSizedBase: an empty class, or one
    whose first base (at offset 0) leads so; members do not count */
-static bool leads_with_zero_sized(EntityIndex c, unsigned depth)
+static bool leads_with_zero_sized(sema::Class c, unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
-    const Entity &x = analysis.entity_table[c];
-    if (empty_record(analysis.class_of(c)))
+    if (empty_record(c))
         return true;
     if (depth >= 256)
         return false;
-    OwnedArray<EntityIndex> order;
-    bases_in_layout_order(x, order);
+    OwnedArray<sema::Base> order;
+    bases_in_layout_order(c, order);
     if (!order.empty()) {
-        EntityIndex of =
-            analysis
-                .type_table[analysis.entity_table[order[0]].type.unqualified()]
-                .entity;
-        return of && leads_with_zero_sized(of, depth + 1);
+        return leads_with_zero_sized(analysis.base_class_of(order[0]),
+                                     depth + 1);
     }
     return false;
 }
@@ -735,7 +709,7 @@ static bool leads_with_zero_sized(EntityIndex c, unsigned depth)
    zero-sized object is followed by one that leads with one), then the
    members.  The cases class_layout_first knows are its; this one takes
    what that one refuses. */
-static bool class_layout_general(EntityIndex index, MicrosoftLayout &out,
+static bool class_layout_general(sema::Class index, MicrosoftLayout &out,
                                  unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
@@ -750,32 +724,26 @@ static bool class_layout_general(EntityIndex index, MicrosoftLayout &out,
        alignment */
     const uint32_t pack = x.details().max_field_alignment;
     bool own_vfptr = x.details().dynamic;
-    for (sema::Base b : analysis.bases_of(x)) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        if (of && analysis.entity_table[of].details().dynamic)
+    for (sema::Base b : index.bases()) {
+        const sema::Class of = analysis.base_class_of(b);
+        if (analysis.entity_table[of].details().dynamic)
             own_vfptr = false;
     }
     if (own_vfptr) {
-        for (sema::Base b : analysis.bases_of(x)) {
-            EntityIndex of =
-                analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                    .entity;
-            if (of && has_empty_subobject(analysis.class_of(of), 0))
+        for (sema::Base b : index.bases()) {
+            const sema::Class of = analysis.base_class_of(b);
+            if (has_empty_subobject(of, 0))
                 return false;
         }
     }
     uint64_t size = 0;
     uint32_t alignment = 1;
-    OwnedArray<EntityIndex> order;
-    bases_in_layout_order(x, order);
+    OwnedArray<sema::Base> order;
+    bases_in_layout_order(index, order);
     bool dynamic_base = false;
-    for (EntityIndex id : order) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[id].type.unqualified()]
-                .entity;
-        if (of && analysis.entity_table[of].details().dynamic)
+    for (sema::Base id : order) {
+        const sema::Class of = analysis.base_class_of(id);
+        if (analysis.entity_table[of].details().dynamic)
             dynamic_base = true;
     }
     if (x.details().dynamic && !dynamic_base) {
@@ -784,40 +752,38 @@ static bool class_layout_general(EntityIndex index, MicrosoftLayout &out,
         if (pack)
             alignment = std::min<uint32_t>(alignment, pack);
     }
-    EntityIndex previous;
-    bool have_previous = false;
+    Optional<sema::Class> previous;
     /* (the empty bases are among bases_of only) */
-    for (EntityIndex id : order) {
+    for (sema::Base id : order) {
         const Entity &member = analysis.entity_table[id];
         SizeAlign field;
         if (!type_layout(member.type, field, depth + 1))
             return false;
-        EntityIndex of = analysis.type_table[member.type.unqualified()].entity;
-        if (!of || field.zero_sized)
+        const sema::Class of = analysis.base_class_of(id);
+        if (field.zero_sized)
             return false;
         if (pack)
             field.alignment = std::min<uint32_t>(field.alignment, pack);
         uint64_t offset = 0;
-        if (have_previous && ends_with_zero_sized(previous, 0) &&
+        if (previous && ends_with_zero_sized(previous.value(), 0) &&
             leads_with_zero_sized(of, depth + 1)) {
             size++;
         }
         if (!align_checked(size, field.alignment, offset))
             return false;
         size = offset;
-        if (empty_record(analysis.class_of(of))) {
+        if (empty_record(of)) {
             /* (with nothing placed after the empty bases the class takes its alignment as its
                size, as libc++'s __max_align_impl has it; else the extent matters) */
             if (!analysis.members_of(x).empty() &&
-                empty_extent_unmodelled(analysis.class_of(of), 0))
+                empty_extent_unmodelled(of, 0))
                 return false;
-            size += empty_extent(analysis.class_of(of), 0);
+            size += empty_extent(of, 0);
         } else
             size += field.size;
         previous = of;
-        have_previous = true;
         alignment = std::max(alignment, field.alignment);
-        if (!empty_record(analysis.class_of(of)))
+        if (!empty_record(of))
             out.members.append({.entity = id, .offset = offset});
     }
     for (sema::Field id : analysis.members_of(x)) {
@@ -879,7 +845,7 @@ static bool has_bit_field_or_aligned_member(const Entity &x)
     return found;
 }
 
-static bool class_layout(EntityIndex index, MicrosoftLayout &out,
+static bool class_layout(sema::Class index, MicrosoftLayout &out,
                          unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
@@ -888,14 +854,11 @@ static bool class_layout(EntityIndex index, MicrosoftLayout &out,
        class the first path, as before the general one existed */
     bool empty_base = false;
     uint32_t dynamic_bases = 0;
-    for (sema::Base b : analysis.bases_of(analysis.entity_table[index])) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        if (!of || empty_record(analysis.class_of(of)) ||
-            has_empty_subobject(analysis.class_of(of), 0))
+    for (sema::Base b : index.bases()) {
+        const sema::Class of = analysis.base_class_of(b);
+        if (empty_record(of) || has_empty_subobject(of, 0))
             empty_base = true;
-        if (of && analysis.entity_table[of].details().dynamic)
+        if (analysis.entity_table[of].details().dynamic)
             dynamic_bases++;
     }
     bool general = empty_base || dynamic_bases > 1;
@@ -917,7 +880,7 @@ static bool class_layout(EntityIndex index, MicrosoftLayout &out,
 }
 } // namespace
 
-bool microsoft_class_layout(EntityIndex index, MicrosoftLayout &out)
+bool microsoft_class_layout(sema::Class index, MicrosoftLayout &out)
 {
     out.members.clear();
     out.size = 0;
@@ -943,7 +906,7 @@ bool microsoft_member_pointer_layout(QualifiedType t, uint64_t &size,
 /* [msvc.layout.aggregate] Publish a layout only after every member has
    succeeded, so an unsupported class cannot retain an Itanium layout. */
 const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,
-                                         EntityIndex index)
+                                         sema::Class index)
 {
     VCHECK(&analysis == &sema::current_analysis());
     MicrosoftLayout layout;

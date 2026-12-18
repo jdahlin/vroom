@@ -792,7 +792,7 @@ static void dump_microsoft_layout_claims(TokenStream &tokens,
         if (!layout_class_name(tokens, c, false, false, name.get()))
             continue;
         MicrosoftLayout layout;
-        if (!microsoft_class_layout(c, layout)) {
+        if (!microsoft_class_layout(analysis.class_of(c), layout)) {
             print(out, "unsupported\t");
             common::buffer_append(out, name.data(), name.size());
             print(out, "\n");
