@@ -718,7 +718,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        leaves defining_class clear); an explicit one too ([temp.expl.spec]/2,
        CWG727: explicit_specialization leaves it clear) */
     bool member = entity_table[outer].kind == Entity::Kind::ClassType;
-    if ((!outer.namespace_scope(*this) && !member) || defining_class)
+    if ((!outer.namespace_scope() && !member) || defining_class)
         return not_supported_because(
             n, rule, "a class specialization in this scope or inside a class");
     /* [temp.expl.spec]/17: a member class of a class template
@@ -783,11 +783,10 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         /* [temp.expl.spec]/2: in a namespace enclosing the primary's
            (a member's: its class's, [temp.class.spec]/6) */
         sema::Scope home = ns.entity;
-        if (is_class_entity(home) && current_scope.namespace_scope(*this))
-            home = home.innermost_namespace(*this);
+        if (is_class_entity(home) && current_scope.namespace_scope())
+            home = home.innermost_namespace();
         if (is_namespace(declared_or_none(home)) &&
-            current_scope.namespace_scope(*this) &&
-            !current_scope.encloses(*this, home) &&
+            current_scope.namespace_scope() && !current_scope.encloses(home) &&
             !tokens.files.behavior.microsoft_extensions)
             return ill_formed(n,
                               "a specialization shall be declared in a "
@@ -868,8 +867,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     if (!declared_in_scope_of(declared_of(function_templates[ct].entity),
                               outer) &&
         !(is_namespace(declared_or_none(outer)) &&
-          outer.encloses(*this,
-                         declaring_scope(function_templates[ct].entity)))) {
+          outer.encloses(declaring_scope(function_templates[ct].entity)))) {
         /* [temp.class.spec]/6, [temp.expl.spec]/2: a member class
            template's specialization in another class, where the primary
            may not be defined (clang: "... not in class 'A' or an

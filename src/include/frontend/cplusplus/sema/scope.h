@@ -15,57 +15,56 @@ inline uint32_t Scope::name() const
         return 0;
     return entity(current_analysis()).name;
 }
-inline Scope Scope::parent(const SemanticAnalysis &analysis) const
+inline Scope Scope::parent() const
 {
     if (global())
         return *this;
+    const SemanticAnalysis &analysis = current_analysis();
     return analysis.scope_at(entity(analysis).enclosing);
 }
 inline Entity &ScopeDeclaration::record() const
 {
     return writer->entity_table[index()];
 }
-inline bool Scope::namespace_scope(const SemanticAnalysis &analysis) const
+inline bool Scope::namespace_scope() const
 {
-    return global() || entity(analysis).kind == Entity::Kind::NamespaceEntity;
+    return global() || entity().kind == Entity::Kind::NamespaceEntity;
 }
-inline bool Scope::class_scope(const SemanticAnalysis &analysis) const
+inline bool Scope::class_scope() const
 {
-    return !global() && entity(analysis).kind == Entity::Kind::ClassType;
+    return !global() && entity().kind == Entity::Kind::ClassType;
 }
-inline Scope Scope::innermost_namespace(const SemanticAnalysis &analysis) const
+inline Scope Scope::innermost_namespace() const
 {
     Scope at = *this;
-    while (!at.namespace_scope(analysis))
-        at = at.parent(analysis);
+    while (!at.namespace_scope())
+        at = at.parent();
     return at;
 }
-inline bool Scope::inline_namespace(const SemanticAnalysis &analysis) const
+inline bool Scope::inline_namespace() const
 {
-    return !global() && namespace_scope(analysis) && entity(analysis).inline_;
+    return !global() && namespace_scope() && entity().inline_;
 }
-inline Scope
-Scope::outside_inline_namespaces(const SemanticAnalysis &analysis) const
+inline Scope Scope::outside_inline_namespaces() const
 {
     Scope at = *this;
-    while (at.inline_namespace(analysis))
-        at = at.parent(analysis);
+    while (at.inline_namespace())
+        at = at.parent();
     return at;
 }
-inline bool Scope::encloses(const SemanticAnalysis &analysis, Scope inner) const
+inline bool Scope::encloses(Scope inner) const
 {
-    for (;; inner = inner.parent(analysis)) {
+    for (;; inner = inner.parent()) {
         if (inner == *this)
             return true;
         if (inner.global())
             return false;
     }
 }
-inline bool
-Scope::within_unnamed_namespace(const SemanticAnalysis &analysis) const
+inline bool Scope::within_unnamed_namespace() const
 {
-    for (Scope at = *this; !at.global(); at = at.parent(analysis))
-        if (at.namespace_scope(analysis) && !at.name())
+    for (Scope at = *this; !at.global(); at = at.parent())
+        if (at.namespace_scope() && !at.name())
             return true;
     return false;
 }

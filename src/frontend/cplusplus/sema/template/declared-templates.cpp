@@ -426,7 +426,7 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
            template's (clang: "... not in class 'A' or an enclosing
            namespace") */
         if (variable_specialization_misplaced &&
-            current_scope.namespace_scope(*this))
+            current_scope.namespace_scope())
             return ill_formed(t,
                               "a variable partial specialization declared "
                               "outside the namespaces enclosing its template",
@@ -599,7 +599,7 @@ AnalysisResult SemanticAnalysis::template_head_parameters(
     bool member_definition =
         template_member_scope && current_scope == template_member_scope;
     if (!member_alias && !member_class && !member_guide && !member_definition &&
-        (!current_scope.namespace_scope(*this) ||
+        (!current_scope.namespace_scope() ||
          (defining_class && !friend_allowed)))
         return not_supported_because(
             n, "temp.mem", "a member template of this kind or in this scope");
@@ -1221,7 +1221,7 @@ void SemanticAnalysis::function_template_overloads(
     EntityIndex base_ns = {};
     uint32_t held_id = entity_table[held].name;
     if (in_ns)
-        base_ns = declaring_scope(held).outside_inline_namespaces(*this);
+        base_ns = declaring_scope(held).outside_inline_namespaces();
     auto usable = [&](uint32_t i) {
         const FunctionTemplate &f =
             function_templates[TemplateRef::from_number(i)];
@@ -1245,7 +1245,7 @@ void SemanticAnalysis::function_template_overloads(
                 function_templates[TemplateRef::from_number(i)].name;
             if (usable(i) && fn &&
                 is_namespace(declared_or_none(entity_table[fn].enclosing)) &&
-                declaring_scope(fn).outside_inline_namespaces(*this) == base_ns)
+                declaring_scope(fn).outside_inline_namespaces() == base_ns)
                 out.append(TemplateRef::from_number(i));
         }
     }
@@ -1281,14 +1281,14 @@ void SemanticAnalysis::inline_set_functions(
     };
     add_held(held);
     sema::Scope scope = declaring_scope(held);
-    if (!scope.namespace_scope(*this))
+    if (!scope.namespace_scope())
         return;
     /* [namespace.def]/7: "Members of an inline namespace can be used in
        most respects as though they were members of the enclosing
        namespace": the namespace that is no inline one, then its inline
        namespaces and theirs (as function_template_overloads takes their
        templates) */
-    scope = scope.outside_inline_namespaces(*this);
+    scope = scope.outside_inline_namespaces();
     OwnedArray<EntityIndex> set;
     set.append(scope);
     for (size_t i = 0; i < set.size(); i++) {
@@ -2759,7 +2759,7 @@ SemanticAnalysis::new_template(uint32_t name, sema::Scope outer, SyntaxRef n,
         entity_table.make(Entity::Kind::TemplateEntity, name, outer);
     entity_table[t].template_record = TemplateRef::at(index);
     entity_table[t].linkage_of_name = Entity::Linkage::External;
-    if (outer.within_unnamed_namespace(*this))
+    if (outer.within_unnamed_namespace())
         entity_table[t].linkage_of_name = Entity::Linkage::Internal;
     entity_table.add_declaration(t, n);
     FunctionTemplate record;

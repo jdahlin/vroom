@@ -367,7 +367,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        in another namespace, [dcl.link]/6) */
     if (entity_table[f].c_language_linkage && !instantiation_depth &&
         outer_scope != entity_table[f].enclosing &&
-        outer_scope.namespace_scope(*this)) {
+        outer_scope.namespace_scope()) {
         c_linkage_definition_scopes.append(f);
         c_linkage_definition_scopes.append(outer_scope);
     }
@@ -635,8 +635,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        instantiated with it ([temp.inst]/3): [impl.clang] clang does not check /6's
        "no argument values" on it either */
     bool instantiated_member = false;
-    for (sema::Scope c = declaring_scope(f); c.class_scope(*this);
-         c = c.parent(*this))
+    for (sema::Scope c = declaring_scope(f); c.class_scope(); c = c.parent())
         if (entity_table[c].instantiation)
             instantiated_member = true;
     if (instantiated_member)

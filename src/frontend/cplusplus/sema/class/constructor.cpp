@@ -3536,7 +3536,7 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(sema::Class c,
         /* [class.access.base]/1: a private member is accessible in the
            members and friends of its class ([class.friend]/2), and of a
            class nested in it ([class.access.nest]/1) */
-        for (sema::Scope e = c; !e.namespace_scope(*this); e = e.parent(*this))
+        for (sema::Scope e = c; !e.namespace_scope(); e = e.parent())
             if (e == k || grants(k, declared_of(e)))
                 return false;
         return true;

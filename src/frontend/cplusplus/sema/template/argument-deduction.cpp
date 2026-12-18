@@ -1474,7 +1474,7 @@ int SemanticAnalysis::deduce_from_braced_list(
         entity_table[pr.entity].instantiation) {
         EntityIndex t = specialized_template(pr.entity);
         if (!named(declared_of(t), "initializer_list") ||
-            !declaring_scope(t).std_namespace(*this) ||
+            !declaring_scope(t).std_namespace() ||
             specialization_argument_count(pr.entity) != 1)
             return 0;
         const TemplateArgument &x =

@@ -48,8 +48,8 @@ bool SemanticAnalysis::declared_in_scope_of(sema::Declared e,
 EntityIndex SemanticAnalysis::common_namespace(sema::Scope a,
                                                sema::Scope b) const
 {
-    while (!a.encloses(*this, b))
-        a = a.parent(*this);
+    while (!a.encloses(b))
+        a = a.parent();
     return a;
 }
 
@@ -649,7 +649,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             }
         }
         if (entity_table[s].has_using_directive && !closure_cached) {
-            EntityIndex from = scope_at(s).innermost_namespace(*this);
+            EntityIndex from = scope_at(s).innermost_namespace();
             /* the directives of s, and of each namespace they nominate
                (visible grows as they are added) */
             size_t next = visible.size();
@@ -1132,7 +1132,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                                        bool complete) const
 {
     auto add_namespace = [&](EntityIndex scope) {
-        sema::Scope n = scope_at(scope).innermost_namespace(*this);
+        sema::Scope n = scope_at(scope).innermost_namespace();
         for (EntityIndex other : namespaces)
             if (other == n)
                 return;
@@ -1225,7 +1225,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         }
         /* "the class of which it is a member, if any" */
         sema::Scope outer = c.enclosing();
-        if (outer.class_scope(*this)) {
+        if (outer.class_scope()) {
             bool seen = false;
             for (EntityIndex other : classes)
                 if (other == outer)
@@ -1244,7 +1244,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         /* "and, if it is a class member, the member's class": its hidden
            friends are found (/4.3) */
         sema::Scope outer = declaring_scope(e);
-        if (outer.class_scope(*this)) {
+        if (outer.class_scope()) {
             bool seen = false;
             for (EntityIndex other : classes)
                 if (other == outer)
@@ -1880,7 +1880,7 @@ Optional<sema::Scope> SemanticAnalysis::std_scope() const
     const EntityIndex found =
         entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
     if (!found || !is_namespace(declared_or_none(found)) ||
-        !scope_at(found).std_namespace(*this))
+        !scope_at(found).std_namespace())
         return {};
     return scope_at(found);
 }

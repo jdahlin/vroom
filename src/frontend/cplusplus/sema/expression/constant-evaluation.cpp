@@ -2561,7 +2561,7 @@ bool SemanticAnalysis::closure_this(const Entity &e) const
     sema::Scope scope = scope_at(e.enclosing);
     while (!scope.global() &&
            entity_table[scope].kind != Entity::Kind::ClassType)
-        scope = scope.parent(*this);
+        scope = scope.parent();
     return !scope.global() && entity_table[scope].details().lambda;
 }
 
@@ -2934,7 +2934,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                         t.kind != Type::Kind::Enumeration)
                         continue;
                     for (sema::Scope c2 = declaring_scope(t.entity);
-                         !c2.global(); c2 = c2.parent(*this))
+                         !c2.global(); c2 = c2.parent())
                         if (entity_table[c2].kind == Entity::Kind::ClassType &&
                             !entity_table[c2].name &&
                             !entity_table[c2].details().lambda &&
@@ -9053,9 +9053,8 @@ SemanticIndex SemanticAnalysis::std_identity_argument(SemanticIndex node) const
             found = true;
     if (!found)
         return {};
-    const sema::Scope scope =
-        declaring_scope(f).outside_inline_namespaces(*this);
-    if (!scope.std_namespace(*this))
+    const sema::Scope scope = declaring_scope(f).outside_inline_namespaces();
+    if (!scope.std_namespace())
         return {};
     return semantics.nodes(
         x.as<SemanticNode::Kind::Call>().arguments_first())[0];
@@ -9749,10 +9748,10 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
                                              QualifiedType made) const
 {
     const sema::Scope scope = scope_at(state.function)
-                                  .innermost_namespace(*this)
-                                  .outside_inline_namespaces(*this);
+                                  .innermost_namespace()
+                                  .outside_inline_namespaces();
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus26 &&
-        !scope.std_namespace(*this))
+        !scope.std_namespace())
         return CONST_NOT_CONSTANT_NOTE(rule_note::placement_new_before_cxx26);
     if (!where.count)
         return CONST_NOT_CONSTANT_RULE;

@@ -30,26 +30,25 @@ class Scope : public Node
     /* a default-constructed one is the global scope: nothing here reads
        the context for it */
     /* the scope this one is declared in; of the global scope, itself */
-    Scope parent(const SemanticAnalysis &analysis) const;
+    Scope parent() const;
     /* [basic.scope.namespace], the global scope included */
-    bool namespace_scope(const SemanticAnalysis &analysis) const;
+    bool namespace_scope() const;
     /* [basic.scope.class] */
-    bool class_scope(const SemanticAnalysis &analysis) const;
+    bool class_scope() const;
     /* this namespace scope, or the innermost namespace enclosing it */
-    Scope innermost_namespace(const SemanticAnalysis &analysis) const;
+    Scope innermost_namespace() const;
     /* [namespace.def]/7: this scope, or where it is an inline namespace the
        nearest one enclosing it that is not */
-    Scope outside_inline_namespaces(const SemanticAnalysis &analysis) const;
-    bool inline_namespace(const SemanticAnalysis &analysis) const;
+    Scope outside_inline_namespaces() const;
+    bool inline_namespace() const;
     /* whether inner is this scope or one nested in it */
-    bool encloses(const SemanticAnalysis &analysis, Scope inner) const;
+    bool encloses(Scope inner) const;
     /* [basic.link]/4 */
-    bool within_unnamed_namespace(const SemanticAnalysis &analysis) const;
+    bool within_unnamed_namespace() const;
     /* [namespace.std]/1: namespace std of the global namespace */
-    bool std_namespace(const SemanticAnalysis &analysis) const;
+    bool std_namespace() const;
     /* [namespace.def]/7: scope or an element of its inline namespace set */
-    bool in_inline_namespace_set_of(const SemanticAnalysis &analysis,
-                                    Scope scope) const;
+    bool in_inline_namespace_set_of(Scope scope) const;
 
   protected:
     using Node::Node;

@@ -38,7 +38,7 @@ class FunctionDeclaration : public Declaring<Function>
 
 inline bool Function::member(const SemanticAnalysis &analysis) const
 {
-    return enclosing().class_scope(analysis);
+    return enclosing().class_scope();
 }
 inline bool Function::nonstatic_member(const SemanticAnalysis &analysis) const
 {

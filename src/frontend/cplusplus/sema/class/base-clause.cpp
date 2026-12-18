@@ -596,14 +596,12 @@ bool SemanticAnalysis::member_class_dependent_base(sema::Class c,
         return false;
     uint32_t id = tokens.identifier(first);
     bool templated = false;
-    for (sema::Scope k = c.enclosing(); k.class_scope(*this);
-         k = k.parent(*this))
+    for (sema::Scope k = c.enclosing(); k.class_scope(); k = k.parent())
         if (entity_table[k].instantiation)
             templated = true;
     if (!templated)
         return false;
-    for (sema::Scope k = c.enclosing(); k.class_scope(*this);
-         k = k.parent(*this)) {
+    for (sema::Scope k = c.enclosing(); k.class_scope(); k = k.parent()) {
         EntityIndex e = entity_table.find(k, id);
         if (e && (e == k || (entity_table[e].kind == Entity::Kind::ClassType &&
                              entity_table[e].enclosing == k)))
@@ -755,11 +753,10 @@ void SemanticAnalysis::subobject_graph(sema::Class c,
                         node = virtual_nodes[v];
             if (node == UINT32_MAX) {
                 node = nodes.size();
-                nodes.append(
-                    SubobjectNode{.of = base_of,
-                                  .first_base = 0,
-                                  .base_count = 0,
-                                  .virtual_base = b.is_virtual()});
+                nodes.append(SubobjectNode{.of = base_of,
+                                           .first_base = 0,
+                                           .base_count = 0,
+                                           .virtual_base = b.is_virtual()});
                 work.append(node);
                 if (b.is_virtual()) {
                     virtual_classes.append(base_of);
@@ -907,8 +904,8 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
         const Entity &b = entity_table[of];
-        if (!one && of.name() == name &&
-            b.kind == Entity::Kind::ClassType && !of.instantiated())
+        if (!one && of.name() == name && b.kind == Entity::Kind::ClassType &&
+            !of.instantiated())
             one = of;
         /* [temp.local]/1: the injected-class-names of two specializations
            of one class template, as the template-name of a template-id,
@@ -1050,7 +1047,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             /* [class.access.nest]/1: a nested class is a member and has the
                same access rights as any other member. */
             for (sema::Scope s = scope_of(cur); !s.global() && !accessible;
-                 s = s.parent(*this))
+                 s = s.parent())
                 if (s == c)
                     accessible = true;
             /* [class.access.base]: a protected base is accessible in a
@@ -1468,7 +1465,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
         bool inside = in_friend_of(cur_class);
         bool derived = inside || friend_of_derived;
         for (sema::Scope enc = scope_of(access_enclosing_class());
-             !enc.global(); enc = enc.parent(*this)) {
+             !enc.global(); enc = enc.parent()) {
             if (entity_table[enc].kind != Entity::Kind::ClassType)
                 continue;
             if (enc == cur_class.scope()) {

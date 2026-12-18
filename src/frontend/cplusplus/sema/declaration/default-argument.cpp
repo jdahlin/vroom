@@ -75,7 +75,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
     bool own_set = !in_block && kind == Entity::Kind::Function && f &&
                    !specialization &&
                    entity_table[f].enclosing != current_scope &&
-                   current_scope.namespace_scope(*this) && !at_block_scope();
+                   current_scope.namespace_scope() && !at_block_scope();
     /* (a redeclaration in that scope goes on with its set) */
     bool new_set = own_set;
     if (own_set) {

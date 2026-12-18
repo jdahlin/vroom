@@ -228,9 +228,8 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
         if (named(p.function, "swap") &&
             !p.specifier.dynamic_exception_specification() &&
             in_system_header(p.specifier.first_token())) {
-            const sema::Scope home =
-                c.enclosing().outside_inline_namespaces(*this);
-            if (home.std_namespace(*this)) {
+            const sema::Scope home = c.enclosing().outside_inline_namespaces();
+            if (home.std_namespace()) {
                 swap_hack_class = c;
                 swap_hack_name = entity_table[p.function].name;
             }
@@ -438,7 +437,7 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
         if (!declaring)
             continue;
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
-        if (found.found_in.namespace_scope(*this))
+        if (found.found_in.namespace_scope())
             return true;
         if (found.found_in != scope_of(defining_class))
             continue;
@@ -533,7 +532,7 @@ void SemanticAnalysis::open_parameter_scope(
 {
     /* (a member function's declarator, the class being defined: the
        class's names and its template's parameters are found past it) */
-    if (current_scope.namespace_scope(*this) && defining_class)
+    if (current_scope.namespace_scope() && defining_class)
         current_scope = scope_of(defining_class);
     sema::Scope scope = open_scope({}, true);
     OwnedArray<EntityIndex> pack;

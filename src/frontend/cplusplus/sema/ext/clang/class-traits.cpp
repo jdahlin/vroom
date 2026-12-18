@@ -739,10 +739,10 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
     bool first = true;
     const auto walked_class = class_of(index_of(owner));
     for (sema::Field field : walked_class.data_members()) {
-        if (field.unnamed_bit_field(*this))
+        if (field.unnamed_bit_field())
             continue;
         Optional<sema::Class> of = as_class(field.type());
-        bool zero_size = field.no_unique_address(*this) && of && of->empty();
+        bool zero_size = field.no_unique_address() && of && of->empty();
         if (first || zero_size)
             add(add, field.type());
         first = false;

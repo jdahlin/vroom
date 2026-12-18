@@ -903,7 +903,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
                               scope_at(expected_scope)) &&
         !(is_namespace(declared_or_none(expected_scope)) &&
           is_namespace(declared_or_none(template_home)) &&
-          scope_at(expected_scope).encloses(*this, scope_at(template_home))))
+          scope_at(expected_scope).encloses(scope_at(template_home))))
         return not_supported_because(
             n, "temp.mem.func",
             "the class template is declared in another scope");
@@ -1365,7 +1365,7 @@ AnalysisResult SemanticAnalysis::define_plain_member_template(
     SyntaxRef n, SyntaxRef definition, sema::Class c)
 {
     /* [class.mfct]/2: in a namespace scope enclosing the class definition */
-    if (!current_scope.encloses(*this, c.enclosing()))
+    if (!current_scope.encloses(c.enclosing()))
         return not_supported_because(n, "class.mfct",
                                      "a member template definition outside the "
                                      "class's enclosing namespaces");

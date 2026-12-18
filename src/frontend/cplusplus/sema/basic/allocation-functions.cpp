@@ -246,7 +246,7 @@ bool SemanticAnalysis::usual_global_allocation(sema::Function f,
                               name, static_cast<uint32_t>(strlen(name))) +
                           1;
         return entity_table[k.entity].name == wanted &&
-               declaring_scope(k.entity).std_namespace(*this);
+               declaring_scope(k.entity).std_namespace();
     };
     TypeIndex first = size;
     if (deallocation)

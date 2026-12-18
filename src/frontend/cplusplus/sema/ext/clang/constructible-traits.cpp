@@ -45,7 +45,7 @@ bool SemanticAnalysis::array_from_array(
         i++;
     }
     for (sema::Field field : c.data_members()) {
-        if (field.unnamed_bit_field(*this))
+        if (field.unnamed_bit_field())
             continue;
         if (i >= arguments.size())
             break;
@@ -143,7 +143,7 @@ bool SemanticAnalysis::default_initializer_pending(sema::Class c) const
     }
     if (!has)
         return false;
-    for (sema::Scope e = c.enclosing(); !e.global(); e = e.parent(*this)) {
+    for (sema::Scope e = c.enclosing(); !e.global(); e = e.parent()) {
         Optional<sema::Class> enc = as_class(e);
         if (!enc)
             break;

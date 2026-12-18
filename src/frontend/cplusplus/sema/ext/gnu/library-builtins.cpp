@@ -2616,7 +2616,7 @@ bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
     EntityIndex around = entity_table[t].enclosing;
     while (around && entity_table[around].inline_)
         around = entity_table[around].enclosing;
-    if (!scope_at(around).std_namespace(*this))
+    if (!scope_at(around).std_namespace())
         return false;
     const struct Type &shape = type_table[x.type.unqualified()];
     if (shape.kind != Type::Kind::Function || shape.parameter_count != 1)

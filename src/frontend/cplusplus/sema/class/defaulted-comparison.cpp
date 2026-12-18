@@ -363,8 +363,8 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     /* in namespace std, perhaps in an inline namespace of it */
     while (!scope.global() && is_namespace(declared_or_none(scope)) &&
            entity_table[scope].name && entity_table[scope].name != std_name)
-        scope = scope.parent(*this);
-    if (scope.global() || !scope.namespace_scope(*this))
+        scope = scope.parent();
+    if (scope.global() || !scope.namespace_scope())
         return 0;
     uint32_t n = c.name();
     if (n == tokens.files.identifiers.intern("strong_ordering", 15) + 1)

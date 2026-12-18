@@ -2039,7 +2039,7 @@ bool SemanticAnalysis::has_user_constructor_template(sema::Class c) const
 bool SemanticAnalysis::empty_list_uses_constructors(sema::Class c) const
 {
     /* std::initializer_list<E> itself: [dcl.init.list]/3.6 */
-    if (named(c, "initializer_list") && c.enclosing().std_namespace(*this))
+    if (named(c, "initializer_list") && c.enclosing().std_namespace())
         return true;
     bool initializer_list_constructor = false;
     for (sema::Function ctor : c.constructors()) {
@@ -2056,7 +2056,7 @@ bool SemanticAnalysis::empty_list_uses_constructors(sema::Class c) const
             p = &type_table[p->operand.unqualified()];
         if (p->kind == Type::Kind::ClassType &&
             named(declared_of(p->entity), "initializer_list") &&
-            declaring_scope(p->entity).std_namespace(*this))
+            declaring_scope(p->entity).std_namespace())
             initializer_list_constructor = true;
     }
     return initializer_list_constructor;
@@ -2099,7 +2099,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
        std::initializer_list<E>, the object is constructed as described
        below" */
     if (named(c, "initializer_list") &&
-        c.enclosing().std_namespace(*this)) {
+        c.enclosing().std_namespace()) {
         if (!c.instantiated())
             return not_supported_because(
                 list, "dcl.init.list",
@@ -2295,7 +2295,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         const struct Type &p0 = type_table[first.unqualified()];
         if (p0.kind == Type::Kind::ClassType && p0.entity != c &&
             named(declared_of(p0.entity), "initializer_list") &&
-            declaring_scope(p0.entity).std_namespace(*this)) {
+            declaring_scope(p0.entity).std_namespace()) {
             ilist_ctors.append(ctor);
             ilist_types.append(
                 QualifiedType::make(first.unqualified(), cv_none));
@@ -2321,7 +2321,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
             const struct Type &p0 = type_table[first.unqualified()];
             if (p0.kind != Type::Kind::ClassType ||
                 !named(declared_of(p0.entity), "initializer_list") ||
-                !declaring_scope(p0.entity).std_namespace(*this))
+                !declaring_scope(p0.entity).std_namespace())
                 continue;
             ilist_ctors.append(k);
             ilist_types.append(
@@ -2945,7 +2945,7 @@ AnalysisResult SemanticAnalysis::omitted_element_checks(SyntaxRef list,
    complete-class context of its class) */
 TokenIndex SemanticAnalysis::member_initializer_horizon(sema::Class cls) const
 {
-    for (sema::Scope c = cls; !c.global(); c = c.parent(*this))
+    for (sema::Scope c = cls; !c.global(); c = c.parent())
         if (entity_table[c].instantiation)
             return lookup_horizon;
     return {};
@@ -3176,7 +3176,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
            elements, which is not made */
         bool backed =
             named(declared_of(of_element.entity), "initializer_list") &&
-            declaring_scope(of_element.entity).std_namespace(*this);
+            declaring_scope(of_element.entity).std_namespace();
         for (EntityIndex k =
                  entity_table[of_element.entity].details().first_constructor;
              k; k = entity_table[k].details().next_constructor)

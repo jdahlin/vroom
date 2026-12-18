@@ -384,12 +384,12 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                declaration suppresses it): gtest's Message::operator<< with
                using ::operator<<) */
             bool block_using =
-                !found.found_in.namespace_scope(*this) &&
+                !found.found_in.namespace_scope() &&
                 entity_table[found.found_in].kind != Entity::Kind::ClassType &&
                 entity_table.bound_by_using(found.found_in, name);
             if (x.kind != Entity::Kind::Function ||
                 !is_namespace(declared_or_none(x.enclosing)) ||
-                (!found.found_in.namespace_scope(*this) && !block_using))
+                (!found.found_in.namespace_scope() && !block_using))
                 return not_supported_because(
                     n, "over.match.oper",
                     "a non-member operator name that is not a namespace-scope "
@@ -1062,8 +1062,8 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
             return true;
         scope = scope_at(o->entity);
     } else {
-        while (!scope.global() && !scope.namespace_scope(*this))
-            scope = scope.parent(*this);
+        while (!scope.global() && !scope.namespace_scope())
+            scope = scope.parent();
     }
     EntityIndex g = entity_table.find(
         scope, operator_name(PreprocessingOpOrPunc::ExclamationEqual));

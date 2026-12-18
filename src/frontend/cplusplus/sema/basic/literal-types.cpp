@@ -120,7 +120,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
     }
     bool union_initialized = false;
     for (sema::Field field : cls->data_members()) {
-        if (field.has_default_initializer(*this)) {
+        if (field.has_default_initializer()) {
             union_initialized = true;
             continue;
         }

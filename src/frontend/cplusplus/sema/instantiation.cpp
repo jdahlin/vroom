@@ -1192,8 +1192,8 @@ bool SemanticAnalysis::specializes_with_member_class(SyntaxRef specifier,
                                                      sema::Class c) const
 {
     sema::Scope outer = c.enclosing();
-    while (outer.class_scope(*this) && !entity_table[outer].instantiation)
-        outer = outer.parent(*this);
+    while (outer.class_scope() && !entity_table[outer].instantiation)
+        outer = outer.parent();
     if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType)
         return false;
     uint32_t name = c.name();
@@ -1307,8 +1307,8 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
         return;
     /* (X<T>::Y::Z: Y a member class of the specialization, at any depth,
        X<T>::Y::W::Z) */
-    while (outer.class_scope(*this) && !entity_table[outer].instantiation)
-        outer = outer.parent(*this);
+    while (outer.class_scope() && !entity_table[outer].instantiation)
+        outer = outer.parent();
     if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType ||
         !entity_table[outer].instantiation)
         return;

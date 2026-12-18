@@ -283,7 +283,7 @@ bool SemanticAnalysis::conversion_ignores_value_category(sema::Class c) const
     if (!cls)
         return false;
     for (sema::Base base : cls->bases())
-        if (!conversion_ignores_value_category(base.cls(*this)))
+        if (!conversion_ignores_value_category(base.cls()))
             return false;
     return std::ranges::none_of(
         overloads_of(own_conversion_functions(c)), [&](EntityIndex f) {
@@ -739,7 +739,7 @@ bool SemanticAnalysis::repeated_base_class(sema::Class c) const
         const sema::Class k = work.back();
         work.resize(work.size() - 1);
         for (sema::Base base : k.bases()) {
-            const sema::Class b = base.cls(*this);
+            const sema::Class b = base.cls();
             for (sema::Class x : seen)
                 if (x == b)
                     return true;
