@@ -935,6 +935,14 @@ const RunResult *result_of(const RunSummary &s, const char *id)
 
 } // namespace
 
+char *run_record_tool_digest()
+{
+    char *path = realpath("/proc/self/exe", nullptr);
+    if (!path)
+        return text_dup("unknown");
+    return file_digest(path);
+}
+
 int run_record_rerun(int argc, char **argv)
 {
     const char *directory = nullptr, *id = nullptr, *new_root = nullptr;

@@ -106,6 +106,9 @@ int run_record_report(int argc, char **argv);
 
 /* `vtest --rerun DIR --case ID`: run that one case again as recorded and compare: 0 it passes now, 1 the recorded failure
    reproduced (same outcome and stage), 2 a different outcome or no usable answer */
+/* the xxh3 digest of this running vtest, as the header of an archive records it */
+char *run_record_tool_digest();
+
 int run_record_rerun(int argc, char **argv);
 
 /* `vtest --prune PARENT --keep N`: remove the oldest run archives below PARENT (a subdirectory with a run.jsonl) beyond the N

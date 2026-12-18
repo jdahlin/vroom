@@ -250,13 +250,13 @@ char *judge_rerun()
         "{\"seq\":0,\"kind\":\"run\",\"version\":1,\"suite\":\"check-"
         "accounting\","
         "\"level\":\"-O2\",\"seed\":0,\"argv\":[\"%s\",\"suite\","
-        "\"check-accounting\",\"-q\"]}\n"
+        "\"check-accounting\",\"-q\"],\"tool_xxh3\":\"%s\"}\n"
         "{\"seq\":1,\"kind\":\"case\",\"id\":\"first-plain\"}\n"
         "{\"seq\":2,\"kind\":\"result\",\"id\":\"first-plain\",\"outcome\":"
         "\"FAIL\","
         "\"elapsed_ns\":1,\"stage\":\"judge\",\"detail\":\"it failed once\"}\n"
         "{\"seq\":3,\"kind\":\"end\",\"complete\":true}\n",
-        self.data());
+        self.data(), run_record_tool_digest());
     fclose(f);
     std::array<char *, 3> argv = {dir, const_cast<char *>("--case"),
                                   const_cast<char *>("first-plain")};
@@ -315,12 +315,12 @@ char *judge_rerun()
         "accounting\","
         "\"level\":\"-O2\",\"seed\":0,\"argv\":[\"%s/"
         "vtest\",\"suite\",\"check-accounting\",\"-q\"],"
-        "\"cwd\":\"%s\"}\n"
+        "\"cwd\":\"%s\",\"tool_xxh3\":\"%s\"}\n"
         "{\"seq\":1,\"kind\":\"case\",\"id\":\"first-plain\"}\n"
         "{\"seq\":2,\"kind\":\"result\",\"id\":\"first-plain\",\"outcome\":"
         "\"FAIL\","
         "\"elapsed_ns\":1}\n{\"seq\":3,\"kind\":\"end\",\"complete\":true}\n",
-        old_root, old_root);
+        old_root, old_root, run_record_tool_digest());
     fclose(h);
     std::array<char *, 3> plain = {relocated, const_cast<char *>("--case"),
                                    const_cast<char *>("first-plain")};
