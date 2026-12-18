@@ -17,13 +17,14 @@ namespace cplusplus
 /* class c's constructors of both chains, the trivial and deleted ones that
    nothing calls included */
 void SemanticAnalysis::every_constructor(sema::Class c,
-                                         OwnedArray<EntityIndex> &out) const
+                                         OwnedArray<sema::Function> &out) const
 {
     for (sema::Function ctor : c.constructors(*this))
         out.append(ctor);
     for (EntityIndex f = entity_table[c].details().first_uncalled_constructor;
          f; f = entity_table[f].details().next_constructor)
-        out.append(f);
+        if (Optional<sema::Function> function = as_function(f))
+            out.append(function.value());
 }
 
 /* whether f, a constructor or an operator= of class c, is its special
@@ -56,19 +57,20 @@ bool SemanticAnalysis::is_special_member(sema::Class c, sema::Declared f,
 
 /* class c's own special members of that kind */
 void SemanticAnalysis::declared_special_members(
-    sema::Class c, ImplicitMember kind, OwnedArray<EntityIndex> &out) const
+    sema::Class c, ImplicitMember kind, OwnedArray<sema::Function> &out) const
 {
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Function> declared;
     if (assigns(kind)) {
         uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
         for (EntityIndex f = entity_table.find(c, name);
              f && entity_table[f].enclosing == c;
              f = entity_table[f].details().next_overload)
-            declared.append(f);
+            if (Optional<sema::Function> function = as_function(f))
+                declared.append(function.value());
     } else {
         every_constructor(c, declared);
     }
-    for (EntityIndex f : declared)
+    for (sema::Function f : declared)
         if (is_special_member(c, declared_of(f), kind))
             out.append(f);
 }
@@ -77,11 +79,11 @@ void SemanticAnalysis::declared_special_members(
    not satisfied, nor a defaulted move one that is deleted
    ([over.match.funcs]/8) */
 void SemanticAnalysis::special_members(sema::Class c, ImplicitMember kind,
-                                       OwnedArray<EntityIndex> &out) const
+                                       OwnedArray<sema::Function> &out) const
 {
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Function> declared;
     declared_special_members(c, kind, declared);
-    for (EntityIndex f : declared)
+    for (sema::Function f : declared)
         if (!entity_table[f].constraint_unsatisfied &&
             !ignored_by_overload_resolution(function_of(f)))
             out.append(f);
@@ -104,10 +106,10 @@ bool SemanticAnalysis::ignored_by_overload_resolution(sema::Function f) const
    most constrained are eligible ([over.match.best]/2.7 never selects the
    others): the rest are marked as if not satisfied */
 void SemanticAnalysis::keep_most_constrained(
-    const OwnedArray<EntityIndex> &functions)
+    const OwnedArray<sema::Function> &functions)
 {
-    for (EntityIndex f : functions)
-        for (EntityIndex o : functions) {
+    for (sema::Function f : functions)
+        for (sema::Function o : functions) {
             const Entity &x = entity_table[f];
             const Entity &y = entity_table[o];
             if (o != f && y.trailing_requires && !y.constraint_unsatisfied &&
@@ -123,12 +125,12 @@ void SemanticAnalysis::keep_most_constrained(
 /* [over.match.funcs]/8: f, when it is ignored, leaves an unconstrained one of
    its signature that keep_most_constrained took out a candidate again */
 void SemanticAnalysis::yield_if_ignored(
-    sema::Function f, const OwnedArray<EntityIndex> &functions)
+    sema::Function f, const OwnedArray<sema::Function> &functions)
 {
     if (!entity_table[f].trailing_requires ||
         !ignored_by_overload_resolution(f))
         return;
-    for (EntityIndex o : functions) {
+    for (sema::Function o : functions) {
         Entity &x = entity_table[o];
         if (!x.trailing_requires && !x.implicit &&
             x.same_qualifiers(entity_table[f]) &&
@@ -143,11 +145,11 @@ void SemanticAnalysis::yield_if_ignored(
 Optional<sema::Function>
 SemanticAnalysis::user_declared_member(sema::Class c, ImplicitMember kind) const
 {
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     declared_special_members(c, kind, members);
     EntityIndex found;
     /* (one whose constraints are not satisfied is declared too) */
-    for (EntityIndex f : members)
+    for (sema::Function f : members)
         if ((!entity_table[f].implicit || entity_table[f].defaulted) &&
             (!found || (entity_table[found].constraint_unsatisfied &&
                         !entity_table[f].constraint_unsatisfied)))
@@ -159,10 +161,10 @@ SemanticAnalysis::user_declared_member(sema::Class c, ImplicitMember kind) const
    deleted there ([dcl.fct.def.default]/5) */
 bool SemanticAnalysis::user_provided_copy_assignment(sema::Class c) const
 {
-    OwnedArray<EntityIndex> operators;
+    OwnedArray<sema::Function> operators;
     special_members(c, ImplicitMember::CopyAssignment, operators);
     bool provided = false;
-    for (EntityIndex f : operators)
+    for (sema::Function f : operators)
         if (!entity_table[f].implicit)
             provided |= !function_of(f).deleted_as_declared(*this);
     return provided;
@@ -172,7 +174,7 @@ bool SemanticAnalysis::user_provided_copy_assignment(sema::Class c) const
    resolution considers */
 bool SemanticAnalysis::declares_move_constructor(sema::Class c) const
 {
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, ImplicitMember::MoveConstructor, members);
     return !members.empty();
 }
@@ -180,7 +182,7 @@ bool SemanticAnalysis::declares_move_constructor(sema::Class c) const
 /* whether class c's default constructor is declared explicit */
 bool SemanticAnalysis::explicit_default_constructor(sema::Class c) const
 {
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, ImplicitMember::DefaultConstructor, members);
     return !members.empty() && entity_table[members[0]].explicit_;
 }
@@ -210,10 +212,10 @@ bool SemanticAnalysis::copies_from_const(sema::Class c,
 {
     if (bytewise_member(c, kind))
         return true;
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, kind, members);
     bool takes_const = false;
-    for (EntityIndex f : members) {
+    for (sema::Function f : members) {
         QualifiedType p = signature(f).parameters()[0];
         const struct Type &r = type_table[p.unqualified()];
         takes_const |= r.kind != Type::Kind::LvalueReference ||
@@ -263,12 +265,12 @@ SemanticAnalysis::ImplicitMember SemanticAnalysis::copying(ImplicitMember kind)
 bool SemanticAnalysis::trivially_declared(sema::Class c, ImplicitMember kind,
                                           bool usable) const
 {
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, kind, members);
     if (members.empty())
         special_members(c, copying(kind), members);
     bool trivial = !members.empty() || bytewise_member(c, kind);
-    for (EntityIndex f : members)
+    for (sema::Function f : members)
         trivial &=
             entity_table[f].trivial && !(usable && entity_table[f].deleted);
     return trivial;
@@ -369,10 +371,10 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
     if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
         kind = copying(kind);
         /* (a use would report the error at e's class) */
-        OwnedArray<EntityIndex> members;
+        OwnedArray<sema::Function> members;
         const sema::Class k_class = k.value();
         special_members(k_class, kind, members);
-        for (EntityIndex f : members)
+        for (sema::Function f : members)
             if (entity_table[f].implicit && entity_table[f].deleted)
                 return {.use = SpecialMemberChoice::Use::Deleted,
                         .trivial = trivially_declared(k_class, kind)};

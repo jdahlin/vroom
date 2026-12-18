@@ -1384,7 +1384,7 @@ AnalysisResult SemanticAnalysis::select_destructor(sema::Class c, SyntaxRef n,
                                                    sema::Function prior,
                                                    sema::Function made)
 {
-    OwnedArray<EntityIndex> prospective;
+    OwnedArray<sema::Function> prospective;
     prospective.append(prior);
     prospective.append(made);
     keep_most_constrained(prospective);
@@ -1555,9 +1555,9 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
     SyntaxRef requires_clause = n.function_definition().requires_clause();
     /* [class.mem]/5: a member shall not be declared twice in the member
        specification (with other constraints, it is another) */
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Function> declared;
     every_constructor(c, declared);
-    for (EntityIndex k : declared)
+    for (sema::Function k : declared)
         if (!requires_clause && !entity_table[k].constraint_unsatisfied &&
             !entity_table[k].trailing_requires &&
             same_signature(function_of(k), type))
@@ -1995,10 +1995,10 @@ AnalysisResult SemanticAnalysis::construct(
     /* [over.match.ctor]/1: "the candidate functions are all the
        constructors of the class of the object being initialized" */
     OwnedArray<OverloadCandidate> candidates;
-    OwnedArray<EntityIndex> constructors;
+    OwnedArray<sema::Function> constructors;
     const sema::Class cls = c;
     every_constructor(cls, constructors);
-    for (EntityIndex k : constructors) {
+    for (sema::Function k : constructors) {
         /* [over.match.ctor]/1: "For copy-initialization (including
            default initialization in the context of copy-initialization),
            the candidate functions are all the converting constructors
@@ -3624,7 +3624,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
                               "non-trivial destruction",
                               "ext:gnu_zero_length_array");
     }
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Function> declared;
     every_constructor(c, declared);
     keep_most_constrained(declared);
     OwnedArray<sema::Class> classes;
@@ -3681,9 +3681,9 @@ bool SemanticAnalysis::user_declares_constructor(sema::Class c) const
 {
     const EntityDetails &d = entity_table[c].details();
     bool declares = d.constructor_template || d.constructor_templates;
-    OwnedArray<EntityIndex> constructors;
+    OwnedArray<sema::Function> constructors;
     every_constructor(c, constructors);
-    for (EntityIndex f : constructors)
+    for (sema::Function f : constructors)
         declares |= !entity_table[f].implicit || entity_table[f].defaulted;
     return declares;
 }
@@ -3752,13 +3752,13 @@ AnalysisResult SemanticAnalysis::implicit_constructors(sema::Class c,
     const bool cxx11 =
         tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     declare_implicit_constructors(c);
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Function> declared;
     every_constructor(c, declared);
     entity_table.set(entity_table[c],
                      &EntityDetails::first_uncalled_constructor, EntityIndex());
     entity_table.set(entity_table[c], &EntityDetails::first_constructor,
                      EntityIndex());
-    for (EntityIndex f : declared) {
+    for (sema::Function f : declared) {
         ImplicitMember kind = ImplicitMember::CopyConstructor;
         if (is_special_member(c, declared_of(f),
                               ImplicitMember::DefaultConstructor))

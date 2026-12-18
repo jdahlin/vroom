@@ -2315,9 +2315,9 @@ bool SemanticAnalysis::is_aggregate(sema::Class c) const
     if (x.details().constructor_template || x.details().constructor_templates ||
         x.inherits_constructors)
         return false;
-    OwnedArray<EntityIndex> constructors;
+    OwnedArray<sema::Function> constructors;
     every_constructor(c, constructors);
-    for (EntityIndex constructor : constructors) {
+    for (sema::Function constructor : constructors) {
         const Entity &f = entity_table[constructor];
         if (f.implicit && !f.defaulted)
             continue;

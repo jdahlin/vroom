@@ -3614,9 +3614,9 @@ class SemanticAnalysis
     bool template_beside_deleted_copy(sema::Class c) const;
     bool declares_move_constructor(sema::Class c) const;
     void declared_special_members(sema::Class c, ImplicitMember kind,
-                                  OwnedArray<EntityIndex> &out) const;
+                                  OwnedArray<sema::Function> &out) const;
     void special_members(sema::Class c, ImplicitMember kind,
-                         OwnedArray<EntityIndex> &out) const;
+                         OwnedArray<sema::Function> &out) const;
     void sequence_right_first(ExpressionMeaning &m);
     bool trivial_member(sema::Class c, ImplicitMember kind) const;
     bool explicit_default_constructor(sema::Class c) const;
@@ -8359,9 +8359,9 @@ class SemanticAnalysis
     struct SpecialMemberJudgement {
         bool deleted = false, trivial = true, non_throwing = true;
     };
-    void keep_most_constrained(const OwnedArray<EntityIndex> &functions);
+    void keep_most_constrained(const OwnedArray<sema::Function> &functions);
     void yield_if_ignored(sema::Function f,
-                          const OwnedArray<EntityIndex> &functions);
+                          const OwnedArray<sema::Function> &functions);
     SpecialMemberChoice try_special_member(QualifiedType type,
                                            ImplicitMember kind,
                                            Qualifiers source_cv);
@@ -8379,7 +8379,8 @@ class SemanticAnalysis
     /* a special member is judged without its exception specification */
     bool exceptions_unasked = false;
     void judge_member(sema::Class c, sema::Function f, ImplicitMember kind);
-    void every_constructor(sema::Class c, OwnedArray<EntityIndex> &out) const;
+    void every_constructor(sema::Class c,
+                           OwnedArray<sema::Function> &out) const;
     bool is_special_member(sema::Class c, sema::Declared f,
                            ImplicitMember kind) const;
     bool user_declared_destructor(sema::Class c) const;

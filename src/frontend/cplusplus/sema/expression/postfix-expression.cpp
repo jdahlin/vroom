@@ -4495,11 +4495,11 @@ SemanticAnalysis::ellipsis_argument(SyntaxRef n, ExpressionMeaning &e,
             argument_type.kind == Type::Kind::ClassType &&
             argument_type.entity && !instantiation_depth && !substituting) {
             bool any = false, usable = false;
-            OwnedArray<EntityIndex> constructors;
+            OwnedArray<sema::Function> constructors;
             const sema::Class argument_type_class =
                 class_of(argument_type.entity);
             every_constructor(argument_type_class, constructors);
-            for (EntityIndex k : constructors)
+            for (sema::Function k : constructors)
                 if (copy_or_move_constructor(argument_type_class,
                                              function_of(k))) {
                     any = true;

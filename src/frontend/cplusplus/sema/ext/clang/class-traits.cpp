@@ -258,7 +258,7 @@ bool SemanticAnalysis::gnu_member_trait(int which, sema::Class c, bool &answer)
     default:
         return false;
     }
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, kind, members);
     /* ([class.copy.ctor]/8, [class.copy.assign]/4: a class with another
        special member of the user's has no implicit move one) */
@@ -270,7 +270,7 @@ bool SemanticAnalysis::gnu_member_trait(int which, sema::Class c, bool &answer)
     const bool exists = !members.empty() || (bytewise_member(c, kind) &&
                                              (moves || copying(kind) == kind));
     bool trivial = exists || !needs_existence, throws = false, known = true;
-    for (EntityIndex f : members) {
+    for (sema::Function f : members) {
         const Entity &x = entity_table[f];
         trivial &= x.trivial;
         if (x.deleted)
@@ -1428,10 +1428,10 @@ bool SemanticAnalysis::class_head_has_trivial_abi(SyntaxRef head) const
    deleted */
 bool SemanticAnalysis::copy_or_move_available(sema::Class c) const
 {
-    OwnedArray<EntityIndex> constructors;
+    OwnedArray<sema::Function> constructors;
     every_constructor(c, constructors);
     bool available = entity_table[c].bytewise_construction;
-    for (EntityIndex k : constructors)
+    for (sema::Function k : constructors)
         available |= !entity_table[k].deleted &&
                      copy_or_move_constructor(c, function_of(k));
     return available;
@@ -1483,9 +1483,9 @@ bool SemanticAnalysis::passable_through_ellipsis(sema::Class c) const
         return false;
     if (!copies_from_const(c, ImplicitMember::CopyConstructor))
         return false;
-    OwnedArray<EntityIndex> constructors;
+    OwnedArray<sema::Function> constructors;
     every_constructor(c, constructors);
-    for (EntityIndex k : constructors)
+    for (sema::Function k : constructors)
         /* (a private or protected one is accessed from the call's context,
            which is not decided here: not passed) */
         if ((entity_table[k].deleted ||
@@ -1771,7 +1771,7 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         known = false;
         return false;
     }
-    OwnedArray<EntityIndex> constructors;
+    OwnedArray<sema::Function> constructors;
     special_members(members, ImplicitMember::CopyConstructor, constructors);
     if (!defaulted_pair && !cpp26 && !constructors.empty() &&
         entity_table[constructors[0]].deleted) {

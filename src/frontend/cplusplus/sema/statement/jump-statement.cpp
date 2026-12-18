@@ -336,10 +336,10 @@ bool SemanticAnalysis::template_beside_deleted_copy(sema::Class c) const
          !x.details().constructor_templates) ||
         !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
         return false;
-    OwnedArray<EntityIndex> copies;
+    OwnedArray<sema::Function> copies;
     special_members(c, ImplicitMember::CopyConstructor, copies);
     bool deleted = false;
-    for (EntityIndex k : copies)
+    for (sema::Function k : copies)
         deleted |= entity_table[k].deleted;
     return deleted;
 }

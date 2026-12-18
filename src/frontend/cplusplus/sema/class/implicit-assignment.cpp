@@ -221,12 +221,12 @@ bool SemanticAnalysis::declares_implicit_move(sema::Class c,
  */
 void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
 {
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Function> declared;
     special_members(c, ImplicitMember::CopyAssignment, declared);
     special_members(c, ImplicitMember::MoveAssignment, declared);
     /* ([temp.constr.decl]/3 leaves a member's constraint for its use; which
        special members are eligible is known from the class's end) */
-    for (EntityIndex f : declared)
+    for (sema::Function f : declared)
         constraint_unsatisfied_now(function_of(f));
     keep_most_constrained(declared);
     const bool deletes_copy =

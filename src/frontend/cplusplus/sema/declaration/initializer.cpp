@@ -3156,7 +3156,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
     }
     /* (an aggregate's defaulted private default constructor is not
        named) */
-    OwnedArray<EntityIndex> defaults;
+    OwnedArray<sema::Function> defaults;
     if (of_element.kind == Type::Kind::ClassType)
         special_members(class_of(of_element.entity),
                         ImplicitMember::DefaultConstructor, defaults);

@@ -120,7 +120,7 @@ bool SemanticAnalysis::destructor_deleted_in(
    defaulted copy and move constructors (/1: no default one) */
 bool SemanticAnalysis::default_constructor_deleted(sema::Class c) const
 {
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Function> members;
     special_members(c, ImplicitMember::DefaultConstructor, members);
     const EntityDetails &d = entity_table[c].details();
     if (members.empty())
