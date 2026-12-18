@@ -532,7 +532,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                    operator& of a flag enumeration for a unary &) viable */
                 if (signature(e).parameter_count() != count + extra)
                     continue;
-                uint32_t d = entity_table[e].first_declaration;
+                DeclarationIndex d = entity_table[e].first_declaration;
                 if (entity_table[e].enclosing != found.found_in || !d ||
                     entity_table.declaration(d).node.first_token() <=
                         lookup_horizon) {
@@ -580,7 +580,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                             type_table[operand(k).type.unqualified()];
                         if (t.kind != Type::Kind::ClassType)
                             continue;
-                        uint32_t first =
+                        DeclarationIndex first =
                             entity_table[t.entity].first_declaration;
                         if (first &&
                             entity_table.declaration(first).node.first_token() >

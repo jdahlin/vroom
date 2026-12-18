@@ -127,6 +127,22 @@ class Declared : public Node
     /* [class.access]: a member's */
     Access access() const;
     bool defined() const;
+    /* the chain of its declarations: 0 when it has none, else the first,
+       each followed by next_declaration (0 at the end) */
+    DeclarationIndex first_declaration() const;
+    DeclarationIndex next_declaration(DeclarationIndex declaration) const;
+    /* the syntax of one of them */
+    SyntaxRef declaration_node(DeclarationIndex declaration) const;
+    /* the function whose definition a block-scope entity is declared in, 0
+       for an entity not in a function */
+    EntityIndex enclosing_function() const;
+    /* [impl.clang] (clang's VisibleNoLinkage): whether a local class or
+       closure type (or a class nested in one) is named in other translation
+       units */
+    bool visible_local_class() const;
+    /* [dcl.typedef]/1: a typedef-name, class or enumeration: what a type is
+       named by */
+    bool names_type() const;
 
   protected:
     using Node::Node;
@@ -156,6 +172,40 @@ template <typename Handle> class Declaring : public Handle
     }
     Entity &record() const;
     SemanticAnalysis *writer{};
+};
+
+/* a held name or another declared entity whose reasons are recorded */
+class DeclaredDeclaration : public Declaring<Declared>
+{
+  public:
+    /* why a declaration that held the name was refused */
+    void declare_held_because(const char *subclause) const;
+    /* a name that member function templates hold: no entity of its own */
+    void declare_held_by_template() const;
+    /* the entity a friend or block declaration hides, and its overload set */
+    void declare_hidden_type(EntityIndex hidden) const;
+    void declare_next_overload(EntityIndex next) const;
+    /* [basic.link]/4.3 */
+    void declare_unnamed_type_linkage(bool unnamed) const;
+    /* [dcl.typedef]/9: the name an unnamed class has for linkage */
+    void declare_linkage_name(uint32_t name) const;
+    void declare_exceptions(const ExceptionSpecification &declared) const;
+    void declare_inline() const;
+    void declare_constexpr(bool immediate) const;
+    /* its parameters name a template argument */
+    void declare_argument_bound(bool bound) const;
+    /* [basic.stc.auto]/1 */
+    void declare_automatic(bool automatic) const;
+    /* [dcl.link]/5 */
+    void declare_c_language_linkage() const;
+    /* one more declaration of it, at NODE */
+    void add_declaration(SyntaxRef node) const;
+    /* its name bound in SCOPE (the scope's one binding of the name) */
+    void bind_in(Scope scope) const;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
 };
 
 } // namespace cplusplus::sema

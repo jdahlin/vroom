@@ -49,7 +49,7 @@ bool SemanticAnalysis::copy_reads_nothing(sema::Class c,
 bool sema::Function::defaulted_as_declared() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    uint32_t d = analysis.entity_table[id].first_declaration;
+    DeclarationIndex d = analysis.entity_table[id].first_declaration;
     if (!d)
         return false;
     auto definition =
@@ -945,7 +945,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
         function_of(index_of(chosen)).deleted_as_declared())
         return true;
     bool defaulted = false;
-    for (uint32_t d = entity_table[chosen].first_declaration; d;
+    for (DeclarationIndex d = entity_table[chosen].first_declaration; d;
          d = entity_table.declaration(d).next) {
         auto definition =
             entity_table.declaration(d).node.function_definition();

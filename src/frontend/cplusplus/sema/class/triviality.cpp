@@ -89,7 +89,7 @@ bool SemanticAnalysis::elided_destructor(sema::Function d) const
             destroys(class_of(type_table[t.unqualified()].entity)))
             return false;
     }
-    for (uint32_t k = x.first_declaration; k;
+    for (DeclarationIndex k = x.first_declaration; k;
          k = entity_table.declaration(k).next) {
         auto definition =
             entity_table.declaration(k).node.function_definition();

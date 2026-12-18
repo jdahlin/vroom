@@ -57,6 +57,28 @@ inline bool SemanticAnalysis::destructor_inaccessible(sema::Class c) const
            !accessible(declared_of(index_of(destructor_of(c))),
                        class_or_none(c));
 }
+inline sema::DeclaredDeclaration
+SemanticAnalysis::declaration_of(sema::Declared d)
+{
+    return {*this, d.index()};
+}
+inline sema::ScopeDeclaration SemanticAnalysis::declaration_of(sema::Scope s)
+{
+    return {*this, s.index()};
+}
+inline sema::DeclaredDeclaration
+SemanticAnalysis::new_held_name(uint32_t name, sema::Scope scope)
+{
+    return {*this, entity_table.make(Entity::Kind::None, name, scope)};
+}
+
+inline sema::DeclaredDeclaration SemanticAnalysis::new_entity(Entity::Kind kind,
+                                                              uint32_t name,
+                                                              sema::Scope scope)
+{
+    return {*this, entity_table.make(kind, name, scope)};
+}
+
 inline sema::Declared SemanticAnalysis::declared_of(EntityIndex e) const
 {
     VCHECK(e);

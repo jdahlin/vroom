@@ -7,7 +7,29 @@
 
 #include "frontend/cplusplus/sema/declared-type.h"
 
-namespace cplusplus::sema
+namespace cplusplus
+{
+
+/* ---- name lookup ([basic.lookup]) ---- */
+/* which declarations a lookup considers */
+enum class LookupFilter : uint8_t {
+    /* all ([basic.lookup]/1) */
+    Any,
+    /* [basic.lookup.elab]/1: "ignoring any non-type names that have
+       been declared" */
+    Types,
+    /* [basic.lookup.qual]/1: "lookup of the name preceding that ::
+       considers only namespaces, types, and templates whose
+       specializations are types" */
+    Scopes,
+    /* [basic.lookup.udir]/1: "only namespace names are considered" */
+    Namespaces,
+    /* [over.match.oper]/3.2: "all member functions are ignored": the
+       scopes of classes are not searched */
+    NonMembers,
+};
+
+namespace sema
 {
 
 /* [basic.scope]: a namespace, class, function or block whose names are
@@ -47,6 +69,13 @@ class Scope : public Node
     bool within_unnamed_namespace() const;
     /* [namespace.std]/1: namespace std of the global namespace */
     bool std_namespace() const;
+    /* the entity bound to NAME directly in this scope, 0 when none */
+    EntityIndex bound(uint32_t name) const;
+    /* NAME is bound here by a using-declaration, not declared here */
+    bool bound_by_using(uint32_t name) const;
+    /* what NAME is bound to in this scope itself, as the filter sees it
+       (none if nothing; [basic.lookup]) */
+    Optional<Declared> find(uint32_t name, LookupFilter filter) const;
     /* [namespace.def]/7: scope or an element of its inline namespace set */
     bool in_inline_namespace_set_of(Scope scope) const;
 
@@ -66,6 +95,12 @@ class ScopeDeclaration : public Scope
     /* [basic.scope.param], [basic.scope.temp] */
     void declare_parameter_scope() const;
     void declare_template_scope() const;
+    /* not all its names are known from now on, for this subclause's reason
+       (the first reason stays) */
+    void declare_unknown_names(const char *subclause) const;
+    /* a block scope: the scope whose names it may conflict with, and
+       whether it is a function's parameter scope */
+    void declare_block_scope(EntityIndex conflicts, bool parameters) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;
@@ -77,6 +112,8 @@ class ScopeDeclaration : public Scope
     SemanticAnalysis *writer{};
 };
 
-} // namespace cplusplus::sema
+} // namespace sema
+
+} // namespace cplusplus
 
 #endif

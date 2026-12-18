@@ -2184,7 +2184,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             for (EntityIndex d : declared) {
                 bool late = false, before = false;
                 for (EntityIndex o : overloads_of(d)) {
-                    uint32_t at = entity_table[o].first_declaration;
+                    DeclarationIndex at = entity_table[o].first_declaration;
                     if (at && entity_table.declaration(at).node.first_token() >
                                   lookup_horizon)
                         late = true;

@@ -1751,7 +1751,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        function's local
        needs the function emitted with it: not analysed) */
     if (local_static) {
-        EntityIndex owner = enclosing_function(entity_table, e);
+        EntityIndex owner = declared_of(e).enclosing_function();
         local_static =
             owner && !entity_table[owner].instantiation &&
             (!entity_table[owner].inline_ ||

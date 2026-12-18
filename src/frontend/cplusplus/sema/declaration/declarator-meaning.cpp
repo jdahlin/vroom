@@ -1890,7 +1890,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
 /* whether the node is one of the entity's declarations */
 bool SemanticAnalysis::declared_by(sema::Declared e, SyntaxRef node) const
 {
-    for (uint32_t d = entity_table[e].first_declaration; d;
+    for (DeclarationIndex d = entity_table[e].first_declaration; d;
          d = entity_table.declaration(d).next)
         if (entity_table.declaration(d).node == node)
             return true;

@@ -35,6 +35,33 @@ inline bool Declared::defined() const
 {
     return entity().defined;
 }
+inline DeclarationIndex Declared::first_declaration() const
+{
+    return entity().first_declaration;
+}
+inline EntityIndex Declared::enclosing_function() const
+{
+    return cplusplus::enclosing_function(current_analysis().entity_table, id);
+}
+inline bool Declared::names_type() const
+{
+    const Entity::Kind k = entity().kind;
+    return k == Entity::Kind::TypedefName || k == Entity::Kind::ClassType ||
+           k == Entity::Kind::Enumeration;
+}
+inline bool Declared::visible_local_class() const
+{
+    return cplusplus::visible_local_class(current_analysis().entity_table, id);
+}
+inline DeclarationIndex
+Declared::next_declaration(DeclarationIndex declaration) const
+{
+    return current_analysis().entity_table.declaration(declaration).next;
+}
+inline SyntaxRef Declared::declaration_node(DeclarationIndex declaration) const
+{
+    return current_analysis().entity_table.declaration(declaration).node;
+}
 template <typename Handle> inline Entity &Declaring<Handle>::record() const
 {
     return writer->entity_table[this->id];
@@ -57,6 +84,67 @@ inline void Declaring<Handle>::declare_linkage(Entity::Linkage declared) const
 template <typename Handle> inline void Declaring<Handle>::define() const
 {
     this->record().defined = true;
+}
+
+inline void
+DeclaredDeclaration::declare_held_because(const char *subclause) const
+{
+    writer->entity_table.set(record(), &EntityDetails::held_because, subclause);
+}
+inline void DeclaredDeclaration::declare_hidden_type(EntityIndex hidden) const
+{
+    writer->entity_table.set(record(), &EntityDetails::hidden_type, hidden);
+}
+inline void DeclaredDeclaration::declare_next_overload(EntityIndex next) const
+{
+    writer->entity_table.set(record(), &EntityDetails::next_overload, next);
+}
+inline void
+DeclaredDeclaration::declare_unnamed_type_linkage(bool unnamed) const
+{
+    record().unnamed_type_linkage = unnamed;
+}
+inline void DeclaredDeclaration::declare_linkage_name(uint32_t name) const
+{
+    writer->entity_table.set(record(), &EntityDetails::linkage_name, name);
+}
+inline void DeclaredDeclaration::declare_exceptions(
+    const ExceptionSpecification &declared) const
+{
+    record().exceptions = declared;
+}
+inline void DeclaredDeclaration::declare_inline() const
+{
+    record().inline_ = true;
+}
+inline void DeclaredDeclaration::declare_constexpr(bool immediate) const
+{
+    record().constexpr_ = true;
+    record().immediate = immediate;
+}
+inline void DeclaredDeclaration::declare_argument_bound(bool bound) const
+{
+    record().argument_bound = bound;
+}
+inline void DeclaredDeclaration::declare_automatic(bool automatic) const
+{
+    record().automatic = automatic;
+}
+inline void DeclaredDeclaration::declare_c_language_linkage() const
+{
+    writer->entity_table.give_c_linkage(id);
+}
+inline void DeclaredDeclaration::add_declaration(SyntaxRef node) const
+{
+    writer->entity_table.add_declaration(id, node);
+}
+inline void DeclaredDeclaration::bind_in(Scope scope) const
+{
+    writer->entity_table.bind(scope.index(), name(), id);
+}
+inline void DeclaredDeclaration::declare_held_by_template() const
+{
+    record().held_by_template = true;
 }
 
 } // namespace cplusplus::sema

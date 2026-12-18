@@ -818,7 +818,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     /* [dcl.fct.def.delete]/4: = delete on the specialization's first
        declaration; no body to analyse */
     if (deleted_body) {
-        uint32_t first = entity_table[e].first_declaration;
+        DeclarationIndex first = entity_table[e].first_declaration;
         if (first && entity_table.declaration(first).node != inner)
             return ill_formed(n,
                               "deleted definition shall be the first "
@@ -2524,8 +2524,8 @@ AnalysisResult SemanticAnalysis::named_specialization(
                            symbol_flags);
         /* its first declaration is this one, not the template's
            (clang's name of it, which a lookup claim gives) */
-        entity_table[e].first_declaration = 0;
-        entity_table[e].last_declaration = 0;
+        entity_table[e].first_declaration = {};
+        entity_table[e].last_declaration = {};
         entity_table.add_declaration(index_of(e), declaration);
         for (DeclaredName &x : declared_names)
             if (index_of(x.entity) == index_of(e)) {
@@ -3291,7 +3291,7 @@ EntityIndex SemanticAnalysis::most_constrained_of_type(
 bool SemanticAnalysis::declared_unknown_bound(sema::Variable v,
                                               TokenIndex name) const
 {
-    uint32_t d = entity_table[v].first_declaration;
+    DeclarationIndex d = entity_table[v].first_declaration;
     if (!d)
         return false;
     SyntaxRef node = entity_table.declaration(d).node;
@@ -3423,7 +3423,7 @@ SemanticAnalysis::class_explicitly_instantiated(const Entity &x) const
    which an explicit specialization for the class replaces */
 bool SemanticAnalysis::defined_by_class_pattern(EntityIndex e) const
 {
-    const uint32_t first = entity_table[e].first_declaration;
+    const DeclarationIndex first = entity_table[e].first_declaration;
     const Entity &owner = entity_table[entity_table[e].enclosing];
     if (!first || !owner.instantiation)
         return false;

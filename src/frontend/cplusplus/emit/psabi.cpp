@@ -79,8 +79,8 @@ void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
        or before the body */
     TokenIndex first{};
     SyntaxElement definition;
-    for (uint32_t d = analysis.entity_table[declared].first_declaration; d;
-         d = analysis.entity_table.declaration(d).next) {
+    for (DeclarationIndex d = analysis.entity_table[declared].first_declaration;
+         d; d = analysis.entity_table.declaration(d).next) {
         SyntaxElement n = analysis.entity_table.declaration(d).node;
         if (n.first_token() <= body.at && n.first_token() >= first) {
             first = n.first_token();

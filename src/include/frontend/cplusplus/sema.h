@@ -78,6 +78,8 @@ inline TypeIndex type_index_in(uint64_t field)
 
 /* an entity of the translation unit; 0 is no entity */
 using EntityIndex = TableIndex<struct EntityTag>;
+/* one of an entity's declarations (EntityDeclaration), 0 for none */
+using DeclarationIndex = TableIndex<struct DeclarationTag>;
 
 /* a node of the semantic tree (SemanticTree); 0 is no node */
 using SemanticIndex = TableIndex<struct SemanticTag>;
@@ -1075,7 +1077,7 @@ struct Entity {
     EntityIndex conflicts = 0;
     /* [basic.link]: its declarations, in order, are a chain through
        `declarations`: the first and the last */
-    uint32_t first_declaration = 0, last_declaration = 0;
+    DeclarationIndex first_declaration, last_declaration;
     /* the semantic tree of its definition: a function's
        semantic_node::Kind::FunctionBody, a variable's initializer (0: none) */
     SemanticIndex definition;
@@ -1476,7 +1478,7 @@ struct VtableGroup {
 struct EntityDeclaration {
     SyntaxRef node = 0;
     /* the entity's next declaration, 0 at the last */
-    uint32_t next = 0;
+    DeclarationIndex next;
 };
 
 class Entities
@@ -1569,9 +1571,9 @@ class Entities
         }
         return records[e];
     }
-    const EntityDeclaration &declaration(uint32_t d) const
+    const EntityDeclaration &declaration(DeclarationIndex d) const
     {
-        return declarations[d];
+        return declarations[d.index()];
     }
     uint32_t size() const
     {
@@ -3135,6 +3137,24 @@ class SemanticAnalysis
     Optional<sema::Namespace> as_namespace(EntityIndex e) const;
     sema::Namespace namespace_of(EntityIndex e) const;
     sema::FunctionDeclaration new_function(uint32_t name, sema::Scope scope);
+    /* the writer of an existing function's declaration */
+    sema::FunctionDeclaration declaration_of(sema::Function f);
+    sema::DeclaredDeclaration declaration_of(sema::Declared d);
+    sema::ScopeDeclaration declaration_of(sema::Scope s);
+    sema::DeclaredDeclaration new_held_name(uint32_t name, sema::Scope scope);
+    /* an entity of KIND, made in SCOPE, its facts recorded through the handle */
+    sema::DeclaredDeclaration new_entity(Entity::Kind kind, uint32_t name,
+                                         sema::Scope scope);
+    /* the entity with C language linkage of that name and kind, 0 if none */
+    EntityIndex c_linkage_entity(uint32_t name, Entity::Kind kind) const
+    {
+        return entity_table.find_c_linkage(name, kind);
+    }
+    /* how many entities the table holds (entities are numbered from 0) */
+    uint32_t entity_count() const
+    {
+        return entity_table.size();
+    }
     sema::VariableDeclaration new_variable(uint32_t name, sema::Scope scope);
     sema::TypedefDeclaration new_typedef(uint32_t name, sema::Scope scope);
     sema::NamespaceDeclaration new_namespace(uint32_t name, sema::Scope scope);
@@ -3563,6 +3583,7 @@ class SemanticAnalysis
        analysis cannot tell; basic/literal-types.cpp) */
     Constness literal_type(QualifiedType t) const;
     Constness implicit_default_constexpr(sema::Class c) const;
+    Constness subobject_default_constexpr(sema::Class k) const;
     Constness literal_class(sema::Class c) const;
     /* [special]: which special member functions are trivial
        (class/triviality.cpp) */
@@ -4364,22 +4385,6 @@ class SemanticAnalysis
     EntityIndex lookup(uint32_t name) const;
     /* ---- name lookup ([basic.lookup], basic/name-lookup.cpp) ---- */
     /* which declarations a lookup considers */
-    enum class LookupFilter : uint8_t {
-        /* all ([basic.lookup]/1) */
-        Any,
-        /* [basic.lookup.elab]/1: "ignoring any non-type names that have
-           been declared" */
-        Types,
-        /* [basic.lookup.qual]/1: "lookup of the name preceding that ::
-           considers only namespaces, types, and templates whose
-           specializations are types" */
-        Scopes,
-        /* [basic.lookup.udir]/1: "only namespace names are considered" */
-        Namespaces,
-        /* [over.match.oper]/3.2: "all member functions are ignored": the
-           scopes of classes are not searched */
-        NonMembers,
-    };
     /* what a lookup found */
     struct LookupResult {
         /* the entity the name denotes, 0 if there is none or more than
@@ -4423,7 +4428,7 @@ class SemanticAnalysis
     /* the subclause an unsupported use of the name found as r (not
        known, kind none) waits for: [temp.names] for a template's name,
        else otherwise */
-    const char *unknown_name_subclause(Optional<sema::Declared> e_declared,
+    const char *unknown_name_subclause(Optional<sema::Declared> e,
                                        const char *otherwise) const;
     const char *unknown_name_subclause(const LookupResult &r,
                                        const char *otherwise) const;
@@ -4441,8 +4446,7 @@ class SemanticAnalysis
     void template_name_detail(TokenIndex t, const LookupResult &found,
                               Optional<sema::Declared> named_declared);
     void name_held_detail(TokenIndex t, EntityDetails::HeldCause by);
-    const char *
-    unknown_scope_subclause(Optional<sema::Declared> s_declared) const;
+    const char *unknown_scope_subclause(sema::Scope s) const;
     LookupResult lookup_unqualified(uint32_t name, LookupFilter filter) const;
     LookupResult lookup_unqualified_chain(uint32_t name,
                                           LookupFilter filter) const;
@@ -4473,9 +4477,9 @@ class SemanticAnalysis
     };
     OwnedArray<UsingSite> using_sites;
     bool declaration_visible(Optional<sema::Declared> e_declared) const;
-    void note_hidden(Optional<sema::Declared> e_declared) const;
+    void note_hidden(Optional<sema::Declared> e) const;
     bool in_hidden_code() const;
-    void note_chosen(Optional<sema::Declared> e_declared) const;
+    void note_chosen(Optional<sema::Declared> e) const;
     /* by class: where its definition is, 0 for none recorded */
     OwnedArray<SourceLocation, EntityIndex> class_definitions;
     /* the declarations of a class that declare it again (class C;), which
@@ -4500,8 +4504,9 @@ class SemanticAnalysis
     OwnedArray<RenamedMemberDefinition> renamed_member_definitions;
     /* ... by member_of */
     mutable RecordChains renamed_by_class;
-    EntityIndex renamed_parameter(Optional<sema::Class> s_class, uint32_t name,
-                                  LookupFilter filter) const;
+    Optional<sema::Declared> renamed_parameter(Optional<sema::Class> s_class,
+                                               uint32_t name,
+                                               LookupFilter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in
        namespaces: the overload set of functions of several */
     mutable Optional<OwnedArray<EntityIndex> &> collected_names;
@@ -4562,9 +4567,9 @@ class SemanticAnalysis
     LookupResult lookup_qualified(sema::Scope scope, uint32_t name,
                                   LookupFilter filter) const;
     /* the entity name is bound to in scope itself, as the filter sees
-       it: 0 if none */
-    EntityIndex declared_in(sema::Scope scope, uint32_t name,
-                            LookupFilter filter) const;
+       it: none if there is no such */
+    Optional<sema::Declared> declared_in(sema::Scope scope, uint32_t name,
+                                         LookupFilter filter) const;
     /* one more declaration found for a name: r's entity if it is the same
        entity or the first, else ambiguous or unknown */
     bool all_past_horizon(sema::Declared e) const;
@@ -4604,7 +4609,7 @@ class SemanticAnalysis
                          bool complete = true) const;
     /* [basic.scope.namespace]: whether s is a namespace (0: the global
        one), and the innermost namespace that encloses the scope s */
-    bool is_namespace(Optional<sema::Declared> s_declared) const;
+    bool is_namespace(Optional<sema::Declared> s) const;
     /* whether analysis is at block scope (in a function's body or its
        parameters) */
     bool at_block_scope() const
@@ -5429,6 +5434,7 @@ class SemanticAnalysis
     /* whether f is a usual global allocation (or deallocation) function,
        one __builtin_operator_new (or _delete) may call */
     bool usual_global_allocation(sema::Function f, bool deallocation);
+    bool named_in_std(TypeIndex t, Entity::Kind kind, const char *name) const;
     bool builtin_letter_type(char letter, QualifiedType &t);
     bool builtin_signature_next(const char *&s, QualifiedType &t);
     EntityIndex compiler_builtin(uint32_t name, const char *spelling,
@@ -5912,6 +5918,33 @@ class SemanticAnalysis
                            ExceptionSpecification exceptions, bool definition,
                            bool initialized,
                            Optional<sema::Declared> &declared_entity);
+    void declare_new_entity(SyntaxRef declaration, Entity::Kind kind,
+                            QualifiedType type,
+                            const ExceptionSpecification &exceptions,
+                            bool definition, uint32_t name, sema::Scope scope,
+                            Entity::Linkage implied, bool const_object,
+                            EntityIndex overloads, EntityIndex held_name,
+                            EntityIndex using_tail, EntityIndex hides,
+                            Optional<sema::Declared> &declared_entity);
+    AnalysisResult declare_redeclaration(
+        SyntaxRef declaration, TokenIndex id, Entity::Kind kind,
+        QualifiedType &type, const Specified &s,
+        const ExceptionSpecification &exceptions, bool definition,
+        sema::Declared prior, EntityIndex overloads, Entity::Linkage implied,
+        bool in_unnamed, Optional<sema::Declared> &declared_entity);
+    AnalysisResult find_prior_declaration(SyntaxRef declaration, TokenIndex id,
+                                          Entity::Kind kind, QualifiedType type,
+                                          const Specified &s, bool definition,
+                                          uint32_t name, bool qualified,
+                                          sema::Scope &scope,
+                                          Optional<sema::Declared> &prior);
+    AnalysisResult declare_variable_rules(SyntaxRef declaration, TokenIndex id,
+                                          Entity::Kind kind, QualifiedType type,
+                                          const Specified &s, bool &definition,
+                                          bool initialized, uint32_t name,
+                                          bool qualified, bool block,
+                                          const struct Type &record,
+                                          bool is_reference);
 
     /* ---- the semantic tree (sema/semantic-tree.cpp) ---- */
     /* a node for the expression m is now */
@@ -12153,6 +12186,25 @@ class SemanticAnalysis
         Optional<sema::Class> list_class);
     /* inside a question of the compiler's own */
     mutable unsigned querying = 0;
+    /* a question of the compiler's own, for the scope it is made in */
+    class QueryScope
+    {
+      public:
+        explicit QueryScope(const SemanticAnalysis &analysis)
+            : analysis(analysis)
+        {
+            analysis.querying++;
+        }
+        ~QueryScope()
+        {
+            analysis.querying--;
+        }
+        QueryScope(const QueryScope &) = delete;
+        QueryScope &operator=(const QueryScope &) = delete;
+
+      private:
+        const SemanticAnalysis &analysis;
+    };
     /* whether the braced-init-list list converts to the class x with no
        user-defined conversion ([over.ics.list]) */
     bool list_is_identity(SyntaxElement list, sema::Declared x_declared);

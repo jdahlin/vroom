@@ -453,7 +453,7 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
                 continue;
             return true;
         }
-        uint32_t d = entity_table[found.entity].first_declaration;
+        DeclarationIndex d = entity_table[found.entity].first_declaration;
         /* a type alias declared before: no later member of the name
            can overload it ([class.mem]/6 sees the same alias) */
         Entity::Kind kind = entity_table[found.entity].kind;

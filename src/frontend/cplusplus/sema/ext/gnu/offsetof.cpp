@@ -32,7 +32,7 @@ bool SemanticAnalysis::offsetof_member(sema::Class c, uint32_t name,
                                        OwnedArray<EntityIndex> &found,
                                        uint64_t &offset)
 {
-    EntityIndex member = declared_in(c, name, LookupFilter::Any);
+    EntityIndex member = index_of(c.scope().find(name, LookupFilter::Any));
     if (member) {
         found.append(member);
         offset = at;

@@ -30,6 +30,19 @@ class FunctionDeclaration : public Declaring<Function>
     void declare_deleted(bool is_deleted) const;
     /* [special]: declared and defined by the implementation, inline */
     void define_implicitly() const;
+    /* [basic.stc.dynamic]: a global allocation or deallocation function */
+    void declare_implicit() const;
+    void declare_allocation(AllocationFunction kind) const;
+    /* [except.spec]/12: no explicit noexcept-specifier, yet non-throwing */
+    void declare_nothrow() const;
+    /* an error in its declaration: clang recovers, the function declared */
+    void declare_invalid_allocation() const;
+    /* [class.static.mfct]: a member without `this` */
+    void declare_static_member() const;
+    /* its name bound in SCOPE, the first of that name there */
+    void bind_in(Scope scope) const;
+    /* the next overload of LAST's name, which it follows */
+    void follow(Function last) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;
@@ -116,6 +129,39 @@ inline void FunctionDeclaration::define_implicitly() const
     x.defined = true;
     x.implicit = true;
 }
+inline void
+FunctionDeclaration::declare_allocation(AllocationFunction kind) const
+{
+    writer->entity_table.set(record(), &EntityDetails::allocation, kind);
+}
+inline void FunctionDeclaration::declare_implicit() const
+{
+    record().implicit = true;
+}
+inline void FunctionDeclaration::declare_nothrow() const
+{
+    record().exceptions.allows = ExceptionSpecification::Allowance::None;
+}
+inline void FunctionDeclaration::declare_invalid_allocation() const
+{
+    record().invalid_allocation = true;
+}
+inline void FunctionDeclaration::declare_static_member() const
+{
+    Entity &x = record();
+    x.nonstatic_member = false;
+    x.member_cv = cv_none;
+    x.member_ref = RefQualifier::None;
+}
+inline void FunctionDeclaration::bind_in(Scope scope) const
+{
+    writer->entity_table.bind(scope.index(), name(), id);
+}
+inline void FunctionDeclaration::follow(Function last) const
+{
+    writer->entity_table.set(writer->entity_table[last.index()],
+                             &EntityDetails::next_overload, id);
+}
 inline FunctionType Function::signature() const
 {
     return current_analysis().signature(id);
@@ -142,6 +188,11 @@ namespace cplusplus
 
 VCC_HANDLE_OF(Function, function, x.kind == Entity::Kind::Function)
 
+inline sema::FunctionDeclaration
+SemanticAnalysis::declaration_of(sema::Function f)
+{
+    return {*this, f.index()};
+}
 inline sema::FunctionDeclaration
 SemanticAnalysis::new_function(uint32_t name, sema::Scope scope)
 {

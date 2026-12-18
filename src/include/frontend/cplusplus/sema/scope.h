@@ -26,6 +26,18 @@ inline Entity &ScopeDeclaration::record() const
 {
     return writer->entity_table[index()];
 }
+inline EntityIndex Scope::bound(uint32_t name) const
+{
+    return current_analysis().entity_table.find(index(), name);
+}
+inline Optional<Declared> Scope::find(uint32_t name, LookupFilter filter) const
+{
+    return current_analysis().declared_in(*this, name, filter);
+}
+inline bool Scope::bound_by_using(uint32_t name) const
+{
+    return current_analysis().entity_table.bound_by_using(index(), name);
+}
 inline bool Scope::namespace_scope() const
 {
     return global() || entity().kind == Entity::Kind::NamespaceEntity;
@@ -71,6 +83,19 @@ inline bool Scope::within_unnamed_namespace() const
 inline void ScopeDeclaration::declare_parameter_scope() const
 {
     record().parameter_scope = true;
+}
+inline void ScopeDeclaration::declare_unknown_names(const char *subclause) const
+{
+    record().unknown_names = true;
+    if (!entity().details().unknown_because[0])
+        writer->entity_table.set(record(), &EntityDetails::unknown_because,
+                                 subclause);
+}
+inline void ScopeDeclaration::declare_block_scope(EntityIndex conflicts,
+                                                  bool parameters) const
+{
+    record().conflicts = conflicts;
+    record().parameter_scope = parameters;
 }
 inline void ScopeDeclaration::declare_template_scope() const
 {
