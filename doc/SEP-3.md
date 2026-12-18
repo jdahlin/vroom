@@ -21,7 +21,8 @@ A developer should be able to see the failing input, comparison or stack,
 open the exact binary with matching symbols, and get a command to reproduce
 the case without first rebuilding the compiler or repeating the suite.
 
-S0 and S1 are independently shippable. S2–S6 give the migration direction.
+Commit to S0 and S1 first. They ship independently. S2–S6 describe a
+direction to revisit after reviewing the measurements and failure archives.
 The coverage backend and gate need a separate proposal and do not block
 CTest retirement. Current CTest registration rules remain in force until
 S6 replaces them in `AGENTS.md` and `PLAN-tests.md`.
@@ -120,7 +121,20 @@ and CPU time, peak memory, process and frontend job counts, and artifact
 bytes for representative runs at `-j 1` and `-j 6`. Use the same inputs,
 build and seed for comparisons. No speedup is assumed here.
 
+Use a fixed catalogue of no-op cases at both worker counts. Time collection
+alone, dispatch of precollected cases and dispatch with recording enabled
+as each path becomes available. Assert identical selections and zero compiler
+and linker jobs. Publish case count, absolute time, instructions and heap
+calls per selected case, and bytes written for each measurement. Record
+counter availability and use repeated S0 runs to establish noise before
+setting a regression budget. S1 measures JUnit export from the same saved
+stream. S2 compares direct calls with a warmed fixture chain.
+
 ## S1 — Preserve the evidence
+
+Adapt the existing build/run, snapshot and custom check paths before changing
+their scheduling. S1 derives identity and configuration from the existing
+suite, options, host and case names. It requires no S2 context or fixtures.
 
 ### Identity and outcomes
 
@@ -135,9 +149,22 @@ case, stage and generation before entering a job. Propagate case identity
 to nested tasks. Preserve committed outcomes on process death. Assign CRASH
 only when fault attribution is reliable. Mark interrupted peers ERROR with
 the same incident ID. If attribution is unknown, record the process crash
-and mark all active cases ERROR. Leave queued cases NOT-RUN. Exercise both
-build and snapshot pools with two active cases at a barrier, one crashing,
-one queued and one already committed.
+and mark all active cases ERROR. Redispatch untouched cases to a fresh
+worker if the run continues. Never silently retry a started case.
+
+A case may be idle between completed and pending stages. In `suite.cpp`
+the whole build finishes before execution shards start. If another compile
+crashes after A links, preserve A's successful link. Run its pending steps
+if safe. If abandoned, mark A ERROR against the incident, with execution
+unstarted. Apply the same rule to cancellation between pools. Reserve
+NOT-RUN for cases with no started stage.
+
+Enforce hard deadlines at a killable process boundary. Isolate a case up
+front if its deadline must not interrupt peers. Never cancel a compiler
+thread in place. Preserve the address reservation handler's first chance
+to service a valid first-touch fault. Test both a successful mapping and
+a real crash. Record sanitizer evidence when ASan handles the signal.
+Use spawned children on hosts without fork.
 
 A parent process journals starts and completions, including fixture setup
 and teardown. Each selected case gets
@@ -195,9 +222,14 @@ construct JSON on the compilation path.
 
 The example shows one failed assertion in a completely recorded run.
 Completeness and success are independent. Require a versioned header,
-monotonic sequence numbers and stable references. Reject unknown major
-versions. Ignore additive fields. An incomplete final line or missing end
-record marks an interrupted run. Report interior corruption with its offset.
+contiguous sequence numbers starting at zero and stable references. Reject
+unknown major versions. Ignore additive fields. Commit a successful end of
+recording only after teardown and suite assertions. A missing or incomplete
+end, truncated line, sequence gap or interior corruption makes the run
+incomplete. Preserve trustworthy results, report the offending offset and
+emit a run-level infrastructure error in JUnit and a failing CI status,
+even if every case passed. Test both removing the final record after all
+passes and deleting a complete interior record while retaining the end.
 Retain per-thread crash slots until the supervisor has committed their state.
 
 Build references, collection decisions, parameters, fixture dependencies,
@@ -254,10 +286,14 @@ reproduce state leaks but cannot reconstruct an arbitrary thread interleaving.
 vtest show <archive>                       inspect without executing code
 vtest show <archive> --failed
 vtest rerun <archive> --case <id>          execute the recorded configuration
-vtest debug <archive> --case <id>          locate the matching binary and symbols
+vtest show <archive> --case <id>           print debugger command and symbol paths
 ```
 
-Keep existing `--replay FILE` for executing an ordered worker journal.
+For a single-case rerun reserve exit 0 for success, 1 for the recorded
+failure reproduced at the same stage with the same cause, and 2 for a
+different failure or an inconclusive rerun. Record the observed disposition
+even on mismatch. Keep existing `--replay FILE` for executing an ordered
+worker journal.
 Print the exact quoted rerun command and archive path with each failure.
 Test the archive reader on a clean machine without a checkout, with a missing
 symbol bundle, a mismatched build ID and a truncated journal.
@@ -307,6 +343,33 @@ visible if an exporter also fails. CI summaries link to the reports and
 the underlying archive. Test XML escaping, duplicate shard input, empty
 selections and crashed workers. Parse both reports in acceptance tests and
 compare totals against known outcomes and executable lines.
+
+### S1 acceptance
+
+Extend `vtest-self` through its existing CTest entry with a permanent child
+catalogue under `src/bin/vtest/tests/`. Reuse `src/test/vtest/{bad,segv,hang}.c`
+for compile failure, program crash and timeout. Give every outcome a case.
+Include state leakage, two failures released from a barrier, wrong output,
+wrong-stage XFAIL, XPASS, blocked setup, fail-fast and corrupt archives.
+Add real fixture setup and teardown failures as S2 lands.
+
+Kill a worker with two cases held at a barrier, one faulting. Include a
+queued case, a committed result and, on the build path, a linked case
+awaiting execution. Test both continuation and abandonment. Independently
+author each scenario's expected table. Check child exit status, exactly
+one outcome per selected ID, incident links, JUnit counts and offline
+`show` against it. Reporter agreement alone can mask a shared bug.
+
+In CI run the deterministic catalogue uncached with fail-fast off at
+`-j 1` and `-j 6` under two fixed order seeds. Compare sorted case IDs,
+resolved parameters, outcomes, stages, causes, expected and actual content
+digests, suite assertions and exit status. Ignore worker IDs, arrival
+order, run-local paths and elapsed time. Check intentionally order-sensitive
+scenarios, fail-fast and worker death separately against their invariants.
+The set already started may differ.
+
+Require the no-op comparison against S0 and an offline diagnosis and
+relocated rerun of one deliberately failing Linux CI job before moving on.
 
 ## S2 — Collection, named runs and fixtures
 
@@ -436,6 +499,14 @@ diagnostic comparison and suite-wide checks in both compiler modes. For
 arguments, output and exit checks across both program modes. Return fixture
 results across process boundaries as records or artifacts, never pointers.
 
+Resolve the loader after inspecting objects and before linking. On Linux
+the OS loader path needs a dynamic linker and startup objects. Include
+resolved mode, runtime and link inputs in link and result cache keys.
+If automatic fallback changes the required image, relink for that loader.
+With one eligible source and a warm link cache, alternate program modes
+in both orders. Bypass result reuse. Assert actual launch path and recorded
+link inputs as well as output and exit status.
+
 Test a state leak with two ordered cases, verify fresh execution removes
 it, and check worker reuse by counting launches. Compare all four supported
 `cxx-run` combinations on a small corpus and both `cxx-sema` modes on the
@@ -561,10 +632,12 @@ fresh output before linting on every supported host. Avoid a C++ parser in
 the initial build.
 
 Construct fixtures lazily and tear them down in reverse dependency order.
-Default to case scope. Session and suite scopes share immutable data, worker
-scope owns mutable compiler resources, and source scope may reuse a frozen
-input under a complete compatibility key. A long-lived fixture cannot retain
-a shorter-lived dependency. Include all transitive parameter values affecting
+Start with case and worker scopes. Introduce session, suite or source
+scope only if a pilot demonstrates measured reuse and safe ownership.
+Compare registration code, diagnostics and cost with the original loops.
+Keep plain collectors where fixtures add no value. A long-lived fixture
+cannot retain a shorter-lived dependency. Include all transitive parameter
+values affecting
 the fixture in its key. A worker-local instance stays with its worker.
 
 Use RAII on normal paths. A supervisor owns temporary directories and child
@@ -727,6 +800,16 @@ with the prior input, preserving comments and stripping new control
 metadata. Resolve partial patterns to their full fixture before mutation.
 A syntax error on a diff marker must never count as a successful seed check.
 
+Keep `DOM: yes` fixtures such as `compact/keep-loop-and-diamond.vir` on
+the byte-exact path until the reader supports ordered dominator expectations.
+The eight `; dom` lines are independent of IR and pass reports. Mutate one
+expected `idom`, `pre` or `post` value and require failure. For all existing
+pass fixtures, test conversion back to the original input and expected
+output byte for byte. Keep the legacy representation wherever this fails.
+Round-trip storage alone does not preserve assertion strength. Keep exact
+comparisons for numbering and format contracts. Require explicit review
+before relaxing those checks to structural equivalence.
+
 For focused checks, name a complete input fixture and a function. Match
 the two projections against that function before and after the chosen pass.
 An explicit ellipsis permits a gap within the function. Require unambiguous
@@ -829,13 +912,9 @@ exemptions for failure handlers.
 
 ## S6 — Migration and acceptance
 
-1. Adapt the existing build/run, snapshot and custom check paths to emit the
-   common outcomes before changing their execution. Add cases under
-   `src/bin/vtest/tests/` for fail-fast, wrong-stage XFAIL, dead workers,
-   timeouts and blocked cases.
-2. Pilot collection and fixtures on `c2y-cache`, `asm-random` and `vir-shape`.
-   Confirm that filtering one ID avoids setup for all unrelated cases.
-   Exercise cache isolation, seed replay and fixture cleanup under failure.
+1. Require the S1 acceptance suite on each migrated execution path.
+2. Require the S2 pilots to demonstrate lazy setup, cache isolation, seed
+   replay and fixture cleanup under failure.
 3. Compare old and new selections, dispositions, diagnostics and artifacts
    on identical inputs. Record intentional corrections separately. Migrate
    one suite family at a time. Preserve existing CLI entry points during
@@ -860,7 +939,9 @@ For S0 and S6 classify each non-suite job explicitly.
 Update `AGENTS.md`, `PLAN-tests.md` and developer commands at cutover.
 Document the loss of CTest-based IDE discovery and provide machine-readable
 collection and exact-ID commands. Keep interactive review and the TUI out
-of S1. Consider pass bisection and input reduction once reruns are reliable.
+of S1. Defer bisection and reduction to a follow-up proposal after reliable
+reruns. Watch mode and affected-test inference are out of scope. Directory
+selection alone cannot establish that excluded tests are unaffected.
 
 Open choices include crash capture per host, archive size and retention
 limits, and the encoding of vcc coverage maps. Record measurements and
