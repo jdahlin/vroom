@@ -299,6 +299,10 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
                 ld::error_report(ctx, "unable to find library -l%s", v);
             continue;
         }
+        if ((v = LD_ARGUMENT_VALUE("--dynamic-list"))) {
+            path_append(ctx->options.dynamic_lists, v);
+            continue;
+        }
         if ((v = LD_ARGUMENT_VALUE("--version-script"))) {
             path_append(ctx->options.version_scripts, v);
             continue;

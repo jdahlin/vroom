@@ -508,6 +508,18 @@ VPRIV void version_script_parse(ld::Context *ctx, const char *text, size_t len)
             return;
 }
 
+/* --dynamic-list's file: { name; pattern*; }; the definitions an executable
+   puts in .dynsym (as -E for those alone): version nodes, from
+   script.dynamic_list_first on */
+VPRIV void dynamic_list_parse(ld::Context *ctx, const char *text, size_t len)
+{
+    ctx->script.cursor = ctx->script.file = text;
+    ctx->script.end = text + len;
+    while (!ld::script_is_at_end(ctx))
+        if (!script_version_node_parse(ctx))
+            return;
+}
+
 VPRIV void script_parse(ld::Context *ctx, const char *text, size_t len)
 {
     ctx->script.cursor = ctx->script.file = text;

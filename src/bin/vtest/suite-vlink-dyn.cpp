@@ -32,7 +32,7 @@ struct Mode {
         static_link; /* -static against libc.a (arm64: ifuncs through IRELATIVE, TLS set up by libc) */
 };
 
-const std::array<Mode, 6> modes = {{
+const std::array<Mode, 7> modes = {{
     {.name = "pie",
      .compile = {"-fPIE", ""},
      .pie = true,
@@ -53,6 +53,10 @@ const std::array<Mode, 6> modes = {{
      .compile = {"-fPIE", "-ffunction-sections"},
      .pie = true,
      .link = {"--export-dynamic", "--gc-sections", ""}},
+    {.name = "dynlist", /* --dynamic-list=exported.list: listed_* only */
+     .compile = {"-fPIE", ""},
+     .pie = true,
+     .link = {"", "", ""}},
     {.name = "static",
      .compile = {"-fno-pic", ""},
      .pie = false,
@@ -180,6 +184,9 @@ char *judge(void *ctx, int index)
     for (const char *f : m.link)
         if (*f)
             extra.add() = text_dup(f);
+    if (!strcmp(m.name, "dynlist"))
+        extra.add() = text_format(
+            "--dynamic-list=%s/src/test/vlink-dyn/exported.list", c->root);
     NativeResult r = native_link_and_run(
         c->host, c->work, tag, &obj, 1, extra.v, extra.n, m.pie, m.static_link);
     if (r.why)
