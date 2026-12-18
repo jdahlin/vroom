@@ -35,7 +35,7 @@ S6 replaces them in `AGENTS.md` and `PLAN-tests.md`.
 | S2 | Collect parametrized cases and inject fixtures in pilot suites | Proposed |
 | S3 | Migrate source directives, VIR comparisons and snapshot review | Proposed |
 | S4 | Schedule the PR and main matrices under one CPU budget | Proposed |
-| S5 | Record the inputs needed for a separate changed-line coverage proposal | Proposed |
+| S5 | Define the coverage handoff and validate Cobertura export with instrumented fixtures | Proposed |
 | S6 | Demonstrate job parity and remove CTest registrations | Proposed |
 
 ## Problem statement
@@ -208,7 +208,7 @@ size, media type and digest. Reject paths escaping the archive. Record an
 omission reason for withheld bytes. No per-case metadata sidecars.
 
 Use the same record definitions for `--collect --jsonl`, live reporting and
-offline inspection. JUnit, CI annotations, timing indexes and last-failure
+offline inspection. JUnit XML, Cobertura XML, CI annotations, timing indexes and last-failure
 selection are derived views. Test that deleting all derived files leaves
 inspection and rerun selection unchanged. This is the interchange format.
 C++ collectors and inline expectations remain the authoring interface.
@@ -270,6 +270,43 @@ available. Unpack under a different absolute path with the original checkout
 absent. Reproduce a failure that includes a vcc header and verify its digest.
 Refuse exact reruns when required inputs are absent or differ. Inspection
 must remain available without executing archive contents.
+
+### CI integration and XML exports
+
+Provide two native exporters. JUnit XML ships with S1. Cobertura XML ships
+with the first vcc coverage data in S5, before enforcing a coverage gate.
+Both consume the recorded run and its referenced payloads, without invoking
+a compiler or external converter. For example, after a validation job,
+
+```sh
+vtest report build/test-results/pr-x64 --junit-xml junit.xml
+vtest report build/test-results/pr-x64 --cobertura-xml cobertura.xml
+```
+
+* **JUnit XML** emits a suite per component and configuration, with stable
+  parameterized case names, source locations and elapsed seconds. Map FAIL
+  and XPASS to failures, CRASH, TIMEOUT and ERROR to errors, and XFAIL,
+  SKIP, UNSUPPORTED and NOT-RUN to skipped entries with the original
+  disposition and reason. Include failed fixture and corpus assertions
+  once. A missing required result gets an infrastructure error so an
+  interrupted run cannot look green. Include bounded, sanitized diagnostics
+  and archive references.
+* **Cobertura XML** maps components to packages and repository-relative
+  source files to classes. Emit executable lines, including zero-hit lines,
+  using the vcc map. For bitmap data use 0 or 1 hits. Merge compatible
+  shards by file and line before computing totals. Report branch coverage
+  only where measured. Never substitute VIR pass counts or treat an
+  uninstrumented component as fully covered.
+
+Run export and upload steps even on test failure. Give each job and shard
+a distinct artifact name and publish both XML files for instrumented jobs.
+Publish JUnit alone for jobs without coverage. A required coverage job with
+missing or incompatible data reports an error and withholds the authoritative
+Cobertura report. Retain the partial run for inspection. Keep test failures
+visible if an exporter also fails. CI summaries link to the reports and
+the underlying archive. Test XML escaping, duplicate shard input, empty
+selections and crashed workers. Parse both reports in acceptance tests and
+compare totals against known outcomes and executable lines.
 
 ## S2 — Collection, named runs and fixtures
 
