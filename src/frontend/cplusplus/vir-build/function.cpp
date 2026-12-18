@@ -8906,7 +8906,10 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
             held.evaluation = Constness::Constant;
             return wide_constant(x, w, held);
         }
-        if (v.long_double_value) {
+        /* (a constant's: a mutable constinit variable is read as it is) */
+        if (v.long_double_value &&
+            (v.constexpr_ || v.type.cv().has(cv_const)) &&
+            !v.gnu_flags.has(GnuFlag::Weak)) {
             /* the binary128 bits the evaluator found, as x87's or
                binary128's own words */
             store_quad(x, w,

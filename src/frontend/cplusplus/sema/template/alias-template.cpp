@@ -213,6 +213,10 @@ bool SemanticAnalysis::alias_deduced_arguments(
                 entity_table[template_parameter_entities[ft.first_parameter +
                                                          j]]
                     .name) {
+                /* [temp.deduct.type]/9: a parameter deduced twice to
+                   different arguments is no deduction */
+                if (given[j] && !(arguments[j] == values[i]))
+                    return false;
                 arguments[j] = values[i];
                 given[j] = true;
             }

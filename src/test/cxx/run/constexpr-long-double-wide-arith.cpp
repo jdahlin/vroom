@@ -89,6 +89,24 @@ static_assert(__builtin_nanl("") != __builtin_nanl(""));
 static_assert(__builtin_huge_vall() * 2 == __builtin_huge_vall());
 static_assert(1e4000L * 10 > 1e4000L);
 
+/* a negative value that truncates to the type's minimum fits it */
+constexpr int truncated(long double x)
+{
+    return static_cast<int>(x);
+}
+static_assert(truncated(-2147483648.5L) == -2147483647 - 1);
+
+/* a long double converts to _Float16 through the evaluator too */
+constexpr _Float16 narrowed(long double x)
+{
+    return static_cast<_Float16>(x);
+}
+static_assert(narrowed(1.0L) == 1.0);
+
+/* both operands NaN: the *_num builtins give a quiet one */
+static_assert(!__builtin_issignaling(
+    __builtin_fminimum_numl(__builtin_nanl(""), __builtin_nansl(""))));
+
 int main()
 {
     printf("%d %d\n", static_cast<int>(third * 3 == 1.0L),

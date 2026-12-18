@@ -325,8 +325,15 @@ Constness SemanticAnalysis::evaluate_floating_classification(
         auto op = static_cast<BuiltinFloatOp>(b.which);
         bool maximum =
             op == BuiltinFloatOp::Fmax || op == BuiltinFloatOp::FmaximumNum;
+        /* (both NaN: the *_num pair's result is a quiet one, LLVM's) */
+        const bool numbers = op == BuiltinFloatOp::FminimumNum ||
+                             op == BuiltinFloatOp::FmaximumNum;
+        const common::UInt128 quiet = static_cast<common::UInt128>(1) << 111;
         if (common::softfloat_is_nan(a)) {
-            v = floating_result(c2);
+            if (numbers && common::softfloat_is_nan(c2))
+                v = floating_result(c2 | quiet);
+            else
+                v = floating_result(c2);
             return Constness::Constant;
         }
         if (common::softfloat_is_nan(c2)) {

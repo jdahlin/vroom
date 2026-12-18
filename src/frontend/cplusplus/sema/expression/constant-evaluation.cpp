@@ -1053,6 +1053,13 @@ Constness SemanticAnalysis::evaluate_long_double_conversion(
             v.floating = static_cast<double>(common::softfloat_to_float(bits));
         return Constness::Constant;
     }
+    if (to == FundamentalType::Float16) {
+        /* ([conv.double]: as the narrower formats', through the double) */
+        v = ConstantValue();
+        v.kind = ConstantValue::Kind::Floating;
+        v.floating = half_rounded(common::softfloat_to_double(bits));
+        return Constness::Constant;
+    }
     if (!fundamental_type_is_integral(to))
         return CONST_UNKNOWN;
     /* [conv.fpint]/1: the value truncated toward zero; one that cannot be
@@ -1070,9 +1077,17 @@ Constness SemanticAnalysis::evaluate_long_double_conversion(
         if (is_signed) {
             fits = exponent < static_cast<int>(width) - 1;
             /* the type's minimum, -2^(width-1), is one */
-            if (!fits && sign && exponent == static_cast<int>(width) - 1 &&
-                (bits & ((static_cast<common::UInt128>(1) << 112) - 1)) == 0)
-                fits = true;
+            /* (or one that truncates to it: -2147483648.5 for a 32-bit
+               int, whose fraction bits after the integer part are the
+               truncated away ones) */
+            if (!fits && sign && exponent == static_cast<int>(width) - 1) {
+                common::UInt128 fraction =
+                    bits & ((static_cast<common::UInt128>(1) << 112) - 1);
+                int shift = 0;
+                if (exponent < 112)
+                    shift = 112 - exponent;
+                fits = (fraction >> shift) == 0;
+            }
         } else {
             fits = !sign && exponent < static_cast<int>(width);
         }
@@ -4605,7 +4620,11 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             return CONST_NOT_CONSTANT_NOTE(rule_note::use_of_this);
         if (e.kind != Entity::Kind::Variable || !e.name)
             return CONST_UNKNOWN;
-        if (e.long_double_value) {
+        /* ([expr.const]/4: the bits are the variable's initialization, which a
+           constant expression reads only where the variable is usable:
+           not a mutable constinit variable or a weak one) */
+        if (e.long_double_value && e.usable != Constness::NotConstant &&
+            !e.gnu_flags.has(GnuFlag::Weak)) {
             v = long_double_value(
                 wide_variable_value(variable_of(x.entity_a())));
             return Constness::Constant;
