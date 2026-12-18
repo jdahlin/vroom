@@ -442,6 +442,45 @@ it, and check worker reuse by counting launches. Compare all four supported
 same recorded inputs. Include a loader-ineligible program and an explicit
 mode conflict. Run this focused parity check outside the default matrix.
 
+### Optional validation between VIR passes
+
+Expose the existing CI `checks` policy through the same option mechanism.
+Keep ordinary runs fast. The `verify` named run requests extra validation
+for its codegen suites. A developer can request it for a single selection,
+and a regression can require it even during an ordinary run.
+
+```sh
+vtest --run verify
+vtest cxx-run -k overflow --verify-each
+```
+
+```cpp
+//% test run
+//% require verify-each
+```
+
+Use the compiler's existing `-fvir-verify` and `-fvir-passes=verify`.
+Check each executed VIR row after it runs, even if it reports no change,
+and check preserved analyses. Keep the existing allocation checker policy
+(`-fvir-check` is already on by default). Never insert, repeat or reorder
+optimization passes. Compose verification with the case's existing pass
+selection in one effective `-fvir-passes=` value. For example,
+`-fvir-passes=-unroll` becomes `-fvir-passes=-unroll,verify`. Appending
+a second flag would overwrite the first in the current driver.
+
+Apply this option only to jobs that build VIR. Explain exclusions in mixed
+runs and diagnose an explicit request matching only semantic checks.
+Include the policy in compilation cache keys and rerun records. A cached
+ordinary build cannot satisfy a verification request. On failure report
+the function, pass, verifier diagnostic and available failing VIR, even if
+the compiler subsequently falls back.
+
+For acceptance compare executed row order with and without verification
+on a fixed input with one pass disabled. Check that the disabled row stays
+absent, that the first invalid intermediate is attributed to its producer,
+and that ordinary runs incur no additional verifier calls. Measure the
+extra cost separately from the default run.
+
 ### Tests beside the implementation
 
 Use the smallest directory that owns the behavior. For example,
