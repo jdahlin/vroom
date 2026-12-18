@@ -120,9 +120,27 @@ bool Parser::less_than_operator(unsigned i)
     if (i >= 3 && is_operator(peek(i - 2), PreprocessingOpOrPunc::ColonColon) &&
         !at(StandardKeyword::Template, i - 3)) {
         uint32_t member = tokens.identifier(position + i - 1);
-        if (is_operator(peek(i - 3), PreprocessingOpOrPunc::Greater))
+        if (is_operator(peek(i - 3), PreprocessingOpOrPunc::Greater)) {
+            /* the template-id's arguments name a template parameter: the
+               qualifier is dependent, whatever it declares */
+            unsigned depth = 0;
+            for (unsigned k = i - 3;; k--) {
+                const Token &q = peek(k);
+                if (is_operator(q, PreprocessingOpOrPunc::Greater))
+                    depth++;
+                else if (is_operator(q, PreprocessingOpOrPunc::Less) &&
+                         !--depth)
+                    break;
+                else if (q.kind == TokenKind::Identifier &&
+                         names.finds_template_parameter(
+                             tokens.identifier(position + k)))
+                    return true;
+                if (k == 0)
+                    break;
+            }
             return !names.declared_as_member_template(member) &&
                    !names.declared_as_member_variable_template(member);
+        }
         if (at_identifier(i - 3) &&
             (i < 4 ||
              !is_operator(peek(i - 4), PreprocessingOpOrPunc::ColonColon))) {
