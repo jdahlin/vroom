@@ -200,6 +200,11 @@ bool Emitter::asm_statement(const SemanticNode &n)
                 fixed = numbers[static_cast<size_t>(strchr("abcdSD", *c) -
                                                     "abcdSD")];
                 in_register = true;
+            } else if (x64 && made.output && !strncmp(c, "@cc", 3) && c[3]) {
+                /* [ext:gnu_asm_statements] a flag output "=@cc<condition>":
+                   the condition into a register (the lowering's setcc) */
+                in_register = true;
+                c += strlen(c) - 1;
             } else if (!x64 && *c == 'Z') {
                 immediate = true;
             } else if (strchr(registers, *c) || strchr(memory, *c) ||
