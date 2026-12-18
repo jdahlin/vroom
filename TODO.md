@@ -1354,7 +1354,7 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
 `-fvir-cxx=only` plus skip-body became the default.
 - (Done 2026-12-09 for the complete-object destructor with virtual bases and a throwing member or base destructor (vir-direct-throwing-subobject-destructor); a throwing destructor in other positions is still refused, "destroying_subobjects", array elements.) A complete-object destructor that may throw (`~D() noexcept(false)` with a
   virtual base, any `noexcept(false)` destructor under `-fexceptions`) is
-  refused (`vir-build/function.cpp` `complete_destructor`; six "a destructor
+  refused (`vir-build/function-body.cpp` `complete_destructor`; six "a destructor
   that may throw" sites).
 - (Declined as the C lowering did, since 2026-12-09) `static const int &r = S{get()}.x;` in a function: the temporary S is bound
   to the static; the C initializer refused it, the VIR initializer takes a
@@ -1581,7 +1581,7 @@ vcc now rejects; each is checked by `src/scripts/cxx-sema.py` (its row is in
   `(B&&)D{}` to a private base (`expression/cast-expression.cpp`); a delete
   operand with a conversion function template (`expression/delete-expression.cpp`);
   the lifetime of `T{7}.*&T::n` bound to a reference
-  (`vir-build/function.cpp` `bound_temporary`); the access of a defaulted copy
+  (`vir-build/calls.cpp` `bound_temporary`); the access of a defaulted copy
   or move constructor passed through `...`, from a nested member or beside a
   private move (`expression/postfix-expression.cpp`); a friend `constexpr K::K(K&)`
   with no such constructor (`class/friend.cpp`); the access of two defaulted
