@@ -595,10 +595,51 @@ effective flags, fixture dependencies, parameter origins and selection reasons.
 Update `src/test/README.md` and generate option and directive reference text
 from the implementations. Keep exact case IDs usable without expression parsing.
 
-Print errors only by default. Offer summaries, slow cases and setup timings
-on request. Use `--color=auto|always|never` with plain CI output by default.
-An optional TUI consumes the same events for progress, filtering
-and browsing failures. It must not affect scheduling or captured bytes.
+### Terminal output
+
+Keep [pytest's compact progress and verbosity](https://docs.pytest.org/en/stable/how-to/output.html)
+and borrow [Jest's](https://jestjs.io/docs/cli) emphasis on suites for large
+interactive runs. Verbosity controls what stays in the log. Progress controls
+what the user sees while waiting. Neither changes capture, scheduling or
+the result archive.
+
+| Invocation | Output |
+|---|---|
+| `vtest` | Errors only. A successful run writes nothing. |
+| `vtest --summary` | Errors plus final counts, elapsed time and seed |
+| `vtest --progress=dots` | One character per completed case, then a summary |
+| `vtest --progress=live` | Compact suite and worker status, then a summary |
+| `vtest -v` | One persistent line per case with outcome, full ID, duration and any skip or XFAIL reason, then a summary |
+| `vtest -vv` | Also show resolved options, fixture and stage timings, commands and expanded failure context |
+
+For example, the live display for a run with six workers could read
+
+```text
+ PASS  frontend/lex                  184 passed           0.3s
+ FAIL  vir/pass                      310 passed  1 failed 0.8s
+ RUN   cxx-run                       712 / 1200           2.4s
+ RUN   cxx-sema                      516 / 1480           2.1s
+       1723 / 3175 cases    6 workers    1 failed         2.6s
+```
+
+Dots use `.` for PASS, `s` for SKIP, `u` for UNSUPPORTED, `x` for XFAIL,
+`X` for XPASS, `F` for FAIL, `E` for ERROR, `C` for CRASH, `T` for TIMEOUT
+and `-` for NOT-RUN. Wrap at terminal width. Print a failure immediately
+as one uninterrupted block, including its case ID, diagnostic or focused
+diff, archive path and rerun command even at default verbosity. Resume
+progress below it. A summary must not repeat the diagnostics.
+
+Use a single reporter on the supervisor. Batch dots and refresh live rows
+at most ten times per second. Keep worker output captured. On a pipe or
+in CI, degrade requested live output to one plain line per completed suite
+and a summary. Use `--color=auto|always|never`. Reserve stdout for requested
+machine-readable output and send human progress to stderr. Keep legacy
+`-q` behavior on old commands. No full-screen TUI is needed for this step.
+
+Test silent success, prompt failures during parallel runs, narrow terminals,
+redirected output without cursor escapes and valid JSONL with progress on.
+Check reporter totals against the archive and measure the passing path
+with progress off and on.
 
 ## S3 — Test inputs and comparisons
 
