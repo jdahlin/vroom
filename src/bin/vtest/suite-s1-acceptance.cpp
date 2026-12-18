@@ -600,8 +600,10 @@ char *judge_cli(Context *c)
                                    s->name, directory);
         }
     }
-    static constexpr std::array<Row, 7> rows = {
-        {{.arguments = "src/test/diag --collect-only", .expected = "diag: "},
+    static constexpr std::array<Row, 8> rows = {
+        {{.arguments = "build/linux/src/vtest-out/diag-O2/a.o --collect-only",
+          .expected = "diag: "},
+         {.arguments = "src/test/diag --collect-only", .expected = "diag: "},
          {.arguments = "src/nowhere",
           .expected = "no suite covers 'src/nowhere'"},
          {.arguments = "suite probe-outcomes",

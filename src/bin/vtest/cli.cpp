@@ -1,5 +1,6 @@
 #include "cli.h"
 #include "suite.h"
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -110,6 +111,22 @@ bool path_inside(const char *inner, const char *outer)
 int paths_select(const char *path, char **suites, int *suite_count)
 {
     int matched = 0;
+    /* the programs a suite built are in OUT/vtest-out/NAME[-O<level>]/: that path selects NAME */
+    if (const char *out = strstr(path, "vtest-out/")) {
+        const char *name = out + strlen("vtest-out/");
+        size_t length = strcspn(name, "/");
+        std::array<char, 128> base = {};
+        snprintf(base.data(), base.size(), "%.*s",
+                 static_cast<int>(std::min<size_t>(length, base.size() - 1)),
+                 name);
+        char *level = strstr(base.data(), "-O");
+        if (level && level[2] >= '0' && level[2] <= '9' && level[3] == 0)
+            *level = 0;
+        if (suite_named(base.data(), strlen(base.data()))) {
+            suites[(*suite_count)++] = text_dup(base.data());
+            return 1;
+        }
+    }
     for (const Suite *s = suite_first(); s; s = s->next) {
         char *list = text_dup(s->covers);
         bool covers = false;
