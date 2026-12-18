@@ -247,7 +247,7 @@ SemanticAnalysis::returned_at_start(Optional<sema::Class> k_class,
     while (k != base) {
         EntityIndex step = index_of(primary);
         if (k != c) {
-            Optional<const DynamicClass &> d = dynamic_of(k);
+            Optional<const DynamicClass &> d = dynamic_of(class_of(k));
             if (!d || d->primary_is_virtual)
                 return false;
             step = d->primary_base;
@@ -613,7 +613,7 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
     EntityIndex own = vtable_slots[bg.first_slot + k];
     EntityIndex found = own;
     for (sema::Class b : c.base_classes()) {
-        Optional<const DynamicClass &> bd = dynamic_of(b.index());
+        Optional<const DynamicClass &> bd = dynamic_of(class_of(b.index()));
         if (b == v || !bd)
             continue;
         for (const VtableGroup &h :
@@ -651,7 +651,7 @@ bool SemanticAnalysis::primary_chain_has(sema::Class k, sema::Class v) const
 {
     Optional<sema::Class> at = k;
     while (at) {
-        Optional<const DynamicClass &> d = dynamic_of(at->index());
+        Optional<const DynamicClass &> d = dynamic_of(class_of(at->index()));
         if (!d || !d->primary_base)
             return false;
         at = base_class_of(d->primary_base).if_declared();
@@ -742,8 +742,10 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             if (specifier.is_virtual())
                 continue;
             sema::Scope k = scope_at(specifier.cls());
-            for (Optional<const DynamicClass &> bd = dynamic_of(k);
-                 bd && bd->primary_base; bd = dynamic_of(k)) {
+            for (Optional<const DynamicClass &> bd =
+                     dynamic_of(k.as_class().value());
+                 bd && bd->primary_base;
+                 bd = dynamic_of(k.as_class().value())) {
                 const sema::Class next =
                     class_of(type_table[entity_table[bd->primary_base]
                                             .type.unqualified()]
@@ -1055,7 +1057,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     /* [abi:vtable-construction] category 3: then a virtual table for each
        dynamic virtual base, in inheritance graph order */
     for (sema::Class v : virtual_order) {
-        Optional<const DynamicClass &> vd = dynamic_of(v.index());
+        Optional<const DynamicClass &> vd = dynamic_of(class_of(v.index()));
         /* the primary virtual base's table is the class's own */
         if (vd && !allocated_with_primary(v) && !primary_of_nonvirtual_base(v))
             secondary(index_of(virtual_base_of(cls, v)), v.index(), *vd, 0);
@@ -1266,7 +1268,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
  */
 void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
 {
-    Optional<const DynamicClass &> d = dynamic_of(c.index());
+    Optional<const DynamicClass &> d = dynamic_of(class_of(c.index()));
     if (!d)
         return;
     for (uint32_t g = d->first_group; g < d->first_group + d->group_count;

@@ -49,7 +49,8 @@ ClassStructPlan class_struct_plan(const SemanticAnalysis &analysis,
     if (data_only)
         plan.whole = x.details().data_size;
     uint64_t end = 0;
-    Optional<const DynamicClass &> dynamic = analysis.dynamic_of(e);
+    Optional<const DynamicClass &> dynamic =
+        analysis.dynamic_of(analysis.class_of(e));
     if (dynamic && !dynamic->primary_base) {
         /* [abi:class-types] I: the virtual table pointer at offset 0 */
         plan.slots.append({.kind = ClassStructSlot::Kind::VirtualTablePointer});

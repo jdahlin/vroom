@@ -968,7 +968,7 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
 {
     auto stored = n.as<SemanticNode::Kind::VtablePointerStore>();
     EntityIndex k = n.entity_b();
-    Optional<const DynamicClass &> d = a.dynamic_of(k);
+    Optional<const DynamicClass &> d = a.dynamic_of(a.class_of(k));
     bool virtual_bases = a.entity_table[k].details().virtual_base_count != 0;
     if (!d || (virtual_bases && !r.variant))
         return refuse("virtual table pointers of a class with virtual bases");

@@ -681,11 +681,11 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
 bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
                                      EntityIndex complete, uint64_t offset)
 {
-    Optional<const DynamicClass &> dynamic = a.dynamic_of(k);
+    Optional<const DynamicClass &> dynamic = a.dynamic_of(a.class_of(k));
     /* (a primary base's list stores it) */
     if (!dynamic || dynamic->primary_base)
         return true;
-    Optional<const DynamicClass &> whole = a.dynamic_of(complete);
+    Optional<const DynamicClass &> whole = a.dynamic_of(a.class_of(complete));
     if (!whole || a.entity_table[complete].details().virtual_base_count)
         return refuse("a constant object's virtual table pointer");
     uint32_t group = 0;

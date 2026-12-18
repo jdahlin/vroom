@@ -82,7 +82,7 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
             out.refusal = "the std::type_info object of an incomplete class";
             return;
         }
-        d = analysis.dynamic_of(k);
+        d = analysis.dynamic_of(analysis.class_of(k));
         const Entity &x = analysis.entity_table[k];
         if (x.details().base_count) {
             /* [impl.clang]: one public non-virtual base, dynamic as
@@ -94,7 +94,8 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
                         [analysis.class_bases[x.details().first_base]];
                 EntityIndex be =
                     analysis.type_table[b.type.unqualified()].entity;
-                bool base_dynamic = static_cast<bool>(analysis.dynamic_of(be));
+                bool base_dynamic = static_cast<bool>(
+                    analysis.dynamic_of(analysis.class_of(be)));
                 bool is_dynamic = static_cast<bool>(d);
                 single = !b.virtual_base && b.access == Access::Public &&
                          (analysis.empty_class(analysis.class_of(be)) ||

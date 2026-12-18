@@ -3487,11 +3487,12 @@ class SemanticAnalysis
     };
     OwnedArray<GroupSource> vtable_group_sources;
     void dynamic_class_offsets(sema::Class c);
-    Optional<const DynamicClass &> dynamic_of(EntityIndex c) const
+    Optional<const DynamicClass &> dynamic_of(sema::Class c) const
     {
-        if (!entity_table[c].details().dynamic)
+        uint32_t dynamic = entity_table[c].details().dynamic;
+        if (!dynamic)
             return none_value;
-        return dynamic_classes[entity_table[c].details().dynamic - 1];
+        return dynamic_classes[dynamic - 1];
     }
     /* t, or the type a reference t refers to ([dcl.ref]) */
     QualifiedType referenced_type(QualifiedType t) const
@@ -8392,8 +8393,8 @@ class SemanticAnalysis
                                 LookupFilter filter = LookupFilter::Any) const;
     struct SubobjectNode {
         EntityIndex of;
-        uint32_t first_base, base_count; /* in the graph's edges */
-        bool virtual_base;
+        uint32_t first_base = 0, base_count = 0; /* in the graph's edges */
+        bool virtual_base = false;
     };
     void subobject_graph(sema::Class c, OwnedArray<SubobjectNode> &nodes,
                          OwnedArray<uint32_t> &edges) const;
@@ -9173,7 +9174,7 @@ class SemanticAnalysis
     struct AggregateDeductionState {
         const OwnedArray<ExpressionMeaning> &arguments;
         const OwnedArray<bool> &braced;
-        bool parenthesized;
+        bool parenthesized = false;
         size_t next = 0;
         OwnedArray<TemplateArgument> &values;
         OwnedArray<bool> &set;
@@ -9430,7 +9431,7 @@ class SemanticAnalysis
        argument: the parameter's name, the template it names and its entity, whose
        parameters' defaults complete a template-id naming the argument */
     struct BoundTemplateTemplate {
-        uint32_t name;
+        uint32_t name = 0;
         EntityIndex target;
         EntityIndex parameter;
     };
@@ -10322,7 +10323,7 @@ class SemanticAnalysis
                                CheckedSpan<const EntityIndex> forwarded = {});
     struct ArgumentScopeRecord {
         /* its key: argument_scope_keys[first_word .. first_word + words) */
-        uint32_t first_word, words, hash;
+        uint32_t first_word = 0, words = 0, hash = 0;
         EntityIndex scope;
     };
     OwnedArray<ArgumentScopeRecord> argument_scopes;
@@ -12178,7 +12179,7 @@ class SemanticAnalysis
     struct RefusedConversion {
         EntityIndex to;
         QualifiedType from;
-        ValueCategory category;
+        ValueCategory category = ValueCategory{};
         TokenIndex horizon;
         bool operator==(const RefusedConversion &) const = default;
     };

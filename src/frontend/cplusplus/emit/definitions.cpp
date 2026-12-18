@@ -1785,7 +1785,10 @@ bool CEmitter::translation_unit()
     /* [abi:vague-vtable]: the virtual table of each class whose key
        function this translation unit defines */
     for (EntityIndex k{1u}; k.index() < analysis.entity_table.size(); k++) {
-        Optional<const DynamicClass &> d = analysis.dynamic_of(k);
+        Optional<sema::Class> klass = analysis.as_class(k);
+        if (!klass)
+            continue;
+        Optional<const DynamicClass &> d = analysis.dynamic_of(klass.value());
         if (d && d->key_function &&
             analysis.entity_table[d->key_function].defined && !vtable(k, {}))
             return false;

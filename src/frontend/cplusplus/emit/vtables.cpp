@@ -48,7 +48,8 @@ uint32_t CEmitter::vtable(EntityIndex k, TokenIndex at)
 {
     if (vtables[k])
         return vtables[k];
-    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
+    Optional<const DynamicClass &> d =
+        analysis.dynamic_of(analysis.class_of(k));
     if (!d)
         return fail("the virtual table of a class that is not dynamic", at);
     /* (its vcall and vbase offsets are not laid out: the record's layout
