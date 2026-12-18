@@ -189,10 +189,22 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                 declared_or_none(type_table[from.type.unqualified()].entity));
             const sema::Class uc =
                 class_of(type_table[from.type.unqualified()].entity);
-            if (!uc.size())
+            if (!uc.size()) {
+                /* [dcl.init.ref]/5.1: an lvalue of the referred type, or of
+                   a type reference-related to it, is bound directly, and
+                   clang asks nothing of an incomplete class then
+                   (unique_ptr<Incomplete>::operator*) */
+                QualifiedType referred = type_table[t.unqualified()].operand;
+                if (u_reference &&
+                    uk.operand.unqualified() == referred.unqualified()) {
+                    m = integer_constant(FundamentalType::Bool, false,
+                                         n.first_token());
+                    return AnalysisResult::WellFormed;
+                }
                 return not_supported_because(n, "dcl.init.ref",
                                              "a reference-temporary trait from "
                                              "a class that has no size");
+            }
             /* before C++17 a class prvalue is copied or moved: not
                followed for a class that cannot be */
             if (!u_reference)
