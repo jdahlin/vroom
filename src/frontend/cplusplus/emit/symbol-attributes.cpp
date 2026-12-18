@@ -4,9 +4,9 @@
 namespace cplusplus
 {
 
-SymbolAttributes symbol_attributes_of(const SemanticAnalysis &analysis,
-                                      EntityIndex e)
+SymbolAttributes symbol_attributes_of(EntityIndex e)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     SymbolAttributes out;
     out.noinline = x.gnu_flags.has(GnuFlag::Noinline);

@@ -208,7 +208,7 @@ bool ConstantData::exports_thread_wrapper(EntityIndex e, bool darwin)
         cplusplus::enclosing_function(analysis.entity_table, e) || darwin ||
         needs_thread_wrapper(e))
         return false;
-    SymbolLinkage l = symbol_linkage_of(analysis, e);
+    SymbolLinkage l = symbol_linkage_of(e);
     return l.storage != SymbolStorage::Local &&
            (x.instantiation ||
             (x.enclosing && analysis.entity_table[x.enclosing].instantiation) ||

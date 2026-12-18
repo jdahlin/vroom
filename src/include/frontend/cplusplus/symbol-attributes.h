@@ -38,8 +38,7 @@ struct SymbolAttributes {
     uint32_t alignment = 0;
 };
 
-SymbolAttributes symbol_attributes_of(const SemanticAnalysis &analysis,
-                                      EntityIndex e);
+SymbolAttributes symbol_attributes_of(EntityIndex e);
 
 } // namespace cplusplus
 

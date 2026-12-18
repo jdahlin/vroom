@@ -5,9 +5,9 @@
 namespace cplusplus
 {
 
-void string_literal_data(const SemanticAnalysis &analysis,
-                         const SemanticNode &n, StringLiteralData &out)
+void string_literal_data(const SemanticNode &n, StringLiteralData &out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Type &array = analysis.type_table[n.type.unqualified()];
     const Type &element = analysis.type_table[array.operand.unqualified()];
     out.size = 1;
@@ -47,9 +47,9 @@ void string_literal_data(const SemanticAnalysis &analysis,
     }
 }
 
-void predefined_name_data(const SemanticAnalysis &analysis,
-                          const SemanticNode &n, StringLiteralData &out)
+void predefined_name_data(const SemanticNode &n, StringLiteralData &out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     OwnedBuffer text;
     analysis.predefined_name_text(analysis.function_or_none(n.entity_b()),
                                   static_cast<PredefinedNameForm>(n.op), text,

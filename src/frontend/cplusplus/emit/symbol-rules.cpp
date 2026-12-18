@@ -47,7 +47,7 @@ int structor_variant_used(EntityIndex e, int variant, bool aliases)
     const Entity &x = analysis.entity_table[e];
     if (variant == 1 && x.special != Entity::SpecialMember::None &&
         !x.inline_ && aliases && !structor_with_virtual_bases(e) &&
-        symbol_linkage_of(analysis, e).storage == SymbolStorage::Local)
+        symbol_linkage_of(e).storage == SymbolStorage::Local)
         return 2;
     return variant;
 }

@@ -53,9 +53,10 @@ uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
 }
 } // namespace
 
-void plan_typeinfo(const SemanticAnalysis &analysis, TypeIndex t, bool runtime,
-                   bool rtti, bool internal, bool elsewhere, TypeinfoPlan &out)
+void plan_typeinfo(TypeIndex t, bool runtime, bool rtti, bool internal,
+                   bool elsewhere, TypeinfoPlan &out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     using Entry = TypeinfoPlan::Entry;
     using Storage = TypeinfoPlan::Storage;
     const Type &r = analysis.type_table[t];

@@ -33,10 +33,9 @@ struct SymbolLinkage {
 
 /* whether t is made from a class with no linkage (an unnamed class no
    typedef names, [basic.link]/4) */
-bool type_without_linkage(const SemanticAnalysis &analysis, QualifiedType t);
+bool type_without_linkage(QualifiedType t);
 
-SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis,
-                                EntityIndex e);
+SymbolLinkage symbol_linkage_of(EntityIndex e);
 
 } // namespace cplusplus
 

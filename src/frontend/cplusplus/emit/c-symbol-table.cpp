@@ -24,7 +24,7 @@ void CSymbolTable::cover_tables()
 void CSymbolTable::symbol_linkage(EntityIndex e, int &storage,
                                   uint32_t &flags) const
 {
-    SymbolLinkage l = symbol_linkage_of(analysis, e);
+    SymbolLinkage l = symbol_linkage_of(e);
     storage = cc::AstStorageNone;
     if (l.storage == SymbolStorage::Local)
         storage = cc::AstStorageStatic;
@@ -424,7 +424,7 @@ void CSymbolTable::apply_visibility(Optional<SymbolVisibility> v, uint32_t s)
 
 void CSymbolTable::gnu_attributes(EntityIndex e, uint32_t s)
 {
-    SymbolAttributes a = symbol_attributes_of(analysis, e);
+    SymbolAttributes a = symbol_attributes_of(e);
     uint32_t flags = 0;
     if (a.noinline)
         flags |= cc::AstSymbolFlagNoinline;

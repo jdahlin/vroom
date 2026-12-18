@@ -223,7 +223,7 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
     if (n.kind == SemanticNode::Kind::StringLiteral &&
         r.kind == Type::Kind::Array) {
         StringLiteralData data;
-        string_literal_data(analysis, n, data);
+        string_literal_data(n, data);
         if (data.size != analysis.size_of_type(r.operand) ||
             record(r.operand).kind != Type::Kind::Fundamental ||
             !is_character_type(record(r.operand).fundamental))

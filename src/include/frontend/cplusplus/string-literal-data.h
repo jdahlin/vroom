@@ -23,12 +23,10 @@ struct StringLiteralData {
 };
 
 /* the string-literal node n */
-void string_literal_data(const SemanticAnalysis &analysis,
-                         const SemanticNode &n, StringLiteralData &out);
+void string_literal_data(const SemanticNode &n, StringLiteralData &out);
 
 /* the predefined-name node n (__func__ and kin) */
-void predefined_name_data(const SemanticAnalysis &analysis,
-                          const SemanticNode &n, StringLiteralData &out);
+void predefined_name_data(const SemanticNode &n, StringLiteralData &out);
 
 } // namespace cplusplus
 
