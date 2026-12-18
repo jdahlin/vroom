@@ -134,6 +134,23 @@ static FpClass classify_floating_value(double d, bool single)
     return FpClass::Normal;
 }
 
+/* a double that is a NaN whose quiet bit is clear */
+static bool is_signaling(double d)
+{
+    uint64_t bits = 0;
+    memcpy(&bits, &d, sizeof bits);
+    return isnan(d) && !(bits & (UINT64_C(1) << 51));
+}
+
+static double quieted(double d)
+{
+    uint64_t bits = 0;
+    memcpy(&bits, &d, sizeof bits);
+    bits |= UINT64_C(1) << 51;
+    memcpy(&d, &bits, sizeof d);
+    return d;
+}
+
 Constness SemanticAnalysis::evaluate_floating_classification(
     ConstantEvaluation &state, const GnuBuiltin &b, const SemanticNode &call,
     ConstantValue &v)
@@ -285,7 +302,16 @@ Constness SemanticAnalysis::evaluate_floating_classification(
         bool maximum =
             op == BuiltinFloatOp::Fmax || op == BuiltinFloatOp::FmaximumNum;
         double chosen = a;
-        if (isnan(a))
+        /* minnum and maxnum return a signaling NaN operand quieted, the
+           first one first; the *_num pair takes the other operand */
+        bool numeric = op == BuiltinFloatOp::FminimumNum ||
+                       op == BuiltinFloatOp::FmaximumNum;
+        if (!numeric && (is_signaling(a) || is_signaling(c2))) {
+            if (is_signaling(a))
+                chosen = quieted(a);
+            else
+                chosen = quieted(c2);
+        } else if (isnan(a))
             chosen = c2;
         else if (isnan(c2))
             chosen = a;

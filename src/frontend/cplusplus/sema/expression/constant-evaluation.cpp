@@ -889,7 +889,9 @@ Constness SemanticAnalysis::evaluate_conversion(ConstantValue &v,
        and quieting) */
     if ((wide_long_double(tokens.files.behavior, from) ||
          wide_long_double(tokens.files.behavior, to)) &&
-        !(v.kind == ConstantValue::Kind::Floating && isnan(v.floating)))
+        !(v.kind == ConstantValue::Kind::Floating &&
+          (isnan(v.floating) || to == FundamentalType::Float16 ||
+           to == FundamentalType::Bfloat16)))
         return evaluate_long_double_conversion(v, from, to);
     if (wide_integer(from) || wide_integer(to)) {
         /* [conv.integral]/2, /3: the value modulo 2^N; /1 for bool (a
@@ -9195,9 +9197,12 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             /* a long double's exact value, as the lexer rounded it to the
                target's format */
             const Token &literal = tokens[x.at];
-            if (wide == FundamentalType::LongDouble &&
-                literal.literal == LiteralKind::FloatingPointLiteral &&
-                literal.value_known) {
+            if (wide == FundamentalType::LongDouble) {
+                /* (a literal the lexer left unknown, too long to read, is
+                   no value to compute with) */
+                if (literal.literal != LiteralKind::FloatingPointLiteral ||
+                    !literal.value_known)
+                    return CONST_UNKNOWN;
                 const LiteralValue &lit = tokens.files.value_of(literal);
                 if (!lit.long_double_in_double)
                     v = long_double_value(

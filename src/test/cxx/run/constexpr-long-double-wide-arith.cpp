@@ -77,6 +77,18 @@ static_assert(1e4000L * 10 > 1e4000L);
 
 #endif
 
+/* a double-held long double converts to _Float16 as before; fmin and fmax
+   return a signaling NaN quieted, the *_num pair take the other operand */
+constexpr _Float16 half(long double x) { return (_Float16)x; }
+static_assert(half(1.5L) == 1.5f);
+constexpr unsigned long long bits(double d)
+{
+    return __builtin_bit_cast(unsigned long long, d);
+}
+static_assert(bits(__builtin_fmin(__builtin_nans("0x5"), 1.0)) ==
+              0x7ff8000000000005ULL);
+static_assert(__builtin_fminimum_num(__builtin_nans("0x5"), 1.0) == 1.0);
+
 int main()
 {
     printf("ok\n");
