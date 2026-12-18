@@ -550,6 +550,9 @@ AnalysisResult SemanticAnalysis::instantiate_variable(
             x.specialization && x.defining && !x.defined &&
             entity_table[x.specialization].type.unqualified() &&
             !contains_placeholder(entity_table[x.specialization].type);
+        if (!in_own_initializer && !x.defining &&
+            (!x.specialization || !x.defined))
+            return define_variable_instantiation(at, ft, prior, e);
         if (!in_own_initializer && (!x.specialization || !x.defined))
             return not_supported_because(at, "temp.inst",
                                          "a variable template specialization "
