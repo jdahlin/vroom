@@ -1156,6 +1156,12 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
             if (!pack && !pf.variadic && !af.variadic &&
                 pf.parameter_count != af.parameter_count)
                 return false;
+            /* ([conv.fctptr]/1 converts only noexcept to potentially
+               throwing: a pointer to a noexcept function P never takes a
+               throwing function, boost::bind's noexcept overloads) */
+            if (pf.non_throwing && !pf.dependent_noexcept && !af.non_throwing &&
+                !af.dependent_noexcept)
+                return false;
         }
         /* (a T** never matches a pointer to a class or function: no
            conversion adds a level of pointer) */
