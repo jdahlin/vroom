@@ -693,7 +693,7 @@ int suite_main(int argc, char **argv)
         return 2;
     }
     Options o;
-    const char *progress_mode_name = "none";
+    const char *progress_mode_name = "dots";
     bool progress_verbose = false;
     o.jobs = port::task_jobs_from_environment(port::task_cpus_probe().granted);
     for (int i = 3; i < argc; i++) {

@@ -400,12 +400,13 @@ void progress_report(const char *id, const char *outcome, double milliseconds,
 bool progress_configure(const char *mode, bool verbose)
 {
     progress_mode = ProgressMode::Quiet;
-    if (verbose)
-        progress_mode = ProgressMode::Verbose;
     if (mode && !strcmp(mode, "dots"))
         progress_mode = ProgressMode::Dots;
     else if (mode && strcmp(mode, "none"))
         return false; /* live: not built */
+    if (verbose)
+        progress_mode = ProgressMode::
+            Verbose; /* -v: one line per case, over the dots of the default */
     return true;
 }
 
