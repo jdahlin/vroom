@@ -725,6 +725,8 @@ D	27:8	void ()
 D	38:8	void ()
 D	65:8	void ()
 D	87:8	void ()
+E	22:5-22:16	prvalue	void
+E	33:5-33:15	prvalue	void
 @	SemaTemplate/concepts-lambda.cpp	-std=c++20
 !json
 @	SemaTemplate/concepts-no-early-substitution.cpp	-std=c++20

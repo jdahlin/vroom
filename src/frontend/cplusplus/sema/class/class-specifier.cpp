@@ -3172,6 +3172,44 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                 "a declaration without decl-specifiers that is no recognised "
                 "special member");
         }
+        if (node.is(SyntaxKind::MemberDeclaration) && !member.virt_count &&
+            member.constrained() &&
+            member.last.is(PreprocessingOpOrPunc::Semicolon) &&
+            templated_class(c) && !argument_being_defined(c)) {
+            /* [temp.constr.decl]/3.3: a special member declared only, whose
+               requires-clause the specialization satisfies or not; one not
+               satisfied is declared, so that no other is implicitly
+               declared, and never viable ([over.match.viable]/3) */
+            bool satisfied = true;
+            {
+                ScopedValue<QualifiedType> self(declarator_this,
+                                                declarator_this);
+                declarator_this = QualifiedType::make(
+                    type_table.pointer_to(
+                        QualifiedType::make(c.type().unqualified(), cv_none)),
+                    cv_none);
+                VTRY(cr,
+                     member_declarator_constraint(c, node, member.declarator,
+                                                  member.next, satisfied));
+            }
+            const Optional<sema::Function> prior = destructor_of(c);
+            last_declared = 0;
+            VTRY(r, special_member_declarator(
+                        c, node, special(member.declarator), access, false,
+                        constexpr_specified, virtual_specified,
+                        explicit_specified, inline_specified));
+            if (!last_declared)
+                return r;
+            if (!satisfied)
+                entity_table[last_declared].constraint_unsatisfied = true;
+            else
+                VTRY_SET(r, unordered_constraints(c, node,
+                                                  function_of(last_declared)));
+            if (prior && destructor_of(c) != prior)
+                return select_destructor(c, node, prior.value(),
+                                         function_of(last_declared));
+            return r;
+        }
         if (node.is(SyntaxKind::MemberDeclaration)) {
             if (member.virt_count || member.after != 1 ||
                 !member.last.is(PreprocessingOpOrPunc::Semicolon))
