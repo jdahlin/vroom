@@ -1510,6 +1510,24 @@ D	31:8	bool
 D	32:8	bool
 D	33:8	bool
 D	58:8	bool
+E	12:17-12:28	prvalue	bool
+E	12:19-12:20	prvalue	int	0
+E	12:26-12:27	prvalue	int	1
+E	14:17-14:29	prvalue	bool
+E	14:19-14:20	prvalue	int	0
+E	14:27-14:28	prvalue	int	1
+E	15:17-15:29	prvalue	bool
+E	15:19-15:20	prvalue	int	1
+E	15:27-15:28	prvalue	int	1
+E	17:17-17:28	prvalue	bool
+E	17:19-17:20	prvalue	int	1
+E	17:26-17:27	prvalue	int	0
+E	19:17-19:29	prvalue	bool
+E	19:19-19:20	prvalue	int	1
+E	19:27-19:28	prvalue	int	0
+E	20:17-20:29	prvalue	bool
+E	20:19-20:20	prvalue	int	1
+E	20:27-20:28	prvalue	int	1
 E	51:17-51:29	prvalue	bool
 E	51:19-51:20	prvalue	int	1
 E	51:27-51:28	prvalue	int	2

@@ -101,7 +101,7 @@ class/class.cdtor.3.cpp:0	pass
 class/class.cdtor.4.cpp:0	pass
 class/class.cdtor.5.cpp:0	pass
 class/class.compare.default.1.cpp:0	pass
-class/class.compare.secondary.1.cpp:8	refused
+class/class.compare.secondary.1.cpp:8	pass
 class/class.conv.1.cpp:13	pass
 class/class.conv.1.cpp:14	pass
 class/class.conv.2.cpp:13	pass
@@ -287,7 +287,7 @@ cpp/cpp.replace.1.cpp:0	pass
 cpp/cpp.replace.2.cpp:0	pass
 cpp/cpp.replace.3.cpp:0	pass
 cpp/cpp.subst.1.cpp:0	pass
-dcl/basic.namespace.1.cpp:0	refused
+dcl/basic.namespace.1.cpp:0	wrong
 dcl/dcl.array.1.cpp:0	pass
 dcl/dcl.array.2.cpp:0	pass
 dcl/dcl.array.3.cpp:10	pass
@@ -770,10 +770,10 @@ lib/util.smartptr.shared.create.7.cpp:0	pass
 module/module.global.frag.1.cpp:0	pass
 module/module.interface.3.cpp:6	pass
 module/module.interface.4.cpp:7	pass
-module/module.interface.4.cpp:8	refused
-module/module.interface.6.cpp:14	refused
-module/module.interface.6.cpp:6	refused
-module/module.interface.6.cpp:8	refused
+module/module.interface.4.cpp:8	wrong
+module/module.interface.6.cpp:14	wrong
+module/module.interface.6.cpp:6	wrong
+module/module.interface.6.cpp:8	wrong
 over/over.ass.1.cpp:0	pass
 over/over.best.ics.1.cpp:11	pass
 over/over.best.ics.1.cpp:6	pass
