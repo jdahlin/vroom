@@ -129,7 +129,7 @@ jobs:
           fetch-depth: 0
       - run: .github/ci/setup-debian.sh
         id: setup
-      - run: apt-get install -y -q --no-install-recommends pre-commit python3-pip python3-venv
+      - run: apt-get update -q && apt-get install -y -q --no-install-recommends pre-commit
       - uses: actions/download-artifact@v8
         with:
           name: debian13-clang23-build

@@ -1,5 +1,5 @@
 /*
- * lambda-escape.cpp: [ext:vcc_lambda_escape] vcc's own style rule 15
+ * lambda-escape.cpp: [impl.vcc] vcc's own style rule 15
  * (doc/RESEARCH-cxx-style.md): a lambda that captures by reference does not
  * outlive its scope.  -Wlambda-escape (off by default; cplusplus-check turns
  * it on for the front end's files).

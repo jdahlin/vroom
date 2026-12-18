@@ -106,7 +106,7 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
 {
     const struct Type target = type_table[to.unqualified()];
     bool by_static = kinds.has(CastKind::Static);
-    /* [ext:vcc_lambda_escape] a pointer to a closure that captures by
+    /* [impl.vcc] a pointer to a closure that captures by
        reference as a pointer to void or to characters */
     if (target.kind == Type::Kind::Pointer &&
         type_table[m.type.unqualified()].kind == Type::Kind::Pointer) {

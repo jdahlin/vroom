@@ -1,5 +1,5 @@
 /*
- * static-storage-warnings.cpp: [ext:clang_static_storage_warnings] clang's
+ * static-storage-warnings.cpp: [impl.clang] clang's
  * -Wglobal-constructors and -Wexit-time-destructors (both off by default):
  * a variable of static storage duration whose initialization is code that
  * runs before main, or whose destructor is registered to run at exit.
@@ -36,14 +36,16 @@ void SemanticAnalysis::warn_static_storage(EntityIndex e,
             return;
         id = DiagnosticId::SemaGlobalConstructor;
     }
-    /* where clang puts it: the variable's name, the last token of the
-       declaration that is the identifier */
+    /* where clang puts it: the variable's name, its first occurrence in the
+       declaration (the declarator; a later one may be in the initializer) */
     SyntaxElement n = entity_table.declaration(x.first_declaration).node;
     TokenIndex at = n.first_token();
     for (TokenIndex t = n.first_token(); t < n.end_token();
          t = TokenIndex{t.index() + 1})
-        if (x.name && tokens.identifier(t) == x.name)
+        if (x.name && tokens.identifier(t) == x.name) {
             at = t;
+            break;
+        }
     std::array<DiagnosticId, 2> reported = {id, id};
     size_t count = 1;
     if (destroyed && !in_block) {

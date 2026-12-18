@@ -3873,7 +3873,7 @@ class SemanticAnalysis
                                               const char *argument = "");
     void defaulted_or_deleted_extension(FunctionDefinition definition);
     AnalysisResult extra_qualification(TokenIndex id);
-    /* [ext:vcc_lambda_escape] -Wlambda-escape (ext/vcc/lambda-escape.cpp) */
+    /* [impl.vcc] -Wlambda-escape (ext/vcc/lambda-escape.cpp) */
     bool captures_by_reference(sema::Class c) const;
     bool keeps_reference_closure(sema::Class c) const;
     bool is_reference_closure_type(QualifiedType t) const;
