@@ -13,6 +13,7 @@
  */
 #include "collect.h"
 #include "collector.h"
+#include "directive.h"
 #include "port/fd.h"
 #include <array>
 #include <stdio.h>
@@ -68,6 +69,25 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
             words_push(&flags, extra);
         if (char *extra = directive_text(source, "diag-vxx-flags"))
             words_push(&flags, extra);
+        /* the `//%` directives (directive.h): flags, requires, xfail; the tags `formats` and `fix` are diag-formats and diag-fix */
+        DirectiveSpec spec;
+        char *directive_error = nullptr;
+        if (!directives_parse(source, path, &spec, &directive_error)) {
+            fprintf(stderr, "vtest: collection error: %s\n", directive_error);
+            exit(2);
+        }
+        if (char *unmet = directive_unmet(spec, h, o)) {
+            collector.drop(text_format("%s: %s", file, unmet));
+            free(source);
+            continue;
+        }
+        bool want_formats = strstr(source, "diag-formats") != nullptr;
+        bool want_fix = strstr(source, "diag-fix") != nullptr;
+        for (char *tag : spec.tags) {
+            want_formats |= !strcmp(tag, "formats");
+            want_fix |= !strcmp(tag, "fix");
+        }
+        directive_row_flags(spec, 0, &flags);
         flags.add() = text_dup(file);
         Test &test = collector.test(file).source(path);
         unsigned checks = check_exit_matches_errors;
@@ -78,7 +98,7 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
                     .checks = checks});
         for (char *f : flags)
             test.probe_argument(f);
-        if (!cplusplus && strstr(source, "diag-formats")) {
+        if (!cplusplus && want_formats) {
             const std::array<const char *, 3> names = {
                 "-fdiagnostics-format=json", "-fdiagnostics-format=sarif",
                 "-fdiagnostics-style=narrated"};
@@ -94,7 +114,7 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
                     test.probe_argument(flags.v[a]);
             }
         }
-        if (!cplusplus && strstr(source, "diag-fix")) {
+        if (!cplusplus && want_fix) {
             test.probe({.argv = {},
                         .expectation = text_format("%s.fixed", path),
                         .checks = check_fix_converges});
@@ -103,6 +123,8 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
         }
         if (char *xfail = directive_text(source, "diag-xfail"))
             test.xfail(xfail);
+        else if (const char *bug = directive_xfail(spec, h, o))
+            test.xfail(bug);
         free(source);
     }
     collector_cases("diag", collector, h, o, out);
