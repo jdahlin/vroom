@@ -39,6 +39,14 @@ inline uint32_t Declared::first_declaration() const
 {
     return entity().first_declaration;
 }
+inline EntityIndex Declared::enclosing_function() const
+{
+    return cplusplus::enclosing_function(current_analysis().entity_table, id);
+}
+inline bool Declared::visible_local_class() const
+{
+    return cplusplus::visible_local_class(current_analysis().entity_table, id);
+}
 inline uint32_t Declared::next_declaration(uint32_t declaration) const
 {
     return current_analysis().entity_table.declaration(declaration).next;

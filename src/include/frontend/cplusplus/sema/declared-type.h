@@ -133,6 +133,13 @@ class Declared : public Node
     uint32_t next_declaration(uint32_t declaration) const;
     /* the syntax of one of them */
     SyntaxRef declaration_node(uint32_t declaration) const;
+    /* the function whose definition a block-scope entity is declared in, 0
+       for an entity not in a function */
+    EntityIndex enclosing_function() const;
+    /* [impl.clang] (clang's VisibleNoLinkage): whether a local class or
+       closure type (or a class nested in one) is named in other translation
+       units */
+    bool visible_local_class() const;
 
   protected:
     using Node::Node;

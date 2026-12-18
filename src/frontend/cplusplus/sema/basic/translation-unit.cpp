@@ -128,7 +128,7 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
             if (declared_of(named).entity().kind == Entity::Kind::Variable &&
                 !declared_of(named).entity().automatic) {
                 Optional<sema::Scope> owner =
-                    optional_scope(enclosing_function(entity_table, named));
+                    optional_scope(declared_of(named).enclosing_function());
                 if (owner &&
                     !declared_of(index_of(owner)).entity().instantiation &&
                     (!declared_of(index_of(owner)).entity().inline_ ||
@@ -240,8 +240,8 @@ bool SemanticAnalysis::unit_local_uncached(sema::Declared e) const
                 return true;
             /* a local class or closure type of a function that no other
                translation unit defines too */
-            if (enclosing_function(entity_table, k) &&
-                !visible_local_class(entity_table, k))
+            if (declared_of(k).enclosing_function() &&
+                !declared_of(k).visible_local_class())
                 return true;
         }
         /* (a specialization of a static function template is internal as
@@ -285,7 +285,7 @@ bool SemanticAnalysis::type_without_external_linkage(QualifiedType t,
             x.kind != Entity::Kind::Enumeration)
             return false;
         if (visible && x.linkage_of_name == Entity::Linkage::None &&
-            visible_local_class(entity_table, record.entity) &&
+            declared_of(record.entity).visible_local_class() &&
             !unit_local(declared_of(record.entity)))
             return false;
         /* (also a member class of a unit's own specialization, and a

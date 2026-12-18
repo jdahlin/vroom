@@ -215,7 +215,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
                  i; i = chains.after(i)) {
                 const FunctionTemplate &f =
                     function_templates[TemplateRef::from_number(i)];
-                if (entity_table[f.entity].constexpr_)
+                if (declared_of(f.entity).entity().constexpr_)
                     constructor = Constness::Constant;
             }
         }
