@@ -585,7 +585,8 @@ static int analyse_translation_unit(
             analysis.translation_unit();
         else {
             analysis.begin_translation_unit();
-            analysis.analyse_declarations(prefix_nodes.data(), prefix_nodes.size());
+            analysis.analyse_declarations(prefix_nodes.data(),
+                                          prefix_nodes.size());
             /* what the prefix already wants, once rather than in every child of
                a fork: functions are emitted in another order than with -include
                (doc/PLAN-cxx-snapshot.md CS4) */
