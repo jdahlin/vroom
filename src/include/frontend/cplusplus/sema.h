@@ -540,6 +540,18 @@ enum class GnuFlag : uint64_t {
     /* clang's no_destroy: a variable of static or thread storage duration
        whose destructor no exit registers, [impl.clang] */
     NoDestroy = 1ull << 44,
+    /* [ext:gnu_attributes] weakref: a weak reference, by the
+       declaration's own internal name, to the symbol its alias names (the
+       declaration is checked; a use is refused: code generation does not
+       make the reference yet) */
+    WeakRef = 1ull << 45,
+    /* [ext:gnu_attributes] alias ("target"), or weakref ("target"): the
+       symbol the declaration names */
+    Alias = 1ull << 46,
+    /* [ext:clang_attributes] internal_linkage: a function or variable of
+       namespace scope has internal linkage, as if declared static (on a
+       class or member: not analysed) */
+    InternalLinkage = 1ull << 47,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;

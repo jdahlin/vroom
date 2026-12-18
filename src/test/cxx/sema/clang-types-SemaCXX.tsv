@@ -3099,6 +3099,7 @@ D	32:41	int
 E	5:21-5:25	prvalue	bool	1
 E	6:21-6:25	prvalue	bool	1
 @	SemaCXX/attr-alias.cpp	-std=c++17
+D	12:17	void () noexcept
 D	13:17	void ()
 @	SemaCXX/attr-aligned.cpp	-std=c++11
 E	4:57-4:58	-
@@ -4674,8 +4675,19 @@ D	64:16	int
 D	65:12	int
 D	67:18	void *()
 @	SemaCXX/attr-weakref.cpp	-std=c++11
+D	5:12	int ()
+D	6:12	int ()
+D	8:12	int
+D	9:12	int
+D	12:12	int
+D	15:12	int
 D	18:6	void ()
+D	19:14	int
+D	27:5	int ()
+D	28:5	int
+D	31:5	int
 D	33:12	int ()
+D	34:5	int ()
 @	SemaCXX/attr-x86-interrupt.cpp	-std=gnu++17
 D	15:32	int ()
 D	16:33	void ()
@@ -44809,7 +44821,9 @@ D	13:41	void ()
 D	16:34	void ()
 D	19:24	void ()
 D	22:6	void ()
+D	27:6	void ()
 D	28:6	void ()
+D	29:6	void ()
 D	34:25	int
 D	38:6	void ()
 D	40:14	int
@@ -151942,3 +151956,5 @@ E	192:15-192:105	prvalue	bool	1
 E	192:62-192:105	lvalue	const bool
 E	193:15-193:65	lvalue	const bool
 E	194:15-194:65	lvalue	const bool
+@	SemaCXX/internal_linkage.cpp	-std=c++11
+D	3:5	int ()

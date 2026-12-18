@@ -1,0 +1,7 @@
+cxx-weakref-internal-linkage.cpp:5:1: error: a weakref declaration shall also have an alias attribute ([ext.gnu])
+    5 | static int no_target __attribute__((weakref));
+      | ^
+cxx-weakref-internal-linkage.cpp:6:1: error: a weakref declaration shall have internal linkage ([ext.gnu])
+    6 | int external __attribute__((weakref("foo")));
+      | ^
+2 errors generated.

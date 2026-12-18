@@ -4125,6 +4125,13 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                   .without(GnuFlag::Nodebug);
     /* ([impl.clang] visibility on a non-static data member is ignored,
        without a warning: it has no symbol) */
+    /* [ext:gnu_attributes] clang: "declaration of 'X' must be in a global
+       context" */
+    if (m.gnu_flags.has(GnuFlag::WeakRef))
+        return ill_formed(declaration,
+                          "a weakref declaration shall be in a global context",
+                          "ext.gnu");
+    unhandled |= GnuFlag::Alias | GnuFlag::InternalLinkage;
     if (m.gnu_flags.any(unhandled) ||
         (!is_function && !is_static &&
          m.gnu_flags.any(function_flags.without(gnu_visibility_flags))) ||

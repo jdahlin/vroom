@@ -103,6 +103,24 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        to be emitted as a weak symbol rather than a global." */
     {.name = "weak", .flag = GnuFlag::Weak},
     {.name = "weak_import", .flag = GnuFlag::WeakImport},
+    /* "weakref ("target"): The weakref attribute marks a declaration as a
+       weak reference.  Without arguments, it should be accompanied by an
+       alias attribute naming the target symbol."  "alias ("target"): The
+       alias attribute causes the declaration to be emitted as an alias for
+       another symbol" (arguments taken below) */
+    {.name = "weakref",
+     .flag = GnuFlag::WeakRef,
+     .subjects = AttributeSubject::Function | AttributeSubject::Variable},
+    {.name = "alias",
+     .flag = GnuFlag::Alias,
+     .subjects = AttributeSubject::Function | AttributeSubject::Variable},
+    /* clang: "internal_linkage changes the linkage type of the declaration
+       to internal.  This is similar to C-style static, but can be used on
+       classes and class methods" */
+    {.name = "internal_linkage",
+     .flag = GnuFlag::InternalLinkage,
+     .subjects = AttributeSubject::Function | AttributeSubject::Variable |
+                 AttributeSubject::Class},
     /* "used: This attribute, attached to a function, means that code must
        be emitted for the function even if it appears that the function is
        not referenced." */
@@ -988,6 +1006,33 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                 return not_supported_because(at, "ext.gnu",
                                              "an init_priority of 0");
             g.gnu_priority = static_cast<uint32_t>(priority);
+            continue;
+        }
+        /* clang: "'internal_linkage' attribute takes no arguments" */
+        if (rule->flag == GnuFlag::InternalLinkage && count > 1)
+            return ill_formed(at,
+                              "an internal_linkage attribute takes no "
+                              "arguments",
+                              "ext.gnu");
+        if (rule->flag == GnuFlag::WeakRef || rule->flag == GnuFlag::Alias) {
+            /* weakref alone, or weakref or alias with one string literal,
+               the target's name ([impl.clang] "expected string literal as
+               argument of 'weakref' attribute") */
+            const bool string =
+                count == 4 && argument.is_token() &&
+                tokens[argument.token()].literal == LiteralKind::StringLiteral;
+            if (count == 4 && !string)
+                return ill_formed(at,
+                                  "the argument of a weakref or alias "
+                                  "attribute shall be a string literal",
+                                  "ext.gnu");
+            if (count != 4 && (count > 1 || rule->flag == GnuFlag::Alias))
+                return not_supported_because(
+                    at, "ext.gnu",
+                    "a weakref or alias attribute of an unrecognized form");
+            g.gnu_flags |= rule->flag;
+            if (string)
+                g.gnu_flags |= GnuFlag::Alias;
             continue;
         }
         if (rule->flag == GnuFlag::Cleanup) {

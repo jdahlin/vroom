@@ -1258,7 +1258,9 @@ AnalysisResult SemanticAnalysis::declare(
     Entity::Linkage implied = Entity::Linkage::External;
     if (kind == Entity::Kind::TypedefName)
         implied = Entity::Linkage::None;
-    else if (s.static_)
+    else if (s.static_ ||
+             ((s.gnu_flags | declarator_flags).has(GnuFlag::InternalLinkage) &&
+              !block))
         implied = Entity::Linkage::Internal;
     Qualifiers cv = cv_of(type_table, type);
     /* [dcl.link]/7: a declaration directly contained in a

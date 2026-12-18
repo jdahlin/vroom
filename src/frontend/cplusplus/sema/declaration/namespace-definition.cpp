@@ -99,9 +99,12 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
         if (c.is(SyntaxKind::GnuAttributeSpecifier)) {
             /* GNU attributes that change nothing a namespace's members
                get (abi_tag: clang writes no tag of a namespace's for its members) */
-            /* (visibility: its members' [impl.clang]) */
+            /* (visibility: its members' [impl.clang]; internal_linkage is
+               ignored, clang's "only applies to variables, functions, and
+               classes") */
             GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
+            g.gnu_flags = g.gnu_flags.without(GnuFlag::InternalLinkage);
             if (g.gnu_flags.without(gnu_visibility_flags | GnuFlag::AbiTag) ||
                 g.aligned || g.section)
                 return not_supported_because(

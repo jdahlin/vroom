@@ -2235,6 +2235,31 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
            a particular section"; on a variable of automatic storage
            duration it is an error (clang: "'section' attribute only
            applies to functions, global variables ...") */
+        /* [ext:gnu_attributes] weakref: clang's "weakref declaration of
+           'X' must also have an alias attribute", "declaration of 'X' must
+           be in a global context", "weakref declaration must have internal
+           linkage"; alias alone defines an alias symbol, which code
+           generation does not make */
+        if (gnu_flags.has(GnuFlag::WeakRef) && !gnu_flags.has(GnuFlag::Alias))
+            return ill_formed(declaration,
+                              "a weakref declaration shall also have an "
+                              "alias attribute",
+                              "ext.gnu");
+        if (gnu_flags.has(GnuFlag::WeakRef) &&
+            (x.automatic || !is_namespace(declared_or_none(x.enclosing))))
+            return ill_formed(declaration,
+                              "a weakref declaration shall be in a global "
+                              "context",
+                              "ext.gnu");
+        if (gnu_flags.has(GnuFlag::WeakRef) &&
+            x.linkage_of_name != Entity::Linkage::Internal)
+            return ill_formed(declaration,
+                              "a weakref declaration shall have internal "
+                              "linkage",
+                              "ext.gnu");
+        if (gnu_flags.has(GnuFlag::Alias) && !gnu_flags.has(GnuFlag::WeakRef))
+            return not_supported_because(declaration, "ext.gnu",
+                                         "an alias attribute");
         if (gnu_flags.has(GnuFlag::Section) && x.automatic)
             return not_supported_because(
                 declaration, "ext.gnu",
