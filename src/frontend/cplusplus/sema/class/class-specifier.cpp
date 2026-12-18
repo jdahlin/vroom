@@ -2517,10 +2517,13 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
                  friend_names(f, declared_or_none(entity_table.find(
                                      friend_head.scope, friend_head.name))) ||
                  /* [impl.clang] and a friend class of the template's name
-                    in another scope, which clang takes it to maybe be */
+                    in another class's scope, which clang takes it to maybe
+                    be (a friend of a namespace's is that entity only) */
                  (f.befriended &&
                   entity_table[f.befriended].kind == Entity::Kind::ClassType &&
-                  entity_table[f.befriended].name == friend_head.name)) &&
+                  entity_table[f.befriended].name == friend_head.name &&
+                  entity_table[entity_table[f.befriended].enclosing].kind ==
+                      Entity::Kind::ClassType)) &&
                 as_member_of(f.granting))
                 return true;
     /* [class.access]/6: so do the types of a friend function's declaration
@@ -2540,8 +2543,9 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
                 continue;
             }
             const Entity &function = entity_table[named];
-            if ((function.kind == Entity::Kind::Function ||
-                 function.kind == Entity::Kind::TemplateEntity) &&
+            /* (a friend function that is no template is not the template
+               declared: clang rejects its head's private names) */
+            if (function.kind == Entity::Kind::TemplateEntity &&
                 function.name == friend_function_head.name &&
                 function.enclosing == friend_function_head.scope &&
                 as_member_of(f.granting))

@@ -2632,9 +2632,11 @@ void SemanticAnalysis::implicitly_non_throwing(DeclaratorMeaning &m,
     const struct Type &f = type_table[type.unqualified()];
     bool deallocation = m.allocation == AllocationFunction::Delete ||
                         m.allocation == AllocationFunction::DeleteArray;
-    /* [impl.clang] __va_start is the compiler's own: non-throwing */
+    /* [impl.clang] __va_start is the compiler's own, the global one:
+       non-throwing */
     bool builtin =
-        tokens.files.behavior.microsoft_compatibility && m.has_id &&
+        tokens.files.behavior.microsoft_compatibility &&
+        current_scope == global_scope() && m.has_id &&
         tokens[m.id].kind == TokenKind::Identifier &&
         tokens.identifier(m.id) == tokens.pp.identifier("__va_start", 10) + 1;
     if (f.kind == Type::Kind::Function &&

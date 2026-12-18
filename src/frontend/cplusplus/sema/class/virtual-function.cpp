@@ -385,9 +385,16 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
     if (overridden) {
         /* [class.virtual]/8: a covariant return type's class is complete,
            so a specialization in it is instantiated here */
-        if (Optional<sema::Class> covariant = returned_class(e))
-            (void)require_complete(
-                entity_table[scope_of(covariant.value())].type);
+        if (Optional<sema::Class> covariant = returned_class(e)) {
+            /* (an identical return type needs no completion) */
+            Optional<sema::Class> same =
+                returned_class(function_of(overridden));
+            bool identical =
+                same && scope_of(same.value()) == scope_of(covariant.value());
+            if (!identical)
+                (void)require_complete(
+                    entity_table[scope_of(covariant.value())].type);
+        }
         const Entity &g = entity_table[overridden];
         /* [class.virtual]/8: "The return type of an overriding function
            shall be either identical to the return type of the overridden
@@ -1283,7 +1290,9 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
                 returned_class(function_of(vtable_slots[slot]));
             /* (the same class needs none, whether it was analysed or not) */
             vtable_return_adjustments[slot] = 0;
-            if (scope_of(returned) == expected)
+            /* (an override recovered after a return type error returns no
+               class: nothing to adjust) */
+            if (!returned || scope_of(returned) == expected)
                 continue;
             vtable_return_adjustments[slot] =
                 static_cast<int64_t>(base_path_offset(

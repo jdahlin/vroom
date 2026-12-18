@@ -249,6 +249,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
             diagnostics.error_count != errors_before) {
             record_recovered_error();
             entity_table[f].unknown_defaults = true;
+            entity_table[f].defaults_in_error = true;
             return AnalysisResult::WellFormed;
         }
         if (r != AnalysisResult::WellFormed)
