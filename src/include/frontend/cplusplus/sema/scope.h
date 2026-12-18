@@ -9,11 +9,11 @@
 namespace cplusplus::sema
 {
 
-inline uint32_t Scope::name(const SemanticAnalysis &analysis) const
+inline uint32_t Scope::name() const
 {
     if (global())
         return 0;
-    return entity(analysis).name;
+    return entity(current_analysis()).name;
 }
 inline Scope Scope::parent(const SemanticAnalysis &analysis) const
 {
@@ -65,7 +65,7 @@ inline bool
 Scope::within_unnamed_namespace(const SemanticAnalysis &analysis) const
 {
     for (Scope at = *this; !at.global(); at = at.parent(analysis))
-        if (at.namespace_scope(analysis) && !at.name(analysis))
+        if (at.namespace_scope(analysis) && !at.name())
             return true;
     return false;
 }

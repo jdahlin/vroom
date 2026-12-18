@@ -32,13 +32,13 @@ bool SemanticAnalysis::copy_reads_nothing(sema::Class c,
     if (!cls || (cls->is_union() && !empty_unions) || cls->dynamic() ||
         cls->has_virtual_bases())
         return false;
-    for (sema::Field field : cls->data_members(*this)) {
-        Optional<sema::Class> field_cls = as_class(field.type(*this));
+    for (sema::Field field : cls->data_members()) {
+        Optional<sema::Class> field_cls = as_class(field.type());
         if (cls->is_union() || !field_cls ||
             !copy_reads_nothing(field_cls.value(), empty_unions))
             return false;
     }
-    for (sema::Class base : cls->base_classes(*this))
+    for (sema::Class base : cls->base_classes())
         if (!copy_reads_nothing(base, empty_unions))
             return false;
     return true;
@@ -77,7 +77,7 @@ bool SemanticAnalysis::class_trivially_copyable(sema::Class c) const
    deleted destructor is trivial too, a virtual one never */
 bool SemanticAnalysis::trivial_or_deleted_destructor(sema::Class c) const
 {
-    Optional<sema::Function> d = c.destructor(*this);
+    Optional<sema::Function> d = c.destructor();
     if (d && (entity_table[d.value()].virtual_ ||
               (!entity_table[d.value()].implicit &&
                !d.value().deleted_as_declared(*this))))
@@ -176,7 +176,7 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                                              "a virtual-base-of trait with a "
                                              "derived class that has no size");
             const auto walked_class = class_of(dk.entity);
-            for (sema::Class base : walked_class.virtual_base_classes(*this))
+            for (sema::Class base : walked_class.virtual_base_classes())
                 if (base.index() == bk.entity)
                     value = true;
         } else if (bk.entity == dk.entity) {
@@ -315,7 +315,7 @@ bool SemanticAnalysis::pod_before_cxx11(sema::Class c, bool &answer)
 {
     answer = false;
     const Entity &x = entity_table[c];
-    for (sema::Function ctor : c.constructors(*this))
+    for (sema::Function ctor : c.constructors())
         if (!ctor.implicit(*this))
             return true;
     for (sema::Field member : members_of(x)) {
@@ -331,7 +331,7 @@ bool SemanticAnalysis::pod_before_cxx11(sema::Class c, bool &answer)
         if (kind == Type::Kind::LvalueReference)
             return true;
         Optional<sema::Class> k = element_class(m.type);
-        if ((!k || !k->declared(*this)))
+        if ((!k || !k->declared()))
             continue;
         bool pod = false;
         if (!class_property_trait(
@@ -677,7 +677,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
 void SemanticAnalysis::base_classes_of(sema::Class c,
                                        OwnedArray<EntityIndex> &out) const
 {
-    for (sema::Class base : c.base_classes(*this)) {
+    for (sema::Class base : c.base_classes()) {
         out.append(base.index());
         base_classes_of(base, out);
     }
@@ -695,7 +695,7 @@ bool SemanticAnalysis::first_data_class(sema::Class c,
     base_classes_of(c, all);
     uint32_t declaring = 0;
     for (EntityIndex k : all) {
-        if (!class_of(k).data_members(*this).empty()) {
+        if (!class_of(k).data_members().empty()) {
             owner = declared_or_none(k);
             declaring++;
         }
@@ -724,8 +724,8 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
     };
     sema::Class cls = c;
     if (cls.is_union()) {
-        for (sema::Field field : cls.data_members(*this))
-            add(add, field.type(*this));
+        for (sema::Field field : cls.data_members())
+            add(add, field.type());
         return;
     }
     Optional<sema::Declared> owner;
@@ -738,13 +738,13 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
        wherever it is declared, and is in M(X) too (clang's IsZeroSize) */
     bool first = true;
     const auto walked_class = class_of(index_of(owner));
-    for (sema::Field field : walked_class.data_members(*this)) {
+    for (sema::Field field : walked_class.data_members()) {
         if (field.unnamed_bit_field(*this))
             continue;
-        Optional<sema::Class> of = as_class(field.type(*this));
+        Optional<sema::Class> of = as_class(field.type());
         bool zero_size = field.no_unique_address(*this) && of && of->empty();
         if (first || zero_size)
-            add(add, field.type(*this));
+            add(add, field.type());
         first = false;
     }
 }
@@ -764,24 +764,24 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
     if (cls->dynamic() || cls->has_virtual_bases())
         return true;
     Optional<Access> first_access;
-    for (sema::Field field : cls->data_members(*this)) {
-        Type::Kind mk = type_table[field.type(*this).unqualified()].kind;
+    for (sema::Field field : cls->data_members()) {
+        Type::Kind mk = type_table[field.type().unqualified()].kind;
         if (mk == Type::Kind::LvalueReference ||
             mk == Type::Kind::RvalueReference)
             return true;
         if (!first_access)
-            first_access = field.access(*this);
-        else if (field.access(*this) != first_access.value())
+            first_access = field.access();
+        else if (field.access() != first_access.value())
             return true;
         bool sub = false;
         if (!class_property_trait(
                 static_cast<int>(UnaryTraitKind::IsStandardLayout),
-                field.type(*this), sub))
+                field.type(), sub))
             return false;
         if (!sub)
             return true;
     }
-    for (EntityIndex base_index : cls->bases(*this)) {
+    for (EntityIndex base_index : cls->bases()) {
         const Entity &b = entity_table[base_index];
         bool sub = false;
         if (!class_property_trait(
@@ -791,7 +791,7 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
         if (!sub)
             return true;
     }
-    if (!cls->bases(*this).empty()) {
+    if (!cls->bases().empty()) {
         Optional<sema::Declared> owner;
         if (!first_data_class(c, owner))
             return true;
@@ -815,8 +815,8 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
                     return true;
         for (EntityIndex k : classes) {
             const auto walked_class = class_of(k);
-            for (sema::Field field : walked_class.data_members(*this)) {
-                Access access = field.access(*this);
+            for (sema::Field field : walked_class.data_members()) {
+                Access access = field.access();
                 if (!first_access)
                     first_access = access;
                 else if (access != first_access.value())
@@ -934,7 +934,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     if (cls->is_union())
         return true;
     const Entity &x = entity_table[c];
-    if (c.is_lambda(*this)) {
+    if (c.is_lambda()) {
         answer = cls->empty();
         return true;
     }
@@ -966,10 +966,10 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     if (!reference && !class_trivially_copyable(c))
         return true;
     OwnedArray<QualifiedType> subobjects;
-    for (sema::Base base : c.bases(*this))
-        subobjects.append(base.type(*this));
-    for (sema::Field field : cls->data_members(*this))
-        subobjects.append(field.type(*this));
+    for (sema::Base base : c.bases())
+        subobjects.append(base.type());
+    for (sema::Field field : cls->data_members())
+        subobjects.append(field.type());
     for (QualifiedType t : subobjects) {
         t = element_type(t);
         const struct Type record = type_table[t.unqualified()];
@@ -990,7 +990,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
            compares as nothing (isCapturelessLambda): no data member */
         Optional<sema::Class> closure = as_class(t);
         if (closure && entity_table[closure->index()].details().lambda &&
-            closure->members(*this).empty())
+            closure->members().empty())
             continue;
         if (record.kind == Type::Kind::ClassType) {
             bool member = false;
@@ -1100,7 +1100,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
     };
     OwnedArray<Piece> pieces;
     bool pieces_in_union = false;
-    for (EntityIndex base_index : cls->bases(*this)) {
+    for (EntityIndex base_index : cls->bases()) {
         const Entity &b = entity_table[base_index];
         const sema::Class bc =
             class_of(type_table[b.type.unqualified()].entity);
@@ -1117,7 +1117,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
             return true;
         pieces.append(Piece{.offset = 8 * b.details().offset, .size = covered});
     }
-    for (sema::Field field : cls->data_members(*this)) {
+    for (sema::Field field : cls->data_members()) {
         const Entity &m = entity_table[field];
         /* an unnamed bit-field is padding */
         if (m.bit_field && !m.name)
@@ -1209,9 +1209,9 @@ void SemanticAnalysis::member_declaring_fields(
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return;
-    for (sema::Field field : cls->data_members(*this))
+    for (sema::Field field : cls->data_members())
         out.append(field);
-    for (sema::Class base : cls->base_classes(*this)) {
+    for (sema::Class base : cls->base_classes()) {
         if (!out.empty())
             return;
         member_declaring_fields(base, out);
@@ -1447,18 +1447,18 @@ bool SemanticAnalysis::trivial_for_calls(sema::Class c) const
     sema::Class cls = c;
     if (cls.dynamic())
         return false;
-    for (sema::Function ctor : cls.constructors(*this))
+    for (sema::Function ctor : cls.constructors())
         if (!ctor.implicit(*this) && !ctor.deleted(*this) &&
             copy_or_move_constructor(c, ctor))
             return false;
-    Optional<sema::Function> destructor = cls.destructor(*this);
+    Optional<sema::Function> destructor = cls.destructor();
     if (destructor && !entity_table[destructor].implicit &&
         !entity_table[destructor].deleted)
         return false;
     /* [impl.clang] a template's specialization that trivial_abi was
        dropped from for its base or member: what it declares implicitly
        still counts as trivial */
-    if (entity_table[c].trivial_abi_attribute && c.instantiated(*this))
+    if (entity_table[c].trivial_abi_attribute && c.instantiated())
         return true;
     OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
@@ -1502,7 +1502,7 @@ bool SemanticAnalysis::passes_by_dropped_trivial_abi(sema::Class c) const
     const Entity &x = entity_table[c];
     OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
-    if (x.trivial_abi_attribute && c.instantiated(*this) && !x.trivial_abi &&
+    if (x.trivial_abi_attribute && c.instantiated() && !x.trivial_abi &&
         passes_in_registers(c))
         for (sema::Class k : classes)
             if (!passes_in_registers(k))
@@ -1647,10 +1647,10 @@ bool SemanticAnalysis::holds_data_member_pointer(QualifiedType t) const
     Optional<sema::Class> cls = as_class(r.entity);
     if (!cls)
         return false;
-    for (EntityIndex member_index : cls->members(*this))
+    for (EntityIndex member_index : cls->members())
         if (holds_data_member_pointer(entity_table[member_index].type))
             return true;
-    for (EntityIndex vbase : cls->virtual_bases(*this))
+    for (EntityIndex vbase : cls->virtual_bases())
         if (holds_data_member_pointer(entity_table[vbase].type))
             return true;
     return false;
@@ -1727,10 +1727,10 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         known = class_trivially_copyable(cls.value());
         return known;
     }
-    if (cls->destructor(*this) &&
-        !entity_table[cls->destructor(*this)].implicit)
+    if (cls->destructor() &&
+        !entity_table[cls->destructor()].implicit)
         return false;
-    for (sema::Function ctor : cls->constructors(*this))
+    for (sema::Function ctor : cls->constructors())
         if (!ctor.implicit(*this) &&
             copy_or_move_constructor(cls.value(), ctor))
             return false;
@@ -1776,13 +1776,13 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         known = false;
         return false;
     }
-    for (EntityIndex base_index : cls->bases(*this)) {
+    for (EntityIndex base_index : cls->bases()) {
         const Entity &b = entity_table[base_index];
         if (!relocatable_type(b.type, cpp26, known) || !known)
             return false;
     }
-    for (sema::Field field : cls->data_members(*this)) {
-        QualifiedType f = field.type(*this);
+    for (sema::Field field : cls->data_members()) {
+        QualifiedType f = field.type();
         bool constant = f.cv().has(cv_const);
         while (type_table[f.unqualified()].kind == Type::Kind::Array) {
             f = type_table[f.unqualified()].operand;

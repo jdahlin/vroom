@@ -165,9 +165,8 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
             prior = entity_table.find(scope, x.name);
             const Optional<sema::Namespace> reached =
                 as_namespace(index_of(found.entity));
-            if (!prior && reached && reached->name(*this) == x.name &&
-                reached->enclosing(*this).in_inline_namespace_set_of(*this,
-                                                                     scope))
+            if (!prior && reached && reached->name() == x.name &&
+                reached->enclosing().in_inline_namespace_set_of(*this, scope))
                 prior = index_of(found.entity);
         } else {
             for (const UsingDirectiveRecord &u : using_directives)
@@ -187,7 +186,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                something else's, or a namespace-alias ([namespace.def]/2:
                "but not a namespace-alias") */
             extended = as_namespace(prior);
-            if (!extended || extended->name(*this) != x.name)
+            if (!extended || extended->name() != x.name)
                 return ill_formed_at_token(
                     x.at,
                     "declarations of the same name in a declarative region "
@@ -247,7 +246,7 @@ sema::Namespace SemanticAnalysis::declare_namespace(uint32_t name,
        directly or indirectly within an unnamed namespace has internal
        linkage.  All other namespaces have external linkage." */
     made.declare_linkage(Entity::Linkage::External);
-    if (made.scope(*this).within_unnamed_namespace(*this))
+    if (made.scope().within_unnamed_namespace(*this))
         made.declare_linkage(Entity::Linkage::Internal);
     if (name)
         entity_table.bind(scope, name, made);

@@ -30,12 +30,12 @@ class VariableDeclaration : public Declaring<Variable>
 
 inline bool Variable::static_member(const SemanticAnalysis &analysis) const
 {
-    return enclosing(analysis).class_scope(analysis);
+    return enclosing().class_scope(analysis);
 }
 inline bool Variable::parameter(const SemanticAnalysis &analysis) const
 {
-    return !enclosing(analysis).global() &&
-           analysis.entity_table[enclosing(analysis)].parameter_scope;
+    return !enclosing().global() &&
+           analysis.entity_table[enclosing()].parameter_scope;
 }
 inline void VariableDeclaration::declare_nonstatic_member() const
 {

@@ -1581,7 +1581,7 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
     Optional<sema::Class> cls = as_class(object);
     if (!cls)
         return false;
-    for (EntityIndex member_index : cls->members(*this)) {
+    for (EntityIndex member_index : cls->members()) {
         const Entity &m = entity_table[member_index];
         /* (one whose copy reads nothing is not read, [class.copy.ctor]/14:
            of empty classes and unions of no member [impl.clang]; a union's
@@ -4485,7 +4485,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         const sema::Class c = class_of(type_table[x.type.unqualified()].entity);
         if (e.kind == Entity::Kind::Variable && empty_class(c) &&
             copy_reads_nothing(c) &&
-            (!e.automatic || !c.is_lambda(*this) ||
+            (!e.automatic || !c.is_lambda() ||
              tokens.files.behavior.edition >= StandardEdition::Cplusplus17)) {
             v = ConstantValue();
             v.kind = ConstantValue::Kind::ClassObject;
@@ -6688,7 +6688,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
                     bool found = false;
                     TypeIndex vt = m.type.unqualified();
                     const auto walked_class = class_of(root_class);
-                    for (EntityIndex vbi : walked_class.virtual_bases(*this)) {
+                    for (EntityIndex vbi : walked_class.virtual_bases()) {
                         const Entity &vb = entity_table[vbi];
                         if (vb.type.unqualified() == vt) {
                             offsets[c] += vb.details().offset;
@@ -7617,13 +7617,13 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 auto find_member = [&](auto &self, EntityIndex c_ent) -> void {
                     /* (bases_of: the members leave the empty ones out) */
                     const auto walked_class = class_of(c_ent);
-                    for (sema::Base m : walked_class.bases(*this)) {
+                    for (sema::Base m : walked_class.bases()) {
                         if (base_member)
                             return;
-                        if (m.access(*this) != Access::Public)
+                        if (m.access() != Access::Public)
                             continue;
                         EntityIndex bc_ent =
-                            type_table[m.type(*this).unqualified()].entity;
+                            type_table[m.type().unqualified()].entity;
                         if (bc_ent == dst) {
                             base_member = m;
                             return;
@@ -11071,7 +11071,7 @@ SemanticIndex SemanticAnalysis::empty_base_pointer_tree(
         if (paths > 1)
             return;
         const auto walked_class = class_of(c);
-        for (sema::Base b : walked_class.bases(*this)) {
+        for (sema::Base b : walked_class.bases()) {
             sema::Scope bc = scope_at(b.cls());
             path.append(b);
             if (bc == target.entity) {

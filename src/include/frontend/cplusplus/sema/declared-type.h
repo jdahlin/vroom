@@ -108,6 +108,7 @@ class Node
     {
     }
     const Entity &entity(const SemanticAnalysis &analysis) const;
+    const Entity &entity() const;
     EntityIndex id;
 };
 
@@ -120,13 +121,13 @@ class Declared : public Node
     {
         return a.id == b.id;
     }
-    uint32_t name(const SemanticAnalysis &analysis) const;
+    uint32_t name() const;
     /* the class, namespace, function or block it is declared in */
-    Scope enclosing(const SemanticAnalysis &analysis) const;
-    QualifiedType type(const SemanticAnalysis &analysis) const;
+    Scope enclosing() const;
+    QualifiedType type() const;
     /* [class.access]: a member's */
-    Access access(const SemanticAnalysis &analysis) const;
-    bool defined(const SemanticAnalysis &analysis) const;
+    Access access() const;
+    bool defined() const;
 
   protected:
     using Node::Node;

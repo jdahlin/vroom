@@ -211,12 +211,12 @@ uint64_t SemanticAnalysis::base_path_offset(sema::Class c,
 /* whether an object of class c has a subobject of class k, at any depth */
 bool SemanticAnalysis::holds_subobject(sema::Class c, sema::Class k) const
 {
-    for (sema::Class base : c.base_classes(*this))
+    for (sema::Class base : c.base_classes())
         if (base == k || holds_subobject(base, k))
             return true;
     bool holds = false;
-    for (sema::Field field : c.data_members(*this)) {
-        const Optional<sema::Class> of = element_class(field.type(*this));
+    for (sema::Field field : c.data_members()) {
+        const Optional<sema::Class> of = element_class(field.type());
         holds = of && (of.value() == k || holds_subobject(of.value(), k));
         if (holds)
             break;
@@ -284,7 +284,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
     EntityIndex overridden = {};
     /* [class.virtual]/17 holds against every function overridden */
     bool overrides_deleted = false, overrides_live = false;
-    for (sema::Base base_index : c.bases(*this)) {
+    for (sema::Base base_index : c.bases()) {
         const sema::Class b = class_of(base_index.cls());
         Optional<const DynamicClass &> d = dynamic_of(b);
         if (!d)
@@ -618,7 +618,7 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
 {
     EntityIndex own = vtable_slots[bg.first_slot + k];
     EntityIndex found = own;
-    for (sema::Class b : c.base_classes(*this)) {
+    for (sema::Class b : c.base_classes()) {
         Optional<const DynamicClass &> bd = dynamic_of(b.index());
         if (b == v || !bd)
             continue;
@@ -643,7 +643,7 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
    base class" (its subobject), 0 if none */
 Optional<sema::Field> SemanticAnalysis::primary_base_choice(sema::Class c) const
 {
-    for (sema::Base specifier : c.bases(*this)) {
+    for (sema::Base specifier : c.bases()) {
         if (entity_table[specifier].virtual_base)
             continue;
         Optional<sema::Class> base = as_class(base_class_of(specifier));
@@ -706,7 +706,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         OwnedArray<sema::Class> subobjects;
         for (sema::Class v : virtual_order)
             subobjects.append(v);
-        for (sema::Class base : cls.base_classes(*this))
+        for (sema::Class base : cls.base_classes())
             subobjects.append(base);
         Optional<sema::Class> chosen, first;
         for (sema::Class v : virtual_order) {
@@ -744,7 +744,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        a non-virtual base's primary chain is allocated with that base (an
        indirect primary base): it has no virtual table of its own in c's */
     auto primary_of_nonvirtual_base = [&](sema::Class v) {
-        for (sema::Base specifier : c.bases(*this)) {
+        for (sema::Base specifier : c.bases()) {
             if (specifier.is_virtual())
                 continue;
             sema::Scope k = scope_at(specifier.cls());
@@ -775,13 +775,13 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        destructor, its destructor (whether user- or implicitly-declared)
        is virtual": the implicit one declared here, before the virtual
        table that has it ([class.dtor]/4) */
-    Optional<sema::Function> written = c.destructor(*this);
+    Optional<sema::Function> written = c.destructor();
     if (!written || (entity_table[written.value()].implicit &&
                      !entity_table[written.value()].virtual_)) {
         bool virtual_destructor = false;
-        for (sema::Base base_index : c.bases(*this)) {
+        for (sema::Base base_index : c.bases()) {
             const sema::Class b = class_of(base_index.cls());
-            Optional<sema::Function> bd = b.destructor(*this);
+            Optional<sema::Function> bd = b.destructor();
             virtual_destructor |= bd && entity_table[bd.value()].virtual_;
         }
         if (virtual_destructor) {
@@ -810,7 +810,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         if (!(subobject_destructor_inaccessible(c, k) ||
               (kd && entities[kd].deleted)))
             continue;
-        Optional<sema::Function> own = c.destructor(*this);
+        Optional<sema::Function> own = c.destructor();
         /* (a user-provided destructor's subobject destructions are checked
            where it is defined, [class.dtor]/13) */
         if (own && !entity_table[own.value()].implicit &&
@@ -851,7 +851,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             /* (the functions it overrides are its direct bases'
                destructors, [class.virtual]/2: an indirect base's is
                overridden through them) */
-            for (sema::Base base : c.bases(*this)) {
+            for (sema::Base base : c.bases()) {
                 Optional<sema::Function> bd = function_or_none(
                     entity_table[base.cls()].details().destructor);
                 /* ([impl.clang] the class is complete all the same: its
@@ -878,7 +878,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         }
         break;
     }
-    Optional<sema::Function> destructor = c.destructor(*this);
+    Optional<sema::Function> destructor = c.destructor();
     DynamicClass d;
     d.primary_base = index_of(primary);
     d.primary_is_virtual = primary_virtual;
@@ -1051,7 +1051,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     };
     if (pd)
         secondary(index_of(primary), {}, *pd, 1);
-    for (sema::Base base : c.bases(*this)) {
+    for (sema::Base base : c.bases()) {
         if ((primary && field_of(base) == primary.value()) ||
             base.is_virtual())
             continue;
@@ -1357,8 +1357,8 @@ bool SemanticAnalysis::destructor_vtable_store_unneeded(sema::Class c)
     if (x.final_)
         return true;
     bool destroyed = false;
-    for (sema::Field field : c.data_members(*this)) {
-        Optional<sema::Class> k = element_class(field.type(*this));
+    for (sema::Field field : c.data_members()) {
+        Optional<sema::Class> k = element_class(field.type());
         destroyed = k &&
                     entity_table[k.value()].kind == Entity::Kind::ClassType &&
                     destroys(k.value());

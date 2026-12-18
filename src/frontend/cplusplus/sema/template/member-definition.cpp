@@ -1365,7 +1365,7 @@ AnalysisResult SemanticAnalysis::define_plain_member_template(
     SyntaxRef n, SyntaxRef definition, sema::Class c)
 {
     /* [class.mfct]/2: in a namespace scope enclosing the class definition */
-    if (!current_scope.encloses(*this, c.enclosing(*this)))
+    if (!current_scope.encloses(*this, c.enclosing()))
         return not_supported_because(n, "class.mfct",
                                      "a member template definition outside the "
                                      "class's enclosing namespaces");
@@ -2210,7 +2210,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
     size_t refusals_before = unsupported.size();
     OwnedArray<SyntaxRef> parameters;
     InstantiationContext context;
-    enter_instantiation(context, c.enclosing(*this), declaration);
+    enter_instantiation(context, c.enclosing(), declaration);
     /* [temp.class.spec]/6: the head of a definition where a class encloses
        c (A<T>::C::B<U*>), as define_member_template_of's */
     if (entity_table[current_scope].kind == Entity::Kind::ClassType)
@@ -2346,7 +2346,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
     size_t refusals_before = unsupported.size();
     OwnedArray<SyntaxRef> parameters;
     InstantiationContext context;
-    enter_instantiation(context, c.enclosing(*this), declaration);
+    enter_instantiation(context, c.enclosing(), declaration);
     /* [temp.mem]/1: the head of an out-of-class definition, also where a
        class encloses c (A::B::f) */
     template_member_scope = current_scope;
@@ -2427,7 +2427,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
            template of (none at all, or no template) is no previously
            declared member; one whose declaration was not analysed stays
            unjudged */
-        if (!held && !recorded && c.defined(*this) &&
+        if (!held && !recorded && c.defined() &&
             (!named || (entity_table[named].kind == Entity::Kind::Function &&
                         !entity_table[named].held_by_template)))
             return ill_formed_at_token(m.id,
@@ -2572,7 +2572,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
        (clang: "out-of-line definition of 'f' does not match any
        declaration"; C++11's constexpr member is const, [dcl.constexpr]/8,
        which the comparison above does not know) */
-    if (!alike_count && !recorded && c.defined(*this) && !c.instantiated(*this))
+    if (!alike_count && !recorded && c.defined() && !c.instantiated())
         return ill_formed(declaration,
                           "an out-of-class definition of a member template "
                           "that matches no declaration of it",

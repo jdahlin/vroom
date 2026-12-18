@@ -1144,7 +1144,7 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
                         instantiations[wc.instantiation].template_entity ==
                             other)
                         among = true;
-                    for (sema::Base base : w.bases(*this)) {
+                    for (sema::Base base : w.bases()) {
                         const EntityIndex above = base.cls();
                         bool queued = false;
                         for (EntityIndex one : work)

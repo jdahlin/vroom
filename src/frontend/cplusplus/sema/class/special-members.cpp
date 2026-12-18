@@ -19,7 +19,7 @@ namespace cplusplus
 void SemanticAnalysis::every_constructor(sema::Class c,
                                          OwnedArray<sema::Function> &out) const
 {
-    for (sema::Function ctor : c.constructors(*this))
+    for (sema::Function ctor : c.constructors())
         out.append(ctor);
     for (EntityIndex f = entity_table[c].details().first_uncalled_constructor;
          f; f = entity_table[f].details().next_constructor)
@@ -382,8 +382,8 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
     /* [class.access]: c's context alone, not the friendships of whatever
        happens to ask (std::variant used in a friend of its alternative) */
     ScopedValue<Optional<sema::Class>> in_class(defining_class, c);
-    ScopedValue<sema::Scope> scope(current_scope, c.scope(*this));
-    ScopedValue<Optional<sema::Scope>> names(access_class, c.scope(*this));
+    ScopedValue<sema::Scope> scope(current_scope, c.scope());
+    ScopedValue<Optional<sema::Scope>> names(access_class, c.scope());
     ScopedValue<Optional<sema::Function>> argument(default_argument_function,
                                                    {});
     ScopedValue<bool> outside_body(function_state.active, false);
@@ -421,7 +421,7 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
         !c.dynamic() && !entity_table[c].details().virtual_base_count;
     OwnedArray<sema::Field> order;
     if (assigns(kind))
-        for (sema::Field e : c.direct_subobjects(*this))
+        for (sema::Field e : c.direct_subobjects())
             order.append(e);
     else
         construction_order(c, order);
@@ -431,7 +431,7 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
     for (sema::Field e : order)
         variant_initialized |=
             union_ && entity_table[e].details().default_initializer;
-    Optional<const DynamicClass &> dynamic = c.dynamic_record(*this);
+    Optional<const DynamicClass &> dynamic = c.dynamic_record();
     const bool abstract = dynamic && dynamic->abstract;
     for (sema::Field e : order) {
         const Entity &member = entity_table[e];

@@ -23,7 +23,7 @@ class Namespace : public Declared
     /* [basic.scope]: a namespace is a scope */
     operator Scope() const;
     /* [basic.scope]: the scope it introduces */
-    Scope scope(const SemanticAnalysis &analysis) const;
+    Scope scope() const;
 
   protected:
     using Declared::Declared;
@@ -47,9 +47,9 @@ inline bool Namespace::inline_namespace(const SemanticAnalysis &analysis) const
 {
     return entity(analysis).inline_;
 }
-inline Scope Namespace::scope(const SemanticAnalysis &analysis) const
+inline Scope Namespace::scope() const
 {
-    return analysis.scope_at(id);
+    return current_analysis().scope_at(id);
 }
 inline Namespace::operator Scope() const
 {

@@ -177,7 +177,7 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
  */
 Optional<sema::Scope> SemanticAnalysis::local_scope_of(sema::Class c) const
 {
-    sema::Scope k = c.scope(*this);
+    sema::Scope k = c.scope();
     while (!k.namespace_scope(*this) &&
            entity_table[k].kind == Entity::Kind::ClassType)
         k = k.parent(*this);
@@ -459,7 +459,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
     Optional<sema::Scope> local = local_scope_of(c);
     /* the scope the prior declaration is looked for in, and the one a
        class first declared here belongs to */
-    sema::Scope space = c.scope(*this).innermost_namespace(*this);
+    sema::Scope space = c.scope().innermost_namespace(*this);
     if (local)
         space = local.value();
     if (!local && entity_table[space].unknown_names)
@@ -667,7 +667,7 @@ Optional<sema::Function>
 SemanticAnalysis::constructor_with_parameters(sema::Class c,
                                               QualifiedType type) const
 {
-    for (sema::Function ctor : c.constructors(*this))
+    for (sema::Function ctor : c.constructors())
         if (same_signature(ctor, type))
             return function_or_none(ctor);
     return {};
@@ -959,7 +959,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     /* [basic.stc.dynamic.allocation]/1: an allocation function is a class
        member or a function of the global scope */
     if (m.allocation != AllocationFunction::None) {
-        if (c.scope(*this).innermost_namespace(*this) != EntityIndex{})
+        if (c.scope().innermost_namespace(*this) != EntityIndex{})
             return ill_formed_at_token(m.id,
                                        "an allocation function cannot be "
                                        "declared inside a namespace",
@@ -984,7 +984,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     if (requires_clause)
         return constrained_friend_function(c, n, m, type, s, requires_clause,
                                            bodies, defaulted_parameters);
-    EntityIndex space = c.scope(*this).innermost_namespace(*this);
+    EntityIndex space = c.scope().innermost_namespace(*this);
     /* [namespace.udecl]/14 conflicts a function declaration only with a
        using-declaration's non-template function of the same parameter-type-
        list: where using-declarations add function templates to a name the
@@ -1203,7 +1203,7 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
     bool satisfied = true;
     VTRY(r, constraint_satisfied(first_element(requires_clause.elements(1)),
                                  current_scope, lookup_horizon, satisfied));
-    sema::Scope space = c.scope(*this).innermost_namespace(*this);
+    sema::Scope space = c.scope().innermost_namespace(*this);
     const sema::FunctionDeclaration f =
         new_function(tokens.identifier(m.id), space);
     Entity &made = entity_table[f];
@@ -1364,7 +1364,7 @@ bool SemanticAnalysis::implicitly_declares(sema::Class k, bool destructor,
                                            bool assignment, QualifiedType type)
 {
     const Entity &x = entity_table[k];
-    Optional<sema::Function> dtor = k.destructor(*this);
+    Optional<sema::Function> dtor = k.destructor();
     bool user_destructor = dtor && !entity_table[dtor].implicit;
     if (destructor)
         return !user_destructor &&
@@ -1456,7 +1456,7 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
                 class_names = true;
     if (name && !class_names &&
         entity_table.find(c, tokens.identifier(name.token()))) {
-        scope = c.scope(*this).innermost_namespace(*this);
+        scope = c.scope().innermost_namespace(*this);
         in_class = {};
     }
     ScopedValue<sema::Scope> looked_in(current_scope, scope);
@@ -1932,7 +1932,7 @@ SemanticAnalysis::declare_friend_equality(sema::Class c, SyntaxRef definition,
             entity_table[fr.befriended].kind == Entity::Kind::Function &&
             entity_table[fr.befriended].name == eq_name)
             return {};
-    sema::Scope space = c.scope(*this).innermost_namespace(*this);
+    sema::Scope space = c.scope().innermost_namespace(*this);
     TypeIndex fn_t = entity_table[f].type.unqualified();
     const struct Type &ft = type_table[fn_t];
     OwnedArray<QualifiedType> params;

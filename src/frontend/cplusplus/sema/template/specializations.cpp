@@ -2090,7 +2090,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     bool qualified = false;
     sema::Scope owner_scope = current_scope;
     if (friend_of)
-        owner_scope = friend_of.value().scope(*this).innermost_namespace(*this);
+        owner_scope = friend_of.value().scope().innermost_namespace(*this);
     /* [temp.expl.spec]/2 (CWG727): in a class's member-specification the
        member templates are the class's own */
     EntityIndex member_of = m.qualifier;

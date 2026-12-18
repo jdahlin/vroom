@@ -58,7 +58,7 @@ bool same_parameters(const Types &table, TypeIndex a, TypeIndex b)
 bool SemanticAnalysis::unnamed_class_object(QualifiedType t) const
 {
     Optional<sema::Class> k = element_class(t);
-    return k && k->declared(*this) && !entity_table[k.value()].name &&
+    return k && k->declared() && !entity_table[k.value()].name &&
            !entity_table[k.value()].details().linkage_name;
 }
 
@@ -402,7 +402,7 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
                 class_of(type_table[t.unqualified()].entity)))
             return false;
     }
-    for (sema::Base base : c.bases(*this)) {
+    for (sema::Base base : c.bases()) {
         if (!const_default_constructible(base.cls()))
             return false;
     }

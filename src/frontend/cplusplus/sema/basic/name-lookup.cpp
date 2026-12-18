@@ -1074,9 +1074,8 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
                     break;
                 }
                 const auto walked_class = class_of(c);
-                for (sema::Base base : walked_class.bases(*this))
-                    work.append(
-                        type_table[base.type(*this).unqualified()].entity);
+                for (sema::Base base : walked_class.bases())
+                    work.append(type_table[base.type().unqualified()].entity);
             }
             if (e) {
                 found_also(r, declared_of(e),
@@ -1161,9 +1160,9 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         for (EntityIndex other : classes)
             if (other == c)
                 first_time = false;
-        if (first_time && c.instantiated(*this)) {
+        if (first_time && c.instantiated()) {
             classes.append(c);
-            add_namespace(c.enclosing(*this));
+            add_namespace(c.enclosing());
             for (uint32_t i = 0; i < specialization_argument_count(c); i++) {
                 uint32_t pack = specialization_pack(c, i);
                 uint32_t first = 0, end = 1;
@@ -1221,12 +1220,11 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                 classes.append(x);
             add_namespace(entity_table[x].enclosing);
             const auto walked_class = class_of(x);
-            for (sema::Base base_index : walked_class.bases(*this))
-                work.append(
-                    type_table[base_index.type(*this).unqualified()].entity);
+            for (sema::Base base_index : walked_class.bases())
+                work.append(type_table[base_index.type().unqualified()].entity);
         }
         /* "the class of which it is a member, if any" */
-        sema::Scope outer = c.enclosing(*this);
+        sema::Scope outer = c.enclosing();
         if (outer.class_scope(*this)) {
             bool seen = false;
             for (EntityIndex other : classes)
@@ -1859,8 +1857,8 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
 bool SemanticAnalysis::undefined_specialization(sema::Class c) const
 {
     const Entity &x = entity_table[c];
-    if (x.kind != Entity::Kind::ClassType || !c.instantiated(*this) ||
-        c.defined(*this) || c.size())
+    if (x.kind != Entity::Kind::ClassType || !c.instantiated() || c.defined() ||
+        c.size())
         return false;
     const InstantiationRecord &record = instantiations[x.instantiation];
     if (record.defining || record.lazy || record.has_failure ||

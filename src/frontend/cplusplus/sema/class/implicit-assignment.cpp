@@ -107,7 +107,7 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
     e.declare_nonstatic_member();
     e.declare_operator(PreprocessingOpOrPunc::Equal);
     e.define_implicitly();
-    e.declare_linkage(c.linkage_of_name(*this));
+    e.declare_linkage(c.linkage_of_name());
     EntityIndex head = entity_table.find(c, name);
     if (head && entity_table[head].kind == Entity::Kind::None &&
         entity_table[head].enclosing == c &&
@@ -457,7 +457,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
        the order in which they were declared" (a virtual base by each class
        that names it: "It is unspecified whether subobjects representing
        virtual base classes are assigned more than once") */
-    for (sema::Field e : c.direct_subobjects(*this)) {
+    for (sema::Field e : c.direct_subobjects()) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
         const struct Type &parameter =

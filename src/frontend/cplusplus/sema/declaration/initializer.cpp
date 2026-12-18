@@ -2039,10 +2039,10 @@ bool SemanticAnalysis::has_user_constructor_template(sema::Class c) const
 bool SemanticAnalysis::empty_list_uses_constructors(sema::Class c) const
 {
     /* std::initializer_list<E> itself: [dcl.init.list]/3.6 */
-    if (named(c, "initializer_list") && c.enclosing(*this).std_namespace(*this))
+    if (named(c, "initializer_list") && c.enclosing().std_namespace(*this))
         return true;
     bool initializer_list_constructor = false;
-    for (sema::Function ctor : c.constructors(*this)) {
+    for (sema::Function ctor : c.constructors()) {
         const Entity &x = entity_table[ctor];
         if (x.deleted)
             continue;
@@ -2099,8 +2099,8 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
        std::initializer_list<E>, the object is constructed as described
        below" */
     if (named(c, "initializer_list") &&
-        c.enclosing(*this).std_namespace(*this)) {
-        if (!c.instantiated(*this))
+        c.enclosing().std_namespace(*this)) {
+        if (!c.instantiated())
             return not_supported_because(
                 list, "dcl.init.list",
                 "an initializer_list that is no specialization");
@@ -2205,7 +2205,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     /* a member class of a specialization whose argument is being defined
        (CRTP: AbstractManglingParser<Derived, ...>::OperatorInfo in libc++abi)
        waits for it, unless an object of it is made, as here */
-    if (!c.size() && !c.instantiated(*this))
+    if (!c.size() && !c.instantiated())
         define_deferred_member_class(c, true);
     if (!c.size())
         /* [dcl.init.list]/3: list-initialization of an incomplete class:
@@ -2279,8 +2279,8 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
     /* [over.match.list]/1.1: first phase: initializer-list constructors */
     OwnedArray<EntityIndex> ilist_ctors;
     OwnedArray<QualifiedType> ilist_types;
-    for (sema::Function ctor : c.constructors(*this)) {
-        const struct Type &f = type_table[ctor.type(*this).unqualified()];
+    for (sema::Function ctor : c.constructors()) {
+        const struct Type &f = type_table[ctor.type().unqualified()];
         if (!f.parameter_count)
             continue;
         if (f.parameter_count > 1 &&
@@ -2600,7 +2600,7 @@ void SemanticAnalysis::aggregate_class_elements(
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return;
-    for (sema::Field k : cls->direct_subobjects(*this)) {
+    for (sema::Field k : cls->direct_subobjects()) {
         const Entity &x = entity_table[k];
         AggregateClassElement e;
         e.type = x.type;
@@ -2841,9 +2841,9 @@ AnalysisResult SemanticAnalysis::empty_base_element(
        default constructor ill-forms */
     if (omitted &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
-        for (sema::Function ctor : base.constructors(*this))
+        for (sema::Function ctor : base.constructors())
             if (ctor.deleted(*this) &&
-                !type_table[ctor.type(*this).unqualified()].parameter_count)
+                !type_table[ctor.type().unqualified()].parameter_count)
                 return ill_formed_at_token(list.end_token() - 1,
                                            "call to deleted constructor of an "
                                            "omitted base",
@@ -3000,7 +3000,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     sema::Scope outer_scope = current_scope;
     function_state = FunctionContext();
     const sema::VariableDeclaration this_object_entity =
-        new_variable(0, owner.value().scope(*this));
+        new_variable(0, owner.value().scope());
     this_object_entity.declare_type(QualifiedType::make(
         type_table.pointer_to(QualifiedType::make(
             entity_table[owner.value()].type.unqualified(), cv_none)),
@@ -3008,7 +3008,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     this_object_entity.declare_automatic();
     function_state.this_entity = this_object_entity;
     function_state.this_class = owner;
-    current_scope = owner.value().scope(*this);
+    current_scope = owner.value().scope();
     uint32_t locations_before = source_location_uses;
     SemanticIndex nodes_before(semantics.size());
     member_defaults_analysed.append(default_initializer);

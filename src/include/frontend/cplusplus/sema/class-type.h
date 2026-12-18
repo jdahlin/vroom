@@ -107,13 +107,11 @@ class Base
     Class cls() const;
     bool is_virtual() const;
     bool dependent() const;
-    Access access(const SemanticAnalysis &analysis) const;
     Access access() const;
-    QualifiedType type(const SemanticAnalysis &analysis) const;
     QualifiedType type() const;
 
   private:
-    const Entity &entity(const SemanticAnalysis &analysis) const;
+    const Entity &entity() const;
     EntityIndex id;
 };
 struct BaseSteps {
@@ -158,15 +156,14 @@ class Class : public Declared
     {
         return a.id == b.id;
     }
-    Entity::Linkage linkage_of_name(const SemanticAnalysis &analysis) const;
+    Entity::Linkage linkage_of_name() const;
     /* [temp.spec]: it was instantiated from a template */
-    bool instantiated(const SemanticAnalysis &analysis) const;
-    bool is_lambda(const SemanticAnalysis &analysis) const;
+    bool instantiated() const;
+    bool is_lambda() const;
     /* the virtual table and layout facts of a dynamic class, else none */
-    Optional<const DynamicClass &>
-    dynamic_record(const SemanticAnalysis &analysis) const;
+    Optional<const DynamicClass &> dynamic_record() const;
     /* false for one given up after an error */
-    bool declared(const SemanticAnalysis &analysis) const;
+    bool declared() const;
     /* [class.mem]/6: defined, with its size known */
     bool complete() const;
     uint64_t size() const;
@@ -178,12 +175,12 @@ class Class : public Declared
     /* the class of an anonymous union or struct */
     bool is_anonymous() const;
     /* [class.dtor]: its declared destructor */
-    bool destructor_is_deleted(const SemanticAnalysis &analysis) const;
-    bool destructor_is_user_provided(const SemanticAnalysis &analysis) const;
-    bool aggregate(const SemanticAnalysis &analysis) const;
+    bool destructor_is_deleted() const;
+    bool destructor_is_user_provided() const;
+    bool aggregate() const;
     /* none while it has none declared, implicitly or not */
-    Optional<Function> destructor(const SemanticAnalysis &analysis) const;
-    Constructors constructors(const SemanticAnalysis &analysis) const;
+    Optional<Function> destructor() const;
+    Constructors constructors() const;
 
     /* [class.prop]/2: no non-static data member but bit-fields of size zero,
        no virtual function or base, every base empty; not a union */
@@ -201,23 +198,23 @@ class Class : public Declared
        subobjects class_members lists among them; with the unnamed
        bit-fields, which have a place in it but are no members
        ([class.bit]/2) */
-    DataMembers data_members(const SemanticAnalysis &analysis) const;
+    DataMembers data_members() const;
     /* its direct base classes, virtual ones too, in the order written */
-    BaseClasses base_classes(const SemanticAnalysis &analysis) const;
+    BaseClasses base_classes() const;
     /* [class.mi]/4: every virtual base class, direct or not, once */
-    BaseClasses virtual_base_classes(const SemanticAnalysis &analysis) const;
+    BaseClasses virtual_base_classes() const;
     /* the base class subobjects themselves: their access, offset and whether
        they are virtual */
-    Bases bases(const SemanticAnalysis &analysis) const;
-    VirtualBases virtual_bases(const SemanticAnalysis &analysis) const;
+    Bases bases() const;
+    VirtualBases virtual_bases() const;
     /* [intro.object]/2: the direct base class subobjects, then the
        non-static data members, in declaration order.  A base with storage
        is among the members too and comes once; an unnamed bit-field is no
        member ([class.bit]/2). */
-    DirectSubobjects direct_subobjects(const SemanticAnalysis &analysis) const;
+    DirectSubobjects direct_subobjects() const;
     /* everything laid out in it: the non-static data members and, where they
        are, the base subobjects with storage */
-    MemberRun members(const SemanticAnalysis &analysis) const;
+    MemberRun members() const;
 
   private:
     friend class cplusplus::SemanticAnalysis;
@@ -227,7 +224,7 @@ class Class : public Declared
     /* [basic.scope.class]: a class is a scope */
     operator Scope() const;
     /* [basic.scope]: the scope it introduces */
-    Scope scope(const SemanticAnalysis &analysis) const;
+    Scope scope() const;
 
   private:
   protected:

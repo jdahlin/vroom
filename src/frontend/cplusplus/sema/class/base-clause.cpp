@@ -347,8 +347,8 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
                                        "a class marked final shall not be "
                                        "specified as a direct base class",
                                        "class.derived");
-        for (sema::Base base_index : c.bases(*this))
-            if (base_index.type(*this).unqualified() == bx.type.unqualified())
+        for (sema::Base base_index : c.bases())
+            if (base_index.type().unqualified() == bx.type.unqualified())
                 return ill_formed_at_token(id,
                                            "a class shall not be specified as "
                                            "a direct base class of a derived "
@@ -388,12 +388,12 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
        the base if it is virtual, each class once */
     OwnedArray<sema::Class> order;
     OwnedArray<EntityIndex> direct;
-    for (sema::Base b : c.bases(*this)) {
+    for (sema::Base b : c.bases()) {
         const sema::Class of = b.cls();
         Optional<sema::Class> bx = as_class(of);
         if (!bx)
             continue;
-        for (sema::Base v : bx->virtual_bases(*this)) {
+        for (sema::Base v : bx->virtual_bases()) {
             sema::Class vc = base_class_of(v);
             bool seen = false;
             for (sema::Class o : order)
@@ -441,7 +441,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
 Optional<sema::Field> SemanticAnalysis::virtual_base_of(sema::Class c,
                                                         sema::Class v) const
 {
-    for (sema::Base b : c.virtual_bases(*this))
+    for (sema::Base b : c.virtual_bases())
         if (base_class_of(b) == v.index())
             return field_of(b);
     return {};
@@ -452,7 +452,7 @@ Optional<sema::Field> SemanticAnalysis::virtual_base_of(sema::Class c,
 void SemanticAnalysis::virtual_bases_in_graph_order(
     sema::Class c, OwnedArray<sema::Class> &out) const
 {
-    for (sema::Base b : c.bases(*this)) {
+    for (sema::Base b : c.bases()) {
         Optional<sema::Class> of = as_class(base_class_of(b));
         if (!of)
             continue;
@@ -472,7 +472,7 @@ uint32_t SemanticAnalysis::nonvirtual_subobjects(sema::Class c,
                                                  sema::Class base) const
 {
     uint32_t count = 0;
-    for (sema::Base b : c.bases(*this)) {
+    for (sema::Base b : c.bases()) {
         if (entity_table[b].virtual_base)
             continue;
         Optional<sema::Class> of = as_class(base_class_of(b));
@@ -489,7 +489,7 @@ uint32_t SemanticAnalysis::base_subobjects(sema::Class c,
                                            sema::Class base) const
 {
     uint32_t count = nonvirtual_subobjects(c, base);
-    for (sema::Class v : c.virtual_base_classes(*this)) {
+    for (sema::Class v : c.virtual_base_classes()) {
         if (v == base)
             count++;
         count += nonvirtual_subobjects(v, base);
@@ -524,7 +524,7 @@ SemanticAnalysis::base_subobjects(sema::Class c,
 bool SemanticAnalysis::dependent_base_specifier(sema::Class c,
                                                 SyntaxElement name) const
 {
-    if (!c.instantiated(*this))
+    if (!c.instantiated())
         return member_class_dependent_base(c, name);
     TokenIndex first = name.token(), end = name.token() + 1;
     if (!name.is_token()) {
@@ -554,13 +554,13 @@ bool SemanticAnalysis::in_dependent_base_only(sema::Class c, uint32_t name,
 {
     unknown = false;
     bool dependent = false;
-    for (sema::Base base_index : c.bases(*this))
+    for (sema::Base base_index : c.bases())
         if (base_index.dependent())
             dependent = true;
     if (!dependent || entity_table.find(c, name))
         return false;
     bool in_dependent = false, in_other = false;
-    for (sema::Base base : c.bases(*this)) {
+    for (sema::Base base : c.bases()) {
         const sema::Class of = base.cls();
         bool ambiguous = false;
         EntityIndex e = class_member_lookup(of, name, ambiguous);
@@ -596,13 +596,13 @@ bool SemanticAnalysis::member_class_dependent_base(sema::Class c,
         return false;
     uint32_t id = tokens.identifier(first);
     bool templated = false;
-    for (sema::Scope k = c.enclosing(*this); k.class_scope(*this);
+    for (sema::Scope k = c.enclosing(); k.class_scope(*this);
          k = k.parent(*this))
         if (entity_table[k].instantiation)
             templated = true;
     if (!templated)
         return false;
-    for (sema::Scope k = c.enclosing(*this); k.class_scope(*this);
+    for (sema::Scope k = c.enclosing(); k.class_scope(*this);
          k = k.parent(*this)) {
         EntityIndex e = entity_table.find(k, id);
         if (e && (e == k || (entity_table[e].kind == Entity::Kind::ClassType &&
@@ -629,7 +629,7 @@ Optional<sema::Field> SemanticAnalysis::base_step(Optional<sema::Class> c,
     if (!derived || !to)
         return {};
     Optional<sema::Field> found;
-    for (sema::Base b : derived->bases(*this)) {
+    for (sema::Base b : derived->bases()) {
         Optional<sema::Class> of = as_class(base_class_of(b));
         if (of && (of.value() == to.value() ||
                    base_subobjects(of.value(), to.value()))) {
@@ -660,7 +660,7 @@ Optional<sema::Field> SemanticAnalysis::base_step(Optional<sema::Class> c,
 bool SemanticAnalysis::names_template_argument(sema::Class c, uint32_t name,
                                                sema::Declared e) const
 {
-    if (!c.instantiated(*this))
+    if (!c.instantiated())
         return false;
     if (!entity_table[e].argument_bound && entity_table[e].enclosing == c)
         return false;
@@ -746,7 +746,7 @@ void SemanticAnalysis::subobject_graph(sema::Class c,
         nodes[i].base_count = count;
         uint32_t k = 0;
         const auto walked_class = class_of(of);
-        for (sema::Base b : walked_class.bases(*this)) {
+        for (sema::Base b : walked_class.bases()) {
             sema::Class base_of = b.cls();
             uint32_t node = UINT32_MAX;
             if (b.is_virtual())
@@ -830,8 +830,8 @@ EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
         /* (a base's injected-class-name is a member of it, [class.pre]/2,
            as base_member_merge has it) */
         const Entity &bx = entity_table[of];
-        if (of.name(*this) == name && bx.kind == Entity::Kind::ClassType &&
-            !of.instantiated(*this))
+        if (of.name() == name && bx.kind == Entity::Kind::ClassType &&
+            !of.instantiated())
             declares[i] = of;
     }
     EntityIndex found = {};
@@ -900,15 +900,15 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
     const Entity &x = entity_table[c];
     EntityIndex found = {};
     EntityIndex found_of = {};
-    for (sema::Base base_index : c.bases(*this)) {
+    for (sema::Base base_index : c.bases()) {
         const sema::Class of = base_index.cls();
         EntityIndex one = class_member_lookup(of, name, ambiguous, filter);
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
         const Entity &b = entity_table[of];
-        if (!one && of.name(*this) == name &&
-            b.kind == Entity::Kind::ClassType && !of.instantiated(*this))
+        if (!one && of.name() == name &&
+            b.kind == Entity::Kind::ClassType && !of.instantiated())
             one = of;
         /* [temp.local]/1: the injected-class-names of two specializations
            of one class template, as the template-name of a template-id,
@@ -970,8 +970,8 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
        name in C, so a base's of the same spelling is hidden (it is not
        bound in C's table; without such a base the enclosing scope finds
        the class) */
-    if (found && found != c && c.name(*this) == name &&
-        x.kind == Entity::Kind::ClassType && !c.instantiated(*this)) {
+    if (found && found != c && c.name() == name &&
+        x.kind == Entity::Kind::ClassType && !c.instantiated()) {
         ambiguous = false;
         return c;
     }
@@ -1007,7 +1007,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             entity_table[c].kind == Entity::Kind::ClassType &&
             entity_table[base].kind == Entity::Kind::ClassType &&
             entity_table[c].defined && entity_table[c].details().size &&
-            base.defined(*this) && base.size() &&
+            base.defined() && base.size() &&
             !base_subobjects(class_of(c), base))
             return ill_formed_at_token(at,
                                        "the member named is a member of "
@@ -1134,7 +1134,7 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
                xvalue's object, or a prvalue's temporary materialized by
                [conv.rval]) */
             if (m.category == ValueCategory::Prvalue &&
-                (aggregate_prvalue(m) || c.destructor(*this))) {
+                (aggregate_prvalue(m) || c.destructor())) {
                 /* [basic.lval]/7, [class.temporary]/4: an aggregate's
                    prvalue or one with a destructor is held in a temporary
                    as a reference bound to it holds it: the glvalue the
@@ -1253,7 +1253,7 @@ SemanticAnalysis::direct_base_by_microsoft_extension(sema::Class from,
 {
     if (!tokens.files.behavior.microsoft_compatibility)
         return {};
-    for (sema::Base b : from.bases(*this)) {
+    for (sema::Base b : from.bases()) {
         if (base_class_of(b) != to.index())
             continue;
         /* (only the ambiguity is overlooked: a public base) */
@@ -1435,7 +1435,7 @@ bool SemanticAnalysis::single_nonvirtual_path(sema::Class c,
 Optional<sema::Field> SemanticAnalysis::nonvirtual_step(sema::Class c,
                                                         sema::Class base) const
 {
-    for (sema::Base b : c.bases(*this)) {
+    for (sema::Base b : c.bases()) {
         if (entity_table[b].virtual_base)
             continue;
         Optional<sema::Class> of = as_class(base_class_of(b));
@@ -1451,7 +1451,7 @@ Optional<sema::Field> SemanticAnalysis::nonvirtual_step(sema::Class c,
 Optional<sema::Class> SemanticAnalysis::virtual_route(sema::Class c,
                                                       sema::Class base) const
 {
-    for (sema::Class v : c.virtual_base_classes(*this))
+    for (sema::Class v : c.virtual_base_classes())
         if (v == base || nonvirtual_subobjects(v, base))
             return v;
     return {};
@@ -1471,7 +1471,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
              !enc.global(); enc = enc.parent(*this)) {
             if (entity_table[enc].kind != Entity::Kind::ClassType)
                 continue;
-            if (enc == cur_class.scope(*this)) {
+            if (enc == cur_class.scope()) {
                 inside = true;
                 derived = true;
                 break;
@@ -1480,8 +1480,8 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
                 base_subobjects(class_of(enc.index()), cur_class) > 0)
                 derived = true;
         }
-        for (sema::Base b : cur_class.bases(*this)) {
-            Access acc = b.access(*this);
+        for (sema::Base b : cur_class.bases()) {
+            Access acc = b.access();
             if (acc == Access::Private && !inside)
                 continue;
             if (acc == Access::Protected && !derived)
@@ -1503,7 +1503,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
 /* whether a path of public bases leads from c to its virtual base v */
 bool SemanticAnalysis::public_path_to(sema::Class c, sema::Class v) const
 {
-    for (sema::Base b : c.bases(*this)) {
+    for (sema::Base b : c.bases()) {
         if (entity_table[b].access != Access::Public)
             continue;
         Optional<sema::Class> of = as_class(base_class_of(b));

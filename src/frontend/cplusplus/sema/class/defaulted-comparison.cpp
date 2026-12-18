@@ -358,7 +358,7 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     if (k.kind != Type::Kind::ClassType)
         return 0;
     const sema::Class c = class_of(k.entity);
-    sema::Scope scope = c.enclosing(*this);
+    sema::Scope scope = c.enclosing();
     uint32_t std_name = tokens.files.identifiers.intern("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
     while (!scope.global() && is_namespace(declared_or_none(scope)) &&
@@ -366,7 +366,7 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
         scope = scope.parent(*this);
     if (scope.global() || !scope.namespace_scope(*this))
         return 0;
-    uint32_t n = c.name(*this);
+    uint32_t n = c.name();
     if (n == tokens.files.identifiers.intern("strong_ordering", 15) + 1)
         return 1;
     if (n == tokens.files.identifiers.intern("weak_ordering", 13) + 1 ||
@@ -490,7 +490,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             function_state.returns = category;
         }
     }
-    for (sema::Field e : compared_class.direct_subobjects(*this)) {
+    for (sema::Field e : compared_class.direct_subobjects()) {
         bool is_base = entity_table[e].base_subobject;
         QualifiedType type = entity_table[e].type;
         std::array<ExpressionMeaning, 2> sides;

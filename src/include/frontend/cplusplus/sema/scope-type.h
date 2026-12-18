@@ -18,7 +18,7 @@ class Scope : public Node
     /* the global scope */
     Scope() = default;
     /* 0 of the global scope and of an unnamed one */
-    uint32_t name(const SemanticAnalysis &analysis) const;
+    uint32_t name() const;
     friend bool operator==(Scope a, Scope b)
     {
         return a.id == b.id;

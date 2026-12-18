@@ -57,9 +57,9 @@ class Enum
         return properties(analysis).underlying;
     }
     /* the entity's own facts (inline below semantic_analysis) */
-    bool defined(const SemanticAnalysis &analysis) const;
-    QualifiedType type(const SemanticAnalysis &analysis) const;
-    Access access(const SemanticAnalysis &analysis) const;
+    bool defined() const;
+    QualifiedType type() const;
+    Access access() const;
     /* [dcl.enum]/8: whether n is a value of it: in the smallest bit-field
        that holds every enumerator value ([expr.static.cast]/10); every value
        of one whose underlying type is fixed or that is not defined */
@@ -122,17 +122,17 @@ Enum::properties(const SemanticAnalysis &analysis) const
     return analysis
         .enum_records[analysis.entity_table[id].details().properties - 1];
 }
-inline bool Enum::defined(const SemanticAnalysis &analysis) const
+inline bool Enum::defined() const
 {
-    return analysis.entity_table[id].defined;
+    return current_analysis().entity_table[id].defined;
 }
-inline QualifiedType Enum::type(const SemanticAnalysis &analysis) const
+inline QualifiedType Enum::type() const
 {
-    return analysis.entity_table[id].type;
+    return current_analysis().entity_table[id].type;
 }
-inline Access Enum::access(const SemanticAnalysis &analysis) const
+inline Access Enum::access() const
 {
-    return analysis.entity_table[id].access;
+    return current_analysis().entity_table[id].access;
 }
 } // namespace cplusplus::sema
 

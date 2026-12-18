@@ -11,7 +11,7 @@ namespace cplusplus::sema
 
 inline bool Field::unnamed_bit_field(const SemanticAnalysis &analysis) const
 {
-    return bit_field(analysis) && !name(analysis);
+    return bit_field(analysis) && !name();
 }
 inline bool Field::no_unique_address(const SemanticAnalysis &analysis) const
 {

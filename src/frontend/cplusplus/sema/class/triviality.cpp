@@ -63,7 +63,7 @@ bool SemanticAnalysis::copies_bytes(sema::Class c) const
  */
 bool SemanticAnalysis::destroys(sema::Class c) const
 {
-    return static_cast<bool>(c.destructor(*this));
+    return static_cast<bool>(c.destructor());
 }
 
 /* [class.temporary]/3: a class with a copy or move constructor that is not

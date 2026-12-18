@@ -552,7 +552,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            one makes the definition ill-formed (an implicit destructor's
            is the class's, virtual-function.cpp) */
         if (entity_table[f].virtual_ && !entity_table[f].deleted &&
-            !owner.instantiated(*this)) {
+            !owner.instantiated()) {
             Optional<sema::Declared> chosen;
             bool sized = false;
             Optional<sema::Declared> chosen_out = chosen;

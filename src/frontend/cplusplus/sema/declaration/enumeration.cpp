@@ -46,7 +46,7 @@ void Enum::type_enumerators(SemanticAnalysis &analysis,
                             const OwnedArray<EntityIndex> &enumerators) const
 {
     for (EntityIndex enumerator : enumerators)
-        analysis.entity_table[enumerator].type = type(analysis);
+        analysis.entity_table[enumerator].type = type();
 }
 
 /* [dcl.enum]/7: "If the underlying type is not fixed, the type of each
@@ -130,7 +130,7 @@ bool Enum::define(SemanticAnalysis &analysis, unsigned positive_bits,
 bool Enum::holds(const SemanticAnalysis &analysis, common::Int128 n) const
 {
     const EnumProperties &known = properties(analysis);
-    if (known.fixed_underlying || !defined(analysis))
+    if (known.fixed_underlying || !defined())
         return true;
     unsigned neg = known.negative_bits;
     unsigned width = known.positive_bits;
@@ -202,7 +202,7 @@ AnalysisResult Enum::add_enumerator(SemanticAnalysis &analysis, SyntaxRef n,
     if (value_unknown)
         y.usable = Constness::Unknown;
     y.defined = true;
-    y.access = access(analysis);
+    y.access = access();
     if (hidden_by_enumerator)
         entities.set(y, &EntityDetails::hidden_type, hidden_by_enumerator);
     entities.add_declaration(made, analysis.current_declaration);
@@ -227,7 +227,7 @@ AnalysisResult Enum::introduce_enumerators(SemanticAnalysis &analysis,
 {
     auto &entity_table = analysis.entity_table;
     EntityIndex enumeration = id;
-    TypeIndex own = type(analysis).unqualified();
+    TypeIndex own = type().unqualified();
     bool any = false, seen = false;
     /* (the enumerators are made after their enumeration's entity, an
        opaque declaration's too) */
@@ -278,7 +278,7 @@ AnalysisResult Enum::introduce_enumerators(SemanticAnalysis &analysis,
     /* (a defined enumeration with no enumerators brings in none: V8's
        enum class Operand {}; using enum Operand; of a bytecode without
        operands) */
-    if (!any && (seen || !defined(analysis)))
+    if (!any && (seen || !defined()))
         return analysis.not_supported_because(
             n, "enum.udecl", "a using enum that brings in no enumerators");
     return AnalysisResult::WellFormed;
@@ -533,7 +533,7 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
     /* [enum.udecl]/1 (C++20 as amended): "the type shall have a reachable
        enum-specifier": an enumeration declared only opaquely is not
        (clang's "is incomplete") */
-    if (!enumeration.defined(*this) && !enumeration.properties(*this).abandoned)
+    if (!enumeration.defined() && !enumeration.properties(*this).abandoned)
         return ill_formed(n,
                           "the enumeration a using-enum-declaration names "
                           "shall have a reachable enum-specifier",

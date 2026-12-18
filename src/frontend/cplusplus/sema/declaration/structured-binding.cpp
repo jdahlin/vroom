@@ -473,12 +473,12 @@ uint32_t SemanticAnalysis::binding_member_count(sema::Class c) const
     if (!cls)
         return 0;
     uint32_t count = 0;
-    for (EntityIndex member : cls->members(*this)) {
+    for (EntityIndex member : cls->members()) {
         const Entity &m = entity_table[member];
         if (binding_data_member(m))
             count++;
     }
-    for (sema::Class base : cls->base_classes(*this))
+    for (sema::Class base : cls->base_classes())
         count += binding_member_count(base);
     return count;
 }
@@ -499,7 +499,7 @@ SemanticAnalysis::binding_members_class(SyntaxRef n, sema::Class c,
             n, "dcl.struct.bind",
             "an incomplete class or one with virtual bases");
     uint32_t own = 0;
-    for (EntityIndex member_index : cls->members(*this)) {
+    for (EntityIndex member_index : cls->members()) {
         const Entity &m = entity_table[member_index];
         if (!binding_data_member(m))
             continue;
@@ -510,7 +510,7 @@ SemanticAnalysis::binding_members_class(SyntaxRef n, sema::Class c,
         own++;
     }
     EntityIndex with_members = {};
-    for (sema::Class base : cls->base_classes(*this)) {
+    for (sema::Class base : cls->base_classes()) {
         if (!binding_member_count(base))
             continue;
         if (own || with_members)

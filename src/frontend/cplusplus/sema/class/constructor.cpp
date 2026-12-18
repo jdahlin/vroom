@@ -78,7 +78,7 @@ bool SemanticAnalysis::declares_special_member(sema::Class c,
         head = first_element(head.elements());
     if (!head.is_token() || tokens[head.token()].kind != TokenKind::Identifier)
         return false;
-    return tokens.identifier(head.token()) == c.name(*this);
+    return tokens.identifier(head.token()) == c.name();
 }
 
 /* whether the default argument is, all of it, class c's name and one
@@ -133,7 +133,7 @@ bool SemanticAnalysis::names_class_call(SyntaxElement e, sema::Class c)
     if (is(t, PreprocessingOpOrPunc::Equal))
         t++;
     if (tokens[t].kind != TokenKind::Identifier ||
-        tokens.identifier(t) != c.name(*this))
+        tokens.identifier(t) != c.name())
         return false;
     t++;
     if (!is(t, PreprocessingOpOrPunc::LeftParenthesis))
@@ -212,7 +212,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                declaration" instead: it grants nothing) */
             if (parts.id) {
                 entity_table[c].access_unchecked = true;
-                if (c.instantiated(*this))
+                if (c.instantiated())
                     entity_table[specialized_template(c)].access_unchecked =
                         true;
             }
@@ -221,7 +221,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
     }
     /* [temp.mem]/2: a local class shall not have member templates; a nested
        class of a namespace-scope class may */
-    Optional<sema::Declared> top = declared_or_none(c.enclosing(*this));
+    Optional<sema::Declared> top = declared_or_none(c.enclosing());
     while (top && entity_table[top].kind == Entity::Kind::ClassType)
         top = declared_or_none(entity_table[top].enclosing);
     /* [temp.alias]/1: a member alias template, of a class of namespace
@@ -1082,12 +1082,12 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     ScopedValue<bool> template_id(
         declarator_template_id,
         tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
-            (entity_table[c].template_record || c.instantiated(*this)));
+            (entity_table[c].template_record || c.instantiated()));
     function_parameters.clear();
     ScopedValue<bool> deferral(enable_if_deferral_allowed, true);
     ScopedValue<uint32_t> deferred(enable_ifs_deferred, 0);
     ScopedValue<Optional<sema::Scope>> special_class(special_member_class,
-                                                     c.scope(*this));
+                                                     c.scope());
     AnalysisResult r = declarator(declaration, d, type, m);
     in_member_declarator = false;
     if (r != AnalysisResult::WellFormed)
@@ -1265,8 +1265,8 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
                                     "is of type cv X",
                                     "class.copy.ctor");
         }
-        for (sema::Function ctor : c.constructors(*this))
-            if (ctor.type(*this) == type && !trailing_requires &&
+        for (sema::Function ctor : c.constructors())
+            if (ctor.type() == type && !trailing_requires &&
                 !entity_table[ctor].trailing_requires &&
                 !entity_table[ctor].constraint_unsatisfied &&
                 /* [ext:gnu_attributes] [impl.clang] a constructor with
@@ -1295,7 +1295,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         return not_supported_because(declaration, "dcl.constexpr",
                                      "a constexpr constructor or destructor of "
                                      "a class with virtual bases");
-    const sema::FunctionDeclaration e = new_function(c.name(*this), c);
+    const sema::FunctionDeclaration e = new_function(c.name(), c);
     Entity &x = entity_table[e];
     e.declare_type(type);
     x.trailing_requires = trailing_requires;
@@ -1343,7 +1343,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     x.immediate = consteval_specified;
     x.defined = definition;
     x.access = access;
-    x.linkage_of_name = c.linkage_of_name(*this);
+    x.linkage_of_name = c.linkage_of_name();
     entity_table.add_declaration(e, declaration);
     if (has_defaults)
         defer_default_arguments(e, declaration, listed);
@@ -2404,7 +2404,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         sole_id = first_element(sole.elements());
     }
     bool delegating_item = sole_id && sole_id.is_identifier() &&
-                           tokens.identifier(sole_id.token()) == c.name(*this);
+                           tokens.identifier(sole_id.token()) == c.name();
     TokenIndex delegating_id = {};
     if (sole && !delegating_item && sole_id.is_identifier()) {
         /* [class.base.init]/3: the class may be named by any name that
@@ -2571,7 +2571,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                                  "no identifier or class name");
                 id = written_id.token();
                 name = tokens.identifier(id);
-                if (name == c.name(*this))
+                if (name == c.name())
                     /* [class.base.init]/6: a delegating constructor */
                     return ill_formed(item,
                                       "a mem-initializer that designates the "
@@ -2617,7 +2617,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 }
                 named_base = base;
                 if (base)
-                    for (sema::Base b : c.bases(*this))
+                    for (sema::Base b : c.bases())
                         if (b.cls() == base)
                             e = b;
                 /* [class.base.init]/2: "If a mem-initializer-id is
@@ -3152,7 +3152,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             continue;
         if (union_member_designated && i != union_default)
             continue;
-        Optional<const DynamicClass &> dynamic = c.dynamic_record(*this);
+        Optional<const DynamicClass &> dynamic = c.dynamic_record();
         if (entity_table[subobjects[i]].virtual_base && dynamic &&
             dynamic->abstract)
             /* [class.base.init]/9 (Note): "An abstract class is never a
@@ -3345,12 +3345,12 @@ void SemanticAnalysis::construction_order(sema::Class c,
         return;
     /* [class.base.init]/13.1: "First, and only for the constructor of the
        most derived class, virtual base classes are initialized" */
-    for (sema::Base vbase : cls->virtual_bases(*this))
+    for (sema::Base vbase : cls->virtual_bases())
         order.append(field_of(vbase));
-    for (sema::Base base : cls->bases(*this))
+    for (sema::Base base : cls->bases())
         if (!entity_table[base].virtual_base)
             order.append(field_of(base));
-    for (sema::Field field : cls->data_members(*this))
+    for (sema::Field field : cls->data_members())
         order.append(field);
 }
 
@@ -3478,13 +3478,13 @@ void SemanticAnalysis::subobject_classes(sema::Class c,
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return;
-    for (sema::Class base : cls->virtual_base_classes(*this))
+    for (sema::Class base : cls->virtual_base_classes())
         out.append(base);
-    for (sema::Base base : cls->bases(*this))
+    for (sema::Base base : cls->bases())
         if (!base.is_virtual() && is_class_entity(base.cls()))
             out.append(base.cls());
-    for (sema::Field field : cls->data_members(*this)) {
-        QualifiedType t = field.type(*this);
+    for (sema::Field field : cls->data_members()) {
+        QualifiedType t = field.type();
         bool empty = false;
         while (type_table[t.unqualified()].kind == Type::Kind::Array) {
             const struct Type &dim = type_table[t.unqualified()];
@@ -3506,7 +3506,7 @@ void SemanticAnalysis::subobject_classes(sema::Class c,
 bool SemanticAnalysis::implicit_destructor_constexpr(sema::Class c,
                                                      unsigned depth)
 {
-    Optional<sema::Function> destructor = c.destructor(*this);
+    Optional<sema::Function> destructor = c.destructor();
     if (!destructor || entity_table[destructor].constexpr_)
         return true;
     if (!entity_table[destructor].implicit || depth > 64 ||
@@ -3544,8 +3544,8 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(sema::Class c,
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return false;
-    for (sema::Field field : cls->data_members(*this))
-        if (element_class(field.type(*this)) == k)
+    for (sema::Field field : cls->data_members())
+        if (element_class(field.type()) == k)
             return true;
     return false;
 }
@@ -3587,7 +3587,7 @@ AnalysisResult SemanticAnalysis::cxx03_union_members(sema::Class c, SyntaxRef n)
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member)
             continue;
         Optional<sema::Class> k = element_class(m.type);
-        if ((!k || !k->declared(*this)))
+        if ((!k || !k->declared()))
             continue;
         if (!trivial_default_constructor(k.value()) ||
             !trivial_member(k.value(), ImplicitMember::CopyConstructor) ||
@@ -3653,7 +3653,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
     bool destruction = false;
     for (sema::Class k : classes)
         destruction |= destroys(k);
-    if (Optional<sema::Function> f = c.destructor(*this)) {
+    if (Optional<sema::Function> f = c.destructor()) {
         /* [class.dtor]/4: overload resolution selects none of the
            prospective destructors */
         if (entity_table[f.value()].constraint_unsatisfied)
@@ -3675,7 +3675,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
     }
     /* [except.spec]/8: an implicit destructor, or one with no specification
        written, throws when a subobject's does */
-    Optional<sema::Function> destructor = c.destructor(*this);
+    Optional<sema::Function> destructor = c.destructor();
     bool throws = false;
     for (sema::Class k : classes)
         class_destructible(k, throws);
@@ -3857,8 +3857,8 @@ AnalysisResult SemanticAnalysis::inheriting_using(UsingDeclarator n,
 {
     const sema::Class c = defining_class.value();
     EntityIndex b = {};
-    for (sema::Base k : c.bases(*this)) {
-        if (k.type(*this).unqualified() ==
+    for (sema::Base k : c.bases()) {
+        if (k.type().unqualified() ==
             entity_table[base].type.unqualified())
             b = k;
     }
@@ -3927,7 +3927,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                 entity_table[base_class].details().constructor_templates;
             EntityIndex to = entity_table[c].details().constructor_templates;
             if (!to) {
-                to = make_held_name(c.name(*this), c);
+                to = make_held_name(c.name(), c);
                 entity_table.set(entity_table[c],
                                  &EntityDetails::constructor_templates, to);
             }
@@ -3939,9 +3939,9 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                     new_template(copy);
                 }
         }
-        for (sema::Function ctor : base_class.constructors(*this)) {
+        for (sema::Function ctor : base_class.constructors()) {
             const struct Type base_type =
-                type_table[ctor.type(*this).unqualified()];
+                type_table[ctor.type().unqualified()];
             if (copy_or_move_constructor(base_class, ctor) ||
                 (!base_type.parameter_count && !user_declared))
                 continue;
@@ -3951,9 +3951,9 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
             }
             /* hidden by a constructor of c with the signature */
             bool hidden = false;
-            for (sema::Function own_ctor : c.constructors(*this)) {
+            for (sema::Function own_ctor : c.constructors()) {
                 const struct Type &own =
-                    type_table[own_ctor.type(*this).unqualified()];
+                    type_table[own_ctor.type().unqualified()];
                 if (own.parameter_count != base_type.parameter_count ||
                     own.variadic != base_type.variadic)
                     continue;
@@ -3980,17 +3980,17 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                     v, {parameters.data(), base_type.parameter_count},
                     base_type.variadic, base_type.non_throwing),
                 cv_none);
-            const sema::FunctionDeclaration e = new_function(c.name(*this), c);
+            const sema::FunctionDeclaration e = new_function(c.name(), c);
             Entity &f = entity_table[e];
             e.declare_type(type);
             e.declare_nonstatic_member();
             e.declare_special_member(Entity::SpecialMember::Constructor);
             e.define_implicitly();
             entity_table.set(f, &EntityDetails::inherited_constructor, ctor);
-            e.declare_linkage(c.linkage_of_name(*this));
+            e.declare_linkage(c.linkage_of_name());
             e.declare_explicit(ctor.explicit_function(*this));
             e.declare_deleted(ctor.deleted(*this) || others_deleted);
-            e.declare_access(ctor.access(*this));
+            e.declare_access(ctor.access());
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
             f.unknown_defaults = entity_table[ctor].unknown_defaults;
@@ -4000,7 +4000,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
                              entity_table[ctor].details().default_arguments);
             /* (a nested class's base may be a member class whose
                defaults wait for the enclosing class's end) */
-            if (!is_namespace(declared_or_none(c.enclosing(*this)))) {
+            if (!is_namespace(declared_or_none(c.enclosing()))) {
                 InheritedDefaults later;
                 later.inherited = e;
                 later.base = ctor;
@@ -4050,7 +4050,7 @@ SemanticAnalysis::inherit_specialization(SyntaxRef at, sema::Class c,
             chosen = s.constructor;
             return AnalysisResult::WellFormed;
         }
-    const sema::FunctionDeclaration e = new_function(c.name(*this), c);
+    const sema::FunctionDeclaration e = new_function(c.name(), c);
     const Entity from = entity_table[inner];
     Entity &f = entity_table[e];
     e.declare_type(from.type);
@@ -4061,7 +4061,7 @@ SemanticAnalysis::inherit_specialization(SyntaxRef at, sema::Class c,
     entity_table.set(f, &EntityDetails::inherited_constructor, index_of(inner));
     /* ([abi:mangling]: its name has the specialization's arguments) */
     f.instantiation = from.instantiation;
-    e.declare_linkage(c.linkage_of_name(*this));
+    e.declare_linkage(c.linkage_of_name());
     e.declare_explicit(from.explicit_);
     e.declare_deleted(from.deleted);
     e.declare_access(from.access);
@@ -4076,9 +4076,9 @@ SemanticAnalysis::inherit_specialization(SyntaxRef at, sema::Class c,
         return AnalysisResult::WellFormed;
     /* a definition in the class's context, within the construction's */
     InstantiationContext context;
-    enter_instantiation(context, c.enclosing(*this), at);
+    enter_instantiation(context, c.enclosing(), at);
     ScopedValue<Optional<sema::Scope>> member_context(access_class,
-                                                      c.scope(*this));
+                                                      c.scope());
     AnalysisResult r = define_defaulted_special_member(c, e, at);
     leave_instantiation(context);
     return r;
@@ -4212,7 +4212,7 @@ sema::Function SemanticAnalysis::declare_implicit(sema::Class c,
     QualifiedType type = QualifiedType::make(
         type_table.function(v, {&parameter, count}, false, non_throwing),
         cv_none);
-    const sema::FunctionDeclaration e = new_function(c.name(*this), c);
+    const sema::FunctionDeclaration e = new_function(c.name(), c);
     Entity &f = entity_table[e];
     e.declare_type(type);
     e.declare_nonstatic_member();
@@ -4222,7 +4222,7 @@ sema::Function SemanticAnalysis::declare_implicit(sema::Class c,
     if (destructor)
         f.exceptions.allows = ExceptionSpecification::Allowance::None;
     e.define_implicitly();
-    e.declare_linkage(c.linkage_of_name(*this));
+    e.declare_linkage(c.linkage_of_name());
     if (destructor)
         entity_table.set(entity_table[c], &EntityDetails::destructor, e);
     else
@@ -4392,10 +4392,10 @@ AnalysisResult SemanticAnalysis::implicit_definitions(sema::Class c,
                                                       SyntaxRef n)
 {
     OwnedArray<sema::Function> implicit;
-    for (sema::Function ctor : c.constructors(*this))
+    for (sema::Function ctor : c.constructors())
         if (ctor.implicit(*this) && !ctor.deleted(*this))
             implicit.append(ctor);
-    if (Optional<sema::Function> dtor = c.destructor(*this))
+    if (Optional<sema::Function> dtor = c.destructor())
         if (entity_table[dtor.value()].implicit)
             implicit.append(dtor.value());
     for (sema::Function f : implicit) {
@@ -4423,7 +4423,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
     /* (read once: a virtual base's construct may add a dynamic class and
        move the table) */
     bool abstract_class = false;
-    if (Optional<const DynamicClass &> dynamic = c.dynamic_record(*this))
+    if (Optional<const DynamicClass &> dynamic = c.dynamic_record())
         abstract_class = dynamic->abstract;
     for (sema::Field e : order) {
         /* [special]/7 (cwg1658): "For an abstract class, the virtual base
@@ -4717,7 +4717,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         OwnedArray<sema::Class> subobjects;
         subobject_classes(class_of(f.enclosing), subobjects);
         for (sema::Class sub : subobjects) {
-            Optional<sema::Function> dtor = sub.destructor(*this);
+            Optional<sema::Function> dtor = sub.destructor();
             if (!dtor || entity_table[dtor.value()].constexpr_)
                 continue;
             /* (an implicit destructor is constexpr when its own subobjects'
@@ -4764,7 +4764,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                                     "potentially invoked by the delegating "
                                     "constructor and it is deleted",
                                     "except.ctor"));
-        Optional<sema::Function> dtor = owner.destructor(*this);
+        Optional<sema::Function> dtor = owner.destructor();
         if (dtor && !instantiation_depth) {
             entity_table[dtor.value()].member_needed_by = definition;
             mark_needed(function_or_variable_of(dtor.value()));
@@ -4803,7 +4803,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                 continue;
             if (entity_table[sub].details().anonymous_object)
                 subobject_classes(sub, pending);
-            Optional<sema::Function> dtor = sub.destructor(*this);
+            Optional<sema::Function> dtor = sub.destructor();
             if (!dtor || instantiation_depth)
                 continue;
             entity_table[dtor.value()].member_needed_by = definition;
@@ -5044,7 +5044,7 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, sema::Class c,
 {
     QualifiedType type = entity_table[c].type;
     require_complete(c);
-    if (!c.size() && !c.defined(*this) && substituting)
+    if (!c.size() && !c.defined() && substituting)
         /* /1: "the specified type shall not be an incomplete type" but
            void (a substitution failure: requires { std::tuple_size<T>(); }) */
         return ill_formed(n, "a type conversion to an incomplete class",

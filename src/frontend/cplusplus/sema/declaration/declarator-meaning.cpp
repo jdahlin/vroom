@@ -1045,7 +1045,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
     if (record) {
         /* the elements would be constructed and destroyed in a loop at
            run time */
-        if ((!record || !record->declared(*this)) || destroys(record.value()) ||
+        if ((!record || !record->declared()) || destroys(record.value()) ||
             (has_constructors(record.value()) &&
              !constructs_nothing(record.value())))
             return not_supported_because(
@@ -1190,7 +1190,7 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
                     entity_table.bind(current_scope, name, e);
                     note_held(declared_of(e));
                 } else if (auto enumeration = as_enumeration(found)) {
-                    if (!enumeration->defined(*this))
+                    if (!enumeration->defined())
                         enumeration->abandon(*this);
                 }
             }

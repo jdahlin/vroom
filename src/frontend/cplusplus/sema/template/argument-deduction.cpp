@@ -1316,19 +1316,19 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
        specialization's bases are known once it is complete,
        [temp.deduct.call]/4.3 looking for one) */
     const sema::Class argument_class = class_of(ar.entity);
-    if (!argument_class.defined(*this) && argument_class.instantiated(*this))
+    if (!argument_class.defined() && argument_class.instantiated())
         require_complete(argument_class);
-    if (!argument_class.defined(*this)) {
-        if (!argument_class.instantiated(*this) && !argument_class.size())
+    if (!argument_class.defined()) {
+        if (!argument_class.instantiated() && !argument_class.size())
             return 0;
         return -1;
     }
     int found = 0;
     OwnedArray<TemplateArgument> result;
     OwnedArray<bool> result_set;
-    for (sema::Base base : argument_class.bases(*this)) {
+    for (sema::Base base : argument_class.bases()) {
         QualifiedType b =
-            QualifiedType::make(base.type(*this).unqualified(), a.cv());
+            QualifiedType::make(base.type().unqualified(), a.cv());
         /* each attempt, direct or through b's bases, starts from the
            values before it: a failed match may have set some */
         OwnedArray<TemplateArgument> values;

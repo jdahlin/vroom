@@ -118,7 +118,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
                                .entity));
                 return AnalysisResult::WellFormed;
             }
-    EntityIndex space = c.scope(*this).innermost_namespace(*this);
+    EntityIndex space = c.scope().innermost_namespace(*this);
     /* ([ext.microsoft] clang looks for the template outside the namespace
        too: refused when a scope around it has the name) */
     bool microsoft_outer = false;
@@ -392,7 +392,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
     uint32_t index = 0, first = 0;
     sema::Scope scope;
     VTRY(sr, template_parameter_scope(n, parameters,
-                                      c.scope(*this).innermost_namespace(*this),
+                                      c.scope().innermost_namespace(*this),
                                       0, index, scope, first));
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
@@ -420,7 +420,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
        friend) */
     if (declaration.is(SyntaxKind::ElaboratedTypeSpecifier)) {
         entity_table[c].access_unchecked = true;
-        if (c.instantiated(*this))
+        if (c.instantiated())
             entity_table[specialized_template(c)].access_unchecked = true;
     }
     /* the specializations complete already */
@@ -594,7 +594,7 @@ SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     if (m.destructor)
-        return s.destructor(*this);
+        return s.destructor();
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
         return function_or_none(overload_of_type(
@@ -874,7 +874,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
     AnalysisResult r{};
     {
         ScopedValue in_scope(current_scope,
-                             c.scope(*this).innermost_namespace(*this));
+                             c.scope().innermost_namespace(*this));
         ScopedValue in_class(defining_class, c);
         ScopedValue allowed(friend_allowed, true);
         r = function_template_definition(n, inner);
