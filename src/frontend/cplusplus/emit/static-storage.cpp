@@ -133,14 +133,14 @@ void CEmitter::static_destruction(sema::Declared e, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
-    EntityIndex destructor = element_destructor(x.type, object);
+    Optional<sema::Function> destructor = element_destructor(x.type, object);
     /* [impl.clang] no_destroy: no registration of the destructor */
     if (!destructor || x.gnu_flags.has(GnuFlag::NoDestroy))
         return;
     uint32_t s = symbol(e, at);
     if (!s)
         return;
-    uint32_t d = special_callee(analysis.declared_of(destructor), at);
+    uint32_t d = special_callee(destructor.value(), at);
     if (!d)
         return;
     declare_atexit(x.c11_thread_local);
@@ -211,7 +211,8 @@ uint32_t CEmitter::guard_symbol(sema::Declared e, EntityIndex function,
             e, false,
             !analysis.entity_table[e].gnu_flags.has(GnuFlag::NoDestroy) &&
                 element_destructor(analysis.entity_table[e].type,
-                                   destroyed_object) != 0);
+                                   destroyed_object)
+                    .has_value());
     }
     if (!made) {
         cc::ast_builder_symbol_assembler_name(c, guard, written.data(),

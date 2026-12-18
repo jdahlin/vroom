@@ -456,8 +456,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool complete_variants();
     /* the class or array of classes type: its innermost element type in
        element, and that class's destructor (0 if none or not a class) */
-    EntityIndex element_destructor(QualifiedType type,
-                                   QualifiedType &element) const;
+    Optional<sema::Function> element_destructor(QualifiedType type,
+                                                QualifiedType &element) const;
     /* the number of elements of type element in an array type (an array
        of arrays too), 0 if type is not an array */
     uint64_t element_count(QualifiedType type, QualifiedType element) const

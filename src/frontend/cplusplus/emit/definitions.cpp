@@ -136,7 +136,7 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
     EntityIndex e = n.entity_a();
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
-    EntityIndex destructor = element_destructor(x.type, object);
+    Optional<sema::Function> destructor = element_destructor(x.type, object);
     /* [impl.clang] no_destroy: no registration of the destructor */
     if (x.gnu_flags.has(GnuFlag::NoDestroy))
         destructor = {};
@@ -420,11 +420,10 @@ bool CEmitter::throw_symbols(Optional<const SemanticNode &> n,
             n->as<SemanticNode::Kind::ThrowException>().thrown().unqualified(),
             n->at);
     QualifiedType element;
-    EntityIndex destructor = l->element_destructor(
+    Optional<sema::Function> destructor = l->element_destructor(
         n->as<SemanticNode::Kind::ThrowException>().thrown(), element);
     if (destructor) {
-        out->destructor =
-            l->special_callee(analysis.declared_of(destructor), n->at);
+        out->destructor = l->special_callee(destructor.value(), n->at);
         if (!out->destructor)
             return false;
         cc::ast_builder_symbol_flags_add(l->c, out->destructor,
@@ -574,7 +573,7 @@ bool CEmitter::direct_destroy_array(uint32_t s, uint32_t object,
                                     bool per_thread)
 {
     QualifiedType element;
-    EntityIndex destructor = element_destructor(type, element);
+    Optional<sema::Function> destructor = element_destructor(type, element);
     return direct_function(EntityIndex(), s, at, 0,
                            {.kind = codegen::Synthesis::Kind::DestroyArray,
                             .destructor = destructor,
@@ -1427,13 +1426,13 @@ bool CEmitter::variable_definition(sema::Declared e)
     if (!static_zero_initialization(e, s, {}))
         return false;
     QualifiedType object;
-    EntityIndex destructor = element_destructor(x.type, object);
+    Optional<sema::Function> destructor = element_destructor(x.type, object);
     /* [impl.clang] no_destroy: no registration of the destructor */
     if (x.gnu_flags.has(GnuFlag::NoDestroy))
         destructor = {};
     analysis.warn_static_storage(
         e, x.definition && !constants.static_initialized(e, x.definition),
-        destructor != 0);
+        destructor.has_value());
     /* a thread's object is made and destroyed by no code yet, whether or
        not it has an initializer */
     if (x.c11_thread_local && !x.cxx_thread_local && destructor) {

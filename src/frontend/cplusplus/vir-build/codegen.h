@@ -125,7 +125,7 @@ struct Synthesis {
     bool through_table = false;
     int64_t adjustment = 0, vcall = 0, result_adjustment = 0;
     uint32_t target = 0, deallocation = 0;
-    EntityIndex destructor;
+    Optional<sema::Function> destructor;
     bool sized = false;
     /* a destroying operator delete: it destroys the object, no destructor
        is called and its tag argument takes no register */

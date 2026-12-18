@@ -269,10 +269,10 @@ uint32_t CEmitter::ms_throw_info(QualifiedType object, TokenIndex at,
             if (!copy_symbol)
                 return 0;
         }
-        EntityIndex destructor = element_destructor(object, element);
+        Optional<sema::Function> destructor =
+            element_destructor(object, element);
         if (destructor) {
-            destructor_symbol =
-                special_callee(analysis.declared_of(destructor), at);
+            destructor_symbol = special_callee(destructor.value(), at);
             if (!destructor_symbol)
                 return 0;
         }

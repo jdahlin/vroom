@@ -744,7 +744,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
         /* (no initializer: [dcl.init]/7.3, nothing is done; a constructor
            that runs is a construct node) */
         QualifiedType element;
-        EntityIndex d = a.index_of(a.emitted_destructor(x.type, element));
+        Optional<sema::Function> d = a.emitted_destructor(x.type, element);
         if (d && named && !named_inner) {
             named_destroyed = true;
             named_destructor = d;
