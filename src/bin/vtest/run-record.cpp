@@ -1,3 +1,6 @@
+#ifndef _WIN32
+#include <sys/ioctl.h>
+#endif
 #include "run-record.h"
 #include "check.h"
 #include <ctype.h>
@@ -358,6 +361,7 @@ namespace
 {
 
 ProgressMode progress_mode = ProgressMode::Quiet;
+FILE *progress_file = nullptr;
 int progress_column = 0;
 std::atomic<bool> progress_suspended{false};
 
@@ -391,13 +395,18 @@ void progress_report(const char *id, const char *outcome, double milliseconds,
 {
     if (progress_mode == ProgressMode::Quiet || progress_suspended.load())
         return;
+    if (progress_file && progress_mode == ProgressMode::Dots) {
+        fputc(progress_symbol(outcome), progress_file);
+        fflush(progress_file);
+        return;
+    }
     fflush(stdout);
     if (progress_mode == ProgressMode::Dots) {
         char symbol = progress_symbol(outcome);
         fputc(symbol, stderr);
         progress_column++;
         /* a failure's block follows at once: it starts on a line of its own */
-        if (progress_column >= 80 || strchr("FECTX", symbol)) {
+        if (progress_column >= terminal_width() || strchr("FECTX", symbol)) {
             fputc('\n', stderr);
             progress_column = 0;
         }
@@ -414,6 +423,24 @@ void progress_report(const char *id, const char *outcome, double milliseconds,
 }
 
 } // namespace
+
+int terminal_width()
+{
+    int width = 80;
+#ifndef _WIN32
+    winsize size = {};
+    if ((ioctl(2, TIOCGWINSZ, &size) == 0 ||
+         ioctl(1, TIOCGWINSZ, &size) == 0) &&
+        size.ws_col >= 20)
+        width = size.ws_col;
+#endif
+    return width;
+}
+
+void progress_file_set(const char *path)
+{
+    progress_file = fopen(path, "w");
+}
 
 bool progress_configure(const char *mode, bool verbose)
 {

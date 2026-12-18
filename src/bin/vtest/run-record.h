@@ -45,6 +45,10 @@ void run_record_incident(RunRecord *r, const char *cause,
 enum class ProgressMode { Quiet, Dots, Verbose };
 bool progress_configure(const char *mode, bool verbose);
 void progress_finish(); /* ends the dots line before the summary */
+/* the columns of the terminal on stderr (stdout when that is not one), 80 when neither is */
+int terminal_width();
+/* append each case's progress character to PATH instead of printing it (`vtest all` reads it from its children) */
+void progress_file_set(const char *path);
 void progress_suspend(); /* a fatal-signal handler is running: print nothing from here */
 /* a case began on WORKER (-1: unknown), before its result; order is the dispatch order of the run */
 void run_record_start(RunRecord *r, const char *id, int worker);

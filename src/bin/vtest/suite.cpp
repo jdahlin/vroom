@@ -439,6 +439,8 @@ struct AllSuite {
     port::ChildProcess child;
     bool running; /* (the suite process started) */
     double started;
+    char *dots_file;
+    long dots_read; /* how much of its progress file the parent has printed */
 };
 
 } // namespace
@@ -537,6 +539,56 @@ void rule(const char *title, char fill)
 
 } // namespace
 
+/* one progress character per test, filled across the whole terminal width, the count of tests so far at the end of each
+   row (the reserved columns are the room for " [123456]") */
+namespace
+{
+
+struct DotPrinter {
+    int width = 80;
+    int column = 0;
+    int total = 0;
+    long expected =
+        0; /* the tests of the last run (0: unknown, the running count is shown instead) */
+};
+
+/* " [ 70%]" at the end of a row of dots: the share of the last run's tests done; the count while none is known */
+char *row_end(const DotPrinter &p)
+{
+    if (p.expected > 0)
+        return text_format(" [%3d%%]", static_cast<int>(std::min<long>(
+                                           100, p.total * 100L / p.expected)));
+    return text_format(" [%6d]", p.total);
+}
+
+void dot_print(DotPrinter *p, char symbol)
+{
+    fputc(symbol, stderr);
+    p->column++;
+    p->total++;
+    if (p->column >= p->width - 9) {
+        fprintf(stderr, "%s\n", row_end(*p));
+        p->column = 0;
+    }
+}
+
+/* the characters the suite has written since the last call */
+void dots_drain(AllSuite *a, DotPrinter *p)
+{
+    FILE *f = fopen(a->dots_file, "rb");
+    if (!f)
+        return;
+    fseek(f, a->dots_read, SEEK_SET);
+    for (int c = 0; (c = fgetc(f)) != EOF;) {
+        dot_print(p, static_cast<char>(c));
+        a->dots_read++;
+    }
+    fclose(f);
+    fflush(stderr);
+}
+
+} // namespace
+
 int all_main(int argc, char **argv)
 {
     std::array<char, 4096> self = {};
@@ -577,6 +629,7 @@ int all_main(int argc, char **argv)
         AllSuite &a = suites.add();
         a.name = s->name;
         a.log = text_format("build/vtest-all/%s.txt", s->name);
+        a.dots_file = text_format("build/vtest-all/%s.dots", s->name);
         char *times = text_format("build/vtest-all/%s.time", s->name);
         size_t length = 0;
         if (char *text = file_text(times, &length))
@@ -590,7 +643,11 @@ int all_main(int argc, char **argv)
                   return strcmp(a.name, b.name) < 0;
               });
     int passed = 0, skipped = 0, failed = 0, next = 0, running_slots = 0;
-    int done_suites = 0;
+    double total_time = 0;
+    for (int i = 0; i < suites.n; i++)
+        total_time += suites[i].last_time;
+    DotPrinter dots;
+    dots.width = terminal_width();
     int cases_passed = 0, cases_failed = 0, cases_xfail = 0, cases_dropped = 0;
     Array<const char *> skips;
     Array<int> active;
@@ -620,7 +677,53 @@ int all_main(int argc, char **argv)
         for (int i = 0; i < passed_on.n; i++)
             printf(" %s", passed_on[i]);
         printf("\n");
-        printf("collecting ... collected %d suites\n", suites.n);
+        printf("collecting ... ");
+        fflush(stdout);
+        /* every suite lists its tests (`vtest collect NAME`, a few at a time): the total is known before the first runs */
+        for (int base = 0; base < suites.n; base += slots) {
+            int count = std::min(slots, suites.n - base);
+            Array<port::ChildProcess> kids;
+            Array<bool> started;
+            for (int i = 0; i < count; i++) {
+                AllSuite &a = suites[base + i];
+                Array<char *> args;
+                args.add() = self.data();
+                args.add() = text_dup("collect");
+                args.add() = const_cast<char *>(a.name);
+                for (int k = 0; k < passed_on.n; k++)
+                    args.add() = passed_on[k];
+                args.add() = nullptr;
+                int fd = port::file_create(
+                    text_format("build/vtest-all/%s.collect", a.name));
+                port::ChildProcess &child = kids.add();
+                started.add() = port::process_start(self.data(), args.v, &child,
+                                                    ".", -1, fd, fd);
+                if (fd >= 0)
+                    port::file_close(fd);
+            }
+            for (int i = 0; i < count; i++) {
+                port::ChildExit ignored{};
+                if (started[i])
+                    while (!port::process_wait(&kids[i], 20, &ignored)) {
+                    }
+            }
+        }
+        for (int i = 0; i < suites.n; i++) {
+            size_t length = 0;
+            char *text = file_text(
+                text_format("build/vtest-all/%s.collect", suites[i].name),
+                &length);
+            const char *at = nullptr;
+            if (text)
+                at = strstr(text, " collected");
+            if (!at)
+                continue;
+            const char *digits = at;
+            while (digits > text && digits[-1] >= '0' && digits[-1] <= '9')
+                digits--;
+            dots.expected += atol(digits);
+        }
+        printf("collected %ld tests in %d suites\n", dots.expected, suites.n);
         printf("running ...\n");
         fflush(stdout);
     }
@@ -632,12 +735,23 @@ int all_main(int argc, char **argv)
             int suite_jobs = 1;
             if (remaining < free_slots)
                 suite_jobs = std::max(1, free_slots / remaining);
+            /* a suite that took a large share of the last run gets that share of the slots (rounded up), so that the
+               few long ones, which set the length of the run, are not each held to one job */
+            if (total_time > 0 && a.last_time > 0) {
+                double exact = a.last_time * slots / total_time;
+                int share = static_cast<int>(exact);
+                if (share < exact)
+                    share++;
+                suite_jobs = std::max(suite_jobs, std::min(share, free_slots));
+            }
             Array<char *> args;
             args.add() = self.data();
             args.add() = text_dup("suite");
             args.add() = const_cast<char *>(a.name);
             args.add() = text_dup("-j");
             args.add() = text_format("%d", suite_jobs);
+            args.add() = text_dup("--progress-file");
+            args.add() = a.dots_file;
             for (int i = 0; i < passed_on.n; i++)
                 args.add() = passed_on[i];
             args.add() = nullptr;
@@ -656,7 +770,15 @@ int all_main(int argc, char **argv)
 #ifndef _WIN32
         if (active.n > 0) {
             int st = 0;
-            pid_t done = waitpid(-1, &st, 0);
+            pid_t done = 0;
+            while (done == 0) {
+                done = waitpid(-1, &st, WNOHANG);
+                if (done == 0) {
+                    for (int k = 0; k < active.n; k++)
+                        dots_drain(&suites[active[k]], &dots);
+                    usleep(5000);
+                }
+            }
             if (done > 0) {
                 if (WIFSIGNALED(st))
                     how.signal = WTERMSIG(st);
@@ -681,6 +803,7 @@ int all_main(int argc, char **argv)
             if (a.running && !port::process_wait(&a.child, 2, &how))
                 continue;
 #endif
+            dots_drain(&a, &dots);
             double t = port::clock_seconds() - a.started;
             int status = 1;
             if (a.running)
@@ -700,15 +823,12 @@ int all_main(int argc, char **argv)
                         strstr(last, "needs ") ||
                         strstr(last, "no case collected");
             }
-            const char *verdict = "pass";
             if (status != 0 && !needs) {
-                verdict = "FAIL";
                 failed++;
                 failures.add() = a.name;
             } else if (needs) {
-                verdict = "skip";
                 skipped++;
-                skips.add() = a.name;
+                skips.add() = text_format("%s: %s", a.name, last);
             } else {
                 passed++;
             }
@@ -723,24 +843,20 @@ int all_main(int argc, char **argv)
                 fprintf(f, "%.2f\n", t);
                 fclose(f);
             }
-            /* one character a suite, as pytest's dots, wrapped with the share done: details come at the end */
-            char mark = 'F';
-            if (verdict[0] == 'p')
-                mark = '.';
-            else if (verdict[0] == 's')
-                mark = 's';
-            fputc(mark, stderr);
-            done_suites++;
-            if (done_suites % 60 == 0 || done_suites == suites.n)
-                fprintf(stderr, " [%3d%%]\n", done_suites * 100 / suites.n);
-            fflush(stderr);
             running_slots -= active_jobs[k];
             active[k] = active[--active.n];
             active_jobs[k] = active_jobs[--active_jobs.n];
             k--;
+            /* (the suite swapped into slot k+1 is still running: it must not be taken for the one that ended) */
+            finished_k = -1;
         }
     }
     double elapsed = port::clock_seconds() - t0;
+    if (dots.column > 0) {
+        dots.expected = dots.total; /* (the run is over: it is all of it) */
+        fprintf(stderr, "%s\n", row_end(dots));
+        fflush(stderr);
+    }
     if (failures.n) {
         printf("\n");
         rule("FAILURES", '=');
@@ -760,11 +876,20 @@ int all_main(int argc, char **argv)
                 if (*from == '\n' && from + 1 < end)
                     lines++;
             }
-            printf("%s\n", from);
+            /* its own "N passed, 0 failed" line says nothing about why it failed */
+            for (char *line = from; line && *line;) {
+                char *eol = strchr(line, '\n');
+                if (eol)
+                    *eol = 0;
+                if (!(strstr(line, " passed, ") && strstr(line, ", 0 failed")))
+                    printf("%s\n", line);
+                if (!eol)
+                    break;
+                line = eol + 1;
+            }
         } else {
             printf("(the log is empty: the suite was killed or hung)\n");
         }
-        printf("log: build/vtest-all/%s.txt\n", failures[i]);
     }
     if (failures.n || skips.n) {
         printf("\n");
@@ -772,7 +897,8 @@ int all_main(int argc, char **argv)
         for (int i = 0; i < failures.n; i++)
             printf("FAILED  %s\n", failures[i]);
         for (int i = 0; i < skips.n; i++)
-            printf("SKIPPED %s\n", skips[i]);
+            printf("SKIPPED %s\n",
+                   skips[i]); /* name and the reason the suite gave */
     }
     printf("\n");
     char *tally = text_format("%d passed", passed);
@@ -809,7 +935,9 @@ int suite_main(int argc, char **argv)
     bool progress_verbose = false;
     o.jobs = port::task_jobs_from_environment(port::task_cpus_probe().granted);
     for (int i = 3; i < argc; i++) {
-        if (!strcmp(argv[i], "-j") && i + 1 < argc)
+        if (!strcmp(argv[i], "--progress-file") && i + 1 < argc)
+            progress_file_set(argv[++i]);
+        else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             o.jobs = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-k") && i + 1 < argc)
             o.filters.add() = argv[++i];
