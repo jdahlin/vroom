@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [temp.over.link]/6, [except.spec]: noexcept(B) is part of a function
    template's type, and each declaration names its own parameter.  A
    redeclaration and a definition with another parameter name are the same

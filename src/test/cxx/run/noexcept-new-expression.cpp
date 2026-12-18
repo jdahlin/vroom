@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 /* [except.spec]/6: a new-expression is potentially-throwing if its allocation
    function or its initialization is (an allocator's
    noexcept(noexcept(::new (p) T(args...)))); a throw-expression is */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 // [expr.const]/13: each element of a constant-initialized array whose
 // constructor keeps the address of its own member holds its own address.
 struct A {

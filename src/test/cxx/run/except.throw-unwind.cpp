@@ -1,7 +1,7 @@
 /* [except.throw], [except.handle], [except.ctor]: a throw that unwinds
    through frames with destructors to a handler by type, a rethrow, a
    handler by base class.  Needs the C++ run time (hosted). */
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 /* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
    local labels, clang -O0 with symbols (GCC_except_table, DW.ref.__gxx_personality_v0) */
 extern "C" int printf(const char *, ...);

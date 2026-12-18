@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* this-adjusting and virtual thunks: scalar, class in registers and in
    memory, results and parameters */
 extern "C" int printf(const char *, ...);

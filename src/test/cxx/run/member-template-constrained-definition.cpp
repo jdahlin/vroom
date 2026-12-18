@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.mem]/1, [temp.over.link]/7: a constrained member template defined
    outside its class matches the declaration with the equivalent
    template-head and requires-clauses */

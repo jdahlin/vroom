@@ -1,4 +1,4 @@
-/* cxx-run-flags: -frtti */
+//% flags -frtti
 /* [expr.typeid]/3: typeid of a glvalue of polymorphic class type refers to
    the most derived object's type_info: the typeinfo pointer before the
    virtual table's first function ([abi:vtable-components]). */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [class.spaceship]/2: a defaulted operator<=> with a comparison category
    as its return type: the bases and members in order, the first
    comparison that is not equal is the result, else equal; member or

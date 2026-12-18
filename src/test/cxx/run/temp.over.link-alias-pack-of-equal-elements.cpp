@@ -1,5 +1,5 @@
 /* [temp.over.link]/5: an alias template bound to the same pack twice writes one return type */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 template<class> struct Box {};
 template<bool> struct E {};
 template<> struct E<true> { using type = int; };

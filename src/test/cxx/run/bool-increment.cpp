@@ -1,6 +1,6 @@
 /* [expr.pre.incr]/1 (C++14; ill-formed from C++17): the increment of a bool
    sets it to true; the code generator refused "an increment of a bool". */
-/* cxx-run-flags: -std=c++14 -w */
+//% flags -std=c++14 -w
 #include <stdio.h>
 
 __attribute__((noinline)) int run(bool start, int which)

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 // [dcl.fct]/6: an explicit object parameter before an ellipsis
 struct S {
     int sum(this const S &self, int n, ...)

@@ -90,8 +90,8 @@ char *judge_equiv(void *context, const Instance &instance)
         args.add() = text_dup("-std=c++20");
         size_t size = 0;
         if (char *text = file_text(source, &size)) {
-            directive_words(text, "cxx-run-flags", &args);
-            directive_words(text, "cxx-run-vflags", &args);
+            const char *program_path = source;
+            run_flag_words(text, program_path, &args);
             free(text);
         }
     } else {

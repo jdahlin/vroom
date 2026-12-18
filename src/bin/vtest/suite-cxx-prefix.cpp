@@ -17,18 +17,10 @@ namespace vtest_suite
 namespace
 {
 
-void flags_from_directive(const char *source, Array<char *> *flags)
+void flags_from_directive(const char *source, const char *path,
+                          Array<char *> *flags)
 {
-    for (const char *directive : {"cxx-run-flags", "cxx-run-vflags"}) {
-        char *text = directive_text(source, directive);
-        if (!text)
-            continue;
-        char *rest = text;
-        for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
-            if (*w)
-                flags->add() = text_dup(w);
-        free(text);
-    }
+    run_flag_words(source, path, flags);
 }
 
 /* the two compiles of a case: -include PREFIX and -fcxx-prefix=PREFIX, whose objects must be the same */
@@ -69,7 +61,7 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         size_t length = 0;
         char *source = file_text(path, &length);
         Array<char *> own;
-        flags_from_directive(source, &own);
+        flags_from_directive(source, path, &own);
         bool hosted = false;
         for (int k = 0; k < own.n; k++)
             hosted |= !strcmp(own[k], "-fexceptions");

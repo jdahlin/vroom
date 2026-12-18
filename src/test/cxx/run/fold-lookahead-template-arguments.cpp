@@ -1,4 +1,4 @@
-/* cxx-run-flags: -Wno-parentheses */
+//% flags -Wno-parentheses
 /* [expr.prim.fold] against [temp.names]/3: in libc++'s
    requires(_And<is_copy_assignable<const _Tp>...>::value), the '>' that
    closes a template argument list right before '...' is no fold-operator,

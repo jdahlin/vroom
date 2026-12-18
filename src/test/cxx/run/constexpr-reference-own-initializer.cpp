@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 -Wno-unused-value */
+//% flags -std=c++23 -Wno-unused-value
 // [basic.life]/1, P2280R4: a reference named in its own initializer is bound to
 // nothing yet; clang takes a static one discarded there for no use of it.
 int y;

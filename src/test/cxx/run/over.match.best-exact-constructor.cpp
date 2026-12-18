@@ -2,7 +2,7 @@
 // argument exactly is chosen before a template's specialization is deduced, so
 // a constraint that asks about the class itself is not asked; a template that
 // binds better is still chosen.
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 struct Movable {
     template <typename T>
         requires __is_constructible(Movable, T)

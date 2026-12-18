@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fms-extensions -w */
+//% flags -fms-extensions -w
 // [ext:microsoft_declspec] in Microsoft mode a member declaration
 // qualified by its own class is accepted, the qualification extra: the
 // constructor, member functions and static data member are the class's.

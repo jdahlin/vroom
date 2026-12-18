@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* A friend naming an implicit copy constructor that is not trivial. */
 struct M {
     int v;

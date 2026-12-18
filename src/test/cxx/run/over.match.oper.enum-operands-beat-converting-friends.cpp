@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [over.match.oper]/3.3, [over.built]: == of two operands of one enumeration
    type is the built-in one, though friends of the enumeration's class
    (found by argument-dependent lookup) take the class, which the

@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 // the direct VIR builder's operators and conversions of __int128, long
 // double (binary128 or x87) and _Float16
 extern "C" int printf(const char *, ...);

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [dcl.spec.auto]/1, [dcl.type.auto.deduct]/4-6: a return type or
    variable type C auto is deduced as auto and C<deduced> must be satisfied */
 template <class T> concept Word = sizeof(T) == 4;

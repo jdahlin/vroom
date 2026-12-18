@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [over.match.best], [dcl.init]/17.6.2: Big<64>(big128), static_cast<Big<64>>(big128) and Big<64> b(a): the converting constructor template taking another specialization of the class template beats the explicit conversion function template operator Big<O>() (llvm-libc BigInt; its body is ill-formed and never instantiated). */
 typedef unsigned long size_t;
 template <size_t B> struct Big {

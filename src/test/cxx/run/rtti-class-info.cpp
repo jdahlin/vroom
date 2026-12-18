@@ -1,4 +1,4 @@
-/* cxx-run-flags: -frtti */
+//% flags -frtti
 /* [abi:rtti]: a class's std::type_info object: _ZTI <type> of the library's
    __class_type_info (no base), __si_class_type_info (one public non-virtual
    base), or __vmi_class_type_info (flags, base count, each base with its

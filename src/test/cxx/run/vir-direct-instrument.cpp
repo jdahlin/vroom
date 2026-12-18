@@ -1,5 +1,5 @@
-/* cxx-run-flags: -finstrument-functions */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -finstrument-functions
+//% flags -fvir-cxx=only
 /* every function not marked no_instrument_function calls the hooks, an
    inlined one too, once at entry and once at each return */
 extern "C" int printf(const char *, ...);

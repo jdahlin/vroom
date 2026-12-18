@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++11 */
+//% flags -std=c++11
 // [basic.link]: a namespace-scope variable deduced (auto) to a type of
 // an unnamed namespace, or an unnamed class, cannot be named in another
 // translation unit: its symbol is local, as when the type is written.

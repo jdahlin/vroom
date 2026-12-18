@@ -1,6 +1,6 @@
 // [ext:gnu_attributes] [stmt.dcl]/3: the statics of an always_inline function
 // are one object in every copy of its body and in the function called
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 struct S {
     int n;
     S();

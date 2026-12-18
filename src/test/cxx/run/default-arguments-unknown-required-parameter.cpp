@@ -1,5 +1,5 @@
 /* [dcl.fct.default]/4, [temp.inst]/3: a constructor whose default arguments are ill-formed for the class's arguments (unordered_map(n, hf = hasher(), eql = key_equal()) with a key_equal that has no default constructor) still needs its first argument: no candidate for a default construction (llvm's RDFLiveness SubMap in a pair) */
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 struct Hash {
     unsigned operator()(int v) const { return static_cast<unsigned>(v); }
 };

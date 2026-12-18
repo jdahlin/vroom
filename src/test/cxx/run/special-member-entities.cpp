@@ -1,7 +1,7 @@
 // [class.copy.ctor], [class.copy.assign], [class.dtor], [except.spec]/8:
 // implicit and defaulted special members run, throw and choose as overload
 // resolution says.
-/* cxx-run-flags: -std=c++20 -w -fexceptions */
+//% flags -std=c++20 -w -fexceptions
 /* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
    local labels, clang -O0 with symbols */
 extern "C" int printf(const char *, ...);

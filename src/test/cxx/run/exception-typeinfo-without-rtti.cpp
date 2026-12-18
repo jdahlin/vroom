@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fno-rtti -fexceptions */
+//% flags -fno-rtti -fexceptions
 // -fno-rtti: the vtable has no type_info pointer, but a thrown or caught
 // type's type_info object is still emitted (the unwinder matches by it).
 struct Thrown {

@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* doc/PLAN-cxx-vir.md: a function built as VIR from the analysis with more
    than 1024 slots, past which the frame's slot colouring keeps each alone:
    every slot its own bytes (a proposed offset of 0 put them all at one) */

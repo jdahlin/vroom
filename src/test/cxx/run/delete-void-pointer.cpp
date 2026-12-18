@@ -1,6 +1,6 @@
 /* [expr.delete]: delete of a void * before C++26 (clang warns,
    -Wdelete-incomplete): the unsized global operator delete, no destructor */
-/* cxx-run-flags: -Wno-delete-incomplete */
+//% flags -Wno-delete-incomplete
 #include <stdlib.h>
 
 static int freed;

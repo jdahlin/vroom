@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 -Wno-deprecated-register */
+//% flags -std=c++98 -Wno-deprecated-register
 // A local register variable used as an asm operand is in its register
 // (GCC manual 6.48.5.2): the template reads the register by name.
 static long through_register(long a)

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 /* [dcl.fct] (C++23, P0847R7): an explicit object parameter in a template
    parses, so a translation unit that does not instantiate the template
    compiles (libc++'s <variant> and <format>).  A use of such a member is

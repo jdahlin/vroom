@@ -1,6 +1,6 @@
 /* cxx-run-requires: os!=windows */
 /* (clang has no __float128 on x86_64-pc-windows-msvc; x86-64 only) */
-/* cxx-run-flags: -std=gnu++20 */
+//% flags -std=gnu++20
 /* GNU's __float128: the Q suffix and the functional cast of an extension
    type keyword ([ext:float128]) */
 template<typename T> constexpr int bits = sizeof(T) * 8;

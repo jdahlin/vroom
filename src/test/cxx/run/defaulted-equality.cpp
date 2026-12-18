@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [class.compare.default]/1, [class.eq]/3: a defaulted friend operator==
    compares the members in order; unnamed parameters by value (libc++'s
    partial_ordering, after a GNU attribute) and named ones of type const C& */

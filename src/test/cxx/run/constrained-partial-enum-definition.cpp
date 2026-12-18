@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.spec.partial.member]: a member enumeration defined outside a partial
    specialization whose template-head has a type-constraint. */
 template <class T>

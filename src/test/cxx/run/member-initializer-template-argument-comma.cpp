@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [temp.names]/3: while a class's members are collected, an initializer is
    skipped to its ',' or ';', and a ',' inside the template-argument-list
    of a template-name is not the end of the member-declarator */

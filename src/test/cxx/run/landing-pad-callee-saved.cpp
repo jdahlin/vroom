@@ -2,7 +2,7 @@
    it, many at once so that some live in callee-saved registers at -O2: the landing pad keeps
    them (the unwinder restores callee-saved registers to their values at the call), and the
    handler sees each one's value. */
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 /* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
    local labels, clang -O0 with symbols (GCC_except_table, DW.ref.__gxx_personality_v0) */
 extern "C" int printf(const char *, ...);

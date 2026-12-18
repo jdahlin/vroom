@@ -1,7 +1,7 @@
 // Empty classes by value through the direct VIR builder: an argument is one
 // byte in a general register on AAPCS64 Linux and nothing on SysV x86-64, a
 // result is nothing (clang's ABI lowering).
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 struct Tag {};
 struct Holder {
     Tag t;

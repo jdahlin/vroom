@@ -1,7 +1,7 @@
 // [over.built]: a class converting to bool and to const char *, with an
 // integer operand: + and - take the arithmetic candidate (through
 // operator bool), a subscript the pointer one
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 static const char text[] = "abcdef";
 struct Foo {
     bool b;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [over.call.object]/2: a class with several conversions to pointers to
    functions: the surrogate call function viable for the call is the one
    whose function takes the arguments and whose object parameter binds

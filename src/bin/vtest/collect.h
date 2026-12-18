@@ -5,6 +5,7 @@
 namespace vtest_suite
 {
 char *directive_text(const char *source, const char *directive);
+void run_flag_words(const char *source, const char *path, Array<char *> *flags);
 void directive_words(const char *source, const char *directive,
                      Array<char *> *flags);
 void words_add(char **list_flags, int *count, const char *text);

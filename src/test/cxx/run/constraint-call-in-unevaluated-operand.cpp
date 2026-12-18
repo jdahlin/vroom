@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.constr.atomic]/3: an atom is a constant expression whatever asked for
    its satisfaction: a call in it is evaluated also when a decltype or an
    implicit assignment operator did (libstdc++'s pair<U1, U2> member). */

@@ -3,6 +3,7 @@
  * reason, the directives a test's comments carry, the flags the C suites use.
  */
 #include "collect.h"
+#include "directive.h"
 #include "collector.h"
 #include "port/tree.h"
 #include <algorithm>
@@ -114,6 +115,17 @@ char *directive_text(const char *source, const char *directive)
     char *r = text_dup(begin);
     free(found);
     return r;
+}
+
+/* the flags a cxx-run program declares: `cxx-run-flags`, `cxx-run-vflags` and `//% flags` (an error in the directives is the suite's to report) */
+void run_flag_words(const char *source, const char *path, Array<char *> *flags)
+{
+    directive_words(source, "cxx-run-flags", flags);
+    directive_words(source, "cxx-run-vflags", flags);
+    DirectiveSpec spec;
+    char *error = nullptr;
+    if (directives_parse(source, path, &spec, &error))
+        directive_row_flags(spec, 0, flags);
 }
 
 /* words of the first DIRECTIVE comment onto flags */

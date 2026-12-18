@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 /* [expr.const]/5.12 after P2280R4: a reference parameter designates an
    object of unknown origin, which a constant expression may name, take the
    address of and call a member function on that reads nothing; the same

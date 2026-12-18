@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++11 */
+//% flags -std=c++11
 /* [except.spec]/2: before C++17 the specification is no part of the type: an out-of-class constructor definition
    matches its declaration whose noexcept calls a member function (libstdc++'s _Hashtable) */
 struct yes {};

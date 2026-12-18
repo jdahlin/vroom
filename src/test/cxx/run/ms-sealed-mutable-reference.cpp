@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fms-extensions -fms-compatibility */
+//% flags -fms-extensions -fms-compatibility
 /* [impl.clang] Microsoft's sealed is final's spelling in a virt-specifier
    (the class is dynamic: one pointer), and -fms-compatibility takes a
    mutable reference member (a warning) as an ordinary reference. */

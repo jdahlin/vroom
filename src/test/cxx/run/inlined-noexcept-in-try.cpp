@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 /* cxx-run-symbols-differ: at -O0 vcc names the personality directly, clang
    through DW.ref, and clang names its exception tables */
 // [except.terminate]: a call in the body of an inlined noexcept function inside a try block of the caller

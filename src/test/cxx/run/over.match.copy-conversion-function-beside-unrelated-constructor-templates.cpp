@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [over.match.copy]: Vec<const T> from Vec<T> by the conversion function
    template operator Vec<const U>(), the class having constructor templates
    that take a span or an array (not another Vec): the conversion function is

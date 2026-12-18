@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [temp.over.link]/5: an out-of-class definition of a member function
    template whose return type is decltype of an expression holding a
    template-id matches its declaration (llvm's JITDylib::withLinkOrderDo) */

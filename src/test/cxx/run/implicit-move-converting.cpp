@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* [class.copy.elision]/3: a returned local converted to another class is
    first taken as an rvalue: which constructor or conversion function is
    chosen, and how often each object is destroyed */

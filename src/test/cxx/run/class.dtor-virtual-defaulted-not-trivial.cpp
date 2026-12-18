@@ -1,7 +1,7 @@
 // [class.dtor]/8: a virtual destructor is not trivial, defaulted, implicit or
 // deleted: __has_trivial_destructor, by which libstdc++'s std::optional
 // selects the destructor of its storage.
-/* cxx-run-flags: -std=c++20 -w */
+//% flags -std=c++20 -w
 inline void *operator new(__SIZE_TYPE__, void *p) noexcept { return p; }
 struct NonTrivial {
     ~NonTrivial();

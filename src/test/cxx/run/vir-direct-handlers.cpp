@@ -1,5 +1,5 @@
-/* cxx-run-flags: -fexceptions */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fexceptions
+//% flags -fvir-cxx=only
 /* cxx-run-symbols-differ: vcc names its LSDA and personality reference
    differently */
 /* the direct VIR builder's throw-expressions and handlers: types chosen by

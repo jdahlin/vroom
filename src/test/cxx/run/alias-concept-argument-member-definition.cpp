@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.over.link]/5: an out-of-class member template definition whose
    return type is an alias template naming a concept-id of the template's
    own parameter matches its declaration (libstdc++'s ranges::destroy) */

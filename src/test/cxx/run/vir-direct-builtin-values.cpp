@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 // builtins built as VIR: 1- and 2-byte atomics (sign extension and operand
 // conversion), NaN bit patterns, the sign bit, unordered comparisons, the
 // vtable pointer

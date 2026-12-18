@@ -1,7 +1,7 @@
 // [ext:microsoft_unaligned] __unaligned is part of the type: overloads on it
 // are distinct functions, mangled with the vendor qualifier U11__unaligned
 // before K (_Z1gPU11__unalignedKi), clang's names.
-/* cxx-run-flags: -fms-extensions */
+//% flags -fms-extensions
 #include <stdio.h>
 int f(int *p) { return *p; }
 int f(__unaligned int *p) { return *p + 100; }

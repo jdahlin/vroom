@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [dcl.fct]/5: an abstract pack declarator with an array suffix,
    int...[A], is a pack of array (adjusted to pointer) parameters. */
 template <auto... A>

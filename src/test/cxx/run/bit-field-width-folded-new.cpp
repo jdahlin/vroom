@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++11 */
+//% flags -std=c++11
 /* Before C++20 a new-expression is no constant expression, but a bit-field
    width that folds is accepted with a warning, as clang does. */
 constexpr int *none = 0;

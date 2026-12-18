@@ -85,8 +85,7 @@ MsvcSelection msvc_run_select(const char *root, int count)
         char *path = text_format("%s/%s.cpp", p.directory, p.stem);
         char *source = file_text(text_format("%s/%s", root, path), nullptr);
         Array<char *> flags;
-        directive_words(source, "cxx-run-flags", &flags);
-        directive_words(source, "cxx-run-vflags", &flags);
+        run_flag_words(source, path, &flags);
         s.sources = text_format("%s%s %s", s.sources, p.stem, path);
         for (int f = 0; f < flags.n; f++)
             s.sources = text_format("%s %s", s.sources, flags[f]);

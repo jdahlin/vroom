@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* A return of a local of another class takes T(S&), not T(const S&), when
    the class also has a move constructor (CodeRabbit on #1208). */
 extern "C" int printf(const char *, ...);

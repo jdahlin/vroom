@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 /* cxx-run-symbols-differ: a catch clause; clang names its LSDA and personality reference (GCC_except_table1, DW.ref.__gxx_personality_v0) with symbols vcc does not emit */
 // setjmp called inside a try block with an object to destroy is an invoke, not a call: it still
 // returns twice, so values live across it (not changed between the two returns, C 7.13.2.1)

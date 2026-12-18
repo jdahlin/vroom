@@ -3,7 +3,7 @@
 // pointer a prvalue bound to a forwarding reference (llvm's
 // STLForwardCompatTest: constexpr int B = llvm::invoke(&InvokeTest::Value,
 // InvokeTest{42}))
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 struct InvokeTest {
     int Value;
     int Other;

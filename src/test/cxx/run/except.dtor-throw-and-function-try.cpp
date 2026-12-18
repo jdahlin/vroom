@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 // [except.spec]/[except.handle]: a destructor declared noexcept(false) may throw, a function-try-block
 // handler returns for its function, a constructor's handler rethrows.
 static int trace;
