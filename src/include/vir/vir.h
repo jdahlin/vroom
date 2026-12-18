@@ -841,7 +841,10 @@ inline const char *type_name_or_unknown(vir::Type t)
 }
 extern const char *const integer_condition_names[10],
     *const float_condition_names[8];
-bool opcode_is_constant(vir::Op op);
+constexpr bool opcode_is_constant(vir::Op op)
+{
+    return op >= vir::Op::Iconst && op <= vir::Op::Labeladdr;
+}
 bool opcode_is_terminator(vir::Op op);
 /* call and invoke (8.8): an invoke is a call that ends its block */
 static inline bool op_is_call(vir::Op op)
@@ -958,11 +961,35 @@ struct OperandIterator {
  * block id (successors of a terminator, in operand order; labeladdr's) */
 void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
                                  vir::Insn *in, bool blocks);
-/* per generic opcode: the fields that hold values (bits 0-2), blocks (3-5), and
-   OperandFieldsOnly when it has no list of extra words (vir.cpp fills it at start-up) */
+/* per generic opcode: the fields that hold values (bits 0-2), blocks (bits 3-5), and
+   OperandFieldsOnly when it has no list of extra words (made from the opcode table at compile time) */
 constexpr uint8_t OperandFieldsOnly = 0x40;
-extern std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
-    operand_field_masks;
+constexpr std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
+operand_field_masks_make()
+{
+    std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)> m = {};
+
+    for (uint32_t op = 0; op < m.size(); op++) {
+        for (int k = 0; k < 3; k++) {
+            uint32_t kind = vir::opcode_table[op].operand_kinds[k];
+
+            if (vir::operand_kind_is_value(kind))
+                m[op] |= static_cast<uint8_t>(1u << k);
+            if (kind == vir::VirOperandKindBlk)
+                m[op] |= static_cast<uint8_t>(8u << k);
+        }
+        /* the opcodes operand_iterator_init_lists gives a list of extra words, or none at all */
+        vir::Op o = static_cast<vir::Op>(op);
+        bool lists = o == vir::Op::Call || o == vir::Op::Ret ||
+                     o == vir::Op::Invoke || o == vir::Op::Br ||
+                     o == vir::Op::Asm || o == vir::Op::Asmgoto ||
+                     o == vir::Op::Switch || o == vir::Op::Ibr;
+        if (vir::opcode_table[op].name && !lists)
+            m[op] |= OperandFieldsOnly;
+    }
+    return m;
+}
+inline constexpr auto operand_field_masks = operand_field_masks_make();
 inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
                                   vir::Insn *in, bool blocks)
 {
@@ -981,9 +1008,27 @@ inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
     }
     vir::operand_iterator_init_lists(it, f, in, blocks);
 }
-uint32_t *operand_iterator_next(
-    vir::OperandIterator *
-        it); /* the next word (a value index or a block id) to read or rewrite; NULL at the end */
+/* the next word (a value index or a block id) to read or rewrite; NULL at the end */
+inline uint32_t *operand_iterator_next(vir::OperandIterator *it)
+{
+    while (it->field_index < 3) {
+        uint32_t k = it->field_index++;
+
+        if (it->field_mask >> k & 1) {
+            it->pos = k;
+            if (k == 0)
+                return &it->insn->a;
+            if (k == 1)
+                return &it->insn->b;
+            return &it->insn->c;
+        }
+    }
+    if (it->index < it->count) {
+        it->pos = 3;
+        return &it->function->extra[it->base + (it->index++) * it->stride];
+    }
+    return nullptr;
+}
 
 /* ---- units: the text form's world (2.5) ---- */
 enum class SymbolKind : uint8_t {

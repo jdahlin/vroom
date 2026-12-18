@@ -446,41 +446,6 @@ void debug_values_sort(vir::Function *f)
 
 /* ---------------- operand and block-reference iteration ---------------- */
 
-/* per opcode: the fields that hold values (low three bits) and blocks (the next three) */
-std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
-    operand_field_masks;
-
-static void field_masks_init();
-static common::AtStartup field_masks_init_startup{field_masks_init};
-
-static void field_masks_init()
-{
-    for (uint32_t op = 0; op < std::to_underlying(vir::Op::TargetFirst); op++)
-        for (int k = 0; k < 3; k++)
-            vir::operand_field_masks[op] |= static_cast<uint8_t>(
-                (vir::operand_kind_is_value(
-                     vir::opcode_table[op].operand_kinds[k])
-                     ? 1u
-                     : 0)
-                    << k |
-                (vir::opcode_table[op].operand_kinds[k] ==
-                         vir::VirOperandKindBlk
-                     ? 8u
-                     : 0)
-                    << k);
-    /* the opcodes operand_iterator_init_lists gives a list of extra words, or none at all */
-    for (vir::Op op :
-         {vir::Op::Call, vir::Op::Ret, vir::Op::Invoke, vir::Op::Br,
-          vir::Op::Asm, vir::Op::Asmgoto, vir::Op::Switch, vir::Op::Ibr})
-        vir::operand_field_masks[std::to_underlying(op)] |=
-            vir::OperandFieldsOnly;
-    for (uint32_t op = 0; op < std::to_underlying(vir::Op::TargetFirst); op++) {
-        if (!vir::opcode_table[op].name)
-            vir::operand_field_masks[op] = vir::OperandFieldsOnly;
-        vir::operand_field_masks[op] ^= vir::OperandFieldsOnly;
-    }
-}
-
 void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
                                  vir::Insn *in, bool blocks)
 {
@@ -574,29 +539,6 @@ void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
             it->count = 2;
         }
     }
-}
-
-uint32_t *operand_iterator_next(vir::OperandIterator *it)
-{
-    while (it->field_index < 3) {
-        uint32_t k = it->field_index++;
-
-        if (it->field_mask >> k & 1) {
-            it->pos = k;
-            if (k == 0) {
-                return &it->insn->a;
-            }
-            if (k == 1) {
-                return &it->insn->b;
-            }
-            return &it->insn->c;
-        }
-    }
-    if (it->index < it->count) {
-        it->pos = 3;
-        return &it->function->extra[it->base + (it->index++) * it->stride];
-    }
-    return nullptr;
 }
 
 /* ---------------- control-flow graph ---------------- */
