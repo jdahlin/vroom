@@ -66,7 +66,7 @@ void Preprocessor::gnu_pragma_diagnostic(const PreprocessingToken *t,
     }
     if (i == 2) {
         (diagnostics.issue(DiagnosticId::ErrExpectedStringLiteral,
-                           location_of(t, count, i, directive_end))
+                           location_of(t, count, i, pragma_end))
          << 0)
             << "pragma diagnostic";
         return;

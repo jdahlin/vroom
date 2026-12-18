@@ -375,8 +375,6 @@ struct UnitProcess {
 static bool compile_main_enter(const UnitProcess &here, TokenStream &tokens,
                                const char *path, const CplusplusDelta &d)
 {
-    if (!tokens.reads_c_preprocessor())
-        return tokens.pp.enter_main(path);
     return pp::main_enter(here.p, {.path = path,
                                    .text = here.o->text,
                                    .text_length = here.o->text_length,
@@ -422,8 +420,6 @@ static int pass_sema_resume_after_prefix(UnitFrame &f, const UnitProcess &here,
             diagnostics.messages.clear();
             diagnostics.error_count = diagnostics.warning_count =
                 diagnostics.fatal_count = 0;
-            if (d.defines_length && !tokens.reads_c_preprocessor())
-                tokens.pp.define_after_prefix(d.defines, d.defines_length);
         }
     }
     if (!compile_main_enter(here, tokens, path, d)) {
@@ -535,7 +531,7 @@ static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
 {
     int status = finish_unit(f, here);
     const char *used = f.tokens->pp.hidden_use();
-    if (!*used && f.tokens->reads_c_preprocessor())
+    if (!*used)
         used = pp::prefix_hidden_macro(here.p);
     if (!status && used[0]) {
         dprintf(here.o->errfd,
@@ -596,8 +592,7 @@ static int analyse_translation_unit(
         answered = analysis.allocation_names_answered;
         analysis.note_prefix_end(tokens.made(), prefix_lazy);
         tokens.pp.hide_prefix_files();
-        if (tokens.reads_c_preprocessor() &&
-            tokens.files.behavior.prefix_checked)
+        if (tokens.files.behavior.prefix_checked)
             pp::prefix_hide(p);
         if (getenv("VCC_FREEZE_TEST")) {
             tokens.freeze(true);
@@ -1112,7 +1107,6 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
         options.embed_directories.append(embed_directory);
     OwnedObject<Preprocessor> pp_object(files, options);
     Preprocessor &pp = *pp_object;
-    pp.share_from(*prefix->pp);
     /* the prefix's #pragma diagnostic state, and what it warned of */
     diagnostics.share_from(*prefix->diagnostics);
     Optional<cc::Context &> lowered;
@@ -1161,9 +1155,8 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
                                                  .lowered = lowered});
         /* the depfile: of the prefix's files, those the unit included */
         for (const auto &d : prefix->dependencies)
-            if (!pp.still_hidden(d.device, d.inode))
-                compile_dependency(p, prefix->dependency_paths.data() + d.path,
-                                   d.system);
+            compile_dependency(p, prefix->dependency_paths.data() + d.path,
+                               d.system);
     }
     if (!pass_codegen_and_emit(lowered))
         status = 1;

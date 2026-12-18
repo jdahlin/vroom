@@ -18,6 +18,48 @@
 namespace cplusplus
 {
 
+uint32_t Preprocessor::identifier(const PreprocessingToken &t)
+{
+    if (t.identifier)
+        return t.identifier - 1;
+    OwnedBuffer spelling;
+    files.spelling(t, spelling.get());
+    return files.identifiers.intern_written(spelling.data(), spelling.size());
+}
+
+bool Preprocessor::hidden(SourceLocation location) const
+{
+    if (!files.c_preprocessor)
+        return false;
+    return pp::location_is_hidden(&*files.c_preprocessor,
+                                  files.c_location(location));
+}
+
+void Preprocessor::note_hidden_use(const char *what, size_t length)
+{
+    if (!first_hidden_use[0])
+        snprintf(first_hidden_use.data(), first_hidden_use.size(), "%.*s",
+                 static_cast<int>(length), what);
+}
+
+/* the contents of a character string literal ([cpp.line]/4), its escape
+   sequences replaced; false if the token is none */
+bool Preprocessor::string_contents(const PreprocessingToken &t,
+                                   OwnedBuffer &out)
+{
+    if (t.kind != PreprocessingTokenKind::StringLiteral ||
+        t.prefix != EncodingPrefix::None)
+        return false;
+    LiteralValue string = files.value_of(files.convert(t));
+    const uint32_t *units = files.phase7().string_code_units();
+    out.clear();
+    for (uint32_t i = 0; i < string.string_length; i++) {
+        char c = static_cast<char>(units[string.string_offset + i]);
+        common::buffer_append(out.get(), &c, 1);
+    }
+    return true;
+}
+
 bool spelled_as(const SourceFiles &files, const PreprocessingToken &t,
                 const char *word)
 {
@@ -404,25 +446,6 @@ void Preprocessor::pragma_text(const char *text, size_t length,
         return;
     pragma_end = tokens.back().location + tokens.back().extent;
     execute_pragma(tokens.data(), tokens.size(), tokens[0].location);
-}
-
-void Preprocessor::directive_pragma(const PreprocessingToken &name)
-{
-    OwnedArray<PreprocessingToken> tokens;
-    for (PreprocessingToken t = directive_token(); !is_end(t);
-         t = directive_token())
-        tokens.append(t);
-    /* where the directive's new-line is, after any comment: clang's end of
-       a directive, where some of its pragma diagnostics are */
-    pragma_end = directive_end;
-    if (Optional<const SourceFiles::Entry &> e = files.find(directive_end)) {
-        uint32_t at = directive_end - e->base;
-        while (at < e->file.size && e->file.physical_characters[at] != '\n' &&
-               e->file.physical_characters[at] != '\r')
-            at++;
-        pragma_end = e->base + at;
-    }
-    execute_pragma(tokens.data(), tokens.size(), name.location);
 }
 
 } // namespace cplusplus

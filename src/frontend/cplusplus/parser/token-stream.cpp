@@ -25,15 +25,6 @@ TokenStream::TokenStream(Preprocessor &pp) : pp(pp), files(pp.files)
 {
 }
 
-PreprocessingToken TokenStream::read()
-{
-    if (has_lookahead) {
-        has_lookahead = false;
-        return lookahead;
-    }
-    return pp.next();
-}
-
 uint8_t TokenStream::layout_pragma_at(TokenIndex i)
 {
     make_through(i);
@@ -68,25 +59,22 @@ SourceFiles::FloatingRoundingMode TokenStream::floating_pragma_at(TokenIndex i)
 void TokenStream::resume()
 {
     make_through(TokenIndex{UINT32_MAX - 1});
-    has_lookahead = false;
     if (!kept.empty() && kept.back().at.index() == tokens.size() - 1) {
         preprocessing_tokens.resize(kept.back().first);
         kept.resize(kept.size() - 1);
     }
     tokens.truncate(tokens.size() - 1);
-    if (c_source) {
-        /* the end's spelling goes with it: the next token is in its place */
-        c_token_end.resize(c_token_end.size() - 1);
-        /* (a prefix of no tokens leaves nothing) */
-        size_t pieces = 0, bytes = 0;
+    /* the end's spelling goes with it: the next token is in its place */
+    c_token_end.resize(c_token_end.size() - 1);
+    /* (a prefix of no tokens leaves nothing) */
+    size_t kept_pieces = 0, bytes = 0;
 
-        if (!c_token_end.empty())
-            pieces = c_token_end.back();
-        c_piece_end.resize(pieces);
-        if (!c_piece_end.empty())
-            bytes = c_piece_end.back();
-        c_spellings.resize(bytes);
-    }
+    if (!c_token_end.empty())
+        kept_pieces = c_token_end.back();
+    c_piece_end.resize(kept_pieces);
+    if (!c_piece_end.empty())
+        bytes = c_piece_end.back();
+    c_spellings.resize(bytes);
     if (!expansion_runs.empty() &&
         expansion_runs.back().first.index() == tokens.size())
         expansion_runs.resize(expansion_runs.size() - 1);
@@ -167,11 +155,6 @@ void TokenStream::piece_spelling(TokenIndex i, size_t k, common::Buffer *out)
     make_through(i);
     if (i.index() >= tokens.size())
         i = TokenIndex{(tokens.size() - 1)};
-    if (!c_source) {
-        size_t count = 0;
-        files.spelling(pieces(i, &count, false)[k], out);
-        return;
-    }
     size_t piece = k;
     if (i.index())
         piece += c_token_end[i.index() - 1];
@@ -267,73 +250,7 @@ void TokenStream::make_more_c(TokenIndex i)
 
 void TokenStream::make_more(TokenIndex i)
 {
-    if (c_source) {
-        make_more_c(i);
-        return;
-    }
-    while (!complete && tokens.size() <= i.index()) {
-        PreprocessingToken first = read();
-        note_pragma_changes();
-        size_t begin = preprocessing_tokens.size();
-        preprocessing_tokens.append(first);
-        if (is_string_literal(first)) {
-            /* [lex.phases]/1.6: the string literals that follow are part of
-               the same token */
-            for (;;) {
-                PreprocessingToken next = read();
-                if (!is_string_literal(next)) {
-                    lookahead = next;
-                    has_lookahead = true;
-                    break;
-                }
-                preprocessing_tokens.append(next);
-            }
-            tokens.append(files.convert_string_literals(
-                preprocessing_tokens.data() + begin,
-                preprocessing_tokens.size() - begin));
-        } else {
-            size_t issued = files.diagnostics.messages.size();
-            tokens.append(files.convert(first));
-            Token &made = tokens.back();
-            /* [lex.ppnumber]/2: a pp-number that is no literal is a valid
-               preprocessing token that converts to no token: an error
-               only where the grammar wants a literal (the parser stops
-               there), not where it takes a pp-number, as clang's
-               availability takes a version 10.12.1 */
-            if (made.kind == TokenKind::Invalid &&
-                first.kind == PreprocessingTokenKind::PpNumber)
-                files.diagnostics.discard_since(issued);
-            if (made.kind == TokenKind::Keyword && made.keyword >= 0 &&
-                static_cast<size_t>(made.keyword) <
-                    revertible_keywords.size() &&
-                revertible_keywords[static_cast<size_t>(made.keyword)]) {
-                /* [ext:clang_type_trait_names] */
-                lookahead = read();
-                has_lookahead = true;
-                if (!(lookahead.kind ==
-                          PreprocessingTokenKind::PreprocessingOpOrPunc &&
-                      preprocessing_op_or_punc_primary(lookahead.op_or_punc) ==
-                          PreprocessingOpOrPunc::LeftParenthesis))
-                    made.kind = TokenKind::Identifier;
-            }
-        }
-        if (first.expansion != last_expansion) {
-            expansion_runs.append({.first = TokenIndex{(tokens.size() - 1)},
-                                   .expansion = first.expansion});
-            last_expansion = first.expansion;
-        }
-        size_t count = preprocessing_tokens.size() - begin;
-        if (count == 1 && rebuilds_as(first, tokens.back()))
-            preprocessing_tokens.resize(begin);
-        else {
-            tokens.back().kept = true;
-            kept.append({.at = TokenIndex{(tokens.size() - 1)},
-                         .first = static_cast<uint32_t>(begin),
-                         .count = static_cast<uint32_t>(count)});
-        }
-        if (first.kind == PreprocessingTokenKind::EndOfFile)
-            complete = true;
-    }
+    make_more_c(i);
 }
 
 const Token &TokenStream::operator[](TokenIndex i)
@@ -456,32 +373,18 @@ SourcePosition TokenStream::position(TokenIndex i)
 
 size_t TokenStream::spelling(TokenIndex i, common::Buffer *out)
 {
-    size_t count = 0, written = 0;
-    if (c_source) {
-        make_through(i);
-        size_t at = i.index();
-        if (at >= tokens.size())
-            at = tokens.size() - 1;
-        size_t first = 0;
-        if (at)
-            first = c_token_end[at - 1];
-        size_t begin = 0;
-        if (first)
-            begin = c_piece_end[first - 1];
-        written = c_piece_end[c_token_end[at] - 1] - begin;
-        common::buffer_append(out, c_spellings.data() + begin, written);
-        return written;
-    }
-    const PreprocessingToken *piece = pieces(i, &count, false);
-    for (size_t k = 0; k < count; k++) {
-        if (piece[k].kind == PreprocessingTokenKind::EndOfFile)
-            break;
-        if (k) {
-            common::buffer_append(out, " ", 1);
-            written++;
-        }
-        written += files.spelling(piece[k], out);
-    }
+    make_through(i);
+    size_t at = i.index();
+    if (at >= tokens.size())
+        at = tokens.size() - 1;
+    size_t first = 0;
+    if (at)
+        first = c_token_end[at - 1];
+    size_t begin = 0;
+    if (first)
+        begin = c_piece_end[first - 1];
+    size_t written = c_piece_end[c_token_end[at] - 1] - begin;
+    common::buffer_append(out, c_spellings.data() + begin, written);
     return written;
 }
 
@@ -506,13 +409,10 @@ uint32_t TokenStream::identifier(TokenIndex i)
     if (t.identifier)
         return t.identifier;
     Token &own = tokens[i];
-    if (c_source) {
-        OwnedBuffer s;
-        spelling(i, s.get());
-        own.identifier =
-            files.identifiers.intern_written(s.data(), s.size()) + 1;
-    } else
-        own.identifier = pp.identifier(rebuild(i, false)) + 1;
+    OwnedBuffer text;
+    spelling(i, text.get());
+    own.identifier =
+        files.identifiers.intern_written(text.data(), text.size()) + 1;
     return own.identifier;
 }
 
@@ -564,8 +464,6 @@ void TokenStream::share_from(const TokenStream &base)
     rebuilt = base.rebuilt;
     next_rebuilt = base.next_rebuilt;
     last_run = base.last_run;
-    lookahead = base.lookahead;
-    has_lookahead = base.has_lookahead;
     complete = base.complete;
     frozen_tokens = base.tokens.size();
     frozen_named = base.named.size();
