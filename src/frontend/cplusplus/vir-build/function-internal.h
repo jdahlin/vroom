@@ -1032,7 +1032,7 @@ class Emitter
     bool constant_table_pointer(const Address &x, EntityIndex k,
                                 EntityIndex complete, uint64_t offset);
     bool construct(const SemanticNode &n, Value object, Value vtt = {});
-    bool destroy(Value object, EntityIndex destructor, Value vtt = {});
+    bool destroy(Value object, sema::Function destructor, Value vtt = {});
     bool is_noreturn_call_statement(SemanticIndex index);
     /* the destructor calls of cleanups[mark ..], last first; pop: and
        forget them */
@@ -1100,7 +1100,7 @@ class Emitter
     bool statement(SemanticIndex index);
     bool declaration(const SemanticNode &n);
     bool declared_variable(const SemanticNode &n);
-    bool attribute_cleanup(EntityIndex variable, EntityIndex function);
+    bool attribute_cleanup(sema::Variable variable, sema::Function function);
     bool guarded_static(const SemanticNode &n);
     /* [class.temporary]/6 of the static being initialized: its guard (none
        elsewhere), the symbols taken, the initializer whose bindings extend,

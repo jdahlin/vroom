@@ -285,7 +285,7 @@ bool Emitter::delete_array(const SemanticNode &n)
         cleanup_pad = pad;
         cleanup_pad_set = true;
         bool ok = destroy(b->offset(p, op(Binary::Mul, i, word(step))),
-                          destructor, {});
+                          a.function_of(destructor), {});
         cleanup_pad_set = false;
         cleanups.resize(mark);
         if (!ok)

@@ -87,7 +87,7 @@ bool Emitter::discard(SemanticIndex index)
         if (!address_of(n.as<SemanticNode::Kind::Destroy>().object(), x))
             return false;
         Value vtt = subobject_vtt(n.as<SemanticNode::Kind::Destroy>().object());
-        return !*why && destroy(x.at, n.entity_b(), vtt);
+        return !*why && destroy(x.at, a.function_of(n.entity_b()), vtt);
     }
     if ((vector(n.type) || wide(n.type) ||
          record(n.type).kind == Type::Kind::Complex) &&

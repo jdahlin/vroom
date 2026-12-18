@@ -619,7 +619,8 @@ bool Emitter::guarded_static(const SemanticNode &n)
 
 /* [ext:gnu_attributes] cleanup: the function is called with the variable's
    address when its scope is left, before its destructor */
-bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
+bool Emitter::attribute_cleanup(sema::Variable variable,
+                                sema::Function function)
 {
     if ((variable == named_return && named_return) ||
         (!inlined.empty() && inlined.back().named == variable))
@@ -650,7 +651,8 @@ bool Emitter::declaration(const SemanticNode &n)
     const Entity &x = a.entity_table[n.entity_a()];
     if (!x.automatic_variable() || !x.details().gnu_cleanup)
         return true;
-    return attribute_cleanup(n.entity_a(), x.details().gnu_cleanup);
+    return attribute_cleanup(a.variable_of(n.entity_a()),
+                             a.function_of(x.details().gnu_cleanup));
 }
 
 bool Emitter::declared_variable(const SemanticNode &n)
