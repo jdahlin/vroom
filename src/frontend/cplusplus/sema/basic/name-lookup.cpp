@@ -1860,8 +1860,14 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
            typedef-name's (a template parameter's too), not that of the
            class it denotes */
         if (r.entity->entity().kind != Entity::Kind::NamespaceEntity) {
-            VTRY(allowed,
-                 member_access_allowed(t, declared_of(index_of(r.entity))));
+            /* [namespace.udecl]/19: a using-declaration of the member in the
+               class named before :: gives it that class's access there */
+            Optional<sema::Class> searched;
+            if (!scope.entity.is_global() &&
+                scope.entity.entity().kind == Entity::Kind::ClassType)
+                searched = scope.entity.to_class();
+            VTRY(allowed, member_access_allowed(
+                              t, declared_of(index_of(r.entity)), searched));
         }
         VTRY(defined, define_member_enumeration(declared_of(e)));
         scope.entity = scope_at(e);

@@ -402,8 +402,8 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                         return 0;
                     }
                     /* (a name no declaration has after the ( is no
-                       initializer's either, unless it is called, which
-                       argument-dependent lookup may find
+                       initializer's either, unless it is called, f(a)
+                       or f<T>(a), which argument-dependent lookup may find
                        ([basic.lookup.argdep]): the parameters' error is
                        the declaration's, [impl.clang] "unknown type
                        name"; a member has no parenthesized initializer,
@@ -413,6 +413,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                         tokens.identifier(position + 1) != facts.name &&
                         !at(PreprocessingOpOrPunc::ColonColon, 2) &&
                         !at(PreprocessingOpOrPunc::LeftParenthesis, 2) &&
+                        !at(PreprocessingOpOrPunc::Less, 2) &&
                         undeclared_for_certain(tokens.identifier(position + 1),
                                                true)) {
                         failure = failed_with;

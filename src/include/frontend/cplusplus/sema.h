@@ -8079,7 +8079,8 @@ class SemanticAnalysis
                                              TypeIndex &type);
     /* [dcl.enum]: an enumerator named by an id-expression */
     AnalysisResult enumerator_value(TokenIndex t, sema::Enumerator e,
-                                    ExpressionMeaning &m);
+                                    ExpressionMeaning &m,
+                                    Optional<sema::Class> through = {});
     /* [dcl.type.elab]: class-key identifier, the class's type */
     AnalysisResult elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                              TypeIndex &type);
@@ -8338,6 +8339,9 @@ class SemanticAnalysis
                                StandardKeyword key);
     /* [conv.ptr]/3: the pointer m to class from as a pointer to its base
        to, of type type */
+    bool member_introduced_by_using(sema::Function f, sema::Class c) const;
+    AnalysisResult vector_conditional(SyntaxRef n, ExpressionMeaning &c,
+                                      ExpressionMeaning &m);
     AnalysisResult object_to_member_class(TokenIndex at, sema::Function member,
                                           SemanticIndex &object);
     AnalysisResult pointer_to_base(TokenIndex at, sema::Class from,

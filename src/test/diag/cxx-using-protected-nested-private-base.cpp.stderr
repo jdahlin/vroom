@@ -1,0 +1,4 @@
+cxx-using-protected-nested-private-base.cpp:6:30: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+    6 | int main() { return Derived::Seg::k - 1; }
+      |                              ^
+1 error generated.

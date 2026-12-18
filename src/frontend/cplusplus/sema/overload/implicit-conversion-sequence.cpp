@@ -104,8 +104,9 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
        match) */
     if (f.kind == Type::Kind::Vector && t.kind == Type::Kind::Vector &&
         f.operand.unqualified() == t.operand.unqualified()) {
-        /* (another size: __m128 to __m256, no conversion) */
-        if (size_of_type(from) != size_of_type(to))
+        /* (another size: __m128 to __m256, no conversion; the elements'
+           count, not the bytes, which a vector rounds up to a power of two) */
+        if (f.bound != t.bound)
             return of_form(Sequence::Form::Bad);
         s.rank = 0;
         return s;

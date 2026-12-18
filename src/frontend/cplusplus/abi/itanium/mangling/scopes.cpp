@@ -312,6 +312,7 @@ static bool same_lambda_parameter(QualifiedType a, QualifiedType b)
     case Type::Kind::Pointer:
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
+    case Type::Kind::PackExpansion: /* (Dp <type>: auto... of one position) */
         return same_lambda_parameter(x.operand, y.operand);
     default:
         return false;

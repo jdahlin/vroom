@@ -5134,6 +5134,7 @@ E	23:32-23:36	-
 E	24:15-24:62	lvalue	const bool
 E	24:32-24:38	-
 E	24:33-24:37	-
+E	25:15-25:50	lvalue	const bool
 E	25:32-25:36	-
 E	26:15-26:53	lvalue	const bool
 E	26:32-26:38	-
@@ -5998,6 +5999,10 @@ E	182:33-182:34	prvalue	int	3
 E	189:17-189:18	lvalue	int
 E	190:41-190:42	lvalue	const int
 E	192:34-192:35	lvalue	const int
+E	204:26-204:37	-
+E	204:49-204:63	-
+E	205:13-205:39	lvalue	int
+E	206:15-206:38	lvalue	float
 @	CXX/dcl.decl/dcl.init/dcl.init.list/p7-cxx11-nowarn.cpp	-std=c++11 -Wno-error=narrowing
 D	7:6	void ()
 D	8:7	int
@@ -6162,6 +6167,10 @@ E	182:33-182:34	prvalue	int	3
 E	189:17-189:18	lvalue	int
 E	190:41-190:42	lvalue	const int
 E	192:34-192:35	lvalue	const int
+E	204:26-204:37	-
+E	204:49-204:63	-
+E	205:13-205:39	lvalue	int
+E	206:15-206:38	lvalue	float
 @	CXX/dcl.decl/dcl.init/dcl.init.ref/basic.cpp	-std=gnu++17
 D	17:6	void ()
 @	CXX/dcl.decl/dcl.init/dcl.init.ref/p1.cpp	-std=c++11
