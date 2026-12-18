@@ -534,6 +534,8 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     /* (a list in the recording TU's heap, not translated: -Wpsabi reports a
        prefix definition's result at its name) */
     c->psabi_sites = keep.psabi_sites;
+    c->psabi_table = nullptr, c->psabi_table_size = 0, c->psabi_table_count = 0,
+    c->psabi_table_seen = nullptr;
     c->dops = keep.dops,
     c->ndops = keep.ndops; /* (scratch in this TU's heap) */
     c->next_n = 0,
