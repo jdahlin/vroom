@@ -577,48 +577,49 @@ static int analyse_translation_unit(
     OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
                                                   diagnostics);
     SemanticAnalysis &analysis = *analysis_object;
-    sema::AnalysisBinding analysis_binding(analysis);
-    analysis.record_claims = request.phase() == DumpPhase::Analysis;
-    const char *path = o->path;
-    uint32_t answered = UINT32_MAX;
-    if (!*prefix)
-        analysis.translation_unit();
-    else {
-        analysis.begin_translation_unit();
-        analysis.analyse_declarations(prefix_nodes.data(), prefix_nodes.size());
-        /* what the prefix already wants, once rather than in every child of
-           a fork: functions are emitted in another order than with -include
-           (doc/PLAN-cxx-snapshot.md CS4) */
-        analysis.instantiate_so_far(prefix_early);
-        answered = analysis.allocation_names_answered;
-        analysis.note_prefix_end(tokens.made(), prefix_lazy);
-        tokens.pp.hide_prefix_files();
-        if (tokens.files.behavior.prefix_checked)
-            pp::prefix_hide(p);
-        if (getenv("VCC_FREEZE_TEST")) {
-            tokens.freeze(true);
-            analysis.type_table.freeze(true);
-            analysis.entity_table.freeze_details(true);
+    return sema::AnalysisBoundary::with(analysis, [&]() -> int {
+        analysis.record_claims = request.phase() == DumpPhase::Analysis;
+        const char *path = o->path;
+        uint32_t answered = UINT32_MAX;
+        if (!*prefix)
+            analysis.translation_unit();
+        else {
+            analysis.begin_translation_unit();
+            analysis.analyse_declarations(prefix_nodes.data(), prefix_nodes.size());
+            /* what the prefix already wants, once rather than in every child of
+               a fork: functions are emitted in another order than with -include
+               (doc/PLAN-cxx-snapshot.md CS4) */
+            analysis.instantiate_so_far(prefix_early);
+            answered = analysis.allocation_names_answered;
+            analysis.note_prefix_end(tokens.made(), prefix_lazy);
+            tokens.pp.hide_prefix_files();
+            if (tokens.files.behavior.prefix_checked)
+                pp::prefix_hide(p);
+            if (getenv("VCC_FREEZE_TEST")) {
+                tokens.freeze(true);
+                analysis.type_table.freeze(true);
+                analysis.entity_table.freeze_details(true);
+            }
         }
-    }
-    UnitFrame frame = {.request = &request,
-                       .tokens = &tokens,
-                       .diagnostics = &diagnostics,
-                       .prefix = *prefix != 0,
-                       .prefix_early = prefix_early,
-                       .pp_options = &pp_options,
-                       .settings = &settings,
-                       .tree = &tree,
-                       .parse = &parse,
-                       .analysis = &analysis,
-                       .prefix_nodes = &prefix_nodes,
-                       .answered = answered};
-    return finish_translation_unit(frame, {.o = o,
-                                           .p = p,
-                                           .co = co,
-                                           .path = path,
-                                           .out = out,
-                                           .lowered = lowered});
+        UnitFrame frame = {.request = &request,
+                           .tokens = &tokens,
+                           .diagnostics = &diagnostics,
+                           .prefix = *prefix != 0,
+                           .prefix_early = prefix_early,
+                           .pp_options = &pp_options,
+                           .settings = &settings,
+                           .tree = &tree,
+                           .parse = &parse,
+                           .analysis = &analysis,
+                           .prefix_nodes = &prefix_nodes,
+                           .answered = answered};
+        return finish_translation_unit(frame, {.o = o,
+                                               .p = p,
+                                               .co = co,
+                                               .path = path,
+                                               .out = out,
+                                               .lowered = lowered});
+    });
 }
 
 /* the number in decimal at the start of s (an option's value) */
@@ -1024,8 +1025,7 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
     built->analysis = new (cplusplus::OwnedPlacement{}, storage)
         cplusplus::SemanticAnalysis(*built->tree, *built->tokens, *built->parse,
                                     *built->diagnostics);
-    {
-        cplusplus::sema::AnalysisBinding analysis_binding(*built->analysis);
+    cplusplus::sema::AnalysisBoundary::with(*built->analysis, [&]() {
         (*built->analysis).begin_translation_unit();
         (*built->analysis)
             .analyse_declarations((*built->prefix_nodes).data(),
@@ -1039,7 +1039,7 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
         (*built->tokens).freeze(true);
         (*built->analysis).type_table.freeze(true);
         (*built->analysis).entity_table.freeze_details(true);
-    }
+    });
     /* a prefix that advances __COUNTER__ would start each member further on
        than its own includes do */
     if ((*built->diagnostics).error_count || pp::counter_value(p)) {
@@ -1136,28 +1136,30 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
         OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
                                                       diagnostics);
         SemanticAnalysis &analysis = *analysis_object;
-        cplusplus::sema::AnalysisBinding analysis_binding(analysis);
-        analysis.share_from(*prefix->analysis);
-        OwnedArray<NodeIndex> prefix_nodes;
-        prefix_nodes.clone_from(*prefix->prefix_nodes);
-        UnitFrame frame = {.request = &request,
-                           .tokens = &tokens,
-                           .diagnostics = &diagnostics,
-                           .prefix = true,
-                           .prefix_early = prefix_early,
-                           .pp_options = &options,
-                           .settings = &settings,
-                           .tree = &tree,
-                           .parse = &parse,
-                           .analysis = &analysis,
-                           .prefix_nodes = &prefix_nodes,
-                           .answered = prefix->answered};
-        status = finish_translation_unit(frame, {.o = o,
-                                                 .p = p,
-                                                 .co = co,
-                                                 .path = o->path,
-                                                 .out = out.get(),
-                                                 .lowered = lowered});
+        status =
+            cplusplus::sema::AnalysisBoundary::with(analysis, [&]() -> int {
+                analysis.share_from(*prefix->analysis);
+                OwnedArray<NodeIndex> prefix_nodes;
+                prefix_nodes.clone_from(*prefix->prefix_nodes);
+                UnitFrame frame = {.request = &request,
+                                   .tokens = &tokens,
+                                   .diagnostics = &diagnostics,
+                                   .prefix = true,
+                                   .prefix_early = prefix_early,
+                                   .pp_options = &options,
+                                   .settings = &settings,
+                                   .tree = &tree,
+                                   .parse = &parse,
+                                   .analysis = &analysis,
+                                   .prefix_nodes = &prefix_nodes,
+                                   .answered = prefix->answered};
+                return finish_translation_unit(frame, {.o = o,
+                                                       .p = p,
+                                                       .co = co,
+                                                       .path = o->path,
+                                                       .out = out.get(),
+                                                       .lowered = lowered});
+            });
         /* the depfile: of the prefix's files, those the unit included */
         for (const auto &d : prefix->dependencies)
             compile_dependency(p, prefix->dependency_paths.data() + d.path,
@@ -1201,11 +1203,11 @@ void cplusplus_prefix_destroy(struct CplusplusPrefix *prefix)
 
 const void *cplusplus_analysis_binding_save(void)
 {
-    return cplusplus::sema::active_analysis;
+    return cplusplus::sema::AmbientAnalysis::current;
 }
 
 void cplusplus_analysis_binding_restore(const void *saved)
 {
-    cplusplus::sema::active_analysis =
+    cplusplus::sema::AmbientAnalysis::current =
         static_cast<const cplusplus::SemanticAnalysis *>(saved);
 }

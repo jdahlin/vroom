@@ -3,13 +3,15 @@
  * (doc/SEP-1.md S1).
  *
  * Narrow exception to the sema TLS rule: one zero-initialized pointer to the
- * active const SemanticAnalysis on this thread.  Bound only at execution
- * boundaries and restored on every normal and longjmp exit.  No mutable
- * accessor is provided.
+ * active const SemanticAnalysis on this thread, hidden behind private static
+ * storage.  Bound only at execution boundaries via a single-return wrapper
+ * (no nontrivial destructor across longjmp) and restored on every normal and
+ * longjmp exit.  No mutable accessor is provided.
  */
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_AMBIENT_H
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_AMBIENT_H
 
+#include <type_traits>
 #include "common/attributes.h"
 
 namespace cplusplus
@@ -17,41 +19,59 @@ namespace cplusplus
 class SemanticAnalysis;
 } // namespace cplusplus
 
+extern "C" {
+const void *cplusplus_analysis_binding_save(void);
+void cplusplus_analysis_binding_restore(const void *saved);
+}
+
 namespace cplusplus::sema
 {
 
-extern constinit thread_local const SemanticAnalysis *active_analysis;
-
 VNORETURN VCOLD void missing_active_analysis();
+
+class AmbientAnalysis;
+inline const SemanticAnalysis &current_analysis();
+
+/* Private execution-boundary access token; only execution boundaries and
+   isolation tests construct or use it. */
+struct AnalysisBoundary {
+    template <class Fn>
+    static decltype(auto) with(const SemanticAnalysis &analysis, Fn &&fn);
+};
+
+class AmbientAnalysis
+{
+  private:
+    static constinit thread_local const SemanticAnalysis *current;
+
+    friend inline const SemanticAnalysis &current_analysis();
+    friend struct AnalysisBoundary;
+    friend const void * ::cplusplus_analysis_binding_save(void);
+    friend void ::cplusplus_analysis_binding_restore(const void *saved);
+};
 
 inline const SemanticAnalysis &current_analysis()
 {
-    const SemanticAnalysis *analysis = active_analysis;
+    const SemanticAnalysis *analysis = AmbientAnalysis::current;
     if (!analysis) [[unlikely]]
         missing_active_analysis();
     return *analysis;
 }
 
-/* Execution-boundary binding: saves the previous active analysis, installs
-   the new one, and restores the previous one on scope exit. */
-class AnalysisBinding
+template <class Fn>
+decltype(auto) AnalysisBoundary::with(const SemanticAnalysis &analysis, Fn &&fn)
 {
-  public:
-    explicit AnalysisBinding(const SemanticAnalysis &analysis)
-        : previous(active_analysis)
-    {
-        active_analysis = &analysis;
+    const SemanticAnalysis *previous = AmbientAnalysis::current;
+    AmbientAnalysis::current = &analysis;
+    if constexpr (std::is_void_v<decltype(fn())>) {
+        fn();
+        AmbientAnalysis::current = previous;
+    } else {
+        auto result = fn();
+        AmbientAnalysis::current = previous;
+        return result;
     }
-    ~AnalysisBinding()
-    {
-        active_analysis = previous;
-    }
-    AnalysisBinding(const AnalysisBinding &) = delete;
-    AnalysisBinding &operator=(const AnalysisBinding &) = delete;
-
-  private:
-    const SemanticAnalysis *previous;
-};
+}
 
 } // namespace cplusplus::sema
 
