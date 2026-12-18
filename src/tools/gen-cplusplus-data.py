@@ -399,7 +399,9 @@ def feature_checks(clang='clang-23'):
                 for char8 in (0, 1):
                     variant = ((e * 2 + gnu) * 2 + ms) * 2 + char8
                     args = [clang, '-cc1', '-triple', PREDEFINE_TRIPLE, '-x', 'c++', '-E', '-P',
-                            f'-std={"gnu" if gnu else "c"}++{edition}', '-w', '-']
+                            f'-std={"gnu" if gnu else "c"}++{edition}', '-w',
+                            # what the driver passes for C++: cxx_exceptions is a language option
+                            '-fcxx-exceptions', '-fexceptions', '-']
                     if ms:
                         args.append('-fms-extensions')
                     if char8:

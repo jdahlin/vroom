@@ -142,6 +142,9 @@ bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
     CheckKind kind = CheckKind::Feature;
     if (extension)
         kind = CheckKind::Extension;
+    /* clang: cxx_exceptions is LangOpts.CXXExceptions (-fno-exceptions) */
+    if (!b.exceptions && length == 14 && !memcmp(name, "cxx_exceptions", 14))
+        return false;
     return answer(b, kind, name, length) != 0;
 }
 
