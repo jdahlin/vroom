@@ -3561,7 +3561,7 @@ AnalysisResult SemanticAnalysis::cxx03_union_members(sema::Class c, SyntaxRef n)
 {
     if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
         return AnalysisResult::WellFormed;
-    for (EntityIndex member_index : members_of(entity_table[c])) {
+    for (sema::Field member_index : members_of(entity_table[c])) {
         const Entity &m = entity_table[member_index];
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member)
             continue;
@@ -3592,7 +3592,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
     if (c.is_union(*this)) {
         VTRY(union_members, cxx03_union_members(c, n));
     }
-    for (EntityIndex member_index : members_of(x)) {
+    for (sema::Field member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
         QualifiedType t = m.type;
         const Optional<sema::ArrayType> ar = as_array_type(t);
@@ -5131,7 +5131,7 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
            member is zero ([impl.clang] a reference member the class's
            error) */
         bool reference = false;
-        for (EntityIndex e : members_of(entity_table[c]))
+        for (sema::Field e : members_of(entity_table[c]))
             reference |= type_table[entity_table[e].type.unqualified()].kind ==
                          Type::Kind::LvalueReference;
         if (!reference &&
@@ -5193,7 +5193,7 @@ AnalysisResult SemanticAnalysis::parenthesized_values(
             return class_list_initialization(n, written, type, true, result);
     /* (a reference member's temporary: the list's path has its storage) */
     const Entity &x = entity_table[type_table[type.unqualified()].entity];
-    for (EntityIndex member_index : members_of(x)) {
+    for (sema::Field member_index : members_of(x)) {
         Type::Kind k =
             type_table[entity_table[member_index].type.unqualified()].kind;
         if (k == Type::Kind::LvalueReference ||

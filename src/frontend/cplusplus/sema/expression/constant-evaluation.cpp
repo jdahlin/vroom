@@ -1602,7 +1602,7 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
 bool SemanticAnalysis::has_default_member_initializer(sema::Class c) const
 {
     const Entity &k = entity_table[c];
-    for (EntityIndex member_index : members_of(k)) {
+    for (sema::Field member_index : members_of(k)) {
         const Entity &m = entity_table[member_index];
         if (m.details().default_initializer)
             return true;
@@ -1622,7 +1622,7 @@ bool SemanticAnalysis::has_default_member_initializer(sema::Class c) const
 bool SemanticAnalysis::default_initializers_name_nothing(sema::Class c) const
 {
     const Entity &k = entity_table[c];
-    for (EntityIndex member_index : members_of(k)) {
+    for (sema::Field member_index : members_of(k)) {
         const Entity &m = entity_table[member_index];
         if (m.details().default_initializer &&
             !initializer_names_nothing(m.details().default_initializer))
@@ -2097,7 +2097,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     if (c_entity) {
         listed = 0;
         const Entity &x = entity_table[c_entity];
-        for (EntityIndex member : members_of(x))
+        for (sema::Field member : members_of(x))
             if (initializer_member(field_of(member)))
                 listed++;
     }
@@ -4876,7 +4876,7 @@ Constness SemanticAnalysis::derived_object_place(
             !whole.value.designator)
             return CONST_UNKNOWN;
         const Entity &held = entity_table[whole.value.designator];
-        for (EntityIndex member_index : members_of(held))
+        for (sema::Field member_index : members_of(held))
             if (member_index == base)
                 return CONST_UNKNOWN;
         return CONST_NOT_CONSTANT_NOTE(rule_note::cast_dynamic_type);
@@ -6685,7 +6685,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
         mb.nonstatic_member && ma.enclosing == mb.enclosing && !ma.bit_field &&
         !mb.bit_field && is_class_entity(ma.enclosing) &&
         !entity_table[ma.enclosing].union_) {
-        for (EntityIndex m : members_of(class_of(ma.enclosing))) {
+        for (sema::Field m : members_of(class_of(ma.enclosing))) {
             if (m == EntityIndex(ka)) {
                 order = -1;
                 return Constness::Constant;
@@ -10175,7 +10175,7 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
        defaulted one (S() = default;) is folded at its declaration */
     if (e.implicit && !e.defaulted && e.enclosing) {
         const Entity &k = entity_table[e.enclosing];
-        for (EntityIndex member_index : members_of(k))
+        for (sema::Field member_index : members_of(k))
             if (entity_table[member_index].initializer_located)
                 return CONST_UNKNOWN;
     }
@@ -10465,7 +10465,7 @@ bool SemanticAnalysis::bases_construct_nothing(sema::Class c) const
         if (x.details().constructor_template ||
             x.details().constructor_templates)
             return false;
-        for (EntityIndex member : members_of(x))
+        for (sema::Field member : members_of(x))
             if (entity_table[member].details().default_initializer)
                 return false;
         bool provided = false;

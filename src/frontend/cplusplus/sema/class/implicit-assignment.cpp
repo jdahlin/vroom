@@ -145,7 +145,7 @@ bool SemanticAnalysis::implicit_is_bytewise(sema::Class c,
     if (c.dynamic(*this) || c.has_virtual_bases(*this) ||
         x.closure_assignment_deleted)
         return false;
-    for (EntityIndex e : members_of(x)) {
+    for (sema::Field e : members_of(x)) {
         const Entity &m = entity_table[e];
         Type::Kind form = type_table[m.type.unqualified()].kind;
         if (form == Type::Kind::LvalueReference ||

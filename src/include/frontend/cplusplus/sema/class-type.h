@@ -51,6 +51,17 @@ struct ConstructorSteps {
     static Position step(const Source &s, Position at);
 };
 
+/* those of members_of and Class::members: class_members, the base
+   subobjects among them */
+struct MemberSteps : RunSteps {
+    using Source = SemanticAnalysis;
+    static Field value(const Source &s, Position p);
+    static Position step(const Source &, Position p)
+    {
+        return p + 1;
+    }
+};
+
 struct DataMemberSteps {
     using Source = SemanticAnalysis;
     using Position = FilteredPosition;

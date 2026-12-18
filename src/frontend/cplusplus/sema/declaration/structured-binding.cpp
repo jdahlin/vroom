@@ -814,7 +814,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                 "static bindings of members of a base class"));
         const Entity &h = entity_table[holder];
         uint32_t k = 0;
-        for (EntityIndex x : members_of(h)) {
+        for (sema::Field x : members_of(h)) {
             if (!binding_data_member(entity_table[x]))
                 continue;
             if (!automatic && entity_table[x].access != Access::Public)

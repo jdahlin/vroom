@@ -2114,7 +2114,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                 "an initializer_list with no element type argument");
         QualifiedType elem = template_arguments[inst.first_argument].type;
         OwnedArray<EntityIndex> fields;
-        for (EntityIndex m : members_of(c)) {
+        for (sema::Field m : members_of(c)) {
             if (entity_table[m].kind == Entity::Kind::Variable &&
                 entity_table[m].nonstatic_member)
                 fields.append(m);
@@ -3077,7 +3077,7 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
     for (EntityIndex k : constructors_of(x))
         if (!entity_table[k].implicit)
             return true;
-    for (EntityIndex member_index : members_of(x))
+    for (sema::Field member_index : members_of(x))
         if (entity_table[member_index].details().default_initializer)
             return true;
     OwnedArray<sema::Class> classes;
@@ -3105,7 +3105,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
            closure type with the constructors' */
         EntityIndex initialized = {};
         if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
-            for (EntityIndex k : members_of(class_of(index_of(owner)))) {
+            for (sema::Field k : members_of(class_of(index_of(owner)))) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)
                     initialized = k;
@@ -3710,7 +3710,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
 bool SemanticAnalysis::anonymous_member_declares(sema::Class cls, uint32_t name)
 {
     const Entity &x = entity_table[cls];
-    for (EntityIndex member_index : members_of(x)) {
+    for (sema::Field member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
         if (m.name == name)
             return true;

@@ -394,7 +394,7 @@ bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
     const Entity &x = entity_table[c];
     if (x.details().base_count)
         return false;
-    for (EntityIndex member : members_of(x)) {
+    for (sema::Field member : members_of(x)) {
         QualifiedType t = entity_table[member].type;
         t = element_type(t);
         Type::Kind k = type_table[t.unqualified()].kind;
@@ -461,7 +461,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         category = signature(last_declared).result();
         if (category == placeholder_type(false)) {
             const char *cname = "strong_ordering";
-            for (EntityIndex mem : members_of(x)) {
+            for (sema::Field mem : members_of(x)) {
                 if (!entity_table[mem].name && entity_table[mem].bit_field)
                     continue;
                 if (is_floating(entity_table[mem].type))

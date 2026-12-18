@@ -385,6 +385,7 @@ namespace sema
 class Enum;
 class Class;
 struct SubobjectSteps;
+struct MemberSteps;
 struct DataMemberSteps;
 struct BaseClassSteps;
 struct PriorDeclaration;
@@ -1835,15 +1836,13 @@ struct OverloadLink {
         return e.details().next_overload;
     }
 };
-struct MemberSteps : RunSteps {};
 struct BaseSteps : RunSteps {};
-using MemberRun = EntityRange<MemberSteps>;
+using MemberRun = EntityRange<sema::MemberSteps>;
 using BaseRun = EntityRange<BaseSteps>;
 using ConstructorChain = EntityRange<ChainSteps<ConstructorLink>>;
 using OverloadChain = EntityRange<ChainSteps<OverloadLink>>;
 static_assert(std::forward_iterator<EntityIterator<RunSteps>>);
 static_assert(std::forward_iterator<EntityIterator<ChainSteps<OverloadLink>>>);
-static_assert(std::ranges::forward_range<MemberRun>);
 static_assert(std::ranges::forward_range<ConstructorChain>);
 
 /* ---- analysis ----------------------------------------------------------- */
@@ -3423,14 +3422,8 @@ class SemanticAnalysis
     bool named(sema::Declared e, const char *text) const;
     /* class x's non-static data members, in declaration order
        (entity::first_member) */
-    MemberRun members_of(const Entity &x) const
-    {
-        return {class_members, x.first_member, x.first_member + x.member_count};
-    }
-    MemberRun members_of(sema::Class c) const
-    {
-        return members_of(entity_table[c]);
-    }
+    MemberRun members_of(const Entity &x) const;
+    MemberRun members_of(sema::Class c) const;
     /* class x's direct base class subobjects, in order
        (entity_details::first_base) */
     BaseRun bases_of(const Entity &x) const

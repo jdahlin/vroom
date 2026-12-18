@@ -308,7 +308,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
        entity carries that name, unbound in the namespace */
     uint32_t symbol_name = 0;
     if (in_namespace) {
-        for (EntityIndex member : members_of(x)) {
+        for (sema::Field member : members_of(x)) {
             symbol_name = entity_table[member].name;
             if (symbol_name)
                 break;
@@ -353,7 +353,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     if (entity_table[c].union_ && variant_initialized(field_of(e)))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
-        for (EntityIndex member : members_of(class_of(c)))
+        for (sema::Field member : members_of(class_of(c)))
             if (member != e && variant_initialized(field_of(member)))
                 return ill_formed(n, "initializing multiple members of union",
                                   "class.union");
@@ -367,7 +367,7 @@ bool SemanticAnalysis::default_initializer_names_later_member(
     sema::Class c) const
 {
     const Entity &x = entity_table[c];
-    for (EntityIndex member_index : members_of(x)) {
+    for (sema::Field member_index : members_of(x)) {
         SyntaxRef init =
             entity_table[member_index].details().default_initializer;
         if (!init)
@@ -415,7 +415,7 @@ AnalysisResult SemanticAnalysis::bind_anonymous_members(sema::Scope c,
                                                         sema::Class u)
 {
     const Entity &x = entity_table[u];
-    for (EntityIndex m : members_of(x)) {
+    for (sema::Field m : members_of(x)) {
         const Entity &member = entity_table[m];
         if (!member.name) {
             EntityIndex inner = {};
@@ -3728,7 +3728,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             /* [class.union]/2: "At most one variant member of a union may
                have a default member initializer" */
             const Entity &x = entity_table[c];
-            for (EntityIndex o : members_of(x)) {
+            for (sema::Field o : members_of(x)) {
                 if (o != e && variant_initialized(field_of(o)))
                     return ill_formed(declaration,
                                       "initializing multiple members of "

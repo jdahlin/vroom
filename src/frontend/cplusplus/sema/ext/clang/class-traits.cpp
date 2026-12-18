@@ -319,7 +319,7 @@ bool SemanticAnalysis::pod_before_cxx11(sema::Class c, bool &answer)
     for (sema::Function ctor : c.constructors(*this))
         if (!ctor.implicit(*this))
             return true;
-    for (EntityIndex member : members_of(x)) {
+    for (sema::Field member : members_of(x)) {
         const Entity &m = entity_table[member];
         if (m.base_subobject)
             return true;

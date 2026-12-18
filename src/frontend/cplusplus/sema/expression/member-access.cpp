@@ -158,7 +158,7 @@ bool SemanticAnalysis::trivial_zero_initialized(sema::Class c)
     if (!trivial_default_constructor(c))
         return false;
     const Entity &k = entity_table[c];
-    for (EntityIndex member_index : members_of(k)) {
+    for (sema::Field member_index : members_of(k)) {
         const Entity &m = entity_table[member_index];
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member)
             continue;
