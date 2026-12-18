@@ -675,6 +675,17 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
                 expression_node(SemanticNode::Kind::Entity, m, at, e.index());
             return AnalysisResult::WellFormed;
         }
+        /* [over.call.func]/3: a call of the non-static member functions of
+           a set without an object is ill-formed, in a substitution a
+           failure (boost::asio's Property::value() of a property whose
+           value() is not static) */
+        if (entity_table[e].kind == Entity::Kind::Function &&
+            entity_table[e].nonstatic_member && (substituting || unevaluated))
+            return ill_formed_at_token(
+                at,
+                "call to a non-static member function without an object "
+                "argument",
+                "over.call.func");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",
