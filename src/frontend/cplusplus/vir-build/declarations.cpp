@@ -507,7 +507,7 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
             cleanups.resize(mark);
         }
     }
-    if (destructor) {
+    if (destructor && !x.gnu_flags.has(GnuFlag::NoDestroy)) {
         uint32_t destroyer = g.array_destroyer;
         Value destroyed = b->integer(vir::Type::Ptr, 0);
         if (record(x.type).kind == Type::Kind::ClassType) {
@@ -560,6 +560,9 @@ bool Emitter::guarded_static(const SemanticNode &n)
     const Entity &x = a.entity_table[n.entity_a()];
     QualifiedType element, referee;
     EntityIndex destructor = a.index_of(a.emitted_destructor(x.type, element));
+    /* [impl.clang] no_destroy: no registration of the destructor */
+    if (x.gnu_flags.has(GnuFlag::NoDestroy))
+        destructor = {};
     bool constant =
         constants.static_initialized(n.entity_a(), declared.initializer());
     Type::Kind k = record(x.type).kind;
@@ -664,8 +667,12 @@ bool Emitter::declared_variable(const SemanticNode &n)
         /* [stmt.dcl]/3: a static initialized before the program runs and
            never destroyed has no code: its symbol holds its value */
         QualifiedType element;
+        bool destroyed = a.emitted_destructor(x.type, element).has_value();
+        /* [impl.clang] no_destroy: no registration of the destructor */
+        if (x.gnu_flags.has(GnuFlag::NoDestroy))
+            destroyed = false;
         bool needs_code =
-            a.emitted_destructor(x.type, element) ||
+            destroyed ||
             !constants.static_initialized(n.entity_a(), declared.initializer());
         /* (one no path reaches has no guard, as clang makes none) */
         return !needs_code || b->is_terminated() || guarded_static(n);

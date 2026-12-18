@@ -160,8 +160,8 @@ SemanticAnalysis::statement_attribute_at(TokenIndex t) const
     return StatementAttribute::Other;
 }
 
-/* [ext:gnu_attributes] clang::preserve_most and clang::preserve_all, the
-   gnu-attribute's flag; none for another attribute */
+/* [ext:gnu_attributes] clang::preserve_most, clang::preserve_all and
+   clang::no_destroy, the gnu-attribute's flag; none for another attribute */
 static GnuFlags preserve_flag(const char *ns, size_t ns_length,
                               const char *name, size_t length)
 {
@@ -171,6 +171,8 @@ static GnuFlags preserve_flag(const char *ns, size_t ns_length,
         return GnuFlag::PreserveMost;
     if (name_is(name, length, "preserve_all"))
         return GnuFlag::PreserveAll;
+    if (name_is(name, length, "no_destroy"))
+        return GnuFlag::NoDestroy;
     return {};
 }
 
@@ -313,6 +315,24 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
             if (!c.size() ||
                 first_element(c.elements()).is(SyntaxKind::Attribute))
                 return false;
+            /* (the attributes that stand for a flag take none: clang's
+               "attribute takes no arguments") */
+            SyntaxElement head = first_element(c.elements());
+            if (c.size() > 1 && head.is(SyntaxKind::AttributeScopedToken) &&
+                head.size() == 3 && first_element(head.elements()).is_token() &&
+                last_element(head.elements()).is_token()) {
+                OwnedBuffer head_ns, head_name;
+                tokens.spelling(first_element(head.elements()).token(),
+                                head_ns.get());
+                tokens.spelling(last_element(head.elements()).token(),
+                                head_name.get());
+                const char *ns = {}, *name = {};
+                size_t ns_length = 0, length = 0;
+                attribute_name(head_ns, &ns, &ns_length);
+                attribute_name(head_name, &name, &length);
+                if (preserve_flag(ns, ns_length, name, length))
+                    return false;
+            }
             work.append(first_element(c.elements()));
             continue;
         }

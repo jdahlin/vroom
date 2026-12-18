@@ -134,7 +134,8 @@ void CEmitter::static_destruction(EntityIndex e, TokenIndex at)
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
-    if (!destructor)
+    /* [impl.clang] no_destroy: no registration of the destructor */
+    if (!destructor || x.gnu_flags.has(GnuFlag::NoDestroy))
         return;
     uint32_t s = symbol(e, at);
     if (!s)

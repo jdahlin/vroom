@@ -531,6 +531,9 @@ enum class GnuFlag : uint64_t {
        definition, weak at link time but, unlike GNU weak, usable in
        constant expressions (clang) */
     Selectany = 1ull << 43,
+    /* clang's no_destroy: a variable of static or thread storage duration
+       whose destructor no exit registers, [impl.clang] */
+    NoDestroy = 1ull << 44,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;
