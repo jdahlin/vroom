@@ -16,6 +16,7 @@
  * are ignored: the linker is vlink.  -v prints the line.  The linker is the caller's, as for MinGW.
  */
 #include "common/attributes.h"
+#include "common/response-files.h"
 #include "driver-internal.h"
 #include "port/fd.h"
 #include "port/path.h"
@@ -151,6 +152,10 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     bool static_libstdcxx = false, relocatable = false;
     size_t commas = 0;
     bool cxx = called_as_cxx(argv[0]);
+    /* an @file's words go through the same -Wl, and input handling */
+    common::ResponseMemory *response_memory = nullptr;
+    common::response_files_expand(&argc, &argv, port::CURRENT_DIR,
+                                  &response_memory);
     int errfd = 2;
     if (env->errfd >= 0)
         errfd = env->errfd;
@@ -220,6 +225,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         dprintf(errfd, "vcc: error: no GCC installation with crtbeginS.o and "
                        "no libc start files (crt1.o) found; "
                        "-nostdlib links without them\n");
+        common::response_files_free(response_memory);
         return 1;
     }
     if (nostdlib || nostartfiles) { /* the directories, when there are any */
@@ -244,6 +250,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         free(compile);
         free(made);
         free(objects);
+        common::response_files_free(response_memory);
         return 1;
     }
     /* a string made here, kept until the end: printf-style */
@@ -496,6 +503,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     free(compile);
     free(made);
     free(objects);
+    common::response_files_free(response_memory);
     return status;
 }
 

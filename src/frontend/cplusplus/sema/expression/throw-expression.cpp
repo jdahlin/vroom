@@ -60,7 +60,7 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
             if (movable && movable.index() >= try_entities &&
                 operand.category == ValueCategory::Lvalue &&
                 operand.type.unqualified() == object.unqualified() &&
-                declares_move_constructor(class_of(k.entity)))
+                declares_move_constructor(class_of(object)))
                 operand.category = ValueCategory::Xvalue;
         } else {
             VTRY_SET(r, operand_value(n, operand));

@@ -267,13 +267,13 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
            entries to class_bases */
         /* ([temp.inst]/2: also a specialization whose instantiation was
            deferred to the end of the class it was named in) */
-        complete_for_trait(class_of(index_of(base)));
+        complete_for_trait(base->to_class());
         /* (a member class declared with its specialization, deferred while
            an argument of that is being defined: a base requires it here,
            V8's struct SavedData : TemporaryRegisterScopeBase<Self>::SavedData)
          */
         if (base && !entity_table[base].details().size)
-            define_deferred_member_class(class_of(index_of(base)), true);
+            define_deferred_member_class(base->to_class(), true);
         named_bases.append(base);
         named_ids.append(id);
     }
@@ -390,7 +390,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
     OwnedArray<EntityIndex> direct;
     for (sema::Base b : c.bases()) {
         const sema::Class of = b.cls();
-        Optional<sema::Class> bx = as_class(of);
+        Optional<sema::Class> bx = of.if_declared();
         if (!bx)
             continue;
         for (sema::Base v : bx->virtual_bases()) {
@@ -453,7 +453,7 @@ void SemanticAnalysis::virtual_bases_in_graph_order(
     sema::Class c, OwnedArray<sema::Class> &out) const
 {
     for (sema::Base b : c.bases()) {
-        Optional<sema::Class> of = as_class(base_class_of(b));
+        Optional<sema::Class> of = base_class_of(b).if_declared();
         if (!of)
             continue;
         if (entity_table[b].virtual_base) {
@@ -475,7 +475,7 @@ uint32_t SemanticAnalysis::nonvirtual_subobjects(sema::Class c,
     for (sema::Base b : c.bases()) {
         if (entity_table[b].virtual_base)
             continue;
-        Optional<sema::Class> of = as_class(base_class_of(b));
+        Optional<sema::Class> of = base_class_of(b).if_declared();
         if (!of)
             continue;
         if (of.value() == base)
@@ -501,7 +501,7 @@ uint32_t
 SemanticAnalysis::base_subobjects(sema::Class c,
                                   Optional<sema::Declared> base_declared) const
 {
-    Optional<sema::Class> derived = as_class(c), of;
+    Optional<sema::Class> derived = c.if_declared(), of;
     if (base_declared)
         of = as_class(index_of(base_declared));
     if (!derived || !of)
@@ -623,12 +623,12 @@ Optional<sema::Field> SemanticAnalysis::base_step(Optional<sema::Class> c,
                                                   sema::Class base,
                                                   bool &ambiguous) const
 {
-    Optional<sema::Class> derived = c, to = as_class(base);
+    Optional<sema::Class> derived = c, to = base.if_declared();
     if (!derived || !to)
         return {};
     Optional<sema::Field> found;
     for (sema::Base b : derived->bases()) {
-        Optional<sema::Class> of = as_class(base_class_of(b));
+        Optional<sema::Class> of = base_class_of(b).if_declared();
         if (of && (of.value() == to.value() ||
                    base_subobjects(of.value(), to.value()))) {
             found = field_of(b);
@@ -945,10 +945,9 @@ EntityIndex SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
             /* [class.member.lookup]/6.1: a declaration in a virtual base
                is hidden by one of a class derived from that base */
             auto hides = [&](EntityIndex lower, EntityIndex upper) {
-                Optional<sema::Class> below = as_class(
-                                          entity_table[lower].enclosing),
-                                      above = as_class(
-                                          entity_table[upper].enclosing);
+                Optional<sema::Class>
+                    below = entity_table[lower].enclosing.as_class(),
+                    above = entity_table[upper].enclosing.as_class();
                 return below && above &&
                        virtual_base_of(below.value(), above.value()) &&
                        !nonvirtual_subobjects(c, above.value());
@@ -995,8 +994,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
         if (c == base)
             return AnalysisResult::WellFormed;
         bool ambiguous = false;
-        Optional<sema::Field> step =
-            base_step(class_or_none(c), base, ambiguous);
+        Optional<sema::Field> step = base_step(c.as_class(), base, ambiguous);
         /* [expr.ref]/6, [class.member.lookup]: a member of a complete
            class that c (complete) does not derive from is no member of c
            (a.bad::x() for an A a) */
@@ -1004,8 +1002,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             entity_table[c].kind == Entity::Kind::ClassType &&
             entity_table[base].kind == Entity::Kind::ClassType &&
             entity_table[c].defined && entity_table[c].details().size &&
-            base.defined() && base.size() &&
-            !base_subobjects(class_of(c), base))
+            base.defined() && base.complete() &&
+            !base_subobjects(c.to_class(), base))
             return ill_formed_at_token(at,
                                        "the member named is a member of "
                                        "neither the class nor a base of it",
@@ -1026,7 +1024,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
                 "necessitates the conversion is ill-formed",
                 "class.member.lookup");
         /* (base_step found one: both are classes) */
-        const sema::Class cls = class_of(c);
+        const sema::Class cls = c.to_class();
         sema::Class derived = cls, to = base;
         if (!nonvirtual_subobjects(derived, to)) {
             /* through a virtual base: the virtual base base is, or the one
@@ -1046,7 +1044,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             bool accessible = false;
             /* [class.access.nest]/1: a nested class is a member and has the
                same access rights as any other member. */
-            for (sema::Scope s = scope_of(cur); !s.global() && !accessible;
+            for (sema::Scope s = scope_of(cur); !s.is_global() && !accessible;
                  s = s.parent())
                 if (s == c)
                     accessible = true;
@@ -1055,9 +1053,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             bool derived_ambiguous = false;
             if (!accessible && cur &&
                 entity_table[step].access == Access::Protected &&
-                base_step(class_or_none(cur->index()), cls,
-                          derived_ambiguous) &&
-                !derived_ambiguous)
+                base_step(cur, cls, derived_ambiguous) && !derived_ambiguous)
                 accessible = true;
             if (!accessible) {
                 if (cur)
@@ -1091,8 +1087,8 @@ AnalysisResult SemanticAnalysis::base_subobject_of(TokenIndex at, sema::Field e,
     const sema::Scope c = scope_at(type_table[m.type.unqualified()].entity);
     /* (the class's own virtual base, which its constructors and implicit
        members initialize and destroy whatever the path's access) */
-    Optional<sema::Class> derived = as_class(c),
-                          base = as_class(base_class_of(e));
+    Optional<sema::Class> derived = c.as_class(),
+                          base = base_class_of(e).if_declared();
     if (!derived || !base)
         return not_supported_because(
             current_declaration, "class.derived",
@@ -1368,7 +1364,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
             /* the class the pointer reaches before the next such step:
                that step's derived class going up, its base going down */
             EntityIndex next = steps[shifts[k + 1]];
-            sema::Scope reached = scope_at(entity_table[next].enclosing);
+            sema::Scope reached = entity_table[next].enclosing;
             if (to_derived)
                 reached = base_class_of(next);
             m.type = QualifiedType::make(
@@ -1398,7 +1394,7 @@ AnalysisResult SemanticAnalysis::accessible_path(TokenIndex at,
             "a path to a base for which no non-virtual route is found");
     for (size_t i = 0; access && i < steps.size(); i++) {
         VTRY(r, base_pointer_access(
-                    at, class_of(entity_table[steps[i]].enclosing), steps[i]));
+                    at, entity_table[steps[i]].enclosing.to_class(), steps[i]));
     }
     return AnalysisResult::WellFormed;
 }
@@ -1435,7 +1431,7 @@ Optional<sema::Field> SemanticAnalysis::nonvirtual_step(sema::Class c,
     for (sema::Base b : c.bases()) {
         if (entity_table[b].virtual_base)
             continue;
-        Optional<sema::Class> of = as_class(base_class_of(b));
+        Optional<sema::Class> of = base_class_of(b).if_declared();
         if (of &&
             (of.value() == base || nonvirtual_subobjects(of.value(), base)))
             return field_of(b);
@@ -1465,7 +1461,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
         bool inside = in_friend_of(cur_class);
         bool derived = inside || friend_of_derived;
         for (sema::Scope enc = scope_of(access_enclosing_class());
-             !enc.global(); enc = enc.parent()) {
+             !enc.is_global(); enc = enc.parent()) {
             if (entity_table[enc].kind != Entity::Kind::ClassType)
                 continue;
             if (enc == cur_class.scope()) {
@@ -1486,7 +1482,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
             const sema::Class of = b.cls();
             if (of == v.index() && b.is_virtual())
                 return true;
-            Optional<sema::Class> below = as_class(of);
+            Optional<sema::Class> below = of.if_declared();
             if (below && below.value() != v &&
                 virtual_base_of(below.value(), v) &&
                 self(self, below.value(), friend_of_derived || inside))
@@ -1503,7 +1499,7 @@ bool SemanticAnalysis::public_path_to(sema::Class c, sema::Class v) const
     for (sema::Base b : c.bases()) {
         if (b.access() != Access::Public)
             continue;
-        Optional<sema::Class> of = as_class(base_class_of(b));
+        Optional<sema::Class> of = base_class_of(b).if_declared();
         if (!of)
             continue;
         if (of.value() == v && entity_table[b].virtual_base)

@@ -107,6 +107,12 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
         if (found.entity)
             overload_set(function_or_none(index_of(found.entity)),
                          out.functions);
+        /* [namespace.udir]/6: the functions of the name in the scope and in
+           a namespace a using-directive nominates stand beside a template
+           of the other (lookup leaves none in found when one is unknown) */
+        for (EntityIndex d : declared)
+            if (entity_table[d].kind == Entity::Kind::Function)
+                overload_set(function_or_none(d), out.functions);
         return true;
     }
     if (!found.entity)
@@ -821,7 +827,7 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
        parameter of Stmt::*: no conversion, the candidate not viable) */
     if (function && member_class && entity_table[function].nonstatic_member) {
         const sema::Class declaring =
-            class_of(entity_table[function].enclosing);
+            entity_table[function].enclosing.to_class();
         if (declaring != member_class &&
             entity_table[declaring].kind == Entity::Kind::ClassType &&
             entity_table[member_class].kind == Entity::Kind::ClassType &&

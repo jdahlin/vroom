@@ -45,7 +45,7 @@ bool SemanticAnalysis::structural_parameter_type(QualifiedType t) const
         return tokens.files.behavior.edition >= StandardEdition::Cplusplus20;
     if (r.kind == Type::Kind::ClassType)
         return !class_parameter_before_cxx20(t) &&
-               structural_class(class_of(r.entity));
+               structural_class(class_of(t));
     /* [temp.param]/6: "a structural type is ... an lvalue reference type"
        or a scalar type: a pointer or an lvalue reference to any type */
     return r.kind == Type::Kind::Pointer ||
@@ -815,7 +815,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
        of the template (template <class T, T v>): that argument's type, the
        cv-qualifiers ignored (/6) */
     uint32_t typed_by = own_type_parameter_position(
-        to, scope_at(entity_table[p].enclosing), ft.first_parameter);
+        to, entity_table[p].enclosing, ft.first_parameter);
     if (typed_by != UINT32_MAX) {
         if (!before || typed_by >= position ||
             before[typed_by].kind != TemplateArgument::KindT::Type)
@@ -1734,7 +1734,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
     /* (a static member of a class is such an object or function too:
        [class.static]; a non-static one has no address without an object) */
     bool static_member = false;
-    if (x.enclosing &&
+    if (!x.enclosing.is_global() &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType)
         static_member = !x.nonstatic_member;
     /* [temp.arg.nontype]/2 (C++17): an object of static storage duration
@@ -1742,20 +1742,19 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        function, the argument of CopyEscapedRaw<replacement>) */
     bool local_static =
         x.kind == Entity::Kind::Variable && !x.automatic &&
-        !x.cxx_thread_local && x.enclosing &&
+        !x.cxx_thread_local && !x.enclosing.is_global() &&
         !is_namespace(declared_or_none(x.enclosing)) &&
         entity_table[x.enclosing].kind != Entity::Kind::ClassType;
-    /* [impl.clang] (of a function that is no specialization and not
-       inline, whose local the argument's specialization keeps to this
-       translation unit, as clang does; a specialization's or an inline
-       function's local
-       needs the function emitted with it: not analysed) */
+    /* [impl.clang] (the function emitted with its local, as clang does; a
+       specialization of a function whose return type is deduced is not
+       analysed) */
     if (local_static) {
         EntityIndex owner = declared_of(e).enclosing_function();
         local_static =
-            owner && !entity_table[owner].instantiation &&
-            (!entity_table[owner].inline_ ||
-             entity_table[owner].linkage_of_name == Entity::Linkage::Internal);
+            owner &&
+            tokens.files.behavior.edition >= StandardEdition::Cplusplus17 &&
+            (!entity_table[owner].instantiation ||
+             !entity_table[owner].placeholder_return);
     }
     /* [temp.inst]/4: the address names the member function of a class
        template specialization whose definition is not instantiated yet:
@@ -2229,7 +2228,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
                 cv_none);
             return AnalysisResult::WellFormed;
         }
-        if (!scope.entity.global() &&
+        if (!scope.entity.is_global() &&
             !is_namespace(declared_or_none(scope.entity)) &&
             entity_table[scope.entity].kind != Entity::Kind::ClassType)
             return not_supported_because(

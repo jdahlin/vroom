@@ -51,7 +51,7 @@ Constness SemanticAnalysis::literal_type(QualifiedType t) const
     case Type::Kind::Array:
         return literal_type(record.operand);
     case Type::Kind::ClassType:
-        return literal_class(class_of(record.entity));
+        return literal_class(class_of(t));
     default:
         /* void, the scalar types ([basic.types]/9: arithmetic,
            enumeration, pointer, pointer-to-member, std::nullptr_t) and
@@ -128,7 +128,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
         t = element_type(t);
         const struct Type &mk = type_table[t.unqualified()];
         if (mk.kind == Type::Kind::ClassType) {
-            Optional<sema::Class> sub = class_or_none(mk.entity);
+            Optional<sema::Class> sub = class_or_none(t);
             Constness k = Constness::Unknown;
             if (sub)
                 k = subobject_default_constexpr(sub.value());
@@ -239,8 +239,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
             QualifiedType m = member_index.type();
             m = element_type(m);
             const struct Type &mk = type_table[m.unqualified()];
-            if (mk.kind == Type::Kind::ClassType &&
-                destroys(class_of(mk.entity)))
+            if (mk.kind == Type::Kind::ClassType && destroys(class_of(m)))
                 return Constness::NotConstant;
         }
     }

@@ -303,7 +303,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
         return not_supported_because(declaration, "dcl.spec.auto",
                                      "a deduced return type before C++14");
     if (placeholder &&
-        (kind == Entity::Kind::TypedefName || !m.qualifier.global() ||
+        (kind == Entity::Kind::TypedefName || !m.qualifier.is_global() ||
          m.qualified_namespace ||
          /* (a member function template's: its name is the
                            template's, held by the class,
@@ -324,7 +324,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
     if (m.template_id && kind == Entity::Kind::Variable)
         return AnalysisResult::WellFormed;
     sema::Scope scope = current_scope;
-    if (!m.qualifier.global())
+    if (!m.qualifier.is_global())
         scope = m.qualifier;
     else if (m.qualified_namespace)
         scope = m.namespace_qualifier;
@@ -425,7 +425,7 @@ AnalysisResult SemanticAnalysis::redeclared_placeholder_variable(
         m.template_id || tokens[m.id].kind != TokenKind::Identifier ||
         placeholder_class_template(type))
         return AnalysisResult::WellFormed;
-    if (m.qualifier.global() && !m.qualified_namespace) {
+    if (m.qualifier.is_global() && !m.qualified_namespace) {
         EntityIndex prior =
             entity_table.find(current_scope, tokens.identifier(m.id));
         if (!prior || entity_table[prior].kind != Entity::Kind::Variable)
@@ -872,8 +872,7 @@ AnalysisResult SemanticAnalysis::deduced_initialization(
              deduced.kind == Type::Kind::Enumeration) &&
             (scope_at(deduced.entity).within_unnamed_namespace() ||
              unnamed_class_object(type)) &&
-            namespace_scope_class(
-                scope_at(entity_table[deduced.entity].enclosing)) &&
+            namespace_scope_class(entity_table[deduced.entity].enclosing) &&
             !entity_table[deduced.entity].details().lambda;
         if (!closure && (!first_only || c_language || !unnamed_namespace_type))
             return not_supported_because(
@@ -981,7 +980,7 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
     if (defining_bodies && defining_bodies_class &&
         x.enclosing == defining_bodies_class.value() &&
         (entity_table[x.enclosing].instantiation ||
-         templated_class(class_of(x.enclosing)))) {
+         templated_class(x.enclosing.to_class()))) {
         for (size_t i = 0; i < defining_bodies->size(); i++) {
             SyntaxRef body = (*defining_bodies)[i];
             if (!body || !declared_by(e, body))
@@ -993,7 +992,7 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
                    that needs its type: what it names is odr-used */
                 ScopedValue<unsigned> evaluated(unevaluated, 0);
                 /* the outcome is kept on the member (defined, unsupported_body) */
-                (void)instantiated_member_body(class_of(x.enclosing), body);
+                (void)instantiated_member_body(x.enclosing.to_class(), body);
             }
             return !contains_placeholder(entity_table[e].type);
         }
@@ -1265,10 +1264,10 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         /* [basic.lookup.qual]/3: names following the qualified
            declarator-id, the trailing-return-type's among them, are looked
            up in the scope of the member's class or namespace */
-        if (!m.qualifier.global() &&
+        if (!m.qualifier.is_global() &&
             entity_table[current_scope].enclosing != m.qualifier)
             current_scope = m.qualifier;
-        else if (m.qualifier.global() && !m.namespace_qualifier.global())
+        else if (m.qualifier.is_global() && !m.namespace_qualifier.is_global())
             current_scope = m.namespace_qualifier;
         open_parameter_scope();
         /* [expr.prim.this]/2: "the expression this is a prvalue of type

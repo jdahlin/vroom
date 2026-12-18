@@ -152,9 +152,24 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
                     1);
                 break;
             }
-            if (ctx->options.shared &&
-                (type == RX8664Gottpoff || type == RX8664Tlsgd ||
-                 type == RX8664Tlsld))
+            if (ctx->options.shared && type == RX8664Tlsgd) {
+                /* general dynamic: a pair of .got slots the dynamic linker
+                   fills (DTPMOD64, DTPOFF64), and the call to
+                   __tls_get_addr stays */
+                if (symi < o->first_global_index) {
+                    if (o->local_needs_tlsgd)
+                        std::atomic_store(&o->local_needs_tlsgd[symi], 1);
+                } else {
+                    std::atomic_store(
+                        &ctx->symbols
+                             .globals[o->global_slots[symi -
+                                                      o->first_global_index]]
+                             .needs_tlsgd,
+                        1);
+                }
+            } else if (ctx->options.shared && type == RX8664Tlsld) {
+                std::atomic_store(&ctx->output.tls_ld_needed, 1);
+            } else if (ctx->options.shared && type == RX8664Gottpoff)
                 ld::error_report(
                     ctx,
                     "%s:(%s+0x%llx): TLS relocation %u in a shared "
@@ -227,6 +242,24 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 t.address =
                     t.symbol_address + static_cast<uint64_t>(rl->r_addend);
             }
+        }
+        if (ctx->options.shared &&
+            (type == RX8664Tlsgd || type == RX8664Tlsld)) {
+            /* the pair of .got slots the dynamic linker fills */
+            uint32_t slot = ctx->output.tls_ld_index;
+
+            if (type == RX8664Tlsgd && symi < o->first_global_index)
+                slot = o->local_tlsgd_index[symi];
+            else if (type == RX8664Tlsgd)
+                slot =
+                    ctx->symbols
+                        .globals[o->global_slots[symi - o->first_global_index]]
+                        .tlsgd_index;
+            ld::u32_store(loc, static_cast<uint32_t>(
+                                   ld::input_section_address(
+                                       ctx, ctx->output.got_section, 8 * slot) +
+                                   static_cast<uint64_t>(rl->r_addend) - p));
+            continue;
         }
         switch (type) {
         case RX8664None:

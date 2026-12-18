@@ -261,7 +261,7 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
     const struct Type &function = type_table[x.type.unqualified()];
     CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(x.type.unqualified());
-    bool member = x.enclosing &&
+    bool member = !x.enclosing.is_global() &&
                   entity_table[x.enclosing].kind == Entity::Kind::ClassType;
     /* [over.oper]/7 (C++23): a member function with an explicit object
        parameter is a non-static member function: its object is the first

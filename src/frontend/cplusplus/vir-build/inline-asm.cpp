@@ -42,6 +42,16 @@ bool Emitter::asm_constant(SemanticIndex index, int64_t &out) const
     return true;
 }
 
+/* a pointer constant: the address of an object or function with static
+   storage, [expr.const]/13 ("Ws", "i" of an address) */
+bool Emitter::asm_address_constant(SemanticIndex index) const
+{
+    const SemanticNode &n = node(index);
+    Scalar s = Scalar::I64;
+    return n.category == ValueCategory::Prvalue && scalar_of(n.type, s) &&
+           s == Scalar::Ptr;
+}
+
 /* the type of operand o in a general or vector register, and where it is
    (an output) or its value */
 bool Emitter::asm_register_operand(SemanticIndex index, AsmOperand &made)
@@ -222,6 +232,11 @@ bool Emitter::asm_statement(const SemanticNode &n)
                     return refuse("a flag output of asm goto");
                 in_register = true;
                 c += strlen(c) - 1;
+            } else if (x64 && c[0] == 'W' && c[1] == 's') {
+                /* [ext:gnu_asm_statements] x86's "Ws": a symbol's address
+                   (+ offset), printed without a '$' */
+                immediate = true;
+                c++;
             } else if (!x64 && *c == 'Z') {
                 immediate = true;
             } else if (strchr(registers, *c) || strchr(memory, *c) ||
@@ -273,6 +288,11 @@ bool Emitter::asm_statement(const SemanticNode &n)
             else if (!in_register)
                 return refuse("an asm immediate out of its constraint's "
                               "range");
+        } else if (!made.output && immediate && !in_register &&
+                   asm_address_constant(
+                       o.as<SemanticNode::Kind::GnuAsmOperand>()
+                           .expression())) {
+            made.kind = AsmKind::Immediate;
         } else if (in_memory && !in_register) {
             made.kind = AsmKind::Memory;
         } else if (!in_register) {
@@ -361,9 +381,18 @@ bool Emitter::asm_statement(const SemanticNode &n)
         AsmOperand &made = operands[i];
         if (made.kind == AsmKind::Immediate || made.kind == AsmKind::Zero) {
             int64_t held = 0;
-            asm_constant(o.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
-                         held);
-            made.value = word(static_cast<uint64_t>(held));
+            if (asm_constant(
+                    o.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
+                    held)) {
+                made.value = word(static_cast<uint64_t>(held));
+            } else {
+                /* an address constant: the symbol's address */
+                made.value = value(
+                    o.as<SemanticNode::Kind::GnuAsmOperand>().expression());
+                if (!made.value || !b->is_constant(made.value))
+                    return refuse("an asm operand that is not a constant "
+                                  "address");
+            }
             continue;
         }
         if (made.kind == AsmKind::Memory) {

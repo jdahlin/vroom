@@ -134,7 +134,8 @@ void CEmitter::static_destruction(EntityIndex e, TokenIndex at)
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
-    if (!destructor)
+    /* [impl.clang] no_destroy: no registration of the destructor */
+    if (!destructor || x.gnu_flags.has(GnuFlag::NoDestroy))
         return;
     uint32_t s = symbol(e, at);
     if (!s)
@@ -208,8 +209,9 @@ uint32_t CEmitter::guard_symbol(EntityIndex e, EntityIndex function,
         QualifiedType destroyed_object;
         analysis.warn_static_storage(
             e, false,
-            element_destructor(analysis.entity_table[e].type,
-                               destroyed_object) != 0);
+            !analysis.entity_table[e].gnu_flags.has(GnuFlag::NoDestroy) &&
+                element_destructor(analysis.entity_table[e].type,
+                                   destroyed_object) != 0);
     }
     if (!made) {
         cc::ast_builder_symbol_assembler_name(c, guard, written.data(),
@@ -306,8 +308,8 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
        members, then the other constexpr variables (copies of those), then
        the rest */
     bool member_of_specialization =
-        x.instantiation ||
-        (x.enclosing && analysis.entity_table[x.enclosing].instantiation);
+        x.instantiation || (!x.enclosing.is_global() &&
+                            analysis.entity_table[x.enclosing].instantiation);
     if (x.details().gnu_priority) {
         /* [ext:gnu_attributes] init_priority(N): [impl.clang] the
            variable's function is called by the function of its priority

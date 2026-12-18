@@ -955,15 +955,14 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
         if (class_object && c11)
             f = FundamentalType::UnsignedLongInt;
         if (class_object && generic_form) {
-            const sema::Class c =
-                class_of(type_table[pointee.unqualified()].entity);
+            const sema::Class c = class_of(pointee);
             if (!class_trivially_copyable(c))
                 return not_supported_builtin(
                     n, "ext.gnu", called,
                     "on an object of a class that is not "
                     "trivially copyable");
             require_complete(c);
-            uint64_t bytes = c.size();
+            uint64_t bytes = c.byte_size();
             if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8 &&
                 bytes != 16)
                 return not_supported_builtin(
@@ -1670,6 +1669,7 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
         QualifiedType t = semantics[node].type;
         FundamentalType f = fundamental_of(t);
         if (!is_pointer(t) &&
+            type_table[t.unqualified()].kind != Type::Kind::Enumeration &&
             (f == FundamentalType::None || f == FundamentalType::Void))
             return not_supported_builtin(
                 n, "ext.gnu", called,

@@ -1430,7 +1430,7 @@ AnalysisResult SemanticAnalysis::named_member_type(
     }
     /* [namespace.udecl]/19: named in the class whose using-declaration
        introduced it, with that declaration's access */
-    if (entity_table[e].enclosing &&
+    if (!entity_table[e].enclosing.is_global() &&
         entity_table[entity_table[e].enclosing].kind ==
             Entity::Kind::ClassType &&
         (!accessible(declared_of(index_of(e)), class_or_none(naming)) ||
@@ -1476,14 +1476,13 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, sema::Declared e,
     bool ambiguous = false;
     if (entity_table[e].kind == Entity::Kind::ClassType &&
         (EntityIndex(e) == EntityIndex(naming) ||
-         base_step(class_or_none(naming), class_of(e), ambiguous))) {
+         base_step(naming.as_class(), class_of(e), ambiguous))) {
         declared = optional_scope(e);
         access = Access::Public;
     }
     if (declared == naming ||
         entity_table[index_of(declared)].kind != Entity::Kind::ClassType ||
-        accessible_named_in(class_of(naming), class_of(index_of(declared)),
-                            access))
+        accessible_named_in(naming.to_class(), declared->to_class(), access))
         return AnalysisResult::WellFormed;
     return access_error(t,
                         "a member of a base class named in a derived "
@@ -1527,7 +1526,7 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
         /* [class.derived]/2, [class.base.init]/2: a name a defined class
            declares as no type denotes no class */
         if (!found.entity && !found.unknown && !found.ambiguous &&
-            !scope.entity.global() &&
+            !scope.entity.is_global() &&
             entity_table[scope.entity].kind == Entity::Kind::ClassType &&
             entity_table[scope.entity].defined &&
             !entity_table[scope.entity].held_by_template) {

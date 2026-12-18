@@ -380,7 +380,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     /* the scope the parameters are declared in is the function's
        (entity::enclosing), and its blocks' local names are the function's
        ([abi:mangling-scope]) */
-    entity_table[parameters].enclosing = f;
+    entity_table[parameters].enclosing = scope_at(f);
     OwnedArray<uint32_t> parameter_entities;
     function_state.function = function_or_none(f);
     function_state.this_entity = 0;
@@ -480,11 +480,11 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
              !(compound.is(SyntaxKind::CompoundStatement) &&
                compound.size() == 2 &&
                destructor_vtable_store_unneeded(
-                   class_of(entity_table[f].enclosing))))
+                   entity_table[f].enclosing.to_class())))
         /* [class.cdtor]/4: in the destructor, a virtual call finds this
            class's final overriders: its virtual table pointer stored on
            entry ([abi:vtable-ctor]) */
-        members = vtable_pointer_store(class_of(entity_table[f].enclosing),
+        members = vtable_pointer_store(entity_table[f].enclosing.to_class(),
                                        first_token(compound));
     open_scope(declared_or_none(parameters), false);
     SemanticIndex block = {};
@@ -529,7 +529,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            ill-formed ([class.access], [dcl.fct.def.delete]/2); clang
            reports it at the class */
         OwnedArray<sema::Class> subobjects;
-        const sema::Class owner = class_of(entity_table[f].enclosing);
+        const sema::Class owner = entity_table[f].enclosing.to_class();
         if (!owner.is_union())
             subobject_classes(owner, subobjects, false);
         for (sema::Class sub : subobjects)
@@ -898,7 +898,7 @@ void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s,
     s.function = function_of(f);
     s.outer_scope = current_scope;
     s.scope = open_scope({}, true);
-    entity_table[s.scope].enclosing = f;
+    entity_table[s.scope].enclosing = scope_at(f);
     s.parameters.clear();
     if (this_type.unqualified())
         function_state.this_entity = synthesized_variable(s, this_type, true);

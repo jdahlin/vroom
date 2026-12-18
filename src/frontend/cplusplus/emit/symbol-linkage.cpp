@@ -110,11 +110,12 @@ SymbolLinkage symbol_linkage_of(EntityIndex e)
         out = {.storage = SymbolStorage::Local};
     const Entities &table = analysis.entity_table;
     if ((next_enclosing_function(table, e) ||
-         (x.enclosing && (table[x.enclosing].details().lambda ||
-                          (table[x.enclosing].kind == Entity::Kind::ClassType &&
-                           table[x.enclosing].instantiation &&
-                           analysis.type_without_external_linkage(
-                               table[x.enclosing].type, true, true))))) &&
+         (!x.enclosing.is_global() &&
+          (table[x.enclosing].details().lambda ||
+           (table[x.enclosing].kind == Entity::Kind::ClassType &&
+            table[x.enclosing].instantiation &&
+            analysis.type_without_external_linkage(table[x.enclosing].type,
+                                                   true, true))))) &&
         !visible_local_class(table, x.enclosing))
         out = {.storage = SymbolStorage::Local};
     if (x.defined && analysis.unit_local(analysis.declared_of(e)))

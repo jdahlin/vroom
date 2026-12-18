@@ -139,6 +139,16 @@ bool Emitter::build_deleting(vir::Function *f)
         pad = b->label();
         b->unwind_to(pad);
     }
+    /* [expr.delete]/6: a destroying operator delete destroys the object
+       itself (its tag argument, an empty class, takes no register) */
+    if (r.synthesis.destroying) {
+        b->call(b->symbol_address(r.synthesis.deallocation), released, &self, 1,
+                Scalar::Ptr, false);
+        b->return_void();
+        if (!b->finish())
+            return refuse("a VIR limit");
+        return true;
+    }
     b->call(b->symbol_address(r.synthesis.target), one, &self, 1, Scalar::Ptr,
             structors_return_this());
     if (throwing)

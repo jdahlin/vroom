@@ -14,9 +14,9 @@ namespace cplusplus::sema
 
 inline bool Class::complete() const
 {
-    return size() != 0;
+    return byte_size() != 0;
 }
-inline uint64_t Class::size() const
+inline uint64_t Class::byte_size() const
 {
     return entity().details().size;
 }
@@ -323,10 +323,45 @@ inline Optional<sema::Class> SemanticAnalysis::access_enclosing_class() const
     return current_class();
 }
 
+inline sema::Class sema::Declared::to_class() const
+{
+    return current_analysis().class_of(index());
+}
+inline Optional<sema::Class> sema::Declared::as_class() const
+{
+    return current_analysis().as_class(index());
+}
+inline sema::Class sema::Scope::to_class() const
+{
+    return current_analysis().class_of(index());
+}
+inline Optional<sema::Class> sema::Scope::as_class() const
+{
+    return current_analysis().as_class(index());
+}
+
 inline bool sema::Class::declared() const
 {
     return current_analysis().entity_table[index()].kind ==
            Entity::Kind::ClassType;
+}
+
+inline Optional<sema::Class> sema::Class::if_declared() const
+{
+    if (!declared())
+        return {};
+    return *this;
+}
+
+inline sema::Class SemanticAnalysis::class_of(QualifiedType t) const
+{
+    return class_of(type_table[t.unqualified()].entity);
+}
+
+inline Optional<sema::Class>
+SemanticAnalysis::class_or_none(QualifiedType t) const
+{
+    return class_or_none(type_table[t.unqualified()].entity);
 }
 
 inline Optional<sema::Class> SemanticAnalysis::as_class(QualifiedType t) const

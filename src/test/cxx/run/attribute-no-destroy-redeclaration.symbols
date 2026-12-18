@@ -1,0 +1,11 @@
+_GLOBAL__sub_I_attribute_no_destroy_redeclaration.cpp local
+_Z3usev global
+_Z4makev global
+_Z9preservedi global
+_ZGVZ3usevE1y local
+_ZN1XC2Ev weak comdat
+_ZN1YC2Ei weak comdat
+_ZZ3usevE1y local
+__cxx_global_var_init local
+main global
+x global

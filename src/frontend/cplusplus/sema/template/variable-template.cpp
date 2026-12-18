@@ -104,7 +104,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         return r;
     /* [basic.def]/2: extern without an initializer declares the template
        without defining it */
-    if (s.extern_ && !has_init && m.qualifier.global() &&
+    if (s.extern_ && !has_init && m.qualifier.is_global() &&
         declaration.is(SyntaxKind::SimpleDeclaration)) {
         /* [dcl.constexpr]/9: "a constexpr specifier used in an object
            declaration declares the object as const.  Such an object ...
@@ -117,7 +117,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         has_definition = false;
     }
     if (!m.has_id || m.qualified_namespace || !s.has_type || s.typedef_ ||
-        (s.extern_ && (has_init || !m.qualifier.global() ||
+        (s.extern_ && (has_init || !m.qualifier.is_global() ||
                        !declaration.is(SyntaxKind::SimpleDeclaration))) ||
         s.declares_enumeration ||
         (s.gnu_flags.without(GnuFlag::DefaultVisibility)) || s.aligned ||
@@ -139,7 +139,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     uint32_t name = tokens.identifier(m.id);
     /* [temp.mem]/1: out-of-class definition of a static data member template */
     /* (without an initializer too: a definition, [basic.def]/2) */
-    if (!m.qualifier.global()) {
+    if (!m.qualifier.is_global()) {
         if (entity_table[m.qualifier].kind != Entity::Kind::ClassType)
             return not_supported_because(n, "temp.pre",
                                          "a qualified variable template other "
@@ -543,7 +543,14 @@ AnalysisResult SemanticAnalysis::instantiate_variable(
         const InstantiationRecord &x =
             instantiations[InstantiationRef::from_number(prior)];
         /* (one whose initializer uses itself, or that failed) */
-        if (!x.specialization || !x.defined)
+        /* [basic.scope.pdecl]/1: its name is declared before its
+           initializer (type_id<T> = &type_id<T>): the declared type, which
+           a placeholder would not have yet */
+        bool in_own_initializer =
+            x.specialization && x.defining && !x.defined &&
+            entity_table[x.specialization].type.unqualified() &&
+            !contains_placeholder(entity_table[x.specialization].type);
+        if (!in_own_initializer && (!x.specialization || !x.defined))
             return not_supported_because(at, "temp.inst",
                                          "a variable template specialization "
                                          "used by itself or failed before");
@@ -626,6 +633,11 @@ AnalysisResult SemanticAnalysis::define_variable_instantiation(
         /* (its placeholder type is deduced as a variable's) */
         ScopedValue<bool> of_specialization(specialization_declarator,
                                             pattern != 0);
+        /* (the variable whose initializer asked for this instantiation is
+           not the one a lambda in this one's initializer belongs to) */
+        ScopedValue<EntityIndex> deducing(deducing_variable, EntityIndex());
+        ScopedValue<EntityIndex> initializing(initializing_variable,
+                                              EntityIndex());
         r = simple_declaration(definition.declarator);
     }
     declarator_template_id = false;

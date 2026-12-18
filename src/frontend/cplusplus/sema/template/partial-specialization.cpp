@@ -628,7 +628,7 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
     }
     /* (the template's definition waiting for it, of a scoped one,
        replaced: define_waiting_members) */
-    define_waiting_members(class_of(ns.entity), id, false);
+    define_waiting_members(ns.entity.to_class(), id, false);
     if (opaque) {
         /* [dcl.enum]/3: a redeclaration has the same enum-key and
            underlying type (a scoped one's is int unless given) */
@@ -1531,7 +1531,11 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                     }
                     return true;
                 }
-                if (matching_partial) {
+                bool non_deduced = false;
+                for (EntityIndex w : non_deduced_pack_patterns)
+                    if (w == e.template_entity)
+                        non_deduced = true;
+                if (matching_partial || non_deduced) {
                     matched_nondeduced_pattern = true;
                     return true;
                 }

@@ -195,7 +195,7 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
         a.evaluation = Constness::NotConstant;
         a.node = expression_node(SemanticNode::Kind::Entity, a, at, p.index());
         if (record.kind == Type::Kind::ClassType &&
-            !passes_in_registers(class_of(record.entity))) {
+            !passes_in_registers(class_of(t))) {
             /* [impl.clang] a class passed by address ([abi:calls]) is
                handed on as the call operator's parameter object itself,
                no copy or move: its caller destroys it */

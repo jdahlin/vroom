@@ -136,6 +136,9 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
+    /* [impl.clang] no_destroy: no registration of the destructor */
+    if (x.gnu_flags.has(GnuFlag::NoDestroy))
+        destructor = {};
     SemanticIndex init =
         n.as<SemanticNode::Kind::DeclarationStatement>().initializer();
     bool constant = constants.static_initialized(e, init);
@@ -1144,8 +1147,9 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         OwnedBuffer name;
         spelling(e, name);
         EntityIndex around = analysis.entity_table[e].enclosing;
-        request.is_main = name.size() == 4 && !memcmp(name.data(), "main", 4) &&
-                          (!around || !analysis.entity_table[around].enclosing);
+        request.is_main =
+            name.size() == 4 && !memcmp(name.data(), "main", 4) &&
+            (!around || analysis.entity_table[around].enclosing.is_global());
     }
     vir::Function f{};
     const char *why = "";
@@ -1413,6 +1417,9 @@ bool CEmitter::variable_definition(EntityIndex e)
         return false;
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
+    /* [impl.clang] no_destroy: no registration of the destructor */
+    if (x.gnu_flags.has(GnuFlag::NoDestroy))
+        destructor = {};
     analysis.warn_static_storage(
         e, x.definition && !constants.static_initialized(e, x.definition),
         destructor != 0);
@@ -1599,7 +1606,7 @@ bool CEmitter::translation_unit()
         if (analysis.index_of(d.entity).index() < analysis.prefix_entities &&
             analysis.prefix_lazy)
             continue;
-        if (x.enclosing &&
+        if (!x.enclosing.is_global() &&
             analysis.entity_table[x.enclosing].kind == Entity::Kind::None)
             continue;
         /* a function with a placeholder return type never defined: its
@@ -1739,7 +1746,7 @@ bool CEmitter::translation_unit()
         if (!x.defined || x.automatic ||
             enclosing_function(analysis.index_of(d.entity)) || x.deleted)
             continue;
-        if (x.enclosing &&
+        if (!x.enclosing.is_global() &&
             analysis.entity_table[x.enclosing].kind == Entity::Kind::None)
             continue;
         /* [temp.explicit]/11: an explicit instantiation declaration's
@@ -1810,9 +1817,9 @@ bool CEmitter::translation_unit()
         if (!x.defined && !friend_)
             continue;
         if (x.kind != Entity::Kind::Function ||
-            (!friend_ &&
-             (!x.enclosing || analysis.entity_table[x.enclosing].kind !=
-                                  Entity::Kind::ClassType)))
+            (!friend_ && (x.enclosing.is_global() ||
+                          analysis.entity_table[x.enclosing].kind !=
+                              Entity::Kind::ClassType)))
             continue;
         if (analysis.explicitly_instantiated(analysis.declared_of(d.entity)) ==
             EntityDetails::InstantiationKind::Declaration)

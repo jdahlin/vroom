@@ -68,8 +68,7 @@ SemanticAnalysis::builtin_invoke(SyntaxRef n, sema::Function called,
            its conversion to that reference */
         if (type_table[object.type.unqualified()].kind ==
             Type::Kind::ClassType) {
-            const sema::Class c =
-                class_of(type_table[object.type.unqualified()].entity);
+            const sema::Class c = class_of(object.type);
             uint32_t made = entity_table[c].instantiation.number();
             if (made && c != pointer.entity && named(c, "reference_wrapper") &&
                 has_conversion_functions(c) &&
@@ -86,7 +85,7 @@ SemanticAnalysis::builtin_invoke(SyntaxRef n, sema::Function called,
         if (own.kind == Type::Kind::ClassType) {
             arrow = false;
             if (own.entity != pointer.entity &&
-                !base_subobjects(class_of(own.entity),
+                !base_subobjects(class_of(object.type),
                                  declared_or_none(pointer.entity))) {
                 /* (1.3, 1.7): any other class is dereferenced, (*t1).*f
                    (a std::unique_ptr) */

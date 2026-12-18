@@ -190,7 +190,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
                                    "temp.mem");
     if (!m.has_id)
         return not_supported_because(n, "temp.mem", "no declarator-id");
-    if (!m.qualifier.global() || m.qualified_namespace)
+    if (!m.qualifier.is_global() || m.qualified_namespace)
         return not_supported_because(n, "temp.mem",
                                      "a qualified declarator-id");
     if (m.destructor)
@@ -273,7 +273,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             entity_table.set(copy, &EntityDetails::next_overload, 0);
             entity_table.set(copy, &EntityDetails::using_shadow_of, prior);
             const sema::FunctionDeclaration shadow =
-                new_function(name, scope_at(copy.enclosing));
+                new_function(name, copy.enclosing);
             EntityIndex held = make_held_name(name, c);
             entity_table.set(entity_table[held],
                              &EntityDetails::using_shadow_of,
@@ -292,7 +292,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
                 entity_table.set(other, &EntityDetails::using_shadow_of,
                                  introduced);
                 const sema::FunctionDeclaration copied =
-                    new_function(name, scope_at(other.enclosing));
+                    new_function(name, other.enclosing);
                 entity_table[copied] = other;
                 entity_table.set(entity_table[last],
                                  &EntityDetails::next_overload, copied);
@@ -524,10 +524,10 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
                         bool ambiguous = false;
                         if (o.kind == Type::Kind::ClassType &&
                             (o.entity == inherited_from ||
-                             base_step(class_or_none(o.entity),
+                             base_step(class_or_none(p.operand),
                                        class_of(inherited_from), ambiguous)) &&
                             (o.entity == c ||
-                             base_step(c, class_of(o.entity), ambiguous)))
+                             base_step(c, class_of(p.operand), ambiguous)))
                             excluded = true;
                     }
                 }
@@ -1001,7 +1001,7 @@ AnalysisResult SemanticAnalysis::bound_member_call(
                     pending_classes.append(base_class_of(b));
             }
         }
-        VTRY(r, to_base(at, class_of(x.enclosing), e, !by_using, true));
+        VTRY(r, to_base(at, x.enclosing.to_class(), e, !by_using, true));
     }
     if (aggregate_prvalue(e) && x.enclosing != object_class)
         return not_supported_because(

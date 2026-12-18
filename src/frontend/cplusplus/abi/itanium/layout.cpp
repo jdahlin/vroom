@@ -838,8 +838,7 @@ const char *ClassLayout::virtual_base_allocation()
         /* allocated with the primary base chain: at the offset of the
            primary base and of the virtual base within it */
         const Entity &pb = table[dyn->primary_base];
-        sema::Class pk =
-            analysis.class_of(analysis.base_class_of(dyn->primary_base));
+        sema::Class pk = analysis.base_class_of(dyn->primary_base);
         if (dyn->primary_is_virtual && pk == v) {
             table.set(b, &EntityDetails::offset, pb.details().offset);
         } else if (analysis.primary_chain_has(pk, v)) {

@@ -359,7 +359,7 @@ Optional<sema::Pack> SemanticAnalysis::find_pack(uint32_t name) const
                 argument_named = true;
             return pack_or_none(e);
         }
-        if (s.global())
+        if (s.is_global())
             return {};
     }
 }

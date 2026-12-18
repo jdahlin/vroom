@@ -110,7 +110,7 @@ AnalysisResult SemanticAnalysis::capture_type(SyntaxRef at, QualifiedType t,
         require_complete(declared_or_none(o.entity));
         const Entity &captured = entity_table[o.entity];
         if (captured.kind == Entity::Kind::ClassType && !captured.defined &&
-            !templated_class(class_of(o.entity)) &&
+            !templated_class(class_of(object)) &&
             !depends_on_template_parameter(captured.type))
             return ill_formed(at, "a capture by copy of an incomplete class",
                               "expr.prim.lambda.capture");
@@ -170,7 +170,7 @@ SemanticAnalysis::enclosing_capture_type(sema::Declared e_declared,
             break;
         }
         bool declared_inside = false;
-        for (sema::Scope s = scope_at(owner); !s.global(); s = s.parent())
+        for (sema::Scope s = scope_at(owner); !s.is_global(); s = s.parent())
             if (s == l.closure)
                 declared_inside = true;
         if (declared_inside)

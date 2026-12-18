@@ -554,7 +554,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
             break;
         /* [class.prop]/9: a trivial eligible (not deleted) default, copy
            or move constructor */
-        const sema::Class c = class_of(type_table[t.unqualified()].entity);
+        const sema::Class c = class_of(t);
         bool trivial = entity_table[c].bytewise_construction;
         OwnedArray<sema::Function> constructors;
         every_constructor(c, constructors);
@@ -615,7 +615,7 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
        invoked: a deleted or (in that unrelated context) non-public one
        makes the return ill-formed */
     if (t.kind == Type::Kind::ClassType) {
-        Optional<sema::Function> d = destructor_of(class_of(t.entity));
+        Optional<sema::Function> d = destructor_of(class_of(to));
         if (d && (entity_table[d].deleted ||
                   entity_table[d].access != Access::Public))
             return false;
@@ -670,7 +670,7 @@ bool SemanticAnalysis::incomplete_class_trait(int which, QualifiedType t)
     const struct Type &ek = type_table[e.unqualified()];
     if (ek.kind != Type::Kind::ClassType)
         return false;
-    complete_for_trait(class_of(ek.entity));
+    complete_for_trait(class_of(e));
     const Entity &c = entity_table[ek.entity];
     if (c.defined || c.details().size)
         return false;
@@ -723,7 +723,7 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
        element class is not instantiated (clang's), unless T[N]'s
        destructibility asks for the element's */
     if (outer.kind != Type::Kind::Array || (destructible && outer.bound_known))
-        complete_for_trait(class_of(ek.entity));
+        complete_for_trait(class_of(e));
     const Entity &c = entity_table[ek.entity];
     if (outer.kind != Type::Kind::Array &&
         (c.defined || entity_table[ek.entity].details().size))
@@ -975,14 +975,13 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                               "__can_pass_in_regs of a type that is not an "
                               "unqualified class type",
                               "ext.clang");
-        complete_for_trait(class_of(k.entity));
+        complete_for_trait(class_of(t));
         if (!entity_table[k.entity].defined &&
             !entity_table[k.entity].details().size)
             return ill_formed(n, "a type trait of an incomplete class",
                               "ext.clang");
         m = integer_constant(FundamentalType::Bool,
-                             passes_in_registers(class_of(k.entity)),
-                             n.first_token());
+                             passes_in_registers(class_of(t)), n.first_token());
         return AnalysisResult::WellFormed;
     }
     /* ( type-id ): a trait of the type's category */
@@ -1073,7 +1072,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                    expression clang asks about: a destructor that may throw
                    makes it false */
                 bool throws = false;
-                if (class_destructible(class_of(to.entity), throws) && throws)
+                if (class_destructible(class_of(u), throws) && throws)
                     throwing = true;
                 /* [dcl.init]/17.6.3 before C++17: a source of another
                    class is converted to a temporary of To, which To's
@@ -1081,9 +1080,9 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                    from (P0135R1 made it the result object) */
                 const struct Type &from =
                     type_table[referenced_type(t).unqualified()];
-                bool same_class = from.kind == Type::Kind::ClassType &&
-                                  same_or_derived_class(declval_meaning(t),
-                                                        class_of(to.entity));
+                bool same_class =
+                    from.kind == Type::Kind::ClassType &&
+                    same_or_derived_class(declval_meaning(t), class_of(u));
                 if (!throwing && !same_class &&
                     !tokens.files.behavior.has(
                         LanguageFeature::GuaranteedCopyElision)) {
@@ -1517,7 +1516,8 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
         OwnedArray<WrittenBinding> parts;
         if (!function_templates[t].is_parameter &&
             !depends_on_template_parameter(element) && length &&
-            entity_table[length].kind == Entity::Kind::None) {
+            (entity_table[length].kind == Entity::Kind::None ||
+             entity_table[length].kind == Entity::Kind::DependentValue)) {
             WrittenBinding part;
             SyntaxRef whole = id;
             part.cast = whole.index().index();
@@ -1530,8 +1530,11 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
             parts.append(part);
             part.type = QualifiedType();
             part.element = 2;
-            part.pack_position =
-                static_cast<uint32_t>(entity_table[length].value) + 1;
+            if (entity_table[length].kind == Entity::Kind::DependentValue)
+                part.specialization = length;
+            else
+                part.pack_position =
+                    static_cast<uint32_t>(entity_table[length].value) + 1;
             parts.append(part);
         }
         type = dependent_written_type(id, false, parts);

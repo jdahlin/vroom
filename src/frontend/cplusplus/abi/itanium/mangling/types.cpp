@@ -62,7 +62,8 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
             prefix.instantiation &&
             analysis.template_template_parameter(
                 analysis.declared_of(analysis.specialized_template(c)));
-        if (!prefix.enclosing || is_std(prefix.enclosing) || of_parameter) {
+        if (prefix.enclosing.is_global() || is_std(prefix.enclosing) ||
+            of_parameter) {
             if (!class_enum_type(t))
                 return false;
         } else if (analysis.entity_table[prefix.enclosing].kind !=
@@ -117,7 +118,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     EntityIndex local = local_function(c, local_class);
     /* [abi:mangling-compression]: a template's name seen before, with its
        prefix, is a <substitution> before the arguments */
-    if (x.instantiation && x.enclosing && !is_std(x.enclosing) && !local &&
+    if (x.instantiation && !x.enclosing.is_global() && !is_std(x.enclosing) &&
+        !local &&
         !analysis.template_template_parameter(
             analysis.declared_of(analysis.specialized_template(c)))) {
         /* [abi:mangle.name]:
@@ -211,15 +213,34 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     /* [impl.clang] a closure type of a namespace-scope inline variable's
        initializer: its <data-member-prefix> makes it a <nested-name>,
        N <source-name> M Ul... E */
-    if ((!x.enclosing || is_std(x.enclosing)) && x.details().closure_variable) {
+    if (!local && x.details().closure_variable) {
         enc.write(Terminal::NNestedName);
         if (!unqualified_name(c))
             return false;
         enc.write(Terminal::EEnd);
         return true;
     }
-    if (x.enclosing == 0 || is_std(x.enclosing))
+    if (x.enclosing.is_global() || is_std(x.enclosing))
         return unscoped_name(c) && class_template_args(c);
+    /* [impl.clang] a closure type of a default argument of a function that
+       is neither inline nor a specialization is unique to the translation
+       unit, $_N: its scope is the function's parameter scope, in a
+       namespace and no other scope (a template's has the template's
+       around it) */
+    if (!local && x.details().lambda && !closure_numbered(c) &&
+        table[x.enclosing].kind == Entity::Kind::BlockScope &&
+        (table[x.enclosing].enclosing.is_global() ||
+         table[table[x.enclosing].enclosing].kind ==
+             Entity::Kind::NamespaceEntity)) {
+        const sema::Scope space = table[x.enclosing].enclosing;
+        if (space.is_global() || is_std(space))
+            return unqualified_name(c);
+        enc.write(Terminal::NNestedName);
+        if (!prefix(space) || !unqualified_name(c))
+            return false;
+        enc.write(Terminal::EEnd);
+        return true;
+    }
     if (local) {
         /* [abi:mangling-scope]: a local class, or one nested in it */
         if (!local_name_scope(local))
@@ -726,6 +747,8 @@ bool ItaniumMangler::type_of_written(QualifiedType t, EntityIndex member_class)
                                     analysis.entity_table[w].first_member);
         ScopedValue<uint32_t> count(written_count,
                                     analysis.entity_table[w].member_count);
+        ScopedValue<EntityIndex> scope(written_scope,
+                                       analysis.entity_table[w].enclosing);
         done = expression_of_written(operand);
         pack_element = UINT32_MAX;
     }
@@ -885,7 +908,13 @@ bool ItaniumMangler::make_integer_seq_of_written(QualifiedType t)
         !type(parts[1]->type))
         return false;
     enc.write(Terminal::XTemplateArgExpression);
-    template_param(parts[2]->pack_position - 1);
+    if (parts[2]->specialization) {
+        /* (a value-dependent argument of the alias that wrote it) */
+        if (!dependent_value(parts[2]->specialization, false))
+            return false;
+    } else {
+        template_param(parts[2]->pack_position - 1);
+    }
     enc.write(Terminal::EEnd);
     enc.write(Terminal::EEnd);
     add_candidate(t);

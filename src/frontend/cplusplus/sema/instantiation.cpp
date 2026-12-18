@@ -85,6 +85,12 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
         /* the declaration: the declarator, where its types are the
            arguments' */
         auto d_syntax = ft.declarator;
+        /* (a member template's attributes: clang::reinitializes is without
+           effect there) */
+        ScopedValue member_attributes(
+            in_member_declaration,
+            !is_namespace(
+                declared_or_none(entity_table[template_entity].enclosing)));
         uint32_t d_skip = leading_gnu_attributes(ft.declarator);
         sema::Scope saved_scope = current_scope;
         Qualifiers saved_cv = function_cv;
@@ -1141,7 +1147,7 @@ void SemanticAnalysis::complete_instantiation(sema::Class c)
            so: the argument's definition ends first.  An argument that is
            merely incomplete does not hold it back, [temp.inst]/2: V8's
            OffHeapCompressedObjectSlot<V8HeapCompressionScheme>) */
-        if (argument_being_defined(class_of(c)))
+        if (argument_being_defined(c))
             return;
         OwnedArray<TemplateArgument> again;
         for (const auto &argument : template_arguments.run(
@@ -1197,7 +1203,8 @@ bool SemanticAnalysis::specializes_with_member_class(SyntaxRef specifier,
     sema::Scope outer = c.enclosing();
     while (outer.class_scope() && !entity_table[outer].instantiation)
         outer = outer.parent();
-    if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType)
+    if (outer.is_global() ||
+        entity_table[outer].kind != Entity::Kind::ClassType)
         return false;
     uint32_t name = c.name();
     auto punctuator = [&](TokenIndex t, PreprocessingOpOrPunc a,
@@ -1238,7 +1245,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
     if (at == deferred_member_classes.size())
         return false;
     const DeferredMemberClass d = deferred_member_classes[at];
-    const sema::Class outer = class_of(c.enclosing());
+    const sema::Class outer = c.enclosing().to_class();
     if (!required && argument_being_defined(outer))
         return true;
     deferred_member_classes[at] =
@@ -1303,16 +1310,18 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
 {
     if (!c.index() || entity_table[c].defined)
         return;
-    if (define_deferred_member_class(class_of(c), true))
+    if (define_deferred_member_class(c, true))
         return;
     sema::Scope outer = declaring_scope(c);
-    if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType)
+    if (outer.is_global() ||
+        entity_table[outer].kind != Entity::Kind::ClassType)
         return;
     /* (X<T>::Y::Z: Y a member class of the specialization, at any depth,
        X<T>::Y::W::Z) */
     while (outer.class_scope() && !entity_table[outer].instantiation)
         outer = outer.parent();
-    if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType ||
+    if (outer.is_global() ||
+        entity_table[outer].kind != Entity::Kind::ClassType ||
         !entity_table[outer].instantiation)
         return;
     uint32_t index = entity_table[outer].instantiation.index();
@@ -1326,7 +1335,7 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
             continue;
         TokenIndex name = 0;
         Optional<sema::Class> holder =
-            member_class_definition(o, class_of(outer), name);
+            member_class_definition(o, outer.to_class(), name);
         if (!holder || tokens.identifier(name) != entity_table[c].name ||
             holder.value() != entity_table[c].enclosing)
             continue;
@@ -1356,7 +1365,7 @@ void SemanticAnalysis::complete_for_trait(sema::Class c)
         entity_table[c].defined || entity_table[c].details().size)
         return;
     if (!entity_table[c].instantiation) {
-        define_deferred_member_class(class_of(c), true);
+        define_deferred_member_class(c, true);
         return;
     }
     size_t scanned = 0;
@@ -1968,7 +1977,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                  explicitly_instantiated(declared_of(d)) ==
                      EntityDetails::InstantiationKind::Definition))
                 return true;
-        for (sema::Function constructor : constructors_of(class_of(scope)))
+        for (sema::Function constructor : constructors_of(scope.to_class()))
             if (entity_table[constructor].member_definition_needed ||
                 (explicit_definition &&
                  explicitly_instantiated(declared_of(constructor)) ==
@@ -2127,7 +2136,8 @@ void SemanticAnalysis::note_inert_candidates()
         const Entity &x = entities[f];
         if (x.kind == Entity::Kind::Variable) {
             /* (a static data member's destructor is asked for) */
-            if (!x.defined || x.nonstatic_member || x.automatic || !x.enclosing)
+            if (!x.defined || x.nonstatic_member || x.automatic ||
+                x.enclosing.is_global())
                 emitted_inert[f] = Inert::Always;
             continue;
         }
@@ -2172,14 +2182,14 @@ bool SemanticAnalysis::emitted_functions_needed()
         if (x.kind != Entity::Kind::Function || !x.member_definition_needed)
             emitted_candidates[kept++] = f;
         if (x.kind == Entity::Kind::Variable && x.defined &&
-            !x.nonstatic_member && !x.automatic && x.enclosing &&
+            !x.nonstatic_member && !x.automatic && !x.enclosing.is_global() &&
             entity_table[x.enclosing].kind == Entity::Kind::ClassType) {
             marked = static_member_destructor_needed(x.type) || marked;
             continue;
         }
         if (x.kind == Entity::Kind::Function && x.virtual_ &&
             x.special == Entity::SpecialMember::Destructor)
-            marked = deleting_destructor_needs(class_of(x.enclosing),
+            marked = deleting_destructor_needs(x.enclosing.to_class(),
                                                function_of(f)) ||
                      marked;
         if (x.kind != Entity::Kind::Function || !x.defined ||
@@ -2253,7 +2263,8 @@ bool SemanticAnalysis::early_instantiation_changed() const
         const Entity &x = entity_table[EntityIndex{static_cast<uint32_t>(i)}];
         /* an inline namespace joins its enclosing one's search */
         if (x.kind == Entity::Kind::NamespaceEntity && x.inline_ &&
-            x.enclosing && x.enclosing.index() < prefix_entities)
+            !x.enclosing.is_global() &&
+            x.enclosing.index().index() < prefix_entities)
             return true;
     }
     return false;
@@ -2467,8 +2478,7 @@ AnalysisResult SemanticAnalysis::declare_specialization(
             declaration, "temp.inst",
             "a member function template definition whose inline or constexpr "
             "differs from its declaration");
-    const sema::FunctionDeclaration e =
-        new_function(t.name, scope_at(t.enclosing));
+    const sema::FunctionDeclaration e = new_function(t.name, t.enclosing);
     e.declare_type(type);
     /* [temp.inst]/15: the specification its declarator's substitution
        gave */
@@ -2563,8 +2573,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
             declaration, "temp.inst",
             "a variable template definition declared extern or typedef, or "
             "differing in constexpr");
-    const sema::VariableDeclaration e =
-        new_variable(t.name, scope_at(t.enclosing));
+    const sema::VariableDeclaration e = new_variable(t.name, t.enclosing);
     e.declare_type(type);
     e.declare_linkage(t.linkage_of_name);
     if (s.static_ || type_without_external_linkage(type))
@@ -2573,7 +2582,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     /* ([dcl.constexpr]/1: a static data member declared constexpr is
        inline) */
     bool constexpr_member =
-        s.constexpr_ && t.enclosing &&
+        s.constexpr_ && !t.enclosing.is_global() &&
         entity_table[t.enclosing].kind == Entity::Kind::ClassType;
     entity_table[e].inline_ = !explicit_ || s.inline_ || constexpr_member;
     entity_table[e].constexpr_ = s.constexpr_;

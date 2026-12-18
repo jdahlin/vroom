@@ -124,7 +124,7 @@ bool SemanticAnalysis::friend_names(const FriendRecord &f,
         return f.befriended == e;
     const Entity &x = entity_table[e];
     return x.kind == Entity::Kind::ClassType &&
-           friend_names_class(f, scope_at(x.enclosing), x.name);
+           friend_names_class(f, x.enclosing, x.name);
 }
 
 /* whether f, a friend declaration by name, names the class called name in
@@ -544,7 +544,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
         for (sema::Scope k = c; k.class_scope(); k = k.parent()) {
             bool ambiguous = false;
             if (EntityIndex(class_member_lookup(
-                    class_of(k), name, ambiguous)) == index_of(found.entity) &&
+                    k.to_class(), name, ambiguous)) == index_of(found.entity) &&
                 !ambiguous)
                 considered = true;
         }
@@ -885,7 +885,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                                    "declares a function",
                                    "class.friend");
     /* /6: "the function name is unqualified" */
-    if (defines && (!m.qualifier.global() || m.qualified_namespace))
+    if (defines && (!m.qualifier.is_global() || m.qualified_namespace))
         return ill_formed_at_token(m.id,
                                    "a function defined in a friend "
                                    "declaration has an unqualified name",
@@ -893,7 +893,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     /* [temp.friend]/1: a qualified name that only function templates
        declare names the specialization of one that the type picks */
     if (!defines && !no_type && m.has_id &&
-        (!m.qualifier.global() || m.qualified_namespace)) {
+        (!m.qualifier.is_global() || m.qualified_namespace)) {
         Optional<sema::Scope> in = optional_scope(m.qualifier);
         if (!in)
             in = m.namespace_qualifier;
@@ -912,7 +912,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                 return friend_specialization(c, n, leading);
         }
     }
-    if (m.qualified_namespace && m.qualifier.global()) {
+    if (m.qualified_namespace && m.qualifier.is_global()) {
         /* (an operator function names its operator as a plain function
            its name: LLVM's friend raw_ostream &llvm::operator<<) */
         if (!m.has_id ||
@@ -925,7 +925,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                                          "not a plain named function");
         return qualified_friend_function(c, n, m, type);
     }
-    if (!m.qualifier.global() && m.has_id)
+    if (!m.qualifier.is_global() && m.has_id)
         return friend_member_function(c, n, m, type, no_type, s.constexpr_);
     if (no_type)
         return not_supported_because(
@@ -933,7 +933,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
             "an unqualified friend function declared without a type");
     /* an operator function ([over.oper]: its declaration's checks are
        operator_function_declaration's), not an allocation function */
-    if (!m.has_id || !m.qualifier.global() || m.qualified_namespace ||
+    if (!m.has_id || !m.qualifier.is_global() || m.qualified_namespace ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
         function_qualified() ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
@@ -1111,7 +1111,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
            declaration of a name no enclosing scope declares) */
         bool microsoft_unjudged = false;
         if (tokens.files.behavior.microsoft_compatibility) {
-            for (sema::Scope outer = declaring_scope(space); !outer.global();
+            for (sema::Scope outer = declaring_scope(space); !outer.is_global();
                  outer = outer.parent())
                 if (microsoft_friend_redeclares(outer, name, type))
                     microsoft_unjudged = true;
@@ -1475,11 +1475,10 @@ bool SemanticAnalysis::friend_conversion_known(Optional<sema::Class> k) const
 {
     if (!k || entity_table[k].kind != Entity::Kind::ClassType ||
         !entity_table[k].defined ||
-        base_has_conversion_functions(class_of(index_of(k))))
+        base_has_conversion_functions(k->to_class()))
         return false;
     bool templates = false;
-    for (EntityIndex o :
-         overloads_of(own_conversion_functions(class_of(index_of(k)))))
+    for (EntityIndex o : overloads_of(own_conversion_functions(k->to_class())))
         templates = templates || entity_table[o].kind != Entity::Kind::Function;
     return !templates;
 }
@@ -1498,18 +1497,18 @@ AnalysisResult SemanticAnalysis::friend_member_function(
     sema::Class c, SyntaxRef n, const DeclaratorMeaning &m, QualifiedType type,
     bool no_type, bool is_constexpr)
 {
-    EntityIndex k = m.qualifier;
+    const sema::Scope k = m.qualifier;
     uint32_t name = tokens.identifier(m.id);
     /* [expr.prim.lambda.closure]/2 ([impl.clang] "a member of a lambda
        should not be the target of a friend declaration"): a closure type's
        members are unspecified beyond what the standard names, and none
        is a friend's target */
-    if (k && entity_table[k].kind == Entity::Kind::ClassType &&
-        entity_table[k].details().lambda)
-        return closure_member_friend(n, c, class_of(k));
+    if (const Optional<sema::Class> closure = k.as_class();
+        closure && closure->is_lambda())
+        return closure_member_friend(n, c, *closure);
     if ((m.operator_function && m.allocation != AllocationFunction::None) ||
         m.literal_operator ||
-        (m.conversion_function && !friend_conversion_known(class_or_none(k))) ||
+        (m.conversion_function && !friend_conversion_known(k.as_class())) ||
         m.aligned || m.gnu_flags || c_language ||
         entity_table[k].kind != Entity::Kind::ClassType ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
@@ -1517,6 +1516,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
             n, "class.friend",
             "a friend member function of an unhandled form (such as a "
             "conversion function or allocation function)");
+    const sema::Class k_class = k.to_class();
     Optional<sema::Function> befriended;
     bool special = (m.destructor || no_type) && !m.conversion_function;
     bool assignment =
@@ -1533,8 +1533,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 "a friend conversion function of an unhandled form");
         QualifiedType to;
         VTRY(cr, qualified_conversion_type(n, conversion, to));
-        for (EntityIndex o :
-             overloads_of(own_conversion_functions(class_of(k))))
+        for (EntityIndex o : overloads_of(own_conversion_functions(k_class)))
             if (entity_table[o].kind == Entity::Kind::Function &&
                 signature(o).result() == to &&
                 entity_table[o].has_qualifiers(function_cv, function_ref))
@@ -1556,11 +1555,11 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 "a friend constructor or destructor with another name or with "
                 "cv-qualifiers");
         if (m.destructor) {
-            befriended = destructor_of(class_of(k));
+            befriended = destructor_of(k_class);
         } else {
             /* a constructor: by its parameters (an exception specification
                is not part of the match, [except.spec]/5 checks it) */
-            befriended = constructor_with_parameters(class_of(k), type);
+            befriended = constructor_with_parameters(k_class, type);
         }
     } else {
         EntityIndex first = entity_table.find(k, name);
@@ -1585,7 +1584,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 "member's");
     }
     if (!befriended && (special || assignment) && entity_table[k].defined &&
-        implicitly_declares(class_of(k), m.destructor, assignment, type)) {
+        implicitly_declares(k_class, m.destructor, assignment, type)) {
         /* the implicitly-declared member analysis has not declared yet: it
            is public, so the friendship changes no access.  This declaration
            must agree with the implicit one: [dcl.constexpr]/1 "If any
@@ -1607,7 +1606,6 @@ AnalysisResult SemanticAnalysis::friend_member_function(
            declaration, written without it, shall repeat ([impl.clang] an
            error there) */
         OwnedArray<sema::Class> subobjects;
-        const sema::Class k_class = class_of(k);
         subobject_classes(k_class, subobjects);
         if (edition < StandardEdition::Cplusplus11 && subobjects.empty() &&
             !m.exceptions.written) {
@@ -1740,7 +1738,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
                                    "of the namespace",
                                    "dcl.meaning");
     EntityIndex prior = index_of(found.entity);
-    sema::Scope in = scope_at(entity_table[prior].enclosing);
+    sema::Scope in = entity_table[prior].enclosing;
     /* [dcl.link]/7: the extern "C" functions of one name in two
        namespaces are one function, whichever declared it first */
     if (entity_table[prior].kind == Entity::Kind::Function &&
@@ -1780,7 +1778,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
             "a qualified friend naming a non-function, such as a template or a "
             "name brought by using");
     for (sema::Scope y = scope_at(in); y != scope; y = y.parent())
-        if (y.global() || !entity_table[y].inline_)
+        if (y.is_global() || !entity_table[y].inline_)
             return not_supported_because(n, "dcl.meaning",
                                          "a qualified friend naming a member "
                                          "of a non-inline nested namespace");
@@ -1985,8 +1983,7 @@ AnalysisResult SemanticAnalysis::friend_function_body(
 {
     current_declaration = definition;
     ScopedValue in_class(current_scope, c);
-    ScopedValue<Optional<sema::Class>> grant_class(defining_class,
-                                                   class_or_none(c));
+    ScopedValue<Optional<sema::Class>> grant_class(defining_class, c);
     Specified s;
     placeholder_allowed = true;
     AnalysisResult r = with_value(friend_allowed, true, [&] {

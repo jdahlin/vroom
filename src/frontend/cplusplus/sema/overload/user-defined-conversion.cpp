@@ -46,8 +46,7 @@ bool SemanticAnalysis::conversion_function_candidates(
     OwnedArray<EntityIndex> templates;
     require_complete(declared_or_none(source.entity));
     conversion_receiver = source.entity;
-    if (!visible_conversion_functions(class_of(source.entity), functions,
-                                      templates) ||
+    if (!visible_conversion_functions(class_of(a.type), functions, templates) ||
         !deduce_conversion_templates(templates, to, functions, !direct))
         return false;
     const QualifiedType plain =
@@ -187,8 +186,7 @@ SemanticAnalysis::user_defined_conversion(const ExpressionMeaning &a,
             return s;
     }
     if (target.kind == Type::Kind::ClassType &&
-        !converting_constructor_candidates(a, class_of(target.entity),
-                                           candidates))
+        !converting_constructor_candidates(a, class_of(t), candidates))
         return undecided();
     return chosen_conversion(a, to, candidates);
 }

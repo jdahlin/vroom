@@ -113,6 +113,9 @@ struct Object {
     std::atomic<uint8_t> *
         local_needs_got; /* local k needs a .got slot (only when there is a .got) */
     uint32_t *local_got_index; /* its slot */
+    std::atomic<uint8_t> *
+        local_needs_tlsgd; /* local k is the target of a general-dynamic TLS access (shared objects) */
+    uint32_t *local_tlsgd_index; /* its pair of .got slots, the first's index */
     std::atomic<uint8_t>
         *local_ifunc; /* local k is an ifunc a relocation names (arm64) */
     uint32_t *local_ifunc_index; /* its PLT entry */
@@ -286,6 +289,9 @@ struct GlobalSymbol {
         is_undefined; /* ld_global_symbol_is_absolute(); undefined or demoted */
     std::atomic<uint8_t> needs_got; /* some GOT relocation names it */
     uint32_t got_index;             /* its .got slot */
+    std::atomic<uint8_t>
+        needs_tlsgd; /* a general-dynamic TLS access names it (shared objects) */
+    uint32_t tlsgd_index;   /* its pair of .got slots, the first's index */
     uint16_t version;       /* VERSION index: 0 local, 1 global, 2.. named */
     uint32_t dynamic_index; /* index in .dynsym, 0 if not exported */
     uint32_t dso1, dsym, pltidx;
@@ -487,6 +493,13 @@ struct GotLocation {
     uint32_t object_index, symbol_index;
 };
 
+/* a general-dynamic TLS pair in .got (shared objects): a global, a local
+   (object and symbol) or the module's own (local dynamic) */
+struct TlsGotEntry {
+    uint32_t object_index, symbol_index, global;
+    bool module;
+};
+
 /* a global symbol's place in .symtab */
 struct GlobalSymbolOutput {
     uint32_t global_symbol;
@@ -571,6 +584,11 @@ struct Output {
     got_symbols; /* .got slot -> ld_global_symbol id (the globals, first) */
     VVEC(ld::GotLocation)
     got_locals; /* then the locals: slot got_symbols.n + i */
+    VVEC(ld::TlsGotEntry)
+    got_tls; /* then the TLS pairs: slot got_symbols.n + got_locals.n + 2 i */
+    std::atomic<uint8_t>
+        tls_ld_needed;     /* a local-dynamic access exists (shared objects) */
+    uint32_t tls_ld_index; /* the module's pair */
 };
 
 /* .symtab and .strtab (symbol-table-write.c) */
