@@ -3,6 +3,6 @@ cxx-import-header-missing.cpp:2:7: error: 'int' file not found
       |       ^
 cxx-import-header-missing.cpp:2:1: error: the rules of [temp.names] are not implemented yet: __preprocessed_import has no declaration the analysis knows: no scope has it
     2 | import<int> f();
-      | ^ refused by vcc's frontend/cplusplus/sema/template/declared-templates.cpp:1993 (template_type)
-cxx-import-header-missing.cpp:2:1: note: refused by vcc's frontend/cplusplus/sema/template/declared-templates.cpp:1993 (template_type)
+      | ^ refused by vcc's frontend/cplusplus/sema/template/declared-templates.cpp:1991 (template_type)
+cxx-import-header-missing.cpp:2:1: note: refused by vcc's frontend/cplusplus/sema/template/declared-templates.cpp:1991 (template_type)
 2 errors generated.

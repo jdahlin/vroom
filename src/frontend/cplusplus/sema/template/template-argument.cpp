@@ -1199,7 +1199,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
            as an initializer (V8's ComponentWithZone<kGraphZoneName>) */
         if (EntityIndex named_template =
                 placeholder_class_template(entity_table[p].type)) {
-            EntityIndex deduced_c{};
+            Optional<sema::Declared> deduced_c;
             TemplateRef deducing =
                 class_template_for_deduction(declared_or_none(named_template));
             if (!deducing || function_templates[deducing].is_alias)
@@ -1207,10 +1207,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                     at, "dcl.type.class.deduct",
                     "class template argument deduction for a template "
                     "argument through an alias template");
-            Optional<sema::Declared> deduced_c_out =
-                declared_or_none(deduced_c);
+            Optional<sema::Declared> deduced_c_out = deduced_c;
             VTRY(ctad, deduced_class(at, deducing, deduced_c_out, written));
-            deduced_c = index_of(deduced_c_out);
+            deduced_c = declared_or_none(index_of(deduced_c_out));
             if (!deduced_c)
                 return not_supported_because(
                     at, "dcl.type.class.deduct",
@@ -2229,14 +2228,14 @@ AnalysisResult SemanticAnalysis::template_template_argument(
         x = lookup_unqualified(tokens.identifier(name.token()),
                                LookupFilter::Any);
     }
-    EntityIndex named = index_of(x.entity);
+    Optional<sema::Declared> named = x.entity;
     if (!named)
-        named = index_of(x.unknown_entity);
+        named = declared_or_none(index_of(x.unknown_entity));
     /* (an injected-class-name names its class template here,
        [temp.local]/1) */
-    TemplateRef a = class_template_of(declared_or_none(named));
+    TemplateRef a = class_template_of(named);
     if (!a)
-        a = alias_template_of(declared_or_none(named));
+        a = alias_template_of(named);
     /* [temp.arg.template]/1: a class, enumeration or typedef-name that is
        no template (mlir::TypeID::get<Attribute>(), beside get<Trait>) */
     if (!a && named && !x.unknown && !x.ambiguous &&

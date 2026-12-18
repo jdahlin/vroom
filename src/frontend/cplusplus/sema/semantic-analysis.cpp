@@ -333,7 +333,7 @@ void SemanticAnalysis::template_name_detail(
     TokenIndex t, const LookupResult &found,
     Optional<sema::Declared> named_declared)
 {
-    EntityIndex named = index_of(named_declared);
+    Optional<sema::Declared> named = named_declared;
     if (!found.entity) {
         name_lookup_detail(t, found);
         return;
@@ -407,7 +407,7 @@ void SemanticAnalysis::last_unsupported_detail(const char *text, size_t size)
 void SemanticAnalysis::last_unsupported_held_by(
     Optional<sema::Declared> e_declared)
 {
-    EntityIndex e = index_of(e_declared);
+    Optional<sema::Declared> e = e_declared;
     if (!e)
         return;
     UnsupportedConstruct &u = unsupported[unsupported.size() - 1];

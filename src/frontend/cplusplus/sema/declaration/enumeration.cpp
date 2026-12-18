@@ -380,7 +380,7 @@ sema::Enum
 SemanticAnalysis::make_enumeration(uint32_t name, sema::Scope scope,
                                    Optional<sema::Declared> hider_declared)
 {
-    EntityIndex hider = index_of(hider_declared);
+    Optional<sema::Declared> hider = hider_declared;
     EntityIndex e = new_enumeration(name, scope);
     Entity &x = entity_table[e];
     x.access = declaration_access;

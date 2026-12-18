@@ -16,9 +16,8 @@ namespace cplusplus
 TemplateRef SemanticAnalysis::variable_template_of(
     Optional<sema::Declared> e_declared) const
 {
-    EntityIndex e = index_of(e_declared);
-    return template_of_form(declared_or_none(e),
-                            &FunctionTemplate::is_variable);
+    Optional<sema::Declared> e = e_declared;
+    return template_of_form(e, &FunctionTemplate::is_variable);
 }
 
 /*

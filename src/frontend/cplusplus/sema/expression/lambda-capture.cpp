@@ -354,13 +354,13 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
         }
         LookupResult found =
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
-        EntityIndex e = index_of(found.entity);
+        Optional<sema::Declared> e = found.entity;
         if (found.ambiguous || found.unknown || !e ||
             entity_table[e].kind == Entity::Kind::None)
             return not_supported_because(
                 n, "basic.lookup.unqual",
                 "a capture of a name that lookup cannot resolve");
-        VTRY_SET(r, variable_capture(n, l, declared_of(e), name,
+        VTRY_SET(r, variable_capture(n, l, declared_of(index_of(e)), name,
                                      record.by_reference));
     }
     return AnalysisResult::WellFormed;

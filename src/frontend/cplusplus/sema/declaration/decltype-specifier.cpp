@@ -138,9 +138,9 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
     if (operand.is_token() && operand.is_identifier()) {
         LookupResult found = lookup_unqualified(
             tokens.identifier(operand.token()), LookupFilter::Any);
-        EntityIndex named = index_of(found.entity);
+        Optional<sema::Declared> named = found.entity;
         if (!named && !found.ambiguous)
-            named = index_of(found.unknown_entity);
+            named = declared_or_none(index_of(found.unknown_entity));
         if (named && entity_table[named].kind == Entity::Kind::None &&
             !entity_table[named].held_by_template &&
             entity_table[named].type.unqualified() &&
@@ -238,10 +238,10 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
             continue;
         LookupResult found =
             lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-        EntityIndex e = index_of(found.entity);
+        Optional<sema::Declared> e = found.entity;
         if (!e && !found.ambiguous && found.unknown_entity &&
             !entity_table[found.unknown_entity].held_by_template)
-            e = index_of(found.unknown_entity);
+            e = declared_or_none(index_of(found.unknown_entity));
         if (!e) {
             /* (lookup leaves a pack's name unknown outside a pattern) */
             Optional<sema::Pack> pack = find_pack(tokens.identifier(t));
@@ -265,7 +265,7 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
              (entity_table[e].template_record ||
               (entity_table[e].argument_bound &&
                depends_on_template_parameter(entity_table[e].type)))) ||
-            is_template_template_parameter(declared_of(e)))
+            is_template_template_parameter(declared_of(index_of(e))))
             return true;
         if ((k == Entity::Kind::Variable || k == Entity::Kind::TypedefName) &&
             depends_on_template_parameter(entity_table[e].type))
@@ -282,8 +282,8 @@ bool SemanticAnalysis::names_nothing_dependent(SyntaxRef x)
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t id = tokens.identifier(t);
-        EntityIndex e =
-            index_of(lookup_unqualified(id, LookupFilter::Any).entity);
+        Optional<sema::Declared> e =
+            lookup_unqualified(id, LookupFilter::Any).entity;
         if (find_pack(id))
             return false;
         if (e && depends_on_template_parameter(entity_table[e].type))
@@ -523,12 +523,12 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
         named = lookup_qualified(scope.entity, tokens.identifier(name.token()),
                                  LookupFilter::Any);
     }
-    EntityIndex e = index_of(named.unknown_entity);
+    Optional<sema::Declared> e = named.unknown_entity;
     if (!e)
-        e = index_of(named.entity);
-    TemplateRef ct = class_template_of(declared_or_none(e));
+        e = declared_or_none(index_of(named.entity));
+    TemplateRef ct = class_template_of(e);
     if (!ct && alias)
-        ct = alias_template_of(declared_or_none(e));
+        ct = alias_template_of(e);
     if (named.ambiguous || !ct || (!alias && function_templates[ct].is_alias))
         return {};
     /* (the template's name, not a specialization's) */
@@ -660,7 +660,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     if (braced && made_type.is_identifier() && braced.size() == 2) {
         LookupResult named = lookup_unqualified(
             tokens.identifier(made_type.token()), LookupFilter::Any);
-        EntityIndex e = index_of(named.entity);
+        Optional<sema::Declared> e = named.entity;
         if (e && !named.ambiguous && !named.unknown &&
             entity_table[e].kind == Entity::Kind::ClassType) {
             WrittenBinding b;
@@ -673,10 +673,10 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     /* size_t{1}, a typedef-name of a fundamental type: that type, for
        tl <type> */
     if (braced && made_type.is_identifier()) {
-        EntityIndex e =
-            index_of(lookup_unqualified(tokens.identifier(made_type.token()),
-                                        LookupFilter::Any)
-                         .entity);
+        Optional<sema::Declared> e =
+            lookup_unqualified(tokens.identifier(made_type.token()),
+                               LookupFilter::Any)
+                .entity;
         if (e && entity_table[e].kind == Entity::Kind::TypedefName &&
             type_table[entity_table[e].type.unqualified()].kind ==
                 Type::Kind::Fundamental) {

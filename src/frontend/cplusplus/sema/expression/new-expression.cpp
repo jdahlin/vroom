@@ -495,11 +495,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         TemplateRef ct = class_template_for_deduction(declared_or_none(named));
         if (ct && !function_templates[ct].is_alias && !bound && init &&
             !init.is_token()) {
-            EntityIndex deduced_c{};
-            Optional<sema::Declared> deduced_c_out =
-                declared_or_none(deduced_c);
+            Optional<sema::Declared> deduced_c;
+            Optional<sema::Declared> deduced_c_out = deduced_c;
             VTRY(dr, deduced_class(init, ct, deduced_c_out));
-            deduced_c = index_of(deduced_c_out);
+            deduced_c = declared_or_none(index_of(deduced_c_out));
             if (deduced_c)
                 type = add_cv(entity_table[deduced_c].type, type.cv());
         }

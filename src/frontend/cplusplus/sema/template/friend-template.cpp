@@ -176,22 +176,20 @@ SemanticAnalysis::friend_member_template(sema::Class c, TemplateDeclaration n,
 {
     VTRY_VALUE(ns,
                nested_name_specifier(first_element(elaborated.elements(1))));
-    EntityIndex prior = {};
+    Optional<sema::Declared> prior = {};
     if (!ns.entity.global() && !ns.dependent && elaborated.size() == 3 &&
         first_element(elaborated.elements(2)).is_identifier() &&
         entity_table[ns.entity].kind == Entity::Kind::ClassType)
-        prior = entity_table.find(
+        prior = declared_or_none(entity_table.find(
             ns.entity,
-            tokens.identifier(first_element(elaborated.elements(2)).token()));
-    if (!prior || !class_template_of(declared_or_none(prior)))
+            tokens.identifier(first_element(elaborated.elements(2)).token())));
+    if (!prior || !class_template_of(prior))
         return not_supported_because(n, "temp.friend",
                                      "a friend member template of a class "
                                      "that declares no class template of its "
                                      "name");
     befriend_template(
-        c, declared_of(
-               function_templates[class_template_of(declared_or_none(prior))]
-                   .entity));
+        c, declared_of(function_templates[class_template_of(prior)].entity));
     return AnalysisResult::WellFormed;
 }
 
@@ -254,14 +252,13 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
            namespace is found by a qualified name of it
            (::nlohmann::json_pointer, declared in an inline namespace) */
         LookupResult q = lookup_qualified(scope, name, LookupFilter::Any);
-        EntityIndex found = index_of(q.entity);
+        Optional<sema::Declared> found = q.entity;
         if (!found)
-            found = index_of(q.unknown_entity);
-        if (found && class_template_of(declared_or_none(found))) {
+            found = declared_or_none(index_of(q.unknown_entity));
+        if (found && class_template_of(found)) {
             befriend_template(
-                c, declared_of(function_templates[class_template_of(
-                                                      declared_or_none(found))]
-                                   .entity));
+                c, declared_of(
+                       function_templates[class_template_of(found)].entity));
             return AnalysisResult::WellFormed;
         }
     }

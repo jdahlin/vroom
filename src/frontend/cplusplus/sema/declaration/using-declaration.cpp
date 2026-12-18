@@ -624,9 +624,9 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
              u++) {
             if (tokens[u].kind != TokenKind::Identifier)
                 continue;
-            EntityIndex e = index_of(
+            Optional<sema::Declared> e =
                 lookup_unqualified(tokens.identifier(u), LookupFilter::Any)
-                    .entity);
+                    .entity;
             bound = bound || (e && entity_table[e].argument_bound);
         }
         if (bound)

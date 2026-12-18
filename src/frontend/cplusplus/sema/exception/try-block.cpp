@@ -123,7 +123,7 @@ AnalysisResult SemanticAnalysis::handlers(
     SyntaxElement n, CheckedSpan<const SyntaxElement> parts,
     SemanticIndex &built, Optional<sema::Declared> conflicts_declared)
 {
-    EntityIndex conflicts = index_of(conflicts_declared);
+    Optional<sema::Declared> conflicts = conflicts_declared;
     AnalysisResult result = AnalysisResult::WellFormed;
     OwnedArray<SemanticIndex> handled;
     OwnedArray<SyntaxElement> items;
@@ -148,8 +148,7 @@ AnalysisResult SemanticAnalysis::handlers(
                                      jump_region_parents.size());
         ScopedValue<uint32_t> in_handler(function_state.jump_handler,
                                          function_state.jump_region);
-        result = worse(
-            result, handler(Handler(item), one, declared_or_none(conflicts)));
+        result = worse(result, handler(Handler(item), one, conflicts));
         handled.append(one);
     }
     built = statement_node(SemanticNode::Kind::TryStatement, first_token(n));
@@ -170,7 +169,7 @@ AnalysisResult
 SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                           Optional<sema::Declared> conflicts_declared)
 {
-    EntityIndex conflicts = index_of(conflicts_declared);
+    Optional<sema::Declared> conflicts = conflicts_declared;
     if (n.size() != 5 ||
         !first_element(n.elements(2)).is(SyntaxKind::ExceptionDeclaration) ||
         !last_element(n.elements()).is(SyntaxKind::CompoundStatement))
@@ -178,7 +177,7 @@ SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                                      "a handler of unexpected shape");
     SyntaxElement declaration = first_element(n.elements(2));
     ScopedValue in_handler(current_scope);
-    open_scope(declared_or_none(conflicts), false);
+    open_scope(conflicts, false);
     AnalysisResult result = AnalysisResult::WellFormed;
     EntityIndex variable = {};
     SemanticIndex declared = {};

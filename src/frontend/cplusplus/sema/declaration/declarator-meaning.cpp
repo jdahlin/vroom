@@ -478,9 +478,9 @@ uint32_t SemanticAnalysis::size_of_parameter_structure(SyntaxRef n)
         return 0;
     LookupResult x = lookup_unqualified(tokens.identifier(operand.token()),
                                         LookupFilter::Any);
-    EntityIndex named = index_of(x.entity);
+    Optional<sema::Declared> named = x.entity;
     if (!named)
-        named = index_of(x.unknown_entity);
+        named = declared_or_none(index_of(x.unknown_entity));
     if (!named || !entity_table[named].template_record ||
         entity_table[named].held_by_template)
         return 0;
@@ -612,9 +612,9 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
         /* (a member of a class template's instantiation, to<N> of
            variant<int, char>, and its pack: another one in each) */
         uint64_t instantiated = 0;
-        EntityIndex named = index_of(x.entity);
+        Optional<sema::Declared> named = x.entity;
         if (!named)
-            named = index_of(x.unknown_entity);
+            named = declared_or_none(index_of(x.unknown_entity));
         if (named && is_class_entity(entity_table[named].enclosing) &&
             entity_table[entity_table[named].enclosing].instantiation)
             instantiated = entity_table[named].enclosing.index();

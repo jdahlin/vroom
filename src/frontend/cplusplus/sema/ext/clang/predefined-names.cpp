@@ -1162,12 +1162,12 @@ bool SemanticAnalysis::note_preferred_names(sema::TemplateName t,
             return false;
         if (k + 3 < end && spelled_token(*this, k + 1, "::") &&
             tokens[k + 2].kind == TokenKind::Identifier) {
-            EntityIndex scope = index_of(
+            Optional<sema::Declared> scope =
                 lookup_unqualified(tokens.identifier(k), LookupFilter::Any)
-                    .entity);
-            if (!scope || !is_namespace(declared_or_none(scope)))
+                    .entity;
+            if (!scope || !is_namespace(scope))
                 return false;
-            found = index_of(lookup_qualified(scope_at(scope),
+            found = index_of(lookup_qualified(scope_at(index_of(scope)),
                                               tokens.identifier(k + 2),
                                               LookupFilter::Any)
                                  .entity);

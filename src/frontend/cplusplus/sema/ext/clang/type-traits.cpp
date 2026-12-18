@@ -1463,12 +1463,12 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
                                      "argument not written as a single name");
     LookupResult x =
         lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
-    EntityIndex b = index_of(x.entity);
+    Optional<sema::Declared> b = x.entity;
     if (!b)
-        b = index_of(x.unknown_entity);
-    TemplateRef t = class_template_of(declared_or_none(b));
+        b = declared_or_none(index_of(x.unknown_entity));
+    TemplateRef t = class_template_of(b);
     if (!t)
-        t = alias_template_of(declared_or_none(b));
+        t = alias_template_of(b);
     if (!t)
         return not_supported_because(id, "ext.clang",
                                      "__make_integer_seq with a name that is "

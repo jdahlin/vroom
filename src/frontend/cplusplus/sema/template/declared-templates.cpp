@@ -1131,11 +1131,11 @@ TemplateRef
 SemanticAnalysis::function_template_of(Optional<sema::Declared> held_declared,
                                        bool member) const
 {
-    EntityIndex held = index_of(held_declared);
+    Optional<sema::Declared> held = held_declared;
     if (!held)
         return 0;
     const RecordChains &chains = held_templates();
-    for (uint32_t i = chains.first(held); i; i = chains.after(i)) {
+    for (uint32_t i = chains.first(index_of(held)); i; i = chains.after(i)) {
         const FunctionTemplate &f =
             function_templates[TemplateRef::from_number(i)];
         if (!f.unusable && !f.is_class && !f.is_alias && !f.is_variable &&
@@ -1178,8 +1178,8 @@ bool SemanticAnalysis::after_typename(TokenIndex t) const
 bool SemanticAnalysis::nonstatic_member_templates_alone(
     Optional<sema::Declared> e_declared) const
 {
-    EntityIndex e = index_of(e_declared);
-    EntityIndex held = member_templates_of(declared_or_none(e));
+    Optional<sema::Declared> e = e_declared;
+    EntityIndex held = member_templates_of(e);
     if (!member_function_template_of(held))
         return false;
     const RecordChains &chains = held_templates();
@@ -1323,7 +1323,7 @@ void SemanticAnalysis::inline_set_functions(sema::Declared held_declared,
 TemplateRef
 SemanticAnalysis::class_template_of(Optional<sema::Declared> e_declared) const
 {
-    EntityIndex e = index_of(e_declared);
+    Optional<sema::Declared> e = e_declared;
     if (!e)
         return 0;
     /* [temp.local]/1: "the injected-class-name can be used as a
@@ -1332,15 +1332,15 @@ SemanticAnalysis::class_template_of(Optional<sema::Declared> e_declared) const
        specialization" */
     if (entity_table[e].kind == Entity::Kind::ClassType &&
         entity_table[e].instantiation)
-        return entity_table[specialized_template(e)].template_record;
-    return template_of_form(declared_or_none(e), &FunctionTemplate::is_class);
+        return entity_table[specialized_template(index_of(e))].template_record;
+    return template_of_form(e, &FunctionTemplate::is_class);
 }
 
 TemplateRef
 SemanticAnalysis::alias_template_of(Optional<sema::Declared> e_declared) const
 {
-    EntityIndex e = index_of(e_declared);
-    return template_of_form(declared_or_none(e), &FunctionTemplate::is_alias);
+    Optional<sema::Declared> e = e_declared;
+    return template_of_form(e, &FunctionTemplate::is_alias);
 }
 
 /* the usable template of the form (is_class, is_alias, is_variable) whose
@@ -1349,11 +1349,11 @@ TemplateRef
 SemanticAnalysis::template_of_form(Optional<sema::Declared> e_declared,
                                    bool FunctionTemplate::*form) const
 {
-    EntityIndex e = index_of(e_declared);
+    Optional<sema::Declared> e = e_declared;
     if (!e)
         return 0;
     const RecordChains &chains = held_templates();
-    for (uint32_t i = chains.first(e); i; i = chains.after(i))
+    for (uint32_t i = chains.first(index_of(e)); i; i = chains.after(i))
         if (function_templates[TemplateRef::from_number(i)].*form &&
             !function_templates[TemplateRef::from_number(i)].unusable)
             return TemplateRef::from_number(i);
@@ -1908,9 +1908,9 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
         x = lookup_qualified(scope, name, LookupFilter::Any);
     else
         x = lookup_unqualified(name, LookupFilter::Any);
-    EntityIndex named = index_of(x.entity);
+    Optional<sema::Declared> named = x.entity;
     if (!named)
-        named = index_of(x.unknown_entity);
+        named = declared_or_none(index_of(x.unknown_entity));
     bool injected = qualified && !in_destructor_name && named &&
                     !scope.global() && !is_namespace(declared_or_none(scope)) &&
                     entity_table[scope].kind == Entity::Kind::ClassType &&
@@ -1949,9 +1949,9 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
     if (qualified && named && !scope.global() &&
         !is_namespace(declared_or_none(scope)) &&
         entity_table[scope].kind == Entity::Kind::ClassType) {
-        VTRY(allowed,
-             member_access_allowed(template_name.token(), declared_of(named),
-                                   class_or_none(scope)));
+        VTRY(allowed, member_access_allowed(template_name.token(),
+                                            declared_of(index_of(named)),
+                                            class_or_none(scope)));
     }
     if (!named && !qualified && is_builtin_common_type(name))
         return builtin_common_type(id, type);
@@ -1965,16 +1965,15 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
         return builtin_type_pack_element(id, type, cv);
     if (!named && !qualified && is_builtin_make_integer_seq(name))
         return builtin_make_integer_seq(id, type);
-    TemplateRef ct = class_template_of(declared_or_none(named));
+    TemplateRef ct = class_template_of(named);
     if (!ct) {
-        TemplateRef at = alias_template_of(declared_or_none(named));
+        TemplateRef at = alias_template_of(named);
         if (at) {
             used(template_name.token(), function_templates[at].entity);
             return alias_template_type(id, at, type, cv);
         }
         /* [temp.names]: a variable template's template-id is no type */
-        if (named && !x.ambiguous &&
-            variable_template_of(declared_or_none(named)))
+        if (named && !x.ambiguous && variable_template_of(named))
             return ill_formed_at_token(template_name.token(),
                                        "a variable template's name where a "
                                        "type is required",
@@ -1983,15 +1982,14 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
            template's simple-template-id) or a typedef-name (an alias
            template's, [temp.alias]/2); a function template's is neither */
         if (named && !x.ambiguous &&
-            (function_template_of(declared_or_none(named)) ||
-             member_templates_of(declared_or_none(named))) &&
+            (function_template_of(named) || member_templates_of(named)) &&
             after_typename(template_name.token()))
             return ill_formed_at_token(template_name.token(),
                                        "a function template's name where a "
                                        "type is required",
                                        "temp.names");
         AnalysisResult refused = not_supported(id, "temp.names");
-        template_name_detail(template_name.token(), x, declared_or_none(named));
+        template_name_detail(template_name.token(), x, named);
         return refused;
     }
     used(template_name.token(), function_templates[ct].entity);

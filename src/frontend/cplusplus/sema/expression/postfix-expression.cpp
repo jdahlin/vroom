@@ -699,10 +699,10 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             template_name.is_identifier()) {
             LookupResult x = lookup_unqualified(
                 tokens.identifier(template_name.token()), LookupFilter::Any);
-            EntityIndex found = index_of(x.entity);
+            Optional<sema::Declared> found = x.entity;
             if (!found)
-                found = index_of(x.unknown_entity);
-            if (class_template_of(declared_or_none(found))) {
+                found = declared_or_none(index_of(x.unknown_entity));
+            if (class_template_of(found)) {
                 TypeIndex t = {};
                 VTRY(r, template_type(head, {}, false, t));
                 if (type_table[t].kind != Type::Kind::ClassType)
@@ -719,7 +719,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                            (is_builtin_make_integer_seq(spelled) ||
                             is_builtin_type_pack_element(spelled) ||
                             is_builtin_common_type(spelled));
-            if (builtin || alias_template_of(declared_or_none(found))) {
+            if (builtin || alias_template_of(found)) {
                 /* [temp.alias]/2: the alias template-id "is equivalent to
                    the substitution of its template-arguments" in its
                    type: the simple-type-specifier names that type */
@@ -1422,7 +1422,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             /* only a function parameter: another argument may be a
                template's, whose explicit instantiation is analysed after
                its point of instantiation ([temp.point]) */
-            EntityIndex named = index_of(arguments[0].entity);
+            Optional<sema::Declared> named = arguments[0].entity;
             /* (or a prvalue, whose class is made where it is) */
             /* (not in a function template or a specialization, whose
                arguments may be dependent) */

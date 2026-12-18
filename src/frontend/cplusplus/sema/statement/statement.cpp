@@ -545,9 +545,9 @@ SemanticAnalysis::substatement(SyntaxElement s,
                                Optional<sema::Declared> conflicts_declared,
                                SemanticIndex &built)
 {
-    EntityIndex conflicts = index_of(conflicts_declared);
+    Optional<sema::Declared> conflicts = conflicts_declared;
     if (s.is(SyntaxKind::CompoundStatement))
-        return compound_statement(s, declared_or_none(conflicts), built);
+        return compound_statement(s, conflicts, built);
     if (!s.is(SyntaxKind::SimpleDeclaration))
         return statement(s, built);
     SemanticIndex declaration = {};
@@ -555,7 +555,7 @@ SemanticAnalysis::substatement(SyntaxElement s,
     {
         ScopedValue in_block(current_scope);
         ScopedValue claimable(declarations_claimable);
-        open_scope(declared_or_none(conflicts), false);
+        open_scope(conflicts, false);
         /* a claim just after it would be outside the implied block */
         declarations_claimable = false;
         r = statement(s, declaration);

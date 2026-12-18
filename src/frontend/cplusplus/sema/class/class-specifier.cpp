@@ -1968,7 +1968,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         if (parts.template_keyword && instantiation_depth) {
             SyntaxElement name =
                 parts.template_id.simple_template_id().template_name();
-            EntityIndex named{};
+            Optional<sema::Declared> named;
             if (name) {
                 uint32_t identifier = tokens.identifier(name.token());
                 LookupResult x;
@@ -1976,15 +1976,15 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                     x = lookup_qualified(scope, identifier, LookupFilter::Any);
                 else
                     x = lookup_unqualified(identifier, LookupFilter::Any);
-                named = index_of(x.entity);
+                named = declared_or_none(index_of(x.entity));
                 if (!named)
-                    named = index_of(x.unknown_entity);
+                    named = declared_or_none(index_of(x.unknown_entity));
             }
             if (!named)
                 return not_supported_because(
                     n, "dcl.type.elab",
                     "an elaborated-type-specifier of an unhandled form");
-            if (alias_template_of(declared_or_none(named)))
+            if (alias_template_of(named))
                 return ill_formed(n,
                                   "an elaborated-type-specifier shall not "
                                   "name an alias template",

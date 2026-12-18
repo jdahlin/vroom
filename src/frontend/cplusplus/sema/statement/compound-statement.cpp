@@ -27,9 +27,9 @@ AnalysisResult SemanticAnalysis::compound_statement(
     CompoundStatement n, Optional<sema::Declared> conflicts_declared,
     SemanticIndex &built)
 {
-    EntityIndex conflicts = index_of(conflicts_declared);
+    Optional<sema::Declared> conflicts = conflicts_declared;
     ScopedValue outer(current_scope);
-    open_scope(declared_or_none(conflicts), false);
+    open_scope(conflicts, false);
     AnalysisResult r = block_items(n, built);
     return r;
 }

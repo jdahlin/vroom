@@ -169,12 +169,12 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
         id = DeclaratorParts::of_declaration(d).id;
     if (id && id.is(SyntaxKind::SimpleTemplateId)) {
         LookupResult x;
-        EntityIndex named{};
-        Optional<sema::Declared> named_out = declared_or_none(named);
+        Optional<sema::Declared> named;
+        Optional<sema::Declared> named_out = named;
         template_id_name(id, x, named_out);
-        named = index_of(named_out);
+        named = declared_or_none(index_of(named_out));
         EntityIndex space{};
-        if (named && variable_template_of(declared_or_none(named)))
+        if (named && variable_template_of(named))
             space = entity_table[named].enclosing;
         if (space &&
             entity_table[space].kind == Entity::Kind::NamespaceEntity &&
@@ -593,15 +593,14 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         operator_id = operator_name(m.implemented);
                         lookup_id = operator_id;
                     }
-                    EntityIndex e = entity_table.find(m.qualifier, lookup_id);
+                    Optional<sema::Declared> e = declared_or_none(
+                        entity_table.find(m.qualifier, lookup_id));
                     if (e && entity_table[e].kind == Entity::Kind::Function &&
                         !entity_table[e].details().next_overload)
                         define_waiting_members(class_of(m.qualifier), m.id,
                                                false, operator_id);
-                    match =
-                        overload_of_type(declared_or_none(e), type, cv, ref);
-                    match = most_constrained_of_type(declared_or_none(e),
-                                                     function_or_none(match),
+                    match = overload_of_type(e, type, cv, ref);
+                    match = most_constrained_of_type(e, function_or_none(match),
                                                      type, cv, ref);
                 }
                 /* a constructor or destructor: the class's own, found by

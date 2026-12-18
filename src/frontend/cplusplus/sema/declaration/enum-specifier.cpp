@@ -659,7 +659,7 @@ AnalysisResult
 SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                             TypeIndex &type)
 {
-    EntityIndex e = {};
+    Optional<sema::Declared> e = {};
     /* the parts an enum-head-name in a decl-specifier-seq, beside each
        other in a using-enum-declaration */
     SyntaxElement qualifier = n.nested_name_specifier();
@@ -695,7 +695,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                        "an elaborated enum name shall find a "
                                        "previously declared enumeration",
                                        "basic.lookup.elab");
-        e = index_of(found.entity);
+        e = declared_or_none(index_of(found.entity));
     } else if (identifier) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
            name lookup "ignoring any non-type names" */
@@ -724,14 +724,14 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             return not_supported_because(
                 n, "basic.lookup.elab",
                 "a qualified elaborated enum name that was not found");
-        e = index_of(found.entity);
-        VTRY(allowed, member_access_allowed(t, declared_of(e)));
+        e = declared_or_none(index_of(found.entity));
+        VTRY(allowed, member_access_allowed(t, declared_of(index_of(e))));
     } else {
         return not_supported_because(
             n, "dcl.type.elab",
             "an elaborated enum specifier that is no plain name");
     }
-    return elaborated_enum_type(n, declared_or_none(e), type);
+    return elaborated_enum_type(n, e, type);
 }
 
 } // namespace cplusplus

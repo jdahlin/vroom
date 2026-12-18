@@ -60,8 +60,8 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
 TemplateRef
 SemanticAnalysis::concept_of(Optional<sema::Declared> e_declared) const
 {
-    EntityIndex e = index_of(e_declared);
-    return template_of_form(declared_or_none(e), &FunctionTemplate::is_concept);
+    Optional<sema::Declared> e = e_declared;
+    return template_of_form(e, &FunctionTemplate::is_concept);
 }
 
 /*
@@ -1254,9 +1254,9 @@ EntityIndex SemanticAnalysis::constraint_member(sema::Scope ns,
     if (e)
         return e;
     LookupResult x = lookup_qualified(scope_at(ns), name, LookupFilter::Any);
-    EntityIndex found = index_of(x.entity);
+    Optional<sema::Declared> found = x.entity;
     if (!found)
-        found = index_of(x.unknown_entity);
+        found = declared_or_none(index_of(x.unknown_entity));
     if (found)
         e = entity_table.find(entity_table[found].enclosing, name);
     return e;

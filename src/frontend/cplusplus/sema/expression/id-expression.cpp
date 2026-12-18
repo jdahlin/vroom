@@ -1018,12 +1018,12 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                                        "be chosen from those found in the "
                                        "namespaces",
                                        "namespace.qual");
-        EntityIndex named = index_of(x.entity);
+        Optional<sema::Declared> named = x.entity;
         if (!named)
-            named = index_of(x.unknown_entity);
-        if (TemplateRef ct = concept_of(declared_or_none(named)))
+            named = declared_or_none(index_of(x.unknown_entity));
+        if (TemplateRef ct = concept_of(named))
             return concept_id(id, ct, m);
-        if (TemplateRef vt = variable_template_of(declared_or_none(named)))
+        if (TemplateRef vt = variable_template_of(named))
             return variable_template_id_of(id, vt, m);
         /* [namespace.qual] N::f<A>: a function template's specialization,
            as f<A> (function_template_id_value) */
