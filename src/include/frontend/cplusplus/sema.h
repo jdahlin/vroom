@@ -8785,7 +8785,7 @@ class SemanticAnalysis
        (a number joined to the spelling, which no label of the source has) */
     struct LocalLabel {
         uint32_t name = 0, renamed = 0;
-        TokenIndex begin = {}, end = {};
+        TokenIndex begin, end;
     };
     struct GotoRecord {
         uint32_t name = 0;
@@ -11051,7 +11051,7 @@ class SemanticAnalysis
                      Optional<const struct InheritedCall &> inherited = {});
     void collect_labels(SyntaxElement s);
     /* collect_labels: the block whose declarations are being read */
-    TokenIndex block_begin = {}, block_end = {};
+    TokenIndex block_begin, block_end;
     uint32_t label_name(TokenIndex at);
     AnalysisResult gnu_local_label_declaration(GnuLocalLabelDeclaration n,
                                                SemanticIndex &built);
