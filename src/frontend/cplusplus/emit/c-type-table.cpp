@@ -388,7 +388,7 @@ cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
                                                    debug_type(m.type, at));
     }
     debug_virtual_bases(e, made, at);
-    for (EntityIndex member : analysis.members_of(x)) {
+    for (sema::Field member : analysis.members_of(x)) {
         const Entity &m = analysis.entity_table[member];
         uint32_t f = c_fields[member];
         uint64_t bit_off = m.details().offset * 8;

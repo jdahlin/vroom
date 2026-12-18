@@ -1581,7 +1581,7 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
     Optional<sema::Class> cls = as_class(object);
     if (!cls)
         return false;
-    for (EntityIndex member_index : cls->members()) {
+    for (sema::Field member_index : cls->members()) {
         const Entity &m = entity_table[member_index];
         /* (one whose copy reads nothing is not read, [class.copy.ctor]/14:
            of empty classes and unions of no member [impl.clang]; a union's
@@ -6688,7 +6688,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
                     bool found = false;
                     TypeIndex vt = m.type.unqualified();
                     const auto walked_class = class_of(root_class);
-                    for (EntityIndex vbi : walked_class.virtual_bases()) {
+                    for (sema::Base vbi : walked_class.virtual_bases()) {
                         const Entity &vb = entity_table[vbi];
                         if (vb.type.unqualified() == vt) {
                             offsets[c] += vb.details().offset;

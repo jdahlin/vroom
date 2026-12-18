@@ -86,7 +86,7 @@ bool empty_class(EntityIndex c)
        pointer */
     if (x.details().dynamic)
         return false;
-    for (EntityIndex member_index : a.members_of(x)) {
+    for (sema::Field member_index : a.members_of(x)) {
         const Entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.details().bit_width)
             continue;
@@ -133,10 +133,10 @@ bool pod_for_layout(EntityIndex c)
        on its first declaration, as the constructors) */
     if (a.has_user_constructor_template(a.class_of(c)))
         return false;
-    for (EntityIndex k : a.constructors_of(x))
+    for (sema::Function k : a.constructors_of(x))
         if (!keeps_pod(k))
             return false;
-    for (EntityIndex member_index : a.members_of(x)) {
+    for (sema::Field member_index : a.members_of(x)) {
         const Entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.name)
             continue;
@@ -257,7 +257,7 @@ class ClassLayout
             if (has_empty_subobject(class_of_component(b), false))
                 return true;
         }
-        for (EntityIndex member : analysis.members_of(x)) {
+        for (sema::Field member : analysis.members_of(x)) {
             const Entity &m = table[member];
             EntityIndex inner = class_of_component(m);
             if (!inner || m.base_subobject)
@@ -335,7 +335,7 @@ bool ClassLayout::each_subobject(EntityIndex of, uint64_t at, bool complete,
                             false, f))
             return false;
     }
-    for (EntityIndex member_index : analysis.members_of(x)) {
+    for (sema::Field member_index : analysis.members_of(x)) {
         const Entity &m = table[member_index];
         EntityIndex inner = class_of_component(m);
         if (!inner || m.base_subobject || !has_empty_subobject(inner, true))
@@ -713,7 +713,7 @@ const char *ClassLayout::allocation_of_members()
         if (rule[0])
             return rule;
     }
-    for (EntityIndex member : analysis.members_of(x)) {
+    for (sema::Field member : analysis.members_of(x)) {
         Entity &m = table[member];
         if (m.base_subobject)
             continue;
@@ -939,7 +939,7 @@ bool ClassLayout::zero_size_members_only(const Entity &x) const
         x.details().virtual_base_count)
         return false;
     bool any = false;
-    for (EntityIndex member : analysis.members_of(x)) {
+    for (sema::Field member : analysis.members_of(x)) {
         const Entity &m = table[member];
         if (m.bit_field && !m.details().bit_width)
             continue;

@@ -112,7 +112,7 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
             return Constness::Unknown;
         return implicit_default_constexpr(class_of(k));
     };
-    for (EntityIndex base : cls->bases()) {
+    for (sema::Base base : cls->bases()) {
         Optional<sema::Class> b = as_class(entity_table[base].type);
         if (!b)
             return Constness::Unknown;
@@ -233,7 +233,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
        not literal (clang's __is_literal, llvm-project issue 85550) */
     if (cls->is_union() &&
         !tokens.files.behavior.has(LanguageFeature::ConstexprDestructors)) {
-        for (EntityIndex member_index : cls->members()) {
+        for (sema::Field member_index : cls->members()) {
             QualifiedType m = entity_table[member_index].type;
             m = element_type(m);
             const struct Type &mk = type_table[m.unqualified()];
@@ -259,7 +259,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
                  members == Constness::NotConstant)
             members = Constness::Unknown;
     }
-    for (EntityIndex base : cls->bases())
+    for (sema::Base base : cls->bases())
         members = both(members, literal_type(entity_table[base].type));
     return both(result, members);
 }

@@ -713,7 +713,7 @@ static void dump_layout_claims(TokenStream &tokens, common::Buffer *out)
             common::buffer_append(lines.get(), name.data(), name.size());
             common::buffer_string_append(lines.get(), "\n");
         }
-        for (EntityIndex member : analysis.members_of(x)) {
+        for (sema::Field member : analysis.members_of(x)) {
             const Entity &m = analysis.entity_table[member];
             if (m.base_subobject)
                 continue;

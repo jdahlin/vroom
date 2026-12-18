@@ -135,7 +135,7 @@ bool SemanticAnalysis::default_initializer_pending(sema::Class c) const
     if (!cls)
         return false;
     bool has = false;
-    for (EntityIndex member : cls->members()) {
+    for (sema::Field member : cls->members()) {
         if (entity_table[member].details().default_initializer) {
             has = true;
             break;

@@ -154,7 +154,7 @@ static bool has_empty_subobject(EntityIndex c, unsigned depth)
             return true;
     }
     bool found = false;
-    for (EntityIndex id : analysis.members_of(x)) {
+    for (sema::Field id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
         found = found || (!member.base_subobject &&
                           type_has_empty_subobject(member.type, depth));
@@ -199,7 +199,7 @@ static bool empty_extent_unmodelled(EntityIndex c, unsigned depth)
     const Entity &e = analysis.entity_table[c];
     if (e.details().requested_alignment)
         return true;
-    for (EntityIndex m : analysis.members_of(e)) {
+    for (sema::Field m : analysis.members_of(e)) {
         if (!analysis.entity_table[m].base_subobject)
             return true;
     }
@@ -343,7 +343,7 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
     /* an empty member beside an empty base: MSVC's placement is refused */
     bool has_empty_member = false;
     uint32_t listed_bases = 0;
-    for (EntityIndex id : analysis.members_of(x)) {
+    for (sema::Field id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
         const Type &t = analysis.type_table[member.type.unqualified()];
         if (member.base_subobject) {
@@ -435,7 +435,7 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
     bool dynamic_first_base = false;
     bool dynamic_base = false;
     bool first = true;
-    for (EntityIndex id : analysis.members_of(x)) {
+    for (sema::Field id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
         if (member.base_subobject) {
             const Type &t = analysis.type_table[member.type.unqualified()];
@@ -503,7 +503,7 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
         if (run > 1)
             return false;
         for (int pass = 0; pass < 2; pass++)
-            for (EntityIndex id : analysis.members_of(x)) {
+            for (sema::Field id : analysis.members_of(x)) {
                 const Entity &member = analysis.entity_table[id];
                 const Type &t = analysis.type_table[member.type.unqualified()];
                 bool dynamic_member =
@@ -515,7 +515,7 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
                     placement.append(id);
             }
     } else {
-        for (EntityIndex id : analysis.members_of(x))
+        for (sema::Field id : analysis.members_of(x))
             placement.append(id);
     }
     for (EntityIndex id : placement) {
@@ -667,7 +667,7 @@ static bool holds_no_bytes(EntityIndex c, unsigned depth)
     const Entity &x = analysis.entity_table[c];
     if (depth >= 256 || x.details().dynamic)
         return false;
-    for (EntityIndex id : analysis.members_of(x)) {
+    for (sema::Field id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
         if (member.bit_field)
             return false;
@@ -713,7 +713,7 @@ static bool ends_with_zero_sized(EntityIndex c, unsigned depth)
                 .entity;
         ends = last && ends_with_zero_sized(last, depth + 1);
     }
-    for (EntityIndex id : analysis.members_of(x)) {
+    for (sema::Field id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
         if (member.base_subobject)
             continue;
@@ -841,7 +841,7 @@ static bool class_layout_general(EntityIndex index, MicrosoftLayout &out,
         if (!empty_record(of))
             out.members.append({.entity = id, .offset = offset});
     }
-    for (EntityIndex id : analysis.members_of(x)) {
+    for (sema::Field id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
         if (member.base_subobject)
             continue;
@@ -889,7 +889,7 @@ static bool has_bit_field_or_aligned_member(const Entity &x)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     bool found = false;
-    for (EntityIndex id : analysis.members_of(x)) {
+    for (sema::Field id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
         found = found ||
                 (!member.base_subobject &&

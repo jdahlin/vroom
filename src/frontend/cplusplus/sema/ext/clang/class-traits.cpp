@@ -781,7 +781,7 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
         if (!sub)
             return true;
     }
-    for (EntityIndex base_index : cls->bases()) {
+    for (sema::Base base_index : cls->bases()) {
         const Entity &b = entity_table[base_index];
         bool sub = false;
         if (!class_property_trait(
@@ -1100,7 +1100,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
     };
     OwnedArray<Piece> pieces;
     bool pieces_in_union = false;
-    for (EntityIndex base_index : cls->bases()) {
+    for (sema::Base base_index : cls->bases()) {
         const Entity &b = entity_table[base_index];
         const sema::Class bc =
             class_of(type_table[b.type.unqualified()].entity);
@@ -1647,10 +1647,10 @@ bool SemanticAnalysis::holds_data_member_pointer(QualifiedType t) const
     Optional<sema::Class> cls = as_class(r.entity);
     if (!cls)
         return false;
-    for (EntityIndex member_index : cls->members())
+    for (sema::Field member_index : cls->members())
         if (holds_data_member_pointer(entity_table[member_index].type))
             return true;
-    for (EntityIndex vbase : cls->virtual_bases())
+    for (sema::Base vbase : cls->virtual_bases())
         if (holds_data_member_pointer(entity_table[vbase].type))
             return true;
     return false;
@@ -1774,7 +1774,7 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         known = false;
         return false;
     }
-    for (EntityIndex base_index : cls->bases()) {
+    for (sema::Base base_index : cls->bases()) {
         const Entity &b = entity_table[base_index];
         if (!relocatable_type(b.type, cpp26, known) || !known)
             return false;
