@@ -1642,6 +1642,22 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(sema::Class c,
         if (*misfit)
             return ill_formed(n, misfit, "class.compare.default");
     }
+    /* [class.eq]/1, [class.compare.secondary]/1: a defaulted == or
+       secondary comparison operator has the declared return type bool */
+    if (m.has_id && m.operator_function &&
+        m.implemented != PreprocessingOpOrPunc::Spaceship &&
+        comparison_operator_name(operator_name(m.implemented)) &&
+        type_table[type.unqualified()].kind == Type::Kind::Function) {
+        QualifiedType returned = type_table[type.unqualified()].operand;
+        if (!depends_on_template_parameter(returned) &&
+            !contains_placeholder(returned) &&
+            (returned.cv() != cv_none ||
+             fundamental_of(returned) != FundamentalType::Bool))
+            return ill_formed(n,
+                              "the return type of a defaulted equality or "
+                              "relational comparison operator shall be bool",
+                              "class.eq");
+    }
     if (m.has_id && m.operator_function &&
         m.implemented != PreprocessingOpOrPunc::Equal)
         return not_supported_because(

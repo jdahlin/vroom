@@ -263,9 +263,69 @@ bool SemanticAnalysis::may_throw_comparison(SemanticIndex node) const
     case SemanticNode::Kind::Constant:
     case SemanticNode::Kind::Entity:
         return false;
+    /* (a defaulted <=>'s statements) */
+    case SemanticNode::Kind::Block: {
+        auto block = x.as<SemanticNode::Kind::Block>();
+        NodeList items = semantics.nodes(block.statements_first());
+        for (uint32_t k = 0; k < block.statements_count(); k++)
+            if (may_throw_comparison(items[k]))
+                return true;
+        return false;
+    }
+    case SemanticNode::Kind::ReturnStatement:
+        return may_throw_comparison(
+            x.as<SemanticNode::Kind::ReturnStatement>().operand());
+    case SemanticNode::Kind::DeclarationStatement:
+        return may_throw_comparison(
+            x.as<SemanticNode::Kind::DeclarationStatement>().initializer());
+    case SemanticNode::Kind::IfStatement: {
+        auto chosen = x.as<SemanticNode::Kind::IfStatement>();
+        if (may_throw_comparison(chosen.condition()) ||
+            may_throw_comparison(chosen.substatement()))
+            return true;
+        return chosen.otherwise() && may_throw_comparison(chosen.otherwise());
+    }
     case SemanticNode::Kind::Conversion:
         return may_throw_comparison(
             x.as<SemanticNode::Kind::Conversion>().operand());
+    case SemanticNode::Kind::Member:
+        return may_throw_comparison(
+            x.as<SemanticNode::Kind::Member>().object());
+    case SemanticNode::Kind::Address:
+        return may_throw_comparison(
+            x.as<SemanticNode::Kind::Address>().operand());
+    case SemanticNode::Kind::BindReference:
+        return may_throw_comparison(
+            x.as<SemanticNode::Kind::BindReference>().operand());
+    case SemanticNode::Kind::Indirection:
+        return may_throw_comparison(
+            x.as<SemanticNode::Kind::Indirection>().operand());
+    case SemanticNode::Kind::InitializerList: {
+        auto list = x.as<SemanticNode::Kind::InitializerList>();
+        NodeList items = semantics.nodes(list.elements_first());
+        for (uint32_t k = 0; k < list.elements_count(); k++)
+            if (may_throw_comparison(items[k]))
+                return true;
+        return false;
+    }
+    case SemanticNode::Kind::Conditional: {
+        auto chosen = x.as<SemanticNode::Kind::Conditional>();
+        return may_throw_comparison(chosen.condition()) ||
+               may_throw_comparison(chosen.when_true()) ||
+               may_throw_comparison(chosen.when_false());
+    }
+    /* (the copy of a comparison category value: its implicit constructor
+       is non-throwing, [except.spec]/7) */
+    case SemanticNode::Kind::Construct: {
+        auto built = x.as<SemanticNode::Kind::Construct>();
+        if (built.constructor() && !entity_table[built.constructor()].implicit)
+            return true;
+        NodeList items = semantics.nodes(built.arguments_first());
+        for (uint32_t k = 0; k < built.arguments_count(); k++)
+            if (may_throw_comparison(items[k]))
+                return true;
+        return false;
+    }
     case SemanticNode::Kind::Unary:
         return may_throw_comparison(
             x.as<SemanticNode::Kind::Unary>().operand());
@@ -318,6 +378,14 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
     AnalysisResult r =
         binary_of(current_declaration, at, PreprocessingOpOrPunc::Spaceship,
                   SyntaxElement(), x, SyntaxElement(), y, compared);
+    /* [class.spaceship]/1: with no usable x_i <=> y_i and R a standard
+       comparison category, the synthesized three-way comparison of == and
+       < (no synthesis for another R: deleted) */
+    if (r == AnalysisResult::IllFormed && comparison_category(category) &&
+        !declares_three_way(x.type)) {
+        diagnostics.discard_since(issued);
+        r = synthesized_three_way(at, x, y, category, compared);
+    }
     if (r == AnalysisResult::WellFormed &&
         compared.type.unqualified() != category.unqualified())
         r = implicit_conversion(current_declaration, compared, category, false);
@@ -359,21 +427,16 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
     return AnalysisResult::WellFormed;
 }
 
-/*
- * [class.spaceship]/2: "Otherwise, the return value is static_cast<R>(0
- * <=> 0)", the category's `equal` (`equivalent` for the weak and partial
- * orderings); the body is the statements the subobjects made, then that
- * return.  Implicitly constexpr as ==.
- */
-AnalysisResult SemanticAnalysis::defaulted_three_way_end(
-    TokenIndex at, const OwnedArray<uint32_t> &parameters, bool of_class,
-    QualifiedType category, OwnedArray<SemanticIndex> &statements,
-    bool constant, bool equality_compatible, SemanticIndex &block)
+/* the value name (less, equal, ...) of the comparison category type
+   source, as a prvalue of the category type category (by static_cast when
+   they differ): its node */
+AnalysisResult SemanticAnalysis::category_value(TokenIndex at,
+                                                QualifiedType category,
+                                                QualifiedType source,
+                                                const char *name,
+                                                SemanticIndex &out)
 {
-    const sema::Class c = class_of(category);
-    const char *name = "equivalent";
-    if (comparison_category(category) == 1)
-        name = "equal";
+    const sema::Class c = class_of(source);
     bool ambiguous = false;
     EntityIndex e =
         class_member_lookup(c,
@@ -387,10 +450,138 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
             "a comparison category type without the expected result member");
     ExpressionMeaning value;
     VTRY(r, named_entity(at, declared_of(e), value, false));
+    if (source.unqualified() != category.unqualified()) {
+        AnalysisResult converted =
+            explicit_conversion(SyntaxRef(current_declaration), category, value,
+                                CastKinds{CastKind::Static});
+        if (converted != AnalysisResult::WellFormed)
+            return converted;
+    }
     VTRY_VALUE(result, initialize_with(current_declaration, value, category,
                                        InitForm::Copy));
+    out = result.node;
+    return AnalysisResult::WellFormed;
+}
+
+/*
+ * [class.spaceship]/1: "The synthesized three-way comparison of type R
+ * ... of glvalues a and b of the same type is defined as follows: ... if R
+ * is strong_ordering or weak_ordering: a == b ? R::equal (equivalent) : a
+ * < b ? R::less : R::greater; partial_ordering: a == b ?
+ * R::equivalent : a < b ? R::less : b < a ? R::greater : R::unordered;
+ * otherwise the synthesized three-way comparison is not defined" (then
+ * deleted, [class.spaceship]/2): that conditional expression, in out.
+ */
+AnalysisResult SemanticAnalysis::synthesized_three_way(TokenIndex at,
+                                                       ExpressionMeaning x,
+                                                       ExpressionMeaning y,
+                                                       QualifiedType category,
+                                                       ExpressionMeaning &out)
+{
+    const bool partial = comparison_category_name(category, "partial_ordering");
+    const bool strong = comparison_category_name(category, "strong_ordering");
+    /* the tests a == b, a < b, b < a and the values they choose, the last
+       value the one chosen when every test is false */
+    std::array<ExpressionMeaning, 3> tests;
+    const std::array<PreprocessingOpOrPunc, 3> ops = {
+        PreprocessingOpOrPunc::EqualEqual, PreprocessingOpOrPunc::Less,
+        PreprocessingOpOrPunc::Less};
+    std::array<const char *, 4> names = {"equivalent", "less", "greater",
+                                         "unordered"};
+    if (strong)
+        names[0] = "equal";
+    size_t count = 2;
+    if (partial)
+        count = 3;
+    for (size_t k = 0; k < count; k++) {
+        size_t issued = diagnostics.messages.size();
+        AnalysisResult r = AnalysisResult::WellFormed;
+        {
+            DiagnosticsSuppressed hush(diagnostics);
+            if (k == 2)
+                r = binary_of(current_declaration, at, ops[k], SyntaxElement(),
+                              y, SyntaxElement(), x, tests[k]);
+            else
+                r = binary_of(current_declaration, at, ops[k], SyntaxElement(),
+                              x, SyntaxElement(), y, tests[k]);
+            if (r == AnalysisResult::WellFormed)
+                r = contextual_bool(current_declaration, tests[k]);
+        }
+        diagnostics.discard_since(issued);
+        /* (deleted when no == or < is usable, but whether it is not, or a
+           <=> was not yet usable (its return type not deduced) or not
+           found, is not known here) */
+        if (r == AnalysisResult::IllFormed)
+            return not_supported_because(
+                current_declaration, "class.spaceship",
+                "a defaulted <=> whose subobject has no usable <=>, == or <");
+        VTRY(tested, r);
+    }
+    /* built from the innermost: the value when every test is false */
+    SemanticIndex value;
+    VTRY(last, category_value(at, category, category, names[count], value));
+    for (size_t k = count; k-- > 0;) {
+        SemanticIndex chosen;
+        VTRY(v, category_value(at, category, category, names[k], chosen));
+        ExpressionMeaning m;
+        m.type = QualifiedType::make(category.unqualified(), cv_none);
+        m.category = ValueCategory::Prvalue;
+        m.evaluation = Constness::Unknown;
+        const NodeOperands third = {.c = value};
+        value = expression_node(SemanticNode::Kind::Conditional, m, at,
+                                tests[k].node, chosen, 0, &third);
+        m.node = value;
+        out = m;
+    }
+    return AnalysisResult::WellFormed;
+}
+
+/* std::strong_ordering, beside the comparison category type category */
+Optional<QualifiedType>
+SemanticAnalysis::strong_ordering_beside(QualifiedType category)
+{
+    if (comparison_category_name(category, "strong_ordering"))
+        return category;
+    const sema::Class c = class_of(type_table[category.unqualified()].entity);
+    EntityIndex found = entity_table.find(
+        c.enclosing().index(),
+        tokens.files.identifiers.intern("strong_ordering", 15) + 1);
+    if (!found || entity_table[found].kind != Entity::Kind::ClassType)
+        return {};
+    return QualifiedType::make(entity_table[found].type.unqualified(), cv_none);
+}
+
+/* whether the comparison category type t is std::NAME */
+bool SemanticAnalysis::comparison_category_name(QualifiedType t,
+                                                const char *name)
+{
+    const struct Type &k = type_table[t.unqualified()];
+    return k.kind == Type::Kind::ClassType &&
+           class_of(k.entity).name() ==
+               tokens.files.identifiers.intern(
+                   name, static_cast<uint32_t>(strlen(name))) +
+                   1;
+}
+
+/*
+ * [class.spaceship]/2: "Otherwise, the return value is
+ * static_cast<R>(std::strong_ordering::equal)"; the body is the statements
+ * the subobjects made, then that return.  Implicitly constexpr as ==.
+ */
+AnalysisResult SemanticAnalysis::defaulted_three_way_end(
+    TokenIndex at, const OwnedArray<uint32_t> &parameters, bool of_class,
+    QualifiedType category, OwnedArray<SemanticIndex> &statements,
+    bool constant, bool equality_compatible, SemanticIndex &block)
+{
+    Optional<QualifiedType> strong = strong_ordering_beside(category);
+    if (!strong)
+        return not_supported_because(
+            current_declaration, "class.spaceship",
+            "a comparison category type without std::strong_ordering");
+    SemanticIndex equal;
+    VTRY(r, category_value(at, category, strong.value(), "equal", equal));
     statements.append(
-        statement_node(SemanticNode::Kind::ReturnStatement, at, result.node));
+        statement_node(SemanticNode::Kind::ReturnStatement, at, equal));
     bool literal = constant;
     for (size_t k = 0; k < parameters.size(); k++)
         if (!(of_class && k == 0) &&
@@ -412,6 +603,21 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
                           "constexpr-compatible",
                           "class.compare.default");
     block = block_statement(at, statements);
+    /* [except.spec]/7: its implicit exception specification is
+       non-throwing unless a comparison it makes calls a function that is
+       not (a member's as a friend's: none written) */
+    if (!entity_table[last_declared].exceptions.written) {
+        bool non_throwing = !may_throw_comparison(block);
+        Entity &f = entity_table[last_declared];
+        f.exceptions.allows = ExceptionSpecification::Allowance::All;
+        if (non_throwing)
+            f.exceptions.allows = ExceptionSpecification::Allowance::None;
+        if (non_throwing && tokens.files.behavior.has(
+                                LanguageFeature::ExceptionSpecificationInType))
+            f.type = QualifiedType::make(
+                type_table.function_non_throwing(f.type.unqualified(), true),
+                f.type.cv());
+    }
     return AnalysisResult::WellFormed;
 }
 
@@ -552,6 +758,16 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             operator_name(PreprocessingOpOrPunc::ExclamationEqual) ||
         relational_operator_name(entity_table[last_declared].name))
         return defaulted_secondary(at, parameters, of_class, block);
+    /* [class.compare.default]/2: "A defaulted comparison operator function
+       for class C is defined as deleted if any non-static data member of C
+       is of reference type or C has variant members" (a union's, or an
+       anonymous union's; an anonymous struct's members are C's) */
+    if (reference_or_variant_member(compared)) {
+        entity_table[last_declared].deleted = true;
+        OwnedArray<SemanticIndex> none;
+        block = block_statement(at, none);
+        return AnalysisResult::WellFormed;
+    }
     /* [class.eq]/3: the expanded list of subobjects: the direct base
        classes in order, then the members ([class.compare.default]/6) */
     if (compared.has_virtual_bases())
@@ -730,8 +946,15 @@ bool SemanticAnalysis::defaulted_member_equality(sema::Class c, SyntaxElement d,
         f.parameter_count != 1 || f.operand.cv())
         return false;
     bool three_way = m.implemented == PreprocessingOpOrPunc::Spaceship;
+    /* (another return type R is a static_cast<R> of the subobjects' <=>,
+       [class.spaceship]/1, not followed; whatever R, the function is
+       deleted when [class.compare.default]/2 makes it so: a reference
+       member declared before it stays one) */
     if (three_way && !comparison_category(f.operand) &&
-        !(f.operand == placeholder_type(false)))
+        !(f.operand == placeholder_type(false)) &&
+        !(f.operand.cv() == cv_none &&
+          type_table[f.operand.unqualified()].kind == Type::Kind::Fundamental &&
+          reference_or_variant_member(c)))
         return false;
     if (!three_way && fundamental_of(f.operand) != FundamentalType::Bool)
         return false;
@@ -901,6 +1124,50 @@ SemanticAnalysis::defaulted_comparison_misfit(sema::Class c, uint32_t name,
         return "a defaulted == or secondary comparison operator function "
                "has the declared return type bool";
     return "";
+}
+
+/* [class.compare.default]/2: whether c has a non-static data member of
+   reference type or a variant member */
+bool SemanticAnalysis::reference_or_variant_member(sema::Class c)
+{
+    const Entity &x = entity_table[c];
+    /* (a union's members are variant members: one with none has none) */
+    for (sema::Field member : members_of(x)) {
+        if (c.is_union())
+            return true;
+        Type::Kind k = type_table[member.type().unqualified()].kind;
+        if (k == Type::Kind::LvalueReference ||
+            k == Type::Kind::RvalueReference)
+            return true;
+        if (k != Type::Kind::ClassType)
+            continue;
+        Optional<sema::Class> inner =
+            as_class(type_table[member.type().unqualified()].entity);
+        if (inner && inner->is_anonymous() &&
+            reference_or_variant_member(inner.value()))
+            return true;
+    }
+    return false;
+}
+
+/* whether an operator<=> is declared for the type t: a member of its
+   class or a function (a friend among them) of the class's namespace.
+   [class.spaceship]/1's synthesis is for x <=> y that has no usable
+   function, which a declared one may be without being viable; only a type
+   with none is synthesized here */
+bool SemanticAnalysis::declares_three_way(QualifiedType t)
+{
+    const struct Type &k = type_table[t.unqualified()];
+    if (k.kind != Type::Kind::ClassType)
+        return true;
+    uint32_t name = operator_name(PreprocessingOpOrPunc::Spaceship);
+    if (entity_table.find(k.entity, name))
+        return true;
+    for (EntityIndex s = entity_table[k.entity].enclosing; s;
+         s = entity_table[s].enclosing)
+        if (entity_table.find(s, name))
+            return true;
+    return static_cast<bool>(entity_table.find(0, name));
 }
 
 } // namespace cplusplus

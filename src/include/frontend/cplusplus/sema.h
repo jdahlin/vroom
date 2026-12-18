@@ -4931,6 +4931,7 @@ class SemanticAnalysis
     bool defaulted_equality_subobjects(sema::Class c, bool &answer);
     bool defaulted_equality_declared(sema::Class c, uint32_t name,
                                      QualifiedType type);
+    bool reference_or_variant_member(sema::Class c);
     bool defaulted_member_equality(sema::Class c, SyntaxElement d,
                                    const Specified &s);
     bool comparison_operator_name(uint32_t name);
@@ -4963,6 +4964,16 @@ class SemanticAnalysis
         QualifiedType category, OwnedArray<SemanticIndex> &statements,
         bool constant, bool equality_compatible, SemanticIndex &block);
     int comparison_category(QualifiedType t);
+    bool comparison_category_name(QualifiedType t, const char *name);
+    bool declares_three_way(QualifiedType t);
+    Optional<QualifiedType> strong_ordering_beside(QualifiedType category);
+    AnalysisResult category_value(TokenIndex at, QualifiedType category,
+                                  QualifiedType source, const char *name,
+                                  SemanticIndex &out);
+    AnalysisResult synthesized_three_way(TokenIndex at, ExpressionMeaning x,
+                                         ExpressionMeaning y,
+                                         QualifiedType category,
+                                         ExpressionMeaning &out);
     /* whether the && chain of comparisons node calls a function that is not
        constexpr ([dcl.fct.def.default]/3's constexpr-compatible) */
     bool calls_non_constexpr(SemanticIndex node) const;
