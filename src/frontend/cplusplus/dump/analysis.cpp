@@ -173,6 +173,16 @@ bool dump_analysis_selftest(common::Buffer *out)
     return ok;
 }
 
+static bool is_pointer_size_keyword(const char *s, size_t n)
+{
+    if (n == 7)
+        return !memcmp(s, "__ptr32", 7) || !memcmp(s, "__ptr64", 7);
+    if (n == 6)
+        return !memcmp(s, "_ptr32", 6) || !memcmp(s, "_ptr64", 6) ||
+               !memcmp(s, "__sptr", 6) || !memcmp(s, "__uptr", 6);
+    return false;
+}
+
 /*
  * declaration-claims: per declared name
  *
@@ -206,14 +216,26 @@ static void dump_declaration_claims(const SyntaxTree &tree, TokenStream &tokens,
         for (TokenIndex t = node.first_token; t < node.end_token; t++)
             if (tokens.expansion(t))
                 from_macro = true;
-        claim.clear();
-        if (from_macro ||
-            !write_type_claim(analysis.type_table, d.type, claim.get()))
-            continue;
+        /* [ext:ms_pointer_size] __ptr32, __ptr64, __sptr and __uptr are type
+           sugar for clang, whose canonical type of `int *const __ptr64` has
+           lost the const and of a __ptr32 pointer is `__sptr __ptr32 int *`;
+           the types here have no such attributes */
         TokenIndex last = node.end_token - 1;
         auto body = d.declaration.function_definition().function_body();
         if (body && !body.function_try_block())
             last = tree[body.index()].first_token - 1;
+        bool pointer_size = false;
+        OwnedBuffer spelled;
+        for (TokenIndex t = node.first_token; t <= last; t++) {
+            spelled.clear();
+            tokens.spelling(t, spelled.get());
+            pointer_size |=
+                is_pointer_size_keyword(spelled.data(), spelled.size());
+        }
+        claim.clear();
+        if (from_macro || pointer_size ||
+            !write_type_claim(analysis.type_table, d.type, claim.get()))
+            continue;
         SourcePosition end = tokens.position(node.end_token - 1);
         uint32_t extent = tokens.preprocessing(node.end_token - 1).extent;
         print(out, end.file_name, "\t", tokens.position(node.first_token).line,
