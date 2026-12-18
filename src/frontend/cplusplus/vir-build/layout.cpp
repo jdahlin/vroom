@@ -102,7 +102,10 @@ QualifiedType unqualified(QualifiedType t)
 
 bool Emitter::volatile_wide(QualifiedType t) const
 {
-    return t.cv().has(cv_volatile) && wide_kind(unqualified(t)) != Wide::None;
+    /* (a volatile vector is its bytes in memory too, no SSA value) */
+    return t.cv().has(cv_volatile) &&
+           (wide_kind(unqualified(t)) != Wide::None ||
+            is_vector_kind(record(t).kind));
 }
 
 /* each word accessed once, as volatile ([dcl.type.cv]/5) */

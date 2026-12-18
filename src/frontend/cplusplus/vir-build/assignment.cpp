@@ -323,8 +323,6 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
     bool bits = left.kind == SemanticNode::Kind::Member &&
                 a.entity_table[left.entity_b()].bit_field;
     auto assigned = preprocessing_op_or_punc_primary(n.operator_token());
-    if (is_vector_kind(k) && target.cv().has(cv_volatile))
-        return refuse("a volatile vector");
     if (volatile_wide(target) &&
         !(assignment_node.initializes() || assignment_node.member_store()) &&
         assigned == PreprocessingOpOrPunc::Equal) {
@@ -342,7 +340,8 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
     }
     if (volatile_wide(target) &&
         !(assignment_node.initializes() || assignment_node.member_store()))
-        return refuse("a compound assignment to a volatile wide object");
+        return refuse(
+            "a compound assignment to a volatile vector or wide object");
     if (k == Type::Kind::Atomic &&
         !(assignment_node.initializes() || assignment_node.member_store()))
         return atomic_assignment(n, p);
