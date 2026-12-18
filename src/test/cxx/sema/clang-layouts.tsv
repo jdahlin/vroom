@@ -60094,6 +60094,27 @@ R<int>	1,1,1
 B	1,1,1
 C	1,0,1	base:0:B
 R	1,1,1
+@	src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	-std=c++20
+both_task	1,1,1
+both_task::promise_type	1,1,1
+no_resume	1,1,1
+std::coroutine_handle<struct both_task::promise_type>	1,1,1
+std::coroutine_handle<struct task::promise_type>	1,1,1
+std::coroutine_handle<struct throwing_task::promise_type>	1,1,1
+std::coroutine_handle<struct void_task::promise_type>	1,1,1
+std::coroutine_handle<void>	1,0,1
+std::coroutine_traits<struct both_task>	1,1,1
+std::coroutine_traits<struct task>	1,1,1
+std::coroutine_traits<struct throwing_task>	1,1,1
+std::coroutine_traits<struct void_task>	1,1,1
+suspend	1,1,1
+task	1,1,1
+task::promise_type	1,1,1
+throwing_task	1,1,1
+throwing_task::promise_type	1,1,1
+value_awaiter	1,1,1
+void_task	1,1,1
+void_task::promise_type	1,1,1
 @	src/test/cxx/sema/gram/dcl.fct.def.default-assign-nonconst.cpp	-std=c++20
 NonConst	4,4,4	field:0:x
 SuppressesMove	4,4,4	field:0:m

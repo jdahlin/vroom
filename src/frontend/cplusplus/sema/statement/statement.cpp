@@ -78,10 +78,7 @@ AnalysisResult SemanticAnalysis::statement(SyntaxElement s,
         [&](TryBlock c) { return try_block(c, built); },
         /* (jump-statement's sum also has these two kinds: the sum's case
            would take them, and report their own subclauses elsewhere) */
-        [&](CoroutineReturnStatement c) {
-            return not_supported_because(c, syntax_kind_subclause(c.kind()),
-                                         "a coroutine return statement");
-        },
+        [&](CoroutineReturnStatement c) { return coroutine_return(c, built); },
         [&](GnuComputedGoto c) { return gnu_computed_goto(c, built); },
         [&](GnuAsmStatement c) { return gnu_asm_statement(c, built); },
         [&](GnuLocalLabelDeclaration c) {
