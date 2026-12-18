@@ -668,7 +668,8 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         built_element(member.type, at.at);
     }
     if (c.details().dynamic &&
-        !constant_table_pointer(x, k.entity, complete, at_offset))
+        !constant_table_pointer(x, a.class_of(k.entity), a.class_of(complete),
+                                at_offset))
         return false;
     aggregate_object = enclosing;
     return true;
@@ -678,14 +679,14 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
    virtual table pointer is part of its value, no constructor storing it: the
    address point, in the complete object's table, of the group at this
    subobject */
-bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
-                                     EntityIndex complete, uint64_t offset)
+bool Emitter::constant_table_pointer(const Address &x, sema::Class k,
+                                     sema::Class complete, uint64_t offset)
 {
-    Optional<const DynamicClass &> dynamic = a.dynamic_of(a.class_of(k));
+    Optional<const DynamicClass &> dynamic = a.dynamic_of(k);
     /* (a primary base's list stores it) */
     if (!dynamic || dynamic->primary_base)
         return true;
-    Optional<const DynamicClass &> whole = a.dynamic_of(a.class_of(complete));
+    Optional<const DynamicClass &> whole = a.dynamic_of(complete);
     if (!whole || a.entity_table[complete].details().virtual_base_count)
         return refuse("a constant object's virtual table pointer");
     uint32_t group = 0;
@@ -695,8 +696,7 @@ bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
     if (group == whole->group_count)
         return refuse("a constant object's virtual table pointer");
     int64_t point = 0;
-    SymbolIndex symbol =
-        r.unit.address_point(a.class_of(complete), group, &point);
+    SymbolIndex symbol = r.unit.address_point(complete, group, &point);
     if (!symbol)
         return refuse("a virtual table not emitted");
     b->store({.address = x.at, .scalar = Scalar::Ptr, .align = 8},

@@ -619,7 +619,7 @@ class Emitter
     bool asm_address_constant(SemanticIndex index) const;
     bool asm_register_operand(SemanticIndex index, AsmOperand &made);
     bool jump_allowed();
-    bool variable_array(EntityIndex e, QualifiedType t);
+    bool variable_array(sema::Variable e, QualifiedType t);
     Value variable_size(const SemanticNode &n);
     bool evaluate_bounds(QualifiedType t);
     Value bytes_of(QualifiedType t);
@@ -733,7 +733,7 @@ class Emitter
         bool storage = false;
         QualifiedType storage_type;
     };
-    bool flexible_member(EntityIndex member) const;
+    bool flexible_member(sema::Field member) const;
     static bool scaled_offset(uint64_t count, uint64_t step, int64_t &offset);
     bool lvalue_bound(SemanticIndex index, ObjectBound &bound, unsigned mode,
                       unsigned depth) const;
@@ -765,7 +765,7 @@ class Emitter
     OwnedArray<Inlined> inlined;
     /* false: the call is to be made as any other; true: its value is in
        out, or it was refused */
-    bool inline_call(const SemanticNode &n, EntityIndex e,
+    bool inline_call(const SemanticNode &n, sema::Function e,
                      Optional<const Address &> into, Value &out);
     bool inline_return(const SemanticNode &n);
     /* [class.copy.elision]/1.1 (clang's NRVO): the variable every return
@@ -1025,12 +1025,12 @@ class Emitter
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
     bool initialize(const Address &x, QualifiedType t, SemanticIndex init);
-    bool bit_field_place(EntityIndex m, const Address &x, Scalar s,
+    bool bit_field_place(sema::Field m, const Address &x, Scalar s,
                          bool is_volatile, Place &p);
-    void volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
+    void volatile_unit(sema::Field m, Scalar s, uint64_t &start,
                        uint64_t &bytes) const;
-    bool constant_table_pointer(const Address &x, EntityIndex k,
-                                EntityIndex complete, uint64_t offset);
+    bool constant_table_pointer(const Address &x, sema::Class k,
+                                sema::Class complete, uint64_t offset);
     bool construct(const SemanticNode &n, Value object, Value vtt = {});
     bool destroy(Value object, sema::Function destructor, Value vtt = {});
     bool is_noreturn_call_statement(SemanticIndex index);
@@ -1121,7 +1121,7 @@ class Emitter
        than room */
     /* a call of e is an instruction, not a call (x86-64's _mm_pause and
        kin, declared and never defined) */
-    bool instruction_call(EntityIndex e, uint32_t arguments) const
+    bool instruction_call(sema::Function e, uint32_t arguments) const
     {
         const Entity &f = a.entity_table[e];
         if (!f.c_language_linkage || f.defined || !f.name)
@@ -1148,14 +1148,15 @@ class Emitter
        static's initializer (a list of lists has several), each made once
        where it is met */
     OwnedArray<SemanticIndex> static_literals;
-    bool static_object(EntityIndex variable, SemanticIndex init,
+    bool static_object(sema::Variable variable, SemanticIndex init,
                        const StaticGuard &g, Value object, Value aborted,
-                       bool constant, EntityIndex destructor, Scalar s);
+                       bool constant, Optional<sema::Function> destructor,
+                       Scalar s);
     bool thread_static(const SemanticNode &n, const StaticGuard &g,
                        uint32_t object_symbol, bool constant,
-                       EntityIndex destructor, Scalar s);
+                       Optional<sema::Function> destructor, Scalar s);
     /* the address of this thread's object of variable e */
-    bool thread_object(EntityIndex e, Value &at, bool &wrapped);
+    bool thread_object(sema::Variable e, Value &at, bool &wrapped);
     bool condition(SemanticIndex index, Label if_true, Label if_false);
     bool logical_condition(SemanticIndex index, Label if_true, Label if_false);
     bool branch_on(SemanticIndex index, Label if_true, Label if_false);

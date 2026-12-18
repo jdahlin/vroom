@@ -671,7 +671,7 @@ bool Emitter::scaled_offset(uint64_t count, uint64_t step, int64_t &offset)
     return true;
 }
 
-bool Emitter::flexible_member(EntityIndex member) const
+bool Emitter::flexible_member(sema::Field member) const
 {
     const Entity &m = a.entity_table[member];
     QualifiedType t = m.type;
@@ -723,7 +723,7 @@ bool Emitter::lvalue_bound(SemanticIndex index, ObjectBound &bound,
            enclosing object) */
         if (m.bit_field || referee_of(m.type, referent))
             return false;
-        bool flexible = flexible_member(n.entity_b());
+        bool flexible = flexible_member(a.field_of(n.entity_b()));
         uint64_t size = a.size_of_type(m.type);
         if (!lvalue_bound(member_node.object(), bound, mode, depth + 1)) {
             /* the array's declared bound does not depend on the unknown
