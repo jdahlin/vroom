@@ -1221,8 +1221,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                 classes.append(walked_class);
             add_namespace(declaring_scope(x));
             for (sema::Base base_index : walked_class.bases())
-                work.append(
-                    type_table[base_index.type().unqualified()].entity);
+                work.append(type_table[base_index.type().unqualified()].entity);
         }
         /* "the class of which it is a member, if any" */
         sema::Scope outer = c.enclosing();
