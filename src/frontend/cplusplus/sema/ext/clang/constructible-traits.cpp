@@ -131,7 +131,7 @@ bool SemanticAnalysis::implicit_constructor_throws(sema::Function f,
    class whose definition is not complete */
 bool SemanticAnalysis::default_initializer_pending(sema::Class c) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c;
     if (!cls)
         return false;
     bool has = false;
@@ -144,7 +144,7 @@ bool SemanticAnalysis::default_initializer_pending(sema::Class c) const
     if (!has)
         return false;
     for (sema::Scope e = c.enclosing(); !e.is_global(); e = e.parent()) {
-        Optional<sema::Class> enc = as_class(e);
+        Optional<sema::Class> enc = e.as_class();
         if (!enc)
             break;
         if (!enc->complete())

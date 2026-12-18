@@ -127,7 +127,7 @@ SemanticAnalysis::member_class_definition(const TemplateMemberDefinition &o,
        last record of the chain) */
     if (o.outer_record &&
         member_class_of_member_template(o.definition, 0, name))
-        return class_or_none(specialization);
+        return specialization;
     SyntaxRef only = sole_decl_specifier(o.definition);
     if (!out_of_class_class_member(only, name))
         return {};
@@ -1395,7 +1395,7 @@ Optional<sema::Class> SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
         entity_table[scope.entity].kind != Entity::Kind::ClassType ||
         !entity_table[scope.entity].details().size)
         return {};
-    return class_or_none(scope.entity);
+    return scope.entity.as_class();
 }
 
 /*

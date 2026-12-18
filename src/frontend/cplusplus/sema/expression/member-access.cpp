@@ -491,8 +491,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
     if (!cls)
         cls = defining_class;
     bool of_current = cls && (member_of == cls->index() ||
-                              base_step(class_or_none(cls->index()),
-                                        class_of(member_of), ambiguous));
+                              base_step(cls, class_of(member_of), ambiguous));
     ExpressionMeaning object;
     /* (a local class's member declaration has no this: [expr.prim.this]/3) */
     if ((!has_this_object() || !of_current || this_outside_local_class()) &&

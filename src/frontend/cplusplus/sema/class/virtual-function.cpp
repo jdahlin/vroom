@@ -79,7 +79,7 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
     sema::Class c, sema::Function e) const
 {
     CheckedSpan<const QualifiedType> p = signature(e).parameters();
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c;
     if (!cls)
         return false;
     bool unrelated = false;
@@ -640,7 +640,7 @@ Optional<sema::Field> SemanticAnalysis::primary_base_choice(sema::Class c) const
     for (sema::Base specifier : c.bases()) {
         if (entity_table[specifier].virtual_base)
             continue;
-        Optional<sema::Class> base = as_class(base_class_of(specifier));
+        Optional<sema::Class> base = base_class_of(specifier);
         if (base && base->dynamic())
             return field_of(specifier);
     }
@@ -654,7 +654,7 @@ bool SemanticAnalysis::primary_chain_has(sema::Class k, sema::Class v) const
         Optional<const DynamicClass &> d = dynamic_of(at->index());
         if (!d || !d->primary_base)
             return false;
-        at = as_class(base_class_of(d->primary_base));
+        at = base_class_of(d->primary_base);
         if (d->primary_is_virtual && at && at.value() == v)
             return true;
     }
@@ -728,7 +728,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     /* the virtual bases allocated with the primary base chain */
     Optional<sema::Class> primary_class;
     if (primary)
-        primary_class = as_class(base_class_of(primary.value()));
+        primary_class = base_class_of(primary.value());
     auto allocated_with_primary = [&](sema::Class v) {
         return primary_class &&
                ((primary_virtual && primary_class.value() == v) ||

@@ -5210,7 +5210,7 @@ Constness SemanticAnalysis::downcast_static_base(
     QualifiedType var_type = variable.type;
     var_type = referenced_type(var_type);
     const sema::Scope target = entity_table[base].enclosing;
-    Optional<sema::Class> dynamic = as_class(var_type), to = as_class(target);
+    Optional<sema::Class> dynamic = as_class(var_type), to = target.as_class();
     if (!dynamic || !to)
         return CONST_UNKNOWN;
     OwnedArray<sema::Field> steps;

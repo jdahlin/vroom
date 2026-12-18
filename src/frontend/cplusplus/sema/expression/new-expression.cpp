@@ -265,8 +265,8 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
     OwnedArray<sema::Function> set;
     bool in_class = false;
     EntityIndex templates;
-    VTRY(r, allocation_functions(n, kind, class_or_none(scope), set, in_class,
-                                 true, templates));
+    VTRY(r, allocation_functions(n, kind, scope.as_class(), set, in_class, true,
+                                 templates));
     TypeIndex wanted = entity_table[allocation].type.unqualified();
     auto matches = [&](QualifiedType t) {
         const struct Type &f = type_table[t.unqualified()];
@@ -815,8 +815,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     if (global)
         scope = global_scope();
     EntityIndex templates = 0;
-    VTRY_SET(r, allocation_functions(n, kind, class_or_none(scope), set,
-                                     in_class, false, templates));
+    VTRY_SET(r, allocation_functions(n, kind, scope.as_class(), set, in_class,
+                                     false, templates));
     OwnedArray<OverloadCandidate> candidates;
     OwnedArray<uint32_t> first_arguments;
     OwnedArray<TemplateArgument> all;

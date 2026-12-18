@@ -1476,7 +1476,7 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, sema::Declared e,
     bool ambiguous = false;
     if (entity_table[e].kind == Entity::Kind::ClassType &&
         (EntityIndex(e) == EntityIndex(naming) ||
-         base_step(class_or_none(naming), class_of(e), ambiguous))) {
+         base_step(naming.as_class(), class_of(e), ambiguous))) {
         declared = optional_scope(e);
         access = Access::Public;
     }

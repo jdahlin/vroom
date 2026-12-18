@@ -1141,7 +1141,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (key == StandardKeyword::Class)
         access = Access::Private;
     Access outer_access = declaration_access;
-    defining_class = class_or_none(cls);
+    defining_class = cls;
     /* [temp.spec]/6: a member-specification is checked */
     FlagSet checked(explicit_declaration_names, false);
     /* the enclosing class's analysis goes on after this one: its state
@@ -1390,7 +1390,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (result == AnalysisResult::WellFormed && !awaiting.empty()) {
         /* [temp.inst]/3: the specialization is complete: the member classes
            that need it so are defined now, in its scope */
-        defining_class = class_or_none(cls);
+        defining_class = cls;
         for (const AwaitingMemberClass &w : awaiting) {
             OwnedArray<SyntaxRef> nested_declaration_bodies;
             declaration_access = w.access;
@@ -2299,7 +2299,7 @@ sema::Class SemanticAnalysis::declare_class(sema::Scope scope, uint32_t name,
  */
 bool SemanticAnalysis::is_aggregate(sema::Class c) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c;
     if (!cls)
         return false;
     const Entity &x = entity_table[c];
@@ -2503,8 +2503,8 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
         if (!object_class || !x.nonstatic_member || special_member_of_base ||
             object_class->index() == member_class)
             return true;
-        return static_cast<bool>(base_step(class_or_none(object_class->index()),
-                                           class_of(member_class), ambiguous));
+        return static_cast<bool>(
+            base_step(object_class, class_of(member_class), ambiguous));
     };
     /* [class.friend]/2, [class.access]/6: the template-head of a friend
        class template belongs to the befriended entity */
@@ -2600,12 +2600,11 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
         bool ambiguous = false;
         if (r.member != member || !object_class ||
             (object_class->index() != r.c &&
-             !base_step(class_or_none(object_class->index()), r.c, ambiguous)))
+             !base_step(object_class, r.c, ambiguous)))
             continue;
         const Optional<sema::Class> here = current_class();
         if (r.access == Access::Public ||
-            (here && (here->index() == r.c ||
-                      base_step(class_or_none(here->index()), r.c, ambiguous))))
+            (here && (here->index() == r.c || base_step(here, r.c, ambiguous))))
             return true;
     }
     return false;
@@ -2737,8 +2736,7 @@ bool SemanticAnalysis::accessible_through(
         object_class->index() == x.enclosing ||
         entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
         !object_class->declared() ||
-        !base_step(class_or_none(object_class->index()), x.enclosing.to_class(),
-                   ambiguous))
+        !base_step(object_class, x.enclosing.to_class(), ambiguous))
         return true;
     Access by_using = Access::Public;
     if (entity_table.bound_by_using_access(object_class->index(), x.name,
@@ -2761,8 +2759,7 @@ bool SemanticAnalysis::accessible_through(
              here = here.parent())
             if (entity_table[here].kind == Entity::Kind::ClassType &&
                 ((object_class && here == object_class->index()) ||
-                 base_step(class_or_none(object_class->index()),
-                           here.to_class(), ambiguous)))
+                 base_step(object_class, here.to_class(), ambiguous)))
                 return true;
     return false;
 }
@@ -2804,7 +2801,7 @@ bool SemanticAnalysis::accessible_at_here(sema::Class naming,
                 return true;
             bool ambiguous = false;
             if (access == Access::Protected &&
-                base_step(class_or_none(here), naming, ambiguous))
+                base_step(here.as_class(), naming, ambiguous))
                 return true;
         }
     return false;
@@ -3300,8 +3297,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
 /* [temp.pre]/8: class c is a specialization's or a member of one */
 bool SemanticAnalysis::templated_class(sema::Class c) const
 {
-    for (Optional<sema::Class> at = as_class(c); at;
-         at = as_class(at->enclosing()))
+    for (Optional<sema::Class> at = c; at; at = at->enclosing().as_class())
         if (at->instantiated())
             return true;
     return false;

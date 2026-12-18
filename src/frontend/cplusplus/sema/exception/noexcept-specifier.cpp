@@ -268,7 +268,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
                 function_state.this_class, function_state.this_class);
             if (entity_table[p.function].nonstatic_member &&
                 !function_state.active) {
-                function_state.this_class = class_or_none(c);
+                function_state.this_class = c;
                 declarator_this = QualifiedType::make(
                     type_table.pointer_to(
                         QualifiedType::make(entity_table[c].type.unqualified(),

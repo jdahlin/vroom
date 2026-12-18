@@ -788,7 +788,7 @@ SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
     if (scope.is_global() ||
         entity_table[scope].kind != Entity::Kind::ClassType)
         return {};
-    return class_or_none(scope);
+    return scope.as_class();
 }
 
 /* [class.access]/6: the class template S of a declarator-id S<R::Inline>::f

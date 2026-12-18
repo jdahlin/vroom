@@ -220,8 +220,8 @@ AnalysisResult SemanticAnalysis::resolve_call(
             sema::Scope in = entity_table[e].enclosing;
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||
-                (in != from->index() && !base_step(class_or_none(from->index()),
-                                                   in.to_class(), ambiguous)) ||
+                (in != from->index() &&
+                 !base_step(from, in.to_class(), ambiguous)) ||
                 ambiguous)
                 continue;
             ExpressionMeaning self;

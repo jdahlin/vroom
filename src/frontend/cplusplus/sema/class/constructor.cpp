@@ -2158,7 +2158,7 @@ AnalysisResult SemanticAnalysis::construct(
         object_class = {};
     VTRY(allowed,
          member_access_allowed(at.first_token(), declared_of(index_of(chosen)),
-                               class_or_none(object_class)));
+                               object_class.as_class()));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
     if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
         ((arguments.empty() && cxx03_default_used(cls)) ||
@@ -3328,7 +3328,7 @@ AnalysisResult SemanticAnalysis::subobject(TokenIndex at, sema::Field e,
 void SemanticAnalysis::construction_order(sema::Class c,
                                           OwnedArray<sema::Field> &order) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c;
     if (!cls)
         return;
     /* [class.base.init]/13.1: "First, and only for the constructor of the
@@ -3463,7 +3463,7 @@ void SemanticAnalysis::subobject_classes(sema::Class c,
                                          OwnedArray<sema::Class> &out,
                                          bool with_empty_arrays) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c;
     if (!cls)
         return;
     for (sema::Class base : cls->virtual_base_classes())
@@ -3529,7 +3529,7 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(sema::Class c,
                 return false;
         return true;
     }
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c;
     if (!cls)
         return false;
     for (sema::Field field : cls->data_members())

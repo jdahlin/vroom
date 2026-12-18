@@ -1612,7 +1612,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         !entity_table[member.enclosing].details().lambda) {
         function_state.this_entity = 0;
         const sema::Class owner = member.enclosing.to_class();
-        function_state.this_class = class_or_none(owner);
+        function_state.this_class = owner;
         Qualifiers cv = type_table[member.type.unqualified()].function_cv |
                         member.member_cv;
         declarator_this =

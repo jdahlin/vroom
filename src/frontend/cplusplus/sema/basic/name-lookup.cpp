@@ -746,7 +746,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             }
         } else if (s.entity().kind == Entity::Kind::ClassType) {
             if (const Optional<sema::Declared> own =
-                    renamed_parameter(class_or_none(s), name, filter)) {
+                    renamed_parameter(s.as_class(), name, filter)) {
                 found_also(r, own.value(), declared_or_none(s));
                 break;
             }

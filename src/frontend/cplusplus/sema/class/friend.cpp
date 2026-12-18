@@ -1984,8 +1984,7 @@ AnalysisResult SemanticAnalysis::friend_function_body(
 {
     current_declaration = definition;
     ScopedValue in_class(current_scope, c);
-    ScopedValue<Optional<sema::Class>> grant_class(defining_class,
-                                                   class_or_none(c));
+    ScopedValue<Optional<sema::Class>> grant_class(defining_class, c);
     Specified s;
     placeholder_allowed = true;
     AnalysisResult r = with_value(friend_allowed, true, [&] {

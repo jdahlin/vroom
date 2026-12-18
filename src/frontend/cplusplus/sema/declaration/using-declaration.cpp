@@ -320,8 +320,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
     bool ambiguous = false;
     if (!defining_class || is_namespace(declared_or_none(q.entity)) ||
         entity_table[q.entity].kind != Entity::Kind::ClassType ||
-        !base_step(class_or_none(defining_class->index()), q.entity.to_class(),
-                   ambiguous))
+        !base_step(defining_class, q.entity.to_class(), ambiguous))
         return not_supported_because(
             n, "namespace.udecl",
             "a using of a conversion function of a class not found as a base");
@@ -337,7 +336,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
     for (sema::Function f : functions) {
         if (signature(f).result() != type)
             continue;
-        if (!accessible(declared_of(f), class_or_none(c)))
+        if (!accessible(declared_of(f), c))
             return ill_formed(
                 n, "a using-declaration shall name an accessible member",
                 "namespace.udecl");
@@ -685,7 +684,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         (class_template_of(declared_or_none(held)) ||
          alias_template_of(declared_or_none(held)))) {
         bool amb = false;
-        if (base_step(class_or_none(scope_of(defining_class)),
+        if (base_step((scope_of(defining_class)).as_class(),
                       q.entity.to_class(), amb)) {
             if (name == entity_table[scope_of(defining_class)].name)
                 return ill_formed(n,
@@ -720,7 +719,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         entity_table[q.entity].kind == Entity::Kind::ClassType &&
         member_function_template_of(held)) {
         bool amb = false;
-        if (base_step(class_or_none(scope_of(defining_class)),
+        if (base_step((scope_of(defining_class)).as_class(),
                       q.entity.to_class(), amb))
             class_base_template_using = true;
     }
@@ -1008,7 +1007,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             return not_supported_because(n, "namespace.udecl",
                                          "a using of a held name");
         for (EntityIndex overload : overloads_of(e)) {
-            if (!accessible(declared_of(overload), class_or_none(c)))
+            if (!accessible(declared_of(overload), c))
                 return ill_formed_at_token(
                     t, "a using-declaration shall name an accessible member",
                     "namespace.udecl");

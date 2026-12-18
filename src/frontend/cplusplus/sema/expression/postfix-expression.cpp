@@ -2081,9 +2081,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                is no object, and only a static member function can be
                called ([class.static.mfct]/2) */
             bool related =
-                from && (index_of(named_in) == from->index() ||
-                         base_step(class_or_none(from->index()),
-                                   class_of(index_of(named_in)), ambiguous));
+                from &&
+                (index_of(named_in) == from->index() ||
+                 base_step(from, class_of(index_of(named_in)), ambiguous));
             if (ambiguous)
                 return not_supported_because(
                     n, "temp.mem",
@@ -2104,9 +2104,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             /* [class.access.base]/5: named in the class the callee's
                nested-name-specifier names (a using-declaration there
                gave the member its access) */
-            return member_template_call(
-                n, declared_of(index_of(held)), implied, arguments, early,
-                as_written, written_at, m, class_or_none(qualified_in));
+            return member_template_call(n, declared_of(index_of(held)), implied,
+                                        arguments, early, as_written,
+                                        written_at, m, qualified_in.as_class());
         }
         adl_template_found = false;
         {
@@ -2496,7 +2496,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             as_written = written;
         return member_template_call(n, declared_of(held), object, arguments,
                                     early, as_written, written_at, m,
-                                    class_or_none(through));
+                                    through.as_class());
     }
     if (r != AnalysisResult::WellFormed)
         return r;
@@ -2643,9 +2643,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         const Optional<sema::Class> from = current_class();
         const sema::Class in = entity_table[set[0]].enclosing.to_class();
         bool ambiguous = false;
-        if (from &&
-            (in == from->index() ||
-             base_step(class_or_none(from->index()), in, ambiguous)) &&
+        if (from && (in == from->index() || base_step(from, in, ambiguous)) &&
             !ambiguous) {
             ExpressionMeaning self;
             VTRY_SET(r, this_pointer(semantics[f.node].at, self));

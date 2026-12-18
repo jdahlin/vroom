@@ -645,7 +645,7 @@ SemanticAnalysis::defaulted_comparison_class(sema::Function f)
         e.name != operator_name(PreprocessingOpOrPunc::Spaceship))
         return {};
     if (entity_table[e.enclosing].kind == Entity::Kind::ClassType)
-        return class_or_none(e.enclosing);
+        return e.enclosing.as_class();
     auto parameters = type_table.parameters(e.type.unqualified());
     if (parameters.size() != 2)
         return {};

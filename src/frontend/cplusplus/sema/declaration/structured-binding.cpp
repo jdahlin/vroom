@@ -470,7 +470,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
 /* /5: the number of non-static data members of class c and its bases */
 uint32_t SemanticAnalysis::binding_member_count(sema::Class c) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c;
     if (!cls)
         return 0;
     uint32_t count = 0;
@@ -494,7 +494,7 @@ SemanticAnalysis::binding_members_class(SyntaxRef n, sema::Class c,
                                         Optional<sema::Declared> &holder)
 {
     require_complete(c);
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c;
     if (!cls || !cls->complete() || cls->has_virtual_bases())
         return not_supported_because(
             n, "dcl.struct.bind",
