@@ -2,6 +2,7 @@
  * ambient-analysis-test.cpp: SEP-1 S2 isolation, concurrency, longjmp recovery,
  * and prefix copy-on-write tests for sema::current_analysis().
  */
+#include <array>
 #include <atomic>
 #include <setjmp.h>
 #include <stdio.h>
@@ -18,10 +19,10 @@
 #include "frontend/pp/pp.h"
 #include "port/thread.h"
 
+namespace cplusplus
+{
 namespace
 {
-
-using namespace cplusplus;
 
 struct Unit {
     DiagnosticOptions diag_opts;
@@ -170,8 +171,8 @@ void test_longjmp_recovery(const Unit &a, const Unit &b, sema::Class cls)
 void test_prefix_copy_on_write()
 {
     /* Prefix declares forward struct S; two children complete it differently. */
-    char hdr_path[] = "/tmp/vcc-sep1-prefix-XXXXXX.h";
-    int fd = mkstemps(hdr_path, 2);
+    std::array<char, 32> hdr_path{"/tmp/vcc-sep1-prefix-XXXXXX.h"};
+    int fd = mkstemps(hdr_path.data(), 2);
     VCHECK(fd >= 0);
     const char *hdr_src = "struct S;\n";
     VCHECK(write(fd, hdr_src, strlen(hdr_src)) ==
@@ -181,7 +182,7 @@ void test_prefix_copy_on_write()
     pp::Opts prefix_pp_opts{};
     prefix_pp_opts.main_src = hdr_src;
     prefix_pp_opts.main_len = strlen(hdr_src);
-    prefix_pp_opts.main = hdr_path;
+    prefix_pp_opts.main = hdr_path.data();
     prefix_pp_opts.predef = "";
     prefix_pp_opts.cxx = 20;
     pp::Context *prefix_ctx = pp::pp_open(&prefix_pp_opts);
@@ -191,7 +192,7 @@ void test_prefix_copy_on_write()
     prefix.tokens.read_c_preprocessor(*prefix_ctx);
     OwnedArray<NodeIndex> prefix_nodes;
     prefix.parse.prefix_declarations(&prefix_nodes);
-    unlink(hdr_path);
+    unlink(hdr_path.data());
     prefix.analysis.tree_grew();
     sema::AnalysisBoundary::with(prefix.analysis, [&]() {
         prefix.analysis.begin_translation_unit();
@@ -252,9 +253,7 @@ void test_prefix_copy_on_write()
 }
 #endif
 
-} // namespace
-
-int main()
+void run_all()
 {
     OwnedObject<Unit> a_obj;
     Unit &a = *a_obj;
@@ -277,5 +276,13 @@ int main()
 #endif
 
     printf("ambient-analysis-test: ok\n");
+}
+
+} // namespace
+} // namespace cplusplus
+
+int main()
+{
+    cplusplus::run_all();
     return 0;
 }

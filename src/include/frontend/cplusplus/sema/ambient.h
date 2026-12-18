@@ -29,9 +29,6 @@ namespace cplusplus::sema
 
 VNORETURN VCOLD void missing_active_analysis();
 
-class AmbientAnalysis;
-inline const SemanticAnalysis &current_analysis();
-
 /* Private execution-boundary access token; only execution boundaries and
    isolation tests construct or use it. */
 struct AnalysisBoundary {
@@ -41,7 +38,6 @@ struct AnalysisBoundary {
 
 class AmbientAnalysis
 {
-  private:
     static constinit thread_local const SemanticAnalysis *current;
 
     friend inline const SemanticAnalysis &current_analysis();
