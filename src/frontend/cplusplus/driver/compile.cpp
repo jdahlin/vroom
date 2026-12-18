@@ -1,6 +1,5 @@
 /* compile.cpp: one C++ translation unit for the driver (parse, analyse, lower, write). */
 #include <array>
-#include "port/image-zone.h"
 #include <stdlib.h>
 /*
  * compile.cpp: one C++ translation unit for the driver
@@ -345,8 +344,7 @@ static void compile_dependency(void *context, const char *path, bool system)
 }
 
 /* what the second half of a translation unit reads of the first: the
-   objects of the prefix's analysis (all in the image zone when it is on, so
-   that the image can hold the pointers; doc/PLAN-pch.md P3) */
+   objects of the prefix's analysis */
 struct UnitFrame {
     const DumpRequest *request;
     TokenStream *tokens;
@@ -360,7 +358,6 @@ struct UnitFrame {
     SemanticAnalysis *analysis;
     OwnedArray<NodeIndex> *prefix_nodes;
     uint32_t answered;
-    DumpRequest own_request; /* what `request` points to in an image */
 };
 
 /* ... and what it reads of the process that runs it, outside the image */
@@ -550,21 +547,6 @@ static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
     return status;
 }
 
-/* -fpch-image with no image yet (doc/PLAN-pch.md P3): the zone as it is at the
-   prefix's boundary, with the frame the second half reads (what is outside
-   the zone, UnitProcess, the process that maps it has of its own) */
-static void save_image(const UnitFrame &f, const DumpRequest &request,
-                       const char *path)
-{
-    auto *z = new (heap_malloc(sizeof(UnitFrame))) UnitFrame(f);
-    z->own_request = request;
-    z->request = &z->own_request;
-    port::image_root_set(0, z);
-    port::image_capture_executable();
-    if (int e = port::image_write(path, port::image_binary_id()))
-        dprintf(2, "vcc: image %s: %s\n", path, strerror(e));
-}
-
 /* phases 7 to 9 up to the lowered C AST: the parse, the analysis, and
    unless -fsyntax-only the lowering into *lowered (nothing there after an
    error); the developer outputs of the parse or of the analysis on out */
@@ -635,10 +617,6 @@ static int analyse_translation_unit(
                        .analysis = &analysis,
                        .prefix_nodes = &prefix_nodes,
                        .answered = answered};
-    if (*prefix && port::image_zone_on && !port::image_zone_loaded) {
-        if (const char *image = port::image_output())
-            save_image(frame, request, image);
-    }
     return finish_translation_unit(frame, {.o = o,
                                            .p = p,
                                            .co = co,
@@ -922,48 +900,9 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     return status;
 }
 
-/* a unit whose prefix is in the mapped image (-fpch-image): the second
-   half of its translation unit and the end of compile() */
-static int compile_from_image(const CplusplusCompileOptions *o, pp::Context *p,
-                              const cc::Options *co)
-{
-    port::image_restore_executable();
-    UnitFrame &f = *static_cast<UnitFrame *>(port::image_root_get(0));
-    OwnedBuffer out, messages;
-    Optional<cc::Context &> lowered;
-    f.pp_options->dependency = PreprocessorHook<const char *, bool>{
-        .call = compile_dependency, .context = p};
-    /* the unit's include path (the writer's strings are not here) */
-    f.pp_options->include_directories.clear();
-    compile_main_text(o, *f.pp_options);
-    compile_search_path(o->search, *f.pp_options);
-    f.pp_options->embed_directories.clear();
-    for (const char *embed_directory :
-         common::vspan(o->embed_directories, o->embed_directory_count))
-        f.pp_options->embed_directories.append(embed_directory);
-    f.tokens->pp.files.directory = "";
-    if (o->directory)
-        f.tokens->pp.files.directory = o->directory;
-    int status = finish_translation_unit(f, {.o = o,
-                                             .p = p,
-                                             .co = co,
-                                             .path = o->path,
-                                             .out = out.get(),
-                                             .lowered = lowered});
-    DiagnosticConsumer &diagnostics = *f.diagnostics;
-    if (!pass_codegen_and_emit(lowered))
-        status = 1;
-    Reporter(p, f.tokens->pp.files).messages(diagnostics);
-    if (!compile_write(co->outfd, out) || diagnostics.error_count)
-        status = 1;
-    return status;
-}
-
 int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
                      const cc::Options *co)
 {
-    if (port::image_zone_loaded)
-        return compile_from_image(o, p, co);
     return compile(o, p, co);
 }
 
@@ -990,10 +929,36 @@ bool cplusplus_prefix_checked(const char *const *arguments, int count)
 
 bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count)
 {
-    /* an image keeps the front end's memory, not the C preprocessor's */
-    (void)arguments;
-    (void)count;
-    return !port::image_zone_on && !port::image_zone_loaded;
+    /* phases 3 and 4 as dumps are this front end's own preprocessor's */
+    for (int i = 0; i < count; i++) {
+        if (strncmp(arguments[i], "-fcxx-dump=", 11) != 0)
+            continue;
+        const char *list = arguments[i] + 11;
+
+        while (*list) {
+            size_t length = strcspn(list, ",");
+            struct {
+                const char *name;
+                bool own_preprocessor;
+            } known[] = {
+#define X(id, name, phase, what)                                               \
+    {name,                                                                     \
+     cplusplus::DumpPhase::phase == cplusplus::DumpPhase::Lexing ||            \
+         cplusplus::DumpPhase::phase == cplusplus::DumpPhase::Preprocessing},
+                CPLUSPLUS_DUMPS(X)
+#undef X
+            };
+
+            for (const auto &k : known)
+                if (k.own_preprocessor && strlen(k.name) == length &&
+                    !memcmp(k.name, list, length))
+                    return false;
+            list += length;
+            if (*list == ',')
+                list++;
+        }
+    }
+    return true;
 }
 
 int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,

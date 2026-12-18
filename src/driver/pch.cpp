@@ -909,44 +909,6 @@ bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out)
     return true;
 }
 
-unsigned long long pch_recipe_current(const char *cwd, const char *path)
-{
-    PchRecipe r = {};
-    std::array<char, 4096> full;
-
-    if (port::path_is_absolute(path))
-        snprintf(full.data(), full.size(), "%s", path);
-    else
-        snprintf(full.data(), full.size(), "%s/%s", cwd, path);
-    size_t length;
-    char *text = file_read(full.data(), &length);
-    unsigned long long hash = 0;
-    if (!text)
-        return 0;
-    if (pch_recipe_read(full.data(), cwd, &r))
-        hash = common::digest_xxh3(text, length) | 1;
-    free(r.text);
-    for (char *q = strstr(text, "\ninput "); hash && q;
-         q = strstr(q + 1, "\ninput ")) {
-        long long size, mtime;
-        int k = 0;
-        port::FileStat st;
-        if (sscanf(q + 7, "%lld %lld %*x %n", &size, &mtime, &k) < 2 || !k)
-            return 0;
-        char *name = q + 7 + k;
-        char *e = strchr(name, 0x0a);
-        if (!e)
-            break;
-        *e = 0;
-        if (port::path_stat(name, &st) || st.st_size != size ||
-            st.st_mtim.tv_sec != mtime)
-            hash = 0;
-        *e = 0x0a;
-    }
-    free(text);
-    return hash;
-}
-
 void pch_prefix_close(PchPrefix *p)
 {
     free(p->text);

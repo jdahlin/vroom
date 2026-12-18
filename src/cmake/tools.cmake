@@ -1,17 +1,8 @@
 # The programs: v++, vtest, vlink, vasm, virtest, viralloc, lextest, the unit tests.
 # ---- the tools (make vcc) ----
 set(vxx_sources bin/v++/v++.cpp)
-# malloc from the image zone while there is one (the C side's tables too)
-if(VCC_HOST_GLIBC AND NOT san_flags AND NOT VCC_HOST_FILC)
-  list(APPEND vxx_sources port/image-malloc.cpp)
-endif()
 vcc_objects(vxx_main SOURCES ${vxx_sources})
-# v++ at a fixed address: an image of the front end's memory (doc/PLAN-pch.md
-# P3) holds pointers to the binary's own data, valid in the next process
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})
-if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
-  list(APPEND vxx_ld -no-pie)
-endif()
 vcc_tool(v++ HOST_LIBS OBJECTS vxx_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vxx_ld})
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
