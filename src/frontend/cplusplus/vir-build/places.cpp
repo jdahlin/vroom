@@ -21,14 +21,16 @@ bool Emitter::discard(SemanticIndex index)
             if (named.kind == Entity::Kind::Variable && !named.automatic &&
                 (named.details().typeinfo_of ||
                  named.linkage_of_name == Entity::Linkage::Internal)) {
-                SymbolIndex symbol = r.unit.symbol_of(n.entity_a());
+                SymbolIndex symbol =
+                    r.unit.symbol_of(a.declared_of(n.entity_a()));
                 if (symbol)
                     r.unit.keep_symbol(symbol);
             }
             /* (and a function template's specialization, used, is
                defined) */
             if (named.kind == Entity::Kind::Function && named.instantiation) {
-                SymbolIndex symbol = r.unit.symbol_of(n.entity_a());
+                SymbolIndex symbol =
+                    r.unit.symbol_of(a.declared_of(n.entity_a()));
                 if (symbol)
                     r.unit.keep_symbol(symbol);
             }
@@ -321,7 +323,7 @@ uint64_t Emitter::copy_size(QualifiedType t) const
 bool Emitter::thread_object(EntityIndex e, Value &at, bool &wrapped)
 {
     ThreadAccess access;
-    if (!r.unit.thread_access(e, &access))
+    if (!r.unit.thread_access(a.declared_of(e), &access))
         return refuse("a thread-local variable without a symbol");
     wrapped = access.wrapper != 0;
     if (!access.wrapper) {
@@ -403,7 +405,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
                 return false;
             x.align = std::max(align_of(v.type), v.details().alignment);
         } else {
-            SymbolIndex symbol = r.unit.symbol_of(e);
+            SymbolIndex symbol = r.unit.symbol_of(a.declared_of(e));
             if (!symbol)
                 return refuse("a variable without a symbol");
             x = {.at = b->symbol_address(symbol.index),

@@ -336,7 +336,7 @@ bool Emitter::unwind_pad(Label &pad)
         return false;
     b->personality(personality);
     if (filtered() && !unexpected_symbol &&
-        !r.unit.filter_symbols(r.function, filter_types.data(),
+        !r.unit.filter_symbols(a.function_of(r.function), filter_types.data(),
                                static_cast<uint32_t>(filter_types.size()),
                                &filter_count, &unexpected_symbol))
         return false;

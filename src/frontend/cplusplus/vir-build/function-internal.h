@@ -343,8 +343,8 @@ class Emitter
     bool guard_of(EntityIndex e, StaticGuard *out)
     {
         if (r.global_guard)
-            return r.unit.global_guard(e, out);
-        return r.unit.static_guard(e, out);
+            return r.unit.global_guard(a.declared_of(e), out);
+        return r.unit.static_guard(a.declared_of(e), out);
     }
     bool build_initializer(vir::Function *f);
     /* the entry block that clears the conditional temporaries' flags (when

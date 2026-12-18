@@ -712,8 +712,9 @@ bool Emitter::complete_destructor(const SemanticNode &body)
             body.as<SemanticNode::Kind::FunctionBody>().destructions(), true);
     if (throwing && !cleaned)
         return refuse("a destructor that may throw");
-    SymbolIndex base = r.unit.base_symbol_of(r.function);
-    SymbolIndex table = r.unit.vtt_symbol_of(x.enclosing);
+    SymbolIndex base = r.unit.base_symbol_of(a.function_of(r.function));
+    SymbolIndex table =
+        r.unit.vtt_symbol_of(a.scope_at(x.enclosing).to_class());
     if (!base || !table)
         return refuse("a destructor variant without a symbol");
     Local self;
@@ -787,13 +788,13 @@ Value Emitter::subobject_vtt(SemanticIndex index)
         return {};
     EntityIndex k = a.entity_table[r.function].enclosing;
     uint32_t at = UINT32_MAX;
-    if (!r.unit.sub_vtt(k, base, &at))
+    if (!r.unit.sub_vtt(a.class_of(k), base, &at))
         return refused("a base without a sub-VTT");
     if (at == UINT32_MAX)
         return {};
     Value table = vtt_parameter;
     if (r.variant != 2) {
-        SymbolIndex symbol = r.unit.vtt_symbol_of(k);
+        SymbolIndex symbol = r.unit.vtt_symbol_of(a.class_of(k));
         if (!symbol)
             return refused("a VTT not emitted");
         table = b->symbol_address(symbol.index);
