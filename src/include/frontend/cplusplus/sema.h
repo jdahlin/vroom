@@ -12883,7 +12883,7 @@ inline constexpr bool is_flag_enum<SemanticAnalysis::CastKind> = true;
    too), and the class's size, data_size and alignment.  "", or the
    subclause whose rules a part of the layout needs that are not written
    yet: the class then has no layout, and stays incomplete */
-const char *itanium_class_layout(SemanticAnalysis &analysis, EntityIndex c);
+const char *itanium_class_layout(SemanticAnalysis &analysis, sema::Class c);
 
 /* Microsoft x64 ordinary record layout. Unsupported constructs return false;
    the result is cleared and analysis's Itanium layout is not modified. */
@@ -13007,9 +13007,9 @@ struct AbiNames {
     /* type t's type_info object (0), its name string (1) or that string's
        characters (2) */
     bool typeinfo(TypeIndex t, int what, common::Buffer *out) const;
-    bool vtable(EntityIndex c, common::Buffer *out) const;
-    bool vtt(EntityIndex c, common::Buffer *out) const;
-    bool construction_vtable(EntityIndex c, uint64_t offset, EntityIndex base,
+    bool vtable(sema::Class c, common::Buffer *out) const;
+    bool vtt(sema::Class c, common::Buffer *out) const;
+    bool construction_vtable(sema::Class c, uint64_t offset, sema::Class base,
                              common::Buffer *out) const;
     bool guard_variable(EntityIndex e, common::Buffer *out) const;
     bool thunk(EntityIndex f, int variant, int64_t adjustment, int64_t vcall,

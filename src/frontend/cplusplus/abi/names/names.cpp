@@ -47,21 +47,21 @@ bool AbiNames::typeinfo(TypeIndex t, int what, common::Buffer *out) const
 }
 
 /* no Microsoft rule: ??_7 */
-bool AbiNames::vtable(EntityIndex c, common::Buffer *out) const
+bool AbiNames::vtable(sema::Class c, common::Buffer *out) const
 {
     return itanium_vtable_name(analysis, tokens.pp, c, out);
 }
 
 /* no Microsoft rule: the ABI has no VTT, a virtual base is reached through
    a vbtable (??_8) */
-bool AbiNames::vtt(EntityIndex c, common::Buffer *out) const
+bool AbiNames::vtt(sema::Class c, common::Buffer *out) const
 {
     return itanium_vtt_name(analysis, tokens.pp, c, out);
 }
 
 /* no Microsoft rule */
-bool AbiNames::construction_vtable(EntityIndex c, uint64_t offset,
-                                   EntityIndex base, common::Buffer *out) const
+bool AbiNames::construction_vtable(sema::Class c, uint64_t offset,
+                                   sema::Class base, common::Buffer *out) const
 {
     return itanium_construction_vtable_name(analysis, tokens.pp, c, offset,
                                             base, out);
