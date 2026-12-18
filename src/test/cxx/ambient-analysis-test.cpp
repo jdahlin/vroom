@@ -15,6 +15,7 @@
 #include "frontend/cplusplus/parse.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/class.h"
+#include "frontend/pp/pp.h"
 #include "port/thread.h"
 
 namespace
@@ -43,14 +44,20 @@ struct Unit {
 
     void compile(const char *source)
     {
-        pp_opts.main_from_memory = true;
-        pp_opts.main_text = source;
-        pp_opts.main_length = strlen(source);
-        VCHECK(pp.start("<test>"));
+        pp::Opts opts{};
+        opts.main_src = source;
+        opts.main_len = strlen(source);
+        opts.main = "<test>";
+        opts.predef = "";
+        opts.cxx = 20;
+        pp::Context *ctx = pp::pp_open(&opts);
+        VCHECK(ctx);
+        tokens.read_c_preprocessor(*ctx);
         parse.translation_unit();
         analysis.tree_grew();
         sema::AnalysisBoundary::with(analysis,
                                      [&]() { analysis.translation_unit(); });
+        pp::pp_close(ctx);
     }
 };
 
@@ -171,14 +178,17 @@ void test_prefix_copy_on_write()
            static_cast<ssize_t>(strlen(hdr_src)));
     close(fd);
 
+    pp::Opts prefix_pp_opts{};
+    prefix_pp_opts.main_src = hdr_src;
+    prefix_pp_opts.main_len = strlen(hdr_src);
+    prefix_pp_opts.main = hdr_path;
+    prefix_pp_opts.predef = "";
+    prefix_pp_opts.cxx = 20;
+    pp::Context *prefix_ctx = pp::pp_open(&prefix_pp_opts);
+    VCHECK(prefix_ctx);
     OwnedObject<Unit> prefix_obj;
     Unit &prefix = *prefix_obj;
-    prefix.pp_opts.stop_before_main = true;
-    char inc_line[128];
-    snprintf(inc_line, sizeof(inc_line), "#include \"%s\"\n", hdr_path);
-    for (const char *p = inc_line; *p; p++)
-        prefix.pp_opts.command_line.append(*p);
-    VCHECK(prefix.pp.start("<prefix>"));
+    prefix.tokens.read_c_preprocessor(*prefix_ctx);
     OwnedArray<NodeIndex> prefix_nodes;
     prefix.parse.prefix_declarations(&prefix_nodes);
     unlink(hdr_path);
@@ -195,21 +205,25 @@ void test_prefix_copy_on_write()
     sema::Class prefix_s = find_class_s(prefix.analysis);
 
     auto run_child = [&](const char *tail, uint64_t expected_size) {
+        pp::Opts child_pp_opts{};
+        child_pp_opts.main_src = tail;
+        child_pp_opts.main_len = strlen(tail);
+        child_pp_opts.main = "<child>";
+        child_pp_opts.predef = "";
+        child_pp_opts.cxx = 20;
+        pp::Context *child_ctx = pp::pp_open(&child_pp_opts);
+        VCHECK(child_ctx);
         OwnedObject<Unit> child_obj;
         Unit &child = *child_obj;
         child.files.share_from(prefix.files);
-        child.pp.share_from(prefix.pp);
         child.diagnostics.share_from(prefix.diagnostics);
         child.tokens.share_from(prefix.tokens);
+        child.tokens.share_c_preprocessor(*child_ctx);
         child.tree.share_from(prefix.tree);
         child.names.share_from(prefix.names);
         child.parse.share_from(prefix.parse);
         sema::AnalysisBoundary::with(child.analysis, [&]() {
             child.analysis.share_from(prefix.analysis);
-            child.pp_opts.main_from_memory = true;
-            child.pp_opts.main_text = tail;
-            child.pp_opts.main_length = strlen(tail);
-            VCHECK(child.pp.enter_main("<child>"));
             child.tokens.resume();
             {
                 SyntaxScope no_views(none_value);
@@ -225,6 +239,7 @@ void test_prefix_copy_on_write()
             VCHECK(prefix_s.complete());
             VCHECK(prefix_s.size() == expected_size);
         });
+        pp::pp_close(child_ctx);
     };
 
     run_child("struct S { int x; };\n", 4);
@@ -233,6 +248,7 @@ void test_prefix_copy_on_write()
     /* Prefix itself must remain unchanged (still incomplete). */
     sema::AnalysisBoundary::with(prefix.analysis,
                                  [&]() { VCHECK(!prefix_s.complete()); });
+    pp::pp_close(prefix_ctx);
 }
 #endif
 

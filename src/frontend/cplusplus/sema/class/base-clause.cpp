@@ -743,7 +743,7 @@ void SemanticAnalysis::subobject_graph(sema::Class c,
         nodes[i].first_base = first;
         nodes[i].base_count = count;
         uint32_t k = 0;
-        const auto walked_class = of;
+        const auto walked_class = class_of(of);
         for (sema::Base b : walked_class.bases()) {
             sema::Class base_of = b.cls();
             uint32_t node = UINT32_MAX;
