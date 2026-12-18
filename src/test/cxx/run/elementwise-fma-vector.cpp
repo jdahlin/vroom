@@ -1,14 +1,18 @@
-/* cxx-run-requires: cpu=aarch64 */
 /* [ext:clang_builtin_functions] __builtin_elementwise_fma of float and double
-   vectors: a fused multiply-add per lane (x86-64 needs -mfma) */
+   vectors: a fused multiply-add per lane (x86-64 needs the fma feature: the target attribute) */
 typedef float V4 __attribute__((vector_size(16)));
 typedef double V2 __attribute__((vector_size(16)));
+#ifdef __x86_64__
+#define FMA_TARGET __attribute__((target("fma")))
+#else
+#define FMA_TARGET
+#endif
 extern "C" int printf(const char *, ...);
-__attribute__((noinline)) V4 f(V4 a, V4 b, V4 c)
+FMA_TARGET __attribute__((noinline)) V4 f(V4 a, V4 b, V4 c)
 {
     return __builtin_elementwise_fma(a, b, c);
 }
-__attribute__((noinline)) V2 g(V2 a, V2 b, V2 c)
+FMA_TARGET __attribute__((noinline)) V2 g(V2 a, V2 b, V2 c)
 {
     return __builtin_elementwise_fma(a, b, c);
 }

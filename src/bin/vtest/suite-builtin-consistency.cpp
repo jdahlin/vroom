@@ -742,6 +742,7 @@ Probe1 vxx_run_source(int target, const char *language, int level, bool syntax,
     if (target == 1) {
         args.add() = text_dup("-msse4.2");
         args.add() = text_dup("-mcrc32");
+        args.add() = text_dup("-mfma");
     }
     for (const char *a : std::array<const char *, 3>{"-x", language, "-w"})
         args.add() = text_dup(a);
@@ -924,6 +925,7 @@ void has_builtins(int target, const char *language, Array<Has> *out)
     if (target == 1) {
         args.add() = text_dup("-msse4.2");
         args.add() = text_dup("-mcrc32");
+        args.add() = text_dup("-mfma");
     }
     for (const char *a :
          std::array<const char *, 5>{"-x", language, "-E", "-P", "-w"})
