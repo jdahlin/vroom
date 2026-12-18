@@ -9339,7 +9339,7 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> undefined_class_instantiations;
     /* C++03: the classes whose virtual implicit destructor's definition was
        reported ill-formed at the class: its uses are not reported again */
-    OwnedArray<EntityIndex> cxx03_ill_formed_destructors;
+    OwnedArray<sema::Class> cxx03_ill_formed_destructors;
     bool cxx03_copy_used(sema::Class c);
     bool cxx03_assignment_used(sema::Class c);
     /* the class's implicit default constructor used before C++11: its

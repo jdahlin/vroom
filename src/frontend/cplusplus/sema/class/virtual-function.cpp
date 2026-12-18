@@ -842,12 +842,12 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                destructors, [class.virtual]/2: an indirect base's is
                overridden through them) */
             for (sema::Base base : c.bases(*this)) {
-                EntityIndex bd =
-                    entity_table[base.cls(*this)].details().destructor;
+                Optional<sema::Function> bd = function_or_none(
+                    entity_table[base.cls(*this)].details().destructor);
                 /* ([impl.clang] the class is complete all the same: its
                    later uses are analysed) */
-                if (bd && entity_table[bd].virtual_ &&
-                    !entity_table[bd].deleted && instantiation_depth)
+                if (bd && entity_table[bd.value()].virtual_ &&
+                    !entity_table[bd.value()].deleted && instantiation_depth)
                     return ill_formed(n,
                                       "a function with a deleted "
                                       "definition shall not override a "

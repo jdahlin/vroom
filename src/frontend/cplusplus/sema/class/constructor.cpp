@@ -4577,10 +4577,10 @@ SemanticIndex SemanticAnalysis::subobject_destructions(sema::Class c,
             entity_table[type_table[et.unqualified()].entity]
                 .details()
                 .destructor) {
-            EntityIndex destructor =
+            Optional<sema::Function> destructor = function_or_none(
                 entity_table[type_table[et.unqualified()].entity]
                     .details()
-                    .destructor;
+                    .destructor);
             ExpressionMeaning arr;
             if (subobject(at, field_of(order[i]), arr) !=
                 AnalysisResult::WellFormed)
@@ -4596,7 +4596,7 @@ SemanticIndex SemanticAnalysis::subobject_destructions(sema::Class c,
             call.evaluation = Constness::NotConstant;
             SemanticIndex destroyed =
                 expression_node(SemanticNode::Kind::Destroy, call, at,
-                                elem.node, destructor.index());
+                                elem.node, destructor.value().index());
             statements.append(array_loop_statement(
                 at, bound, true,
                 statement_node(SemanticNode::Kind::ExpressionStatement, at,
@@ -4613,7 +4613,8 @@ SemanticIndex SemanticAnalysis::subobject_destructions(sema::Class c,
             entity_table[r.entity].union_)
             continue;
         /* read before subobject adds types, which may move r */
-        EntityIndex destructor = entity_table[r.entity].details().destructor;
+        Optional<sema::Function> destructor =
+            function_or_none(entity_table[r.entity].details().destructor);
         ExpressionMeaning object;
         if (subobject(at, field_of(order[i]), object) !=
             AnalysisResult::WellFormed)
@@ -4625,7 +4626,7 @@ SemanticIndex SemanticAnalysis::subobject_destructions(sema::Class c,
         call.evaluation = Constness::NotConstant;
         SemanticIndex destroyed =
             expression_node(SemanticNode::Kind::Destroy, call, at, object.node,
-                            destructor.index());
+                            destructor.value().index());
         statements.append(statement_node(
             SemanticNode::Kind::ExpressionStatement, at, destroyed));
         if (entity_table[order[i]].virtual_base)

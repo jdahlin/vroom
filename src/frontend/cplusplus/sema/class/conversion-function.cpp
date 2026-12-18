@@ -711,9 +711,10 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     const struct Type &x = type_table[t.unqualified()];
     if (x.kind != Type::Kind::ClassType)
         return true;
-    EntityIndex d = entity_table[x.entity].details().destructor;
-    return !d || (accessible(declared_of(d), class_or_none(x.entity)) &&
-                  !entity_table[d].deleted);
+    Optional<sema::Function> d =
+        function_or_none(entity_table[x.entity].details().destructor);
+    return !d || (accessible(d.value(), class_or_none(x.entity)) &&
+                  !entity_table[d.value()].deleted);
 }
 
 /* whether a class is among c's bases more than once (by two paths,

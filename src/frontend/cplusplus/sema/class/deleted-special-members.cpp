@@ -74,7 +74,7 @@ bool SemanticAnalysis::destructor_deleted_in(
     if (c.is_anonymous(*this) && c.is_union(*this))
         return false;
     /* (C++03: no deleted destructor, its error reported at the class) */
-    for (EntityIndex reported : cxx03_ill_formed_destructors)
+    for (sema::Class reported : cxx03_ill_formed_destructors)
         if (reported == c)
             return false;
     if (c.destructor_is_deleted(*this))
