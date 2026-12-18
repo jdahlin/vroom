@@ -161,6 +161,8 @@ pp::Context *pp_open(const pp::Opts *o)
     size_t n = strlen(o->predef);
 
     common::intern_init();
+    p->prefix = nullptr;
+    p->regions = pp::translation_unit_regions;
     p->options = o;
     p->identifier_hooks = o->asm_mode || (o->cxx >= 20 && o->cxx < 98);
     p->warning_cache_options =
@@ -445,6 +447,8 @@ size_t file_names(const pp::Context *p, const char **lex_token_kind_names,
 
 void pp_close(pp::Context *p)
 {
+    /* (not the thread's last opened, under a shared prefix) */
+    pp::translation_unit_regions = p->regions;
     pp::diag_vcc_flush(
         p); /* a record still waiting for its notes (no summary ran) */
     /* back to the thread: the stacks and tmp (reused all along the TU) as they are */
@@ -523,6 +527,265 @@ void pp_close(pp::Context *p)
     port::job_region_pool_give(&pp::translation_unit_pool,
                                pp::translation_unit_regions);
     pp::translation_unit_regions = nullptr;
+}
+
+/* ---- a prefix shared by units on several threads ---------------------- */
+
+/* room for one more of an arena's array */
+template <class T>
+static T *prefix_append(pp::Context *p, T **items, uint32_t *count,
+                        uint32_t *capacity)
+{
+    if (*count == *capacity) {
+        uint32_t grown = *capacity * 2 + 256;
+        auto *to = static_cast<T *>(
+            common::arena_alloc(&p->permanent_region, grown * sizeof(T)));
+
+        if (*count)
+            memcpy(static_cast<void *>(to), *items, *count * sizeof(T));
+        *items = to;
+        *capacity = grown;
+    }
+    return &(*items)[(*count)++];
+}
+
+/* one file however it was named (#include paths differ between the prefix
+   and a unit) */
+static bool prefix_same_file(const lex::File *a, const lex::File *b)
+{
+    return a == b || (a->ino && a->dev == b->dev && a->ino == b->ino);
+}
+
+/* f's index + 1 among the prefix's files, 0: not one */
+static uint32_t prefix_file_find(pp::PrefixState *s, const lex::File *f)
+{
+    if (s->last_file < s->file_count && s->files[s->last_file].file == f)
+        return s->last_file + 1;
+    for (uint32_t i = 0; i < s->file_count; i++)
+        if (pp::prefix_same_file(s->files[i].file, f)) {
+            s->last_file = i;
+            return i + 1;
+        }
+    return 0;
+}
+
+static void prefix_link(pp::Context *p, uint32_t *head, uint32_t item)
+{
+    pp::PrefixState *s = p->prefix;
+
+    *pp::prefix_append(p, &s->links, &s->link_count,
+                       &s->link_capacity) = {.item = item, .next = *head};
+    *head = s->link_count;
+}
+
+static void prefix_hidden_set(pp::PrefixState *s, uint32_t id, bool hidden)
+{
+    if (id >= s->hidden_ids)
+        return;
+    uint64_t bit = 1ull << (id & 63);
+
+    if (hidden)
+        s->hidden_macros[id >> 6] |= bit;
+    else
+        s->hidden_macros[id >> 6] &= ~bit;
+}
+
+/* the file entries, and macros, of prefix file i */
+static void prefix_file_mark(pp::Context *p, uint32_t i, bool hidden)
+{
+    pp::PrefixState *s = p->prefix;
+    pp::PrefixFile *file = &s->files[i];
+
+    file->hidden = hidden;
+    for (uint32_t k = file->macros; k; k = s->links[k - 1].next)
+        pp::prefix_hidden_set(s, s->links[k - 1].item, hidden);
+}
+
+/* a file the unit includes is shown, with all it includes */
+static void prefix_show(pp::Context *p, uint32_t i)
+{
+    pp::PrefixState *s = p->prefix;
+    pp::PrefixFile *file = &s->files[i];
+
+    if (!file->hidden)
+        return;
+    pp::prefix_file_mark(p, i, false);
+    for (uint32_t k = 0; k < p->file_count; k++)
+        if (p->files[k].hidden &&
+            pp::prefix_same_file(p->files[k].lex_file, file->file))
+            p->files[k].hidden = 0;
+    if (p->options->deps)
+        pp::dependency_add(p, file->path, file->system);
+    for (uint32_t k = file->includes; k; k = s->links[k - 1].next)
+        pp::prefix_show(p, s->links[k - 1].item);
+}
+
+VPRIV void prefix_included(pp::Context *p, const lex::File *from,
+                           const lex::File *to, const char *path, uint8_t sys)
+{
+    pp::PrefixState *s = p->prefix;
+    uint32_t found = pp::prefix_file_find(s, to);
+
+    if (s->hiding) {
+        if (found)
+            pp::prefix_show(p, found - 1);
+        return;
+    }
+    if (!found) {
+        *pp::prefix_append(p, &s->files, &s->file_count, &s->file_capacity) = {
+            .file = to,
+            .path = pp::string_copy(p, path, strlen(path)),
+            .includes = 0,
+            .macros = 0,
+            .system = sys,
+            .hidden = 0};
+        found = s->file_count;
+    }
+    if (uint32_t includer = pp::prefix_file_find(s, from))
+        pp::prefix_link(p, &s->files[includer - 1].includes, found - 1);
+}
+
+VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id)
+{
+    pp::PrefixState *s = p->prefix;
+    const pp::PpContext *c = pp::file_context_current(p);
+
+    if (s->hiding) {
+        pp::prefix_hidden_set(s, id, false); /* the unit's own now */
+        return;
+    }
+    if (!c)
+        return;
+    if (uint32_t file = pp::prefix_file_find(s, c->lex_file))
+        pp::prefix_link(p, &s->files[file - 1].macros, id);
+}
+
+VPRIV void prefix_macro_used(pp::Context *p, uint32_t id)
+{
+    pp::PrefixState *s = p->prefix;
+
+    if (id < s->hidden_ids && !s->first_macro &&
+        (s->hidden_macros[id >> 6] >> (id & 63) & 1))
+        s->first_macro = id;
+}
+
+void prefix_track(pp::Context *p)
+{
+    p->prefix = static_cast<pp::PrefixState *>(
+        common::arena_alloc(&p->permanent_region, sizeof(pp::PrefixState)));
+    memset(p->prefix, 0, sizeof(*p->prefix));
+}
+
+/* a copy of count of the prefix's records, with room for capacity */
+template <class T>
+static T *prefix_copy(pp::Context *p, const T *from, size_t count,
+                      size_t capacity)
+{
+    if (!from)
+        return nullptr;
+    auto *to = static_cast<T *>(
+        common::arena_alloc(&p->permanent_region, capacity * sizeof(T)));
+
+    if (count)
+        memcpy(static_cast<void *>(to), from, count * sizeof(T));
+    return to;
+}
+
+void prefix_share(pp::Context *p, const pp::Context *from)
+{
+    /* the macros are immutable, the table's entries are not */
+    for (size_t d = 0; d < PP_MACRO_DIRECTORY_SIZE; d++)
+        if (from->macro_directory[d])
+            p->macro_directory[d] =
+                pp::prefix_copy(p, from->macro_directory[d], PP_MACRO_PAGE_SIZE,
+                                PP_MACRO_PAGE_SIZE);
+    /* the files and their locations; the unit's placeholder goes with
+       main_enter */
+    memcpy(p->files, from->files, from->file_count * sizeof(*p->files));
+    p->file_count = from->file_count;
+    p->next_location_base = from->next_location_base;
+    p->once_file_count = from->once_file_count;
+    p->once_file_capacity = from->once_file_capacity;
+    p->once_files = pp::prefix_copy(p, from->once_files, from->once_file_count,
+                                    from->once_file_capacity);
+    p->pushed_macro_count = from->pushed_macro_count;
+    p->pushed_macros =
+        pp::prefix_copy(p, from->pushed_macros, from->pushed_macro_count, 4096);
+    p->line_mark_count = from->line_mark_count;
+    if (from->line_mark_count)
+        memcpy(p->line_marks, from->line_marks,
+               from->line_mark_count * sizeof(*p->line_marks));
+    p->diagnostic_nodes = pp::prefix_copy(p, from->diagnostic_nodes,
+                                          from->diagnostic_node_count, 4096);
+    p->diagnostic_node_count = from->diagnostic_node_count;
+    p->diagnostic_transitions =
+        pp::prefix_copy(p, from->diagnostic_transitions,
+                        from->diagnostic_transition_count, 4096);
+    p->diagnostic_transition_count = from->diagnostic_transition_count;
+    p->diagnostic_current = from->diagnostic_current;
+    p->diagnostic_enabling_count = from->diagnostic_enabling_count;
+    p->diagnostic_stack_depth = from->diagnostic_stack_depth;
+    memcpy(p->diagnostic_stack, from->diagnostic_stack,
+           sizeof(p->diagnostic_stack));
+    p->counter_value = from->counter_value;
+    /* as main_enter expects it: the placeholder alone */
+    p->context_depth = 1;
+    p->file_context_count = 1;
+    if (from->prefix) {
+        pp::prefix_track(p);
+        *p->prefix = *from->prefix;
+        p->prefix->files =
+            pp::prefix_copy(p, from->prefix->files, from->prefix->file_count,
+                            from->prefix->file_capacity);
+    }
+}
+
+void prefix_hide(pp::Context *p)
+{
+    pp::PrefixState *s = p->prefix;
+
+    s->hiding = true;
+    s->hidden_ids = common::intern_count() + 1;
+    size_t words = (s->hidden_ids + 63) / 64;
+    s->hidden_macros = static_cast<uint64_t *>(
+        common::arena_alloc(&p->permanent_region, words * sizeof(uint64_t)));
+    memset(s->hidden_macros, 0, words * sizeof(uint64_t));
+    for (uint32_t i = 0; i < s->file_count; i++)
+        pp::prefix_file_mark(p, i, true);
+    for (uint32_t k = 0; k < p->file_count; k++)
+        if (p->files[k].lex_file &&
+            pp::prefix_file_find(s, p->files[k].lex_file)) {
+            p->files[k].hidden = 1;
+            /* no dependency until the unit reaches it (prefix_show) */
+            p->files[k].spelled_path = nullptr;
+        }
+}
+
+bool prefix_hides(const pp::Context *p)
+{
+    return p->prefix && p->prefix->hiding;
+}
+
+bool location_is_hidden(const pp::Context *p, uint32_t loc)
+{
+    if (!pp::prefix_hides(p))
+        return false;
+    const pp::FileEntry *e = pp::location_file_entry(p, loc);
+
+    return e && e->hidden;
+}
+
+const char *prefix_hidden_macro(pp::Context *p)
+{
+    if (!p->prefix || !p->prefix->first_macro)
+        return "";
+    const common::Vident &name = common::intern_ents[p->prefix->first_macro];
+    return pp::string_copy(p, name.s, name.len);
+}
+
+unsigned counter_value(const pp::Context *p)
+{
+    return p->counter_value;
 }
 
 } // namespace pp

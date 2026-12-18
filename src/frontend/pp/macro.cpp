@@ -431,6 +431,8 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
     }
     if (p->unused_macro_count) [[unlikely]]
         pp::unused_macro_end(p, m->name);
+    if (p->prefix) [[unlikely]]
+        pp::prefix_macro_defined(p, m->name);
     pp::macro_define_record(p, m->name, m);
     if (c->type == pp::PpContextFile && c->file_index == p->main_file_index &&
         c->lex_file != &p->builtin_file &&

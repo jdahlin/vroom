@@ -142,6 +142,9 @@ static int vaddress_map_fixed(uintptr_t p, size_t n)
         port::memory_unmap(got, n);
         return EEXIST;
     }
+    /* a big chunk in huge pages: one fault for 2 MiB, not 512 */
+    if (n >= (4u << 20))
+        madvise(got, n, MADV_HUGEPAGE);
     return 0;
 }
 

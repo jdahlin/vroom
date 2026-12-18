@@ -244,6 +244,7 @@ struct FileEntry {
         diagnostic_state; /* the #pragma diagnostic state where it was entered (pdnode index) */
     const char *
         comment_position; /* -C: its comments before here are printed or dropped (NULL: none yet) */
+    uint8_t hidden; /* a shared prefix's, not yet included by the unit */
 };
 
 inline constexpr auto PP_CONTEXT_MAX = 1u << 15;
@@ -373,7 +374,30 @@ struct MacroDefineRecord;
 struct UnusedMacro {
     uint32_t id, loc;
 };
+/* pp::prefix_track's records: what the prefix includes and defines where.
+   The lists are linked through index + 1, 0 their end. */
+struct PrefixLink {
+    uint32_t item, next; /* an edge's included file, or a macro's name */
+};
+struct PrefixFile {
+    const lex::File *file;
+    const char *path;
+    uint32_t includes, macros; /* PrefixLink lists */
+    uint8_t system, hidden;
+};
+struct PrefixState {
+    pp::PrefixFile *files;
+    pp::PrefixLink *links;
+    uint32_t file_count, file_capacity, link_count, link_capacity;
+    uint32_t last_file; /* the one found last */
+    bool hiding;
+    uint64_t *hidden_macros; /* a bit per identifier below hidden_ids */
+    uint32_t hidden_ids;
+    uint32_t first_macro; /* the first hidden macro used, 0: none */
+};
 struct Context {
+    pp::PrefixState *prefix;  /* null: no shared prefix */
+    port::JobRegion *regions; /* pp_open's, pp_close's */
     pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
     uint32_t main_file_index; /* files[] of the main file (main_enter) */
@@ -720,6 +744,11 @@ static inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id);
 static inline bool macro_is_defined(pp::Context *p, uint32_t id);
 static inline bool macro_guard_is_defined(pp::Context *p, uint32_t id);
 VPRIV void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m);
+/* translation-unit.cpp: a shared prefix's records, while p->prefix is set */
+VPRIV void prefix_included(pp::Context *p, const lex::File *from,
+                           const lex::File *to, const char *path, uint8_t sys);
+VPRIV void prefix_macro_defined(pp::Context *p, uint32_t id);
+VPRIV void prefix_macro_used(pp::Context *p, uint32_t id);
 /* header-cache-statistics.c */
 extern pp::HeaderCacheStatisticsCounters header_cache_statistics;
 /* header-cache-key.c */

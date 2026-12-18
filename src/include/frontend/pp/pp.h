@@ -82,6 +82,11 @@ struct Opts {
     int no_header_cache;
     int ms_pragma; /* C++ for MSVC: __pragma(...) is an operator */
     int cxx; /* C++ (its standard's year): true/false in #if, __has_cpp_attribute */
+    /* C++: the front end's answer to the feature query QUERY ("__has_builtin",
+       ...) of OPERAND, and what of the dialect it depends on (CxxDialect) */
+    long long (*cxx_feature)(const Opts *o, const char *query,
+                             const char *operand);
+    unsigned cxx_dialect;
     int target; /* PP_LINUX_AARCH64, PP_DARWIN, PP_LINUX_X86_64 or PP_WIN64 (column of the feature table; x86-64: has_tab_x86, Windows: has_tab_win64) */
     int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
     int diag_nocaret; /* -fno-caret-diagnostics: no source lines */
@@ -123,6 +128,14 @@ struct Opts {
     /* predef has -imacros (#__include_macros): no header cache */ /* markers: where predef's command-line part (-D/-U) starts */
 };
 
+// NOLINTNEXTLINE(cppcoreguidelines-use-enum-class): bits of one field
+enum CxxDialect : unsigned {
+    CxxDialectGnu = 1,
+    CxxDialectMicrosoft = 2,
+    CxxDialectChar8 = 4,   /* -fchar8_t */
+    CxxDialectNoChar8 = 8, /* -fno-char8_t */
+};
+
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */
 static inline bool digit_separators(const pp::Opts *o)
 {
@@ -154,6 +167,22 @@ struct LaterMain {
         *search; /* the search path from here on, or NULL: the same */
 };
 bool main_enter(pp::Context *p, const pp::LaterMain &main);
+/*
+ * A prefix read once and shared by units on several threads (vbuild): P is
+ * opened with #include of it and LaterMain's placeholder, prefix_track()ed,
+ * read to the end and left as it is; each unit then opens its own, takes P's
+ * state with prefix_share() and goes on with main_enter().  P outlives them.
+ */
+void prefix_track(Context *p);
+void prefix_share(Context *p, const Context *from);
+/* -fcxx-prefix-checked: what the prefix read is hidden until the unit
+   includes it */
+void prefix_hide(Context *p);
+bool prefix_hides(const Context *p);
+bool location_is_hidden(const Context *p, uint32_t loc);
+/* the first use of a hidden macro, "" if none */
+const char *prefix_hidden_macro(Context *p);
+unsigned counter_value(const Context *p);
 /* after main_enter's search path is gone: the unit's own options again */
 void options_restore(pp::Context *p, const pp::Opts *o);
 void pp_close(pp::Context *p);
