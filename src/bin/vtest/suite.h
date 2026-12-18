@@ -41,6 +41,22 @@ template <class T> struct Array {
         *item = T{};
         return *item;
     }
+    T *begin()
+    {
+        return v;
+    }
+    T *end()
+    {
+        return v + n;
+    }
+    const T *begin() const
+    {
+        return v;
+    }
+    const T *end() const
+    {
+        return v + n;
+    }
     T &operator[](int i)
     {
         return v[i];

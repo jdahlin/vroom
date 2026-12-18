@@ -63,11 +63,16 @@ void record_verdict(Pool *pool, RunRecord *record, int i)
         return;
     }
     const char *label = "FAIL";
+    const char *why = v.why;
     if (v.outcome)
         label = v.outcome;
+    if (!strncmp(why, unsupported_marker, strlen(unsupported_marker))) {
+        label = "UNSUPPORTED";
+        why += strlen(unsupported_marker);
+    }
     if (v.outcome)
         run_record_incident(record, v.why, v.evidence);
-    run_record_result(record, id, label, "judge", 0, v.why);
+    run_record_result(record, id, label, "judge", 0, why);
 }
 
 /* a fatal signal in a suite whose cases run in this process: the case that faulted is CRASH, the cases in flight on other
@@ -145,6 +150,11 @@ bool matches(const Options &o, const char *name)
 }
 
 } // namespace
+
+char *unsupported(const char *why)
+{
+    return text_format("%s%s", unsupported_marker, why);
+}
 
 void cases_drop_needing(CheckCases *cases, const char *dir, const char *needle)
 {
@@ -285,8 +295,14 @@ int check_run(CheckCases *cases, const Options &o)
             continue;
         failed++;
         failed_now.add() = cases->names[pool.picked[i]];
-        if (!o.quiet)
-            printf("FAIL %s\n    %s\n", cases->names[pool.picked[i]], why);
+        if (!o.quiet) {
+            const char *label = "FAIL";
+            if (!strncmp(why, unsupported_marker, strlen(unsupported_marker))) {
+                label = "UNSUPPORTED";
+                why += strlen(unsupported_marker);
+            }
+            printf("%s %s\n    %s\n", label, cases->names[pool.picked[i]], why);
+        }
     }
     failures_record(o, selected, failed_now);
     progress_finish();

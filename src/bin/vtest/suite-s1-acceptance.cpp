@@ -577,6 +577,50 @@ char *judge_require_process(Context *c)
     return nullptr;
 }
 
+/* a collector's expansion (product, named row, exclusion with a reason) and a judge's UNSUPPORTED */
+char *judge_collector(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *base = text_format("%s/build/vtest-s1-acceptance/collector",
+                             c->host->source_root);
+    char *listed = text_format("%s-listed.txt", base);
+    shell(text_format("cd '%s' && '%s' collect probe-params --why > '%s' 2>&1",
+                      c->host->source_root, self, listed));
+    size_t length = 0;
+    char *text = file_text(listed, &length);
+    if (!text || !strstr(text, "probe-params: 4 collected, 1 dropped") ||
+        !strstr(text, "transition: 2 x 2 + 1 row = 5 cases, 1 exclusion") ||
+        !strstr(text, "transition[kind=range,target=a64]") ||
+        !strstr(text, "transition[legacy]") ||
+        !strstr(text, "no complex on a64 yet"))
+        return text_format("the expansion is not as declared: %s",
+                           text_or_empty(text));
+    shell(text_format("rm -rf '%s'", base));
+    shell(text_format(
+        "cd '%s' && '%s' suite probe-params --record '%s' >/dev/null 2>&1",
+        c->host->source_root, self, base));
+    char *shown = text_format("%s-shown.txt", base);
+    shell(text_format(
+        "'%s' show '%s' --case 'transition[kind=range,target=a64]' > '%s' 2>&1",
+        self, base, shown));
+    text = file_text(shown, &length);
+    if (!text || !strstr(text, ": UNSUPPORTED") ||
+        !strstr(text, "needs hardware this host lacks"))
+        return text_format(
+            "the judge's unsupported() is not UNSUPPORTED in the archive: %s",
+            text_or_empty(text));
+    char *selected = text_format("%s-selected.txt", base);
+    shell(text_format(
+        "cd '%s' && '%s' collect probe-params -k legacy > '%s' 2>&1",
+        c->host->source_root, self, selected));
+    text = file_text(selected, &length);
+    if (!text || !strstr(text, "probe-params: 1 collected"))
+        return text_format("-k legacy: %s", text_or_empty(text));
+    return nullptr;
+}
+
 /* the build process dies: one incident, every case ERROR against it (nothing says which one it was compiling), incomplete */
 char *judge_build_crash(Context *c)
 {
@@ -759,6 +803,8 @@ char *judge(void *ctx, int index)
         return judge_crash_frames(c);
     if (index == 18)
         return judge_require_process(c);
+    if (index == 19)
+        return judge_collector(c);
     char *self = realpath("/proc/self/exe", nullptr);
     if (!self)
         return text_dup("cannot find the vtest executable");
@@ -870,6 +916,7 @@ int run_suite(const Host &h, const Options &o)
     k.names.add() = "failed-and-order";
     k.names.add() = "crash-frames";
     k.names.add() = "require-process";
+    k.names.add() = "collector";
     k.judge = judge;
     k.context = &context;
     k.forked = true;

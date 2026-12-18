@@ -1,0 +1,94 @@
+/*
+ * Collectors: a check suite declares tests with parameters, and collection expands them into cases (SEP-3 S2).
+ *
+ *   void collect(Collector &c)
+ *   {
+ *       Test &t = c.test("standard-transition");
+ *       t.parametrize("kind", {"complex", "range"});      // independent axes form a product
+ *       t.parametrize("target", {"x64", "a64"});
+ *       t.row("legacy", {{"kind", "range"}, {"target", "x64"}});   // a named row binds correlated values
+ *       t.exclude({{"kind", "complex"}, {"target", "a64"}}, "no complex on a64 yet");   // listed as dropped, with why
+ *   }
+ *
+ * The cases are `standard-transition[kind=complex,target=x64]` (axes in declaration order) and
+ * `standard-transition[legacy]`; -k, --failed and the run archive see those ids.  The judge gets the Instance and reads
+ * the bound values by axis name.  An unbound axis, a repeated axis or a value that is not declared is a collection
+ * error (exit 2).  `vtest collect SUITE` prints the expansion of each test before the cases.
+ */
+#ifndef VCC_BIN_VTEST_COLLECTOR_H
+#define VCC_BIN_VTEST_COLLECTOR_H
+
+#include "check.h"
+#include <initializer_list>
+#include <stdio.h>
+
+namespace vtest_suite
+{
+
+struct Binding {
+    const char *axis;
+    const char *value;
+};
+
+struct Instance {
+    const char *id = nullptr;   /* the case's name */
+    const char *test = nullptr; /* the declared test */
+    Array<Binding> bindings;
+    /* the value bound to AXIS; "" when the test has no such axis (a judge's bug: VBUG-style failure is the judge's) */
+    const char *value(const char *axis) const;
+};
+
+class Test
+{
+  public:
+    explicit Test(const char *name) : name_(name)
+    {
+    }
+    Test &parametrize(const char *axis,
+                      std::initializer_list<const char *> values);
+    Test &row(const char *name, std::initializer_list<Binding> bindings);
+    Test &exclude(std::initializer_list<Binding> bindings, const char *why);
+
+  private:
+    friend class Collector;
+    struct Axis {
+        const char *name;
+        Array<const char *> values;
+    };
+    struct Row {
+        const char *name;
+        Array<Binding> bindings;
+    };
+    struct Exclusion {
+        Array<Binding> bindings;
+        const char *why;
+    };
+    const char *name_;
+    Array<Axis> axes_;
+    Array<Row> rows_;
+    Array<Exclusion> exclusions_;
+};
+
+class Collector
+{
+  public:
+    Test &test(const char *name);
+    /* the instances of every test, in declaration order, the product's last axis varying fastest; excluded ones go to
+       `dropped` as "id: why"; exits with 2 and a message on a collection error */
+    void expand(Array<Instance> *instances, Array<char *> *dropped);
+    /* one line per test: "name: 2 x 2 + 1 row = 5 cases, 1 excluded" */
+    void describe(FILE *out);
+
+  private:
+    Array<Test *> tests_;
+};
+
+using InstanceJudge = char *(*)(void *context, const Instance &instance);
+
+/* collect and run: the suite's `run` function builds a Collector and calls this */
+int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
+                  void *context, const Options &o, bool forked = false);
+
+} // namespace vtest_suite
+
+#endif
