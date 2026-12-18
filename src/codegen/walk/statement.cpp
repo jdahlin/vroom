@@ -1749,7 +1749,15 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                  lbrk = walk_label_new_t<Target>(e);
 
         walk_label_place_t<Target>(e, lhead);
+        e->walk_state->condition_jumped = false;
         walk_condition_emit_t<Target>(e, x->a, false, lbrk);
+        if (e->walk_state->condition_jumped && e->is_reachable &&
+            !(e->unit->node_flags[x->b] & CodegenNodeHasLabel)) {
+            /* while (!(sizeof(*p) <= 8)) qemu_build_not_reached(): false whatever its operands, the body is dead */
+            e->walk_state->condition_jumped = false;
+            walk_label_place_t<Target>(e, lbrk);
+            return;
+        }
         walk_loop_push_t<Target>(e, lbrk, lhead);
         walk_statement_emit_t<Target>(e, x->b);
         state->loop_count--;
@@ -1789,8 +1797,22 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         else
             walk_statement_emit_t<Target>(e, x->a);
         walk_label_place_t<Target>(e, lhead);
-        if (x->b)
+        if (x->b) {
+            e->walk_state->condition_jumped = false;
             walk_condition_emit_t<Target>(e, x->b, false, lbrk);
+            if (e->walk_state->condition_jumped && e->is_reachable &&
+                !(e->unit->node_flags[body] & CodegenNodeHasLabel) &&
+                !(step && (e->unit->node_flags[step] & CodegenNodeHasLabel))) {
+                /* a condition false whatever its operands: neither the body nor the step runs */
+                e->walk_state->condition_jumped = false;
+                walk_label_place_t<Target>(e, lbrk);
+                if (state->cleanup_count > cmark) {
+                    walk_cleanups_run_t<Target>(e, cmark);
+                    state->cleanup_count = cmark;
+                }
+                return;
+            }
+        }
         walk_loop_push_t<Target>(e, lbrk, lcont);
         walk_statement_emit_t<Target>(e, body);
         state->loop_count--;
