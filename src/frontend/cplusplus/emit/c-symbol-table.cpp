@@ -463,7 +463,8 @@ void CSymbolTable::gnu_attributes(sema::Declared e, uint32_t s)
         if (function)
             cc::ast_builder_symbol_cleanup(c, s, function);
         /* (the enclosing function calls it) */
-        note_call_may_throw(a.cleanup, analysis.entity_table[a.cleanup].type);
+        note_call_may_throw(analysis.function_of(a.cleanup),
+                            analysis.entity_table[a.cleanup].type);
     }
     symbol_visibility(e, s);
     if (a.section) {
