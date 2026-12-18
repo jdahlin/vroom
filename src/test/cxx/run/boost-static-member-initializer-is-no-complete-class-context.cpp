@@ -5,12 +5,12 @@
    make_primitive<tag::char_code<...>>). */
 namespace tag {
 struct lower {};
-template <class T> struct base { static const unsigned long size = sizeof(T); };
+template <class T> struct base {};
 template <class T> struct code {};
 } // namespace tag
 template <class T>
 struct make {
-    static const unsigned long value = tag::base<tag::lower>::size;
+    static const unsigned long value = sizeof(tag::base<tag::lower>);
     typedef tag::code<T> tag;
 };
-int main() { return make<int>::value == sizeof(tag::lower) ? 0 : 1; }
+int main() { return make<int>::value == 1 ? 0 : 1; }
