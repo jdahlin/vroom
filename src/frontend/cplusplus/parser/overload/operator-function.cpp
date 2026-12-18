@@ -124,7 +124,10 @@ NodeIndex Parser::operator_unqualified_id(bool template_keyword)
                             "over.literal", position);
         add_token();
         if (!suffixed) {
-            if (!at_identifier())
+            /* [lex.ext]: the suffix is an identifier; [impl.clang]
+               operator""if and operator""il (<complex>) spell a keyword,
+               which clang reads as the suffix */
+            if (!at_identifier() && peek().kind != TokenKind::Keyword)
                 return expected("an identifier after the string-literal",
                                 "over.literal");
             add_token();

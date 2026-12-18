@@ -37,10 +37,6 @@ const vir::OpcodeInfo *opcode_find(const char *s, size_t n)
     return nullptr;
 }
 
-bool opcode_is_constant(vir::Op op)
-{
-    return op >= vir::Op::Iconst && op <= vir::Op::Labeladdr;
-}
 bool opcode_is_terminator(vir::Op op)
 {
     return (op >= vir::Op::Br && op <= vir::Op::Trap &&

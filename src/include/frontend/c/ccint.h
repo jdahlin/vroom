@@ -168,6 +168,12 @@ struct Context {
         sie; /* cc_initializer_static_is_ok looks through AST_NODE_FLAG_ERROR (after such an error) */
     uint32_t tn_tdef; /* the last cc_type_name_parse's typedef (sym), 0: none */
     cc::PsabiSite *psabi_sites;
+    /* the direct-call sites of psabi_sites by (caller, location): open
+       addressing, power-of-two size, 0 slots empty; the list's first site
+       the table has seen (a restore of the list resets the table) */
+    cc::PsabiSite **psabi_table;
+    uint32_t psabi_table_size, psabi_table_count;
+    const cc::PsabiSite *psabi_table_seen;
     bool built; /* made by ast_builder_open (C++'s lowering): no source
 				   locations, no typedef names */
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */

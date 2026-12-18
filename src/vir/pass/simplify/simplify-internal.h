@@ -111,6 +111,8 @@ struct State {
     uint8_t *escaped; /* per slot: its address escapes (vir/alias.h) */
     uint8_t *
         slot_text_state; /* per slot: 0 not asked, 1 only a copy of one literal writes it, 2 not */
+    mutable bool
+        slot_text_scanned;    /* slot_strings_compute has answered every slot */
     const char **slot_text;   /* ... that literal's bytes */
     uint64_t *slot_text_size; /* ... and their count, the terminator included */
 

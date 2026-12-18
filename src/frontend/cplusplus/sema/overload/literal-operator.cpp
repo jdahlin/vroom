@@ -55,7 +55,7 @@ AnalysisResult SemanticAnalysis::literal_operator_id(LiteralOperatorId id,
                                                      DeclaratorMeaning &m)
 {
     OwnedBuffer suffix;
-    if (id.suffix_identifier().is_identifier()) {
+    if (id.suffix_identifier().is_token()) {
         /* /1: "The string-literal or user-defined-string-literal in a
            literal-operator-id shall have no encoding-prefix and shall
            contain no characters other than the implicit terminating

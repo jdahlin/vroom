@@ -29,6 +29,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [PLAN-spec-examples.md](PLAN-spec-examples.md): The standard's examples as a conformance suite (steps SE0-SE8)
 - [PLAN-tests.md](PLAN-tests.md): PLAN-tests: every test through CMake, none in Python
 - [PLAN-vir-eh.md](PLAN-vir-eh.md): Exceptions in VIR and the back ends (steps E0-E8)
+- [PLAN-vir-incremental-canon.md](PLAN-vir-incremental-canon.md): Incremental canon on VIR (steps IC0-IC4, a proposal)
 - [PLAN-vir-inline.md](PLAN-vir-inline.md): Inlining on VIR
 - [PLAN-vir-passes.md](PLAN-vir-passes.md): Plan: VIR's optimizer on VIR (steps V0, P0-P10)
 - [PLAN-vir-typed-build.md](PLAN-vir-typed-build.md): VIR built through typed interfaces

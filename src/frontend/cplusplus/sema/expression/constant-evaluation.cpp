@@ -2632,7 +2632,15 @@ void SemanticAnalysis::assign_value(ConstantEvaluation &state, uint32_t place,
         held.count == v.count) {
         /* [class.copy.assign]/10: a union is copied as its object
            representation: the active member of the source becomes the
-           target's */
+           target's; a source with none (a union object whose constructor
+           started no member's lifetime) leaves the target with none */
+        if (!v.member) {
+            if (held.member) {
+                retire_element(state, held.first);
+                place_value(state, place).member = 0;
+            }
+            return;
+        }
         const ConstantValue e = state.elements[v.first];
         activate_union_member(state, place, field_of(v.member));
         const uint32_t slot = place_value(state, place).first;

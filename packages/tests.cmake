@@ -1,5 +1,4 @@
-# Real projects built by vcpkg with v++ (the *-vcc triplets) and with clang (the stock triplet), then
-# compared.  Included by src/tests.cmake; the tests exist when a vcpkg checkout is found (VCPKG_ROOT, or
+# Real projects built by vcpkg with v++ (the *-vcc triplets), then run.  Included by src/tests.cmake; the tests exist when a vcpkg checkout is found (VCPKG_ROOT, or
 # work/vcpkg: `git clone https://github.com/microsoft/vcpkg work/vcpkg && work/vcpkg/bootstrap-vcpkg.sh`)
 # and are labelled `packages`.  They are slow and `ctest --preset vcc` leaves them out;
 # run them with `ctest --test-dir ../build/cmake/vcc -L packages` from src/.  The registry commit is pinned by
@@ -26,19 +25,18 @@ if(VCPKG AND NOT MSVC)
       RESOURCE_LOCK vcpkg-install)
   endfunction()
 
-  # the installs, in both triplets: the libraries first (the programs of the next ports link them), then the
-  # projects; nlohmann-json-tests and openttd test inside their install (the port runs the project's tests / `openttd -h`)
+  # the installs: the libraries first (the programs of the next ports link them), then the
+  # projects; nlohmann-json-tests, openttd and v8 test inside their install (the port runs the project's tests / `openttd -h` / `d8 -e`)
   set(libraries zlib liblzma libpng lzo sqlite3)
-  foreach(port ${libraries} stockfish nlohmann-json-tests openttd)
+  foreach(port ${libraries} stockfish nlohmann-json-tests openttd v8)
     package_install(${port} ${port} ${pkg_arch}-linux-vcc)
-    package_install(${port} ${port} ${pkg_arch}-linux) # clang: the reference
   endforeach()
   set_tests_properties(packages.libpng.${pkg_arch}-linux-vcc packages.openttd.${pkg_arch}-linux-vcc
     PROPERTIES DEPENDS packages.zlib.${pkg_arch}-linux-vcc)
 
   # package_smoke(NAME SOURCE LIBRARY...): a program linked with each build's static libraries runs and prints PASS_RE
   function(package_smoke name source pass_re)
-    foreach(t ${pkg_arch}-linux-vcc ${pkg_arch}-linux)
+    foreach(t ${pkg_arch}-linux-vcc)
       set(inst ${PKG_BUILD}/installed/${t})
       set(libs "")
       foreach(l ${ARGN})
@@ -58,12 +56,11 @@ if(VCPKG AND NOT MSVC)
   package_smoke(liblzma lzma-smoke.c "lzma ok" liblzma.a)
   package_smoke(libpng png-smoke.c "png .* ok" libpng16.a libz.a)
 
-  # stockfish: `bench` searches a fixed set of positions; the node count must be the clang build's
+  # stockfish: `bench` searches a fixed set of positions; the node count is the one clang's build gives
   add_test(NAME packages.stockfish.bench COMMAND ${CMAKE_COMMAND}
     -DA=${PKG_BUILD}/installed/${pkg_arch}-linux-vcc/tools/stockfish/stockfish
-    -DB=${PKG_BUILD}/installed/${pkg_arch}-linux/tools/stockfish/stockfish
-    "-DARGS=bench;16;1;10" "-DPATTERN=Nodes searched  *: ([0-9]+)"
-    -P ${PKG}/tests/compare-output.cmake)
+    "-DARGS=bench;16;1;10" "-DPATTERN=Nodes searched  *: ([0-9]+)" -DEXPECTED=359960
+    -P ${PKG}/tests/check-output.cmake)
   set_tests_properties(packages.stockfish.bench PROPERTIES LABELS "packages" TIMEOUT 600
-    DEPENDS "packages.stockfish.${pkg_arch}-linux-vcc;packages.stockfish.${pkg_arch}-linux")
+    DEPENDS "packages.stockfish.${pkg_arch}-linux-vcc")
 endif()

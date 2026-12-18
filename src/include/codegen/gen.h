@@ -16,6 +16,7 @@
 #define VCC_CODEGEN_GEN_H
 
 #include <array>
+#include <atomic>
 #include <stdint.h>
 
 #include "vir/build.h"
@@ -630,6 +631,31 @@ class PrebuiltFunctions
     /* whether s has an array or class object (NamedBlocks) */
     bool stack_object(uint32_t s) const;
     bool unprotected(uint32_t s) const;
+    /* vir::inline_cost of s's function, made once when it was added (the
+       function does not change); 0 for a symbol with none */
+    uint32_t inline_cost(uint32_t s) const
+    {
+        if (s >= by_symbol.size() || !by_symbol[s])
+            return 0;
+        return inline_costs[by_symbol[s] - 1];
+    }
+    /* whether s's function calls one that returns twice (setjmp): 0 not asked,
+       1 no, 2 yes.  Asked by the threads that generate code, each answer the
+       same, so a relaxed atomic is enough. */
+    uint8_t returns_twice_state(uint32_t s) const
+    {
+        if (s >= by_symbol.size() || !by_symbol[s])
+            return 0;
+        return std::atomic_ref<uint8_t>(
+                   const_cast<uint8_t &>(returns_twice[by_symbol[s] - 1]))
+            .load(std::memory_order_relaxed);
+    }
+    void returns_twice_set(uint32_t s, uint8_t state) const
+    {
+        std::atomic_ref<uint8_t>(
+            const_cast<uint8_t &>(returns_twice[by_symbol[s] - 1]))
+            .store(state, std::memory_order_relaxed);
+    }
     /* loads s's function into f (the thread's context); false: none */
     bool load(uint32_t s, vir::Function *f) const;
     /* the count of labels s's function names, label k's reference, and
@@ -661,6 +687,8 @@ class PrebuiltFunctions
     Array<uint8_t> stack_objects; /* by symbol: 1 an object, 2
                                      no_stack_protector */
     Array<uint32_t> by_symbol;    /* symbol -> function + 1 */
+    Array<uint32_t> inline_costs; /* by function: vir::inline_cost */
+    Array<uint8_t> returns_twice; /* by function: returns_twice_state */
     /* the functions that name labels: symbol, count, dispatches, then the
        references */
     Array<uint32_t> labels;

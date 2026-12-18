@@ -50,7 +50,7 @@ constexpr int internal_error_status = 70;
 int timeout_seconds = 60;
 bool isolate_all = false; /* --isolate */
 
-constexpr std::array<StressCase, 48> table = {{
+constexpr std::array<StressCase, 49> table = {{
     {.name = "paren-200k",
      .expect = Expect::Error,
      .args = "",
@@ -307,6 +307,14 @@ constexpr std::array<StressCase, 48> table = {{
      .closed_stdout = false,
      .address_space = 0,
      .main_file = "a.S"},
+    {.name = "asm-x86-branches-1500k",
+     .expect = Expect::Ok,
+     .args = "--target=x86_64-linux-gnu",
+     .pattern = nullptr,
+     .budget_seconds = 0,
+     .closed_stdout = false,
+     .address_space = 0,
+     .main_file = "a.s"},
     {.name = "asm-macro-recursion",
      .expect = Expect::Error,
      .args = "",
@@ -652,6 +660,9 @@ void generate(const StressCase &c, const char *dir, const char *root)
         t.add(".rept 200000000\nnop\n.endr\n");
     } else if (!strcmp(name, "asm-space-512G")) {
         t.add(".space 0x7fffffffff\n");
+    } else if (!strcmp(name, "asm-x86-branches-1500k")) {
+        /* each branch closes a fragment: more than the object's old 1M */
+        t.add(".rept 1500000\njmp 1f\n1:\n.endr\n");
     } else if (!strcmp(name, "asm-macro-recursion")) {
         t.add(".macro m\nm\n.endm\nm\n");
     } else if (!strcmp(name, "asm-x86-high-byte-rex-reg")) {

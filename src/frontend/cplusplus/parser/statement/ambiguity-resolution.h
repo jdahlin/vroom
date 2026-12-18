@@ -54,6 +54,7 @@ NodeIndex Parser::declaration_or_expression(Reading r, Declaration declaration,
         declaration_parses = !failed();
         as_declaration = failure;
     }
+    bool expression_parses = false;
     {
         TentativeParse attempt(*this);
         NodeIndex n = expression();
@@ -61,10 +62,18 @@ NodeIndex Parser::declaration_or_expression(Reading r, Declaration declaration,
             attempt.commit();
             return n;
         }
+        expression_parses = !failed();
         as_expression = failure;
     }
     if (r == Reading::Unknown)
         unknown_name = true;
+    /* [stmt.ambig]/1: tokens that no expression has (T::U x = v;, two names
+       side by side) are a declaration whatever the unknown names are */
+    if (declaration_parses && !expression_parses &&
+        !as_expression.beyond_step) {
+        FlagSet as_types(unknown_names_are_types, true);
+        return declaration();
+    }
     if (declaration_parses || as_declaration.beyond_step ||
         as_expression.beyond_step)
         return beyond_this_step();

@@ -601,9 +601,16 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
     if (abstract_class(to))
         return false;
     /* [ext:gnu_vector_size] only a vector converts to a GNU vector */
-    if (t.kind == Type::Kind::Vector && f.kind != Type::Kind::Vector &&
-        f.kind != Type::Kind::ExtVector)
-        return false;
+    if (t.kind == Type::Kind::Vector) {
+        /* (a reference to a vector converts as the vector does) */
+        struct Type referred = f;
+        if (f.kind == Type::Kind::LvalueReference ||
+            f.kind == Type::Kind::RvalueReference)
+            referred = type_table[f.operand.unqualified()];
+        if (referred.kind != Type::Kind::Vector &&
+            referred.kind != Type::Kind::ExtVector)
+            return false;
+    }
     /* [stmt.return]/3: the returned object's destructor is potentially
        invoked: a deleted or (in that unrelated context) non-public one
        makes the return ill-formed */

@@ -89,16 +89,77 @@ void ast_builder_psabi_site(cc::Context *c, int kind, uint32_t key,
     cc::psabi_site_note(c, kind, key, location);
 }
 
+static uint32_t psabi_call_hash(uint32_t caller, uint32_t location)
+{
+    return (caller * 0x9e3779b1u) ^ (location * 0x85ebca6bu);
+}
+
+static void psabi_table_insert(cc::Context *c, cc::PsabiSite *site)
+{
+    uint32_t mask = c->psabi_table_size - 1;
+    uint32_t i = psabi_call_hash(site->key, site->loc) & mask;
+
+    while (c->psabi_table[i])
+        i = (i + 1) & mask;
+    c->psabi_table[i] = site;
+    c->psabi_table_count++;
+}
+
+/* whether the same call (caller, location, type, result) is among the sites;
+   the table indexes the list's direct calls, each looked at once */
+static bool psabi_call_noted(cc::Context *c, uint32_t caller, uint32_t location,
+                             cc::AstQualifiedType t, bool result)
+{
+    if (!c->psabi_table) {
+        c->psabi_table_size = 1024;
+        c->psabi_table_count = 0;
+        c->psabi_table_seen = nullptr;
+        c->psabi_table = static_cast<cc::PsabiSite **>(cc::heap_allocate(
+            c, c->psabi_table_size * sizeof(cc::PsabiSite *)));
+        memset(c->psabi_table, 0,
+               c->psabi_table_size * sizeof(cc::PsabiSite *));
+    }
+    /* the sites noted since (newest first, down to the last seen) */
+    for (cc::PsabiSite *s = c->psabi_sites; s && s != c->psabi_table_seen;
+         s = s->next) {
+        if (s->kind != cc::AstBuilderPsabiDirectCall)
+            continue;
+        if ((c->psabi_table_count + 1) * 2 > c->psabi_table_size) {
+            cc::PsabiSite **old = c->psabi_table;
+            uint32_t old_size = c->psabi_table_size;
+
+            c->psabi_table_size *= 2;
+            c->psabi_table_count = 0;
+            c->psabi_table = static_cast<cc::PsabiSite **>(cc::heap_allocate(
+                c, c->psabi_table_size * sizeof(cc::PsabiSite *)));
+            memset(c->psabi_table, 0,
+                   c->psabi_table_size * sizeof(cc::PsabiSite *));
+            for (uint32_t k = 0; k < old_size; k++)
+                if (old[k])
+                    psabi_table_insert(c, old[k]);
+        }
+        psabi_table_insert(c, s);
+    }
+    c->psabi_table_seen = c->psabi_sites;
+    uint32_t mask = c->psabi_table_size - 1;
+
+    for (uint32_t i = psabi_call_hash(caller, location) & mask;
+         c->psabi_table[i]; i = (i + 1) & mask) {
+        const cc::PsabiSite *site = c->psabi_table[i];
+        if (site->key == caller && site->loc == location && site->type == t &&
+            site->result == static_cast<uint32_t>(result))
+            return true;
+    }
+    return false;
+}
+
 void ast_builder_psabi_call(cc::Context *c, uint32_t caller, uint32_t callee,
                             uint32_t location, cc::AstQualifiedType t,
                             bool result)
 {
     /* (a function built again, for its flags, notes its calls again) */
-    for (const cc::PsabiSite *site = c->psabi_sites; site; site = site->next)
-        if (site->kind == cc::AstBuilderPsabiDirectCall &&
-            site->key == caller && site->loc == location && site->type == t &&
-            site->result == static_cast<uint32_t>(result))
-            return;
+    if (psabi_call_noted(c, caller, location, t, result))
+        return;
     cc::psabi_site_note(c, cc::AstBuilderPsabiDirectCall, caller, location);
     c->psabi_sites->callee = callee;
     c->psabi_sites->type = t;
