@@ -275,7 +275,7 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                 common::vtext_char_append(rb, *p);
                 continue;
             }
-            if (*p && strchr("bwkqhcPalzVHn", *p) &&
+            if (*p && strchr("bwkqhcPpalzVHn", *p) &&
                 (p[1] == '[' || (p[1] >= '0' && p[1] <= '9')))
                 mod = *p++;
             if (*p == '[') {
@@ -402,7 +402,8 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                     common::vtext_string_append(rb, selected_6);
                 } break;
                 case X64AsmOperandImmediate:
-                    if (mod != 'c' && mod != 'P' && mod != 'a' && mod != 'n')
+                    if (mod != 'c' && mod != 'P' && mod != 'p' && mod != 'a' &&
+                        mod != 'n')
                         common::vtext_char_append(rb, '$');
                     if (o->value.kind == CodegenValueAddress)
                         codegen_reference_offset_append(
