@@ -201,10 +201,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* a call in the body being lowered: one whose callee may throw by its
        type but is a function named directly is kept in throwing_callees,
        which may yet be found not to throw (non_throwing_inference) */
-    void note_call_may_throw(EntityIndex callee,
+    void note_call_may_throw(Optional<sema::Function> callee,
                              QualifiedType function_type) override;
     bool parameter_object_data(uint32_t s, EntityIndex e) override;
-    OwnedArray<EntityIndex> throwing_callees;
+    OwnedArray<sema::Function> throwing_callees;
     /* each lowered definition: whether its body may throw other than
        through its callees, the callees (throw_record_callees[first, first
        + count)) and, for a non-throwing function, its terminate handler
@@ -217,7 +217,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     OwnedArray<ThrowRecord> throw_records;
     /* the same records for infer_may_throw */
     OwnedArray<ThrowSummary> throw_summaries;
-    OwnedArray<EntityIndex> throw_record_callees;
+    OwnedArray<sema::Function> throw_record_callees;
     /* [except.spec]/5: the functions that cannot throw though not declared
        so (no throw, every call to one that cannot either), as LLVM infers
        nounwind; a terminate handler around a body that cannot throw is

@@ -80,7 +80,7 @@ class CSymbolTable : public CTypeTable
                                                TokenIndex at) = 0;
     virtual bool with_virtual_bases(EntityIndex e) const = 0;
     /* a call in the body being lowered whose callee may throw */
-    virtual void note_call_may_throw(EntityIndex callee,
+    virtual void note_call_may_throw(Optional<sema::Function> callee,
                                      QualifiedType function_type) = 0;
 
     uint32_t symbol(sema::Declared e, TokenIndex at, int variant = 2);

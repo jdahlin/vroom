@@ -1862,13 +1862,14 @@ bool CEmitter::translation_unit()
     return !*failure.what;
 }
 
-void CEmitter::note_call_may_throw(EntityIndex callee,
+void CEmitter::note_call_may_throw(Optional<sema::Function> callee,
                                    QualifiedType function_type)
 {
     if (record(function_type).non_throwing)
         return;
-    if (callee && analysis.entity_table[callee].kind == Entity::Kind::Function)
-        throwing_callees.append(callee);
+    if (callee &&
+        analysis.entity_table[callee.value()].kind == Entity::Kind::Function)
+        throwing_callees.append(callee.value());
     else
         body_may_throw = true;
 }
