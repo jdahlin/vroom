@@ -136,6 +136,11 @@ BUILTIN_FOLD("__builtin_char_memchr", Memchr, VFOLD_CXX)
 BUILTIN_FOLD("__builtin_wcslen", Wcslen, VFOLD_CXX)
 BUILTIN_FOLD("__builtin_wmemcmp", Wmemcmp, VFOLD_CXX)
 BUILTIN_FOLD("__builtin_wmemchr", Wmemchr, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_bcmp", Memcmp, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_wcscmp", Wcscmp, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_wcsncmp", Wcsncmp, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_strchr", Strchr, VFOLD_CXX)
+BUILTIN_FOLD("__builtin_wcschr", Wcschr, VFOLD_CXX)
 
 /* the overflow checks (they write the object the third argument points to) */
 BUILTIN_FOLD("__builtin_add_overflow", Overflow, VFOLD_CXX)

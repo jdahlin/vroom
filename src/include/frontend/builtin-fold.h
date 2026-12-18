@@ -102,6 +102,10 @@ enum VfoldOp {
     VfoldWcslen,
     VfoldWmemcmp,
     VfoldWmemchr,
+    VfoldWcscmp,
+    VfoldWcsncmp,
+    VfoldStrchr,
+    VfoldWcschr,
     /* the overflow checks and the add-with-carry */
     VfoldOverflow,
     VfoldAddCarry,

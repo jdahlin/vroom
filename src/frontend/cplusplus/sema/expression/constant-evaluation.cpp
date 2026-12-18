@@ -9628,6 +9628,15 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                 return CONST_NOT_CONSTANT_RULE;
             return c;
         }
+        case BuiltinFold::String: {
+            Constness c = evaluate_builtin_fold(state, b, x, v);
+            /* ([expr.const]/5.8, 5.9: a read through a null or
+               one-past-the-end pointer, or of an object not usable in
+               constant expressions: a rule) */
+            if (c == Constness::NotConstant)
+                return CONST_NOT_CONSTANT_RULE;
+            return c;
+        }
         default:
             return evaluate_builtin_fold(state, b, x, v);
         }

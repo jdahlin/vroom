@@ -1828,7 +1828,14 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         function_ref = saved_ref;
         function_parameters =
             static_cast<OwnedArray<ParameterMeaning> &&>(saved_params);
-        if (!has_constructor && parts.braced_list() && !arguments.empty() &&
+        /* [over.match.class.deduct]/1.5: the aggregate deduction
+           candidate, for a braced list and, from C++20, a parenthesized
+           expression-list ([dcl.init.general]/16.6.2.2) */
+        const bool aggregate_form =
+            parts.braced_list() ||
+            tokens.files.behavior.has(
+                LanguageFeature::ParenthesizedAggregateInitialization);
+        if (!has_constructor && aggregate_form && !arguments.empty() &&
             !through_alias) {
             OwnedArray<TemplateArgument> values;
             OwnedArray<bool> set;
