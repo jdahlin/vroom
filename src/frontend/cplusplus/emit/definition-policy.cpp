@@ -43,9 +43,7 @@ DefinitionPolicy definition_policy(EntityIndex e)
         analysis.explicitly_instantiated(analysis.declared_of(e)) !=
             EntityDetails::InstantiationKind::Definition &&
         (x.inline_ || x.implicit || instantiated_member ||
-         (x.linkage_of_name == Entity::Linkage::Internal &&
-          analysis.token_in_system_header(
-              analysis.semantics[x.definition].at)));
+         x.linkage_of_name == Entity::Linkage::Internal);
     if (droppable)
         return DefinitionPolicy::WhenUsed;
     return DefinitionPolicy::Always;
@@ -67,6 +65,12 @@ bool definition_waits_for_use(EntityIndex e)
         analysis.prefix_lazy && e.index() < analysis.prefix_entities &&
         /* (defined in the prefix, not only declared there) */
         analysis.semantics[x.definition].at.index() < analysis.prefix_tokens;
+    /* ([abi:vague-inline] likewise a function with internal linkage:
+       clang emits it where used, with its static locals) */
+    if (x.linkage_of_name == Entity::Linkage::Internal &&
+        x.kind == Entity::Kind::Function &&
+        x.special == Entity::SpecialMember::None)
+        return true;
     return (x.inline_ || of_prefix) &&
            (of_prefix || !x.member_definition_needed || x.trivial ||
             implicit_trivial_default_constructor(e) ||

@@ -402,6 +402,11 @@ VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s)
     if (y.local && !(y.kind == cc::AstSymbolVariable &&
                      y.storage == cc::AstStorageStatic && a->used))
         return false;
+    /* a static local is emitted with its function, referred to or not: a
+       function that is no root (an inline or internal one nothing uses) has
+       none of its own either */
+    if (a->emit_owner && a->emit_owner != s)
+        return false; /* claimed with its function (codegen_claim_owned) */
     if (a->alias)
         return false; /* .set in the tail; its target is a root (codegen_unit_emit) */
     if (y.kind == cc::AstSymbolFunction) {
@@ -670,6 +675,10 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     unit.previous_keep = keep;
     unit.claimed = static_cast<std::atomic<uint8_t> *>(port::job_region_acquire(
         &er[0], codegen_symbol_count(c) + 64, "emit.claimed"));
+    unit.owned_head = static_cast<uint32_t *>(
+        calloc(codegen_symbol_count(c) + 64, sizeof(uint32_t)));
+    unit.owned_next = static_cast<uint32_t *>(
+        calloc(codegen_symbol_count(c) + 64, sizeof(uint32_t)));
     unit.symbol_referenced =
         static_cast<std::atomic<uint8_t> *>(port::job_region_acquire(
             &er[1], codegen_symbol_count(c) + 64, "emit.extref"));
@@ -779,10 +788,27 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     /* roots */
     for (uint32_t i = 0; i < c->ntoplevel; i++) {
         uint32_t s = c->toplevel[i];
+        uint32_t owner = codegen_symbol_attributes(c, s)->emit_owner;
+
+        /* (a symbol listed twice is chained once; UINT32_MAX ends a chain) */
+        if (owner && owner != s && !unit.owned_next[s]) {
+            unit.owned_next[s] =
+                unit.owned_head[owner] ? unit.owned_head[owner] : UINT32_MAX;
+            unit.owned_head[owner] = s;
+        }
+    }
+    for (uint32_t i = 0; i < c->ntoplevel; i++) {
+        uint32_t s = c->toplevel[i];
 
         if (codegen_symbol_is_root(c, s) && !unit.claimed[s]) {
             unit.claimed[s] = 1;
             unit.queue[unit.queue_tail++] = s;
+            for (uint32_t w = unit.owned_head[s]; w && w != UINT32_MAX;
+                 w = unit.owned_next[w])
+                if (!unit.claimed[w]) {
+                    unit.claimed[w] = 1;
+                    unit.queue[unit.queue_tail++] = w;
+                }
         }
         if (codegen_symbol_attributes(c, s)->alias) [[unlikely]] {
             /* an alias keeps its target, static or not */
@@ -1161,6 +1187,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     port::job_region_release(&er[19],
                              (codegen_symbol_count(c) + 64) * sizeof(uint32_t));
     free(static_cast<void *>(unit.refptr));
+    free(unit.owned_head);
+    free(unit.owned_next);
     port::job_region_pool_give(&codegen_round_pool, er);
     return errors;
 }

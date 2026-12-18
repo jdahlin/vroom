@@ -379,7 +379,10 @@ struct CodegenDebugFrame {
 struct CodegenUnit {
     cc::Context *compile_context;
     const cc::Options *options;
-    std::atomic<uint8_t> *claimed;      /* per sym: queued for emission */
+    std::atomic<uint8_t> *claimed; /* per sym: queued for emission */
+    uint32_t *
+        owned_head; /* per function: its first emit_owner'd symbol, a chain through owned_next */
+    uint32_t *owned_next;
     std::atomic<uint8_t> *strings_done; /* per string: emitted */
     std::atomic<uint8_t> *
         symbol_referenced; /* per sym: referenced (.weak/.hidden of undefined syms) */
@@ -1515,6 +1518,8 @@ static inline void codegen_log_append(CodegenContext *e, uint32_t tag,
                                       uint32_t v);
 VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref);
 VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref);
+/* the symbols emitted with function s (its static locals and their guards) */
+VPRIV void codegen_claim_owned(CodegenUnit *unit, uint32_t s);
 VPRIV int regvar_reg(cc::Context *c, uint32_t s);
 VPRIV uint32_t codegen_symbol_alignment(cc::Context *c, uint32_t s);
 VPRIV bool codegen_symbol_is_local_variable(cc::Context *c, uint32_t s);

@@ -70,7 +70,10 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
                 !y.local && (y.storage == cc::AstStorageStatic ||
                              (y.flags & cc::AstSymbolFlagLinkonce));
 
-            if (!(local_static || file_static || !y.name_id))
+            /* (a guard is emitted with its function, or where inlined code
+               refers to it) */
+            if (!(local_static || file_static || !y.name_id ||
+                  codegen_symbol_attributes(c, s)->emit_owner))
                 return;
             if (!(y.flags &
                   (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)) &&
@@ -81,9 +84,19 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
         }
         if (codegen_symbol_attributes(c, s)->alias) [[unlikely]]
             return; /* a .set in the tail (codegen_unit_emit keeps its target), not storage */
-        if (!std::atomic_exchange(&unit->claimed[s], 1))
+        if (!std::atomic_exchange(&unit->claimed[s], 1)) {
             codegen_work_enqueue(unit, s);
+            codegen_claim_owned(unit, s);
+        }
     }
+}
+
+VPRIV void codegen_claim_owned(CodegenUnit *unit, uint32_t s)
+{
+    for (uint32_t o = unit->owned_head[s]; o && o != UINT32_MAX;
+         o = unit->owned_next[o])
+        if (!std::atomic_exchange(&unit->claimed[o], 1))
+            codegen_work_enqueue(unit, o);
 }
 
 VPRIV void codegen_function_prepass_request(CodegenContext *e, uint32_t s)

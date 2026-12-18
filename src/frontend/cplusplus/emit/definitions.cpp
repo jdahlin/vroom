@@ -170,10 +170,7 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     /* [impl.clang]: a static local is emitted with its function, referred to
        or not; an inline function's where the function is */
-    if (analysis.entity_table[enclosing_function(e)].inline_)
-        cc::ast_builder_symbol_with_function(c, s);
-    else
-        cc::ast_builder_symbol_keep(c, s);
+    cc::ast_builder_symbol_with_function(c, s, symbols[enclosing_function(e)]);
 }
 
 /* the static locals declared in the statement n */

@@ -121,6 +121,8 @@ struct Attrs { /* the attributes of one declaration */
     uint32_t debug_type;  /* the type -g says in place of C's (0: C's) */
     uint32_t debug_class; /* a class's member: the class's struct, for -g */
     uint32_t debug_owner; /* a static local: its function's symbol, for -g */
+    uint32_t
+        emit_owner; /* a symbol emitted only with this function's (a static local, its guard) */
 };
 
 struct AstAsmOperand {
