@@ -6,7 +6,7 @@ namespace cplusplus::codegen::virbuild
 
 /* [ext:clang_vla] an array whose bound is evaluated here, on the stack
    until its scope is left */
-bool Emitter::variable_array(EntityIndex e, QualifiedType t)
+bool Emitter::variable_array(sema::Variable e, QualifiedType t)
 {
     if (!inlined.empty())
         return refuse("an asm or variable length array in an always_inline "
@@ -446,9 +446,10 @@ void Emitter::collect_static_literals(SemanticIndex init)
 
 /* the initialization of static variable n at object, its guard aborted by an
    exception (aborted: none if 0), and its destructor's registration */
-bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
+bool Emitter::static_object(sema::Variable variable, SemanticIndex init,
                             const StaticGuard &g, Value object, Value aborted,
-                            bool constant, EntityIndex destructor, Scalar s)
+                            bool constant, Optional<sema::Function> destructor,
+                            Scalar s)
 {
     const Entity &x = a.entity_table[variable];
     if (!constant) {
@@ -511,8 +512,7 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
         uint32_t destroyer = g.array_destroyer;
         Value destroyed = b->integer(vir::Type::Ptr, 0);
         if (record(x.type).kind == Type::Kind::ClassType) {
-            destroyer =
-                r.unit.special_symbol_of(a.function_of(destructor)).index;
+            destroyer = r.unit.special_symbol_of(destructor.value()).index;
             destroyed = object;
         }
         if (!destroyer || !g.atexit || !g.dso_handle)
@@ -526,7 +526,7 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
    thread-local guard set once the object is made, as clang */
 bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
                             uint32_t object_symbol, bool constant,
-                            EntityIndex destructor, Scalar s)
+                            Optional<sema::Function> destructor, Scalar s)
 {
     auto declared = n.as<SemanticNode::Kind::DeclarationStatement>();
     /* (the guard is this unit's own: local-exec unless the output needs
@@ -542,8 +542,8 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
     b->branch_if(truth(b->load(guard), Scalar::U8), done, unmade);
     b->place(unmade);
     Value object = b->thread_address(object_symbol, access.model);
-    if (!static_object(n.entity_a(), declared.initializer(), g, object, {},
-                       constant, destructor, s))
+    if (!static_object(a.variable_of(n.entity_a()), declared.initializer(), g,
+                       object, {}, constant, destructor, s))
         return false;
     b->store(guard, b->integer(vir::Type::I32, 1));
     b->branch(done);
@@ -561,7 +561,7 @@ bool Emitter::guarded_static(const SemanticNode &n)
     auto declared = n.as<SemanticNode::Kind::DeclarationStatement>();
     const Entity &x = a.entity_table[n.entity_a()];
     QualifiedType element, referee;
-    EntityIndex destructor = a.index_of(a.emitted_destructor(x.type, element));
+    Optional<sema::Function> destructor = a.emitted_destructor(x.type, element);
     /* [impl.clang] no_destroy: no registration of the destructor */
     if (x.gnu_flags.has(GnuFlag::NoDestroy))
         destructor = {};
@@ -607,8 +607,8 @@ bool Emitter::guarded_static(const SemanticNode &n)
     Value aborted;
     if (r.exceptions && g.abort)
         aborted = guard;
-    if (!static_object(n.entity_a(), declared.initializer(), g, object, aborted,
-                       constant, destructor, s))
+    if (!static_object(a.variable_of(n.entity_a()), declared.initializer(), g,
+                       object, aborted, constant, destructor, s))
         return false;
     Signature release;
     release.parameter(Scalar::Ptr);
@@ -686,7 +686,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
             return refuse("a variable with a cleanup attribute");
         if (declared.initializer())
             return refuse("an initialized variable length array");
-        return variable_array(n.entity_a(), x.type);
+        return variable_array(a.variable_of(n.entity_a()), x.type);
     }
     if (a.has_variable_bound(x.type) && !evaluate_bounds(x.type))
         return false;

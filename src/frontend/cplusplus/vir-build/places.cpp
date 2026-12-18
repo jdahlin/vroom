@@ -198,7 +198,7 @@ bool Emitter::place(SemanticIndex index, Place &p)
         bits_wanted = true;
         if (!member(n, x))
             return false;
-        if (!bit_field_place(n.entity_b(), x, s, is_volatile, p))
+        if (!bit_field_place(a.field_of(n.entity_b()), x, s, is_volatile, p))
             return refuse("a bit-field of an odd shape");
         return true;
     }
@@ -213,7 +213,7 @@ bool Emitter::place(SemanticIndex index, Place &p)
 
 /* [class.bit] the place of bit-field m, held as an s, at x, its first byte;
    false: a shape not built */
-bool Emitter::bit_field_place(EntityIndex m, const Address &x, Scalar s,
+bool Emitter::bit_field_place(sema::Field m, const Address &x, Scalar s,
                               bool is_volatile, Place &p)
 {
     const Entity &f = a.entity_table[m];
@@ -249,7 +249,7 @@ bool Emitter::bit_field_place(EntityIndex m, const Address &x, Scalar s,
    bit-field is accessed in: on AAPCS64 its declared type's aligned container
    where no member that is not a bit-field lies in it; else the run of
    adjacent bit-fields ([intro.memory]/3) if that is an integer's size */
-void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
+void Emitter::volatile_unit(sema::Field m, Scalar s, uint64_t &start,
                             uint64_t &bytes) const
 {
     const Entity &f = a.entity_table[m];
@@ -321,7 +321,7 @@ uint64_t Emitter::copy_size(QualifiedType t) const
     return a.entity_table[k.entity].details().data_size;
 }
 
-bool Emitter::thread_object(EntityIndex e, Value &at, bool &wrapped)
+bool Emitter::thread_object(sema::Variable e, Value &at, bool &wrapped)
 {
     ThreadAccess access;
     if (!r.unit.thread_access(a.declared_of(e), &access))
@@ -402,7 +402,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         bool wrapped = false;
         if (v.kind == Entity::Kind::Variable &&
             (v.c11_thread_local || v.cxx_thread_local)) {
-            if (!thread_object(e, x.at, wrapped))
+            if (!thread_object(a.variable_of(e), x.at, wrapped))
                 return false;
             x.align = std::max(align_of(v.type), v.details().alignment);
         } else {

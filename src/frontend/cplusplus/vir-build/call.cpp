@@ -336,11 +336,11 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     }
     if (always && !filtering && f.definition) {
         Value inlined_value;
-        if (inline_call(n, e, into, inlined_value))
+        if (inline_call(n, a.function_of(e), into, inlined_value))
             return inlined_value;
     }
     if (r.target == vir::Target::X8664linux &&
-        instruction_call(e, call_node.arguments_count())) {
+        instruction_call(a.function_of(e), call_node.arguments_count())) {
         OwnedBuffer spelled;
         a.token_spelling(node(named).at, spelled.get());
         Value made;

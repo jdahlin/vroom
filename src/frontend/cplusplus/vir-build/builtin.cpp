@@ -1016,7 +1016,7 @@ bool Emitter::inline_return(const SemanticNode &n)
 /* [ext:gnu_attributes] always_inline: the body of an always_inline function in place of
    its call, at every level: a call would emit a definition clang does not
    and change what the body's stack and frame builtins mean */
-bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
+bool Emitter::inline_call(const SemanticNode &n, sema::Function e,
                           Optional<const Address &> into, Value &out)
 {
     auto call_node = n.as<SemanticNode::Kind::Call>();
