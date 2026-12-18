@@ -185,7 +185,7 @@ bool ItaniumMangler::prefix(EntityIndex scope)
    std of the global namespace */
 bool ItaniumMangler::is_std(EntityIndex scope) const
 {
-    return analysis.scope_at(scope).std_namespace(analysis);
+    return analysis.scope_at(scope).std_namespace();
 }
 
 bool ItaniumMangler::in_inline_namespace(EntityIndex e) const

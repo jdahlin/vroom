@@ -991,7 +991,7 @@ bool SemanticAnalysis::unparsed_template_checks(SyntaxRef n)
 {
     if (!n.is(SyntaxKind::TemplateDeclaration) || n.size() != 2 ||
         !last_element(n.elements()).is(SyntaxKind::FunctionDefinition) ||
-        defining_class || !current_scope.namespace_scope(*this) ||
+        defining_class || !current_scope.namespace_scope() ||
         instantiation_depth || substituting)
         return false;
     SyntaxRef f = last_element(n.elements());

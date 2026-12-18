@@ -717,7 +717,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     const sema::Class cls = class_of(type_table[m.type.unqualified()].entity);
     require_complete(cls);
     /* [expr.const]: a class not complete has no conversion function */
-    if (!cls.defined(*this) && !cls.instantiated(*this) &&
+    if (!cls.defined() && !cls.instantiated() &&
         !entity_table[cls].template_record)
         return ill_formed(at,
                           "an operand of incomplete class type in a "
@@ -729,9 +729,9 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     TypeIndex to = {};
     unsigned types = 0, integral_functions = 0;
     for (sema::Function f : functions) {
-        if (entity_table[f].explicit_)
+        if (f.explicit_function())
             continue;
-        QualifiedType result = conversion_function_result(function_of(f)).type;
+        QualifiedType result = conversion_function_result(f).type;
         const struct Type &r = type_table[result.unqualified()];
         if (r.kind == Type::Kind::LvalueReference ||
             r.kind == Type::Kind::RvalueReference)
@@ -782,8 +782,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     if (followed && templates.empty() && !integral_functions) {
         bool any_integral = false;
         for (sema::Function f : functions) {
-            QualifiedType result =
-                conversion_function_result(function_of(f)).type;
+            QualifiedType result = conversion_function_result(f).type;
             const struct Type &r = type_table[result.unqualified()];
             if (r.kind == Type::Kind::LvalueReference ||
                 r.kind == Type::Kind::RvalueReference)
@@ -811,8 +810,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     if (!converted && followed && templates.empty() && !integral_functions) {
         bool explicit_integral = false;
         for (sema::Function f : functions) {
-            QualifiedType result =
-                conversion_function_result(function_of(f)).type;
+            QualifiedType result = conversion_function_result(f).type;
             explicit_integral =
                 explicit_integral || (entity_table[f].explicit_ &&
                                       (is_integral(result) ||

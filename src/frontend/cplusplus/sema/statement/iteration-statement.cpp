@@ -469,8 +469,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                range.end(), respectively;" */
             const sema::Class c = class_of(record.entity);
             require_complete(c);
-            if (entity_table[c].kind != Entity::Kind::ClassType ||
-                !c.size(*this))
+            if (entity_table[c].kind != Entity::Kind::ClassType || !c.size())
                 return not_supported_because(
                     n, "stmt.ranged",
                     "a range of an incomplete or unanalysed class");

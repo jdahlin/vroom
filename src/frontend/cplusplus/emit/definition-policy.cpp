@@ -4,18 +4,18 @@
 namespace cplusplus
 {
 
-bool implicit_trivial_default_constructor(const SemanticAnalysis &analysis,
-                                          EntityIndex e)
+bool implicit_trivial_default_constructor(EntityIndex e)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     return x.special == Entity::SpecialMember::Constructor && x.implicit &&
            x.trivial &&
            !analysis.type_table[x.type.unqualified()].parameter_count;
 }
 
-DefinitionPolicy definition_policy(const SemanticAnalysis &analysis,
-                                   EntityIndex e)
+DefinitionPolicy definition_policy(EntityIndex e)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     /* [dcl.constexpr]/2, [expr.const]/13: an immediate function has no code,
        its calls are its values: a member template's specialization is not
@@ -51,8 +51,9 @@ DefinitionPolicy definition_policy(const SemanticAnalysis &analysis,
     return DefinitionPolicy::Always;
 }
 
-bool definition_waits_for_use(const SemanticAnalysis &analysis, EntityIndex e)
+bool definition_waits_for_use(EntityIndex e)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     /* [basic.def.odr]/11: an inline function nothing odr-uses (the
        analysis found no need of it, emitted_functions_needed) has no code,
@@ -68,7 +69,7 @@ bool definition_waits_for_use(const SemanticAnalysis &analysis, EntityIndex e)
         analysis.semantics[x.definition].at.index() < analysis.prefix_tokens;
     return (x.inline_ || of_prefix) &&
            (of_prefix || !x.member_definition_needed || x.trivial ||
-            implicit_trivial_default_constructor(analysis, e));
+            implicit_trivial_default_constructor(e));
 }
 
 } // namespace cplusplus

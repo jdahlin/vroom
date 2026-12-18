@@ -1407,13 +1407,13 @@ bool Emitter::null_member_pointers(QualifiedType t, uint64_t base,
     /* (a union's members overlap: only its first is active, and a -1 would be written over it) */
     if (c.details().virtual_base_count || c.union_)
         return false;
-    for (EntityIndex bi : a.bases_of(c)) {
+    for (sema::Base bi : a.bases_of(c)) {
         const Entity &base_class = a.entity_table[bi];
         if (!null_member_pointers(base_class.type,
                                   base + base_class.details().offset, offsets))
             return false;
     }
-    for (EntityIndex m : a.members_of(c)) {
+    for (sema::Field m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
         if (member.base_subobject)
             continue;
@@ -1502,7 +1502,7 @@ bool Emitter::lone_half(QualifiedType t) const
     const Entity &c = a.entity_table[k.entity];
     uint32_t members = 0;
     bool half = false;
-    for (EntityIndex m : a.members_of(c)) {
+    for (sema::Field m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
         if (member.kind != Entity::Kind::Variable || member.base_subobject)
             continue;
@@ -1523,10 +1523,10 @@ bool Emitter::needs_even_pair(QualifiedType t) const
     if (k.kind != Type::Kind::ClassType)
         return false;
     const Entity &c = a.entity_table[k.entity];
-    for (EntityIndex bi : a.bases_of(c))
+    for (sema::Base bi : a.bases_of(c))
         if (a.alignment_of_type(a.entity_table[bi].type) >= 16)
             return true;
-    for (EntityIndex m : a.members_of(c)) {
+    for (sema::Field m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
         if (member.kind != Entity::Kind::Variable || member.base_subobject)
             continue;
@@ -1763,7 +1763,7 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
         Optional<sema::Enum> e = a.as_enumeration(t);
         if (!e)
             return false;
-        f = e->underlying(a);
+        f = e->underlying();
     } else if (k.kind != Type::Kind::Fundamental)
         return false;
     switch (f) {
@@ -1937,14 +1937,14 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
     if (c.details().virtual_base_count)
         return false;
     uint64_t before = out.size(), unnamed = 0;
-    for (EntityIndex bi : a.bases_of(c)) {
+    for (sema::Base bi : a.bases_of(c)) {
         const Entity &base_class = a.entity_table[bi];
         if (base_class.virtual_base ||
             !fields_of(base_class.type, base + base_class.details().offset,
                        out))
             return false;
     }
-    for (EntityIndex m : a.members_of(c)) {
+    for (sema::Field m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
         /* (the bases' subobjects are members too: walked above) */
         if (member.base_subobject)
@@ -1983,7 +1983,7 @@ QualifiedType Emitter::sole_member(QualifiedType t) const
         return t;
     QualifiedType only = t;
     uint32_t members = 0;
-    for (EntityIndex m : a.members_of(c)) {
+    for (sema::Field m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
         if (member.bit_field)
             return t;
@@ -7604,7 +7604,7 @@ void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
         uint64_t first = at / (size * 8) * size;
         bool fits =
             end <= (first + size) * 8 && first + size <= a.size_of_type(c.type);
-        for (EntityIndex other : a.members_of(c)) {
+        for (sema::Field other : a.members_of(c)) {
             const Entity &o = a.entity_table[other];
             if (!o.bit_field && o.details().offset < first + size &&
                 o.details().offset + a.size_of_type(o.type) > first)
@@ -7631,7 +7631,7 @@ void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
     }
     uint64_t low = 0, high = 0;
     bool found = false;
-    for (EntityIndex other : a.members_of(c)) {
+    for (sema::Field other : a.members_of(c)) {
         const Entity &o = a.entity_table[other];
         if (!o.bit_field || !o.details().bit_width) {
             if (found)
@@ -9690,7 +9690,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         if (n.as<SemanticNode::Kind::InitializerList>().union_member())
             chosen = n.entity_a();
         else
-            for (EntityIndex m : a.members_of(c))
+            for (sema::Field m : a.members_of(c))
                 if (!chosen && a.initializer_member(a.field_of(m)))
                     chosen = m;
         if (initializer_list_node.elements_count() != 1 || !chosen ||
@@ -9710,7 +9710,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         at_offset = 0;
     }
     uint32_t i = 0;
-    for (EntityIndex m : a.members_of(c)) {
+    for (sema::Field m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
         /* [class.bit]/2: an unnamed bit-field is no member */
         if (member.bit_field && !a.initializer_member(a.field_of(m)))
@@ -13628,16 +13628,16 @@ bool Emitter::object_bits(QualifiedType t, uint64_t base,
         return false;
     /* [abi:vtable]: a dynamic class's first word is its virtual table
        pointer */
-    if (a.class_of(k.entity).polymorphic(a))
+    if (a.class_of(k.entity).polymorphic())
         for (uint64_t i = 0; i < 8 && base + i < bits.size(); i++)
             bits[base + i] = 0xff;
-    for (EntityIndex bi : a.bases_of(c)) {
+    for (sema::Base bi : a.bases_of(c)) {
         const Entity &base_class = a.entity_table[bi];
         if (!object_bits(base_class.type, base + base_class.details().offset,
                          bits))
             return false;
     }
-    for (EntityIndex m : a.members_of(c)) {
+    for (sema::Field m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
         if (member.base_subobject)
             continue;
@@ -14214,7 +14214,7 @@ bool Emitter::flexible_member(EntityIndex member) const
     if (record(t).kind != Type::Kind::Array)
         return false;
     EntityIndex last;
-    for (EntityIndex k : a.members_of(a.class_of(m.enclosing)))
+    for (sema::Field k : a.members_of(a.class_of(m.enclosing)))
         if (!a.entity_table[k].base_subobject)
             last = k;
     if (last != member)

@@ -12,8 +12,27 @@
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/sema.h"
 
+namespace cplusplus::sema
+{
+
+constinit thread_local const SemanticAnalysis *AmbientAnalysis::current = {};
+
+VNORETURN VCOLD void missing_active_analysis()
+{
+    VBUG("semantic query without an active SemanticAnalysis binding");
+}
+
+} // namespace cplusplus::sema
+
 namespace cplusplus
 {
+
+static_assert(sizeof(sema::Class) == 4);
+static_assert(sizeof(sema::Declared) == 4);
+static_assert(sizeof(Optional<sema::Class>) == 4);
+static_assert(sizeof(Optional<sema::Declared>) == 4);
+static_assert(sizeof(sema::Base) == 4);
+static_assert(sizeof(sema::Scope) == 4);
 
 Entities::Entities()
 {

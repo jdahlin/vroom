@@ -870,7 +870,7 @@ AnalysisResult SemanticAnalysis::deduced_initialization(
         bool unnamed_namespace_type =
             (deduced.kind == Type::Kind::ClassType ||
              deduced.kind == Type::Kind::Enumeration) &&
-            (scope_at(deduced.entity).within_unnamed_namespace(*this) ||
+            (scope_at(deduced.entity).within_unnamed_namespace() ||
              unnamed_class_object(type)) &&
             namespace_scope_class(
                 scope_at(entity_table[deduced.entity].enclosing)) &&

@@ -53,7 +53,7 @@ bool SemanticAnalysis::this_outside_local_class() const
         return false;
     for (sema::Scope s =
              scope_at(entity_table[scope_of(defining_class)].enclosing);
-         !s.global(); s = s.parent(*this)) {
+         !s.global(); s = s.parent()) {
         if (entity_table[s].kind == Entity::Kind::Function)
             return entity_table[s].enclosing == pointee.entity;
         if (s == pointee.entity)
@@ -567,7 +567,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
            function of the nested one, evaluated, is none of them */
         if (function_state.this_entity && !of_current && !unevaluated &&
             entity_table[e].kind == Entity::Kind::Variable &&
-            entity_table[e].nonstatic_member && cls && !cls->is_lambda(*this) &&
+            entity_table[e].nonstatic_member && cls && !cls->is_lambda() &&
             lexically_enclosed_in(cls.value(), class_of(member_of)))
             return ill_formed_at_token(
                 at,
@@ -590,8 +590,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
         /* (a static member function names a member its class inherits,
            evaluated: no object) */
         if (!function_state.this_entity && !in_declarator_with_this() &&
-            function_state.active && !unevaluated && cls &&
-            !cls->is_lambda(*this) &&
+            function_state.active && !unevaluated && cls && !cls->is_lambda() &&
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member &&
             ((cls->index() == member_of && !instantiation_depth) ||
@@ -607,7 +606,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
             entity_table[e].kind == Entity::Kind::Function &&
             entity_table[e].nonstatic_member &&
             !entity_table[e].details().next_overload && cls &&
-            !cls->is_lambda(*this) &&
+            !cls->is_lambda() &&
             lexically_enclosed_in(cls.value(), class_of(member_of)) &&
             !derived_from(cls.value(), class_of(member_of)))
             return ill_formed_at_token(
@@ -662,7 +661,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
            to non-static member function without an object argument") */
         bool all_deleted = entity_table[e].kind == Entity::Kind::Function;
         for (EntityIndex o : overloads_of(e))
-            if (!as_function(o) || !function_of(o).deleted_as_declared(*this))
+            if (!as_function(o) || !function_of(o).deleted_as_declared())
                 all_deleted = false;
         if (unevaluated && all_deleted) {
             m.type = entity_table[e].type;
@@ -1200,8 +1199,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
 bool SemanticAnalysis::lexically_enclosed_in(sema::Class inner,
                                              sema::Class outer) const
 {
-    for (sema::Scope c = inner.enclosing(*this); !c.global();
-         c = c.parent(*this))
+    for (sema::Scope c = inner.enclosing(); !c.global(); c = c.parent())
         if (c == outer)
             return true;
     return false;
@@ -1484,7 +1482,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     if (accessors.property && !accessor)
         return ill_formed(n, "no getter (get=) is defined for the property",
                           "ext.gnu");
-    if (accessors.property && c.defined(*this) &&
+    if (accessors.property && c.defined() &&
         !lookup_qualified(c, accessor, LookupFilter::Any).entity &&
         !lookup_qualified(c, accessor, LookupFilter::Any).unknown)
         return ill_formed(n,
@@ -1498,7 +1496,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
          Op::PercentEqual, Op::AmpersandEqual, Op::BarEqual, Op::CaretEqual,
          Op::LessLessEqual, Op::GreaterGreaterEqual, Op::PlusPlus,
          Op::MinusMinus});
-    bool read = !written && c.defined(*this);
+    bool read = !written && c.defined();
     for (Op op : modifying)
         if (is_operator(tokens[end], op) ||
             (first.index() > 0 &&
@@ -1511,7 +1509,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
        operand or 1; the result is the put= call's, a postfix
        increment's the old value */
     PropertyWrite w = property_write;
-    bool operand = w.expression && c.defined(*this) &&
+    bool operand = w.expression && c.defined() &&
                    SyntaxChild(w.operand).bits == SyntaxChild(name).bits;
     /* (a compound assignment, increment or decrement calls both) */
     if (w.expression && accessors.property && w.op != Op::Equal &&

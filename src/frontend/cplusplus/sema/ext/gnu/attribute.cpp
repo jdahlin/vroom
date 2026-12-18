@@ -837,7 +837,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         if (spelling.size() == 14 &&
             !memcmp(spelling.data(), "target_version", 14) &&
             (!current_declaration.is(SyntaxKind::FunctionDefinition) ||
-             !current_scope.namespace_scope(*this)))
+             !current_scope.namespace_scope()))
             return not_supported_because(
                 at, "ext.clang",
                 "a target_version attribute outside a function definition at "
@@ -1490,7 +1490,7 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
             term.type = QualifiedType::make(m.type.unqualified(), cv_none);
             FundamentalType held = record.fundamental;
             if (enumeration)
-                held = as_enumeration(m.type)->underlying(*this);
+                held = as_enumeration(m.type)->underlying();
             common::Int128 value =
                 integer_value(tokens.files.behavior, held, m.value);
             if (size_or_alignment && boolean) {

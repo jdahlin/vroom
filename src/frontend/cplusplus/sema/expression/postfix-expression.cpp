@@ -133,7 +133,7 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
                 return explicit_conversion(n, to, m, CastKind::Static);
         }
         Optional<sema::Class> source = as_class(src);
-        if (!source || !source->polymorphic(*this))
+        if (!source || !source->polymorphic())
             return ill_formed(
                 n, "the operand of a runtime dynamic_cast shall be polymorphic",
                 "expr.dynamic.cast");
@@ -207,7 +207,7 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     if (src == dst || base_step(class_or_none(src), class_of(dst), ambiguous))
         return explicit_conversion(n, to, m, CastKind::Static);
     Optional<sema::Class> source = as_class(src);
-    if (!source || !source->polymorphic(*this))
+    if (!source || !source->polymorphic())
         return ill_formed(
             n, "the operand of a runtime dynamic_cast shall be polymorphic",
             "expr.dynamic.cast");
@@ -1144,8 +1144,8 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
                         instantiations[wc.instantiation].template_entity ==
                             other)
                         among = true;
-                    for (sema::Base base : w.bases(*this)) {
-                        const EntityIndex above = base.cls(*this);
+                    for (sema::Base base : w.bases()) {
+                        const EntityIndex above = base.cls();
                         bool queued = false;
                         for (EntityIndex one : work)
                             if (one == above)
@@ -1505,7 +1505,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                     class_template_of(declared_or_none(classes[i])) == ct;
                 require_complete(declared_or_none(classes[i]));
                 /* (a virtual diamond names a base many times: once each) */
-                for (EntityIndex b : bases_of(entity_table[classes[i]])) {
+                for (sema::Base b : bases_of(entity_table[classes[i]])) {
                     const sema::Class base = class_of(
                         type_table[entity_table[b].type.unqualified()].entity);
                     bool seen = false;

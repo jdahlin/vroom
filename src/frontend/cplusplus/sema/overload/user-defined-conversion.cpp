@@ -61,8 +61,7 @@ bool SemanticAnalysis::conversion_function_candidates(
     for (sema::Function f : functions) {
         if (explicit_only && !entity_table[f].explicit_)
             continue;
-        const ExpressionMeaning yields =
-            conversion_function_result(function_of(f));
+        const ExpressionMeaning yields = conversion_function_result(f);
         /* [dcl.spec.auto]/11: a return type not deduced yet */
         if (contains_placeholder(yields.type))
             return false;
@@ -98,14 +97,14 @@ bool SemanticAnalysis::converting_constructor_candidates(
     if (entity_table[c].kind != Entity::Kind::ClassType ||
         entity_table[c].details().constructor_template)
         return false;
-    for (sema::Function ctor : c.constructors(*this)) {
-        if (ctor.explicit_function(*this) ||
+    for (sema::Function ctor : c.constructors()) {
+        if (ctor.explicit_function() ||
             entity_table[ctor].constraint_unsatisfied ||
             ignored_by_overload_resolution(ctor))
             continue;
         OverloadCandidate one;
         one.function = ctor;
-        one.type = ctor.type(*this);
+        one.type = ctor.type();
         candidates.append(one);
     }
     return !entity_table[c].details().constructor_templates ||

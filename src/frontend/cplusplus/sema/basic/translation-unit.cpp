@@ -58,7 +58,7 @@ bool same_parameters(const Types &table, TypeIndex a, TypeIndex b)
 bool SemanticAnalysis::unnamed_class_object(QualifiedType t) const
 {
     Optional<sema::Class> k = element_class(t);
-    return k && k->declared(*this) && !entity_table[k.value()].name &&
+    return k && k->declared() && !entity_table[k.value()].name &&
            !entity_table[k.value()].details().linkage_name;
 }
 
@@ -374,7 +374,7 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
         if (required <= f.default_arguments)
             return true;
     }
-    if (c.is_union(*this) && x.member_count)
+    if (c.is_union() && x.member_count)
         return false;
     for (sema::Field member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
@@ -383,11 +383,11 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
             continue;
         /* (7.4): "each direct non-variant non-static data member
            M of T has a default member initializer or ..." */
-        if (m.details().default_initializer && !c.is_union(*this))
+        if (m.details().default_initializer && !c.is_union())
             continue;
         EntityIndex member = member_index;
         const struct Type &own = type_table[m.type.unqualified()];
-        if (!c.is_union(*this) && own.kind == Type::Kind::ClassType &&
+        if (!c.is_union() && own.kind == Type::Kind::ClassType &&
             entity_table[own.entity].details().anonymous_object == member &&
             entity_table[own.entity].union_) {
             /* (7.6): an anonymous union member has an initialized member */
@@ -402,8 +402,8 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
                 class_of(type_table[t.unqualified()].entity)))
             return false;
     }
-    for (sema::Base base : c.bases(*this)) {
-        if (!const_default_constructible(base.cls(*this)))
+    for (sema::Base base : c.bases()) {
+        if (!const_default_constructible(base.cls()))
             return false;
     }
     return true;
@@ -464,7 +464,7 @@ AnalysisResult SemanticAnalysis::declare(
            already declared in the namespace and the definition appears
            after the point of declaration in a namespace that encloses the
            declaration's namespace." */
-        if (!current_scope.encloses(*this, scope))
+        if (!current_scope.encloses(scope))
             return ill_formed_at_token(id,
                                        "a member of a namespace defined "
                                        "outside it shall be defined in a "
@@ -565,7 +565,7 @@ AnalysisResult SemanticAnalysis::declare(
                     declaration, "dcl.meaning",
                     "a qualified redeclaration through a "
                     "using declaration or directive");
-            for (sema::Scope y = in; y != scope; y = y.parent(*this))
+            for (sema::Scope y = in; y != scope; y = y.parent())
                 if (y.global() || !entity_table[y].inline_)
                     return ill_formed_at_token(
                         id,
@@ -757,7 +757,7 @@ AnalysisResult SemanticAnalysis::declare(
         /* (a block's function declaration redeclaring the function its
            using-declaration introduced: declare_in_block_with_linkage) */
         if (!join && kind == Entity::Kind::Function &&
-            !scope.namespace_scope(*this) &&
+            !scope.namespace_scope() &&
             entity_table[scope].kind != Entity::Kind::ClassType && !qualified &&
             entity_table[prior].kind == Entity::Kind::Function &&
             is_namespace(declared_or_none(entity_table[prior].enclosing)) &&
@@ -827,7 +827,7 @@ AnalysisResult SemanticAnalysis::declare(
         prior = 0;
     }
     declaration_hides = hides;
-    bool block = !scope.namespace_scope(*this);
+    bool block = !scope.namespace_scope();
     if (block) {
         /* [dcl.inline]/4: "The inline specifier shall not appear on a block
            scope declaration" */
@@ -1080,7 +1080,7 @@ AnalysisResult SemanticAnalysis::declare(
        internal linkage above and that is the name of a variable; or a
        function; ... has its linkage determined as follows: if the enclosing
        namespace has internal linkage, the name has internal linkage" */
-    bool in_unnamed = scope.within_unnamed_namespace(*this);
+    bool in_unnamed = scope.within_unnamed_namespace();
     /* [dcl.link]/1 [impl.clang]: a name of C language linkage keeps its
        external linkage there, its symbol the name */
     if (in_unnamed && implied == Entity::Linkage::External && !c_language)
@@ -1427,7 +1427,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
     sema::Scope home = scope_at(scope);
     if (!is_namespace(declared_or_none(scope)) &&
         entity_table[scope].kind != Entity::Kind::ClassType)
-        home = scope.innermost_namespace(*this);
+        home = scope.innermost_namespace();
     OwnedArray<sema::Function> introduced;
     overload_set(function_or_none(prior), introduced);
     for (EntityIndex f : introduced)
@@ -1687,7 +1687,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
 {
     uint32_t name = tokens.identifier(id);
     sema::Scope block = current_scope;
-    sema::Scope space = block.innermost_namespace(*this);
+    sema::Scope space = block.innermost_namespace();
     const bool enable_if =
         (s.gnu_flags | declarator_flags).has(GnuFlag::EnableIf);
     /* [dcl.stc]/4: "There can be no static function declarations within a
@@ -1890,7 +1890,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
            it is the specialization's, as a local variable of such a type */
         made.argument_bound = kind == Entity::Kind::Function && argument_named;
         /* [basic.link]/4: within an unnamed namespace, internal */
-        if (space.within_unnamed_namespace(*this))
+        if (space.within_unnamed_namespace())
             made.linkage_of_name = Entity::Linkage::Internal;
         /* [dcl.link]/5 */
         if (c_language && !(kind == Entity::Kind::Function &&
@@ -2181,7 +2181,7 @@ bool SemanticAnalysis::plain_function_version(SyntaxRef declaration,
                                               bool definition) const
 {
     if (!definition || s.inline_ || s.constexpr_ || s.extern_ || s.friend_ ||
-        !current_scope.namespace_scope(*this) ||
+        !current_scope.namespace_scope() ||
         !current_declaration.is(SyntaxKind::FunctionDefinition))
         return false;
     /* (every earlier declaration of its name a version's definition) */

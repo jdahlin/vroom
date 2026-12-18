@@ -125,9 +125,8 @@ void SemanticAnalysis::add_builtin_types(const ExpressionMeaning &value,
         add_once(types.member_pointers, plain);
     } else if (auto enumeration = enumeration_of(value.type)) {
         add_once(types.enumerations, plain);
-        const FundamentalType promoted =
-            enumeration->properties(*this).promoted;
-        if (!enumeration->scoped(*this) && promoted != FundamentalType::None)
+        const FundamentalType promoted = enumeration->properties().promoted;
+        if (!enumeration->scoped() && promoted != FundamentalType::None)
             add_once(types.arithmetic, fundamental(type_table, promoted));
     } else if (fundamental_of(value.type) == FundamentalType::StdNullptrT) {
         types.null_pointer = true;
@@ -160,8 +159,7 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
     for (sema::Function f : functions) {
         if (entity_table[f].explicit_)
             continue;
-        const ExpressionMeaning yields =
-            conversion_function_result(function_of(f));
+        const ExpressionMeaning yields = conversion_function_result(f);
         add_builtin_types(yields, types);
         arithmetic += arithmetic_or_enumeration(yields.type);
     }
@@ -418,8 +416,7 @@ AnalysisResult SemanticAnalysis::surrogate_candidates(
     for (sema::Function f : functions) {
         if (entity_table[f].explicit_)
             continue;
-        const ExpressionMeaning yields =
-            conversion_function_result(function_of(f));
+        const ExpressionMeaning yields = conversion_function_result(f);
         QualifiedType to =
             QualifiedType::make(yields.type.unqualified(), cv_none);
         const struct Type t = type_table[to.unqualified()];

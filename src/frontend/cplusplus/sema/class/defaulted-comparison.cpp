@@ -36,8 +36,7 @@ bool SemanticAnalysis::defaulted_equality_declared(sema::Class c, uint32_t name,
         return false;
     CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(type.unqualified());
-    QualifiedType object =
-        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
+    QualifiedType object = QualifiedType::make(c.type().unqualified(), cv_none);
     QualifiedType reference =
         QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
                                 object.unqualified(), cv_const)),
@@ -51,8 +50,8 @@ void SemanticAnalysis::note_defaulted_equality(sema::Class c, sema::Function f)
     CheckedSpan<const QualifiedType> parameters = signature(f).parameters();
     /* a member's one parameter, a friend's two; [ext:clang_type_traits] no
        member that is not public counts */
-    if (parameters.empty() || (entity_table[f].nonstatic_member &&
-                               entity_table[f].access != Access::Public))
+    if (parameters.empty() ||
+        (entity_table[f].nonstatic_member && f.access() != Access::Public))
         return;
     Type::Kind kind = type_table[parameters[0].unqualified()].kind;
     if (kind == Type::Kind::LvalueReference)
@@ -246,7 +245,7 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
     SemanticIndex declaration = statement_node(
         SemanticNode::Kind::DeclarationStatement, at, v.index(), initial.node);
     ExpressionMeaning variable;
-    VTRY(r2b, named_entity(at, declared_of(v), variable, false));
+    VTRY(r2b, named_entity(at, v, variable, false));
     ExpressionMeaning zero = integer_constant(FundamentalType::Int, 0, at);
     zero.zero_literal = true;
     ExpressionMeaning unequal, returned = variable;
@@ -358,15 +357,15 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     if (k.kind != Type::Kind::ClassType)
         return 0;
     const sema::Class c = class_of(k.entity);
-    sema::Scope scope = c.enclosing(*this);
+    sema::Scope scope = c.enclosing();
     uint32_t std_name = tokens.files.identifiers.intern("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
     while (!scope.global() && is_namespace(declared_or_none(scope)) &&
-           entity_table[scope].name && entity_table[scope].name != std_name)
-        scope = scope.parent(*this);
-    if (scope.global() || !scope.namespace_scope(*this))
+           scope.name() && scope.name() != std_name)
+        scope = scope.parent();
+    if (scope.global() || !scope.namespace_scope())
         return 0;
-    uint32_t n = c.name(*this);
+    uint32_t n = c.name();
     if (n == tokens.files.identifiers.intern("strong_ordering", 15) + 1)
         return 1;
     if (n == tokens.files.identifiers.intern("weak_ordering", 13) + 1 ||
@@ -395,7 +394,7 @@ bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
     if (x.details().base_count)
         return false;
     for (sema::Field member : members_of(x)) {
-        QualifiedType t = entity_table[member].type;
+        QualifiedType t = member.type();
         t = element_type(t);
         Type::Kind k = type_table[t.unqualified()].kind;
         if (k != Type::Kind::Fundamental && k != Type::Kind::Pointer)
@@ -443,7 +442,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         return defaulted_inequality(at, parameters, of_class, block);
     /* [class.eq]/3: the expanded list of subobjects: the direct base
        classes in order, then the members ([class.compare.default]/6) */
-    if (compared.has_virtual_bases(*this))
+    if (compared.has_virtual_bases())
         return not_supported_because(
             current_declaration, "class.compare.default",
             "a defaulted comparison of a class with virtual bases");
@@ -462,9 +461,9 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         if (category == placeholder_type(false)) {
             const char *cname = "strong_ordering";
             for (sema::Field mem : members_of(x)) {
-                if (!entity_table[mem].name && entity_table[mem].bit_field)
+                if (!mem.name() && mem.bit_field())
                     continue;
-                if (is_floating(entity_table[mem].type))
+                if (is_floating(mem.type()))
                     cname = "partial_ordering";
             }
             EntityIndex std_ns = entity_table.find(
@@ -490,9 +489,9 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             function_state.returns = category;
         }
     }
-    for (sema::Field e : compared_class.direct_subobjects(*this)) {
+    for (sema::Field e : compared_class.direct_subobjects()) {
         bool is_base = entity_table[e].base_subobject;
-        QualifiedType type = entity_table[e].type;
+        QualifiedType type = e.type();
         std::array<ExpressionMeaning, 2> sides;
         size_t issued = diagnostics.messages.size();
         for (size_t k = 0; k < 2; k++) {
@@ -504,9 +503,9 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                                  declared_of(entity_index_in(parameters[k])),
                                  sides[k], false);
             if (r == AnalysisResult::WellFormed && is_base)
-                r = to_base(at, class_of(base_class_of(e)), sides[k]);
+                r = to_base(at, base_class_of(e), sides[k]);
             else if (r == AnalysisResult::WellFormed)
-                r = member_access(at, declared_of(e), sides[k]);
+                r = member_access(at, e, sides[k]);
             VTRY(side, r);
         }
         Optional<OwnedArray<SemanticIndex> &> collected;
@@ -627,8 +626,8 @@ bool SemanticAnalysis::defaulted_member_equality(sema::Class c, SyntaxElement d,
     const struct Type &first =
         type_table[type_table.parameters(type.unqualified())[0].unqualified()];
     return first.kind == Type::Kind::LvalueReference &&
-           first.operand == QualifiedType::make(
-                                entity_table[c].type.unqualified(), cv_const);
+           first.operand ==
+               QualifiedType::make(c.type().unqualified(), cv_const);
 }
 
 /*
@@ -688,8 +687,7 @@ SemanticAnalysis::defaulted_comparison_signature(SyntaxRef n, sema::Function f,
         return not_supported_because(
             n, "class.compare.default",
             "a defaulted comparison with an explicit object parameter");
-    QualifiedType self =
-        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
+    QualifiedType self = QualifiedType::make(c.type().unqualified(), cv_none);
     QualifiedType by_reference =
         QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
                                 self.unqualified(), cv_const)),

@@ -4,8 +4,9 @@
 namespace cplusplus
 {
 
-bool type_without_linkage(const SemanticAnalysis &analysis, QualifiedType t)
+bool type_without_linkage(QualifiedType t)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     for (;;) {
         const Type &r = analysis.type_table[t.unqualified()];
         switch (r.kind) {
@@ -27,8 +28,7 @@ bool type_without_linkage(const SemanticAnalysis &analysis, QualifiedType t)
             CheckedSpan<const QualifiedType> p =
                 analysis.type_table.parameters(t.unqualified());
             for (uint32_t i = 0; i < r.parameter_count; i++)
-                if (!parameter_repeats(p, i) &&
-                    type_without_linkage(analysis, p[i]))
+                if (!parameter_repeats(p, i) && type_without_linkage(p[i]))
                     return true;
             t = r.operand;
             continue;
@@ -39,8 +39,9 @@ bool type_without_linkage(const SemanticAnalysis &analysis, QualifiedType t)
     }
 }
 
-SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
+SymbolLinkage symbol_linkage_of(EntityIndex e)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     SymbolLinkage out;
     if (x.linkage_of_name == Entity::Linkage::Internal &&
@@ -63,8 +64,7 @@ SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
     /* (a deduced return type is not part of the declared type,
        [dcl.spec.auto]/3: a function returning a closure keeps its
        linkage) */
-    else if (x.defined && !x.placeholder_return &&
-             type_without_linkage(analysis, x.type))
+    else if (x.defined && !x.placeholder_return && type_without_linkage(x.type))
         out.storage = SymbolStorage::Local;
     else if (!x.defined && x.kind == Entity::Kind::Variable)
         out.storage = SymbolStorage::Declared;
@@ -105,7 +105,7 @@ SymbolLinkage symbol_linkage_of(const SemanticAnalysis &analysis, EntityIndex e)
     /* [impl.clang] a friend defined with a local type in its signature has
        a local symbol (no other translation unit has the type) */
     if (analysis.as_function(e) &&
-        analysis.function_of(e).defined_by_friend(analysis) &&
+        analysis.function_of(e).defined_by_friend() &&
         analysis.type_without_external_linkage(x.type))
         out = {.storage = SymbolStorage::Local};
     const Entities &table = analysis.entity_table;

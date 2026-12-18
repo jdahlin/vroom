@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
     if (r != AnalysisResult::WellFormed && type &&
         type_table[type].kind == Type::Kind::Enumeration) {
         auto enumeration = as_enumeration(type_table[type].entity).value();
-        if (!enumeration.defined(*this))
+        if (!enumeration.defined())
             enumeration.abandon(*this);
     }
     /* [basic.scope.enum]/1: an unscoped enumeration's enumerators are
@@ -252,8 +252,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     bool is_fixed = fixed != FundamentalType::None;
     if (name) {
         prior = find_prior_declaration(scope_at(index_of(scope)), name);
-        if (prior.enumeration &&
-            (opaque || !prior.enumeration->defined(*this))) {
+        if (prior.enumeration && (opaque || !prior.enumeration->defined())) {
             /* [dcl.enum]/3: "If an enum-head-name contains a
                nested-name-specifier ...  Otherwise, ... the enumeration
                ... shall be a redeclaration ...: the enum-key and the
@@ -262,7 +261,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                underlying type"; scoped-ness the same) */
             /* (a definition analysis gave up in has no underlying type:
                enum_specifier takes it away, so there is none to compare) */
-            const EnumProperties &was = prior.enumeration->properties(*this);
+            const EnumProperties &was = prior.enumeration->properties();
             /* [ext.gnu] enum E; redeclaring an unscoped enumeration
                without an enum-base (the parser takes it only after E's
                declaration): GCC's and clang's, it changes nothing (in a
@@ -287,7 +286,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                                            "twice in the member-specification",
                                            "class.mem");
             prior.enumeration->redeclare(*this);
-            type = prior.enumeration->type(*this).unqualified();
+            type = prior.enumeration->type().unqualified();
             if (opaque) {
                 return AnalysisResult::WellFormed;
             }
@@ -344,7 +343,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        the member's access) */
     if (redeclared && defining_class &&
         index_of(scope) == scope_of(defining_class) &&
-        redeclaration->access(*this) != declaration_access)
+        redeclaration->access() != declaration_access)
         return ill_formed_at_token(name_at,
                                    "the access of a member's redeclaration "
                                    "within its class shall be the same as at "
@@ -356,7 +355,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     else
         enumeration = make_enumeration(name, scope_at(index_of(scope)),
                                        declared_or_none(prior.hider));
-    type = enumeration.type(*this).unqualified();
+    type = enumeration.type().unqualified();
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
        ([basic.scope.pdecl]) to immediately after its enum-base (if any),
@@ -494,7 +493,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                 /* [dcl.enum]/6: the enumeration is incomplete in its own
                    enumerator-list unless its underlying type is fixed */
                 if (auto own = as_enumeration(m.type);
-                    own && own->known_incomplete(*this))
+                    own && own->known_incomplete())
                     return ill_formed_at_token(first_token(init),
                                                "an expression of an "
                                                "incomplete enumeration type "

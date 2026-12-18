@@ -10,29 +10,30 @@
 namespace cplusplus::sema
 {
 
-inline const Entity &Node::entity(const SemanticAnalysis &analysis) const
+inline const Entity &Node::entity() const
 {
-    return analysis.entity_table[id];
+    return current_analysis().entity_table[id];
 }
-inline uint32_t Declared::name(const SemanticAnalysis &analysis) const
+inline uint32_t Declared::name() const
 {
-    return entity(analysis).name;
+    return entity().name;
 }
-inline Scope Declared::enclosing(const SemanticAnalysis &analysis) const
+inline Scope Declared::enclosing() const
 {
-    return analysis.scope_at(entity(analysis).enclosing);
+    const SemanticAnalysis &analysis = current_analysis();
+    return analysis.scope_at(analysis.entity_table[id].enclosing);
 }
-inline QualifiedType Declared::type(const SemanticAnalysis &analysis) const
+inline QualifiedType Declared::type() const
 {
-    return entity(analysis).type;
+    return entity().type;
 }
-inline Access Declared::access(const SemanticAnalysis &analysis) const
+inline Access Declared::access() const
 {
-    return entity(analysis).access;
+    return entity().access;
 }
-inline bool Declared::defined(const SemanticAnalysis &analysis) const
+inline bool Declared::defined() const
 {
-    return entity(analysis).defined;
+    return entity().defined;
 }
 template <typename Handle> inline Entity &Declaring<Handle>::record() const
 {

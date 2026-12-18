@@ -189,16 +189,15 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                 declared_or_none(type_table[from.type.unqualified()].entity));
             const sema::Class uc =
                 class_of(type_table[from.type.unqualified()].entity);
-            if (!uc.size(*this))
+            if (!uc.size())
                 return not_supported_because(n, "dcl.init.ref",
                                              "a reference-temporary trait from "
                                              "a class that has no size");
             /* before C++17 a class prvalue is copied or moved: not
                followed for a class that cannot be */
             if (!u_reference)
-                for (sema::Function ctor : uc.constructors(*this))
-                    if (ctor.deleted(*this) &&
-                        copy_or_move_constructor(uc, ctor))
+                for (sema::Function ctor : uc.constructors())
+                    if (ctor.deleted() && copy_or_move_constructor(uc, ctor))
                         return not_supported_because(
                             n, "dcl.init.ref",
                             "a reference-temporary trait of a class with a "

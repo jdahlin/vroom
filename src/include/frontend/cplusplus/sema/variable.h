@@ -28,14 +28,14 @@ class VariableDeclaration : public Declaring<Variable>
     using Declaring::Declaring;
 };
 
-inline bool Variable::static_member(const SemanticAnalysis &analysis) const
+inline bool Variable::static_member() const
 {
-    return enclosing(analysis).class_scope(analysis);
+    return enclosing().class_scope();
 }
-inline bool Variable::parameter(const SemanticAnalysis &analysis) const
+inline bool Variable::parameter() const
 {
-    return !enclosing(analysis).global() &&
-           analysis.entity_table[enclosing(analysis)].parameter_scope;
+    Scope s = enclosing();
+    return !s.global() && current_analysis().entity_table[s].parameter_scope;
 }
 inline void VariableDeclaration::declare_nonstatic_member() const
 {

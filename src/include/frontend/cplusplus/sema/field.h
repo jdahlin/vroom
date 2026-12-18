@@ -9,26 +9,25 @@
 namespace cplusplus::sema
 {
 
-inline bool Field::unnamed_bit_field(const SemanticAnalysis &analysis) const
+inline bool Field::unnamed_bit_field() const
 {
-    return bit_field(analysis) && !name(analysis);
+    return bit_field() && !name();
 }
-inline bool Field::no_unique_address(const SemanticAnalysis &analysis) const
+inline bool Field::no_unique_address() const
 {
-    return entity(analysis).no_unique_address;
+    return entity().no_unique_address;
 }
-inline bool
-Field::has_default_initializer(const SemanticAnalysis &analysis) const
+inline bool Field::has_default_initializer() const
 {
-    return static_cast<bool>(entity(analysis).details().default_initializer);
+    return static_cast<bool>(entity().details().default_initializer);
 }
-inline bool Field::bit_field(const SemanticAnalysis &analysis) const
+inline bool Field::bit_field() const
 {
-    return entity(analysis).bit_field;
+    return entity().bit_field;
 }
-inline bool Field::mutable_member(const SemanticAnalysis &analysis) const
+inline bool Field::mutable_member() const
 {
-    return entity(analysis).mutable_member;
+    return entity().mutable_member;
 }
 
 } // namespace cplusplus::sema

@@ -293,9 +293,9 @@ bool ItaniumMangler::translation_unit_number(EntityIndex c)
    or template parameters of one position (<template-param>: a generic
    lambda's invented parameters are each its own), through pointers and
    references */
-static bool same_lambda_parameter(const SemanticAnalysis &analysis,
-                                  QualifiedType a, QualifiedType b)
+static bool same_lambda_parameter(QualifiedType a, QualifiedType b)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     if (a == b)
         return true;
     if (a.cv() != b.cv())
@@ -311,23 +311,22 @@ static bool same_lambda_parameter(const SemanticAnalysis &analysis,
     case Type::Kind::Pointer:
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
-        return same_lambda_parameter(analysis, x.operand, y.operand);
+        return same_lambda_parameter(x.operand, y.operand);
     default:
         return false;
     }
 }
 
 /* [abi:closure-types]: two <lambda-sig>s alike */
-static bool same_lambda_signature(const SemanticAnalysis &analysis, TypeIndex a,
-                                  TypeIndex b)
+static bool same_lambda_signature(TypeIndex a, TypeIndex b)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const struct Type &x = analysis.type_table[a];
     const struct Type &y = analysis.type_table[b];
     if (x.variadic != y.variadic || x.parameter_count != y.parameter_count)
         return false;
     for (uint32_t i = 0; i < x.parameter_count; i++)
-        if (!same_lambda_parameter(analysis,
-                                   analysis.type_table.parameters(a)[i],
+        if (!same_lambda_parameter(analysis.type_table.parameters(a)[i],
                                    analysis.type_table.parameters(b)[i]))
             return false;
     return true;
@@ -447,7 +446,7 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
         bool alike = false;
         if (positional)
             alike = same_lambda_signature(
-                analysis, table[k.details().call_operator].type.unqualified(),
+                table[k.details().call_operator].type.unqualified(),
                 signature.unqualified());
         else
             alike = same_parameters(

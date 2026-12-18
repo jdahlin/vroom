@@ -282,8 +282,8 @@ bool SemanticAnalysis::conversion_ignores_value_category(sema::Class c) const
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return false;
-    for (sema::Base base : cls->bases(*this))
-        if (!conversion_ignores_value_category(base.cls(*this)))
+    for (sema::Base base : cls->bases())
+        if (!conversion_ignores_value_category(base.cls()))
             return false;
     return std::ranges::none_of(
         overloads_of(own_conversion_functions(c)), [&](EntityIndex f) {
@@ -296,7 +296,7 @@ bool SemanticAnalysis::base_has_conversion_functions(sema::Class c) const
     Optional<sema::Class> cls = as_class(c);
     if (!cls)
         return false;
-    for (sema::Class base : cls->base_classes(*this))
+    for (sema::Class base : cls->base_classes())
         if (has_conversion_functions(base))
             return true;
     return false;
@@ -388,8 +388,8 @@ bool SemanticAnalysis::visible_conversion_functions(
         for (size_t k = templates_first; k < templates_own_end; k++)
             function_template_overloads(declared_or_none(templates.value()[k]),
                                         own_templates);
-    for (sema::Base base_index : c.bases(*this)) {
-        const sema::Class b = base_index.cls(*this);
+    for (sema::Base base_index : c.bases()) {
+        const sema::Class b = base_index.cls();
         if (entity_table[b].kind != Entity::Kind::ClassType)
             return false;
         OwnedArray<sema::Function> inherited;
@@ -738,8 +738,8 @@ bool SemanticAnalysis::repeated_base_class(sema::Class c) const
     while (!work.empty()) {
         const sema::Class k = work.back();
         work.resize(work.size() - 1);
-        for (sema::Base base : k.bases(*this)) {
-            const sema::Class b = base.cls(*this);
+        for (sema::Base base : k.bases()) {
+            const sema::Class b = base.cls();
             for (sema::Class x : seen)
                 if (x == b)
                     return true;
@@ -894,8 +894,8 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
        derived-to-base conversion) */
     const sema::Class owner = class_of(x.enclosing);
     if (owner != c) {
-        QualifiedType base_type = QualifiedType::make(
-            entity_table[owner].type.unqualified(), m.type.cv());
+        QualifiedType base_type =
+            QualifiedType::make(owner.type().unqualified(), m.type.cv());
         QualifiedType to_pointer =
             QualifiedType::make(type_table.pointer_to(base_type), cv_none);
         /* [over.match.funcs]/4: one a using-declaration made a member of a

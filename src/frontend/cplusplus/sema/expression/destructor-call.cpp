@@ -92,8 +92,7 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
             "a destructor name after ~ that is not an identifier");
     TokenIndex t = written.token();
     uint32_t id = tokens.identifier(t);
-    if (in_scope && scope.class_scope(*this) &&
-        entity_table[scope].name == id) {
+    if (in_scope && scope.class_scope() && entity_table[scope].name == id) {
         /* [class.pre]/2: the injected-class-name, the class's own name in
            its scope */
         type = entity_table[scope].type.unqualified();
@@ -145,7 +144,7 @@ SemanticAnalysis::called_destructor(TokenIndex at, sema::Class c,
                                   "the class in which it is declared",
                                   "class.access"));
     }
-    destructor = declared_or_none(index_of(c.destructor(*this)));
+    destructor = declared_or_none(index_of(c.destructor()));
     if (!destructor)
         return AnalysisResult::WellFormed;
     return deleted_use(at, function_of(index_of(destructor)));

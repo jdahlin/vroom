@@ -77,8 +77,7 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
             parameters.append(p);
     }
     /* (the inliners do not follow the result object) */
-    if (built_in_place(analysis, f.operand) &&
-        result_in_memory(analysis, f.operand))
+    if (built_in_place(f.operand) && result_in_memory(f.operand))
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagNoinline);
     /* [impl.clang] the parameters destroyed here, not by the caller: their
        address is taken.  An inheriting constructor hands its own on to the
@@ -942,9 +941,9 @@ uint32_t CEmitter::string_of(SemanticIndex node)
     const SemanticNode &n = l->node(node);
     StringLiteralData data;
     if (n.kind == SemanticNode::Kind::PredefinedName)
-        predefined_name_data(l->analysis, n, data);
+        predefined_name_data(n, data);
     else
-        string_literal_data(l->analysis, n, data);
+        string_literal_data(n, data);
     /* the code generator's reference of kind 1, a string
        (CodegenReferenceString, codegen-internal.h) */
     return (1U << 28) | cc::ast_builder_string_data(l->c, data.bytes.data(),
@@ -1123,7 +1122,7 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
 
 bool CEmitter::function_definition_or_drop(EntityIndex e)
 {
-    switch (definition_policy(analysis, e)) {
+    switch (definition_policy(e)) {
     case DefinitionPolicy::None:
         return true;
     case DefinitionPolicy::Always:
@@ -1133,7 +1132,7 @@ bool CEmitter::function_definition_or_drop(EntityIndex e)
     }
     /* (a use lowered before this definition: its symbol is called) */
     bool used = worklist.used(e);
-    if (!used && !lowering_waiting && definition_waits_for_use(analysis, e)) {
+    if (!used && !lowering_waiting && definition_waits_for_use(e)) {
         worklist.wait(e);
         return true;
     }
@@ -1215,7 +1214,7 @@ bool CEmitter::function_definition(EntityIndex e)
         (x.inline_ &&
          (analysis.explicitly_instantiated(analysis.declared_of(e)) !=
               EntityDetails::InstantiationKind::Definition ||
-          symbol_linkage_of(analysis, e).storage == SymbolStorage::Local)))
+          symbol_linkage_of(e).storage == SymbolStorage::Local)))
         return true;
     /* [abi:mangling-special-ctor-dtor]: the complete object variant, which
        for a class without virtual bases does what the base object one does
@@ -1280,7 +1279,7 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
             cc::ast_builder_symbol_flags_add(c, sym, cc::AstSymbolFlagUsed);
         } else if (r.target.kind == RawObjectTarget::Kind::StringLiteral) {
             StringLiteralData data;
-            string_literal_data(analysis, node(r.target.literal), data);
+            string_literal_data(node(r.target.literal), data);
             sym = cc::ast_reference_string(cc::ast_builder_string_data(
                 c, data.bytes.data(), data.count, data.size, data.kind));
         } else if (r.target.kind == RawObjectTarget::Kind::Label) {
@@ -1695,7 +1694,7 @@ bool CEmitter::translation_unit()
     for (const SemanticAnalysis::DefinitionRecord &d : analysis.definitions) {
         const Entity &x = analysis.entity_table[d.entity];
         const Optional<sema::Function> made = analysis.as_function(d.entity);
-        bool friend_ = made && made->defined_by_friend(analysis);
+        bool friend_ = made && made->defined_by_friend();
         if (!x.defined && !friend_)
             continue;
         if (x.kind != Entity::Kind::Function ||

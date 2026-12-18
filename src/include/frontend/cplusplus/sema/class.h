@@ -12,53 +12,55 @@
 namespace cplusplus::sema
 {
 
-inline bool Class::complete(const SemanticAnalysis &analysis) const
+inline bool Class::complete() const
 {
-    return size(analysis) != 0;
+    return size() != 0;
 }
-inline uint64_t Class::size(const SemanticAnalysis &analysis) const
+inline uint64_t Class::size() const
 {
-    return entity(analysis).details().size;
+    return entity().details().size;
 }
-inline bool Class::is_union(const SemanticAnalysis &analysis) const
+inline bool Class::is_union() const
 {
-    return entity(analysis).union_;
+    return entity().union_;
 }
-inline bool Class::dynamic(const SemanticAnalysis &analysis) const
+inline bool Class::dynamic() const
 {
-    return entity(analysis).details().dynamic;
+    return entity().details().dynamic;
 }
-inline bool Class::is_anonymous(const SemanticAnalysis &analysis) const
+inline bool Class::is_anonymous() const
 {
     return static_cast<bool>(
-        analysis.entity_table[id].details().anonymous_object);
+        current_analysis().entity_table[id].details().anonymous_object);
 }
 
-inline bool Class::destructor_is_deleted(const SemanticAnalysis &analysis) const
+inline bool Class::destructor_is_deleted() const
 {
-    return destructor(analysis) &&
-           analysis.entity_table[destructor(analysis)].deleted;
+    const SemanticAnalysis &analysis = current_analysis();
+    EntityIndex d = analysis.entity_table[id].details().destructor;
+    return d && analysis.entity_table[d].deleted;
 }
 
-inline bool
-Class::destructor_is_user_provided(const SemanticAnalysis &analysis) const
+inline bool Class::destructor_is_user_provided() const
 {
-    return destructor(analysis) &&
-           !analysis.entity_table[destructor(analysis)].implicit;
+    const SemanticAnalysis &analysis = current_analysis();
+    EntityIndex d = analysis.entity_table[id].details().destructor;
+    return d && !analysis.entity_table[d].implicit;
 }
 
-inline bool Class::has_virtual_bases(const SemanticAnalysis &analysis) const
+inline bool Class::has_virtual_bases() const
 {
-    return entity(analysis).details().virtual_base_count != 0;
+    return entity().details().virtual_base_count != 0;
 }
-inline bool Class::aggregate(const SemanticAnalysis &analysis) const
+inline bool Class::aggregate() const
 {
-    return analysis.is_aggregate(*this);
+    return current_analysis().is_aggregate(*this);
 }
-inline Optional<Function>
-Class::destructor(const SemanticAnalysis &analysis) const
+inline Optional<Function> Class::destructor() const
 {
-    return analysis.function_or_none(entity(analysis).details().destructor);
+    const SemanticAnalysis &analysis = current_analysis();
+    return analysis.function_or_none(
+        analysis.entity_table[id].details().destructor);
 }
 inline Function ConstructorSteps::value(const Source &s, Position at)
 {
@@ -68,34 +70,35 @@ inline EntityIndex ConstructorSteps::step(const Source &s, Position at)
 {
     return s.entity_table[at].details().next_constructor;
 }
-inline Constructors Class::constructors(const SemanticAnalysis &analysis) const
+inline Constructors Class::constructors() const
 {
-    return {analysis, entity(analysis).details().first_constructor,
+    const SemanticAnalysis &analysis = current_analysis();
+    return {analysis, analysis.entity_table[id].details().first_constructor,
             EntityIndex{}};
 }
-inline const Entity &Base::entity(const SemanticAnalysis &analysis) const
+inline const Entity &Base::entity() const
 {
-    return analysis.entity_table[id];
+    return current_analysis().entity_table[id];
 }
-inline Class Base::cls(const SemanticAnalysis &analysis) const
+inline Class Base::cls() const
 {
-    return analysis.base_class_of(id);
+    return current_analysis().base_class_of(id);
 }
-inline bool Base::is_virtual(const SemanticAnalysis &analysis) const
+inline bool Base::is_virtual() const
 {
-    return entity(analysis).virtual_base;
+    return entity().virtual_base;
 }
-inline bool Base::dependent(const SemanticAnalysis &analysis) const
+inline bool Base::dependent() const
 {
-    return entity(analysis).dependent_base;
+    return entity().dependent_base;
 }
-inline Access Base::access(const SemanticAnalysis &analysis) const
+inline Access Base::access() const
 {
-    return entity(analysis).access;
+    return entity().access;
 }
-inline QualifiedType Base::type(const SemanticAnalysis &analysis) const
+inline QualifiedType Base::type() const
 {
-    return entity(analysis).type;
+    return entity().type;
 }
 inline Base BaseSteps::value(const Source &s, Position p)
 {
@@ -105,42 +108,43 @@ inline Base VirtualBaseSteps::value(const Source &s, Position p)
 {
     return {sema::indexed, s.class_virtual_bases[p]};
 }
-inline Bases Class::bases(const SemanticAnalysis &analysis) const
+inline Bases Class::bases() const
 {
-    const EntityDetails &d = entity(analysis).details();
+    const SemanticAnalysis &analysis = current_analysis();
+    const EntityDetails &d = analysis.entity_table[id].details();
     return {analysis, d.first_base, d.first_base + d.base_count};
 }
-inline VirtualBases Class::virtual_bases(const SemanticAnalysis &analysis) const
+inline VirtualBases Class::virtual_bases() const
 {
-    const EntityDetails &d = entity(analysis).details();
+    const SemanticAnalysis &analysis = current_analysis();
+    const EntityDetails &d = analysis.entity_table[id].details();
     return {analysis, d.first_virtual_base,
             d.first_virtual_base + d.virtual_base_count};
 }
-inline Entity::Linkage
-Class::linkage_of_name(const SemanticAnalysis &analysis) const
+inline Entity::Linkage Class::linkage_of_name() const
 {
-    return entity(analysis).linkage_of_name;
+    return entity().linkage_of_name;
 }
-inline bool Class::instantiated(const SemanticAnalysis &analysis) const
+inline bool Class::instantiated() const
 {
-    return static_cast<bool>(entity(analysis).instantiation);
+    return static_cast<bool>(entity().instantiation);
 }
-inline bool Class::is_lambda(const SemanticAnalysis &analysis) const
+inline bool Class::is_lambda() const
 {
-    return static_cast<bool>(entity(analysis).details().lambda);
+    return static_cast<bool>(entity().details().lambda);
 }
-inline Optional<const DynamicClass &>
-Class::dynamic_record(const SemanticAnalysis &analysis) const
+inline Optional<const DynamicClass &> Class::dynamic_record() const
 {
-    return analysis.dynamic_of(id);
+    return current_analysis().dynamic_of(id);
 }
 inline Field MemberSteps::value(const Source &s, Position p)
 {
     return s.field_of(s.class_members[p]);
 }
-inline MemberRun Class::members(const SemanticAnalysis &analysis) const
+inline MemberRun Class::members() const
 {
-    return analysis.members_of(entity(analysis));
+    const SemanticAnalysis &analysis = current_analysis();
+    return analysis.members_of(analysis.entity_table[id]);
 }
 
 inline Field DataMemberSteps::value(const Source &s, Position p)
@@ -153,9 +157,10 @@ inline FilteredPosition DataMemberSteps::first_from(const Source &s, Position p)
         p.at++;
     return p;
 }
-inline DataMembers Class::data_members(const SemanticAnalysis &analysis) const
+inline DataMembers Class::data_members() const
 {
-    const Entity &x = entity(analysis);
+    const SemanticAnalysis &analysis = current_analysis();
+    const Entity &x = analysis.entity_table[id];
     uint32_t end = x.first_member + x.member_count;
     return {analysis,
             DataMemberSteps::first_from(analysis,
@@ -180,19 +185,20 @@ inline BaseClassSteps::Position BaseClassSteps::first_from(const Source &s,
         p.at++;
     return p;
 }
-inline BaseClasses Class::base_classes(const SemanticAnalysis &analysis) const
+inline BaseClasses Class::base_classes() const
 {
-    const EntityDetails &d = entity(analysis).details();
+    const SemanticAnalysis &analysis = current_analysis();
+    const EntityDetails &d = analysis.entity_table[id].details();
     uint32_t end = d.first_base + d.base_count;
     return {analysis,
             BaseClassSteps::first_from(
                 analysis, {{.at = d.first_base, .end = end}, false}),
             {{.at = end, .end = end}, false}};
 }
-inline BaseClasses
-Class::virtual_base_classes(const SemanticAnalysis &analysis) const
+inline BaseClasses Class::virtual_base_classes() const
 {
-    const EntityDetails &d = entity(analysis).details();
+    const SemanticAnalysis &analysis = current_analysis();
+    const EntityDetails &d = analysis.entity_table[id].details();
     uint32_t end = d.first_virtual_base + d.virtual_base_count;
     return {analysis,
             BaseClassSteps::first_from(
@@ -222,10 +228,10 @@ inline SubobjectSteps::Position SubobjectSteps::first_from(const Source &s,
     }
     return p;
 }
-inline DirectSubobjects
-Class::direct_subobjects(const SemanticAnalysis &analysis) const
+inline DirectSubobjects Class::direct_subobjects() const
 {
-    const Entity &x = entity(analysis);
+    const SemanticAnalysis &analysis = current_analysis();
+    const Entity &x = analysis.entity_table[id];
     uint32_t bases = x.details().base_count;
     return {analysis,
             SubobjectSteps::first_from(analysis,
@@ -253,6 +259,15 @@ inline MemberRun SemanticAnalysis::members_of(const Entity &x) const
 inline MemberRun SemanticAnalysis::members_of(sema::Class c) const
 {
     return members_of(entity_table[c]);
+}
+inline BaseRun SemanticAnalysis::bases_of(const Entity &x) const
+{
+    const EntityDetails &d = x.details();
+    return {*this, d.first_base, d.first_base + d.base_count};
+}
+inline BaseRun SemanticAnalysis::bases_of(sema::Class c) const
+{
+    return bases_of(entity_table[c]);
 }
 
 inline Optional<sema::Class> SemanticAnalysis::as_class(EntityIndex e) const
@@ -283,7 +298,7 @@ inline sema::Scope SemanticAnalysis::scope_of(Optional<sema::Class> c) const
 {
     if (!c)
         return global_scope();
-    return c.value().scope(*this);
+    return c.value().scope();
 }
 
 inline sema::Class SemanticAnalysis::base_class_of(EntityIndex base_spec) const
@@ -308,9 +323,10 @@ inline Optional<sema::Class> SemanticAnalysis::access_enclosing_class() const
     return current_class();
 }
 
-inline bool sema::Class::declared(const SemanticAnalysis &analysis) const
+inline bool sema::Class::declared() const
 {
-    return analysis.entity_table[index()].kind == Entity::Kind::ClassType;
+    return current_analysis().entity_table[index()].kind ==
+           Entity::Kind::ClassType;
 }
 
 inline Optional<sema::Class> SemanticAnalysis::as_class(QualifiedType t) const
@@ -336,9 +352,9 @@ class ClassDeclaration : public Declaring<Class>
     using Declaring::Declaring;
 };
 
-inline Scope Class::scope(const SemanticAnalysis &analysis) const
+inline Scope Class::scope() const
 {
-    return analysis.scope_at(id);
+    return current_analysis().scope_at(id);
 }
 inline Class::operator Scope() const
 {

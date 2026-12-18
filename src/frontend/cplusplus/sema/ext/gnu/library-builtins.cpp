@@ -936,7 +936,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
                                   "be a pointer to integer, pointer or "
                                   "supported floating point type",
                                   "ext.clang");
-            f = enumeration->underlying(*this);
+            f = enumeration->underlying();
         }
         /* the generic forms take an object of any trivially copyable class
            type that is as large as an atomic one ([intro.object]) */
@@ -957,7 +957,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
                     "on an object of a class that is not "
                     "trivially copyable");
             require_complete(c);
-            uint64_t bytes = c.size(*this);
+            uint64_t bytes = c.size();
             if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8 &&
                 bytes != 16)
                 return not_supported_builtin(
@@ -1195,7 +1195,7 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, sema::Function called,
     if (type_table[t.unqualified()].kind == Type::Kind::Enumeration &&
         !scoped_enumeration(t))
         f = as_enumeration(type_table[t.unqualified()].entity)
-                ->properties(*this)
+                ->properties()
                 .underlying;
     if (depends_on_template_parameter(t))
         return not_supported_because(
@@ -1345,7 +1345,7 @@ SemanticAnalysis::vtable_pointer_result(SyntaxRef n, sema::Function called,
                           "with a complete type",
                           "ext.clang");
     Optional<sema::Class> cls = as_class(pointee);
-    if (!cls || !cls->polymorphic(*this))
+    if (!cls || !cls->polymorphic())
         return ill_formed(n,
                           "__builtin_get_vtable_pointer requires an argument "
                           "of polymorphic class pointer type",
@@ -2018,7 +2018,7 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
     bool bit_int = written.kind == Type::Kind::BitInt;
     FundamentalType f = fundamental_of(call.type);
     if (written.kind == Type::Kind::Enumeration)
-        f = as_enumeration(written.entity)->properties(*this).underlying;
+        f = as_enumeration(written.entity)->properties().underlying;
     unsigned width = 0;
     if (bit_int)
         width = static_cast<unsigned>(written.bound);
@@ -2616,7 +2616,7 @@ bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
     EntityIndex around = entity_table[t].enclosing;
     while (around && entity_table[around].inline_)
         around = entity_table[around].enclosing;
-    if (!scope_at(around).std_namespace(*this))
+    if (!scope_at(around).std_namespace())
         return false;
     const struct Type &shape = type_table[x.type.unqualified()];
     if (shape.kind != Type::Kind::Function || shape.parameter_count != 1)

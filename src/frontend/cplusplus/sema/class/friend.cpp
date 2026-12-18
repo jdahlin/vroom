@@ -160,8 +160,8 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
     if (unrelated_access_context)
         return false;
     for (sema::Scope start : access_start_scopes(false))
-        for (sema::Scope here = start; !here.namespace_scope(*this);
-             here = here.parent(*this))
+        for (sema::Scope here = start; !here.namespace_scope();
+             here = here.parent())
             if (grants(k, declared_of(here)))
                 return true;
     return false;
@@ -177,11 +177,11 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
  */
 Optional<sema::Scope> SemanticAnalysis::local_scope_of(sema::Class c) const
 {
-    sema::Scope k = c.scope(*this);
-    while (!k.namespace_scope(*this) &&
+    sema::Scope k = c.scope();
+    while (!k.namespace_scope() &&
            entity_table[k].kind == Entity::Kind::ClassType)
-        k = k.parent(*this);
-    if (k.namespace_scope(*this))
+        k = k.parent();
+    if (k.namespace_scope())
         return {};
     return k;
 }
@@ -459,7 +459,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
     Optional<sema::Scope> local = local_scope_of(c);
     /* the scope the prior declaration is looked for in, and the one a
        class first declared here belongs to */
-    sema::Scope space = c.scope(*this).innermost_namespace(*this);
+    sema::Scope space = c.scope().innermost_namespace();
     if (local)
         space = local.value();
     if (!local && entity_table[space].unknown_names)
@@ -502,7 +502,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
         return not_supported_because(
             n, "class.friend",
             "a friend class name whose lookup is unknown or ambiguous");
-    if (local && found.entity && found.found_in.namespace_scope(*this))
+    if (local && found.entity && found.found_in.namespace_scope())
         /* /11: "a prior declaration is looked up without considering
            scopes that are outside the innermost enclosing non-class
            scope" (friend class X; in a local class is a local X, not ::X) */
@@ -523,25 +523,25 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
            lie inside the space ([namespace.udir]/2: its names appear as
            if in the nearest namespace that encloses both, which is then
            outside the space), is not considered by the lookup either */
-        bool outside = found.found_in.namespace_scope(*this) &&
+        bool outside = found.found_in.namespace_scope() &&
                        found.found_in != space &&
-                       !scope_at(space).encloses(*this, found.found_in);
+                       !scope_at(space).encloses(found.found_in);
         /* the scopes lookup considers: the innermost enclosing namespace
            (or block, /11) and the classes inside it, c and those around
            c (friend class Nested; names c's own member class) */
-        bool considered = !found.found_in.namespace_scope(*this) ||
+        bool considered = !found.found_in.namespace_scope() ||
                           (x.enclosing == space && found.found_in == space &&
                            !entity_table.bound_by_using(space, name));
         /* [namespace.udir]/2: a namespace nested in the space, named by a
            using-directive of the space (or inside it), appears as if its
            names were the space's own: found by the lookup */
-        if (found.found_in.namespace_scope(*this) && found.found_in != space &&
-            scope_at(space).encloses(*this, found.found_in) &&
+        if (found.found_in.namespace_scope() && found.found_in != space &&
+            scope_at(space).encloses(found.found_in) &&
             x.enclosing == found.found_in)
             considered = true;
         /* ... a base's injected-class-name is a member of those classes
            ([class.pre]/2), whichever namespace the base is of */
-        for (sema::Scope k = c; k.class_scope(*this); k = k.parent(*this)) {
+        for (sema::Scope k = c; k.class_scope(); k = k.parent()) {
             bool ambiguous = false;
             if (EntityIndex(class_member_lookup(
                     class_of(k), name, ambiguous)) == index_of(found.entity) &&
@@ -605,10 +605,10 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
    declaration of that name and type may redeclare under clang's MS
    compatibility: a function of the same type, or anything else of the name
    (an overload of another type is a new function) */
-static bool microsoft_friend_redeclares(const SemanticAnalysis &analysis,
-                                        EntityIndex scope, uint32_t name,
+static bool microsoft_friend_redeclares(EntityIndex scope, uint32_t name,
                                         QualifiedType type)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     EntityIndex first = analysis.entity_table.find(scope, name);
     if (!first)
         return false;
@@ -659,7 +659,7 @@ bool SemanticAnalysis::same_signature(sema::Function f,
                                       QualifiedType type) const
 {
     return entity_table[f].kind == Entity::Kind::Function &&
-           same_parameters(type_table, entity_table[f].type.unqualified(),
+           same_parameters(type_table, f.type().unqualified(),
                            type.unqualified());
 }
 
@@ -667,7 +667,7 @@ Optional<sema::Function>
 SemanticAnalysis::constructor_with_parameters(sema::Class c,
                                               QualifiedType type) const
 {
-    for (sema::Function ctor : c.constructors(*this))
+    for (sema::Function ctor : c.constructors())
         if (same_signature(ctor, type))
             return function_or_none(ctor);
     return {};
@@ -685,7 +685,7 @@ Optional<sema::Function> SemanticAnalysis::function_beside_template(
         if (x.name == name && same_signature(x.function, type) &&
             (scope == any_scope ||
              declaring_scope(x.function)
-                 .in_inline_namespace_set_of(*this, scope_at(scope))))
+                 .in_inline_namespace_set_of(scope_at(scope))))
             return x.function;
     return {};
 }
@@ -906,7 +906,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
             inline_set_functions(declared_of(named), functions);
             bool plain = false;
             for (sema::Function f : functions)
-                if (entity_table[f].type == type)
+                if (f.type() == type)
                     plain = true;
             if (!plain)
                 return friend_specialization(c, n, leading);
@@ -959,7 +959,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     /* [basic.stc.dynamic.allocation]/1: an allocation function is a class
        member or a function of the global scope */
     if (m.allocation != AllocationFunction::None) {
-        if (c.scope(*this).innermost_namespace(*this) != EntityIndex{})
+        if (c.scope().innermost_namespace() != EntityIndex{})
             return ill_formed_at_token(m.id,
                                        "an allocation function cannot be "
                                        "declared inside a namespace",
@@ -984,7 +984,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     if (requires_clause)
         return constrained_friend_function(c, n, m, type, s, requires_clause,
                                            bodies, defaulted_parameters);
-    EntityIndex space = c.scope(*this).innermost_namespace(*this);
+    EntityIndex space = c.scope().innermost_namespace();
     /* [namespace.udecl]/14 conflicts a function declaration only with a
        using-declaration's non-template function of the same parameter-type-
        list: where using-declarations add function templates to a name the
@@ -1002,8 +1002,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
         OwnedArray<sema::Function> functions;
         inline_set_functions(declared_of(prior), functions);
         for (sema::Function f : functions)
-            if (entity_table[f].enclosing != space &&
-                same_signature(function_of(f), type))
+            if (f.enclosing() != space && same_signature(f, type))
                 conflicting = true;
     }
     /* [namespace.udecl]/14: a friend with the parameters of a function a
@@ -1105,7 +1104,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
         /* (within an unnamed namespace the function's linkage is internal
            whatever its type's) */
         bool no_linkage = type_without_external_linkage(type) &&
-                          !scope_at(space).within_unnamed_namespace(*this);
+                          !scope_at(space).within_unnamed_namespace();
         /* (one defined here is defined whatever its type's linkage) */
         bool local_definition = no_linkage && defines;
         /* ([ext.microsoft] clang's MS compatibility makes the same first
@@ -1113,11 +1112,10 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
         bool microsoft_unjudged = false;
         if (tokens.files.behavior.microsoft_compatibility) {
             for (sema::Scope outer = declaring_scope(space); !outer.global();
-                 outer = outer.parent(*this))
-                if (microsoft_friend_redeclares(*this, outer, name, type))
+                 outer = outer.parent())
+                if (microsoft_friend_redeclares(outer, name, type))
                     microsoft_unjudged = true;
-            if (space &&
-                microsoft_friend_redeclares(*this, EntityIndex{}, name, type))
+            if (space && microsoft_friend_redeclares(EntityIndex{}, name, type))
                 microsoft_unjudged = true;
         }
         if ((no_linkage && !local_definition) || microsoft_unjudged)
@@ -1136,7 +1134,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
            function has its language linkage: C's */
         made.c_language_linkage = c_language;
         /* [basic.link]/4: within an unnamed namespace, internal */
-        if (scope_at(space).within_unnamed_namespace(*this))
+        if (scope_at(space).within_unnamed_namespace())
             made.linkage_of_name = Entity::Linkage::Internal;
         block_declared.append(befriended.value());
     }
@@ -1188,7 +1186,7 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
     const OwnedArray<ParameterMeaning> &defaulted)
 {
     bool templated = false;
-    for (sema::Scope k = c; !k.namespace_scope(*this); k = k.parent(*this))
+    for (sema::Scope k = c; !k.namespace_scope(); k = k.parent())
         if (entity_table[k].instantiation)
             templated = true;
     if (!templated)
@@ -1203,7 +1201,7 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
     bool satisfied = true;
     VTRY(r, constraint_satisfied(first_element(requires_clause.elements(1)),
                                  current_scope, lookup_horizon, satisfied));
-    sema::Scope space = c.scope(*this).innermost_namespace(*this);
+    sema::Scope space = c.scope().innermost_namespace();
     const sema::FunctionDeclaration f =
         new_function(tokens.identifier(m.id), space);
     Entity &made = entity_table[f];
@@ -1211,7 +1209,7 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
     entity_table.set(made, &EntityDetails::implemented, m.implemented);
     made.operator_function = m.operator_function;
     f.declare_linkage(Entity::Linkage::External);
-    if (space.within_unnamed_namespace(*this))
+    if (space.within_unnamed_namespace())
         f.declare_linkage(Entity::Linkage::Internal);
     made.constraint_unsatisfied = !satisfied;
     block_declared.append(f);
@@ -1244,7 +1242,7 @@ AnalysisResult SemanticAnalysis::befriend_function(
         /* [temp.inst]/1 with [basic.def.odr]/1: the same definition
            instantiated in another specialization of its class template
            (a signature that does not depend on the specialization) */
-        if (entity_table[f].defined || defined_again_by_friend(f, n, c))
+        if (f.defined() || defined_again_by_friend(f, n, c))
             return ill_formed(n,
                               "redefinition of a function defined in a "
                               "friend declaration",
@@ -1254,7 +1252,7 @@ AnalysisResult SemanticAnalysis::befriend_function(
         entity_table[f].inline_ = true;
         bodies.append(n);
         friend_definitions.append(
-            {.definition = n, .function = function_of(f), .granting = c});
+            {.definition = n, .function = f, .granting = c});
     }
     /* [dcl.inline]: a function is inline once a declaration says so;
        [dcl.constexpr]/1: constexpr implies inline, and every declaration
@@ -1270,7 +1268,7 @@ AnalysisResult SemanticAnalysis::befriend_function(
         entity_table[f].immediate = s.consteval_;
     }
     if (m.operator_function) {
-        VTRY(o, operator_function_declaration(n, function_of(f)));
+        VTRY(o, operator_function_declaration(n, f));
     }
     entity_table.add_declaration(f, n);
     befriend(c, f);
@@ -1297,7 +1295,7 @@ AnalysisResult SemanticAnalysis::local_friend_function(
                                      "a local friend function whose name "
                                      "lookup is unknown or ambiguous");
     Optional<sema::Function> befriended;
-    if (found.entity && !found.found_in.namespace_scope(*this) &&
+    if (found.entity && !found.found_in.namespace_scope() &&
         entity_table[found.entity].kind == Entity::Kind::Function)
         befriended =
             overload_with_parameters(declared_of(index_of(found.entity)), type);
@@ -1364,7 +1362,7 @@ bool SemanticAnalysis::implicitly_declares(sema::Class k, bool destructor,
                                            bool assignment, QualifiedType type)
 {
     const Entity &x = entity_table[k];
-    Optional<sema::Function> dtor = k.destructor(*this);
+    Optional<sema::Function> dtor = k.destructor();
     bool user_destructor = dtor && !entity_table[dtor].implicit;
     if (destructor)
         return !user_destructor &&
@@ -1381,10 +1379,10 @@ bool SemanticAnalysis::implicitly_declares(sema::Class k, bool destructor,
     }
     bool user_constructor = false, user_copy = false, user_move = false;
     for (sema::Function o : constructors_of(x)) {
-        if (entity_table[o].implicit)
+        if (o.implicit())
             continue;
         user_constructor = true;
-        CopyKind kind = copy_parameter(k, entity_table[o].type);
+        CopyKind kind = copy_parameter(k, o.type());
         if (kind == CopyKind::Copy)
             user_copy = true;
         else if (kind == CopyKind::Move)
@@ -1456,7 +1454,7 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
                 class_names = true;
     if (name && !class_names &&
         entity_table.find(c, tokens.identifier(name.token()))) {
-        scope = c.scope(*this).innermost_namespace(*this);
+        scope = c.scope().innermost_namespace();
         in_class = {};
     }
     ScopedValue<sema::Scope> looked_in(current_scope, scope);
@@ -1724,11 +1722,10 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
         OwnedArray<sema::Function> functions;
         inline_set_functions(declared_of(held), functions);
         for (sema::Function f : functions)
-            if (entity_table[f].enclosing == scope &&
-                entity_table[f].type == type &&
+            if (f.enclosing() == scope && f.type() == type &&
                 !entity_table[f].c_language_linkage) {
                 entity_table.add_declaration(f, n);
-                befriend(c, declared_of(f));
+                befriend(c, f);
                 return AnalysisResult::WellFormed;
             }
     }
@@ -1782,7 +1779,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
             n, "class.friend",
             "a qualified friend naming a non-function, such as a template or a "
             "name brought by using");
-    for (sema::Scope y = scope_at(in); y != scope; y = y.parent(*this))
+    for (sema::Scope y = scope_at(in); y != scope; y = y.parent())
         if (y.global() || !entity_table[y].inline_)
             return not_supported_because(n, "dcl.meaning",
                                          "a qualified friend naming a member "
@@ -1838,7 +1835,7 @@ EntityIndex SemanticAnalysis::lexical_parent(sema::Declared s) const
         for (size_t i = 0; i + 1 < c_linkage_definition_scopes.size(); i += 2)
             if (c_linkage_definition_scopes[i] == s)
                 return c_linkage_definition_scopes[i + 1];
-    return entity_table[s].enclosing;
+    return s.enclosing();
 }
 
 bool SemanticAnalysis::defined_again_by_friend(sema::Function f, SyntaxRef n,
@@ -1857,8 +1854,9 @@ bool SemanticAnalysis::defined_again_by_friend(sema::Function f, SyntaxRef n,
     return false;
 }
 
-bool sema::Function::defined_by_friend(const SemanticAnalysis &analysis) const
+bool sema::Function::defined_by_friend() const
 {
+    const SemanticAnalysis &analysis = current_analysis();
     analysis.friends_by_function.update(
         analysis.friend_definitions,
         [](const SemanticAnalysis::FriendDefinition &d) {
@@ -1887,8 +1885,8 @@ SemanticAnalysis::friend_defined_by(SyntaxRef n, sema::Class c) const
  */
 void SemanticAnalysis::withdraw_friend_equality(sema::Class c, sema::Function f)
 {
-    if (!entity_table[f].implicit || entity_table[f].details().implemented !=
-                                         PreprocessingOpOrPunc::EqualEqual)
+    if (!f.implicit() || entity_table[f].details().implemented !=
+                             PreprocessingOpOrPunc::EqualEqual)
         return;
     for (FriendDefinition &d : friend_definitions)
         if (d.granting == c && d.function == f) {
@@ -1932,8 +1930,8 @@ SemanticAnalysis::declare_friend_equality(sema::Class c, SyntaxRef definition,
             entity_table[fr.befriended].kind == Entity::Kind::Function &&
             entity_table[fr.befriended].name == eq_name)
             return {};
-    sema::Scope space = c.scope(*this).innermost_namespace(*this);
-    TypeIndex fn_t = entity_table[f].type.unqualified();
+    sema::Scope space = c.scope().innermost_namespace();
+    TypeIndex fn_t = f.type().unqualified();
     const struct Type &ft = type_table[fn_t];
     OwnedArray<QualifiedType> params;
     for (uint32_t i = 0; i < ft.parameter_count; i++)
@@ -1953,11 +1951,11 @@ SemanticAnalysis::declare_friend_equality(sema::Class c, SyntaxRef definition,
     Entity &made = entity_table[eq];
     eq.declare_type(eq_type);
     eq.define_implicitly();
-    made.constexpr_ = entity_table[f].constexpr_;
+    made.constexpr_ = f.constexpr_function();
     eq.declare_operator(PreprocessingOpOrPunc::EqualEqual);
     eq.declare_exceptions(entity_table[f].exceptions);
     eq.declare_linkage(Entity::Linkage::External);
-    if (space.within_unnamed_namespace(*this))
+    if (space.within_unnamed_namespace())
         eq.declare_linkage(Entity::Linkage::Internal);
     block_declared.append(eq);
     befriend(c, eq);
@@ -2009,14 +2007,12 @@ AnalysisResult SemanticAnalysis::friend_function_body(
         auto body = definition.function_body();
         if (body.defaulted()) {
             ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
-                                                        class_of(c));
+                                                        c);
             r = analyse_function_body(definition, body);
-            if (entity_table[f].name ==
-                operator_name(PreprocessingOpOrPunc::EqualEqual))
+            if (f.name() == operator_name(PreprocessingOpOrPunc::EqualEqual))
                 note_defaulted_equality(c, f);
             /* [class.spaceship]/3's implicit friend operator== */
-            if (entity_table[f].name ==
-                operator_name(PreprocessingOpOrPunc::Spaceship))
+            if (f.name() == operator_name(PreprocessingOpOrPunc::Spaceship))
                 note_defaulted_equality(c, f);
             if (r == AnalysisResult::WellFormed)
                 r = implicit_friend_equality(c, definition, body, f);

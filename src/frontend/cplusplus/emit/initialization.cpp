@@ -127,7 +127,7 @@ CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
     /* [dcl.stc]/8: a mutable subobject may be written through a const
        reference, so such a temporary is writable data */
     Qualifiers cv = referred.cv();
-    if (has_mutable_subobject(analysis, bound.type))
+    if (has_mutable_subobject(bound.type))
         cv = {};
     cc::AstQualifiedType t =
         type(QualifiedType::make(bound.type.unqualified(), cv), n.at);

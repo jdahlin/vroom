@@ -19,7 +19,7 @@ namespace cplusplus
 void SemanticAnalysis::every_constructor(sema::Class c,
                                          OwnedArray<sema::Function> &out) const
 {
-    for (sema::Function ctor : c.constructors(*this))
+    for (sema::Function ctor : c.constructors())
         out.append(ctor);
     for (EntityIndex f = entity_table[c].details().first_uncalled_constructor;
          f; f = entity_table[f].details().next_constructor)
@@ -42,12 +42,12 @@ bool SemanticAnalysis::is_special_member(sema::Class c, sema::Declared f,
     case ImplicitMember::DefaultConstructor:
         return !entity_table[f].details().inherited_constructor &&
                signature(f).parameter_count() ==
-                   function_of(f).trailing_default_arguments(*this);
+                   function_of(f).trailing_default_arguments();
     case ImplicitMember::CopyConstructor:
     case ImplicitMember::MoveConstructor:
         return !entity_table[f].details().inherited_constructor &&
                copy_or_move_constructor(c, function_of(f)) &&
-               function_of(f).first_parameter_rvalue_reference(*this) ==
+               function_of(f).first_parameter_rvalue_reference() ==
                    (kind == ImplicitMember::MoveConstructor);
     case ImplicitMember::Destructor:
         break;
@@ -71,7 +71,7 @@ void SemanticAnalysis::declared_special_members(
         every_constructor(c, declared);
     }
     for (sema::Function f : declared)
-        if (is_special_member(c, declared_of(f), kind))
+        if (is_special_member(c, f, kind))
             out.append(f);
 }
 
@@ -85,7 +85,7 @@ void SemanticAnalysis::special_members(sema::Class c, ImplicitMember kind,
     declared_special_members(c, kind, declared);
     for (sema::Function f : declared)
         if (!entity_table[f].constraint_unsatisfied &&
-            !ignored_by_overload_resolution(function_of(f)))
+            !ignored_by_overload_resolution(f))
             out.append(f);
 }
 
@@ -116,8 +116,7 @@ void SemanticAnalysis::keep_most_constrained(
                 x.same_qualifiers(y) &&
                 same_parameters(type_table, x.type.unqualified(),
                                 y.type.unqualified()) &&
-                (!x.trailing_requires ||
-                 member_constraint_order(function_of(o), function_of(f)) > 0))
+                (!x.trailing_requires || member_constraint_order(o, f) > 0))
                 entity_table[f].constraint_unsatisfied = true;
         }
 }
@@ -135,7 +134,7 @@ void SemanticAnalysis::yield_if_ignored(
         if (!x.trailing_requires && !x.implicit &&
             x.same_qualifiers(entity_table[f]) &&
             same_parameters(type_table, x.type.unqualified(),
-                            entity_table[f].type.unqualified()))
+                            f.type().unqualified()))
             x.constraint_unsatisfied = false;
     }
 }
@@ -150,7 +149,7 @@ SemanticAnalysis::user_declared_member(sema::Class c, ImplicitMember kind) const
     Optional<sema::Function> found;
     /* (one whose constraints are not satisfied is declared too) */
     for (sema::Function f : members)
-        if ((!entity_table[f].implicit || entity_table[f].defaulted) &&
+        if ((!f.implicit() || f.defaulted()) &&
             (!found || (entity_table[found.value()].constraint_unsatisfied &&
                         !entity_table[f].constraint_unsatisfied)))
             found = f;
@@ -165,8 +164,8 @@ bool SemanticAnalysis::user_provided_copy_assignment(sema::Class c) const
     special_members(c, ImplicitMember::CopyAssignment, operators);
     bool provided = false;
     for (sema::Function f : operators)
-        if (!entity_table[f].implicit)
-            provided |= !function_of(f).deleted_as_declared(*this);
+        if (!f.implicit())
+            provided |= !f.deleted_as_declared();
     return provided;
 }
 
@@ -271,8 +270,7 @@ bool SemanticAnalysis::trivially_declared(sema::Class c, ImplicitMember kind,
         special_members(c, copying(kind), members);
     bool trivial = !members.empty() || bytewise_member(c, kind);
     for (sema::Function f : members)
-        trivial &=
-            entity_table[f].trivial && !(usable && entity_table[f].deleted);
+        trivial &= entity_table[f].trivial && !(usable && f.deleted());
     return trivial;
 }
 
@@ -375,15 +373,15 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
         const sema::Class k_class = k.value();
         special_members(k_class, kind, members);
         for (sema::Function f : members)
-            if (entity_table[f].implicit && entity_table[f].deleted)
+            if (f.implicit() && f.deleted())
                 return {.use = SpecialMemberChoice::Use::Deleted,
                         .trivial = trivially_declared(k_class, kind)};
     }
     /* [class.access]: c's context alone, not the friendships of whatever
        happens to ask (std::variant used in a friend of its alternative) */
     ScopedValue<Optional<sema::Class>> in_class(defining_class, c);
-    ScopedValue<sema::Scope> scope(current_scope, c.scope(*this));
-    ScopedValue<Optional<sema::Scope>> names(access_class, c.scope(*this));
+    ScopedValue<sema::Scope> scope(current_scope, c.scope());
+    ScopedValue<Optional<sema::Scope>> names(access_class, c.scope());
     ScopedValue<Optional<sema::Function>> argument(default_argument_function,
                                                    {});
     ScopedValue<bool> outside_body(function_state.active, false);
@@ -413,15 +411,15 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
 {
     EntityIndex inherited = index_of(inherited_field);
     /* (copies: a trial may make entities, which moves the table) */
-    const bool union_ = c.is_union(*this);
+    const bool union_ = c.is_union();
     const bool defaults = kind == ImplicitMember::DefaultConstructor;
     SpecialMemberJudgement judged;
     /* "class X has no virtual functions and no virtual base classes" */
     judged.trivial =
-        !c.dynamic(*this) && !entity_table[c].details().virtual_base_count;
+        !c.dynamic() && !entity_table[c].details().virtual_base_count;
     OwnedArray<sema::Field> order;
     if (assigns(kind))
-        for (sema::Field e : c.direct_subobjects(*this))
+        for (sema::Field e : c.direct_subobjects())
             order.append(e);
     else
         construction_order(c, order);
@@ -431,7 +429,7 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
     for (sema::Field e : order)
         variant_initialized |=
             union_ && entity_table[e].details().default_initializer;
-    Optional<const DynamicClass &> dynamic = c.dynamic_record(*this);
+    Optional<const DynamicClass &> dynamic = c.dynamic_record();
     const bool abstract = dynamic && dynamic->abstract;
     for (sema::Field e : order) {
         const Entity &member = entity_table[e];
@@ -503,11 +501,9 @@ void SemanticAnalysis::judge_member(sema::Class c, sema::Function f,
 {
     Qualifiers source_cv;
     if (kind != ImplicitMember::DefaultConstructor)
-        source_cv =
-            type_table[type_table
-                           .parameters(entity_table[f].type.unqualified())[0]
-                           .unqualified()]
-                .operand.cv();
+        source_cv = type_table[type_table.parameters(f.type().unqualified())[0]
+                                   .unqualified()]
+                        .operand.cv();
     /* ([except.spec]/13: a default constructor's is needed later, when the
        default member initializers it uses can be analysed) */
     ScopedValue<bool> unasked(exceptions_unasked,

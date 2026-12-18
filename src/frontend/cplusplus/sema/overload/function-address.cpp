@@ -266,7 +266,7 @@ bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
         if (!found.entity || found.ambiguous || found.unknown)
             return false;
         scope = scope_at(named_scope(declared_of(index_of(found.entity))));
-        if (!is_class_entity(scope) && !scope.namespace_scope(*this))
+        if (!is_class_entity(scope) && !scope.namespace_scope())
             return false;
     }
     return scoped_function_set(declared_or_none(scope), at, out);

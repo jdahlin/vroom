@@ -54,7 +54,7 @@ AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
     if (auto enumeration = enumeration_of(t))
-        f = enumeration->underlying(*this);
+        f = enumeration->underlying();
     kept = is_pointer(t) || record.kind == Type::Kind::PointerToMember ||
            f == FundamentalType::Double || f == FundamentalType::LongDouble ||
            (fundamental_type_is_integral(f) && f != FundamentalType::Bool &&
@@ -107,7 +107,7 @@ AnalysisResult SemanticAnalysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
        passed it, and converts that */
     FundamentalType f = fundamental_of(t);
     if (auto enumeration = enumeration_of(t))
-        f = enumeration->underlying(*this);
+        f = enumeration->underlying();
     FundamentalType promoted = FundamentalType::Void;
     if (!kept && fundamental_type_is_integral(f))
         promoted = promotion_of(f);

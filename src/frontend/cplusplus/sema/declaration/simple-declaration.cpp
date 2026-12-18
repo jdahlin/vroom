@@ -664,7 +664,7 @@ bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, sema::Function f)
     if (!x.inline_ || x.constexpr_ || x.placeholder_return || x.virtual_ ||
         x.member_definition_needed || x.member_body_deferred ||
         instantiation_depth || !is_namespace(declared_or_none(x.enclosing)) ||
-        !current_scope.namespace_scope(*this) ||
+        !current_scope.namespace_scope() ||
         (x.gnu_flags &
          (GnuFlag::Used | GnuFlag::Constructor | GnuFlag::Destructor)) ||
         in_main_file(n.first_token()))
@@ -835,7 +835,7 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
 {
     ClassHeadContext named;
     if (function_state.active || defining_class ||
-        !current_scope.namespace_scope(*this))
+        !current_scope.namespace_scope())
         return named;
     SyntaxElement id = DeclaratorParts::of_declaration(declaration).id;
     if (!id)
@@ -1157,15 +1157,14 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
            (-Wmissing-declarations) [impl.clang]: the type is declared;
            an anonymous union's or struct's, and inline or constexpr
            (clang's error), stay as below) */
-        bool other = (s.static_ &&
-                      !(anonymous && current_scope.namespace_scope(*this))) ||
-                     s.extern_ || s.type.cv();
+        bool other =
+            (s.static_ && !(anonymous && current_scope.namespace_scope())) ||
+            s.extern_ || s.type.cv();
         if ((s.typedef_ || (other && !anonymous)) && !s.inline_ &&
             !s.constexpr_)
             return AnalysisResult::WellFormed;
         if (s.typedef_ ||
-            (s.static_ &&
-             !(anonymous && current_scope.namespace_scope(*this))) ||
+            (s.static_ && !(anonymous && current_scope.namespace_scope())) ||
             s.extern_ || s.inline_ || s.constexpr_ || s.type.cv())
             return not_supported_because(
                 declaration, "dcl.pre",
@@ -1174,7 +1173,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
            object (an unnamed struct so, clang's extension); in a
            namespace, a static one is a variable ([class.union.anon]/3) */
         if (anonymous) {
-            if (current_scope.namespace_scope(*this) ||
+            if (current_scope.namespace_scope() ||
                 entity_table[current_scope].kind == Entity::Kind::BlockScope)
                 return anonymous_union_member(current_scope, declaration, s,
                                               Access::Public);
@@ -1364,7 +1363,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
        elements' too, before its constructors are asked for */
     if (record)
         require_complete(record.value());
-    if (record && record->declared(*this) &&
+    if (record && record->declared() &&
         default_constructor_deleted(record.value())) {
         /* C++03 has no deleted functions: the implicit default
            constructor's definition is ill-formed ([class.ctor]/7 there),
@@ -1382,7 +1381,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                           "as deleted",
                           "class.default.ctor");
     }
-    if (record && record->declared(*this) && has_constructors(record.value()) &&
+    if (record && record->declared() && has_constructors(record.value()) &&
         !constructs_nothing(record.value())) {
         /* [dcl.init]/7.2: "If T is an array type, each element is
            default-initialized": one element's construction, which the
@@ -1493,7 +1492,7 @@ void SemanticAnalysis::constant_construction(sema::Variable variable,
     const Optional<sema::Class> record = element_class(element_type(type));
     /* [class.default.ctor]/4: a constructor of a class with virtual bases
        is not constexpr */
-    if ((!record || !record->declared(*this)) ||
+    if ((!record || !record->declared()) ||
         entity_table[record.value()].details().virtual_base_count)
         return;
     SemanticIndex data = {};
@@ -1902,7 +1901,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                           "ext.gnu");
     if (require_constant_initialization &&
         (kind != Entity::Kind::Variable || m.qualified_namespace ||
-         !(current_scope.namespace_scope(*this) || function_state.active) ||
+         !(current_scope.namespace_scope() || function_state.active) ||
          (at_block_scope() && !s.static_ && !s.extern_ && !s.c11_thread_local)))
         return not_supported_because(
             declaration, "ext.gnu",
@@ -2390,8 +2389,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         entity_table[declared_entity].defined && !s.extern_ &&
         !entity_table[declared_entity].nonstatic_member) {
         Optional<sema::Class> record = element_class(element_type(type));
-        if (record && record->declared(*this) &&
-            destructor_deleted(record.value()))
+        if (record && record->declared() && destructor_deleted(record.value()))
             return ill_formed(declaration,
                               "a program that refers to a deleted function "
                               "implicitly or explicitly is ill-formed: the "
@@ -2399,7 +2397,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "class.dtor");
         /* [class.access]/1: a private or protected one is named from
            here, by the declaration's context */
-        if (record && record->declared(*this) &&
+        if (record && record->declared() &&
             destructor_inaccessible(record.value())) {
             VTRY(denied,
                  access_error(declaration,
@@ -2429,7 +2427,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         Optional<sema::Class> k =
             element_class(entity_table[declared_entity].type);
         bool pod = true;
-        if (k && k->declared(*this) && !default_constructed &&
+        if (k && k->declared() && !default_constructed &&
             !class_property_trait(
                 static_cast<int>(UnaryTraitKind::IsPod),
                 QualifiedType::make(entity_table[k.value()].type.unqualified(),
@@ -2476,7 +2474,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         entity_table[declared_entity].automatic) {
         Optional<sema::Class> k =
             element_class(entity_table[declared_entity].type);
-        if (k && k->declared(*this) &&
+        if (k && k->declared() &&
             entity_table[k.value()].details().destructor) {
             JumpPoint point;
             point.scope = current_scope;

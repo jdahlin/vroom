@@ -26,8 +26,12 @@ Field/Function 3.
 ## Design
 
 The entity already carries its kind.  A handle therefore needs no tag of its
-own: every handle stays `sema::Node` (analysis pointer and index, 16 bytes),
-and its type says which kinds it may hold.
+own: every handle is `sema::Node` (index-only, 4 bytes; commits `8c9ef1394`
+and `404b061b7` removed the analysis pointer from handles and made index 0
+the empty state for `Optional<handle>`, while `Scope` keeps index 0 for the
+global namespace), and its type says which kinds it may hold.
+See `doc/SEP-1.md` for removing the `const SemanticAnalysis &` argument from
+read-only handle queries.
 
 1. **Any entity: `sema::Declared`.**  The base class every handle already has
    (`name()`, `type()`, `enclosing()`, `access()`).  Parameters that receive

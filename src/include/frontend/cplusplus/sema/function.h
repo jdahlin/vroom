@@ -36,41 +36,41 @@ class FunctionDeclaration : public Declaring<Function>
     using Declaring::Declaring;
 };
 
-inline bool Function::member(const SemanticAnalysis &analysis) const
+inline bool Function::member() const
 {
-    return enclosing(analysis).class_scope(analysis);
+    return enclosing().class_scope();
 }
-inline bool Function::nonstatic_member(const SemanticAnalysis &analysis) const
+inline bool Function::nonstatic_member() const
 {
-    return entity(analysis).nonstatic_member;
+    return entity().nonstatic_member;
 }
-inline bool Function::constructor(const SemanticAnalysis &analysis) const
+inline bool Function::constructor() const
 {
-    return entity(analysis).special == Entity::SpecialMember::Constructor;
+    return entity().special == Entity::SpecialMember::Constructor;
 }
-inline bool Function::destructor(const SemanticAnalysis &analysis) const
+inline bool Function::destructor() const
 {
-    return entity(analysis).special == Entity::SpecialMember::Destructor;
+    return entity().special == Entity::SpecialMember::Destructor;
 }
-inline bool Function::deleted(const SemanticAnalysis &analysis) const
+inline bool Function::deleted() const
 {
-    return entity(analysis).deleted;
+    return entity().deleted;
 }
-inline bool Function::defaulted(const SemanticAnalysis &analysis) const
+inline bool Function::defaulted() const
 {
-    return entity(analysis).defaulted;
+    return entity().defaulted;
 }
-inline bool Function::implicit(const SemanticAnalysis &analysis) const
+inline bool Function::implicit() const
 {
-    return entity(analysis).implicit;
+    return entity().implicit;
 }
-inline bool Function::constexpr_function(const SemanticAnalysis &analysis) const
+inline bool Function::constexpr_function() const
 {
-    return entity(analysis).constexpr_;
+    return entity().constexpr_;
 }
-inline bool Function::explicit_function(const SemanticAnalysis &analysis) const
+inline bool Function::explicit_function() const
 {
-    return entity(analysis).explicit_;
+    return entity().explicit_;
 }
 inline void FunctionDeclaration::declare_exceptions(
     const ExceptionSpecification &declared) const
@@ -116,9 +116,9 @@ inline void FunctionDeclaration::define_implicitly() const
     x.defined = true;
     x.implicit = true;
 }
-inline FunctionType Function::signature(const SemanticAnalysis &analysis) const
+inline FunctionType Function::signature() const
 {
-    return analysis.signature(id);
+    return current_analysis().signature(id);
 }
 
 inline void FunctionDeclaration::declare_inline() const
@@ -131,9 +131,9 @@ inline void FunctionDeclaration::declare_constexpr(bool immediate) const
     record().immediate = immediate;
 }
 
-inline Scope Function::scope(const SemanticAnalysis &analysis) const
+inline Scope Function::scope() const
 {
-    return analysis.scope_at(id);
+    return current_analysis().scope_at(id);
 }
 } // namespace cplusplus::sema
 

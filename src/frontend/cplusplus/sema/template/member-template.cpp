@@ -85,8 +85,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
     AnalysisResult head{};
     {
         ScopedValue no_class(defining_class, {});
-        ScopedValue in_scope(current_scope,
-                             c.scope(*this).innermost_namespace(*this));
+        ScopedValue in_scope(current_scope, c.scope().innermost_namespace());
         head = template_head_parameters(n, parameters, true, true, true, true);
     }
     if (head != AnalysisResult::WellFormed)
@@ -373,7 +372,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
     EntityIndex t = record.entity;
     entity_table[t].type = type;
     entity_table[t].defined = defines;
-    entity_table[t].linkage_of_name = c.linkage_of_name(*this);
+    entity_table[t].linkage_of_name = c.linkage_of_name();
     entity_table[t].nonstatic_member = !s.static_;
     entity_table[t].explicit_object = explicit_object;
     if (explicit_object && defines) {
@@ -995,7 +994,7 @@ AnalysisResult SemanticAnalysis::bound_member_call(
             if (pending_classes[k] != named_in)
                 by_using = entity_table.bound_by_using_access(
                     pending_classes[k], x.name, using_access);
-            for (EntityIndex b : bases_of(w)) {
+            for (sema::Base b : bases_of(w)) {
                 if (by_using)
                     break;
                 if (entity_table[b].access == Access::Public)

@@ -48,8 +48,8 @@ bool SemanticAnalysis::declared_in_scope_of(sema::Declared e,
 EntityIndex SemanticAnalysis::common_namespace(sema::Scope a,
                                                sema::Scope b) const
 {
-    while (!a.encloses(*this, b))
-        a = a.parent(*this);
+    while (!a.encloses(b))
+        a = a.parent();
     return a;
 }
 
@@ -649,7 +649,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             }
         }
         if (entity_table[s].has_using_directive && !closure_cached) {
-            EntityIndex from = scope_at(s).innermost_namespace(*this);
+            EntityIndex from = scope_at(s).innermost_namespace();
             /* the directives of s, and of each namespace they nominate
                (visible grows as they are added) */
             size_t next = visible.size();
@@ -1074,9 +1074,8 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
                     break;
                 }
                 const auto walked_class = class_of(c);
-                for (sema::Base base : walked_class.bases(*this))
-                    work.append(
-                        type_table[base.type(*this).unqualified()].entity);
+                for (sema::Base base : walked_class.bases())
+                    work.append(type_table[base.type().unqualified()].entity);
             }
             if (e) {
                 found_also(r, declared_of(e),
@@ -1133,7 +1132,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                                        bool complete) const
 {
     auto add_namespace = [&](EntityIndex scope) {
-        sema::Scope n = scope_at(scope).innermost_namespace(*this);
+        sema::Scope n = scope_at(scope).innermost_namespace();
         for (EntityIndex other : namespaces)
             if (other == n)
                 return;
@@ -1161,9 +1160,9 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         for (EntityIndex other : classes)
             if (other == c)
                 first_time = false;
-        if (first_time && c.instantiated(*this)) {
+        if (first_time && c.instantiated()) {
             classes.append(c);
-            add_namespace(c.enclosing(*this));
+            add_namespace(c.enclosing());
             for (uint32_t i = 0; i < specialization_argument_count(c); i++) {
                 uint32_t pack = specialization_pack(c, i);
                 uint32_t first = 0, end = 1;
@@ -1221,13 +1220,12 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                 classes.append(x);
             add_namespace(entity_table[x].enclosing);
             const auto walked_class = class_of(x);
-            for (sema::Base base_index : walked_class.bases(*this))
-                work.append(
-                    type_table[base_index.type(*this).unqualified()].entity);
+            for (sema::Base base_index : walked_class.bases())
+                work.append(type_table[base_index.type().unqualified()].entity);
         }
         /* "the class of which it is a member, if any" */
-        sema::Scope outer = c.enclosing(*this);
-        if (outer.class_scope(*this)) {
+        sema::Scope outer = c.enclosing();
+        if (outer.class_scope()) {
             bool seen = false;
             for (EntityIndex other : classes)
                 if (other == outer)
@@ -1246,7 +1244,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         /* "and, if it is a class member, the member's class": its hidden
            friends are found (/4.3) */
         sema::Scope outer = declaring_scope(e);
-        if (outer.class_scope(*this)) {
+        if (outer.class_scope()) {
             bool seen = false;
             for (EntityIndex other : classes)
                 if (other == outer)
@@ -1859,8 +1857,8 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
 bool SemanticAnalysis::undefined_specialization(sema::Class c) const
 {
     const Entity &x = entity_table[c];
-    if (x.kind != Entity::Kind::ClassType || !c.instantiated(*this) ||
-        c.defined(*this) || c.size(*this))
+    if (x.kind != Entity::Kind::ClassType || !c.instantiated() || c.defined() ||
+        c.size())
         return false;
     const InstantiationRecord &record = instantiations[x.instantiation];
     if (record.defining || record.lazy || record.has_failure ||
@@ -1882,7 +1880,7 @@ Optional<sema::Scope> SemanticAnalysis::std_scope() const
     const EntityIndex found =
         entity_table.find(0, tokens.files.identifiers.intern("std", 3) + 1);
     if (!found || !is_namespace(declared_or_none(found)) ||
-        !scope_at(found).std_namespace(*this))
+        !scope_at(found).std_namespace())
         return {};
     return scope_at(found);
 }

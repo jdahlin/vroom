@@ -66,8 +66,9 @@ bool SemanticAnalysis::move_assignment_operator(sema::Declared f,
 /* whether member function f is deleted: by its flag, which a member
    function's body sets once analysed (a specialization's after the class
    that uses it), or by a declaration whose function-body is = delete */
-bool sema::Function::deleted_as_declared(const SemanticAnalysis &analysis) const
+bool sema::Function::deleted_as_declared() const
 {
+    const SemanticAnalysis &analysis = current_analysis();
     if (analysis.entity_table[id].deleted)
         return true;
     for (uint32_t d = analysis.entity_table[id].first_declaration; d;
@@ -90,7 +91,7 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
                                                     ImplicitMember kind,
                                                     Qualifiers source_cv)
 {
-    TypeIndex self = entity_table[c].type.unqualified();
+    TypeIndex self = c.type().unqualified();
     TypeIndex source =
         type_table.lvalue_reference_to(QualifiedType::make(self, source_cv));
     if (kind == ImplicitMember::MoveAssignment)
@@ -107,7 +108,7 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
     e.declare_nonstatic_member();
     e.declare_operator(PreprocessingOpOrPunc::Equal);
     e.define_implicitly();
-    e.declare_linkage(c.linkage_of_name(*this));
+    e.declare_linkage(c.linkage_of_name());
     EntityIndex head = entity_table.find(c, name);
     if (head && entity_table[head].kind == Entity::Kind::None &&
         entity_table[head].enclosing == c &&
@@ -118,18 +119,18 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
         entity_table.set(entity_table[e], &EntityDetails::member_templates,
                          head);
         entity_table.bind(c, name, e);
-        return function_of(e);
+        return e;
     }
     if (!head || entity_table[head].enclosing != c) {
         entity_table.set(entity_table[e], &EntityDetails::next_overload, head);
         entity_table.bind(c, name, e);
-        return function_of(e);
+        return e;
     }
-    sema::Function last = last_overload(function_or_none(head), scope_at(c));
+    sema::Function last = last_overload(function_or_none(head), c.scope());
     entity_table.set(entity_table[e], &EntityDetails::next_overload,
                      entity_table[last].details().next_overload);
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);
-    return function_of(e);
+    return e;
 }
 
 /* whether the implicit assignment of class c, which declares no operator=,
@@ -142,8 +143,7 @@ bool SemanticAnalysis::implicit_is_bytewise(sema::Class c,
                                             bool constructs) const
 {
     const Entity &x = entity_table[c];
-    if (c.dynamic(*this) || c.has_virtual_bases(*this) ||
-        x.closure_assignment_deleted)
+    if (c.dynamic() || c.has_virtual_bases() || x.closure_assignment_deleted)
         return false;
     for (sema::Field e : members_of(x)) {
         const Entity &m = entity_table[e];
@@ -227,7 +227,7 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
     /* ([temp.constr.decl]/3 leaves a member's constraint for its use; which
        special members are eligible is known from the class's end) */
     for (sema::Function f : declared)
-        constraint_unsatisfied_now(function_of(f));
+        constraint_unsatisfied_now(f);
     keep_most_constrained(declared);
     const bool deletes_copy =
         entity_table[c].closure_assignment_deleted ||
@@ -257,8 +257,7 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
-        if (!entity_table[f].implicit &&
-            !function_of(f).deleted_as_declared(*this))
+        if (!entity_table[f].implicit && !function_of(f).deleted_as_declared())
             continue;
         ImplicitMember kind = ImplicitMember::CopyAssignment;
         if (move_assignment_operator(declared_of(f), c))
@@ -289,7 +288,7 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(sema::Class c,
 {
     require_complete(c);
     Optional<sema::Class> cls = as_class(c);
-    if (!cls || !cls->complete(*this))
+    if (!cls || !cls->complete())
         return AnalysisResult::WellFormed;
     if (entity_table[c].bytewise_assignment &&
         !entity_table.find(c, operator_name(PreprocessingOpOrPunc::Equal)))
@@ -317,8 +316,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
         if (entity_table[f].implicit && !entity_table[f].deleted &&
             !entity_table[f].definition && (named || !entity_table[f].trivial))
             operators.append(function_of(f));
-    QualifiedType self =
-        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
+    QualifiedType self = QualifiedType::make(c.type().unqualified(), cv_none);
     QualifiedType returns =
         QualifiedType::make(type_table.lvalue_reference_to(self), cv_none);
     for (sema::Function f : operators) {
@@ -335,8 +333,8 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
             ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
                                                             needs_deferred_by);
             if (!entity_table[f].member_definition_needed)
-                needs_deferred_by = function_of(f);
-            r = implicit_assignment_body(c, n, function_of(f), returns);
+                needs_deferred_by = f;
+            r = implicit_assignment_body(c, n, f, returns);
         }
         if (r == AnalysisResult::WellFormed)
             continue;
@@ -367,7 +365,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
 AnalysisResult
 SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n, sema::Function f)
 {
-    const Optional<sema::Class> cls = as_class(entity_table[f].enclosing);
+    const Optional<sema::Class> cls = as_class(f.enclosing());
     if (!cls || (!copy_assignment_operator(f, cls.value()) &&
                  !move_assignment_operator(f, cls.value())))
         return not_supported_because(
@@ -383,7 +381,7 @@ SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n, sema::Function f)
                           "dcl.fct.def.default");
     QualifiedType returns =
         QualifiedType::make(type_table.lvalue_reference_to(QualifiedType::make(
-                                entity_table[c].type.unqualified(), cv_none)),
+                                c.type().unqualified(), cv_none)),
                             cv_none);
     QualifiedType declared =
         QualifiedType::make(signature(f).result().unqualified(), cv_none);
@@ -415,8 +413,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(sema::Class c,
                                                           QualifiedType returns)
 {
     TokenIndex at = n.first_token();
-    QualifiedType self =
-        QualifiedType::make(entity_table[c].type.unqualified(), cv_none);
+    QualifiedType self = QualifiedType::make(c.type().unqualified(), cv_none);
     SynthesizedFunction sf;
     begin_synthesized(
         sf, f, returns,
@@ -458,11 +455,10 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
        the order in which they were declared" (a virtual base by each class
        that names it: "It is unspecified whether subobjects representing
        virtual base classes are assigned more than once") */
-    for (sema::Field e : c.direct_subobjects(*this)) {
+    for (sema::Field e : c.direct_subobjects()) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
-        const struct Type &parameter =
-            type_table[entity_table[source].type.unqualified()];
+        const struct Type &parameter = type_table[source.type().unqualified()];
         from.type = parameter.operand;
         /* ([impl.clang] before C++11 a defaulted move assignment copies
            its subobjects by their copy assignment operators, chosen with
@@ -478,14 +474,14 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
         if (entity_table[e].base_subobject) {
             VTRY_SET(r, base_subobject_of(at, e, from));
         } else {
-            VTRY_SET(r, member_access(at, declared_of(e), from));
+            VTRY_SET(r, member_access(at, e, from));
         }
         /* /13: "an xvalue referring to the parameter" for the move */
         if (move)
             from.category = ValueCategory::Xvalue;
         ExpressionMeaning object;
         VTRY_SET(r, subobject(at, e, object));
-        QualifiedType type = entity_table[e].type;
+        QualifiedType type = e.type();
         const struct Type &record = type_table[type.unqualified()];
         Optional<sema::Class> k = element_class(type);
         if (record.kind == Type::Kind::ClassType) {

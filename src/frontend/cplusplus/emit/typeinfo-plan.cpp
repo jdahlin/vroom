@@ -47,15 +47,16 @@ uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
         }
     }
     const Entity &x = analysis.entity_table[of];
-    for (EntityIndex base_index : analysis.bases_of(x))
+    for (sema::Base base_index : analysis.bases_of(x))
         flags |= vmi_flags(analysis, base_index, seen);
     return flags;
 }
 } // namespace
 
-void plan_typeinfo(const SemanticAnalysis &analysis, TypeIndex t, bool runtime,
-                   bool rtti, bool internal, bool elsewhere, TypeinfoPlan &out)
+void plan_typeinfo(TypeIndex t, bool runtime, bool rtti, bool internal,
+                   bool elsewhere, TypeinfoPlan &out)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     using Entry = TypeinfoPlan::Entry;
     using Storage = TypeinfoPlan::Storage;
     const Type &r = analysis.type_table[t];
@@ -199,7 +200,7 @@ void plan_typeinfo(const SemanticAnalysis &analysis, TypeIndex t, bool runtime,
         } else if (x.details().base_count) {
             SeenBases seen;
             uint32_t vmi = 0;
-            for (EntityIndex base : analysis.bases_of(x))
+            for (sema::Base base : analysis.bases_of(x))
                 vmi |= vmi_flags(analysis, base, seen);
             integer(
                 2, vmi | (static_cast<uint64_t>(x.details().base_count) << 32));

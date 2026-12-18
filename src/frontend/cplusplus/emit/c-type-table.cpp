@@ -164,7 +164,7 @@ cc::AstQualifiedType CTypeTable::type(QualifiedType t, TokenIndex at)
     case Type::Kind::Enumeration: {
         /* [dcl.enum]/8: an enumeration is its underlying type's values,
            and has its representation ([basic.fundamental]/10) */
-        FundamentalType u = analysis.as_enumeration(t)->underlying(analysis);
+        FundamentalType u = analysis.as_enumeration(t)->underlying();
         if (u == FundamentalType::None) {
             fail("an incomplete enumeration type", at);
             return cc::ast_builder_type_basic(cc::AstTypeInt);
@@ -388,7 +388,7 @@ cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
                                                    debug_type(m.type, at));
     }
     debug_virtual_bases(e, made, at);
-    for (EntityIndex member : analysis.members_of(x)) {
+    for (sema::Field member : analysis.members_of(x)) {
         const Entity &m = analysis.entity_table[member];
         uint32_t f = c_fields[member];
         uint64_t bit_off = m.details().offset * 8;
@@ -449,7 +449,7 @@ cc::AstQualifiedType CTypeTable::pointee_type(QualifiedType t, TokenIndex at)
    (passes_by_dropped_trivial_abi) is refused */
 void CTypeTable::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
 {
-    if (drops_trivial_abi(analysis, t))
+    if (drops_trivial_abi(t))
         fail("passing or returning a specialization that trivial_abi is "
              "dropped from for a base or member passed by address",
              at);
@@ -461,7 +461,7 @@ void CTypeTable::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
 cc::AstQualifiedType CTypeTable::parameter_type(QualifiedType t, TokenIndex at)
 {
     refuse_dropped_trivial_abi(t, at);
-    if (passed_indirectly(analysis, t))
+    if (passed_indirectly(t))
         return pointer_to(type(t, at));
     return type(t, at);
 }
@@ -469,11 +469,11 @@ cc::AstQualifiedType CTypeTable::parameter_type(QualifiedType t, TokenIndex at)
 cc::AstQualifiedType CTypeTable::entity_type(EntityIndex e, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];
-    if (indirect_parameter(analysis, e))
+    if (indirect_parameter(e))
         return parameter_type(x.type, at);
     if (x.kind != Entity::Kind::Function || !x.nonstatic_member)
         return type(x.type, at);
-    return member_function_type(member_object_type(analysis, e), x.type, at);
+    return member_function_type(member_object_type(e), x.type, at);
 }
 
 cc::AstQualifiedType CTypeTable::member_function_type(QualifiedType object,
@@ -684,7 +684,7 @@ cc::AstQualifiedType CTypeTable::debug_enum_type(sema::Enum enumeration,
     EntityIndex e = enumeration.index();
     if (debug_enums[e])
         return debug_enums[e];
-    const EnumProperties &known = enumeration.properties(analysis);
+    const EnumProperties &known = enumeration.properties();
     cc::AstQualifiedType underlying = fundamental(known.underlying, at);
     gather_enumerators();
     OwnedArray<uint32_t> enumerators;
@@ -751,7 +751,7 @@ void CTypeTable::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
         return;
     const Entity x = analysis.entity_table[e];
     OwnedArray<uint32_t> pairs;
-    for (EntityIndex base_index : analysis.bases_of(x)) {
+    for (sema::Base base_index : analysis.bases_of(x)) {
         const Entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;

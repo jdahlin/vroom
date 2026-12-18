@@ -108,7 +108,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
        the enclosing classes, up to the innermost enclosing namespace: a
        member class template of c or of a class around it is the friend */
     for (sema::Scope k = c; entity_table[k].kind == Entity::Kind::ClassType;
-         k = k.parent(*this))
+         k = k.parent())
         if (EntityIndex member = entity_table.find(k, name))
             if (class_template_of(declared_or_none(member))) {
                 befriend_template(
@@ -118,13 +118,13 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
                                .entity));
                 return AnalysisResult::WellFormed;
             }
-    EntityIndex space = c.scope(*this).innermost_namespace(*this);
+    EntityIndex space = c.scope().innermost_namespace();
     /* ([ext.microsoft] clang looks for the template outside the namespace
        too: refused when a scope around it has the name) */
     bool microsoft_outer = false;
     if (tokens.files.behavior.microsoft_extensions)
         for (sema::Scope outer = declaring_scope(space); !outer.global();
-             outer = outer.parent(*this))
+             outer = outer.parent())
             if (entity_table.find(outer, name))
                 microsoft_outer = true;
     if (tokens.files.behavior.microsoft_extensions &&
@@ -239,7 +239,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
                nested_name_specifier(first_element(elaborated.elements(1))));
     /* (entity 0 is the global namespace: friend struct ::C) */
     sema::Scope scope = ns.entity;
-    if (ns.dependent || (!scope.namespace_scope(*this) &&
+    if (ns.dependent || (!scope.namespace_scope() &&
                          entity_table[scope].kind != Entity::Kind::ClassType))
         return not_supported_because(n, "temp.friend",
                                      "a qualified friend class template in a "
@@ -247,7 +247,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
     uint32_t name =
         tokens.identifier(first_element(elaborated.elements(2)).token());
     EntityIndex prior = entity_table.find(scope, name);
-    if (!prior && scope.namespace_scope(*this)) {
+    if (!prior && scope.namespace_scope()) {
         /* [namespace.def]/6: a member of an inline namespace of the
            namespace is found by a qualified name of it
            (::nlohmann::json_pointer, declared in an inline namespace) */
@@ -392,8 +392,8 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
     uint32_t index = 0, first = 0;
     sema::Scope scope;
     VTRY(sr, template_parameter_scope(n, parameters,
-                                      c.scope(*this).innermost_namespace(*this),
-                                      0, index, scope, first));
+                                      c.scope().innermost_namespace(), 0, index,
+                                      scope, first));
     OwnedArray<TemplateArgument> arguments;
     partial_arguments++;
     declaring_specializations++;
@@ -420,7 +420,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
        friend) */
     if (declaration.is(SyntaxKind::ElaboratedTypeSpecifier)) {
         entity_table[c].access_unchecked = true;
-        if (c.instantiated(*this))
+        if (c.instantiated())
             entity_table[specialized_template(c)].access_unchecked = true;
     }
     /* the specializations complete already */
@@ -502,7 +502,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
     /* for a function, a scope in s (whose parameters the declarator then
        analyses there, [basic.lookup.qual]/3, keeping the parameters' names
        as a member template's out-of-class definition does) */
-    sema::Scope outer = scope_at(f.granting).innermost_namespace(*this);
+    sema::Scope outer = scope_at(f.granting).innermost_namespace();
     if (!f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
         outer = s;
     const sema::ScopeDeclaration scope = new_block_scope(outer);
@@ -594,7 +594,7 @@ SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     if (m.destructor)
-        return s.destructor(*this);
+        return s.destructor();
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
         return function_or_none(overload_of_type(
@@ -622,7 +622,7 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
     sema::Class c, TemplateDeclaration n) const
 {
     OwnedArray<uint32_t> names;
-    for (sema::Scope k = c; !k.namespace_scope(*this); k = k.parent(*this)) {
+    for (sema::Scope k = c; !k.namespace_scope(); k = k.parent()) {
         uint32_t i = entity_table[k].instantiation.number();
         if (!i || entity_table[k].kind != Entity::Kind::ClassType)
             continue;
@@ -659,8 +659,7 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
             /* a member of the templated class (T variable; using Alias =
                T;): [temp.dep.expr]/3, [temp.dep.type]/7 make it
                dependent on the enclosing parameters */
-            for (sema::Scope k = c; !k.namespace_scope(*this);
-                 k = k.parent(*this))
+            for (sema::Scope k = c; !k.namespace_scope(); k = k.parent())
                 if (entity_table[k].kind == Entity::Kind::ClassType &&
                     entity_table.find(k, id))
                     return true;
@@ -873,8 +872,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
     size_t records = function_templates.size();
     AnalysisResult r{};
     {
-        ScopedValue in_scope(current_scope,
-                             c.scope(*this).innermost_namespace(*this));
+        ScopedValue in_scope(current_scope, c.scope().innermost_namespace());
         ScopedValue in_class(defining_class, c);
         ScopedValue allowed(friend_allowed, true);
         r = function_template_definition(n, inner);

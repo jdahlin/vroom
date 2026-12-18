@@ -385,6 +385,7 @@ namespace sema
 class Enum;
 class Class;
 struct SubobjectSteps;
+struct BaseSteps;
 struct MemberSteps;
 struct ConstructorSteps;
 struct DataMemberSteps;
@@ -1840,9 +1841,8 @@ struct OverloadLink {
         return e.details().next_overload;
     }
 };
-struct BaseSteps : RunSteps {};
 using MemberRun = EntityRange<sema::MemberSteps>;
-using BaseRun = EntityRange<BaseSteps>;
+using BaseRun = EntityRange<sema::BaseSteps>;
 using ConstructorChain = EntityRange<sema::ConstructorSteps>;
 using OverloadChain = EntityRange<ChainSteps<OverloadLink>>;
 static_assert(std::forward_iterator<EntityIterator<RunSteps>>);
@@ -3429,15 +3429,8 @@ class SemanticAnalysis
     MemberRun members_of(sema::Class c) const;
     /* class x's direct base class subobjects, in order
        (entity_details::first_base) */
-    BaseRun bases_of(const Entity &x) const
-    {
-        const EntityDetails &d = x.details();
-        return {class_bases, d.first_base, d.first_base + d.base_count};
-    }
-    BaseRun bases_of(sema::Class c) const
-    {
-        return bases_of(entity_table[c]);
-    }
+    BaseRun bases_of(const Entity &x) const;
+    BaseRun bases_of(sema::Class c) const;
     sema::Class base_class_of(EntityIndex base_spec) const;
     /* class x's constructors that are called, in the order of the chain:
        not the trivial and deleted implicit ones (every_constructor) */
@@ -5787,7 +5780,7 @@ class SemanticAnalysis
     bool in_constexpr_function() const
     {
         return index_of(function_state.function) &&
-               function_state.function.value().constexpr_function(*this);
+               function_state.function.value().constexpr_function();
     }
     bool immediate_function_context() const
     {
@@ -12596,13 +12589,11 @@ struct MicrosoftLayout {
     bool zero_sized = false;
     OwnedArray<MicrosoftLayoutMember> members;
 };
-bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex index,
-                            MicrosoftLayout &out);
+bool microsoft_class_layout(EntityIndex index, MicrosoftLayout &out);
 /* [msvc.layout.memptr] the size and alignment of a pointer to member type
    on the Microsoft ABI (by its class's inheritance model), false if the
    class has a virtual base or is incomplete */
-bool microsoft_member_pointer_layout(const SemanticAnalysis &analysis,
-                                     QualifiedType t, uint64_t &size,
+bool microsoft_member_pointer_layout(QualifiedType t, uint64_t &size,
                                      uint32_t &alignment);
 /* Apply a supported Microsoft layout to analysis, or return the missing rule. */
 const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,

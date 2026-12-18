@@ -126,7 +126,7 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
             /* [msvc.layout.memptr] by the class's inheritance model */
             uint64_t size = 0;
             uint32_t alignment = 1;
-            if (microsoft_member_pointer_layout(*this, t, size, alignment))
+            if (microsoft_member_pointer_layout(t, size, alignment))
                 return size;
         }
         if (type_table[record.operand.unqualified()].kind ==
@@ -160,7 +160,7 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         return entity_table[record.entity].object_size();
     case Type::Kind::Enumeration: {
         /* [dcl.enum]/8 and [abi:layout]: the underlying type's */
-        FundamentalType u = as_enumeration(t)->underlying(*this);
+        FundamentalType u = as_enumeration(t)->underlying();
         if (u == FundamentalType::None)
             return 0;
         /* (bool's width is its one value bit, its size one byte) */
@@ -266,7 +266,7 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
         if (tokens.files.behavior.microsoft_abi) {
             uint64_t size = 0;
             uint32_t alignment = 1;
-            if (microsoft_member_pointer_layout(*this, t, size, alignment))
+            if (microsoft_member_pointer_layout(t, size, alignment))
                 return alignment;
         }
         /* (ptrdiff_t's, and the pair's: its members') */
@@ -633,7 +633,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
            the body never constant, which is not judged */
         bool in_constexpr =
             function_state.active && function_state.function &&
-            function_state.function.value().constexpr_function(*this);
+            function_state.function.value().constexpr_function();
         if (!substituting && operand_class &&
             entity_table[operand_class].member_ill_formed) {
             if (in_constexpr)
@@ -1473,7 +1473,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         "noexcept of a constructor with no specification "
                         "written, before C++N");
                 } else if (!function_of(built.constructor())
-                                .non_throwing_as_declared(*this)) {
+                                .non_throwing_as_declared()) {
                     throwing = true;
                     break;
                 }

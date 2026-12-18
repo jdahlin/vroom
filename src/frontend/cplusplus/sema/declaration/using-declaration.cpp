@@ -965,7 +965,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                        "namespace.udecl");
         bool ambiguous = false;
         bool dependent_bases = false;
-        for (EntityIndex base_index : bases_of(entity_table[c]))
+        for (sema::Base base_index : bases_of(entity_table[c]))
             if (entity_table[base_index].dependent_base)
                 dependent_bases = true;
         if (!base_step(c, class_of(q.entity), ambiguous) && !dependent_bases &&
@@ -1236,7 +1236,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     /* [basic.scope.hiding]/2: a variable or function a using-declaration
        names hides the class or enumeration the name has in the block: kept
        for the lookups that ignore non-type names */
-    if (!scope.namespace_scope(*this) &&
+    if (!scope.namespace_scope() &&
         entity_table[scope].kind != Entity::Kind::ClassType &&
         (prior_kind == Entity::Kind::ClassType ||
          prior_kind == Entity::Kind::Enumeration) &&

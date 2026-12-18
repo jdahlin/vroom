@@ -191,22 +191,22 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
 bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
                                               sema::Scope target) const
 {
-    if (!is_namespace(declared_or_none(scope)) || scope.encloses(*this, target))
+    if (!is_namespace(declared_or_none(scope)) || scope.encloses(target))
         return true;
     return std::any_of(using_directives.begin(), using_directives.end(),
                        [&](const UsingDirectiveRecord &u) {
-                           return scope.encloses(*this, u.nominated);
+                           return scope.encloses(u.nominated);
                        });
 }
 
 bool SemanticAnalysis::unparsed_may_declare_visible(
     uint32_t name, const OwnedArray<EntityIndex> &spaces) const
 {
-    sema::Scope here = scope_at(current_scope.innermost_namespace(*this));
+    sema::Scope here = scope_at(current_scope.innermost_namespace());
     auto visible = [&](EntityIndex scope) {
         return unparsed_scope_reaches(scope_at(scope), scope_at(here)) ||
                std::any_of(spaces.begin(), spaces.end(), [&](EntityIndex s) {
-                   return scope_at(scope).encloses(*this, scope_at(s));
+                   return scope_at(scope).encloses(scope_at(s));
                });
     };
     return std::any_of(
@@ -224,7 +224,7 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
        namespace that defines it) */
     sema::Scope target = nominated;
     if (!is_namespace(declared_or_none(target)))
-        target = target.innermost_namespace(*this);
+        target = target.innermost_namespace();
     for (const UnparsedRange &u : unparsed_declarations) {
         if (!unparsed_scope_reaches(scope_at(u.scope), target) ||
             !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
@@ -236,14 +236,14 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
            N::N) */
         bool strictly_enclosing = is_namespace(declared_or_none(u.scope)) &&
                                   u.scope != target &&
-                                  scope_at(u.scope).encloses(*this, target);
+                                  scope_at(u.scope).encloses(target);
         if (!strictly_enclosing)
             return true;
         /* ([namespace.qual]/2: the directives qualified lookup in target
            follows are those of target, or of a namespace inline in it) */
         for (const UsingDirectiveRecord &d : using_directives)
-            if (target.encloses(*this, d.scope) &&
-                scope_at(u.scope).encloses(*this, d.nominated))
+            if (target.encloses(d.scope) &&
+                scope_at(u.scope).encloses(d.nominated))
                 return true;
         for (TokenIndex t = u.first; t < u.end; t++)
             if (tokens[t].kind == TokenKind::Keyword &&

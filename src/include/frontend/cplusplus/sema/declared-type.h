@@ -17,6 +17,8 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_DECLARED_TYPE_H
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_DECLARED_TYPE_H
 
+#include "frontend/cplusplus/sema/ambient.h"
+
 namespace cplusplus
 {
 class SemanticAnalysis;
@@ -105,7 +107,7 @@ class Node
     Node(Indexed, EntityIndex entity_index) : id(entity_index)
     {
     }
-    const Entity &entity(const SemanticAnalysis &analysis) const;
+    const Entity &entity() const;
     EntityIndex id;
 };
 
@@ -118,13 +120,13 @@ class Declared : public Node
     {
         return a.id == b.id;
     }
-    uint32_t name(const SemanticAnalysis &analysis) const;
+    uint32_t name() const;
     /* the class, namespace, function or block it is declared in */
-    Scope enclosing(const SemanticAnalysis &analysis) const;
-    QualifiedType type(const SemanticAnalysis &analysis) const;
+    Scope enclosing() const;
+    QualifiedType type() const;
     /* [class.access]: a member's */
-    Access access(const SemanticAnalysis &analysis) const;
-    bool defined(const SemanticAnalysis &analysis) const;
+    Access access() const;
+    bool defined() const;
 
   protected:
     using Node::Node;
