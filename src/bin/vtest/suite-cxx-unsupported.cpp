@@ -6,6 +6,7 @@
 // -c fails: the analysis accepts it) or `cxx-unsupported: dump` (every refusal, the lines of
 // -fcxx-dump=unsupported, is compared).
 #include "collect.h"
+#include "collector.h"
 #include "port/fd.h"
 #include <array>
 #include <stdio.h>
@@ -23,15 +24,12 @@ void collect_unsupported(const Host &h, const Options &o, Collected *out)
     char *dir = text_format("%s/src/test/cxx/unsupported", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, ".cpp", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", dir, names[i]);
         size_t length = 0;
         char *source = file_text(path, &length);
-        Case &c = case_add(out, "cxx-unsupported", names[i], path, o, true);
-        for (char *p = c.id; *p; p++)
-            if (*p == '.')
-                *p = '_';
-        c.cwd = dir;
+        Test &test = collector.test(names[i]).source(path).directory(dir);
         Array<char *> flags;
         for (const char *f : std::array<const char *, 7>{
                  "v++", "--target=aarch64-linux-gnu", "-nostdinc", "-x", "c++",
@@ -63,13 +61,16 @@ void collect_unsupported(const Host &h, const Options &o, Collected *out)
                 argv.add() = text_dup(port::NULL_DEVICE);
             }
             argv.add() = text_dup(names[i]);
-            Probe &p = probe_add(&c, argv.v, argv.n, expect);
-            p.format = ProbeFormat::Refusal;
+            ProbeFormat format = ProbeFormat::Refusal;
             if (dump)
-                p.format = ProbeFormat::RefusalDump;
+                format = ProbeFormat::RefusalDump;
+            test.probe({.argv = {}, .format = format, .expectation = expect});
+            for (char *a : argv)
+                test.probe_argument(a);
         }
         free(source);
     }
+    collector_cases("cxx-unsupported", collector, h, o, out);
 }
 
 Suite unsupported_suite = {
