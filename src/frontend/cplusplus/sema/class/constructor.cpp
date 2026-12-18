@@ -2905,10 +2905,20 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                        and else member by member) */
                     if (base) {
                         require_complete(declared_or_none(record.entity));
-                        stored =
-                            stored && is_aggregate(record_class) &&
+                        const bool whole =
                             entity_table[record.entity].details().data_size ==
-                                entity_table[record.entity].details().size;
+                            entity_table[record.entity].details().size;
+                        /* ([dcl.init.list]/3.2 of a base of its own class
+                           (waker{ std::move(w) }): the copy of a class that
+                           copies its bytes, stored as the parenthesized
+                           form) */
+                        const bool copied =
+                            semantics[listed.node].type.unqualified() ==
+                                type.unqualified() &&
+                            copies_bytes(record_class);
+                        stored =
+                            whole &&
+                            ((stored && is_aggregate(record_class)) || copied);
                     }
                     if (!stored && !aggregate_built_in_place(listed.node))
                         return not_supported_because(
