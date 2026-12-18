@@ -4412,7 +4412,7 @@ class SemanticAnalysis
     /* [impl.clang] the class a friend declaration with a namespace-qualified
        declarator-id is in: what follows the declarator-id and is not
        found from the namespace is looked up there */
-    EntityIndex friend_lookup_class;
+    Optional<sema::Scope> friend_lookup_class;
     /* new_type_id met an array new-declarator with no bound */
     bool new_bound_omitted = false;
     /* [impl.clang] the class whose scope an
@@ -5551,7 +5551,7 @@ class SemanticAnalysis
     bool in_member_declarator = false;
     /* the class whose constructor or destructor special_member_declarator
        analyses */
-    EntityIndex special_member_class;
+    Optional<sema::Scope> special_member_class;
     /* in a member-declaration, where clang::reinitializes is without
        effect; elsewhere clang rejects it, and vcc refuses it */
     bool in_member_declaration = false;
@@ -5722,7 +5722,7 @@ class SemanticAnalysis
     /* the member function bodies of the class being defined that wait for
        its closing brace (defining_bodies, of defining_bodies_class) */
     Optional<OwnedArray<SyntaxRef> &> defining_bodies;
-    EntityIndex defining_bodies_class = 0;
+    Optional<sema::Class> defining_bodies_class;
     bool deduce_member_body_now(sema::Function e);
     /* [dcl.spec.auto]/8-9: a return statement's operand (or none) in a
        function whose declared return type has a placeholder */
@@ -6555,7 +6555,7 @@ class SemanticAnalysis
     struct DeferredNeed {
         EntityIndex by = 0, needed = 0;
     };
-    EntityIndex needs_deferred_by = 0;
+    Optional<sema::Function> needs_deferred_by;
     /* the next function body analysed is one of an instantiation not known
        to be used: its needs wait for its function's (analyse_function_body) */
     bool defer_next_body_needs = false;

@@ -1227,7 +1227,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         ScopedValue members_first(defining_members_first, spec.first_token());
         ScopedValue members_end(defining_members_end, spec.end_token());
         ScopedValue in_bodies(defining_bodies, bodies);
-        ScopedValue bodies_class(defining_bodies_class, cls);
+        ScopedValue<Optional<sema::Class>> bodies_class(defining_bodies_class,
+                                                        cls);
         size_t ill_formed_members_before =
             ill_formed_instantiated_members.size();
         for (auto member : spec.elements()) {
@@ -1468,7 +1469,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            among the class's, is defined on demand: abseil's
            noexcept(NoexceptCopyable())) */
         ScopedValue waiting(defining_bodies, bodies);
-        ScopedValue<EntityIndex> waiting_class(defining_bodies_class, cls);
+        ScopedValue<Optional<sema::Class>> waiting_class(defining_bodies_class,
+                                                         cls);
         result = worse(result, member_noexcept_specifiers(cls));
     }
     current_declaration = outer_declaration;
@@ -1567,7 +1569,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            declared with a placeholder further down analyses that one first
            (deduce_member_body_now) */
         ScopedValue waiting(defining_bodies, bodies);
-        ScopedValue<EntityIndex> waiting_class(defining_bodies_class, cls);
+        ScopedValue<Optional<sema::Class>> waiting_class(defining_bodies_class,
+                                                         cls);
         for (SyntaxRef body : bodies) {
             if (!body || queue_body_until_used(cls, body))
                 continue;
@@ -1640,7 +1643,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         bodies_only_ill_formed = result == AnalysisResult::WellFormed;
         /* (a specialization's, as above) */
         ScopedValue waiting(defining_bodies, bodies);
-        ScopedValue<EntityIndex> waiting_class(defining_bodies_class, cls);
+        ScopedValue<Optional<sema::Class>> waiting_class(defining_bodies_class,
+                                                         cls);
         /* [class.mem]/6: the bodies of the class and of its nested
            classes are analysed in the order they are written ([impl.clang]
            parses them at the outermost class's closing brace): a nested
@@ -4712,7 +4716,8 @@ AnalysisResult SemanticAnalysis::instantiated_member_body(
        body would need (a deleter's call operator, whose own body waits
        for the type to be complete) is needed only once the member is:
        kept in deferred_needs until then, as a defaulted special member's */
-    ScopedValue<EntityIndex> deferring(needs_deferred_by, needs_deferred_by);
+    ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
+                                                    needs_deferred_by);
     defer_next_body_needs = !used;
     /* (what a used member's body wants is as used) */
     quiet_member_bodies += !used;

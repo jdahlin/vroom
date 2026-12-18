@@ -196,7 +196,7 @@ AnalysisResult
 SemanticAnalysis::friend_declaration(sema::Class c, SyntaxRef n,
                                      OwnedArray<SyntaxRef> &bodies)
 {
-    ScopedValue<EntityIndex> fallback(friend_lookup_class, {});
+    ScopedValue<Optional<sema::Scope>> fallback(friend_lookup_class, {});
     return n.member_declaration().visit(Overloaded{
         [&](FunctionDefinition f) { return friend_function(c, f, bodies); },
         [&](MemberSimpleDeclaration d) {

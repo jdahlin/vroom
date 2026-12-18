@@ -9557,7 +9557,8 @@ void SemanticAnalysis::analyse_postponed_body(sema::Function f)
             return;
     /* (its body still among the class's, taken out and analysed now, as a
        placeholder return type's is) */
-    if (on_demand && defining_bodies && of == defining_bodies_class) {
+    if (on_demand && defining_bodies && defining_bodies_class &&
+        of == defining_bodies_class.value()) {
         deduce_member_body_now(function_of(f));
         /* (a specialization of a member function template has its
            definition from the template's, below) */

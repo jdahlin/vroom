@@ -594,7 +594,7 @@ SemanticAnalysis::unqualified_found(uint32_t name, LookupFilter filter) const
 {
     LookupResult r = lookup_unqualified_chain(name, filter);
     if (!r.entity && !r.unknown && !r.ambiguous && friend_lookup_class)
-        return lookup_qualified(scope_at(friend_lookup_class), name, filter);
+        return lookup_qualified(friend_lookup_class.value(), name, filter);
     return r;
 }
 

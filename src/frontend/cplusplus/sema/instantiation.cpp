@@ -572,7 +572,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     quiet_member_bodies += quiet;
     /* [temp.inst]/4: a specialization nobody uses is not instantiated, so
        what a quiet definition needs is needed once the specialization is */
-    ScopedValue<EntityIndex> deferring(needs_deferred_by, needs_deferred_by);
+    ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
+                                                    needs_deferred_by);
     defer_next_body_needs = quiet;
     /* (leave_instantiation drops the claims of the template's expressions:
        they are about one specialization, which clang makes none of) */

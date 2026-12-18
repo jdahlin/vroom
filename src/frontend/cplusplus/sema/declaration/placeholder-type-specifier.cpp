@@ -978,7 +978,8 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
     ScopedValue<TokenIndex> callee(overloaded_callee, overloaded_callee);
     ScopedValue<TokenIndex> target(overload_target_token,
                                    overload_target_token);
-    if (defining_bodies && x.enclosing == defining_bodies_class &&
+    if (defining_bodies && defining_bodies_class &&
+        x.enclosing == defining_bodies_class.value() &&
         (entity_table[x.enclosing].instantiation ||
          templated_class(class_of(x.enclosing)))) {
         for (size_t i = 0; i < defining_bodies->size(); i++) {

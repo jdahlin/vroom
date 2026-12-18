@@ -1086,7 +1086,8 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     function_parameters.clear();
     ScopedValue<bool> deferral(enable_if_deferral_allowed, true);
     ScopedValue<uint32_t> deferred(enable_ifs_deferred, 0);
-    ScopedValue<EntityIndex> special_class(special_member_class, c);
+    ScopedValue<Optional<sema::Scope>> special_class(special_member_class,
+                                                     c.scope(*this));
     AnalysisResult r = declarator(declaration, d, type, m);
     in_member_declarator = false;
     if (r != AnalysisResult::WellFormed)
@@ -4263,8 +4264,8 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
     defining_defaulted_member = true;
     /* defaulted on its first declaration: defined only when odr-used */
     struct DeferringScope {
-        EntityIndex &by;
-        EntityIndex before;
+        Optional<sema::Function> &by;
+        Optional<sema::Function> before;
         ~DeferringScope()
         {
             by = before;
@@ -4648,7 +4649,8 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                                       FunctionBody body)
 {
     SyntaxElement init = body.any_ctor_initializer();
-    ScopedValue<EntityIndex> deferring(needs_deferred_by, needs_deferred_by);
+    ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
+                                                    needs_deferred_by);
     defer_needs_of_instantiated_body(function_of(last_declared));
     if (body.defaulted()) {
         /* [dcl.fct.def.default]/1: out-of-class = default for a constructor
