@@ -414,45 +414,324 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
     return true;
 }
 
-/*
- * A name declared at namespace scope by declaration, or declared again
- * ([basic.scope.namespace]/1: "The declarative region of a
- * namespace-definition is its namespace-body.  Entities declared in a
- * namespace-body are said to be members of the namespace").  definition is whether the declaration is a function-definition;
- * an object declaration is a definition unless it is extern ([basic.def]/2:
- * "it contains the extern specifier or a linkage-specification and neither
- * an initializer nor a function-body"); a typedef declaration is none.
- */
-AnalysisResult SemanticAnalysis::declare(
+/* the rules of declare that only a variable's declaration meets: whether
+   it defines the variable (definition is set then), and what its type and
+   initializer must satisfy */
+AnalysisResult SemanticAnalysis::declare_variable_rules(
     SyntaxRef declaration, TokenIndex id, Entity::Kind kind, QualifiedType type,
-    const Specified &s, ExceptionSpecification exceptions, bool definition,
-    bool initialized, Optional<sema::Declared> &declared_entity)
+    const Specified &s, bool &definition, bool initialized, uint32_t name,
+    bool qualified, bool block, const struct Type &record, bool is_reference)
 {
-    declared_entity = {};
-    if (kind != Entity::Kind::TypedefName) {
-        VTRY(r, misplaced_function_qualifiers(declaration, type, false));
+    /* [basic.def]/2: a declaration is a definition unless "it
+       contains the extern specifier ... and neither an initializer nor
+       a function-body" */
+    definition = !s.extern_ || initialized;
+    /* [ext:microsoft_declspec] dllimport (ignored on clang's target)
+       still makes a declaration without an initializer a
+       non-definition */
+    if ((s.gnu_flags | declarator_flags).has(GnuFlag::Dllimport) &&
+        !initialized)
+        definition = false;
+    /* [dcl.link]/7: "A declaration directly contained in a
+       linkage-specification is treated as if it contains the extern
+       specifier ([dcl.stc]) for the purpose of determining the linkage
+       of the declared name and whether it is a definition." */
+    if (linkage_without_braces && !block)
+        definition = initialized;
+    /* [dcl.ref]/5: "The declaration of a reference shall contain an
+       initializer except when the declaration contains an explicit
+       extern specifier" */
+    if (is_reference && !s.extern_ && !initialized)
+        return ill_formed_at_token(id,
+                                   "the declaration of a reference shall "
+                                   "contain an initializer except when "
+                                   "the declaration contains an explicit "
+                                   "extern specifier",
+                                   "dcl.ref");
+    bool is_void = record.kind == Type::Kind::Fundamental &&
+                   record.fundamental == FundamentalType::Void;
+    /* [basic.def]/5: "In the definition of an object, the type of that
+       object shall not be an incomplete type" */
+    /* (one with an initializer is a definition, [basic.def]/2, extern
+       too) */
+    if (((definition && !initialized) &&
+         (is_void ||
+          (record.kind == Type::Kind::Array && !record.bound_known))) ||
+        (is_void && initialized))
+        return ill_formed_at_token(id,
+                                   "in the definition of an object, the "
+                                   "type of that object shall not be an "
+                                   "incomplete type",
+                                   "basic.def");
+    /* an extern object of type cv void, no definition: [impl.clang]
+       "variable has incomplete type 'void'" ([basic.types]/5 forbids
+       only defining one) */
+    if (is_void)
+        return ill_formed_at_token(id, "a variable shall not have type void",
+                                   "basic.types");
+    /* [basic.def]/5: "In the definition of an object, the type of that
+       object shall not be ... an abstract class type, or a (possibly
+       multi-dimensional) array thereof" (a declaration that is no
+       definition: clang's error too, from no rule found yet) */
+    if (abstract_class(type)) {
+        if (!definition)
+            return not_supported_because(
+                declaration, "class.abstract",
+                "a declaration of an object of abstract class type");
+        return ill_formed_at_token(id,
+                                   "in the definition of an object, the "
+                                   "type of that object shall not be an "
+                                   "abstract class type",
+                                   "basic.def");
     }
-    if (variable_instantiating && kind == Entity::Kind::Variable)
-        return declare_variable_specialization(declaration, type, s,
-                                               initialized, declared_entity);
-    if (instantiating && kind == Entity::Kind::Function)
-        return declare_specialization(declaration, id, type, s, exceptions,
-                                      declared_entity);
+    if (record.kind == Type::Kind::ClassType) {
+        require_complete(declared_or_none(record.entity));
+        if (definition && !declared_of(record.entity).entity().details().size &&
+            declared_of(record.entity).entity().instantiation &&
+            !declared_of(record.entity).entity().defined) {
+            /* [temp.inst]/2: a class template specialization named before
+               its template was defined (e.g. through a typedef) is
+               implicitly instantiated when an object of it is defined */
+            uint32_t k =
+                declared_of(record.entity).entity().instantiation.index();
+            EntityIndex t = instantiations.at_index(k).template_entity;
+            TemplateRef ct = declared_of(t).entity().template_record;
+            if (ct && !instantiations.at_index(k).defining) {
+                Optional<sema::Declared> done = declared_or_none(record.entity);
+                /* (a copy: instantiate_class may grow template_arguments) */
+                OwnedArray<TemplateArgument> arguments;
+                for (uint32_t i = 0;
+                     i < instantiations.at_index(k).argument_count; i++)
+                    arguments.append(
+                        template_arguments
+                            [instantiations.at_index(k).first_argument + i]);
+                VTRY(ir, instantiate_class(
+                             declaration, ct, arguments.data(),
+                             instantiations.at_index(k).argument_count, done));
+            }
+        }
+        const Entity &c = declared_of(record.entity).entity();
+        if (c.kind != Entity::Kind::ClassType) {
+            /* a class whose definition was not analysed: a lazily
+               declared specialization whose definition failed says why
+               (its instantiation's own refusal, [temp.inst]) */
+            if (c.instantiation &&
+                instantiations[c.instantiation].class_ill_formed)
+                return ill_formed(declaration,
+                                  "the class specialization this "
+                                  "declaration needs is ill-formed",
+                                  "temp.inst");
+            /* (a member class of one, its deferred definition
+               ill-formed) */
+            bool member_ill_formed = false;
+            for (EntityIndex m : ill_formed_member_classes)
+                if (m == record.entity)
+                    member_ill_formed = true;
+            if (member_ill_formed)
+                return ill_formed(declaration,
+                                  "the member class of a class template "
+                                  "specialization this declaration needs "
+                                  "is ill-formed",
+                                  "temp.inst");
+            AnalysisResult refused = not_supported(declaration, "class.pre");
+            if (c.instantiation && instantiations[c.instantiation].has_failure)
+                instantiation_detail(instantiations[c.instantiation].failure);
+            return refused;
+        }
+        /* [basic.def]/5 */
+        if (definition && !declared_of(record.entity).entity().details().size)
+            return ill_formed_at_token(id,
+                                       "in the definition of an object, "
+                                       "the type of that object shall "
+                                       "not be an incomplete type",
+                                       "basic.def");
+    }
+    /* [dcl.init]/7: "If a program calls for the default-initialization
+       of an object of a const-qualified type T, T shall be a
+       const-default-constructible class type or array thereof." */
+    bool user_default = false;
+    QualifiedType element = type;
+    element = element_type(element);
+    if (type_table[element.unqualified()].kind == Type::Kind::ClassType)
+        user_default = const_default_constructible(
+            class_of(type_table[element.unqualified()].entity));
+    if (definition && !initialized && !user_default &&
+        cv_of(type_table, type).has(cv_const))
+        return ill_formed_at_token(id,
+                                   "the default-initialization of an "
+                                   "object of a const-qualified type "
+                                   "needs a const-default-constructible "
+                                   "class type",
+                                   "dcl.init");
+    return AnalysisResult::WellFormed;
+}
+
+/* declare's new entity: its linkage as implied (unnamed types and types
+   with no external linkage make it internal), its place among the
+   overloads of its name, and the name bound to it */
+void SemanticAnalysis::declare_new_entity(
+    SyntaxRef declaration, Entity::Kind kind, QualifiedType type,
+    const ExceptionSpecification &exceptions, bool definition, uint32_t name,
+    sema::Scope scope, Entity::Linkage implied, bool const_object,
+    EntityIndex overloads, EntityIndex held_name, EntityIndex using_tail,
+    EntityIndex hides, Optional<sema::Declared> &declared_entity)
+{
+    if (const_object)
+        implied = Entity::Linkage::Internal;
+    /* [basic.link]/4.3: an unnamed class without a typedef name for
+       linkage purposes ([dcl.typedef]/9) has no name for linkage; a
+       variable of its type is [basic.link]/8's "entity with no
+       linkage" type's, which [impl.clang] clang gives internal linkage */
+    bool unnamed_type = false;
+    if (kind == Entity::Kind::Variable &&
+        implied == Entity::Linkage::External && unnamed_class_object(type)) {
+        implied = Entity::Linkage::Internal;
+        unnamed_type = true;
+    }
+    /* [impl.clang] a function or variable whose type is made of a
+       class or enumeration of an unnamed namespace cannot be named in
+       another translation unit: its symbol is local */
+    if ((kind == Entity::Kind::Variable || kind == Entity::Kind::Function) &&
+        implied == Entity::Linkage::External && !c_language &&
+        type_without_external_linkage(type)) {
+        implied = Entity::Linkage::Internal;
+        unnamed_type = true;
+    }
+    if (!overloads && !held_name)
+        no_claims_after_hiding(name);
+    /* [namespace.udecl]/11: a using-declaration names the
+       declarations before it, so this overload is not one of the set it
+       introduced.  The using-declaration's name is bound to that chain:
+       the new function goes in front of it, and this scope's name to
+       the new head */
+    bool shared = false;
+    for (EntityIndex o : overloads_of(overloads))
+        if (declared_of(o).entity().named_by_using)
+            shared = true;
+    const sema::DeclaredDeclaration made =
+        new_entity(kind, name, scope_at(scope));
+    const EntityIndex e = made;
+    made.declare_hidden_type(hides);
+    made.declare_unnamed_type_linkage(unnamed_type);
+    made.declare_type(type);
+    made.declare_linkage(implied);
+    if (definition)
+        made.define();
     if (kind == Entity::Kind::Function)
-        exceptions = resolved_exceptions(exceptions, type, s.gnu_flags);
-    /* [ext.clang] function multiversioning: the plain form alone
-       (plain_function_version) */
-    if (OwnedBuffer version;
+        made.declare_exceptions(exceptions);
+    made.add_declaration(declaration);
+    if (overloads && shared) {
+        made.declare_next_overload(overloads);
+        made.declare_hidden_type(
+            declared_of(overloads).entity().details().hidden_type);
+        made.bind_in(scope_at(scope));
+    } else if (overloads) {
+        /* another function of the set: last in its chain, the name
+           still bound to the first */
+        sema::Function last = last_overload(function_or_none(overloads));
+        declaration_of(sema::Declared(last)).declare_next_overload(e);
+        made.declare_hidden_type(
+            declared_of(overloads).entity().details().hidden_type);
+    } else if (held_name) {
+        TemplateNameFunction x;
+        x.name = held_name;
+        x.function = function_of(e);
+        template_name_functions.append(x);
+    } else {
+        if (using_tail)
+            made.declare_next_overload(using_tail);
+        made.bind_in(scope_at(scope));
+    }
+    declared_entity = declared_or_none(e);
+}
+
+/* declare of a name that is declared in its scope already: this declaration
+   must redeclare the same entity, and then adds to it (its definition, a
+   bound the type gives an array) */
+AnalysisResult SemanticAnalysis::declare_redeclaration(
+    SyntaxRef declaration, TokenIndex id, Entity::Kind kind,
+    QualifiedType &type, const Specified &s,
+    const ExceptionSpecification &exceptions, bool definition,
+    sema::Declared prior, EntityIndex overloads, Entity::Linkage implied,
+    bool in_unnamed, Optional<sema::Declared> &declared_entity)
+{
+    const Entity &e = prior.entity();
+    VTRY(same_entity, redeclares(declaration, id, prior, kind, type, exceptions,
+                                 s.constexpr_));
+    /* [basic.def.odr]/1: "No translation unit shall contain more than
+       one definition of any variable, function" ([ext.clang] a
+       function's versions, target_version, each defined once) */
+    /* ([impl.clang] a function's second definition: an error, the
+       function still the one the first declared, its other overloads
+       unaffected) */
+    bool redefinition =
+        definition && e.defined &&
+        !(kind == Entity::Kind::Function &&
+          another_function_version(function_of(prior), declaration));
+    if (redefinition && kind == Entity::Kind::Function &&
+        e.kind == Entity::Kind::Function)
+        static_cast<void>(recovered_error_at(
+            id,
+            "no translation unit shall contain more than one definition "
+            "of any variable or function",
+            "basic.def.odr"));
+    else if (redefinition)
+        return ill_formed_at_token(id,
+                                   "no translation unit shall contain "
+                                   "more than one definition of any "
+                                   "variable or function",
+                                   "basic.def.odr");
+    if (kind == Entity::Kind::Function && e.kind == Entity::Kind::Function) {
+        /* [dcl.fct.default]/4: a friend declaration that specifies a
+           default argument is the function's only declaration */
+        for (sema::Function f : friend_default_functions)
+            if (f == prior)
+                static_cast<void>(recovered_error_at(
+                    id,
+                    "a friend declaration specifying a default argument "
+                    "shall be the only declaration of the function",
+                    "dcl.fct.default"));
+    }
+    /* [dcl.stc]/6: "The linkages implied by successive declarations for
+       a given entity shall agree." */
+    if (implied == Entity::Linkage::Internal && !in_unnamed &&
+        e.linkage_of_name == Entity::Linkage::External &&
         kind == Entity::Kind::Function &&
-        function_version(declaration, version) &&
-        !plain_function_version(declaration, id, version, s, definition))
-        return not_supported_because(
-            declaration, "ext.clang",
-            "a target_version declaration of a form without rules");
-    uint32_t name = tokens.identifier(id);
-    sema::Scope scope = current_scope;
-    Optional<sema::Declared> prior;
-    bool qualified = qualified_declarator;
+        s.gnu_flags.has(GnuFlag::Overloadable)) {
+        /* clang's __attribute__((overloadable)) (glibc _FORTIFY_SOURCE=2):
+           a static inline fortify wrapper over an extern C declaration */
+    } else if (implied == Entity::Linkage::Internal && !in_unnamed &&
+               e.linkage_of_name == Entity::Linkage::External &&
+               tokens.files.behavior.microsoft_extensions) {
+        /* Microsoft's extension: the name keeps its external linkage */
+        VTRY(r, extension_used(DiagnosticId::SemaStaticAfterNonStatic, id));
+    } else if (implied == Entity::Linkage::Internal && !in_unnamed &&
+               e.linkage_of_name == Entity::Linkage::External)
+        return ill_formed_at_token(id,
+                                   "the linkages implied by successive "
+                                   "declarations for a given entity "
+                                   "shall agree",
+                                   "dcl.stc");
+    if (definition)
+        declaration_of(prior).define();
+    /* the bound a later declaration gives an array */
+    if (type_table[type.unqualified()].kind == Type::Kind::Array &&
+        type_table[type.unqualified()].bound_known)
+        declaration_of(prior).declare_type(type);
+    declaration_of(prior).add_declaration(declaration);
+    declared_entity = prior;
+    return AnalysisResult::WellFormed;
+}
+
+/* declare's lookup of the entity this declaration declares again: where a
+   qualified declarator-id names it, or among the names bound in the
+   current scope (and, for C language linkage, the global one).  scope is
+   the scope that declares the name, prior the earlier declaration found. */
+AnalysisResult SemanticAnalysis::find_prior_declaration(
+    SyntaxRef declaration, TokenIndex id, Entity::Kind kind, QualifiedType type,
+    const Specified &s, bool definition, uint32_t name, bool qualified,
+    sema::Scope &scope, Optional<sema::Declared> &prior)
+{
     if (qualified) {
         /* a typedef-name is no member a qualified declarator-id declares
            again ([dcl.meaning]/1 has a function or variable in mind):
@@ -649,6 +928,51 @@ AnalysisResult SemanticAnalysis::declare(
        can be used to redeclare the name of any type declared in that scope
        to refer to the type to which it already refers": typedef struct s
        { ... } s; the name still finds the class or enumeration */
+    return AnalysisResult::WellFormed;
+}
+
+/*
+ * A name declared at namespace scope by declaration, or declared again
+ * ([basic.scope.namespace]/1: "The declarative region of a
+ * namespace-definition is its namespace-body.  Entities declared in a
+ * namespace-body are said to be members of the namespace").  definition is whether the declaration is a function-definition;
+ * an object declaration is a definition unless it is extern ([basic.def]/2:
+ * "it contains the extern specifier or a linkage-specification and neither
+ * an initializer nor a function-body"); a typedef declaration is none.
+ */
+AnalysisResult SemanticAnalysis::declare(
+    SyntaxRef declaration, TokenIndex id, Entity::Kind kind, QualifiedType type,
+    const Specified &s, ExceptionSpecification exceptions, bool definition,
+    bool initialized, Optional<sema::Declared> &declared_entity)
+{
+    declared_entity = {};
+    if (kind != Entity::Kind::TypedefName) {
+        VTRY(r, misplaced_function_qualifiers(declaration, type, false));
+    }
+    if (variable_instantiating && kind == Entity::Kind::Variable)
+        return declare_variable_specialization(declaration, type, s,
+                                               initialized, declared_entity);
+    if (instantiating && kind == Entity::Kind::Function)
+        return declare_specialization(declaration, id, type, s, exceptions,
+                                      declared_entity);
+    if (kind == Entity::Kind::Function)
+        exceptions = resolved_exceptions(exceptions, type, s.gnu_flags);
+    /* [ext.clang] function multiversioning: the plain form alone
+       (plain_function_version) */
+    if (OwnedBuffer version;
+        kind == Entity::Kind::Function &&
+        function_version(declaration, version) &&
+        !plain_function_version(declaration, id, version, s, definition))
+        return not_supported_because(
+            declaration, "ext.clang",
+            "a target_version declaration of a form without rules");
+    uint32_t name = tokens.identifier(id);
+    sema::Scope scope = current_scope;
+    Optional<sema::Declared> prior;
+    bool qualified = qualified_declarator;
+    VTRY(found_prior,
+         find_prior_declaration(declaration, id, kind, type, s, definition,
+                                name, qualified, scope, prior));
     if (prior && kind == Entity::Kind::TypedefName &&
         (prior.value().entity().kind == Entity::Kind::ClassType ||
          prior.value().entity().kind == Entity::Kind::Enumeration) &&
@@ -875,155 +1199,9 @@ AnalysisResult SemanticAnalysis::declare(
     bool is_reference = record.kind == Type::Kind::LvalueReference ||
                         record.kind == Type::Kind::RvalueReference;
     if (kind == Entity::Kind::Variable) {
-        /* [basic.def]/2: a declaration is a definition unless "it
-           contains the extern specifier ... and neither an initializer nor
-           a function-body" */
-        definition = !s.extern_ || initialized;
-        /* [ext:microsoft_declspec] dllimport (ignored on clang's target)
-           still makes a declaration without an initializer a
-           non-definition */
-        if ((s.gnu_flags | declarator_flags).has(GnuFlag::Dllimport) &&
-            !initialized)
-            definition = false;
-        /* [dcl.link]/7: "A declaration directly contained in a
-           linkage-specification is treated as if it contains the extern
-           specifier ([dcl.stc]) for the purpose of determining the linkage
-           of the declared name and whether it is a definition." */
-        if (linkage_without_braces && !block)
-            definition = initialized;
-        /* [dcl.ref]/5: "The declaration of a reference shall contain an
-           initializer except when the declaration contains an explicit
-           extern specifier" */
-        if (is_reference && !s.extern_ && !initialized)
-            return ill_formed_at_token(id,
-                                       "the declaration of a reference shall "
-                                       "contain an initializer except when "
-                                       "the declaration contains an explicit "
-                                       "extern specifier",
-                                       "dcl.ref");
-        bool is_void = record.kind == Type::Kind::Fundamental &&
-                       record.fundamental == FundamentalType::Void;
-        /* [basic.def]/5: "In the definition of an object, the type of that
-           object shall not be an incomplete type" */
-        /* (one with an initializer is a definition, [basic.def]/2, extern
-           too) */
-        if (((definition && !initialized) &&
-             (is_void ||
-              (record.kind == Type::Kind::Array && !record.bound_known))) ||
-            (is_void && initialized))
-            return ill_formed_at_token(id,
-                                       "in the definition of an object, the "
-                                       "type of that object shall not be an "
-                                       "incomplete type",
-                                       "basic.def");
-        /* an extern object of type cv void, no definition: [impl.clang]
-           "variable has incomplete type 'void'" ([basic.types]/5 forbids
-           only defining one) */
-        if (is_void)
-            return ill_formed_at_token(
-                id, "a variable shall not have type void", "basic.types");
-        /* [basic.def]/5: "In the definition of an object, the type of that
-           object shall not be ... an abstract class type, or a (possibly
-           multi-dimensional) array thereof" (a declaration that is no
-           definition: clang's error too, from no rule found yet) */
-        if (abstract_class(type)) {
-            if (!definition)
-                return not_supported_because(
-                    declaration, "class.abstract",
-                    "a declaration of an object of abstract class type");
-            return ill_formed_at_token(id,
-                                       "in the definition of an object, the "
-                                       "type of that object shall not be an "
-                                       "abstract class type",
-                                       "basic.def");
-        }
-        if (record.kind == Type::Kind::ClassType) {
-            require_complete(declared_or_none(record.entity));
-            if (definition &&
-                !declared_of(record.entity).entity().details().size &&
-                declared_of(record.entity).entity().instantiation &&
-                !declared_of(record.entity).entity().defined) {
-                /* [temp.inst]/2: a class template specialization named before
-                   its template was defined (e.g. through a typedef) is
-                   implicitly instantiated when an object of it is defined */
-                uint32_t k =
-                    declared_of(record.entity).entity().instantiation.index();
-                EntityIndex t = instantiations.at_index(k).template_entity;
-                TemplateRef ct = declared_of(t).entity().template_record;
-                if (ct && !instantiations.at_index(k).defining) {
-                    Optional<sema::Declared> done =
-                        declared_or_none(record.entity);
-                    /* (a copy: instantiate_class may grow template_arguments) */
-                    OwnedArray<TemplateArgument> arguments;
-                    for (uint32_t i = 0;
-                         i < instantiations.at_index(k).argument_count; i++)
-                        arguments.append(
-                            template_arguments[instantiations.at_index(k)
-                                                   .first_argument +
-                                               i]);
-                    VTRY(ir,
-                         instantiate_class(
-                             declaration, ct, arguments.data(),
-                             instantiations.at_index(k).argument_count, done));
-                }
-            }
-            const Entity &c = declared_of(record.entity).entity();
-            if (c.kind != Entity::Kind::ClassType) {
-                /* a class whose definition was not analysed: a lazily
-                   declared specialization whose definition failed says why
-                   (its instantiation's own refusal, [temp.inst]) */
-                if (c.instantiation &&
-                    instantiations[c.instantiation].class_ill_formed)
-                    return ill_formed(declaration,
-                                      "the class specialization this "
-                                      "declaration needs is ill-formed",
-                                      "temp.inst");
-                /* (a member class of one, its deferred definition
-                   ill-formed) */
-                bool member_ill_formed = false;
-                for (EntityIndex m : ill_formed_member_classes)
-                    if (m == record.entity)
-                        member_ill_formed = true;
-                if (member_ill_formed)
-                    return ill_formed(declaration,
-                                      "the member class of a class template "
-                                      "specialization this declaration needs "
-                                      "is ill-formed",
-                                      "temp.inst");
-                AnalysisResult refused =
-                    not_supported(declaration, "class.pre");
-                if (c.instantiation &&
-                    instantiations[c.instantiation].has_failure)
-                    instantiation_detail(
-                        instantiations[c.instantiation].failure);
-                return refused;
-            }
-            /* [basic.def]/5 */
-            if (definition &&
-                !declared_of(record.entity).entity().details().size)
-                return ill_formed_at_token(id,
-                                           "in the definition of an object, "
-                                           "the type of that object shall "
-                                           "not be an incomplete type",
-                                           "basic.def");
-        }
-        /* [dcl.init]/7: "If a program calls for the default-initialization
-           of an object of a const-qualified type T, T shall be a
-           const-default-constructible class type or array thereof." */
-        bool user_default = false;
-        QualifiedType element = type;
-        element = element_type(element);
-        if (type_table[element.unqualified()].kind == Type::Kind::ClassType)
-            user_default = const_default_constructible(
-                class_of(type_table[element.unqualified()].entity));
-        if (definition && !initialized && !user_default &&
-            cv_of(type_table, type).has(cv_const))
-            return ill_formed_at_token(id,
-                                       "the default-initialization of an "
-                                       "object of a const-qualified type "
-                                       "needs a const-default-constructible "
-                                       "class type",
-                                       "dcl.init");
+        VTRY(r, declare_variable_rules(declaration, id, kind, type, s,
+                                       definition, initialized, name, qualified,
+                                       block, record, is_reference));
     }
     if (kind == Entity::Kind::TypedefName && definition)
         return not_supported_because(declaration, "dcl.fct.def.general",
@@ -1218,142 +1396,14 @@ AnalysisResult SemanticAnalysis::declare(
         prior = declared_or_none(same);
     }
     if (prior) {
-        const Entity &e = prior.value().entity();
-        VTRY(same_entity, redeclares(declaration, id, prior.value(), kind, type,
-                                     exceptions, s.constexpr_));
-        /* [basic.def.odr]/1: "No translation unit shall contain more than
-           one definition of any variable, function" ([ext.clang] a
-           function's versions, target_version, each defined once) */
-        /* ([impl.clang] a function's second definition: an error, the
-           function still the one the first declared, its other overloads
-           unaffected) */
-        bool redefinition = definition && e.defined &&
-                            !(kind == Entity::Kind::Function &&
-                              another_function_version(
-                                  function_of(prior.value()), declaration));
-        if (redefinition && kind == Entity::Kind::Function &&
-            e.kind == Entity::Kind::Function)
-            static_cast<void>(recovered_error_at(
-                id,
-                "no translation unit shall contain more than one definition "
-                "of any variable or function",
-                "basic.def.odr"));
-        else if (redefinition)
-            return ill_formed_at_token(id,
-                                       "no translation unit shall contain "
-                                       "more than one definition of any "
-                                       "variable or function",
-                                       "basic.def.odr");
-        if (kind == Entity::Kind::Function &&
-            e.kind == Entity::Kind::Function) {
-            /* [dcl.fct.default]/4: a friend declaration that specifies a
-               default argument is the function's only declaration */
-            for (sema::Function f : friend_default_functions)
-                if (f == prior)
-                    static_cast<void>(recovered_error_at(
-                        id,
-                        "a friend declaration specifying a default argument "
-                        "shall be the only declaration of the function",
-                        "dcl.fct.default"));
-        }
-        /* [dcl.stc]/6: "The linkages implied by successive declarations for
-           a given entity shall agree." */
-        if (implied == Entity::Linkage::Internal && !in_unnamed &&
-            e.linkage_of_name == Entity::Linkage::External &&
-            kind == Entity::Kind::Function &&
-            s.gnu_flags.has(GnuFlag::Overloadable)) {
-            /* clang's __attribute__((overloadable)) (glibc _FORTIFY_SOURCE=2):
-               a static inline fortify wrapper over an extern C declaration */
-        } else if (implied == Entity::Linkage::Internal && !in_unnamed &&
-                   e.linkage_of_name == Entity::Linkage::External &&
-                   tokens.files.behavior.microsoft_extensions) {
-            /* Microsoft's extension: the name keeps its external linkage */
-            VTRY(r, extension_used(DiagnosticId::SemaStaticAfterNonStatic, id));
-        } else if (implied == Entity::Linkage::Internal && !in_unnamed &&
-                   e.linkage_of_name == Entity::Linkage::External)
-            return ill_formed_at_token(id,
-                                       "the linkages implied by successive "
-                                       "declarations for a given entity "
-                                       "shall agree",
-                                       "dcl.stc");
-        if (definition)
-            declaration_of(prior.value()).define();
-        /* the bound a later declaration gives an array */
-        if (type_table[type.unqualified()].kind == Type::Kind::Array &&
-            type_table[type.unqualified()].bound_known)
-            declaration_of(prior.value()).declare_type(type);
-        declaration_of(prior.value()).add_declaration(declaration);
-        declared_entity = prior;
+        VTRY(r,
+             declare_redeclaration(declaration, id, kind, type, s, exceptions,
+                                   definition, prior.value(), overloads,
+                                   implied, in_unnamed, declared_entity));
     } else {
-        if (const_object)
-            implied = Entity::Linkage::Internal;
-        /* [basic.link]/4.3: an unnamed class without a typedef name for
-           linkage purposes ([dcl.typedef]/9) has no name for linkage; a
-           variable of its type is [basic.link]/8's "entity with no
-           linkage" type's, which [impl.clang] clang gives internal linkage */
-        bool unnamed_type = false;
-        if (kind == Entity::Kind::Variable &&
-            implied == Entity::Linkage::External &&
-            unnamed_class_object(type)) {
-            implied = Entity::Linkage::Internal;
-            unnamed_type = true;
-        }
-        /* [impl.clang] a function or variable whose type is made of a
-           class or enumeration of an unnamed namespace cannot be named in
-           another translation unit: its symbol is local */
-        if ((kind == Entity::Kind::Variable ||
-             kind == Entity::Kind::Function) &&
-            implied == Entity::Linkage::External && !c_language &&
-            type_without_external_linkage(type)) {
-            implied = Entity::Linkage::Internal;
-            unnamed_type = true;
-        }
-        if (!overloads && !held_name)
-            no_claims_after_hiding(name);
-        /* [namespace.udecl]/11: a using-declaration names the
-           declarations before it, so this overload is not one of the set it
-           introduced.  The using-declaration's name is bound to that chain:
-           the new function goes in front of it, and this scope's name to
-           the new head */
-        bool shared = false;
-        for (EntityIndex o : overloads_of(overloads))
-            if (declared_of(o).entity().named_by_using)
-                shared = true;
-        const sema::DeclaredDeclaration made =
-            new_entity(kind, name, scope_at(scope));
-        const EntityIndex e = made;
-        made.declare_hidden_type(hides);
-        made.declare_unnamed_type_linkage(unnamed_type);
-        made.declare_type(type);
-        made.declare_linkage(implied);
-        if (definition)
-            made.define();
-        if (kind == Entity::Kind::Function)
-            made.declare_exceptions(exceptions);
-        made.add_declaration(declaration);
-        if (overloads && shared) {
-            made.declare_next_overload(overloads);
-            made.declare_hidden_type(
-                declared_of(overloads).entity().details().hidden_type);
-            made.bind_in(scope_at(scope));
-        } else if (overloads) {
-            /* another function of the set: last in its chain, the name
-               still bound to the first */
-            sema::Function last = last_overload(function_or_none(overloads));
-            declaration_of(sema::Declared(last)).declare_next_overload(e);
-            made.declare_hidden_type(
-                declared_of(overloads).entity().details().hidden_type);
-        } else if (held_name) {
-            TemplateNameFunction x;
-            x.name = held_name;
-            x.function = function_of(e);
-            template_name_functions.append(x);
-        } else {
-            if (using_tail)
-                made.declare_next_overload(using_tail);
-            made.bind_in(scope_at(scope));
-        }
-        declared_entity = declared_or_none(e);
+        declare_new_entity(declaration, kind, type, exceptions, definition,
+                           name, scope, implied, const_object, overloads,
+                           held_name, using_tail, hides, declared_entity);
     }
     /* [basic.def.odr]/11: "A definition of an inline function or variable
        shall be reachable from the end of every definition domain in which

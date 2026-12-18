@@ -5934,6 +5934,33 @@ class SemanticAnalysis
                            ExceptionSpecification exceptions, bool definition,
                            bool initialized,
                            Optional<sema::Declared> &declared_entity);
+    void declare_new_entity(SyntaxRef declaration, Entity::Kind kind,
+                            QualifiedType type,
+                            const ExceptionSpecification &exceptions,
+                            bool definition, uint32_t name, sema::Scope scope,
+                            Entity::Linkage implied, bool const_object,
+                            EntityIndex overloads, EntityIndex held_name,
+                            EntityIndex using_tail, EntityIndex hides,
+                            Optional<sema::Declared> &declared_entity);
+    AnalysisResult declare_redeclaration(
+        SyntaxRef declaration, TokenIndex id, Entity::Kind kind,
+        QualifiedType &type, const Specified &s,
+        const ExceptionSpecification &exceptions, bool definition,
+        sema::Declared prior, EntityIndex overloads, Entity::Linkage implied,
+        bool in_unnamed, Optional<sema::Declared> &declared_entity);
+    AnalysisResult find_prior_declaration(SyntaxRef declaration, TokenIndex id,
+                                          Entity::Kind kind, QualifiedType type,
+                                          const Specified &s, bool definition,
+                                          uint32_t name, bool qualified,
+                                          sema::Scope &scope,
+                                          Optional<sema::Declared> &prior);
+    AnalysisResult declare_variable_rules(SyntaxRef declaration, TokenIndex id,
+                                          Entity::Kind kind, QualifiedType type,
+                                          const Specified &s, bool &definition,
+                                          bool initialized, uint32_t name,
+                                          bool qualified, bool block,
+                                          const struct Type &record,
+                                          bool is_reference);
 
     /* ---- the semantic tree (sema/semantic-tree.cpp) ---- */
     /* a node for the expression m is now */
