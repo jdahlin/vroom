@@ -19,7 +19,17 @@ else()
     set(QEMU_CXX clang++)
 endif()
 
+# configure makes a virtualenv and installs its bundled meson wheel with pip: the host python needs ensurepip
+# (Debian's python3-venv); without it a seeded environment from uv is used
 vcpkg_find_acquire_program(PYTHON3)
+execute_process(COMMAND "${PYTHON3}" -c "import ensurepip" RESULT_VARIABLE have_ensurepip OUTPUT_QUIET ERROR_QUIET)
+if(NOT have_ensurepip EQUAL 0)
+    find_program(UV uv HINTS "$ENV{HOME}/.local/bin" REQUIRED)
+    set(seeded "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-python")
+    vcpkg_execute_required_process(COMMAND "${UV}" venv --seed --clear "${seeded}"
+        WORKING_DIRECTORY "${CURRENT_BUILDTREES_DIR}" LOGNAME python-${TARGET_TRIPLET})
+    set(PYTHON3 "${seeded}/bin/python3")
+endif()
 set(build "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
 file(REMOVE_RECURSE "${build}")
 file(MAKE_DIRECTORY "${build}")

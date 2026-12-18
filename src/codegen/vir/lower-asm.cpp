@@ -75,10 +75,12 @@ struct AsmLetters {
 AsmLetters asm_letters(bool x64)
 {
     if (x64)
-        return {.reg = "rqRQgabcdSDA",
-                .mem = "mogV",
-                .vector = "xv",
-                .immediate = "inIJKLMNOeZsg"};
+        return {
+            .reg = "rqRQgabcdSDA",
+            .mem = "mogV",
+            .vector =
+                "xvy", /* ("y": an MMX register; an 8-byte vector lives in an xmm register here) */
+            .immediate = "inIJKLMNOeZsg"};
     return {.reg = "rpg",
             .mem = "mQog",
             .vector = "wxy",
@@ -438,6 +440,13 @@ void asm_clobber_x64(const char *s, uint32_t *integer, uint32_t *vector,
             return;
     if (!strncmp(s, "st", 2)) /* (the x87 stack: x64_vir_asm_lower reads it) */
         return;
+    /* mm0-mm7: nothing here allocates an MMX register ("y" operands are in xmm registers) */
+    const char *mmx = s;
+    if (*mmx == '%')
+        mmx++;
+    if (mmx[0] == 'm' && mmx[1] == 'm' && mmx[2] >= '0' && mmx[2] <= '7' &&
+        !mmx[3])
+        return;
     *bad = true;
 }
 
@@ -778,8 +787,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         asm_alternative_choose(e, a, cons, VALLOCA(char, room + 1));
         /* (the x87 stack, rdx:rax: the direct emitter's) */
         for (uint32_t i = 0; i < nops; i++)
-            if (strpbrk(cons[i], "Yy") ||
-                (i < a->nout && strchr(cons[i], 'f')) ||
+            if (strchr(cons[i], 'Y') || (i < a->nout && strchr(cons[i], 'f')) ||
                 (strchr(cons[i], 'A') &&
                  codegen_type_size(c, N(a->ops[i].expr)->ty) > 16))
                 asm_fail(e, "an x86-64 constraint VIR does not take");
@@ -924,10 +932,11 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         }
         if (strpbrk(cs, letters.vector) && !reg_ok) {
             o->type = asm_vector_type(e, o->ast_type, &o->lane);
-            if (x64 &&
+            if (x64 && !strchr(cs, 'y') &&
                 codegen_type_is_vector(e->compile_context, o->ast_type) &&
                 codegen_type_size(e->compile_context, o->ast_type) == 8)
-                o->type = vir::Type::Void; /* (an mmx-sized vector) */
+                o->type =
+                    vir::Type::Void; /* (an mmx-sized vector, but for "y") */
             if (o->type == vir::Type::Void || (a->nlabel && x64))
                 asm_fail(e, "a vector output of this type, or of asm goto");
             o->kind = A64AsmOperandVectorRegister;
@@ -1077,10 +1086,10 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         if (strpbrk(cs, letters.vector) && !reg_ok && !spill) {
             vir::Type vt = asm_vector_type(e, o->ast_type, &o->lane);
 
-            if (x64 &&
+            if (x64 && !strchr(cs, 'y') &&
                 codegen_type_is_vector(e->compile_context, o->ast_type) &&
                 codegen_type_size(e->compile_context, o->ast_type) == 8)
-                vt = vir::Type::Void; /* (an mmx-sized vector) */
+                vt = vir::Type::Void; /* (an mmx-sized vector, but for "y") */
             if (vt == vir::Type::Void)
                 asm_fail(e, "a vector input of this type");
             o->kind = A64AsmOperandVectorRegister;
