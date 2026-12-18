@@ -4846,8 +4846,8 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         if (p.default_argument)
             added_defaults = true;
     VTRY_SET(r, refuse_unapplied_attributes(n, m));
-    EntityIndex c = m.qualifier;
-    if (!c || !m.has_id || m.aligned ||
+    const sema::Scope c = m.qualifier;
+    if (c.is_global() || !m.has_id || m.aligned ||
         (m.gnu_flags & (GnuFlag::Packed | GnuFlag::Used)))
         return not_supported_because(
             n, "dcl.fct.def.general",
@@ -4889,7 +4889,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
            and cv-qualifiers (its cv-qualifier-seq is const here, unlike a
            constructor's or destructor's) */
         e = overload_of_type(
-            declared_or_none(own_conversion_functions(class_of(c))), type,
+            declared_or_none(own_conversion_functions(c.to_class())), type,
             function_cv, function_ref);
     } else if (tokens.identifier(m.id) != entity_table[c].name) {
         /* [class.ctor]/1, [class.dtor]/1: a constructor's declarator-id
@@ -4920,7 +4920,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         /* [temp.inst]/15: a specialization's declaration whose
            noexcept-specifier is not instantiated yet (C++17 puts it in the
            type) is the one whose definition has the other */
-        for (sema::Function k : constructors_of(class_of(c))) {
+        for (sema::Function k : constructors_of(c.to_class())) {
             bool pending_spec =
                 entity_table[k].exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown &&
@@ -4940,7 +4940,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
                                resolved_exceptions(m.exceptions, type, {}),
                                constexpr_specified, inline_specified));
     if (added_defaults && !conversion && !m.destructor) {
-        VTRY_SET(r, added_special_defaults(n, class_of(c), function_of(e)));
+        VTRY_SET(r, added_special_defaults(n, c.to_class(), function_of(e)));
     }
     return special_member_body(n, body);
 }

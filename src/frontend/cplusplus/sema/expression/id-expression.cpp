@@ -791,7 +791,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                           "identifier nor an operator name",
                           "expr.prim.id.qual");
     }
-    EntityIndex c = scope.entity;
+    const sema::Scope c = scope.entity;
     if (auto enumeration = as_enumeration(c)) {
         /* an unscoped enumeration's enumerators are bound in it as well as
            in its enclosing scope (enum_specifier) */
@@ -820,11 +820,11 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         if (is_namespace(declared_or_none(c)))
             return named_entity(t, declared_of(overload_target_choice), m);
         return class_member_value(n, t, declared_of(overload_target_choice),
-                                  class_of(c), m);
+                                  c.to_class(), m);
     }
     if (!is_namespace(declared_or_none(c)) &&
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
-        VTRY(declared, named_assignment_operators(class_of(c), n));
+        VTRY(declared, named_assignment_operators(c.to_class(), n));
     }
     LookupResult found = lookup_qualified(scope_at(c), name, LookupFilter::Any);
     if (!is_namespace(declared_or_none(c)) &&
@@ -926,7 +926,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         /* [namespace.qual]/3: "if S(X, m) is the empty set, the program is
            ill-formed"; a name not found may be one a declaration analysis
            has no rules for declares */
-        if (!e && !c && builtin_spelled(name))
+        if (!e && c.is_global() && builtin_spelled(name))
             /* [lex.name]/3: a name spelled __builtin_ is the
                implementation's, declared at global namespace scope as
                [impl.clang] clang does, so ::__builtin_copysignl names it */
@@ -976,7 +976,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         return not_supported_because(
             n, "over.over",
             "a qualified overloaded function name without a call");
-    return class_member_value(n, t, declared_of(e), class_of(c), m);
+    return class_member_value(n, t, declared_of(e), c.to_class(), m);
 }
 
 /*

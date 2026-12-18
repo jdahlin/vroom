@@ -1498,18 +1498,18 @@ AnalysisResult SemanticAnalysis::friend_member_function(
     sema::Class c, SyntaxRef n, const DeclaratorMeaning &m, QualifiedType type,
     bool no_type, bool is_constexpr)
 {
-    EntityIndex k = m.qualifier;
+    const sema::Scope k = m.qualifier;
     uint32_t name = tokens.identifier(m.id);
     /* [expr.prim.lambda.closure]/2 ([impl.clang] "a member of a lambda
        should not be the target of a friend declaration"): a closure type's
        members are unspecified beyond what the standard names, and none
        is a friend's target */
-    if (k && entity_table[k].kind == Entity::Kind::ClassType &&
-        entity_table[k].details().lambda)
-        return closure_member_friend(n, c, class_of(k));
+    if (const Optional<sema::Class> closure = k.as_class();
+        closure && closure->is_lambda())
+        return closure_member_friend(n, c, *closure);
     if ((m.operator_function && m.allocation != AllocationFunction::None) ||
         m.literal_operator ||
-        (m.conversion_function && !friend_conversion_known(class_or_none(k))) ||
+        (m.conversion_function && !friend_conversion_known(k.as_class())) ||
         m.aligned || m.gnu_flags || c_language ||
         entity_table[k].kind != Entity::Kind::ClassType ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
@@ -1517,6 +1517,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
             n, "class.friend",
             "a friend member function of an unhandled form (such as a "
             "conversion function or allocation function)");
+    const sema::Class k_class = k.to_class();
     Optional<sema::Function> befriended;
     bool special = (m.destructor || no_type) && !m.conversion_function;
     bool assignment =
@@ -1533,8 +1534,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 "a friend conversion function of an unhandled form");
         QualifiedType to;
         VTRY(cr, qualified_conversion_type(n, conversion, to));
-        for (EntityIndex o :
-             overloads_of(own_conversion_functions(class_of(k))))
+        for (EntityIndex o : overloads_of(own_conversion_functions(k_class)))
             if (entity_table[o].kind == Entity::Kind::Function &&
                 signature(o).result() == to &&
                 entity_table[o].has_qualifiers(function_cv, function_ref))
@@ -1556,11 +1556,11 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 "a friend constructor or destructor with another name or with "
                 "cv-qualifiers");
         if (m.destructor) {
-            befriended = destructor_of(class_of(k));
+            befriended = destructor_of(k_class);
         } else {
             /* a constructor: by its parameters (an exception specification
                is not part of the match, [except.spec]/5 checks it) */
-            befriended = constructor_with_parameters(class_of(k), type);
+            befriended = constructor_with_parameters(k_class, type);
         }
     } else {
         EntityIndex first = entity_table.find(k, name);
@@ -1585,7 +1585,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 "member's");
     }
     if (!befriended && (special || assignment) && entity_table[k].defined &&
-        implicitly_declares(class_of(k), m.destructor, assignment, type)) {
+        implicitly_declares(k_class, m.destructor, assignment, type)) {
         /* the implicitly-declared member analysis has not declared yet: it
            is public, so the friendship changes no access.  This declaration
            must agree with the implicit one: [dcl.constexpr]/1 "If any
@@ -1607,7 +1607,6 @@ AnalysisResult SemanticAnalysis::friend_member_function(
            declaration, written without it, shall repeat ([impl.clang] an
            error there) */
         OwnedArray<sema::Class> subobjects;
-        const sema::Class k_class = class_of(k);
         subobject_classes(k_class, subobjects);
         if (edition < StandardEdition::Cplusplus11 && subobjects.empty() &&
             !m.exceptions.written) {

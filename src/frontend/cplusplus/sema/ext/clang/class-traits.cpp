@@ -364,21 +364,20 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         kind = type_table[t.unqualified()].kind;
     }
     bool is_class = kind == Type::Kind::ClassType;
-    EntityIndex c = {};
+    Optional<sema::Class> cls;
     if (is_class) {
-        c = type_table[t.unqualified()].entity;
-        complete_for_trait(class_of(c));
-        if (!entity_table[c].details().size)
+        cls = class_of(t);
+        complete_for_trait(*cls);
+        if (!cls->complete())
             return false;
     }
     answer = false;
-    Optional<sema::Class> cls = as_class(c);
     switch (static_cast<UnaryTraitKind>(which)) {
     case UnaryTraitKind::IsAbstract:
         answer = !array && is_class && abstract_class(t);
         return true;
     case UnaryTraitKind::IsFinal:
-        answer = !array && is_class && entity_table[c].final_;
+        answer = !array && is_class && entity_table[*cls].final_;
         return true;
     case UnaryTraitKind::IsStandardLayout: {
         /* [class.prop]/7: a scalar type is a standard-layout type
@@ -390,7 +389,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                      fundamental_of(t) != FundamentalType::Void;
             return true;
         }
-        return standard_layout_class(class_of(c), answer);
+        return standard_layout_class(*cls, answer);
     }
     /* a POD: trivial and standard-layout ([class.prop]); a scalar is */
     case UnaryTraitKind::IsPod: {
@@ -408,7 +407,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
            classes PODs */
         if (answer && is_class &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-            return pod_before_cxx11(class_of(c), answer);
+            return pod_before_cxx11(*cls, answer);
         return true;
     }
     /* [basic.types]/10 (literal_type), "unknown" is not answered */
@@ -467,7 +466,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
             answer = true;
             return true;
         }
-        return gnu_member_trait(which, class_of(c), answer);
+        return gnu_member_trait(which, *cls, answer);
     }
     /* [ext:clang_type_traits] the deprecated __has_trivial_move_* and
        __has_nothrow_* traits.  A scalar: true (an assignment of a const
@@ -517,7 +516,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
             answer = true;
             return true;
         }
-        return gnu_member_trait(which, class_of(c), answer);
+        return gnu_member_trait(which, *cls, answer);
     }
     case UnaryTraitKind::HasUniqueObjectRepresentations:
         if (kind == Type::Kind::LvalueReference ||
@@ -545,7 +544,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         if (array)
             return true;
         if (is_class)
-            return trivially_equality_comparable_class(class_of(c), answer);
+            return trivially_equality_comparable_class(*cls, answer);
         /* an enumeration is, unless an operator== of its namespace takes
            it: one whose parameter is the enumeration (or a reference to
            it) makes it not; one that takes only other enumerations cannot
@@ -586,7 +585,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         return true;
     case UnaryTraitKind::IsAggregate:
         /* [ext:clang_type_traits] a GNU or ext vector is one too */
-        answer = array || (is_class && is_aggregate(class_of(c))) ||
+        answer = array || (is_class && is_aggregate(*cls)) ||
                  kind == Type::Kind::Vector || kind == Type::Kind::ExtVector;
         return true;
     case UnaryTraitKind::IsEmpty:
@@ -605,8 +604,8 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                      fundamental_of(t) != FundamentalType::Void;
             return true;
         }
-        answer = class_trivially_copyable(class_of(c)) &&
-                 trivial_default_constructor(class_of(c));
+        answer =
+            class_trivially_copyable(*cls) && trivial_default_constructor(*cls);
         return true;
     case UnaryTraitKind::IsTriviallyCopyable:
         if (!is_class) {
@@ -616,7 +615,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                      fundamental_of(t) != FundamentalType::Void;
             return true;
         }
-        answer = class_trivially_copyable(class_of(c));
+        answer = class_trivially_copyable(*cls);
         return true;
     case UnaryTraitKind::IsTriviallyDestructible:
     case UnaryTraitKind::HasTrivialDestructor:
@@ -637,10 +636,9 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                destructor is trivial (clang's hasTrivialDestructor) */
             if (static_cast<UnaryTraitKind>(which) ==
                 UnaryTraitKind::HasTrivialDestructor) {
-                answer = trivial_or_deleted_destructor(class_of(c));
+                answer = trivial_or_deleted_destructor(*cls);
             } else {
-                answer = class_destructible(class_of(c), throws) &&
-                         !destroys(class_of(c));
+                answer = class_destructible(*cls, throws) && !destroys(*cls);
             }
         }
         return true;
@@ -660,7 +658,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         }
         {
             bool throws = false;
-            answer = class_destructible(class_of(c), throws);
+            answer = class_destructible(*cls, throws);
             if (static_cast<UnaryTraitKind>(which) ==
                     UnaryTraitKind::IsNothrowDestructible &&
                 throws)
