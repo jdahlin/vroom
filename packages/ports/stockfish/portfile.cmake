@@ -1,6 +1,5 @@
-# Stockfish with its own Makefile.  The compiler is v++ in the *-vcc triplets
-# (the vcc build in $VCC_BUILD, default build/linux/src of the checkout) and
-# clang++ in the stock triplets, which are the reference.
+# Stockfish with its own Makefile, built by v++ (the vcc build in $VCC_BUILD, default
+# build/linux/src of the checkout).
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO official-stockfish/Stockfish
@@ -29,14 +28,9 @@ if(DEFINED ENV{VCC_BUILD})
 else()
     get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
 endif()
-if(VCPKG_CHAINLOAD_TOOLCHAIN_FILE MATCHES "vcc-toolchain")
-    set(SF_CXX "${vcc_bin}/v++")
-    # libc++: libstdc++'s <iostream> is refused ([temp.dep.candidate]) and four TUs hang, TODO.md T-packages-libstdcxx
-    set(SF_STDLIB -stdlib=libc++)
-else()
-    set(SF_CXX clang++)
-    set(SF_STDLIB "")
-endif()
+set(SF_CXX "${vcc_bin}/v++")
+# libc++: libstdc++'s <iostream> is refused ([temp.dep.candidate]) and four TUs hang, TODO.md T-packages-libstdcxx
+set(SF_STDLIB -stdlib=libc++)
 
 set(dir "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")
 file(REMOVE_RECURSE "${dir}")
