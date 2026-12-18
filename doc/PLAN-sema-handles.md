@@ -113,3 +113,29 @@ enumerator (sema::Enumerator).  Left, each needing a decision:
 - scopes: the parameters that name a scope (0 is the global namespace)
   take sema::Scope; those where 0 means none are left.
 - held entity or some kind, never "no entity": sema::Declared.
+
+## SEP-2 status (typed handles in sema/basic), 2026-12-18
+
+On top of #1449 (8bcc680e3b), PR #1450.  Counts in `sema/basic`, before ->
+after: name-lookup.cpp EntityIndex 82 -> 55, raw `for (EntityIndex` loops
+17 -> 10; literal-types.cpp 4 -> 3; allocation-functions.cpp 5 -> 7 (the
+helper's signature, held names stay raw); translation-unit.cpp 48 -> 48.
+
+- B1 done: `implicit_default_constexpr` converts once; the implicit
+  allocation function's duplicate search is `find_declared_overload`.  Not
+  done: tests of a user declaration before and after the implicit one.
+- B2 done: `lookup_in_namespace`, `declared_around`,
+  `lookup_unqualified_chain` (`VisibleNamespace`, the directive-closure
+  cache and `common_namespace` hold Scopes).  Tests:
+  `namespace.qual-using-directive-search`, `basic.lookup-horizon-and-shadowing`.
+- B3 done: `associated_with`, `associated_namespaces` and eight callers hold
+  `OwnedArray<Class>` / `OwnedArray<Scope>`; `walked` stays raw until a
+  work item's kind is checked.  Test: `basic.lookup-adl-associated-sets`.
+- B4 audited, no change: every remaining `overloads_of` loop in sema/basic
+  (`all_past_horizon`, `note_visibility`, the late-declaration scan, ADL's
+  hidden-friend visibility) walks a chain that can hold a held template name
+  or a non-function, so none has a head and links that are all functions.
+- Not done: B5 (translation-unit.cpp: unit-local reads, typed prior
+  declarations through declare/linked_function/redeclares, block-scope walks),
+  B6 (syntax-audit fixtures, cxx-spec/unsupported/mangle suites, OpenTTD
+  instruction/RSS comparison), B0's classification table.
