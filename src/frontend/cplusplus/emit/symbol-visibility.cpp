@@ -113,7 +113,7 @@ static bool instantiation_visibility_decides(const SemanticAnalysis &a,
         return false;
     if (x.details().explicitly_instantiated ==
             EntityDetails::InstantiationKind::None &&
-        !a.is_explicit_specialization(k))
+        !a.is_explicit_specialization(a.class_of(k)))
         return false;
     return flag_visibility(x.gnu_flags) >= 0 ||
            x.gnu_flags.any(gnu_type_visibility_default);
