@@ -219,7 +219,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     /* [class.friend]/2, [class.access]/6: the template-head of a friend
        function template belongs to the befriended entity */
     ClassHeadContext befriended_head;
-    if (is_namespace(outer) && !function_state.active) {
+    if (is_namespace(declared_or_none(outer)) && !function_state.active) {
         SyntaxElement id = DeclaratorParts::of_declaration(definition).id;
         if (id && id.is_identifier()) {
             befriended_head.scope = outer;

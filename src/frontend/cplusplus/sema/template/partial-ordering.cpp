@@ -1113,7 +1113,7 @@ bool SemanticAnalysis::fold_atom(SyntaxElement e, EntityIndex scope,
     if (!conjunction && !parts[2].is(PreprocessingOpOrPunc::BarBar))
         return false;
     OwnedArray<uint64_t> pattern;
-    constraint_atoms(parts[written], scope, env, pattern, depth + 1);
+    constraint_atoms(parts[written], scope_at(scope), env, pattern, depth + 1);
     uint64_t atom = 0x84222325cbf29ce4ull;
     if (conjunction)
         atom = 0x9ce484222325cbf2ull;

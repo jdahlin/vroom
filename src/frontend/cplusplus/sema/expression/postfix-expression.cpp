@@ -3214,10 +3214,11 @@ bool SemanticAnalysis::expanded_pack_size(TemplateRef ft, uint32_t k,
     SyntaxElement specifiers = first_element(
         template_parameter_nodes[f.first_parameter + k].elements());
     /* the enclosing specialization's packs, as the parameter sees them */
-    ScopedValue in_scope(
+    ScopedValue<sema::Scope> in_scope(
         current_scope,
-        entity_table[template_parameter_entities[f.first_parameter + k]]
-            .enclosing);
+        scope_at(
+            entity_table[template_parameter_entities[f.first_parameter + k]]
+                .enclosing));
     return expansion_count(specifiers.first_token(), specifiers.end_token(),
                            size);
 }

@@ -2533,7 +2533,7 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
                 named = f.template_entity;
             /* (one not declared before is recorded by its name) */
             if (!named) {
-                if (friend_names_class(f, friend_function_head.scope,
+                if (friend_names_class(f, scope_at(friend_function_head.scope),
                                        friend_function_head.name) &&
                     as_member_of(f.granting))
                     return true;

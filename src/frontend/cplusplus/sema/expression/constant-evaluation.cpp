@@ -11736,7 +11736,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
             const Entity &x = entity_table[v.designator];
             EntityIndex member = class_members[x.first_member + i];
             /* (an unnamed bit-field has no element of the list) */
-            if (!initializer_member(member))
+            if (!initializer_member(field_of(member)))
                 continue;
             et = entity_table[member].type;
         }

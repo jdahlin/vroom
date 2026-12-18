@@ -3419,7 +3419,8 @@ bool SemanticAnalysis::defined_by_class_pattern(EntityIndex e) const
     if (!first || !owner.instantiation)
         return false;
     const InstantiationRecord &record = instantiations[owner.instantiation];
-    TemplateRef pattern = template_record(record.template_entity);
+    TemplateRef pattern =
+        template_record(template_name_of(record.template_entity));
     if (record.pattern)
         pattern = TemplateRef::from_number(record.pattern);
     if (!pattern || !function_templates[pattern].definition)
