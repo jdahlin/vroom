@@ -806,9 +806,32 @@ CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc)
 
 /* ---------------- expressions: primary and postfix ---------------- */
 
+/* a generic association that is only a builtin's name (_Generic(x, int: __builtin_bswap32, ...)(x)): clang
+   accepts it when the selected one is called, the call being built then; consumed, nullptr when it is not one */
+static const cc::Builtin *generic_builtin_name_take(cc::Context *c)
+{
+    pp::Ptok *t = cc::tok(c);
+    const cc::Builtin *b = nullptr;
+
+    if (t->kind != lex::LexTokenIdentifier || cc::symbol_lookup(c, t->id))
+        return nullptr;
+    int next = cc::token_peek(c, 1)->kind;
+    if (next != lex::LexTokenComma && next != lex::LexTokenRightParen)
+        return nullptr;
+    b = cc::builtin_lookup(t->id);
+    if (b && !CC_X86_64(c) && !strncmp(b->name, "__builtin_ia32_", 15))
+        b = nullptr;
+    if (b && CC_X86_64(c) && !strncmp(b->name, "__builtin_arm_", 14))
+        b = nullptr;
+    if (b)
+        cc::next(c);
+    return b;
+}
+
 static uint32_t generic_selection_parse(cc::Context *c, uint32_t loc)
 {
     uint32_t ctl = 0, chosen = 0, def = 0;
+    const cc::Builtin *chosen_builtin = nullptr, *def_builtin = nullptr;
     cc::AstQualifiedType ct = 0;
     uint32_t open = cc::token_expect_left_paren(c);
 
@@ -823,23 +846,45 @@ static uint32_t generic_selection_parse(cc::Context *c, uint32_t loc)
         if (cc::token_is_keyword(c, cc::KW_default)) {
             cc::next(c);
             cc::token_expect(c, lex::LexTokenColon, "':'");
-            e = cc::assignment_parse(c);
+            def_builtin = cc::generic_builtin_name_take(c);
+            if (def_builtin) {
+                e = cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt),
+                                         loc);
+            } else {
+                e = cc::assignment_parse(c);
+            }
             def = e;
         } else {
             cc::AstQualifiedType t = cc::type_name_parse(c);
 
             cc::token_expect(c, lex::LexTokenColon, "':'");
-            e = cc::assignment_parse(c);
+            const cc::Builtin *named = cc::generic_builtin_name_take(c);
+            if (named) {
+                e = cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt),
+                                         loc);
+            } else {
+                e = cc::assignment_parse(c);
+            }
             if (!chosen &&
                 cc::type_is_compatible(c, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
                                        ct) &&
-                AST_QUALIFIED_TYPE_QUALIFIERS(t) == 0)
+                AST_QUALIFIED_TYPE_QUALIFIERS(t) == 0) {
                 chosen = e;
+                chosen_builtin = named;
+            }
         }
     }
     cc::token_expect_match(c, lex::LexTokenRightParen, open);
-    if (!chosen)
+    if (!chosen) {
         chosen = def;
+        chosen_builtin = def_builtin;
+    }
+    if (chosen_builtin) {
+        if (cc::token_is(c, lex::LexTokenLeftParen))
+            return cc::builtin_call_build(c, chosen_builtin, loc);
+        cc::report_error(c, loc, "builtin functions must be directly called");
+        return cc::node_error_new(c, loc);
+    }
     if (!chosen) {
         pp::DiagSpan r = cc::node_range(c, ctl);
 

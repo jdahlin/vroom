@@ -36,7 +36,7 @@ file(MAKE_DIRECTORY "${build}")
 vcpkg_execute_required_process(
     COMMAND "${SOURCE_PATH}/configure" --cc=${QEMU_CC} --cxx=${QEMU_CXX} --host-cc=${QEMU_CC}
         --prefix=${CURRENT_PACKAGES_DIR} --target-list=x86_64-linux-user --disable-system --disable-docs
-        --disable-werror --disable-download --python=${PYTHON3}
+        --disable-werror --python=${PYTHON3}
     WORKING_DIRECTORY "${build}"
     LOGNAME configure-${TARGET_TRIPLET})
 vcpkg_execute_required_process(COMMAND ninja WORKING_DIRECTORY "${build}" LOGNAME build-${TARGET_TRIPLET})
