@@ -58,7 +58,7 @@ TokenIndex CEmitter::parameter_token(EntityIndex e, TokenIndex first,
 
 /* [impl.clang] clang reports a result where the return type is written and
    a parameter at its name */
-void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
+void CEmitter::psabi_definition(sema::Declared e, uint32_t s,
                                 const SemanticNode &body,
                                 const OwnedArray<uint32_t> &parameters)
 {

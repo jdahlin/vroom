@@ -265,13 +265,14 @@ uint32_t CEmitter::ms_throw_info(QualifiedType object, TokenIndex at,
                 return fail("a thrown class whose copy constructor is not "
                             "known on the Microsoft ABI",
                             at);
-            copy_symbol = special_callee(copy, at);
+            copy_symbol = special_callee(analysis.declared_of(copy), at);
             if (!copy_symbol)
                 return 0;
         }
         EntityIndex destructor = element_destructor(object, element);
         if (destructor) {
-            destructor_symbol = special_callee(destructor, at);
+            destructor_symbol =
+                special_callee(analysis.declared_of(destructor), at);
             if (!destructor_symbol)
                 return 0;
         }

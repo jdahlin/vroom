@@ -205,7 +205,8 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                     cc::ast_builder_toplevel(c, pure_virtual);
                 }
                 target = pure_virtual;
-            } else if (deleting && !deleting_destructor(f, at, false)) {
+            } else if (deleting && !deleting_destructor(analysis.declared_of(f),
+                                                        at, false)) {
                 return false;
             } else if (vcall || adjustment || result) {
                 int variant = 2;
@@ -215,9 +216,9 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                    where it is, as when its slot is called directly */
                 uint32_t body = 0;
                 if (destructor)
-                    body = special_callee(f, at);
+                    body = special_callee(analysis.declared_of(f), at);
                 else
-                    body = symbol(f, at);
+                    body = symbol(analysis.declared_of(f), at);
                 if (!body)
                     return false;
                 target = thunk(analysis.function_of(f), adjustment, at, vcall,
@@ -225,9 +226,9 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
             } else if (deleting) {
                 target = deleting_symbols[f];
             } else if (destructor) {
-                target = special_callee(f, at);
+                target = special_callee(analysis.declared_of(f), at);
             } else {
-                target = symbol(f, at);
+                target = symbol(analysis.declared_of(f), at);
             }
             if (!target)
                 return false;

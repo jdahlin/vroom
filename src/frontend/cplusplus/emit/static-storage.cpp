@@ -15,7 +15,7 @@ namespace cplusplus::emission
  * pointer to data member without an initializer gets it; one inside a
  * class or array that is not constant-initialized is not lowered.
  */
-bool CEmitter::static_zero_initialization(EntityIndex e, uint32_t s,
+bool CEmitter::static_zero_initialization(sema::Declared e, uint32_t s,
                                           TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];
@@ -129,7 +129,7 @@ void CEmitter::declare_atexit(bool thread_local_var)
    is called when the shared object d is unloaded": the complete object
    destructor of the object at address object, registered for
    __dso_handle's module, as clang does */
-void CEmitter::static_destruction(EntityIndex e, TokenIndex at)
+void CEmitter::static_destruction(sema::Declared e, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
@@ -140,7 +140,7 @@ void CEmitter::static_destruction(EntityIndex e, TokenIndex at)
     uint32_t s = symbol(e, at);
     if (!s)
         return;
-    uint32_t d = special_callee(destructor, at);
+    uint32_t d = special_callee(analysis.declared_of(destructor), at);
     if (!d)
         return;
     declare_atexit(x.c11_thread_local);
@@ -162,7 +162,7 @@ void CEmitter::static_destruction(EntityIndex e, TokenIndex at)
 
 /* [abi:guards]: the guard variable of local static e (in function), made
    once; 0 after a failure */
-uint32_t CEmitter::guard_symbol(EntityIndex e, EntityIndex function,
+uint32_t CEmitter::guard_symbol(sema::Declared e, EntityIndex function,
                                 TokenIndex at)
 {
     bool weak_guard = analysis.entity_table[function].inline_ &&
@@ -225,7 +225,7 @@ uint32_t CEmitter::guard_symbol(EntityIndex e, EntityIndex function,
    the lowering did not reach the declaration (it stopped at a construct of
    its own it does not handle): what guarded_initialization declares as it
    goes */
-bool CEmitter::guarded_static_symbols(EntityIndex e)
+bool CEmitter::guarded_static_symbols(sema::Declared e)
 {
     EntityIndex function = enclosing_function(e);
     if (!function)
@@ -264,7 +264,7 @@ bool CEmitter::guarded_static_symbols(EntityIndex e)
  */
 /* the function initializing the static variable e (or, only_destroy,
    registering its destruction), its call appended to initializers */
-bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
+bool CEmitter::global_initializer(sema::Declared e, bool only_destroy)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &init = node(x.definition);
@@ -330,7 +330,7 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
                             .constant = only_destroy});
 }
 
-bool CEmitter::needs_thread_wrapper(EntityIndex e)
+bool CEmitter::needs_thread_wrapper(sema::Declared e)
 {
     /* (Microsoft ABI) no _ZTH/_ZTW: a thread-local another translation unit
        defines is reached directly, through the TLS directory */
@@ -342,7 +342,7 @@ bool CEmitter::needs_thread_wrapper(EntityIndex e)
 
 /* the symbol prefix + the encoding of variable e's name ([abi:mangling]
    special names: TH, TW), of type f, with the variable's linkage */
-uint32_t CEmitter::thread_symbol(EntityIndex e, const char *prefix,
+uint32_t CEmitter::thread_symbol(sema::Declared e, const char *prefix,
                                  cc::AstQualifiedType f, TokenIndex at)
 {
     OwnedBuffer symbol_name;
@@ -402,7 +402,7 @@ void CEmitter::mark_used(const OwnedArray<uint32_t> &callees)
    units may name through _ZTW: its wrapper only returns the object.  Not an
    inline variable's (clang emits none; an implicit instantiation's it
    does), nor on Darwin */
-bool CEmitter::exports_thread_wrapper(EntityIndex e)
+bool CEmitter::exports_thread_wrapper(sema::Declared e)
 {
     return constants.exports_thread_wrapper(e, target_id == pp::PpDarwin);
 }
@@ -411,7 +411,7 @@ bool CEmitter::exports_thread_wrapper(EntityIndex e)
    wrapper defined: run the initialization (an _ZTH another translation
    unit may not define; none where there is nothing to run), return the
    thread's object, or what a reference refers to */
-size_t CEmitter::thread_entry(EntityIndex e, TokenIndex at)
+size_t CEmitter::thread_entry(sema::Declared e, TokenIndex at)
 {
     for (size_t i = 0; i < thread_variables.size(); i++)
         if (thread_variables[i].variable == e)
@@ -455,7 +455,7 @@ size_t CEmitter::thread_entry(EntityIndex e, TokenIndex at)
 
 /* what _ZTW of variable e, lowered to type t, returns: a reference is
    already the pointer to what it refers to */
-cc::AstQualifiedType CEmitter::thread_result(EntityIndex e,
+cc::AstQualifiedType CEmitter::thread_result(sema::Declared e,
                                              cc::AstQualifiedType t)
 {
     if (is_reference(analysis.entity_table[e].type))
@@ -465,7 +465,7 @@ cc::AstQualifiedType CEmitter::thread_result(EntityIndex e,
 
 /* the definition of thread_local variable e that code initializes or
    destroys: its function, and what _ZTH does */
-bool CEmitter::thread_initializer(EntityIndex e)
+bool CEmitter::thread_initializer(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     TokenIndex at = {};
