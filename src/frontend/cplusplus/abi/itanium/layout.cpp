@@ -48,8 +48,9 @@ uint64_t align_up(uint64_t n, uint64_t alignment)
 
 /* the class a base class subobject or a data member is an object of,
    through any array bounds; 0 for a member that is no class object */
-EntityIndex class_of_component(const SemanticAnalysis &a, const Entity &m)
+EntityIndex class_of_component(const Entity &m)
 {
+    const SemanticAnalysis &a = sema::current_analysis();
     QualifiedType t = m.type;
     while (a.type_table[t.unqualified()].kind == Type::Kind::Array)
         t = a.type_table[t.unqualified()].operand;
@@ -64,8 +65,9 @@ EntityIndex class_of_component(const SemanticAnalysis &a, const Entity &m)
  * ([intro.object]/7: potentially-overlapping); [impl.clang] one of class
  * type only, an array's elements are laid out as any member's.
  */
-bool potentially_overlapping_class(const SemanticAnalysis &a, const Entity &m)
+bool potentially_overlapping_class(const Entity &m)
 {
+    const SemanticAnalysis &a = sema::current_analysis();
     return m.no_unique_address &&
            a.type_table[m.type.unqualified()].kind == Type::Kind::ClassType;
 }
@@ -76,8 +78,9 @@ bool potentially_overlapping_class(const SemanticAnalysis &a, const Entity &m)
  * A base class that is not empty is among the class's members
  * (entity::base_subobject).
  */
-bool empty_class(const SemanticAnalysis &a, EntityIndex c)
+bool empty_class(EntityIndex c)
 {
+    const SemanticAnalysis &a = sema::current_analysis();
     const Entity &x = a.entity_table[c];
     /* "no virtual functions": a dynamic class has its virtual table
        pointer */
@@ -87,12 +90,12 @@ bool empty_class(const SemanticAnalysis &a, EntityIndex c)
         const Entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.details().bit_width)
             continue;
-        if (m.base_subobject && empty_class(a, class_of_component(a, m)))
+        if (m.base_subobject && empty_class(class_of_component(m)))
             continue;
         /* [impl.clang] [dcl.attr.nouniqueaddr]: a potentially-overlapping
            member of an empty class's type takes no bytes of its own */
-        if (m.no_unique_address && potentially_overlapping_class(a, m) &&
-            empty_class(a, class_of_component(a, m)))
+        if (m.no_unique_address && potentially_overlapping_class(m) &&
+            empty_class(class_of_component(m)))
             continue;
         return false;
     }
@@ -111,16 +114,18 @@ bool empty_class(const SemanticAnalysis &a, EntityIndex c)
 /* [impl.clang] a special member that is implicit, or deleted or defaulted on
    its first declaration, is no user-declared one here (clang's isPOD:
    class Friend { Friend() = default; } has data size 1) */
-static bool keeps_pod(const SemanticAnalysis &a, EntityIndex f)
+static bool keeps_pod(EntityIndex f)
 {
+    const SemanticAnalysis &a = sema::current_analysis();
     const Entity &x = a.entity_table[f];
     return x.implicit || x.deleted || a.function_of(f).defaulted_as_declared();
 }
 
-bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)
+bool pod_for_layout(EntityIndex c)
 {
+    const SemanticAnalysis &a = sema::current_analysis();
     const Entity &x = a.entity_table[c];
-    if ((x.details().destructor && !keeps_pod(a, x.details().destructor)) ||
+    if ((x.details().destructor && !keeps_pod(x.details().destructor)) ||
         x.details().base_count ||
         a.user_provided_copy_assignment(a.class_of(c)) || x.details().dynamic)
         return false;
@@ -129,7 +134,7 @@ bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)
     if (a.has_user_constructor_template(a.class_of(c)))
         return false;
     for (EntityIndex k : a.constructors_of(x))
-        if (!keeps_pod(a, k))
+        if (!keeps_pod(k))
             return false;
     for (EntityIndex member_index : a.members_of(x)) {
         const Entity &m = a.entity_table[member_index];
@@ -145,8 +150,8 @@ bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)
         if (kind == Type::Kind::LvalueReference ||
             kind == Type::Kind::RvalueReference)
             return false;
-        EntityIndex of = class_of_component(a, m);
-        if (of && !pod_for_layout(a, of))
+        EntityIndex of = class_of_component(m);
+        if (of && !pod_for_layout(of))
             return false;
     }
     return true;
@@ -235,26 +240,26 @@ class ClassLayout
     /* whether class `of` or any of its subobjects is an empty class */
     bool has_empty_subobject(EntityIndex of, bool complete) const
     {
-        if (empty_class(analysis, of))
+        if (empty_class(of))
             return true;
         const Entity &x = table[of];
         for (EntityIndex base : analysis.bases_of(x)) {
             const Entity &b = table[base];
             if (b.virtual_base)
                 continue;
-            if (has_empty_subobject(class_of_component(analysis, b), false))
+            if (has_empty_subobject(class_of_component(b), false))
                 return true;
         }
         for (uint32_t i = 0; complete && i < x.details().virtual_base_count;
              i++) {
             const Entity &b = table[analysis.class_virtual_bases
                                         [x.details().first_virtual_base + i]];
-            if (has_empty_subobject(class_of_component(analysis, b), false))
+            if (has_empty_subobject(class_of_component(b), false))
                 return true;
         }
         for (EntityIndex member : analysis.members_of(x)) {
             const Entity &m = table[member];
-            EntityIndex inner = class_of_component(analysis, m);
+            EntityIndex inner = class_of_component(m);
             if (!inner || m.base_subobject)
                 continue;
             if (has_empty_subobject(inner, true))
@@ -317,8 +322,8 @@ bool ClassLayout::each_subobject(EntityIndex of, uint64_t at, bool complete,
         /* a virtual base is placed by the most derived class (III) */
         if (b.virtual_base)
             continue;
-        if (!each_subobject(class_of_component(analysis, b),
-                            at + b.details().offset, false, f))
+        if (!each_subobject(class_of_component(b), at + b.details().offset,
+                            false, f))
             return false;
     }
     /* a complete object (a member's) has its virtual bases too */
@@ -326,13 +331,13 @@ bool ClassLayout::each_subobject(EntityIndex of, uint64_t at, bool complete,
         const Entity &b =
             table[analysis
                       .class_virtual_bases[x.details().first_virtual_base + i]];
-        if (!each_subobject(class_of_component(analysis, b),
-                            at + b.details().offset, false, f))
+        if (!each_subobject(class_of_component(b), at + b.details().offset,
+                            false, f))
             return false;
     }
     for (EntityIndex member_index : analysis.members_of(x)) {
         const Entity &m = table[member_index];
-        EntityIndex inner = class_of_component(analysis, m);
+        EntityIndex inner = class_of_component(m);
         if (!inner || m.base_subobject || !has_empty_subobject(inner, true))
             continue;
         uint64_t element = table[inner].object_size();
@@ -356,7 +361,7 @@ bool ClassLayout::conflicts(EntityIndex of, uint64_t at, bool complete)
 {
     bool found = false;
     each_subobject(of, at, complete, [&](EntityIndex d, uint64_t offset) {
-        if (!empty_class(analysis, d))
+        if (!empty_class(d))
             return true;
         for (auto &empty_subobject : empty_subobjects)
             if (empty_subobject.of == d && empty_subobject.offset == offset) {
@@ -372,7 +377,7 @@ bool ClassLayout::conflicts(EntityIndex of, uint64_t at, bool complete)
 void ClassLayout::record(EntityIndex of, uint64_t at, bool complete)
 {
     each_subobject(of, at, complete, [&](EntityIndex d, uint64_t offset) {
-        if (empty_class(analysis, d))
+        if (empty_class(d))
             empty_subobjects.append(EmptySubobject{.of = d, .offset = offset});
         return true;
     });
@@ -429,9 +434,9 @@ static uint64_t nonvirtual_size(SemanticAnalysis &analysis, EntityIndex of)
         const Entity &b = table[base_index];
         if (b.virtual_base)
             continue;
-        EntityIndex bc = class_of_component(analysis, b);
+        EntityIndex bc = class_of_component(b);
         uint64_t to = b.details().offset + table[bc].object_size();
-        if (!empty_class(analysis, bc))
+        if (!empty_class(bc))
             to = b.details().offset + nonvirtual_size(analysis, bc);
         common::keep_max(end, to);
     }
@@ -450,7 +455,7 @@ static uint64_t nonvirtual_size(SemanticAnalysis &analysis, EntityIndex of)
  */
 const char *ClassLayout::base(Entity &b)
 {
-    EntityIndex of = class_of_component(analysis, b);
+    EntityIndex of = class_of_component(b);
     const Entity &d = table[of];
     uint64_t base_alignment = d.details().alignment;
     if (d.details().virtual_base_count)
@@ -460,7 +465,7 @@ const char *ClassLayout::base(Entity &b)
         base_alignment > table[c].details().max_field_alignment)
         base_alignment = table[c].details().max_field_alignment;
     raise_alignment(base_alignment);
-    bool empty = empty_class(analysis, of);
+    bool empty = empty_class(of);
     uint64_t at = 0;
     if (!empty)
         at = align_up(data_size(), base_alignment);
@@ -558,7 +563,7 @@ void ClassLayout::bit_field(Entity &m, bool packed)
 void ClassLayout::potentially_overlapping_member(Entity &m, EntityIndex of,
                                                  uint64_t member_alignment)
 {
-    if (empty_class(analysis, of)) {
+    if (empty_class(of)) {
         table.set(m, &EntityDetails::offset, 0);
         if (conflicts(of, 0, true)) {
             table.set(m, &EntityDetails::offset,
@@ -611,8 +616,8 @@ const char *ClassLayout::data_member(Entity &m)
         /* (an array of such a class stays packed, and so does every field
            on Darwin, as in clang) */
         kind == Type::Kind::ClassType && !analysis.packs_non_pod_fields()) {
-        EntityIndex of = class_of_component(analysis, m);
-        if (of && !pod_for_layout(analysis, of)) {
+        EntityIndex of = class_of_component(m);
+        if (of && !pod_for_layout(of)) {
             if (!table[of].gnu_flags.has(GnuFlag::Packed))
                 m.gnu_flags -= GnuFlag::Packed;
         }
@@ -644,8 +649,8 @@ const char *ClassLayout::data_member(Entity &m)
     } else {
         /* [abi:class-types] II: a member of class type (each element of
            an array of them) that conflicts moves by its alignment */
-        EntityIndex of = class_of_component(analysis, m);
-        if (potentially_overlapping_class(analysis, m)) {
+        EntityIndex of = class_of_component(m);
+        if (potentially_overlapping_class(m)) {
             potentially_overlapping_member(m, of, member_alignment);
             if (too_many)
                 return "class.derived";
@@ -770,7 +775,7 @@ void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
     const Entity &x = table[of];
     for (EntityIndex base_index : analysis.bases_of(x)) {
         const Entity &b = table[base_index];
-        EntityIndex k = class_of_component(analysis, b);
+        EntityIndex k = class_of_component(b);
         if (!b.virtual_base) {
             indirect_primary_bases(k, anchor, offset + b.details().offset,
                                    claims, visited);
@@ -959,7 +964,7 @@ const char *ClassLayout::finalization()
     if (!x.details().size)
         table.set(x, &EntityDetails::size, alignment);
     table.set(x, &EntityDetails::data_size, data_size());
-    if (pod_for_layout(analysis, c))
+    if (pod_for_layout(c))
         table.set(x, &EntityDetails::data_size, x.object_size());
     if (!x.details().virtual_base_count) {
         table.set(x, &EntityDetails::nv_size, x.details().data_size);

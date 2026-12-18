@@ -163,10 +163,10 @@ struct MicrosoftNames {
 
 /* [msvc.named] A named class within named namespace or class scopes (a declared-only class too: the key is its declaration's). Incomplete
    classes, local classes, and specializations require additional rules. */
-static bool microsoft_class(const SemanticAnalysis &analysis,
-                            TokenStream &tokens, EntityIndex e,
+static bool microsoft_class(TokenStream &tokens, EntityIndex e,
                             MicrosoftNames &names)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     if (x.kind != Entity::Kind::ClassType || !x.name || x.instantiation ||
         x.template_record)
@@ -200,9 +200,9 @@ static bool microsoft_class(const SemanticAnalysis &analysis,
 }
 
 /* [msvc.named] MSVC uses W4 for named enum types regardless of their underlying type. */
-static bool microsoft_enum(const SemanticAnalysis &analysis, EntityIndex e,
-                           MicrosoftNames &names)
+static bool microsoft_enum(EntityIndex e, MicrosoftNames &names)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
     if (x.kind != Entity::Kind::Enumeration || !x.name || x.instantiation ||
         x.template_record)
@@ -224,32 +224,29 @@ static bool microsoft_enum(const SemanticAnalysis &analysis, EntityIndex e,
     return true;
 }
 
-static bool microsoft_named_type(const SemanticAnalysis &analysis,
-                                 TokenStream &tokens, const Type &type,
+static bool microsoft_named_type(TokenStream &tokens, const Type &type,
                                  MicrosoftNames &names)
 {
     if (type.kind == Type::Kind::ClassType)
-        return microsoft_class(analysis, tokens, type.entity, names);
+        return microsoft_class(tokens, type.entity, names);
     if (type.kind == Type::Kind::Enumeration)
-        return microsoft_enum(analysis, type.entity, names);
+        return microsoft_enum(type.entity, names);
     return false;
 }
 
-static bool microsoft_result(const SemanticAnalysis &analysis,
-                             TokenStream &tokens, MicrosoftNames &names,
+static bool microsoft_result(TokenStream &tokens, MicrosoftNames &names,
                              QualifiedType result, unsigned depth);
-static bool microsoft_parameters(const SemanticAnalysis &analysis,
-                                 TokenStream &tokens, MicrosoftNames &names,
+static bool microsoft_parameters(TokenStream &tokens, MicrosoftNames &names,
                                  TypeIndex function, unsigned depth,
                                  bool nested);
 
 /* [msvc.cv] Encode indirection to a fundamental or supported class type, including
    cv-qualified nested pointers. Bound recursion independently of the parser. */
-static bool microsoft_indirection(const SemanticAnalysis &analysis,
-                                  TokenStream &tokens, MicrosoftNames &names,
+static bool microsoft_indirection(TokenStream &tokens, MicrosoftNames &names,
                                   QualifiedType t, common::Buffer *out,
                                   unsigned depth = 0)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     if (depth >= 64 || t.cv().raw() > 3)
         return false;
     const Type &type = analysis.type_table[t.unqualified()];
@@ -269,11 +266,9 @@ static bool microsoft_indirection(const SemanticAnalysis &analysis,
         else
             return false;
         common::buffer_string_append(out, "6A");
-        return microsoft_result(analysis, tokens, names, pointee.operand,
-                                depth + 1) &&
-               microsoft_parameters(analysis, tokens, names,
-                                    type.operand.unqualified(), depth + 1,
-                                    true);
+        return microsoft_result(tokens, names, pointee.operand, depth + 1) &&
+               microsoft_parameters(tokens, names, type.operand.unqualified(),
+                                    depth + 1, true);
     }
     switch (type.kind) {
     case Type::Kind::Pointer: {
@@ -300,11 +295,11 @@ static bool microsoft_indirection(const SemanticAnalysis &analysis,
     char cv = static_cast<char>('A' + type.operand.cv().raw());
     common::buffer_append(out, &cv, 1);
     if (pointee.kind == Type::Kind::Pointer)
-        return microsoft_indirection(analysis, tokens, names, type.operand, out,
+        return microsoft_indirection(tokens, names, type.operand, out,
                                      depth + 1);
     if (pointee.kind == Type::Kind::ClassType ||
         pointee.kind == Type::Kind::Enumeration)
-        return microsoft_named_type(analysis, tokens, pointee, names);
+        return microsoft_named_type(tokens, pointee, names);
     if (pointee.kind != Type::Kind::Fundamental)
         return false;
     const char *code = microsoft_fundamental(pointee.fundamental);
@@ -317,10 +312,10 @@ static bool microsoft_indirection(const SemanticAnalysis &analysis,
 
 /* [msvc.function] Function types share the parameter back-reference table with their
    enclosing signature, including parameter types encountered inside them. */
-static bool microsoft_result(const SemanticAnalysis &analysis,
-                             TokenStream &tokens, MicrosoftNames &names,
+static bool microsoft_result(TokenStream &tokens, MicrosoftNames &names,
                              QualifiedType result, unsigned depth)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     if (depth >= 64)
         return false;
     const Type &r = analysis.type_table[result.unqualified()];
@@ -335,17 +330,16 @@ static bool microsoft_result(const SemanticAnalysis &analysis,
         if (result.cv() != cv_none)
             return false;
         common::buffer_string_append(names.out, "?A");
-        return microsoft_named_type(analysis, tokens, r, names);
+        return microsoft_named_type(tokens, r, names);
     }
-    return microsoft_indirection(analysis, tokens, names, result, names.out,
-                                 depth + 1);
+    return microsoft_indirection(tokens, names, result, names.out, depth + 1);
 }
 
-static bool microsoft_parameters(const SemanticAnalysis &analysis,
-                                 TokenStream &tokens, MicrosoftNames &names,
+static bool microsoft_parameters(TokenStream &tokens, MicrosoftNames &names,
                                  TypeIndex function, unsigned depth,
                                  bool nested)
 {
+    const SemanticAnalysis &analysis = sema::current_analysis();
     if (depth >= 64)
         return false;
     const Type &type = analysis.type_table[function];
@@ -374,10 +368,10 @@ static bool microsoft_parameters(const SemanticAnalysis &analysis,
             } else if (pt.kind == Type::Kind::ClassType ||
                        pt.kind == Type::Kind::Enumeration) {
                 if (p.cv() != cv_none ||
-                    !microsoft_named_type(analysis, tokens, pt, names))
+                    !microsoft_named_type(tokens, pt, names))
                     return false;
-            } else if (!microsoft_indirection(analysis, tokens, names, p,
-                                              names.out, depth + 1))
+            } else if (!microsoft_indirection(tokens, names, p, names.out,
+                                              depth + 1))
                 return false;
             if (remember && names.parameter_count < 10)
                 names.parameters[names.parameter_count++] = p;
@@ -430,11 +424,11 @@ bool microsoft_type_encoding(const SemanticAnalysis &analysis,
         if (pointee.kind == Type::Kind::Fundamental)
             return microsoft_type_encoding(analysis, tokens, type.operand, out);
         MicrosoftNames names{.pp = tokens.pp, .out = out};
-        return microsoft_named_type(analysis, tokens, pointee, names);
+        return microsoft_named_type(tokens, pointee, names);
     }
     MicrosoftNames names{.pp = tokens.pp, .out = out};
     common::buffer_string_append(out, "?A");
-    return microsoft_named_type(analysis, tokens, type, names);
+    return microsoft_named_type(tokens, type, names);
 }
 
 /* [msvc.function] [msvc.object] [msvc.special]: functions and objects: unsupported type and name
@@ -532,7 +526,7 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
         }
         common::buffer_append(out, &storage, 1);
         if (type.kind == Type::Kind::Pointer) {
-            if (!microsoft_indirection(analysis, tokens, names, x.type, out))
+            if (!microsoft_indirection(tokens, names, x.type, out))
                 return false;
             common::buffer_string_append(out, "E");
             char cv = static_cast<char>('A' + type.operand.cv().raw());
@@ -541,7 +535,7 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
         }
         if (type.kind == Type::Kind::ClassType ||
             type.kind == Type::Kind::Enumeration) {
-            if (!microsoft_named_type(analysis, tokens, type, names))
+            if (!microsoft_named_type(tokens, type, names))
                 return false;
             char cv = static_cast<char>('A' + x.type.cv().raw());
             common::buffer_append(out, &cv, 1);
@@ -588,10 +582,9 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
         common::buffer_string_append(out, "YA");
     if (x.special != Entity::SpecialMember::None)
         common::buffer_string_append(out, "@");
-    else if (!microsoft_result(analysis, tokens, names, type.operand, 0))
+    else if (!microsoft_result(tokens, names, type.operand, 0))
         return false;
-    return microsoft_parameters(analysis, tokens, names, x.type.unqualified(),
-                                0, false);
+    return microsoft_parameters(tokens, names, x.type.unqualified(), 0, false);
 }
 
 } // namespace cplusplus
