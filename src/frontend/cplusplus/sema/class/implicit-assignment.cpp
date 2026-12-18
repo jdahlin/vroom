@@ -71,7 +71,7 @@ bool sema::Function::deleted_as_declared() const
     const SemanticAnalysis &analysis = current_analysis();
     if (analysis.entity_table[id].deleted)
         return true;
-    for (uint32_t d = analysis.entity_table[id].first_declaration; d;
+    for (DeclarationIndex d = analysis.entity_table[id].first_declaration; d;
          d = analysis.entity_table.declaration(d).next) {
         auto definition =
             analysis.entity_table.declaration(d).node.function_definition();

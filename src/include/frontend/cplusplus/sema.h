@@ -78,6 +78,8 @@ inline TypeIndex type_index_in(uint64_t field)
 
 /* an entity of the translation unit; 0 is no entity */
 using EntityIndex = TableIndex<struct EntityTag>;
+/* one of an entity's declarations (EntityDeclaration), 0 for none */
+using DeclarationIndex = TableIndex<struct DeclarationTag>;
 
 /* a node of the semantic tree (SemanticTree); 0 is no node */
 using SemanticIndex = TableIndex<struct SemanticTag>;
@@ -1075,7 +1077,7 @@ struct Entity {
     EntityIndex conflicts = 0;
     /* [basic.link]: its declarations, in order, are a chain through
        `declarations`: the first and the last */
-    uint32_t first_declaration = 0, last_declaration = 0;
+    DeclarationIndex first_declaration, last_declaration;
     /* the semantic tree of its definition: a function's
        semantic_node::Kind::FunctionBody, a variable's initializer (0: none) */
     SemanticIndex definition;
@@ -1476,7 +1478,7 @@ struct VtableGroup {
 struct EntityDeclaration {
     SyntaxRef node = 0;
     /* the entity's next declaration, 0 at the last */
-    uint32_t next = 0;
+    DeclarationIndex next;
 };
 
 class Entities
@@ -1569,9 +1571,9 @@ class Entities
         }
         return records[e];
     }
-    const EntityDeclaration &declaration(uint32_t d) const
+    const EntityDeclaration &declaration(DeclarationIndex d) const
     {
-        return declarations[d];
+        return declarations[d.index()];
     }
     uint32_t size() const
     {

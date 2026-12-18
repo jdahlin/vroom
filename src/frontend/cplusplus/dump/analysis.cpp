@@ -107,7 +107,7 @@ bool dump_analysis_selftest(common::Buffer *out)
         e.add_declaration(x, SyntaxRef(NodeIndex(11u)));
         e.add_declaration(n, SyntaxRef(NodeIndex(5u)));
         e.add_declaration(x, SyntaxRef(NodeIndex(12u)));
-        uint32_t first = e[x].first_declaration;
+        DeclarationIndex first = e[x].first_declaration;
         ok &= analysis_check(
             out,
             e.declaration(first).node == NodeIndex(11u) &&
@@ -534,7 +534,7 @@ static void dump_lookup_claims(TokenStream &tokens, common::Buffer *out)
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity || !d.id || first[analysis.index_of(d.entity)])
             continue;
-        uint32_t f = analysis.entity_table[d.entity].first_declaration;
+        DeclarationIndex f = analysis.entity_table[d.entity].first_declaration;
         if (f && analysis.entity_table.declaration(f).node != d.declaration)
             continue;
         first[analysis.index_of(d.entity)] = d.id;

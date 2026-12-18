@@ -129,10 +129,10 @@ class Declared : public Node
     bool defined() const;
     /* the chain of its declarations: 0 when it has none, else the first,
        each followed by next_declaration (0 at the end) */
-    uint32_t first_declaration() const;
-    uint32_t next_declaration(uint32_t declaration) const;
+    DeclarationIndex first_declaration() const;
+    DeclarationIndex next_declaration(DeclarationIndex declaration) const;
     /* the syntax of one of them */
-    SyntaxRef declaration_node(uint32_t declaration) const;
+    SyntaxRef declaration_node(DeclarationIndex declaration) const;
     /* the function whose definition a block-scope entity is declared in, 0
        for an entity not in a function */
     EntityIndex enclosing_function() const;

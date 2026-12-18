@@ -207,7 +207,8 @@ uint8_t SemanticAnalysis::default_argument_closure_context(
     SyntaxRef definition = template_definition(pattern);
     if (!definition)
         return 0;
-    for (uint32_t d = declared_of(index_of(owner)).entity().first_declaration;
+    for (DeclarationIndex d =
+             declared_of(index_of(owner)).entity().first_declaration;
          d; d = declared_of(index_of(owner)).next_declaration(d)) {
         SyntaxRef inside = declared_of(index_of(owner)).declaration_node(d);
         if (inside.first_token() <= definition.first_token() &&
@@ -2220,7 +2221,7 @@ bool SemanticAnalysis::plain_function_version(SyntaxRef declaration,
         if (x.kind != Entity::Kind::Function || x.c_language_linkage ||
             x.details().next_overload || !x.first_declaration)
             return false;
-        for (uint32_t d = x.first_declaration; d;) {
+        for (DeclarationIndex d = x.first_declaration; d;) {
             SyntaxRef other = declared_of(prior).declaration_node(d);
             OwnedBuffer theirs;
             if (!other.is(SyntaxKind::FunctionDefinition) ||
@@ -2288,7 +2289,7 @@ bool SemanticAnalysis::another_function_version(sema::Function f,
     if (!function_version(declaration, mine))
         return false;
     const Entity &x = f.entity();
-    for (uint32_t d = x.first_declaration; d;) {
+    for (DeclarationIndex d = x.first_declaration; d;) {
         SyntaxRef other = f.declaration_node(d);
         OwnedBuffer theirs;
         if (other.is(SyntaxKind::FunctionDefinition) &&

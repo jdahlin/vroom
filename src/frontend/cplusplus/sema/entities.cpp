@@ -193,31 +193,32 @@ void Entities::add_declaration(EntityIndex e, SyntaxRef node)
 {
     Entity &record = (*this)[e];
     if (record.last_declaration &&
-        record.last_declaration < frozen_declarations) {
+        record.last_declaration.index() < frozen_declarations) {
         /* copy the frozen chain into writable storage so frozen declarations
            stay read-only (HU1) */
-        uint32_t new_first = 0, new_last = 0;
-        for (uint32_t cur = record.first_declaration; cur;
-             cur = declarations[cur].next) {
+        DeclarationIndex new_first, new_last;
+        for (DeclarationIndex cur = record.first_declaration; cur;
+             cur = declarations[cur.index()].next) {
             EntityDeclaration copy;
-            copy.node = declarations[cur].node;
-            auto idx = declarations.size();
+            copy.node = declarations[cur.index()].node;
+            const DeclarationIndex made{
+                static_cast<uint32_t>(declarations.size())};
             declarations.append(copy);
             if (new_last)
-                declarations[new_last].next = idx;
+                declarations[new_last.index()].next = made;
             else
-                new_first = idx;
-            new_last = idx;
+                new_first = made;
+            new_last = made;
         }
         record.first_declaration = new_first;
         record.last_declaration = new_last;
     }
     EntityDeclaration d;
     d.node = node;
-    auto index = declarations.size();
+    const DeclarationIndex index{static_cast<uint32_t>(declarations.size())};
     declarations.append(d);
     if (record.last_declaration)
-        declarations[record.last_declaration].next = index;
+        declarations[record.last_declaration.index()].next = index;
     else
         record.first_declaration = index;
     record.last_declaration = index;

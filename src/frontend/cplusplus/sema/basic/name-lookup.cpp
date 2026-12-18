@@ -203,7 +203,7 @@ const char *SemanticAnalysis::unknown_scope_subclause(sema::Scope s) const
 bool SemanticAnalysis::all_past_horizon(sema::Declared e) const
 {
     for (EntityIndex o : overloads_of(e)) {
-        uint32_t d = declared_of(o).entity().first_declaration;
+        DeclarationIndex d = declared_of(o).entity().first_declaration;
         if (declared_of(o).entity().kind != Entity::Kind::Function || !d ||
             declared_of(o).declaration_node(d).first_token() <= lookup_horizon)
             return false;
@@ -215,7 +215,7 @@ bool SemanticAnalysis::all_past_horizon(sema::Declared e) const
    held by an entity that has its template's alone); 0 if neither */
 TokenIndex SemanticAnalysis::declaring_token(sema::Declared e) const
 {
-    if (uint32_t d = e.entity().first_declaration)
+    if (DeclarationIndex d = e.entity().first_declaration)
         return e.declaration_node(d).first_token();
     if (TemplateRef a = alias_template_of(e))
         return function_templates[a].declaration.first_token();
@@ -385,7 +385,7 @@ bool SemanticAnalysis::declaration_visible(
     Optional<sema::Declared> e_declared) const
 {
     EntityIndex e = index_of(e_declared);
-    uint32_t d = declared_of(e).entity().first_declaration;
+    DeclarationIndex d = declared_of(e).entity().first_declaration;
     if (!d)
         return true;
     const sema::Declared declared = declared_of(e);
@@ -835,7 +835,8 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
         is_namespace(declared_or_none(r.found_in))) {
         bool late = false, early = false, functions = true;
         for (EntityIndex overload : overloads_of(index_of(r.entity))) {
-            uint32_t d = declared_of(overload).entity().first_declaration;
+            DeclarationIndex d =
+                declared_of(overload).entity().first_declaration;
             if (d && declared_of(overload).declaration_node(d).first_token() >
                          lookup_horizon)
                 late = true;

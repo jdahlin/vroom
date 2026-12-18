@@ -545,7 +545,7 @@ SemanticAnalysis::list_array_sequence(SyntaxElement list, QualifiedType array,
 /* [basic.lookup.argdep]/4 in a function that is not templated */
 bool SemanticAnalysis::declared_after_source_order(sema::Function e) const
 {
-    uint32_t d = entity_table[e].first_declaration;
+    DeclarationIndex d = entity_table[e].first_declaration;
     return d &&
            entity_table.declaration(d).node.first_token() >= source_order.end;
 }
@@ -553,7 +553,7 @@ bool SemanticAnalysis::declared_after_source_order(sema::Function e) const
 bool SemanticAnalysis::declared_past_horizon(sema::Function e,
                                              sema::Scope space) const
 {
-    uint32_t d = entity_table[e].first_declaration;
+    DeclarationIndex d = entity_table[e].first_declaration;
     return entity_table[e].enclosing == space && d &&
            entity_table.declaration(d).node.first_token() > lookup_horizon;
 }

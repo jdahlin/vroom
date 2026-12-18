@@ -35,7 +35,7 @@ inline bool Declared::defined() const
 {
     return entity().defined;
 }
-inline uint32_t Declared::first_declaration() const
+inline DeclarationIndex Declared::first_declaration() const
 {
     return entity().first_declaration;
 }
@@ -53,11 +53,12 @@ inline bool Declared::visible_local_class() const
 {
     return cplusplus::visible_local_class(current_analysis().entity_table, id);
 }
-inline uint32_t Declared::next_declaration(uint32_t declaration) const
+inline DeclarationIndex
+Declared::next_declaration(DeclarationIndex declaration) const
 {
     return current_analysis().entity_table.declaration(declaration).next;
 }
-inline SyntaxRef Declared::declaration_node(uint32_t declaration) const
+inline SyntaxRef Declared::declaration_node(DeclarationIndex declaration) const
 {
     return current_analysis().entity_table.declaration(declaration).node;
 }
