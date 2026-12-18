@@ -1210,11 +1210,13 @@ D	10:8	void (int)
 D	12:8	void ()
 E	13:9-13:11	prvalue	void (*)(int)
 E	13:10-13:11	lvalue	void (int)
+E	129:8-129:9	prvalue	int	0
 @	SemaTemplate/ctad.cpp	-std=c++20
 D	10:8	void (int)
 D	12:8	void ()
 E	13:9-13:11	prvalue	void (*)(int)
 E	13:10-13:11	lvalue	void (int)
+E	129:8-129:9	prvalue	int	0
 @	SemaTemplate/current-instantiation.cpp	-std=gnu++17
 E	173:29-173:33	-
 E	174:30-174:35	-

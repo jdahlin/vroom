@@ -105,8 +105,11 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
  * its guides are C's, the deduced type C's specialization, which is what
  * the alias names for those arguments.
  */
-TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
+TemplateRef SemanticAnalysis::alias_target(TemplateRef alias,
+                                           OwnedArray<SyntaxElement> &written,
+                                           bool &identity)
 {
+    identity = false;
     const FunctionTemplate ft = function_templates[alias];
     SyntaxRef declaration = ft.definition;
     if (!ft.is_alias || !declaration || declaration.size() < 5)
@@ -130,7 +133,6 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
     if (target.size() < 3 ||
         first_element(target.elements()).is(SyntaxKind::NestedNameSpecifier))
         return 0;
-    OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
     OwnedArray<SyntaxElement> angled;
     between_angles(target, angled);
@@ -145,11 +147,17 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
             expansion.append(false);
         }
     }
-    if (written.size() != ft.parameter_count)
-        return 0;
+    identity = written.size() == ft.parameter_count;
     for (uint32_t i = 0; i < written.size(); i++) {
         if (expansion[i])
             return 0;
+        /* (a pack expansion written inside the argument) */
+        for (TokenIndex t = written[i].first_token();
+             t < written[i].end_token(); t++)
+            if (is_operator(tokens[t], PreprocessingOpOrPunc::Ellipsis))
+                return 0;
+        if (!identity)
+            continue;
         SyntaxElement a = written[i];
         TokenIndex at = a.first_token();
         if (a.end_token() != at + 1 ||
@@ -158,7 +166,7 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
                 entity_table[template_parameter_entities[ft.first_parameter +
                                                          i]]
                     .name)
-            return 0;
+            identity = false;
     }
     ScopedValue<sema::Scope> declared_in(current_scope,
                                          declaring_scope(ft.entity));
@@ -169,11 +177,94 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
     return class_template_of(named);
 }
 
+TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
+{
+    OwnedArray<SyntaxElement> written;
+    bool identity = false;
+    TemplateRef ct = alias_target(alias, written, identity);
+    if (!identity)
+        return 0;
+    return ct;
+}
+
+bool SemanticAnalysis::alias_deduced_arguments(
+    TemplateRef alias, const OwnedArray<TemplateArgument> &values,
+    const OwnedArray<bool> &set, OwnedArray<TemplateArgument> &arguments)
+{
+    OwnedArray<SyntaxElement> written;
+    bool identity = false;
+    if (!alias_target(alias, written, identity))
+        return false;
+    const FunctionTemplate ft = function_templates[alias];
+    OwnedArray<bool> given;
+    for (uint32_t j = 0; j < ft.parameter_count; j++) {
+        arguments.append(TemplateArgument());
+        given.append(false);
+    }
+    for (uint32_t i = 0; i < written.size() && i < set.size(); i++) {
+        if (!set[i])
+            continue;
+        SyntaxElement a = written[i];
+        TokenIndex at = a.first_token();
+        if (a.end_token() != at + 1 || tokens[at].kind != TokenKind::Identifier)
+            continue;
+        for (uint32_t j = 0; j < ft.parameter_count; j++)
+            if (tokens.identifier(at) ==
+                entity_table[template_parameter_entities[ft.first_parameter +
+                                                         j]]
+                    .name) {
+                arguments[j] = values[i];
+                given[j] = true;
+            }
+    }
+    for (uint32_t j = 0; j < ft.parameter_count; j++)
+        if (!given[j])
+            return false;
+    return true;
+}
+
+AnalysisResult SemanticAnalysis::alias_deduced_class(
+    SyntaxRef n, TemplateRef class_template, TemplateRef alias,
+    const OwnedArray<TemplateArgument> &values, const OwnedArray<bool> &set,
+    Optional<sema::Declared> &c)
+{
+    c = {};
+    OwnedArray<TemplateArgument> arguments;
+    if (!alias_deduced_arguments(alias, values, set, arguments))
+        return not_supported_because(n, "over.match.class.deduct",
+                                     "an alias template whose parameters the "
+                                     "deduced class template arguments do not "
+                                     "all give");
+    TypeIndex type = {};
+    VTRY(r, alias_template_specialization(n, alias, arguments, type));
+    c = declared_or_none(type_table[type].entity);
+    /* [over.match.class.deduct]/3.1: the guide's return type is the class
+       template's specialization of the deduced arguments: when they are all
+       known, the alias's specialization shall be that class */
+    bool complete = true;
+    for (bool known : set)
+        complete = complete && known;
+    if (complete && !dependent_arguments(values)) {
+        Optional<sema::Declared> direct;
+        VTRY(d, instantiate_class(n, class_template, values.data(),
+                                  values.size(), direct));
+        if (index_of(direct) != index_of(c)) {
+            c = {};
+            return not_supported_because(
+                n, "over.match.class.deduct",
+                "an alias template whose specialization is not the class "
+                "the deduction gives");
+        }
+    }
+    return AnalysisResult::WellFormed;
+}
+
 TemplateRef SemanticAnalysis::class_template_for_deduction(
     Optional<sema::Declared> e_declared)
 {
     Optional<sema::Declared> e = e_declared;
     deduction_through_alias = false;
+    deduction_alias = 0;
     TemplateRef ct = class_template_of(e);
     if (ct)
         return ct;
@@ -182,6 +273,28 @@ TemplateRef SemanticAnalysis::class_template_for_deduction(
         return 0;
     ct = forwarded_class_template(alias);
     deduction_through_alias = static_cast<bool>(ct);
+    if (!ct) {
+        /* [over.match.class.deduct]/3: any alias of a class template's
+           specialization: its parameters are deduced from the class's */
+        OwnedArray<SyntaxElement> written;
+        bool identity = false;
+        /* (an alias whose parameters all have defaults names its
+           specialization of the defaults where it is no placeholder) */
+        const FunctionTemplate ft = function_templates[alias];
+        bool needs_argument = false;
+        for (const auto &parameter_node : template_parameter_nodes.run(
+                 ft.first_parameter, ft.parameter_count)) {
+            TemplateParameterParts form;
+            if (!template_parameter_form(parameter_node, form) ||
+                !form.has_default)
+                needs_argument = true;
+        }
+        if (needs_argument)
+            ct = alias_target(alias, written, identity);
+        deduction_through_alias = static_cast<bool>(ct);
+        if (ct)
+            deduction_alias = alias;
+    }
     return ct;
 }
 

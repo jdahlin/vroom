@@ -609,6 +609,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     alias_arguments_kept = base.alias_arguments_kept;
     alias_mangled_expansions.clone_from(base.alias_mangled_expansions);
     deduction_through_alias = base.deduction_through_alias;
+    deduction_alias = base.deduction_alias;
     pack_pattern_types.clone_from(base.pack_pattern_types);
     variable_specialization_misplaced = base.variable_specialization_misplaced;
     variable_instantiating = base.variable_instantiating;

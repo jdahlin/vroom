@@ -9623,6 +9623,32 @@ class SemanticAnalysis
        deduct]/1.4 is for a class template, not an alias) */
     bool deduction_through_alias = false;
     TemplateRef forwarded_class_template(TemplateRef alias);
+    /* the alias template named by the deduction that class_template_for_
+       deduction started when the alias is more than a forward of its class
+       template (template<class T> using AA = A<T, T{}>): the deduction's
+       class template arguments give the alias's parameters
+       ([over.match.class.deduct]/3), and the alias's specialization is the
+       type; 0 for none */
+    TemplateRef deduction_alias = 0;
+    /* the class template an alias template's defining-type-id names with
+       arguments written: written, whether each is just the alias's own
+       parameter in order (identity) */
+    TemplateRef alias_target(TemplateRef alias,
+                             OwnedArray<SyntaxElement> &written,
+                             bool &identity);
+    /* the alias's arguments that the class template's deduced values give,
+       by the parameters its defining-type-id names alone; false when one
+       is left without */
+    /* the specialization of alias that the deduced class template
+       arguments give, as the class c it names */
+    AnalysisResult alias_deduced_class(
+        SyntaxRef n, TemplateRef class_template, TemplateRef alias,
+        const OwnedArray<TemplateArgument> &values, const OwnedArray<bool> &set,
+        Optional<sema::Declared> &c);
+    bool alias_deduced_arguments(TemplateRef alias,
+                                 const OwnedArray<TemplateArgument> &values,
+                                 const OwnedArray<bool> &set,
+                                 OwnedArray<TemplateArgument> &arguments);
     TemplateRef template_of_form(Optional<sema::Declared> e_declared,
                                  bool FunctionTemplate::*form) const;
     bool template_id_name(SyntaxRef id, LookupResult &x,
