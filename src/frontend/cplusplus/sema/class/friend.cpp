@@ -158,14 +158,8 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
 {
     if (unrelated_access_context)
         return false;
-    std::array<EntityIndex, 4> starts = {0, scope_of(defining_class), 0,
-                                         index_of(access_class)};
-    if (function_state.active)
-        starts[0] = index_of(function_state.function);
-    if (!current_scope.namespace_scope(*this))
-        starts[2] = current_scope;
-    for (EntityIndex start : starts)
-        for (sema::Scope here = scope_at(start); !here.namespace_scope(*this);
+    for (sema::Scope start : access_start_scopes(false))
+        for (sema::Scope here = start; !here.namespace_scope(*this);
              here = here.parent(*this))
             if (grants(k, declared_of(here)))
                 return true;
@@ -182,13 +176,13 @@ bool SemanticAnalysis::in_friend_of(sema::Class k) const
  */
 Optional<sema::Scope> SemanticAnalysis::local_scope_of(sema::Class c) const
 {
-    EntityIndex k = c;
-    while (!is_namespace(declared_or_none(k)) &&
+    sema::Scope k = c.scope(*this);
+    while (!k.namespace_scope(*this) &&
            entity_table[k].kind == Entity::Kind::ClassType)
-        k = entity_table[k].enclosing;
-    if (is_namespace(declared_or_none(k)))
+        k = k.parent(*this);
+    if (k.namespace_scope(*this))
         return {};
-    return scope_at(k);
+    return k;
 }
 
 /* a member-declaration whose decl-specifier-seq has friend */
@@ -910,7 +904,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
             OwnedArray<sema::Function> functions;
             inline_set_functions(declared_of(named), functions);
             bool plain = false;
-            for (EntityIndex f : functions)
+            for (sema::Function f : functions)
                 if (entity_table[f].type == type)
                     plain = true;
             if (!plain)
@@ -1006,7 +1000,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     if (using_bound && templates_held) {
         OwnedArray<sema::Function> functions;
         inline_set_functions(declared_of(prior), functions);
-        for (EntityIndex f : functions)
+        for (sema::Function f : functions)
             if (entity_table[f].enclosing != space &&
                 same_signature(function_of(f), type))
                 conflicting = true;
@@ -1015,9 +1009,9 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
        using-declaration brought to the namespace conflicts with it */
     if (using_bound && !templates_held && !entity_table[space].unknown_names &&
         prior && entity_table[prior].kind == Entity::Kind::Function) {
-        EntityIndex same =
-            index_of(overload_with_parameters(declared_of(prior), type));
-        if (same && entity_table[same].enclosing != space)
+        Optional<sema::Function> same =
+            overload_with_parameters(declared_of(prior), type);
+        if (same && entity_table[same.value()].enclosing != space)
             return ill_formed_at_token(m.id,
                                        "a friend function conflicts with the "
                                        "target of a using-declaration",
@@ -1723,7 +1717,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
         entity_table[held].enclosing == scope) {
         OwnedArray<sema::Function> functions;
         inline_set_functions(declared_of(held), functions);
-        for (EntityIndex f : functions)
+        for (sema::Function f : functions)
             if (entity_table[f].enclosing == scope &&
                 entity_table[f].type == type &&
                 !entity_table[f].c_language_linkage) {
@@ -1973,10 +1967,10 @@ SemanticAnalysis::implicit_friend_equality(sema::Class c,
                                            FunctionDefinition definition,
                                            SyntaxElement body, sema::Function f)
 {
-    EntityIndex eq = index_of(declare_friend_equality(c, definition, f));
+    Optional<sema::Function> eq = declare_friend_equality(c, definition, f);
     if (!eq)
         return AnalysisResult::WellFormed;
-    last_declared = eq;
+    last_declared = eq.value();
     return analyse_function_body(definition, body);
 }
 
