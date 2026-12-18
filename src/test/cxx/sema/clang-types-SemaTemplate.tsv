@@ -280,8 +280,10 @@ E	62:3-62:29	prvalue	void
 D	18:9	int (*)(int *, int *)
 D	19:9	int (*)(int *, int *)
 D	20:9	int (*)(int *, int *)
+D	21:9	int (*)(int *, int *)
 E	19:22-19:57	prvalue	int (*)(int *, int *)
 E	20:22-20:55	prvalue	int (*)(int *, int *)
+E	21:22-21:62	prvalue	int (*)(int *, int *)
 @	SemaTemplate/alias-template-with-lambdas.cpp	-std=c++2c
 D	48:6	void ()
 D	49:9	void
