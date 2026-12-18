@@ -2080,6 +2080,15 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
        needed is defined by the initialization of an object of it */
     require_complete(declared_or_none(named_entity));
     const Optional<sema::Class> cls = as_class(named_entity);
+    /* [temp.inst]/2: the specialization's implicit instantiation was
+       ill-formed (reported where it was needed): this one is too */
+    if (!cls && entity_table[named_entity].instantiation &&
+        instantiations[entity_table[named_entity].instantiation]
+            .class_ill_formed)
+        return ill_formed(list,
+                          "the class specialization this initialization "
+                          "needs is ill-formed",
+                          "temp.inst");
     if (!cls)
         return not_supported_because(
             list, "class.pre",
