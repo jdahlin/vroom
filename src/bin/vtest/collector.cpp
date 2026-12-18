@@ -101,6 +101,9 @@ Test &Test::probe(const ProbeSpec &spec)
     p.mask_x87_padding = spec.mask_x87_padding;
     p.expectation = spec.expectation;
     p.copy_directory = spec.copy_directory;
+    p.checks = spec.checks;
+    p.skip_if_fails = spec.skip_if_fails;
+    p.verify = spec.verify;
     return *this;
 }
 
@@ -128,6 +131,12 @@ Test &Test::native_flag(const char *flag)
 Test &Test::settings_from_source()
 {
     recipe_.settings = true;
+    return *this;
+}
+
+Test &Test::directory(const char *path)
+{
+    recipe_.cwd = path;
     return *this;
 }
 
@@ -510,6 +519,9 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             if (!strcmp(candidate->name_, instance.test))
                 t = candidate;
         const Test::Recipe &r = t->recipe_;
+        const char *source = r.source;
+        if (source)
+            source = axis_substitute(source, instance);
         if (!r.source)
             collection_error(
                 instance.test,
@@ -521,7 +533,7 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                 flags.add() = axis_substitute(f, instance);
             if (collector.skips_)
                 made = table_case_add(host, o, out, *collector.skips_, suite,
-                                      instance.id, r.source, flags, r.plain_ok);
+                                      instance.id, source, flags, r.plain_ok);
             else
                 made = &native_case_add(host, o, out, suite, instance.id,
                                         r.source, flags, false, r.plain_ok);
@@ -529,7 +541,7 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                 continue;
             if (r.settings) {
                 size_t length = 0;
-                char *text = file_text(r.source, &length);
+                char *text = file_text(source, &length);
                 case_settings_read(made, text);
                 free(text);
             }
@@ -539,7 +551,7 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                 made->expect_path = text_dup(r.expectation);
             }
         } else {
-            made = &case_add(out, suite, instance.id, r.source, o, true, true);
+            made = &case_add(out, suite, instance.id, source, o, true, true);
             if (r.expectation)
                 made->expect_path = text_dup(r.expectation);
         }
@@ -550,15 +562,24 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                 argv.add() = axis_substitute(a, instance);
             const char *expect = c.expect_path;
             if (spec.expectation)
-                expect = spec.expectation;
+                expect = axis_substitute(spec.expectation, instance);
+            if (spec.expectation && !*spec.expectation)
+                expect =
+                    nullptr; /* "": a probe with no snapshot (it has checks or a verifier) */
             Probe &p = probe_add(&c, argv.v, argv.n, expect);
             if (spec.copy_directory)
-                p.copy_directory = text_dup(spec.copy_directory);
+                p.copy_directory =
+                    axis_substitute(spec.copy_directory, instance);
+            p.checks = spec.checks;
+            p.skip_if_fails = spec.skip_if_fails;
+            p.verify = spec.verify;
             p.format = spec.format;
             if (spec.output_file)
                 p.output_file = text_dup(spec.output_file);
             p.mask_x87_padding = spec.mask_x87_padding;
         }
+        if (r.cwd)
+            c.cwd = text_dup(r.cwd);
         if (r.xfail)
             c.xfail = text_dup(r.xfail);
         c.timeout_milliseconds = r.timeout_milliseconds;

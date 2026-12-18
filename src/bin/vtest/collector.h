@@ -78,7 +78,12 @@ class Test
         const char *expectation =
             nullptr; /* this probe's own expectation file (default: the test's) */
         const char *copy_directory =
-            nullptr; /* the job runs in a copy of this directory */
+            nullptr;         /* the job runs in a copy of this directory */
+        unsigned checks = 0; /* Probe::checks */
+        bool skip_if_fails =
+            false; /* the case is dropped when this compile fails */
+        bool (*verify)(const char *base, const char *argument,
+                       char **detail) = nullptr;
     };
     /* an argument "{AXIS}" in a probe's argv is the instance's value of AXIS (a flag set per target, per level) */
     Test &source(
@@ -100,6 +105,9 @@ class Test
         const char
             *flag); /* one more flag of a native test (a computed list) */
     Test &settings_from_source();
+    Test &directory(
+        const char *
+            path); /* the case runs in this directory (default: the source's) */
     Test &xfail(const char *item);   /* a known failure: the TODO.md item */
     Test &timeout(int milliseconds); /* the case's limit */
     Test &output_free();             /* only the exit status is checked */
@@ -135,8 +143,14 @@ class Test
         bool mask_x87_padding = false;
         const char *expectation = nullptr;
         const char *copy_directory = nullptr;
+        unsigned checks = 0; /* Probe::checks */
+        bool skip_if_fails =
+            false; /* the case is dropped when this compile fails */
+        bool (*verify)(const char *base, const char *argument,
+                       char **detail) = nullptr;
     };
     struct Recipe {
+        const char *cwd = nullptr;
         bool native = false, plain_ok = false, settings = false;
         Array<const char *> native_flags;
         const char *source = nullptr;
