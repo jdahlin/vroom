@@ -22,8 +22,10 @@ repos:
         entry: .github/ci/pre-commit-vtest-check.sh conditional-operator
         files: ^src/(frontend/cplusplus|include/frontend/cplusplus)/.*\.(cpp|h)$
         require_serial: true
-      # The style checks of .clang-tidy (vtest check lint, CI's cxx-lint step)
-      # on the staged .cpp files: no count above src/scripts/cxx-lint-baseline.json.
+      # The style checks of .clang-tidy (vtest check lint) on the staged .cpp
+      # files: no count above src/scripts/cxx-lint-baseline.json.  Only here,
+      # not a ctest or CI unit (doc/PLAN-no-clang-in-tests.md); a header is
+      # read through the staged .cpp files that include it.
       # Needs clang-tidy 23 and run-clang-tidy on PATH.
       - id: cxx-lint
         name: cxx-lint (.clang-tidy style checks against the baseline)
@@ -31,6 +33,17 @@ repos:
         entry: build/linux/src/vtest check lint
         files: ^src/.*\.cpp$
         exclude: ^src/(test|headers|runtime)/
+        require_serial: true
+      # The C++ front end's syntax views (clang-tidy's custom checks of
+      # src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a
+      # condition, a child read by position in the mangler and, beyond
+      # src/scripts/cxx-syntax-audit.baseline, in sema/.  The reinterpret_cast
+      # comments (--casts, no clang) are the cxx-casts unit.
+      - id: syntax-audit
+        name: syntax-audit (the front end's syntax views)
+        language: system
+        entry: build/linux/src/vtest check syntax-audit
+        files: ^src/frontend/cplusplus/.*\.cpp$
         require_serial: true
       # Types and enumerators are CamelCase (vtest check type-names, CI's
       # type-names step): no name beyond src/scripts/type-names.baseline.

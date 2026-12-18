@@ -168,6 +168,7 @@ void TokenStream::piece_spelling(TokenIndex i, size_t k, common::Buffer *out)
 /* the pragmas that ran before the token to be appended */
 void TokenStream::note_pragma_changes()
 {
+    pp.diagnostics.stamp_mapping_events(tokens.size());
     if (files.layout_pragma != layout_pragma_before) {
         /* a layout pragma ran before this token */
         layout_pragma_before = files.layout_pragma;
@@ -196,6 +197,13 @@ void TokenStream::make_more_c(TokenIndex i)
         pieces.append(read_c());
         note_pragma_changes();
         uint8_t kind = pieces[0].token.kind;
+        if (kind == lex::LexTokenLeftParen) {
+            uint32_t spelled =
+                pp::cxx_spelling_location(&*c_source, &pieces[0]);
+            if (spelled &&
+                pp::location_is_in_system_header(&*c_source, spelled))
+                system_spelled_parentheses.append(TokenIndex{tokens.size()});
+        }
         if (kind >= lex::LexTokenString && kind <= lex::LexTokenUtf32String) {
             /* [lex.phases]/1.6 */
             for (;;) {
@@ -335,6 +343,25 @@ PreprocessingToken TokenStream::preprocessing(TokenIndex i)
     return rebuild(i);
 }
 
+bool TokenStream::spelled_in_system_header(TokenIndex i)
+{
+    make_through(i);
+    if (c_source) {
+        /* (in token order) */
+        size_t first = 0, last = system_spelled_parentheses.size();
+        while (first < last) {
+            size_t middle = first + (last - first) / 2;
+            if (system_spelled_parentheses[middle] < i)
+                first = middle + 1;
+            else
+                last = middle;
+        }
+        return first < system_spelled_parentheses.size() &&
+               system_spelled_parentheses[first] == i;
+    }
+    return files.in_system_header((*this)[i].location);
+}
+
 SourceLocation TokenStream::expansion(TokenIndex i)
 {
     make_through(i);
@@ -451,6 +478,7 @@ void TokenStream::share_from(const TokenStream &base)
     floating_change_at.clone_from(base.floating_change_at);
     floating_change_to.clone_from(base.floating_change_to);
     floating_pragma_before = base.floating_pragma_before;
+    system_spelled_parentheses.clone_from(base.system_spelled_parentheses);
     c_spellings.clone_from(base.c_spellings);
     c_piece_end.clone_from(base.c_piece_end);
     c_token_end.clone_from(base.c_token_end);

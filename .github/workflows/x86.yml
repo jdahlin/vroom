@@ -6,6 +6,7 @@
 #   checks  VIR's verifier after every pass over the C and C++ suites at every
 #           level, and what a refused allocation does (the allocation check
 #           itself is on in every compile)
+#   format-lint  clang-format and clang-tidy's style checks on the changed files (pre-commit)
 #   passes  every pass on VIR: the suites' functions run in VIR's interpreter
 #           before and after it, x86-64 and arm64; a pass nothing exercises fails
 #   asan  ASan+UBSan build (arm64 target suites under qemu, as before)
@@ -31,7 +32,7 @@ permissions:
   packages: read
 jobs:
   build:
-    name: debian13-x64-clang23-build
+    name: debian13-clang23-build
     runs-on: ubuntu-24.04
     container:
       image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64
@@ -46,12 +47,12 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
-          key: ci-debian13-x64-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
-          restore-keys: ci-debian13-x64-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
+          key: ci-debian13-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-debian13-clang23-build-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
       - run: cd src && cmake --preset vcc && cmake --build --preset vcc
       - uses: actions/upload-artifact@v7
         with:
-          name: debian13-x64-clang23-build
+          name: debian13-clang23-build
           path: |
             build/linux/src
             build/cmake/vcc
@@ -73,10 +74,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: debian13-x64-clang23-generic,    preset: generic }
-          - { name: debian13-x64-clang23-x86,        preset: x86 }
-          - { name: debian13-x64-clang23-vir-checks, preset: checks }
-          - { name: debian13-x64-clang23-vir-passes, preset: passes }
+          - { name: debian13-clang23-generic,    preset: generic }
+          - { name: debian13-clang23-x86,        preset: x86 }
+          - { name: debian13-clang23-vir-checks, preset: checks }
+          - { name: debian13-clang23-vir-passes, preset: passes }
     steps:
       - uses: actions/checkout@v7
       - run: |
@@ -87,7 +88,7 @@ jobs:
         id: setup
       - uses: actions/download-artifact@v8
         with:
-          name: debian13-x64-clang23-build
+          name: debian13-clang23-build
           path: build
       - run: chmod +x build/linux/src/*
       - uses: actions/cache@v6
@@ -108,6 +109,51 @@ jobs:
           path: build/linux/ci-logs/
           if-no-files-found: ignore
 
+  # formatting and linting in one job, on the changed files (pre-commit): clang-format, the
+  # allocation and conditional-operator scans, then clang-tidy's style checks (cxx-lint) and the
+  # syntax-audit views against their baselines, with the build above (vtest, compile_commands.json).
+  # clang-tidy runs here and in the hook only, never as a test (doc/PLAN-no-clang-in-tests.md).
+  format-lint:
+    name: debian13-clang23-format-lint
+    needs: build
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: .github/ci/setup-debian.sh
+        id: setup
+      - run: apt-get update -q && apt-get install -y -q --no-install-recommends pre-commit
+      - uses: actions/download-artifact@v8
+        with:
+          name: debian13-clang23-build
+          path: build
+      - run: chmod +x build/linux/src/*
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.arch }}-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Hooks on the changed files, the text scans on all
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          base=${PR_BASE:-origin/main}
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            base=${PUSH_BASE:-HEAD^}
+          fi
+          export PATH="/usr/lib/llvm-23/bin:$PATH"
+          pre-commit run --from-ref "$base" --to-ref HEAD --show-diff-on-failure
+          # every file they cover, not only the changed ones: they are text scans
+          pre-commit run no-raw-allocation --all-files
+
   standalone:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
@@ -122,9 +168,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: debian13-x64-clang23-asan, preset: asan }
-          - { name: debian13-x64-clang23-tsan, preset: tsan }
-          - { name: debian13-x64-gcc14,        preset: gcc }
+          - { name: debian13-clang23-asan, preset: asan }
+          - { name: debian13-clang23-tsan, preset: tsan }
+          - { name: debian13-gcc14,        preset: gcc }
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh

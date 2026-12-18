@@ -531,10 +531,11 @@ void SemanticAnalysis::count_error()
 AnalysisResult SemanticAnalysis::extension_used(DiagnosticId id, TokenIndex at,
                                                 const char *argument)
 {
-    DiagnosticSeverity severity = diagnostics.severity_now(id);
+    DiagnosticSeverity severity = diagnostics.severity_at_token(id, at.index());
     if (diagnostics.system_header_suppressed(id, tokens.location(at)))
         severity = DiagnosticSeverity::Ignored;
-    DiagnosticMessage &m = diagnostics.issue(id, tokens.location(at));
+    DiagnosticMessage &m =
+        diagnostics.issue_as(id, tokens.location(at), severity);
     if (*argument)
         m << argument;
     if (severity == DiagnosticSeverity::Error ||
@@ -1042,6 +1043,7 @@ void SemanticAnalysis::end_translation_unit()
     finishing = true;
     instantiate_pending();
     check_late_undeclared_calls();
+    report_lambda_escapes();
     for (const UndefinedExplicitInstantiation &u :
          undefined_explicit_instantiations)
         if (!function_templates[u.pattern].definition) {

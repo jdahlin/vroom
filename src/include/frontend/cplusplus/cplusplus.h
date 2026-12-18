@@ -407,6 +407,14 @@ class DiagnosticConsumer
     bool map_group(const char *group, DiagnosticSeverity severity);
     /* the severity a diagnostic issued now would have */
     DiagnosticSeverity severity_now(DiagnosticId id) const;
+    /* the severity of a diagnostic about a token: the #pragma diagnostic
+       state before it, as clang's by source location, though analysis of a
+       function body or an initializer comes after the preprocessor has read
+       the pragmas that follow it (stamp_mapping_events) */
+    DiagnosticSeverity severity_at_token(DiagnosticId id, uint32_t token) const;
+    /* the pragmas read since the last call came before token `token`, the
+       next one made */
+    void stamp_mapping_events(uint32_t token);
     /* clang issues no warning, extension or -Werror-promoted one in a system
        header: true when issue() would drop this diagnostic for that reason */
     bool system_header_suppressed(DiagnosticId id,
@@ -447,6 +455,20 @@ class DiagnosticConsumer
     };
     OwnedArray<GroupMapping> mappings;
     OwnedArray<uint32_t> mapping_pushes;
+    /* each #pragma diagnostic in the order read,
+       and the mappings before the first, which severity_at replays them on */
+    struct MappingEvent {
+        uint32_t token; /* the first token after it; UINT32_MAX until known */
+        enum class Op : uint8_t { Map, Push, Pop } op;
+        GroupMapping mapping;
+    };
+    OwnedArray<MappingEvent> mapping_events;
+    OwnedArray<GroupMapping> mappings_before_events;
+    OwnedArray<uint32_t> pushes_before_events;
+    void record_mapping_event(MappingEvent::Op op, const GroupMapping &mapping);
+    DiagnosticSeverity
+    mapped_severity(DiagnosticId id,
+                    const OwnedArray<GroupMapping> &in_effect) const;
     /* severity_now's answer per diagnostic, valid while mappings_version
        is the version it was found at (0: none): the answer changes only
        when a #pragma diagnostic maps a group or a pop drops mappings, and

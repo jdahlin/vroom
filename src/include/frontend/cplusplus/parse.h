@@ -90,6 +90,10 @@ class TokenStream
     PreprocessingToken preprocessing(TokenIndex i);
     /* the token's preprocessing_token::expansion */
     SourceLocation expansion(TokenIndex i);
+    /* whether the token is spelled in a system header: written there, or in
+       a macro defined there (clang issues no -Wold-style-cast for MAP_FAILED);
+       answered for a left parenthesis only, when the C preprocessor reads */
+    bool spelled_in_system_header(TokenIndex i);
 
     Preprocessor &pp;
     SourceFiles &files;
@@ -123,6 +127,9 @@ class TokenStream
 
   private:
     StableArray<Token, TokenIndex> tokens;
+    /* the left parentheses the C preprocessor read from a system header's
+       macro, in token order */
+    OwnedArray<TokenIndex> system_spelled_parentheses;
     /* the tokens at which source_files::layout_pragma changed, and what it
        changed to */
     OwnedArray<TokenIndex> layout_change_at;

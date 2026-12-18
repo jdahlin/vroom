@@ -546,6 +546,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     /* [temp.inst]/2: a specialization named only is defined here (before
        the reference into type_table: completing may grow it) */
     require_complete(type);
+    if (is_reference_closure_type(type))
+        lambda_escapes(n.first_token(), "new");
     const struct Type &allocated = type_table[type.unqualified()];
     bool object_type = allocated.kind != Type::Kind::LvalueReference &&
                        allocated.kind != Type::Kind::RvalueReference &&

@@ -1336,6 +1336,9 @@ bool CEmitter::variable_definition(EntityIndex e)
         return false;
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
+    analysis.warn_static_storage(
+        e, x.definition && !constants.static_initialized(e, x.definition),
+        destructor != 0);
     /* a thread's object is made and destroyed by no code yet, whether or
        not it has an initializer */
     if (x.c11_thread_local && !x.cxx_thread_local && destructor) {

@@ -353,7 +353,7 @@ ctest --test-dir build/cmake/vcc -L packages   # (`ctest --preset vcc` leaves th
 ctest --preset vcc -L fast -j 8     # labels: fast, vir, x86, arm64, generic (no work/ corpora), vtest; presets vir|x86|arm64|generic|checks|passes|asan|tsan|musl|macos|msvc run one label; `ctest -N` lists
 build/linux/src/vtest suite NAME [-O L] [-k PAT] [-j N] [--bless]   # one suite by name (`vtest suite` lists them); `vtest check NAME|all [--selftest]`; `vtest gen NAME [--check]`; `vtest snapshot cxx-sema`
 cd src && cmake --preset vcc && cmake --build --preset vcc   # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja, ccache when installed; tree build/cmake/vcc, tools in build/linux/src)
-cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
+cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone, compiled by vcc's own v++ -c (no RTTI, -Werror, -Wold-style-cast, -Wlambda-escape, -Wglobal-constructors, -Wexit-time-destructors; ~13 s on 6 CPUs; no other compiler runs)
 cmake --preset vcc -DVCC_LTO=-flto=thin   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, VCC_CCACHE=OFF, ...); nothing is read from the environment
 build/linux/src/vtest check std-headers   # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <0.1 s); `vtest check all` runs every source check, `vtest check NAME --selftest` its fixtures (src/test/check/NAME)
 vtest check host-portability [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy (<1 s)
@@ -410,7 +410,6 @@ build/linux/src/vtest suite cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src
 build/linux/src/vtest suite cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 build/linux/src/vtest suite cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
-vtest check lambda-escape [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)
 build/linux/src/vtest suite cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
 build/linux/src/vtest suite debug-info   # -g's function signatures, C types and inlined calls (src/test/debug-info, expectations = clang's, checked in; llvm-dwarfdump; <0.2 s)
 build/linux/src/vtest suite debug-values   # the values gdb prints from -g programs (src/test/debug-info "PRINT", expectations = clang's, checked in); vcc objects linked in process; needs gdb (<1 s)
@@ -494,7 +493,7 @@ before promotion. Exclusions live in `src/.clang-format-ignore`.
 `.github/workflows/premerge.yml` runs one reusable workflow per target in
 parallel (`arm64.yml`: job arm64 on ubuntu-24.04-arm, only what depends on
 the target; `x86.yml` on ubuntu-24.04: generic (the target-independent steps,
-once), x86, checks (VIR's verifier over the C and C++ suites), passes (each pass against VIR's interpreter), asan and the tsan jobs), after the `format` and `image` jobs.  Jobs
+once), x86, checks (VIR's verifier over the C and C++ suites), passes (each pass against VIR's interpreter), asan and the tsan jobs, and format-lint: every pre-commit hook on the changed files, clang-format and clang-tidy's cxx-lint and syntax-audit among them), after the `image` job.  Jobs
 run in the prebuilt image of `.github/ci/Dockerfile` (Debian 13, clang 23, qemu).
 `nightly.yml` runs `vtest suite asm-random` with new seeds (by hand: `gh workflow run nightly.yml -f seed=N`).
 The test set is `cmake --workflow --preset JOB`: the vendored C suites under qemu and
@@ -599,6 +598,7 @@ argument in the thread.
   is a command-line option (vtest: `Options` in `src/bin/vtest/suite.h`, parsed
   in `suite.cpp`) or a CMake cache option; `getenv` in new code is rejected in
   review.  The existing `VTEST_*`/`VCC_*` variables stay until ported.
+- **No test runs clang** (the compiler, clang-tidy, clang-query, clang-format): reference outputs are checked in, the front end's own checks are vcc warnings (`cplusplus-check`); clang-tidy and clang-format run in the pre-commit hook only, never as a ctest or CI unit.  doc/PLAN-no-clang-in-tests.md.
 - **No new harnesses in Python or shell.**  A test is a self-checking program
   (exit status) built and run by vtest, listed as a `vcc_test()` line in
   `src/tests.cmake`; the glue is CMake/CTest and C++, not a script.  (The
