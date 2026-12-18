@@ -151,6 +151,15 @@ bool floating_is_signaling_nan(uint64_t kept)
            (kept & UINT64_C(0x0007ffffffffffff));
 }
 
+common::UInt128 floating_value_bits(double d)
+{
+    common::UInt128 bits = common::softfloat_of_double(d);
+    /* (softfloat quiets every NaN: a signaling one keeps its clear bit) */
+    if (floating_is_signaling_nan(std::bit_cast<uint64_t>(d)))
+        bits &= ~(static_cast<common::UInt128>(1) << 111);
+    return bits;
+}
+
 uint32_t float_storage_bits(uint64_t kept)
 {
     /* NaNs are stored in a double with the float fraction left-aligned.

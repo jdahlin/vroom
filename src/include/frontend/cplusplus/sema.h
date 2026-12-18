@@ -1209,6 +1209,9 @@ struct Entity {
        every reader of value, and the evaluator reads the value from
        semantic_analysis::wide_variables */
     bool wide_value : 1 = false;
+    /* the same for a long double whose value no double holds: the bits in
+       wide_variables, read as binary128 */
+    bool long_double_value : 1 = false;
     /* [temp.dep]: in an instantiation, a name whose meaning came from the
        template arguments: a template-parameter's name bound to its
        argument, a local variable, parameter or this declared with one; a
@@ -2156,6 +2159,8 @@ Constness combined_constness(Constness a, Constness b);
 /* a floating-point value as an expression_meaning keeps it */
 double floating_value(uint64_t kept);
 bool floating_is_signaling_nan(uint64_t kept);
+/* a double's value as binary128 bits, a signaling NaN kept signaling */
+common::UInt128 floating_value_bits(double d);
 uint32_t float_storage_bits(uint64_t kept);
 uint64_t floating_kept(double v);
 /* v rounded to _Float16's value (binary16, to nearest, ties to even) */
@@ -2190,6 +2195,13 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
 Constness fold_unary(const ImplementationDefinedBehavior &b,
                      PreprocessingOpOrPunc op, FundamentalType t, uint64_t x,
                      uint64_t &out);
+/* the same on long double operands of a format wider than a double, as
+   binary128 bits; boolean: a comparison (out 0 or 1) */
+Constness
+fold_long_double_binary(const ImplementationDefinedBehavior &b,
+                        SourceFiles::FloatingRoundingMode floating_point_pragma,
+                        PreprocessingOpOrPunc op, common::UInt128 p,
+                        common::UInt128 q, common::UInt128 &out, bool &boolean);
 
 /* the cv-qualifiers of a type, an array's those of its elements
    ([basic.type.qualifier]/3) */
@@ -3243,6 +3255,12 @@ class SemanticAnalysis
     /* [dcl.asm] each asm-declaration's string-literal token, in order */
     OwnedArray<TokenIndex> file_asms;
     common::UInt128 wide_variable_value(sema::Variable e) const;
+    /* the fraction bits of the target's long double: 52 binary64, 63 x87's
+       80 bits, 112 binary128 */
+    uint8_t long_double_fraction_bits() const
+    {
+        return tokens.files.behavior.long_double_fraction_bits;
+    }
     OwnedArray<AnalysedDeclaration> declarations;
     /* [impl.clang] the declarations whose only error is that a
        specialization they use failed to instantiate: clang reports the
@@ -7693,6 +7711,13 @@ class SemanticAnalysis
                               FundamentalType right, FundamentalType result,
                               const ConstantValue &x, const ConstantValue &y,
                               ConstantValue &out);
+    Constness evaluate_long_double_conversion(ConstantValue &v,
+                                              FundamentalType from,
+                                              FundamentalType to);
+    Constness evaluate_long_double_binary(uint8_t op, FundamentalType result,
+                                          const ConstantValue &x,
+                                          const ConstantValue &y,
+                                          ConstantValue &out);
     Constness evaluate_wide_binary(uint8_t op, FundamentalType t,
                                    FundamentalType right,
                                    FundamentalType result,
@@ -9169,6 +9194,7 @@ class SemanticAnalysis
     /* an initializer of a 128-bit integer type the evaluator finds
        constant with a value 64 bits do not hold: e keeps it (wide_value) */
     bool keep_wide_value(sema::Variable e, SemanticIndex node);
+    void keep_long_double_value(sema::Variable e, const ConstantValue &v);
     /* per template-parameter: a type parameter's typedef-name of its
        template_parameter type, or a non-type parameter's entity (kind
        none, so that the template's own declarator cannot use its value;

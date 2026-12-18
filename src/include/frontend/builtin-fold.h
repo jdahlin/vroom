@@ -69,6 +69,10 @@ enum VfoldOp {
     /* the floating operations */
     VfoldFabs,
     VfoldCopysign,
+    VfoldFmin,
+    VfoldFmax,
+    VfoldFminimumNum,
+    VfoldFmaximumNum,
     VfoldIsnan,
     VfoldIsinf,
     VfoldIsinfSign,

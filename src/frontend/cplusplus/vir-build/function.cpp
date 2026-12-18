@@ -8906,6 +8906,14 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
             held.evaluation = Constness::Constant;
             return wide_constant(x, w, held);
         }
+        if (v.long_double_value) {
+            /* the binary128 bits the evaluator found, as x87's or
+               binary128's own words */
+            store_quad(x, w,
+                       a.wide_variable_value(a.variable_of(
+                           node(conversion_node.operand()).entity_a())));
+            return true;
+        }
         if (v.wide_value) {
             common::UInt128 held = a.wide_variable_value(
                 a.variable_of(node(conversion_node.operand()).entity_a()));

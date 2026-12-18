@@ -1387,15 +1387,20 @@ bool CEmitter::variable_definition(EntityIndex e)
                     "at run time",
                     at);
     }
-    if (x.wide_value) {
+    if (x.wide_value || x.long_double_value) {
         /* [basic.start.static]/2: constant-initialized with a 128-bit
            value the evaluator found (semantic_analysis::wide_variables) */
         common::UInt128 value =
             analysis.wide_variable_value(analysis.variable_of(e));
         /* its bytes, as the target stores them */
         std::array<uint8_t, 16> bytes = {};
-        for (uint32_t i = 0; i < 16; i++)
-            bytes[i] = static_cast<uint8_t>(value >> (8 * i));
+        if (x.long_double_value && analysis.long_double_fraction_bits() == 63) {
+            /* x87's 10 bytes of the binary128 bits held */
+            common::softfloat_to_x87(value, bytes.data());
+        } else {
+            for (uint32_t i = 0; i < 16; i++)
+                bytes[i] = static_cast<uint8_t>(value >> (8 * i));
+        }
         uint64_t size = analysis.size_of_type(x.type);
         if (size > bytes.size())
             return fail("a constant wider than 128 bits",

@@ -360,6 +360,50 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
 }
 
 /*
+ * [expr.mul], [expr.add], [expr.rel], [expr.eq] on long double operands of a
+ * format wider than a double (x87's, binary128): p and q are binary128 bits
+ * already rounded to it.  A comparison gives out 0 or 1 and boolean true.
+ */
+Constness
+fold_long_double_binary(const ImplementationDefinedBehavior &b,
+                        SourceFiles::FloatingRoundingMode floating_point_pragma,
+                        PreprocessingOpOrPunc op, common::UInt128 p,
+                        common::UInt128 q, common::UInt128 &out, bool &boolean)
+{
+    common::Comparison comparison{};
+    boolean = comparison_of(op, comparison);
+    if (boolean) {
+        out = common::float_compare(comparison, p, q);
+        return Constness::Constant;
+    }
+    if (op != PreprocessingOpOrPunc::Plus &&
+        op != PreprocessingOpOrPunc::Minus &&
+        op != PreprocessingOpOrPunc::Star && op != PreprocessingOpOrPunc::Slash)
+        return Constness::Unknown;
+    /* the rounding mode a pragma sets: only to nearest is folded */
+    using Mode = SourceFiles::FloatingRoundingMode;
+    if (floating_point_pragma != Mode::Default &&
+        floating_point_pragma != Mode::Tonearest)
+        return Constness::Unknown;
+    common::FloatFormat format = common::FloatFormat::Binary128;
+    if (b.long_double_fraction_bits == 63)
+        format = common::FloatFormat::X87Extended;
+    common::FloatResult r =
+        common::float_operate(float_operation_of(op), format,
+                              common::FloatRounding::NearestEven, p, q);
+    if (!r.folded)
+        return Constness::Unknown;
+    /* [expr.pre]/4: a division by zero or an operation with no mathematical
+       result (a NaN) is undefined */
+    if ((op == PreprocessingOpOrPunc::Slash &&
+         !common::softfloat_is_nonzero(q)) ||
+        common::softfloat_is_nan(r.value))
+        return Constness::NotConstant;
+    out = r.value;
+    return Constness::Constant;
+}
+
+/*
  * [expr.unary.op]/7, /8, /9, /10: unary +, -, ~ on an operand promoted to
  * t, ! on one converted to bool.
  */
