@@ -1022,8 +1022,13 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             if (plan[i].kind == A64AsmOperandRegister)
                 need++;
         for (uint32_t i = a->nout; i < nops; i++) {
+            cc::Value immediate = {};
+
             if (strpbrk(cons[i], "0123456789"))
                 continue;
+            if ((strchr(cons[i], 'g') || strchr(cons[i], 'i')) &&
+                a->ops[i].expr && cc::eval(c, a->ops[i].expr, &immediate))
+                continue; /* (an immediate: no register) */
             if (strpbrk(cons[i], letters.reg) && !strpbrk(cons[i], "tufyxY") &&
                 asm_fixed_letter(true, cons[i]) < 0)
                 need++;
@@ -1141,8 +1146,11 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         }
         if (mem_ok && !reg_ok && !strpbrk(cs, "inIJKLMNZ")) {
             if (N(en)->op == cc::AstNodeCast &&
-                N(en)->aux == cc::AstCastArrayDecay)
-                en = N(en)->a; /* an array as a memory operand: the array */
+                N(en)->aux == cc::AstCastArrayDecay &&
+                !(i < 64 && (force_memory >> i & 1)))
+                en = N(en)->a; /* an array as a memory operand: the array
+                                  (a "g" kept out of a register is the
+                                  pointer's value, in a slot) */
             CodegenLvalue l = {};
             if (asm_is_lvalue(c, en)) {
                 l = virbuild_walk_lvalue_emit(e, en);
