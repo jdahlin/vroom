@@ -630,14 +630,14 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
 
 /* [abi:class-types] I: the primary base, "the first non-virtual dynamic
    base class" (its subobject), 0 if none */
-EntityIndex SemanticAnalysis::primary_base_choice(sema::Class c) const
+Optional<sema::Field> SemanticAnalysis::primary_base_choice(sema::Class c) const
 {
-    for (EntityIndex specifier : c.bases(*this)) {
+    for (sema::Base specifier : c.bases(*this)) {
         if (entity_table[specifier].virtual_base)
             continue;
         Optional<sema::Class> base = as_class(base_class_of(specifier));
         if (base && base->dynamic(*this))
-            return specifier;
+            return field_of(specifier);
     }
     return {};
 }
@@ -679,7 +679,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        entity_table's (its bases, members and type, read here, stay) */
     const Entity x = entity_table[c];
     const sema::Class cls = c;
-    EntityIndex primary = primary_base_choice(cls);
+    Optional<sema::Field> primary = primary_base_choice(cls);
     /* [abi:class-types] I: without a non-virtual dynamic base, "a nearly
        empty virtual base class" (one with nothing but its virtual table
        pointer) is the primary base, the first in inheritance graph order,
@@ -716,14 +716,14 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         if (chosen) {
             /* (its other groups are in its own virtual bases, nearly
                empty as it is: placed with c's virtual bases below) */
-            primary = index_of(virtual_base_of(cls, chosen.value()));
+            primary = virtual_base_of(cls, chosen.value());
             primary_virtual = true;
         }
     }
     /* the virtual bases allocated with the primary base chain */
     Optional<sema::Class> primary_class;
     if (primary)
-        primary_class = as_class(base_class_of(primary));
+        primary_class = as_class(base_class_of(primary.value()));
     auto allocated_with_primary = [&](sema::Class v) {
         return primary_class &&
                ((primary_virtual && primary_class.value() == v) ||
@@ -753,7 +753,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     /* [abi:definitions]: a dynamic class "requires a virtual table pointer
        (because it or its bases have one or more virtual member functions
        or virtual base classes)" */
-    bool any = primary != 0 || entity_table[c].details().virtual_base_count;
+    bool any =
+        primary.has_value() || entity_table[c].details().virtual_base_count;
     for (const DeclaredVirtual &v : declared_virtuals)
         if (v.c == c)
             any = true;
@@ -868,7 +869,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     }
     Optional<sema::Function> destructor = c.destructor(*this);
     DynamicClass d;
-    d.primary_base = primary;
+    d.primary_base = index_of(primary);
     d.primary_is_virtual = primary_virtual;
     d.first_slot = vtable_slots.size();
     d.first_group = vtable_groups.size();
@@ -885,7 +886,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        overrides none of the primary base's functions */
     Optional<const DynamicClass &> pd;
     if (primary) {
-        const sema::Class b = base_class_of(primary);
+        const sema::Class b = base_class_of(primary.value());
         pd = dynamic_of(b);
         for (uint32_t k = 0; k < pd->slot_count; k++)
             copy(pd->first_slot + k);
@@ -917,9 +918,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                 optional_scope(vtable_returns[d.first_slot + use]);
             Optional<bool> unchanged = true;
             if (returned && expected)
-                unchanged = returned_at_start(returned.value(),
-                                              class_of(index_of(expected)), c,
-                                              field_or_none(primary));
+                unchanged = returned_at_start(
+                    returned.value(), class_of(index_of(expected)), c, primary);
             if (!unchanged)
                 return not_supported_because(
                     v.declaration, "class.virtual",
@@ -1039,9 +1039,10 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         }
     };
     if (pd)
-        secondary(primary, {}, *pd, 1);
+        secondary(index_of(primary), {}, *pd, 1);
     for (sema::Base base : c.bases(*this)) {
-        if (base == primary || base.is_virtual(*this))
+        if ((primary && field_of(base) == primary.value()) ||
+            base.is_virtual(*this))
             continue;
         Optional<const DynamicClass &> bd = dynamic_of(base.cls(*this));
         if (bd)

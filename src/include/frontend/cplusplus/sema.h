@@ -5816,7 +5816,7 @@ class SemanticAnalysis
                                      sema::Class base, sema::Class c,
                                      Optional<sema::Field> primary_field) const;
     AnalysisResult dynamic_class_record(sema::Class c, SyntaxRef n);
-    EntityIndex primary_base_choice(sema::Class c) const;
+    Optional<sema::Field> primary_base_choice(sema::Class c) const;
     EntityIndex virtual_base_overrider(sema::Class c, sema::Class v,
                                        const VtableGroup &bg, uint32_t k,
                                        bool &ambiguous) const;
