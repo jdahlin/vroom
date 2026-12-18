@@ -1093,7 +1093,7 @@ bool SemanticAnalysis::fold_subsumes(uint64_t p, uint64_t q) const
 
 /* [temp.constr.normal]/1.4 (C++26): a unary fold over && or || is one
    fold expanded constraint of its pattern's normal form */
-bool SemanticAnalysis::fold_atom(SyntaxElement e, EntityIndex scope,
+bool SemanticAnalysis::fold_atom(SyntaxElement e, sema::Scope scope,
                                  const OwnedArray<ConstraintBinding> &env,
                                  OwnedArray<uint64_t> &atoms, unsigned depth)
 {

@@ -114,7 +114,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
         /* (with template-args: the template's name, the candidate it is
            anywhere) */
         if (!substitution(written)) {
-            if (space && !prefix(space))
+            if (space && !prefix(analysis.scope_at(space)))
                 return false;
             if (!source_name(table[of].name))
                 return false;
@@ -125,7 +125,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
     } else if (seen < enc.candidate_count()) {
         enc.substitution(seen);
     } else {
-        if (space && !prefix(space))
+        if (space && !prefix(analysis.scope_at(space)))
             return false;
         if (!source_name(table[of].name))
             return false;

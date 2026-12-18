@@ -127,7 +127,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
                <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <template-prefix> <template-args> E
 
            with the <template-prefix> a <substitution> */
-        size_t seen = candidate_of(analysis.specialized_template(c));
+        size_t seen =
+            candidate_of(analysis.scope_at(analysis.specialized_template(c)));
         if (seen != no_candidate) {
             enc.write(Terminal::NNestedName);
             enc.substitution(seen);
