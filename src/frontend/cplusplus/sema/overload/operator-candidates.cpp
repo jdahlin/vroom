@@ -43,7 +43,7 @@ bool SemanticAnalysis::converts_to_non_class(sema::Class c,
     for (sema::Base base_index : c.bases())
         if (converts_to_non_class(base_index.cls(), explicit_counts))
             return true;
-    for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
+    for (sema::Declared overload : overloads_of(own_conversion_functions(c))) {
         if (!entity_table[overload].conversion_function) {
             if (explicit_counts || !member_function_template_of(overload) ||
                 implicit_conversion_template(declared_of(overload)))
@@ -264,7 +264,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                         implicit_members = true;
                 }
             }
-            for (EntityIndex overload : overloads_of(index_of(found.entity))) {
+            for (sema::Declared overload :
+                 overloads_of(index_of(found.entity))) {
                 if (entity_table[overload].explicit_object)
                     explicit_members = true;
                 else

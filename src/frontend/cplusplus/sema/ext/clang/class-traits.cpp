@@ -553,7 +553,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
             EntityIndex space =
                 entity_table[type_table[t.unqualified()].entity].enclosing;
             answer = true;
-            for (EntityIndex overload : overloads_of(entity_table.find(
+            for (sema::Declared overload : overloads_of(entity_table.find(
                      space,
                      operator_name(PreprocessingOpOrPunc::EqualEqual)))) {
                 if (entity_table[overload].kind != Entity::Kind::Function)

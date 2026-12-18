@@ -562,7 +562,7 @@ void SemanticAnalysis::overload_set(Optional<sema::Function> e,
                                     OwnedArray<sema::Function> &out) const
 {
     size_t first = out.size();
-    for (EntityIndex overload : overloads_of(index_of(e))) {
+    for (sema::Declared overload : overloads_of(index_of(e))) {
         /* a class's copy of a base's function stands for it, and a copy of
            a copy (a class template's specialization of its pattern's) too:
            the function at the end of the chain, which is the one defined

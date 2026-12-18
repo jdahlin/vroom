@@ -615,7 +615,7 @@ static bool microsoft_friend_redeclares(sema::Scope scope, uint32_t name,
     if (analysis.entity_table[first].kind != Entity::Kind::Function)
         return true;
     bool same_type = false;
-    for (EntityIndex f : analysis.overloads_of(first))
+    for (sema::Declared f : analysis.overloads_of(first))
         if (analysis.entity_table[f].type.unqualified() == type.unqualified())
             same_type = true;
     return same_type;
@@ -1498,7 +1498,8 @@ bool SemanticAnalysis::friend_conversion_known(Optional<sema::Class> k) const
         base_has_conversion_functions(k->to_class()))
         return false;
     bool templates = false;
-    for (EntityIndex o : overloads_of(own_conversion_functions(k->to_class())))
+    for (sema::Declared o :
+         overloads_of(own_conversion_functions(k->to_class())))
         templates = templates || entity_table[o].kind != Entity::Kind::Function;
     return !templates;
 }
@@ -1553,7 +1554,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 "a friend conversion function of an unhandled form");
         QualifiedType to;
         VTRY(cr, qualified_conversion_type(n, conversion, to));
-        for (EntityIndex o : overloads_of(own_conversion_functions(k_class)))
+        for (sema::Declared o : overloads_of(own_conversion_functions(k_class)))
             if (entity_table[o].kind == Entity::Kind::Function &&
                 signature(o).result() == to &&
                 entity_table[o].has_qualifiers(function_cv, function_ref))

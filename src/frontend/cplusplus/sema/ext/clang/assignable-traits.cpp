@@ -217,7 +217,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                the explicit conversion functions, which the binding does
                not */
             QualifiedType target_referred = type_table[t.unqualified()].operand;
-            for (EntityIndex overload :
+            for (sema::Declared overload :
                  overloads_of(own_conversion_functions(uc))) {
                 if (which != 2 && entity_table[overload].explicit_) {
                     QualifiedType ret = signature(overload).result();

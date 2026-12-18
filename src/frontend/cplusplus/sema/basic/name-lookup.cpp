@@ -202,7 +202,7 @@ const char *SemanticAnalysis::unknown_scope_subclause(sema::Scope s) const
    being instantiated */
 bool SemanticAnalysis::all_past_horizon(sema::Declared e) const
 {
-    for (EntityIndex o : overloads_of(e)) {
+    for (sema::Declared o : overloads_of(e)) {
         DeclarationIndex d = declared_of(o).entity().first_declaration;
         if (declared_of(o).entity().kind != Entity::Kind::Function || !d ||
             declared_of(o).declaration_node(d).first_token() <= lookup_horizon)
@@ -484,7 +484,7 @@ void SemanticAnalysis::note_visibility(Optional<sema::Declared> found_declared,
     if (!found || found.index() >= prefix_entities || !tokens.pp.hides() ||
         instantiation_depth || finishing || querying)
         return;
-    for (EntityIndex e : overloads_of(found))
+    for (sema::Declared e : overloads_of(found))
         if (declaration_visible(declared_or_none(e))) {
             if (!in_hidden_code())
                 note_binding(declared_or_none(found), name, from);
@@ -869,7 +869,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     if (lookup_horizon && r.entity &&
         is_namespace(declared_or_none(r.found_in))) {
         bool late = false, early = false, functions = true;
-        for (EntityIndex overload : overloads_of(index_of(r.entity))) {
+        for (sema::Declared overload : overloads_of(index_of(r.entity))) {
             DeclarationIndex d =
                 declared_of(overload).entity().first_declaration;
             if (d && declared_of(overload).declaration_node(d).first_token() >
@@ -1442,7 +1442,7 @@ bool SemanticAnalysis::argument_dependent_lookup(
                 visible = true;
         if (!visible)
             continue;
-        for (EntityIndex o : overloads_of(
+        for (sema::Declared o : overloads_of(
                  scope_at(declared_of(e).entity().enclosing).bound(name)))
             if (o == e)
                 visible = false;

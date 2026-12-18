@@ -496,7 +496,7 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
         bool all_nonstatic =
             n.simple_template_id() && nonstatic_member_templates_alone(named);
         if (all_nonstatic && entity_table[named].kind == Entity::Kind::Function)
-            for (EntityIndex o : overloads_of(index_of(named)))
+            for (sema::Declared o : overloads_of(index_of(named)))
                 all_nonstatic =
                     all_nonstatic && entity_table[o].nonstatic_member;
         if (all_nonstatic)

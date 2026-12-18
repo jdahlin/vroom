@@ -2251,7 +2251,7 @@ SyntaxElement SemanticAnalysis::address_of_overload_set(SyntaxElement e)
         }
         return false;
     };
-    for (EntityIndex o : overloads_of(index_of(x.entity)))
+    for (sema::Declared o : overloads_of(index_of(x.entity)))
         if (entity_table[o].held_by_template ||
             function_template_of(declared_or_none(o)) ||
             object_size_parameter(o))
@@ -2540,7 +2540,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             OwnedArray<EntityIndex> earlier;
             for (EntityIndex d : declared) {
                 bool late = false, before = false;
-                for (EntityIndex o : overloads_of(d)) {
+                for (sema::Declared o : overloads_of(d)) {
                     DeclarationIndex at = entity_table[o].first_declaration;
                     if (at && entity_table.declaration(at).node.first_token() >
                                   lookup_horizon)
@@ -4183,7 +4183,7 @@ AnalysisResult SemanticAnalysis::template_call(
        found */
     if (!template_id)
         for (EntityIndex d : directed)
-            for (EntityIndex overload : overloads_of(d))
+            for (sema::Declared overload : overloads_of(d))
                 others.append(function_of(overload));
     /* ([namespace.udir]/6: where lookup found the template first, those
        of a using-directive's namespace, an unnamed one's, are overloads

@@ -608,7 +608,7 @@ void SemanticAnalysis::declare_new_entity(
        the new function goes in front of it, and this scope's name to
        the new head */
     bool shared = false;
-    for (EntityIndex o : overloads_of(overloads))
+    for (sema::Declared o : overloads_of(overloads))
         if (declared_of(o).entity().named_by_using)
             shared = true;
     const sema::DeclaredDeclaration made =
@@ -1385,7 +1385,7 @@ AnalysisResult SemanticAnalysis::declare(
                function names with external linkage, and variable names with
                external linkage have a language linkage": a function with
                internal linkage has none */
-            for (EntityIndex o : overloads_of(index_of(prior)))
+            for (sema::Declared o : overloads_of(index_of(prior)))
                 if (c_language && !s.static_ && !in_unnamed &&
                     !s.gnu_flags.has(GnuFlag::Overloadable) &&
                     declared_of(o).entity().c_language_linkage &&

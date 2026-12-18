@@ -306,7 +306,7 @@ SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
     bool mixed_set = false;
     if (x.kind == Entity::Kind::Function && !x.nonstatic_member &&
         at == overloaded_callee)
-        for (EntityIndex overload : overloads_of(next_overload))
+        for (sema::Declared overload : overloads_of(next_overload))
             if (entity_table[overload].nonstatic_member ||
                 entity_table[overload].explicit_object)
                 mixed_set = true;
@@ -347,7 +347,7 @@ SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
         if (next_overload && at != overloaded_callee && x.nonstatic_member &&
             !x.details().member_templates) {
             bool all_nonstatic = true;
-            for (EntityIndex overload : overloads_of(next_overload))
+            for (sema::Declared overload : overloads_of(next_overload))
                 if (entity_table[overload].kind != Entity::Kind::Function ||
                     !entity_table[overload].nonstatic_member ||
                     entity_table[overload].explicit_object)
@@ -529,7 +529,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
            (overload resolution selects the static overloads) */
         if (entity_table[e].kind == Entity::Kind::Function) {
             EntityIndex static_fn = {};
-            for (EntityIndex o : overloads_of(e))
+            for (sema::Declared o : overloads_of(e))
                 if (!entity_table[o].nonstatic_member) {
                     static_fn = o;
                     break;
@@ -657,7 +657,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
            operand; a call of another without an object is clang's "call
            to non-static member function without an object argument") */
         bool all_deleted = entity_table[e].kind == Entity::Kind::Function;
-        for (EntityIndex o : overloads_of(e))
+        for (sema::Declared o : overloads_of(e))
             if (!as_function(o) || !function_of(o).deleted_as_declared())
                 all_deleted = false;
         if (unevaluated && all_deleted) {

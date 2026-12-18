@@ -1994,7 +1994,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
     /* (the overloads it may define: those with as many parameters, a
        definition declaring one function, [dcl.meaning]/1) */
     int written = definition_parameter_count(o.definition);
-    for (EntityIndex overload : overloads_of(first)) {
+    for (sema::Declared overload : overloads_of(first)) {
         if (written >= 0 && entities[overload].kind == Entity::Kind::Function &&
             type_table[entities[overload].type.unqualified()].kind ==
                 Type::Kind::Function &&
@@ -2235,9 +2235,9 @@ uint64_t SemanticAnalysis::bound_signature(uint64_t key) const
 {
     EntityIndex scope{static_cast<uint32_t>(key >> 32)};
     uint64_t signature = 0;
-    for (EntityIndex e :
+    for (sema::Declared e :
          overloads_of(entity_table.find(scope, static_cast<uint32_t>(key))))
-        signature = signature * 1099511628211ULL + e.index() + 1;
+        signature = signature * 1099511628211ULL + e.index().index() + 1;
     return signature;
 }
 
