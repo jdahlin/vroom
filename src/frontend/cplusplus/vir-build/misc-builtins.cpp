@@ -513,6 +513,12 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
     /* the pointer a result returned in memory is made at, else null */
     if (name == "vcc_result_address" && !call_node.arguments_count()) {
         handled = true;
+        /* (inside an always_inline function, its own result's object) */
+        if (!inlined.empty()) {
+            if (inlined.back().in_object)
+                return inlined.back().result.address;
+            return constant(Scalar::Ptr, 0);
+        }
         if (result_object.id)
             return result_object;
         return constant(Scalar::Ptr, 0);

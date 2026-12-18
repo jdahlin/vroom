@@ -672,19 +672,20 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         }
     }
     /* [ext:gnu_library_builtins] FLT_ROUNDS: arm64's FPCR.RMode plus one,
-       mod 4; x86-64's MXCSR.RC (nearest, down, up, zero) as 1, 3, 2, 0 */
+       mod 4; x86-64's x87 control word's RC (nearest, down, up, zero) as 1, 3, 2, 0,
+       as clang reads it */
     if (is("__builtin_flt_rounds") && !call_node.arguments_count() &&
         scalar_of(n.type, s)) {
         using ::codegen::gen::Binary;
         Value mode;
         if (r.target == vir::Target::X8664linux) {
             Value csr;
-            if (!x86_instruction(n, Name{.text = "_mm_getcsr", .length = 10},
+            if (!x86_instruction(n, Name{.text = "__vcc_fnstcw", .length = 12},
                                  csr))
                 return refused("a rounding mode");
             Value rc = b->binary(Binary::And,
                                  b->binary(Binary::Shr, csr,
-                                           b->integer(vir::Type::I32, 13),
+                                           b->integer(vir::Type::I32, 10),
                                            false, false),
                                  b->integer(vir::Type::I32, 3), false, false);
             Value table = b->integer(vir::Type::I32, 0x2d);

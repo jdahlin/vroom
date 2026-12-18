@@ -243,8 +243,9 @@ bool Emitter::complex(QualifiedType t) const
         return false;
     Scalar part = Scalar::I64;
     /* (a long double part is a wide object of its own, in memory) */
+    /* (a half's two bytes are no wide object's) */
     if (wide(k.operand) && !is_int128(wide_kind(k.operand)))
-        return true;
+        return wide_kind(k.operand) != Wide::Half;
     return scalar_of(k.operand, part) &&
            (part == Scalar::F32 || part == Scalar::F64);
 }

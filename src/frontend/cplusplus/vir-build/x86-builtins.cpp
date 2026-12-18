@@ -192,7 +192,7 @@ struct X86Instruction {
     bool by_address;
 };
 
-static constexpr std::array<X86Instruction, 13> x86_instructions = {{
+static constexpr std::array<X86Instruction, 14> x86_instructions = {{
     {.name = "_mm_pause",
      .text = "pause",
      .arguments = 0,
@@ -235,6 +235,13 @@ static constexpr std::array<X86Instruction, 13> x86_instructions = {{
      .by_address = true},
     {.name = "_mm_getcsr",
      .text = "stmxcsr (%q0)",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = true},
+    /* (the x87 control word, whose bits 10 and 11 clang reads for
+       __builtin_flt_rounds: the slot's upper half is not written) */
+    {.name = "__vcc_fnstcw",
+     .text = "fnstcw (%q0)",
      .arguments = 0,
      .outputs = 0,
      .by_address = true},
@@ -381,6 +388,10 @@ bool Emitter::x86_string_compare(const SemanticNode &n, const Name &whole,
          (tail[4] != 'i' || !strchr("acosz", result_kind))) ||
         memcmp(tail + whole.length - prefix - 3, "128", 3))
         return false;
+    /* (the instruction needs sse4.2: clang refuses the call without it) */
+    if (!r.unit.function_has_x86_feature({.index = r.symbol}, "sse4.2"))
+        return refuse("a string compare in a function without the sse4.2 "
+                      "target feature");
     bool explicit_lengths = length_kind == 'e';
     const Operands operands = builtin_operands(n);
     NodeList items = a.semantics.nodes(operands.first);
@@ -478,6 +489,9 @@ bool Emitter::x86_string_compare(const SemanticNode &n, const Name &whole,
         clobbered_vector |= 1U;
     else
         clobbered |= 1U << result_register;
+    /* (the flag forms read the flag but the instruction writes ecx too) */
+    if (!mask)
+        clobbered |= 1U << rcx;
     clobbered |= 1U << rax;
     words.append(clobbered);
     words.append(clobbered_vector);

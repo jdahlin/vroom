@@ -1512,6 +1512,13 @@ is Itanium-only).  Each is its own PR, checked against clang's output for
 `x86_64-pc-windows-msvc`.
 
 ## Constant evaluation left after long double (2026-12-18)
+- **A constant variable as the control of an SSE4.2 string compare**:
+  `constexpr int c = 0x0c; __builtin_ia32_pcmpistri128(a, b, c)` is refused
+  ("a control that is not a constant"; `small_constant` knows literals and
+  their arithmetic, not a read of a constant variable); clang accepts.  Check:
+  that call at `-O0` with `-msse4.2`.
+- **`(__int128)` of a long double** (`(__int128)-0x1p127L`) is not folded yet
+  (`softfloat.h`'s negation of the minimum no longer overflows).
 - **Wide long double values in variables and objects**: a `constexpr long double
   third = 1.0L / 3;` (a value no double holds) is usable only inside the
   evaluation that makes it; a later constant expression that reads the variable

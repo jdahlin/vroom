@@ -2148,7 +2148,9 @@ SemanticAnalysis::x86_generic_call(SyntaxRef n,
     OwnedArray<SemanticIndex> operands;
     QualifiedType first;
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (clauses.empty() || clauses.size() > 3)
+    /* (__builtin_elementwise_sqrt, kind 16, takes one) */
+    if (clauses.empty() || clauses.size() > 3 ||
+        (kind == 16 && clauses.size() != 1))
         return ill_formed(n, "wrong number of arguments to the builtin",
                           "ext.clang");
     for (size_t i = 0; i < clauses.size(); i++) {
