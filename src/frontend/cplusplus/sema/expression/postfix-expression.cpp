@@ -105,34 +105,30 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
         if (from_pt.cv().without(to_pt.cv()))
             return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                               "expr.dynamic.cast");
-        EntityIndex src = type_table[from_pt.unqualified()].entity;
-        require_complete(declared_or_none(src));
+        const sema::Class src = class_of(from_pt);
+        require_complete(src);
         /* [expr.dynamic.cast]/1: a pointer to a complete class (one never
            defined and of no template) */
-        if (!entity_table[src].defined &&
-            entity_table[src].kind == Entity::Kind::ClassType &&
-            !templated_class(class_of(src)) &&
-            !depends_on_template_parameter(entity_table[src].type))
+        if (!src.defined() && src.declared() && !templated_class(src) &&
+            !depends_on_template_parameter(src.type()))
             return ill_formed(n, "a dynamic_cast of an incomplete class",
                               "expr.dynamic.cast");
-        if (!entity_table[src].defined)
+        if (!src.defined())
             return not_supported_because(
                 n, "expr.dynamic.cast",
                 "a dynamic_cast involving an incomplete class");
         if (!to_void) {
-            EntityIndex dst = type_table[to_pt.unqualified()].entity;
-            require_complete(declared_or_none(dst));
-            if (!entity_table[dst].defined)
+            const sema::Class dst = class_of(to_pt);
+            require_complete(dst);
+            if (!dst.defined())
                 return not_supported_because(
                     n, "expr.dynamic.cast",
                     "a dynamic_cast involving an incomplete class");
             bool ambiguous = false;
-            if (src == dst ||
-                base_step(class_or_none(src), class_of(dst), ambiguous))
+            if (src == dst || base_step(src, dst, ambiguous))
                 return explicit_conversion(n, to, m, CastKind::Static);
         }
-        Optional<sema::Class> source = as_class(src);
-        if (!source || !source->polymorphic())
+        if (!src.declared() || !src.polymorphic())
             return ill_formed(
                 n, "the operand of a runtime dynamic_cast shall be polymorphic",
                 "expr.dynamic.cast");
@@ -195,18 +191,16 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     if (m.type.cv().without(referenced.cv()))
         return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                           "expr.dynamic.cast");
-    const EntityIndex src = type_table[m.type.unqualified()].entity;
-    EntityIndex dst = type_table[referenced.unqualified()].entity;
-    require_complete(declared_or_none(src));
-    require_complete(declared_or_none(dst));
-    if (!entity_table[src].defined || !entity_table[dst].defined)
+    const sema::Class src = class_of(m.type), dst = class_of(referenced);
+    require_complete(src);
+    require_complete(dst);
+    if (!src.defined() || !dst.defined())
         return ill_formed(n, "a dynamic_cast to or from an incomplete class",
                           "expr.dynamic.cast");
     bool ambiguous = false;
-    if (src == dst || base_step(class_or_none(src), class_of(dst), ambiguous))
+    if (src == dst || base_step(src, dst, ambiguous))
         return explicit_conversion(n, to, m, CastKind::Static);
-    Optional<sema::Class> source = as_class(src);
-    if (!source || !source->polymorphic())
+    if (!src.declared() || !src.polymorphic())
         return ill_formed(
             n, "the operand of a runtime dynamic_cast shall be polymorphic",
             "expr.dynamic.cast");

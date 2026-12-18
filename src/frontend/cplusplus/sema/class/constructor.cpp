@@ -2607,6 +2607,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         base = alias.entity;
                 }
                 named_base = base;
+                const Optional<sema::Class> base_class = as_class(base);
                 if (base)
                     for (sema::Base b : c.bases())
                         if (b.cls() == base)
@@ -2615,8 +2616,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                    ambiguous because it designates both a direct non-virtual
                    base class and an inherited virtual base class, the
                    mem-initializer is ill-formed." */
-                if (e && !entity_table[e].virtual_base &&
-                    virtual_base_of(c, class_of(base)))
+                if (e && !entity_table[e].virtual_base && base_class &&
+                    virtual_base_of(c, *base_class))
                     return ill_formed_at_token(
                         id,
                         "if a mem-initializer-id is ambiguous because it "
@@ -2625,13 +2626,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         "mem-initializer is ill-formed",
                         "class.base.init");
                 /* [class.base.init]/2: "a direct or virtual base" */
-                if (!e && base &&
-                    entity_table[base].kind == Entity::Kind::ClassType)
-                    e = index_of(virtual_base_of(c, class_of(base)));
-                if (!e && base &&
-                    entity_table[base].kind == Entity::Kind::ClassType) {
+                if (!e && base_class)
+                    e = index_of(virtual_base_of(c, *base_class));
+                if (!e && base_class) {
                     bool ambiguous = false;
-                    if (base_step(c, class_of(base), ambiguous))
+                    if (base_step(c, *base_class, ambiguous))
                         return ill_formed_at_token(
                             id,
                             "a mem-initializer-id shall name a direct or "
