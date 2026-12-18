@@ -76680,8 +76680,15 @@ E	35:30-35:33	lvalue	const wchar_t[1]
 @	SemaCXX/no_destroy.cpp	-std=gnu++17
 D	14:6	void ()
 D	24:5	int ()
+D	25:29	int
+D	27:36	int
+D	37:30	int
 D	43:6	void ()
 D	61:6	void ()
+E	62:49-62:50	-
+E	62:52-62:53	-
+E	65:40-65:41	-
+E	65:43-65:44	-
 @	SemaCXX/noescape-attr.cpp	-std=gnu++17
 D	7:6	void (int, int)
 @	SemaCXX/noexcept-destroying-delete.cpp	-Wno-unevaluated-expression -std=c++20

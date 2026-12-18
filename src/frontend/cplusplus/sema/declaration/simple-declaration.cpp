@@ -1761,7 +1761,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         allowed |= GnuFlag::Nodebug | GnuFlag::Nothrow | GnuFlag::Dllimport |
                    GnuFlag::EnableIf;
     if (!m.qualifier.global() && defines_variable)
-        allowed |= GnuFlag::Section | GnuFlag::Used |
+        allowed |= GnuFlag::Section | GnuFlag::Used | GnuFlag::NoDestroy |
                    GnuFlag::RequireConstantInitialization;
     /* ([dcl.align]/6: the defining declaration of a variable may have an
        alignment its other declarations have not) */
@@ -2181,8 +2181,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return ill_formed(declaration,
                               "init_priority applies only to variables",
                               "ext.gnu");
-        if (x.kind != Entity::Kind::Variable || x.automatic ||
-            !is_namespace(declared_or_none(x.enclosing)) ||
+        /* (a static data member defined at namespace scope is a file-scope
+           definition, as clang takes it) */
+        const bool at_file_scope =
+            is_namespace(declared_or_none(x.enclosing)) ||
+            (is_class_entity(x.enclosing) && !m.qualifier.global());
+        if (x.kind != Entity::Kind::Variable || x.automatic || !at_file_scope ||
             !element_class(x.type))
             /* (clang: "can only use 'init_priority' attribute on
                file-scope definitions of objects of class type") */
@@ -2378,8 +2382,18 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         entity_table[declared_entity].linkage_of_name !=
             Entity::Linkage::Internal)
         entity_table.give_c_linkage(index_of(declared_entity));
+    /* [impl.clang] no_destroy: only for a variable of static or thread
+       storage duration, whose destructor is then not odr-used */
+    const bool no_destroy = gnu_flags.has(GnuFlag::NoDestroy);
+    if (r == AnalysisResult::WellFormed && no_destroy &&
+        (kind != Entity::Kind::Variable ||
+         entity_table[declared_entity].automatic))
+        return ill_formed(declaration,
+                          "no_destroy attribute can only be applied to a "
+                          "variable with static or thread storage duration",
+                          "ext.gnu");
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
-        entity_table[declared_entity].defined)
+        entity_table[declared_entity].defined && !no_destroy)
         require_destructor_definition(type);
     /* [ext:clang_vla] a variable length array is an automatic variable's */
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
@@ -2400,7 +2414,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        potentially invoked" for an object defined here: a deleted one is
        ill-formed (as clang) [impl.clang] */
     if (r == AnalysisResult::WellFormed && kind == Entity::Kind::Variable &&
-        entity_table[declared_entity].defined && !s.extern_ &&
+        entity_table[declared_entity].defined && !s.extern_ && !no_destroy &&
         !entity_table[declared_entity].nonstatic_member) {
         Optional<sema::Class> record = element_class(element_type(type));
         if (record && record->declared() && destructor_deleted(record.value()))
