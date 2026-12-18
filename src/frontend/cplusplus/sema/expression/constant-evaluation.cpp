@@ -2234,7 +2234,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
            which is not this */
         if (zero && init != zero_fill &&
             ((c.details().first_constructor &&
-              !constructs_nothing(class_of(c_entity))) ||
+              !class_of(c_entity).constructs_nothing()) ||
              has_default_member_initializer(class_of(c_entity))))
             return CONST_UNKNOWN;
     }

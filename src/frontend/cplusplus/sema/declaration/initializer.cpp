@@ -2006,9 +2006,9 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
    deleted ([class.copy.ctor]/10) has no constructor entity, but
    default-initialization still selects the template's specialization
    ([over.match.best]/2.4). */
-bool SemanticAnalysis::has_constructors(sema::Class c) const
+bool sema::Class::has_constructors() const
 {
-    const EntityDetails &d = entity_table[c].details();
+    const EntityDetails &d = entity().details();
     return d.first_constructor || d.constructor_templates;
 }
 

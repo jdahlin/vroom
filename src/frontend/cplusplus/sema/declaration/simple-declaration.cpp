@@ -1393,8 +1393,8 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                           "as deleted",
                           "class.default.ctor");
     }
-    if (record && record->declared() && has_constructors(record.value()) &&
-        !constructs_nothing(record.value())) {
+    if (record && record->declared() && record->has_constructors() &&
+        !record->constructs_nothing()) {
         /* [dcl.init]/7.2: "If T is an array type, each element is
            default-initialized": one element's construction, which the
            lowering repeats for each, first to last, the elements of an
@@ -1983,7 +1983,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                default-initialized below, and its evaluation must be a
                constant ([dcl.constexpr]/10) */
             bool by_constructor = c.details().first_constructor &&
-                                  !constructs_nothing(class_of(record.entity));
+                                  !class_of(record.entity).constructs_nothing();
             /* [dcl.constexpr]/10: "In any constexpr variable declaration,
                the full-expression of the initialization shall be a
                constant expression": the default-initialization of a class
@@ -2005,7 +2005,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 (entity_table[record.entity].details().dynamic ||
                  c.member_count ||
                  (c.details().first_constructor &&
-                  !constructs_nothing(class_of(record.entity)))))
+                  !class_of(record.entity).constructs_nothing())))
                 return not_supported_because(
                     declaration, "dcl.init",
                     "default-initialization of this class object");
@@ -2242,7 +2242,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                          "attribute not alone on a function");
         if (gnu_flags.has(GnuFlag::Cleanup)) {
             Optional<sema::Class> k = element_class(x.type);
-            if (!x.automatic_variable() || (k && !trivial_class(k.value())) ||
+            if (!x.automatic_variable() || (k && !k->trivial()) ||
                 !gnu_cleanup_takes_pointer(function_of(g.gnu_cleanup)))
                 return not_supported_because(
                     declaration, "ext.gnu",

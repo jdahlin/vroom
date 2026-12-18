@@ -1046,8 +1046,7 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
         /* the elements would be constructed and destroyed in a loop at
            run time */
         if ((!record || !record->declared()) || destroys(record.value()) ||
-            (has_constructors(record.value()) &&
-             !constructs_nothing(record.value())))
+            (record->has_constructors() && !record->constructs_nothing()))
             return not_supported_because(
                 declaration, "dcl.init",
                 "a variable length array of a non-trivial class");

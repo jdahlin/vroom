@@ -285,7 +285,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
-    if (in_block && (!u.is_union() || !trivial_class(u)))
+    if (in_block && (!u.is_union() || !u.trivial()))
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");

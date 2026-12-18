@@ -3463,8 +3463,6 @@ class SemanticAnalysis
     /* class c declares a constructor template not deleted on its first
        declaration (a user-declared constructor, [impl.clang]) */
     bool has_user_constructor_template(sema::Class c) const;
-    /* class c has a constructor entity or a constructor template */
-    bool has_constructors(sema::Class c) const;
     /* whether entity e has a name and it is spelled text */
     bool named(sema::Declared e, const char *text) const;
     /* class x's non-static data members, in declaration order
@@ -3513,9 +3511,6 @@ class SemanticAnalysis
     {
         return x.is_token() && syntax_parser.keyword_of(tokens[x.token()]) == k;
     }
-    /* whether a class is trivially copyable and has a trivial destructor:
-       its objects are copied as their bytes, passed in registers */
-    bool trivial_class(sema::Class c) const;
     /* [abi:calls]: whether class c is passed and returned as C's struct,
        not "non-trivial for the purposes of calls" (ext/clang/class-traits.cpp,
        with [impl.clang] trivial_abi) */
@@ -3591,7 +3586,6 @@ class SemanticAnalysis
     /* C++03 ([class.ctor]/5 there): the implicit default constructor
        would be trivial, whatever makes its definition ill-formed */
     bool trivial_default_constructor(sema::Class c) const;
-    bool constructs_nothing(sema::Class c) const;
     bool copies_bytes(sema::Class c) const;
     /* [expr.const]: the value of the integer, enumeration or bool expression
        n when its evaluation is a constant expression; false: it is not

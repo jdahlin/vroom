@@ -29,8 +29,7 @@ bool nontrivial_object(QualifiedType t)
     if (passed_indirectly(t))
         return true;
     EntityIndex k;
-    return class_type_of(analysis, t, &k) &&
-           !analysis.trivial_class(analysis.class_of(k));
+    return class_type_of(analysis, t, &k) && !analysis.class_of(k).trivial();
 }
 
 bool result_in_memory(QualifiedType t)

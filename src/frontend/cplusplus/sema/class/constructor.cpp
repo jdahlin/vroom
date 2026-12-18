@@ -513,7 +513,7 @@ bool SemanticAnalysis::aggregate_value_stored(sema::Class c,
             n.type.unqualified() != c.type().unqualified())
             return false;
     }
-    return trivial_class(c);
+    return c.trivial();
 }
 
 /*
@@ -562,7 +562,7 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
         if (of.kind != Type::Kind::ClassType && of.kind != Type::Kind::Array)
             continue;
         if (const Optional<sema::Class> c = as_class(item.type);
-            c && trivial_class(*c))
+            c && c->trivial())
             continue;
         /* [dcl.init]/6.3: a zero-initialized array of scalars or trivial
            classes (int field[33] of a {}) */
@@ -572,7 +572,7 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
             while (e->kind == Type::Kind::Array)
                 e = &type_table[e->operand.unqualified()];
             if (e->kind != Type::Kind::ClassType ||
-                trivial_class(class_of(e->entity)))
+                class_of(e->entity).trivial())
                 continue;
         }
         /* [dcl.init]/17.6.1, [class.copy.elision]/1: a prvalue of the
@@ -611,7 +611,8 @@ SemanticAnalysis::default_array_initialization(TokenIndex at, sema::Field m,
         et = inner.operand;
     }
     const Optional<sema::Class> element = as_class(et);
-    if (!element || !has_constructors(*element) || constructs_nothing(*element))
+    if (!element || !element->has_constructors() ||
+        element->constructs_nothing())
         return AnalysisResult::WellFormed;
     /* (the bound and element read before subobject and the pointer type
        add types, which may move record) */
@@ -700,8 +701,8 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
             VTRY(r, anonymous_member_initializers(at, class_of(inner),
                                                   designated, made));
         } else if (record.kind == Type::Kind::ClassType &&
-                   has_constructors(class_of(record.entity)) &&
-                   !constructs_nothing(class_of(record.entity)) &&
+                   class_of(record.entity).has_constructors() &&
+                   !class_of(record.entity).constructs_nothing() &&
                    !anonymous.is_union()) {
             /* [class.base.init]/9.3: default-initialized, constructed in
                place as an ordinary member is (clang's unnamed struct) */
@@ -741,7 +742,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
     SyntaxRef init = entity_table[e].details().default_initializer;
     /* before the analysis, which may move the tables */
     const Optional<sema::Class> record_class = as_class(type);
-    const bool constructed = record_class && has_constructors(*record_class);
+    const bool constructed = record_class && record_class->has_constructors();
     ExpressionMeaning object;
     VTRY(r, subobject(at, e, object));
     InitializedValue value;
@@ -2782,7 +2783,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         "class.base.init");
             }
             if (record.kind == Type::Kind::ClassType &&
-                has_constructors(class_of(record.entity))) {
+                class_of(record.entity).has_constructors()) {
                 /* [class.base.init]/7: direct-initialization: a constructor */
                 OwnedArray<ExpressionMeaning> arguments;
                 OwnedArray<SyntaxElement> listed_arguments;
@@ -3213,7 +3214,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         if (record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].details().anonymous_object ==
                 subobjects[i] &&
-            has_constructors(class_of(record.entity))) {
+            class_of(record.entity).has_constructors()) {
             /* [class.union.anon]/1: an anonymous union's members belong to
                the class: its default member initializers run here.
                Before C++20 a constexpr constructor must initialize one
@@ -3251,8 +3252,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         /* [class.default.ctor]/3: default-initialized through a trivial
            X() = default, it is left as it is */
         const Optional<sema::Class> member_class = as_class(declared);
-        if (!member_class || !has_constructors(*member_class) ||
-            constructs_nothing(*member_class))
+        if (!member_class || !member_class->has_constructors() ||
+            member_class->constructs_nothing())
             continue;
         ExpressionMeaning object;
         VTRY(r, subobject(at, field_of(subobjects[i]), object));
@@ -4106,7 +4107,7 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
         from.node =
             expression_node(SemanticNode::Kind::Entity, from, at, p.index());
         if (kind.kind == Type::Kind::ClassType &&
-            !trivial_class(class_of(kind.entity))) {
+            !class_of(kind.entity).trivial()) {
             from.node = semantics.with(
                 from.node, [&](SemanticNode &changed) { changed.op = 1; });
             nodes.append(from.node);
