@@ -1531,7 +1531,11 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                     }
                     return true;
                 }
-                if (matching_partial) {
+                bool non_deduced = false;
+                for (EntityIndex w : non_deduced_pack_patterns)
+                    if (w == e.template_entity)
+                        non_deduced = true;
+                if (matching_partial || non_deduced) {
                     matched_nondeduced_pattern = true;
                     return true;
                 }

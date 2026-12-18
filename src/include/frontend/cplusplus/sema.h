@@ -9722,6 +9722,9 @@ class SemanticAnalysis
         QualifiedType structured;
     };
     OwnedArray<PackPatternType> pack_pattern_types;
+    /* the written patterns of pack expansions that name a member of a
+       dependent type (typename N::value_type): a non-deduced context */
+    OwnedArray<EntityIndex> non_deduced_pack_patterns;
     QualifiedType
     structured_pack_pattern(sema::Declared written_declared) const;
     /* its types, each once, in the order first written; or dependent */
