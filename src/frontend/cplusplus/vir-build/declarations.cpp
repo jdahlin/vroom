@@ -315,7 +315,7 @@ Value Emitter::next_static_temporary(uint32_t &destroyer, SemanticIndex n,
     const StaticGuard &g = *static_context;
     StaticTemporary made;
     if (r.static_temporaries) {
-        if (!r.unit.static_temporary(a.declared_of(static_variable), n, backing,
+        if (!r.unit.static_temporary(static_variable.value(), n, backing,
                                      static_taken, &made))
             return refused("a static's temporary without a symbol");
         static_taken++;
@@ -467,7 +467,7 @@ bool Emitter::static_object(sema::Variable variable, SemanticIndex init,
         uint32_t outer_taken = static_taken;
         OwnedArray<SemanticIndex> outer_literals(std::move(static_literals));
         OwnedArray<SemanticIndex> outer_bindings(std::move(static_bindings));
-        EntityIndex outer_variable = static_variable;
+        Optional<sema::Variable> outer_variable = static_variable;
         static_variable = variable;
         static_context = g;
         static_taken = 0;
@@ -697,7 +697,8 @@ bool Emitter::declared_variable(const SemanticNode &n)
         return false;
     bool inline_named =
         !inlined.empty() && inlined.back().named == n.entity_a();
-    bool named = inline_named || (named_return && n.entity_a() == named_return);
+    bool named = inline_named ||
+                 (named_return && n.entity_a() == a.index_of(named_return));
     QualifiedType returned;
     /* destroyed if an exception leaves, not on return */
     EntityIndex unwound;

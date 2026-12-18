@@ -771,7 +771,7 @@ class Emitter
     /* [class.copy.elision]/1.1 (clang's NRVO): the variable every return
        statement returns, built in the result object (named_object: the
        caller's, or the slot its pieces are returned from) */
-    EntityIndex named_return;
+    Optional<sema::Variable> named_return;
     Address named_object;
     /* it is declared and has a destructor (named_destructor) */
     bool named_destroyed = false;
@@ -1114,7 +1114,7 @@ class Emitter
     void collect_static_literals(SemanticIndex init);
     Value next_static_temporary(uint32_t &destroyer, SemanticIndex n,
                                 bool backing);
-    EntityIndex static_variable;
+    Optional<sema::Variable> static_variable;
     Value static_bound(SemanticIndex bound);
     bool static_reference(SemanticIndex init, Value object);
     /* the characters of an asm's string-literal, 0-terminated; false: more
