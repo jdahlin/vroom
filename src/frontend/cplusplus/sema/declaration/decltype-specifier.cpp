@@ -199,6 +199,20 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
             n, "class.bit",
             "decltype of a bit-field expression that is no name");
     bool named = names_entity(operand);
+    /* [dcl.type.decltype]/1: the name of a variable a lambda captured is the
+       entity's, not the closure member's, type */
+    if (named && m.node && operand.is_token() && operand.is_identifier() &&
+        semantics[m.node].kind == SemanticNode::Kind::Member) {
+        EntityIndex member = semantics[m.node].entity_b();
+        EntityIndex owner = entity_table[member].enclosing;
+        LookupResult found = lookup_unqualified(
+            tokens.identifier(operand.token()), LookupFilter::Any);
+        if (owner && entity_table[owner].details().lambda && found.entity &&
+            entity_table[found.entity].kind == Entity::Kind::Variable) {
+            type = entity_table[found.entity].type;
+            return AnalysisResult::WellFormed;
+        }
+    }
     if (!decltype_of(m, named, type))
         return not_supported_because(
             n, "dcl.type.decltype",
