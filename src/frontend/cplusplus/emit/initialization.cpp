@@ -24,7 +24,7 @@ uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
         named = static_owner;
     int storage = cc::AstStorageNone;
     uint32_t linked = 0;
-    symbol_linkage(named, storage, linked);
+    symbol_linkage(analysis.declared_of(named), storage, linked);
     uint32_t flags = cc::AstSymbolFlagAddressTaken;
     if (linked & cc::AstSymbolFlagWeak)
         flags |= cc::AstSymbolFlagGlobal | cc::AstSymbolFlagWeak |
@@ -65,7 +65,7 @@ EntityIndex CEmitter::element_destructor(QualifiedType type,
 
 /* ... the temporary of a member access bound (LitType{}.value): the whole
    as data, the reference's value the member's address */
-CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
+CEmitter::DataAddress CEmitter::extended_member_data(sema::Declared e,
                                                      SemanticIndex binding,
                                                      SemanticIndex whole)
 {
@@ -102,7 +102,7 @@ CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
     return {.symbol = s, .addend = offset};
 }
 
-CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
+CEmitter::DataAddress CEmitter::extended_temporary_data(sema::Declared e,
                                                         SemanticIndex binding)
 {
     const SemanticNode &n = node(binding);

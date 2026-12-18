@@ -8,7 +8,7 @@
 namespace cplusplus::emission
 {
 
-bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
+bool CEmitter::definition_body(sema::Declared e, uint32_t s, int variant)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
@@ -41,7 +41,8 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
          i++) {
         uint32_t p = 0;
         if (items[i])
-            p = symbol(entity_index_in(items[i]), body.at);
+            p = symbol(analysis.declared_of(entity_index_in(items[i])),
+                       body.at);
         else if (i >= implicit)
             p = c_local(c, parameter_type(types[i - implicit], body.at));
         if (!p)
@@ -142,7 +143,7 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
     SemanticIndex init =
         n.as<SemanticNode::Kind::DeclarationStatement>().initializer();
     bool constant = constants.static_initialized(e, init);
-    uint32_t s = symbol(e, n.at);
+    uint32_t s = symbol(analysis.declared_of(e), n.at);
     if (!s)
         return;
     if (init && constant && !raw_object(s, x.type, init, e)) {
@@ -163,11 +164,11 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
         if (destructor) {
             /* (its destroying function and registration symbols are made
                as the statements are) */
-            static_destruction(e, n.at);
+            static_destruction(analysis.declared_of(e), n.at);
             if (*failure.what)
                 return;
         }
-        guarded_static_symbols(e);
+        guarded_static_symbols(analysis.declared_of(e));
         return;
     }
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
@@ -313,7 +314,7 @@ void CEmitter::define_static_locals_in(SemanticIndex n)
     }
 }
 
-bool CEmitter::direct_declined(EntityIndex e, const char *why, TokenIndex at)
+bool CEmitter::direct_declined(sema::Declared e, const char *why, TokenIndex at)
 {
     const cc::Options *o = cc::ast_builder_options(c);
     /* (a failure path that did not say why: an internal defect to find) */
@@ -422,7 +423,8 @@ bool CEmitter::throw_symbols(Optional<const SemanticNode &> n,
     EntityIndex destructor = l->element_destructor(
         n->as<SemanticNode::Kind::ThrowException>().thrown(), element);
     if (destructor) {
-        out->destructor = l->special_callee(destructor, n->at);
+        out->destructor =
+            l->special_callee(analysis.declared_of(destructor), n->at);
         if (!out->destructor)
             return false;
         cc::ast_builder_symbol_flags_add(l->c, out->destructor,
@@ -522,7 +524,8 @@ bool CEmitter::instrument_symbols(uint32_t *enter, uint32_t *exit)
     return *enter && *exit;
 }
 
-void CEmitter::static_temporaries_of(EntityIndex e, codegen::StaticGuard *out)
+void CEmitter::static_temporaries_of(sema::Declared e,
+                                     codegen::StaticGuard *out)
 {
     guard_temporaries.clear();
     for (const StaticStorage &made : static_storage) {
@@ -1103,7 +1106,8 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         target = vir::Target::A64Darwin;
     else if (o->target != pp::PpLinuxAarch64)
         return direct_declined(
-            e, "a target other than arm64, x86-64 and Windows x64, Apple arm64",
+            analysis.declared_of(e),
+            "a target other than arm64, x86-64 and Windows x64, Apple arm64",
             at);
     ::codegen::gen::NamedBlocks named_blocks;
     codegen::FunctionRequest request{.analysis = analysis,
@@ -1157,10 +1161,10 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f, named_blocks);
         return true;
     }
-    return direct_declined(e, why, at);
+    return direct_declined(analysis.declared_of(e), why, at);
 }
 
-bool CEmitter::function_definition_or_drop(EntityIndex e)
+bool CEmitter::function_definition_or_drop(sema::Declared e)
 {
     switch (definition_policy(e)) {
     case DefinitionPolicy::None:
@@ -1195,7 +1199,7 @@ bool CEmitter::function_definition_or_drop(EntityIndex e)
     return true;
 }
 
-bool CEmitter::function_definition(EntityIndex e)
+bool CEmitter::function_definition(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
@@ -1340,7 +1344,8 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
             EntityIndex owner = r.target.entity;
             /* (a member of the temporary: its offset is part of the address) */
             DataAddress made = extended_temporary_data(
-                owner, analysis.entity_table[owner].definition);
+                analysis.declared_of(owner),
+                analysis.entity_table[owner].definition);
             if (!made.symbol)
                 return false;
             sym = made.symbol;
@@ -1351,12 +1356,12 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
             if (!sym)
                 return false;
         } else if (r.target.kind == RawObjectTarget::Kind::Function) {
-            sym = symbol(r.target.entity, r.target.at);
+            sym = symbol(analysis.declared_of(r.target.entity), r.target.at);
             if (!sym)
                 return false;
             cc::ast_builder_symbol_flags_add(c, sym, cc::AstSymbolFlagUsed);
         } else {
-            sym = symbol(r.target.entity, r.target.at);
+            sym = symbol(analysis.declared_of(r.target.entity), r.target.at);
             if (!sym)
                 return false;
             cc::ast_builder_symbol_flags_add(
@@ -1413,7 +1418,7 @@ bool CEmitter::initializer_pure(SemanticIndex i)
     }
 }
 
-bool CEmitter::variable_definition(EntityIndex e)
+bool CEmitter::variable_definition(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, {});
@@ -1549,7 +1554,7 @@ bool CEmitter::explicit_instantiations_complete()
                 EntityDetails::InstantiationKind::Definition)
             continue;
         /* (the refusal a use of it would report) */
-        if (!symbol(f, TokenIndex{}))
+        if (!symbol(analysis.declared_of(f), TokenIndex{}))
             return false;
     }
     return true;
@@ -1665,7 +1670,8 @@ bool CEmitter::translation_unit()
             names_unanalysed_class(x.type))
             continue;
         declaring_symbols = true;
-        bool made = symbol(analysis.index_of(d.entity), {});
+        bool made =
+            symbol(analysis.declared_of(analysis.index_of(d.entity)), {});
         declaring_symbols = false;
         if (!made)
             return false;
@@ -1733,8 +1739,8 @@ bool CEmitter::translation_unit()
         const Entity &t = analysis.entity_table[k];
         if (t.kind == Entity::Kind::Variable && t.c11_thread_local &&
             !t.automatic && (t.defined || named[k]) &&
-            needs_thread_wrapper(k) &&
-            thread_entry(k, TokenIndex()) == SIZE_MAX)
+            needs_thread_wrapper(analysis.declared_of(k)) &&
+            thread_entry(analysis.declared_of(k), TokenIndex()) == SIZE_MAX)
             return false;
     }
     /* by entity: those of declared_names seen */
@@ -1768,10 +1774,12 @@ bool CEmitter::translation_unit()
             continue;
         done[analysis.index_of(d.entity)] = 1;
         if (x.kind == Entity::Kind::Function) {
-            if (!function_definition_or_drop(analysis.index_of(d.entity)))
+            if (!function_definition_or_drop(
+                    analysis.declared_of(analysis.index_of(d.entity))))
                 return false;
         } else if (x.kind == Entity::Kind::Variable) {
-            if (!variable_definition(analysis.index_of(d.entity)))
+            if (!variable_definition(
+                    analysis.declared_of(analysis.index_of(d.entity))))
                 return false;
         }
     }
@@ -1834,7 +1842,7 @@ bool CEmitter::translation_unit()
         if (analysis.explicitly_instantiated(analysis.declared_of(d.entity)) ==
             EntityDetails::InstantiationKind::Declaration)
             continue;
-        if (!function_definition_or_drop(d.entity))
+        if (!function_definition_or_drop(analysis.declared_of(d.entity)))
             return false;
     }
     /* a complete object variant uses virtual tables, and so functions that
@@ -1890,8 +1898,9 @@ void CEmitter::non_throwing_inference()
 bool CEmitter::lower_waiting_functions()
 {
     ScopedValue<bool> waiting(lowering_waiting, true);
-    return worklist.drain_waiting(
-        [&](EntityIndex e) { return function_definition_or_drop(e); });
+    return worklist.drain_waiting([&](EntityIndex e) {
+        return function_definition_or_drop(analysis.declared_of(e));
+    });
 }
 
 } // namespace cplusplus::emission

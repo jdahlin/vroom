@@ -21,7 +21,7 @@ void CSymbolTable::cover_tables()
 
 /* the storage and flags of the symbol of e, a function or a variable not
    local to a function */
-void CSymbolTable::symbol_linkage(EntityIndex e, int &storage,
+void CSymbolTable::symbol_linkage(sema::Declared e, int &storage,
                                   uint32_t &flags) const
 {
     SymbolLinkage l = symbol_linkage_of(e);
@@ -83,7 +83,7 @@ void CSymbolTable::qualified_entity_name(EntityIndex e,
 
 /* the failure's description of entity e: its kind and name, then the
    reason (lead and why), and where e is declared */
-void CSymbolTable::describe_entity(EntityIndex e, const char *lead,
+void CSymbolTable::describe_entity(sema::Declared e, const char *lead,
                                    const OwnedBuffer &why)
 {
     if (failure.entity_text[0])
@@ -139,7 +139,7 @@ cc::AstQualifiedType CSymbolTable::writable_type(QualifiedType t, TokenIndex at)
 /* the C symbol of a function or variable, made at its first use: named by
    its symbol (itanium_symbol_name) if it has one, by its identifier if it
    is automatic */
-uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
+uint32_t CSymbolTable::symbol(sema::Declared e, TokenIndex at, int variant)
 {
     cover_tables();
     /* (a copy: mangling the symbol makes entities, which moves the table) */
@@ -256,7 +256,7 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
     EntityIndex function =
         cplusplus::enclosing_function(analysis.entity_table, e);
     if (function)
-        symbol_linkage(function, storage, flags);
+        symbol_linkage(analysis.declared_of(function), storage, flags);
     /* [dcl.inline]/6: "A static local variable in an inline function with
        external or module linkage always refers to the same object": a
        static local of a function emitted weak in every translation unit
@@ -368,7 +368,7 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
 /* [temp.param]/8: a template parameter object, defined in every
    translation unit that uses it, weak ([impl.clang] linkonce_odr), with its
    constant value */
-uint32_t CSymbolTable::parameter_object_symbol(EntityIndex e,
+uint32_t CSymbolTable::parameter_object_symbol(sema::Declared e,
                                                const OwnedBuffer &name,
                                                cc::AstQualifiedType t,
                                                TokenIndex at)
@@ -395,7 +395,7 @@ uint32_t CSymbolTable::parameter_object_symbol(EntityIndex e,
 
 /* [ext:gnu_attributes] what the entity's GNU attributes ask of its
    symbol, as C's front end gives them */
-void CSymbolTable::symbol_visibility(EntityIndex e, uint32_t s)
+void CSymbolTable::symbol_visibility(sema::Declared e, uint32_t s)
 {
     apply_visibility(visibility.of_entity(e), s);
 }
@@ -422,7 +422,7 @@ void CSymbolTable::apply_visibility(Optional<SymbolVisibility> v, uint32_t s)
     }
 }
 
-void CSymbolTable::gnu_attributes(EntityIndex e, uint32_t s)
+void CSymbolTable::gnu_attributes(sema::Declared e, uint32_t s)
 {
     SymbolAttributes a = symbol_attributes_of(e);
     uint32_t flags = 0;
@@ -458,7 +458,8 @@ void CSymbolTable::gnu_attributes(EntityIndex e, uint32_t s)
        when it goes out of scope (C's code generator does it at each way
        out of the scope) */
     if (a.cleanup) {
-        uint32_t function = symbol(a.cleanup, TokenIndex());
+        uint32_t function =
+            symbol(analysis.declared_of(a.cleanup), TokenIndex());
         if (function)
             cc::ast_builder_symbol_cleanup(c, s, function);
         /* (the enclosing function calls it) */
