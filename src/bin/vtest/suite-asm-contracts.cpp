@@ -26,10 +26,19 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the checkout the sources are read from */
 struct Contracts {
     char *root = nullptr;
-    CheckCases cases = {};
 };
+
+Host suite_host;
+FixtureRef<Contracts> workspace;
+
+const char *workspace_up(FixtureFrame &, Contracts &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    return nullptr;
+}
 
 const std::array<const char *, 2> targets = {"x86_64-linux-gnu",
                                              "aarch64-linux-gnu"};
@@ -751,12 +760,10 @@ char *check_observable(const char *text, bool arm)
 
 /* ---- the cases ---- */
 
-Contracts contracts;
-
-char *judge_contract(void *context, int index)
+char *judge_contract(void *, const Instance &instance)
 {
-    auto *c = static_cast<Contracts *>(context);
-    char *name = text_dup(c->cases.names[index]);
+    Contracts *c = &instance.get(workspace);
+    char *name = text_dup(instance.test);
     char *kind = strsep(&name, ":");
     char *target = strsep(&name, ":");
     char *variant = strsep(&name, ":");
@@ -846,42 +853,45 @@ const std::array<const char *, 26> opt_sources = {
     "local_value_reuse.c",   "integer_cmp_zero.c",
     "postfix_eval.c",        "unused_scalar_init.c"};
 
+/* one case of the family: a test of its own that needs the workspace */
+void declare(Collector &collector, char *id)
+{
+    collector.test(id).uses({workspace});
+}
+
 int run_contract(const Host &h, const Options &o, const char *name,
                  bool want_opt, bool want_bitsets, bool want_control,
                  bool want_observable)
 {
-    contracts.cases = {};
-    contracts.cases.suite = name;
-    contracts.root = text_dup(h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Contracts, workspace_up>("workspace",
+                                                                  FixtureSuite);
     for (const char *target : targets) {
         if (want_opt)
             for (const char *source : opt_sources)
                 for (int level = 0; level < 4; level++)
-                    contracts.cases.names.add() = text_format(
-                        "opt-rules:%s:%s@%d", target, source, level);
+                    declare(collector, text_format("opt-rules:%s:%s@%d", target,
+                                                   source, level));
         if (want_bitsets) {
             for (int level = 0; level < 4; level++)
-                contracts.cases.names.add() =
-                    text_format("switch-bitsets:%s:O%d", target, level);
-            contracts.cases.names.add() =
-                text_format("switch-bitsets:%s:noopt", target);
+                declare(collector,
+                        text_format("switch-bitsets:%s:O%d", target, level));
+            declare(collector, text_format("switch-bitsets:%s:noopt", target));
         }
         if (want_control)
             for (int level = 0; level < 4; level++)
-                contracts.cases.names.add() =
-                    text_format("constant-control:%s:O%d", target, level);
+                declare(collector,
+                        text_format("constant-control:%s:O%d", target, level));
         if (want_observable)
             for (int level = 0; level < 4; level++) {
-                contracts.cases.names.add() =
-                    text_format("slot-observable:%s:O%d", target, level);
-                contracts.cases.names.add() =
-                    text_format("slot-observable:%s:mutantO%d", target, level);
+                declare(collector,
+                        text_format("slot-observable:%s:O%d", target, level));
+                declare(collector, text_format("slot-observable:%s:mutantO%d",
+                                               target, level));
             }
     }
-    contracts.cases.judge = judge_contract;
-    contracts.cases.context = &contracts;
-    contracts.cases.forked = true;
-    return collector_run_cases(&contracts.cases, o);
+    return collector_run(name, collector, judge_contract, nullptr, o, true);
 }
 
 int run_bitsets(const Host &h, const Options &o)
