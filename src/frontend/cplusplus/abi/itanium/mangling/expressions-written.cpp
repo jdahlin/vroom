@@ -1150,7 +1150,7 @@ bool ItaniumMangler::default_constructor_arguments(QualifiedType t)
     const Entity &c = analysis.entity_table[r.entity];
     if (c.kind != Entity::Kind::ClassType)
         return true;
-    for (EntityIndex k : analysis.constructors_of(c)) {
+    for (sema::Function k : analysis.constructors_of(c)) {
         const Entity &f = analysis.entity_table[k];
         const struct Type &ft = analysis.type_table[f.type.unqualified()];
         if (ft.kind != Type::Kind::Function || !ft.parameter_count ||

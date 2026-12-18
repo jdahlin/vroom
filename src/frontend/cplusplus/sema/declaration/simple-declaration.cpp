@@ -1389,7 +1389,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
            a member before its lifetime, which the evaluator does not
            see: unless they name nothing, `uint32_t bits_ = 0;`) */
         bool written = false;
-        for (EntityIndex k : constructors_of(record.value()))
+        for (sema::Function k : constructors_of(record.value()))
             if (!entity_table[k].implicit &&
                 signature(k).parameter_count() ==
                     entity_table[k].details().default_arguments)

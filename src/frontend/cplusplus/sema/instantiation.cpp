@@ -1950,7 +1950,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                  explicitly_instantiated(declared_of(d)) ==
                      EntityDetails::InstantiationKind::Definition))
                 return true;
-        for (EntityIndex constructor : constructors_of(class_of(scope)))
+        for (sema::Function constructor : constructors_of(class_of(scope)))
             if (entity_table[constructor].member_definition_needed ||
                 (explicit_definition &&
                  explicitly_instantiated(declared_of(constructor)) ==

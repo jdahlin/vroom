@@ -3176,9 +3176,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            user-provided constructor does not name are not initialized: the
            union's deleted default constructor is not called (libc++'s
            __tree_node, union { __node_value_type __value_; }) */
-        EntityIndex own = index_of(function_state.function);
-        bool user_provided = own && !entity_table[own].implicit &&
-                             !function_of(own).defaulted_as_declared(*this);
+        Optional<sema::Function> own = function_state.function;
+        bool user_provided = own && !entity_table[own.value()].implicit &&
+                             !own.value().defaulted_as_declared(*this);
         if (record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].kind == Entity::Kind::ClassType &&
             !(user_provided &&
@@ -4924,7 +4924,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         /* [temp.inst]/15: a specialization's declaration whose
            noexcept-specifier is not instantiated yet (C++17 puts it in the
            type) is the one whose definition has the other */
-        for (EntityIndex k : constructors_of(class_of(c))) {
+        for (sema::Function k : constructors_of(class_of(c))) {
             bool pending_spec =
                 entity_table[k].exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown &&

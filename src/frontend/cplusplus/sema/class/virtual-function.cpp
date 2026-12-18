@@ -232,7 +232,7 @@ SemanticAnalysis::returned_at_start(Optional<sema::Class> k_class,
                                     Optional<sema::Field> primary_field) const
 {
     EntityIndex k = index_of(k_class);
-    EntityIndex primary = index_of(primary_field);
+    Optional<sema::Field> primary = primary_field;
     if (k == base)
         return true;
     if (!base.dynamic(*this)) {
@@ -240,14 +240,15 @@ SemanticAnalysis::returned_at_start(Optional<sema::Class> k_class,
             /* (an empty base of a dynamic class shares its offset 0) */
             if (empty_class(base) &&
                 !(primary &&
-                  holds_subobject(class_of(base_class_of(primary)), base)))
+                  holds_subobject(class_of(base_class_of(primary.value())),
+                                  base)))
                 return true;
             return none_value;
         }
         return base_path_offset(class_of(k), base) == 0;
     }
     while (k != base) {
-        EntityIndex step = primary;
+        EntityIndex step = index_of(primary);
         if (k != c) {
             Optional<const DynamicClass &> d = dynamic_of(k);
             if (!d || d->primary_is_virtual)

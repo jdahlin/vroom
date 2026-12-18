@@ -238,6 +238,14 @@ Class::direct_subobjects(const SemanticAnalysis &analysis) const
 namespace cplusplus
 {
 
+inline ConstructorChain SemanticAnalysis::constructors_of(const Entity &x) const
+{
+    return {*this, x.details().first_constructor, EntityIndex{}};
+}
+inline ConstructorChain SemanticAnalysis::constructors_of(sema::Class c) const
+{
+    return constructors_of(entity_table[c]);
+}
 inline MemberRun SemanticAnalysis::members_of(const Entity &x) const
 {
     return {*this, x.first_member, x.first_member + x.member_count};

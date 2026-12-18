@@ -191,8 +191,8 @@ bool SemanticAnalysis::explicit_default_constructor(sema::Class c) const
    declaration */
 bool SemanticAnalysis::defaults_member(sema::Class c, ImplicitMember kind) const
 {
-    EntityIndex f = index_of(user_declared_member(c, kind));
-    return f && entity_table[f].defaulted;
+    Optional<sema::Function> f = user_declared_member(c, kind);
+    return f && entity_table[f.value()].defaulted;
 }
 
 /* whether class c, whose definition is complete, has no entity for its

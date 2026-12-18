@@ -3300,7 +3300,7 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
         return c.details().destructor;
     if (!has_specifiers && !m.conversion_function) {
         /* a constructor */
-        for (EntityIndex k : constructors_of(c))
+        for (sema::Function k : constructors_of(c))
             if (entity_table[k].type == type &&
                 entity_table[k].has_qualifiers(cv, ref))
                 f = k;

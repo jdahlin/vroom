@@ -352,7 +352,7 @@ bool SemanticAnalysis::type_without_external_linkage(QualifiedType t,
 bool SemanticAnalysis::const_default_constructible(sema::Class c) const
 {
     const Entity &x = entity_table[c];
-    for (EntityIndex k : constructors_of(x))
+    for (sema::Function k : constructors_of(x))
         if (!entity_table[k].implicit &&
             signature(k).parameter_count() ==
                 entity_table[k].details().default_arguments)

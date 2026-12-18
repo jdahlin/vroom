@@ -10470,7 +10470,7 @@ bool SemanticAnalysis::bases_construct_nothing(sema::Class c) const
             if (entity_table[member].details().default_initializer)
                 return false;
         bool provided = false;
-        for (EntityIndex f : constructors_of(x)) {
+        for (sema::Function f : constructors_of(x)) {
             const Entity &constructor = entity_table[f];
             const struct Type &t = type_table[constructor.type.unqualified()];
             if (constructor.implicit ||

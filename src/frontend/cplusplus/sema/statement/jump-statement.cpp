@@ -413,7 +413,7 @@ bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,
 {
     const EntityIndex c = type_table[result.unqualified()].entity;
     bool lvalue = false;
-    for (EntityIndex k : constructors_of(class_of(c))) {
+    for (sema::Function k : constructors_of(class_of(c))) {
         const sema::FunctionType f = signature(k);
         if (!f.parameter_count())
             continue;

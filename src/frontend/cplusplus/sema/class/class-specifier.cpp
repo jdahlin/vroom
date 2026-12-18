@@ -3171,15 +3171,15 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             virt_override = override_;
             virt_final = final_;
             virt_pure = pure_;
-            const EntityIndex prior = index_of(destructor_of(c));
+            const Optional<sema::Function> prior = destructor_of(c);
             AnalysisResult r = special_member_declarator(
                 c, node, special(member.declarator), access, false,
                 constexpr_specified, virtual_specified, explicit_specified,
                 inline_specified);
             virt_override = virt_final = virt_pure = false;
             if (r == AnalysisResult::WellFormed && prior &&
-                index_of(destructor_of(c)) != prior)
-                return select_destructor(c, node, function_of(prior),
+                destructor_of(c) != prior)
+                return select_destructor(c, node, prior.value(),
                                          function_of(last_declared));
             return r;
         }
@@ -3207,7 +3207,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             VTRY(r, constraint_satisfied(member.constraint(), current_scope,
                                          lookup_horizon, satisfied));
         }
-        const EntityIndex prior = index_of(destructor_of(c));
+        const Optional<sema::Function> prior = destructor_of(c);
         const bool plain = !body.defaulted() && !body.deleted();
         AnalysisResult r = AnalysisResult::WellFormed;
         if (satisfied && !plain)
@@ -3232,8 +3232,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             entity_table[last_declared].constraint_unsatisfied = true;
         else if (plain)
             bodies.append(node);
-        if (prior && index_of(destructor_of(c)) != prior)
-            return select_destructor(c, node, function_of(prior),
+        if (prior && destructor_of(c) != prior)
+            return select_destructor(c, node, prior.value(),
                                      function_of(last_declared));
         return r;
     }

@@ -500,8 +500,9 @@ uint32_t
 SemanticAnalysis::base_subobjects(sema::Class c,
                                   Optional<sema::Declared> base_declared) const
 {
-    EntityIndex base = index_of(base_declared);
-    Optional<sema::Class> derived = as_class(c), of = as_class(base);
+    Optional<sema::Class> derived = as_class(c), of;
+    if (base_declared)
+        of = as_class(index_of(base_declared));
     if (!derived || !of)
         return 0;
     return base_subobjects(derived.value(), of.value());

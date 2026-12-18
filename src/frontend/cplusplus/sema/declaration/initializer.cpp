@@ -1022,7 +1022,7 @@ AnalysisResult SemanticAnalysis::elided_copy_default_arguments(SyntaxRef at,
         return AnalysisResult::WellFormed;
     EntityIndex failed;
     bool known_move = false;
-    for (EntityIndex k : constructors_of(x)) {
+    for (sema::Function k : constructors_of(x)) {
         const sema::FunctionType f = signature(k);
         if (!f.parameter_count())
             continue;
@@ -2550,7 +2550,7 @@ bool SemanticAnalysis::may_be_default_constructible(sema::Class c)
     if (defaults_member(c, ImplicitMember::DefaultConstructor) ||
         x.details().constructor_templates || !x.details().first_constructor)
         return true;
-    for (EntityIndex k : constructors_of(x)) {
+    for (sema::Function k : constructors_of(x)) {
         const Entity &f = entity_table[k];
         if (f.implicit)
             continue;
@@ -3074,7 +3074,7 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
     if (entity_table[t.entity].details().dynamic ||
         entity_table[t.entity].details().destructor)
         return true;
-    for (EntityIndex k : constructors_of(x))
+    for (sema::Function k : constructors_of(x))
         if (!entity_table[k].implicit)
             return true;
     for (sema::Field member_index : members_of(x))

@@ -1385,7 +1385,7 @@ bool SemanticAnalysis::implicitly_declares(sema::Class k, bool destructor,
             return false;
     }
     bool user_constructor = false, user_copy = false, user_move = false;
-    for (EntityIndex o : constructors_of(x)) {
+    for (sema::Function o : constructors_of(x)) {
         if (entity_table[o].implicit)
             continue;
         user_constructor = true;
