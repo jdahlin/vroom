@@ -1,18 +1,13 @@
 /*
- * pragmas.cpp: the pragmas of phase 4 that GCC and clang have ([cpp.pragma]:
- * each behaves "in an implementation-defined manner"):
+ * pragmas.cpp: the pragmas GCC and clang have that the front end acts on
+ * ([cpp.pragma]: each behaves "in an implementation-defined manner"); the
+ * C preprocessor (frontend/pp/) runs once, push_macro, pop_macro, GCC poison,
+ * GCC dependency and GCC system_header itself:
  *
  *   [ext:gnu_pragmas] (GNU cpp manual 7, Pragmas)
- *     #pragma once                  the file is not included again
- *     #pragma GCC poison x y        x and y may no longer be used
- *     #pragma GCC system_header     the rest of the file is a system header
- *     #pragma GCC dependency "f"    the file f must exist
  *     #pragma GCC diagnostic ...    pragma-diagnostic.cpp
  *     #pragma GCC warning "text"    a warning, an error
  *     #pragma GCC error "text"
- *   [ext:gnu_push_pop_macro] (GCC manual 6.62.13)
- *     #pragma push_macro("x")       the definition of x saved, restored
- *     #pragma pop_macro("x")
  *   [ext:gnu_pragma_message] (GCC manual 6.62.11)
  *     #pragma message("text")       a warning
  *
@@ -23,31 +18,6 @@
 
 namespace cplusplus
 {
-
-/* the string of push_macro("X") and pop_macro("X"), as an identifier */
-static bool pragma_macro_name(Preprocessor &p, const PreprocessingToken *t,
-                              size_t count, SourceLocation at,
-                              OwnedBuffer &name)
-{
-    if (count < 4 ||
-        !is_operator(t[1], PreprocessingOpOrPunc::LeftParenthesis) ||
-        !is_string_literal(t[2]) ||
-        !is_operator(t[3], PreprocessingOpOrPunc::RightParenthesis) ||
-        !p.string_contents(t[2], name)) {
-        OwnedBuffer which;
-        p.files.spelling(t[0], which.get());
-        /* at the string, or the token before where it should be */
-        size_t where = 2;
-        if (count < 3)
-            where = 1;
-        p.diagnostics
-            .issue(DiagnosticId::ErrPragmaPushPopMacroMalformed,
-                   location_of(t, count, where, at))
-            .text(which.data(), which.size());
-        return false;
-    }
-    return true;
-}
 
 /* #pragma message("..."), GCC warning "...", GCC error "...": the string
    literals, concatenated, are the message */
@@ -71,7 +41,7 @@ void Preprocessor::pragma_message(const PreprocessingToken *t, size_t count,
          (i >= count ||
           !is_operator(t[i], PreprocessingOpOrPunc::RightParenthesis)))) {
         diagnostics.issue(DiagnosticId::ErrPragmaMessageMalformed,
-                          location_of(t, count, i, directive_end))
+                          location_of(t, count, i, pragma_end))
             << kind;
         return;
     }
@@ -84,40 +54,6 @@ void Preprocessor::pragma_message(const PreprocessingToken *t, size_t count,
 /* true if the pragma is one of these */
 bool Preprocessor::gnu_pragma(const PreprocessingToken *t, size_t count)
 {
-    SourceLocation at = t[0].location;
-    if (spelled_as(files, t[0], "once") &&
-        behavior.has(Extension::GnuPragmas)) {
-        if (inclusions.size() <= 1)
-            diagnostics.issue(DiagnosticId::PpPragmaOnceInMainFile,
-                              t[0].location);
-        else
-            include_once();
-        return true;
-    }
-    if ((spelled_as(files, t[0], "push_macro") ||
-         spelled_as(files, t[0], "pop_macro")) &&
-        behavior.has(Extension::GnuPushPopMacro)) {
-        OwnedBuffer name;
-        if (!pragma_macro_name(*this, t, count, at, name))
-            return true;
-        uint32_t id = identifier(name.data(), name.size());
-        if (spelled_as(files, t[0], "push_macro")) {
-            pushed_macros.append(
-                {.name = id, .macro = identifier_states[id].macro});
-            return true;
-        }
-        for (size_t i = pushed_macros.size(); i-- > 0;)
-            if (pushed_macros[i].name == id) {
-                identifier_states[id].macro = pushed_macros[i].macro;
-                for (size_t k = i + 1; k < pushed_macros.size(); k++)
-                    pushed_macros[k - 1] = pushed_macros[k];
-                pushed_macros.resize(pushed_macros.size() - 1);
-                return true;
-            }
-        diagnostics.issue(DiagnosticId::WarnPragmaPopMacroNoPush, t[0].location)
-            .text(name.data(), name.size());
-        return true;
-    }
     if (spelled_as(files, t[0], "message") &&
         behavior.has(Extension::GnuPragmaMessage)) {
         pragma_message(t, count, 0);
@@ -129,62 +65,6 @@ bool Preprocessor::gnu_pragma(const PreprocessingToken *t, size_t count)
         return false;
     if (spelled_as(files, t[1], "diagnostic")) {
         gnu_pragma_diagnostic(t + 1, count - 1);
-        return true;
-    }
-    if (spelled_as(files, t[1], "poison")) {
-        for (size_t i = 2; i < count; i++) {
-            if (!is_identifier(t[i])) {
-                diagnostics.issue(DiagnosticId::ErrPpInvalidPoison,
-                                  t[i].location);
-                return true;
-            }
-            uint32_t id = identifier(t[i]);
-            if (identifier_states[id].poisoned)
-                continue;
-            if (identifier_states[id].macro >= 0)
-                diagnostics.issue(DiagnosticId::PpPoisoningExistingMacro,
-                                  t[i].location);
-            identifier_states[id].poisoned = true;
-        }
-        return true;
-    }
-    if (spelled_as(files, t[1], "dependency")) {
-        /* #pragma GCC dependency "file": the file must exist (GCC warns if
-           it is newer than the current one; clang too, this does not) */
-        OwnedBuffer header;
-        if (count > 2 && is_string_literal(t[2]) &&
-            t[2].prefix == EncodingPrefix::None)
-            files.spelling(t[2], header.get());
-        else if (count > 2 && is_operator(t[2], PreprocessingOpOrPunc::Less)) {
-            size_t i = 3;
-            common::buffer_append(header.get(), "<", 1);
-            for (; i < count &&
-                   !is_operator(t[i], PreprocessingOpOrPunc::Greater);
-                 i++)
-                files.spelling(t[i], header.get());
-            common::buffer_append(header.get(), ">", 1);
-        } else {
-            diagnostics.issue(DiagnosticId::ErrPpExpectsFilename,
-                              location_of(t, count, 2, directive_end));
-            return true;
-        }
-        OwnedBuffer path;
-        int32_t directory = 0;
-        bool system = false;
-        if (header.size() > 2 &&
-            !find_header(header.data() + 1, header.size() - 2,
-                         header.data()[0] == '<', -1, path, &directory,
-                         &system))
-            diagnostics.issue(DiagnosticId::ErrPpFileNotFound, t[2].location)
-                .text(header.data() + 1, header.size() - 2);
-        return true;
-    }
-    if (spelled_as(files, t[1], "system_header")) {
-        if (inclusions.size() <= 1)
-            diagnostics.issue(DiagnosticId::PpPragmaSysheaderInMainFile,
-                              t[1].location);
-        else
-            inclusions.back().file->system_header = true;
         return true;
     }
     if (gcc && (spelled_as(files, t[1], "warning") ||

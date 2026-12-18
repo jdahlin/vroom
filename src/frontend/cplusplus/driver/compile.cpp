@@ -1,6 +1,5 @@
 /* compile.cpp: one C++ translation unit for the driver (parse, analyse, lower, write). */
 #include <array>
-#include "port/image-zone.h"
 #include <stdlib.h>
 /*
  * compile.cpp: one C++ translation unit for the driver
@@ -345,8 +344,7 @@ static void compile_dependency(void *context, const char *path, bool system)
 }
 
 /* what the second half of a translation unit reads of the first: the
-   objects of the prefix's analysis (all in the image zone when it is on, so
-   that the image can hold the pointers; doc/PLAN-pch.md P3) */
+   objects of the prefix's analysis */
 struct UnitFrame {
     const DumpRequest *request;
     TokenStream *tokens;
@@ -360,7 +358,6 @@ struct UnitFrame {
     SemanticAnalysis *analysis;
     OwnedArray<NodeIndex> *prefix_nodes;
     uint32_t answered;
-    DumpRequest own_request; /* what `request` points to in an image */
 };
 
 /* ... and what it reads of the process that runs it, outside the image */
@@ -378,8 +375,6 @@ struct UnitProcess {
 static bool compile_main_enter(const UnitProcess &here, TokenStream &tokens,
                                const char *path, const CplusplusDelta &d)
 {
-    if (!tokens.reads_c_preprocessor())
-        return tokens.pp.enter_main(path);
     return pp::main_enter(here.p, {.path = path,
                                    .text = here.o->text,
                                    .text_length = here.o->text_length,
@@ -425,8 +420,6 @@ static int pass_sema_resume_after_prefix(UnitFrame &f, const UnitProcess &here,
             diagnostics.messages.clear();
             diagnostics.error_count = diagnostics.warning_count =
                 diagnostics.fatal_count = 0;
-            if (d.defines_length && !tokens.reads_c_preprocessor())
-                tokens.pp.define_after_prefix(d.defines, d.defines_length);
         }
     }
     if (!compile_main_enter(here, tokens, path, d)) {
@@ -538,7 +531,7 @@ static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
 {
     int status = finish_unit(f, here);
     const char *used = f.tokens->pp.hidden_use();
-    if (!*used && f.tokens->reads_c_preprocessor())
+    if (!*used)
         used = pp::prefix_hidden_macro(here.p);
     if (!status && used[0]) {
         dprintf(here.o->errfd,
@@ -548,21 +541,6 @@ static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
         status = 1;
     }
     return status;
-}
-
-/* -fpch-image with no image yet (doc/PLAN-pch.md P3): the zone as it is at the
-   prefix's boundary, with the frame the second half reads (what is outside
-   the zone, UnitProcess, the process that maps it has of its own) */
-static void save_image(const UnitFrame &f, const DumpRequest &request,
-                       const char *path)
-{
-    auto *z = new (heap_malloc(sizeof(UnitFrame))) UnitFrame(f);
-    z->own_request = request;
-    z->request = &z->own_request;
-    port::image_root_set(0, z);
-    port::image_capture_executable();
-    if (int e = port::image_write(path, port::image_binary_id()))
-        dprintf(2, "vcc: image %s: %s\n", path, strerror(e));
 }
 
 /* phases 7 to 9 up to the lowered C AST: the parse, the analysis, and
@@ -614,8 +592,7 @@ static int analyse_translation_unit(
         answered = analysis.allocation_names_answered;
         analysis.note_prefix_end(tokens.made(), prefix_lazy);
         tokens.pp.hide_prefix_files();
-        if (tokens.reads_c_preprocessor() &&
-            tokens.files.behavior.prefix_checked)
+        if (tokens.files.behavior.prefix_checked)
             pp::prefix_hide(p);
         if (getenv("VCC_FREEZE_TEST")) {
             tokens.freeze(true);
@@ -635,10 +612,6 @@ static int analyse_translation_unit(
                        .analysis = &analysis,
                        .prefix_nodes = &prefix_nodes,
                        .answered = answered};
-    if (*prefix && port::image_zone_on && !port::image_zone_loaded) {
-        if (const char *image = port::image_output())
-            save_image(frame, request, image);
-    }
     return finish_translation_unit(frame, {.o = o,
                                            .p = p,
                                            .co = co,
@@ -783,27 +756,6 @@ static void compile_main_text(const CplusplusCompileOptions *o,
     options.main_length = o->text_length;
 }
 
-/* Pass: raw lexing (for -fcxx-dump=tokens). */
-static int pass_lex(const CplusplusCompileOptions *o, const cc::Options *co,
-                    ImplementationDefinedBehavior &behavior,
-                    DiagnosticConsumer &diagnostics, OwnedBuffer &out,
-                    OwnedBuffer &messages)
-{
-    OwnedBuffer storage;
-    SourceFiles where(behavior, diagnostics);
-    if (o->directory)
-        where.directory = o->directory;
-    if (!dump_raw_tokens(where.on_disk(o->path, storage), behavior, diagnostics,
-                         out.get(), messages.get())) {
-        dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);
-        return 1;
-    }
-    if (!compile_write(co->outfd, out) || !compile_write(o->errfd, messages) ||
-        diagnostics.error_count)
-        return 1;
-    return 0;
-}
-
 /* Pass: configure preprocessor options (predefines, search path, prefix). */
 static void pass_preprocess_configure(const CplusplusCompileOptions *o,
                                       pp::Context *p, const char *prefix,
@@ -866,12 +818,6 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     OwnedObject<DiagnosticConsumer> diagnostics_object(settings);
     DiagnosticConsumer &diagnostics = *diagnostics_object;
     DumpPhase phase = request.phase();
-    if (phase == DumpPhase::Lexing) {
-        if (pass_lex(o, co, behavior, diagnostics, out, messages))
-            status = 1;
-        return status;
-    }
-
     if (*prefix && phase != DumpPhase::None) {
         dprintf(o->errfd, "vcc: error: -fcxx-prefix= takes no -fcxx-dump=\n");
         return 1;
@@ -890,21 +836,16 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
 
     OwnedObject<Preprocessor> pp_object(files, options);
     Preprocessor &pp = *pp_object;
-    bool c_preprocessor =
-        cplusplus_reads_c_preprocessor(o->arguments, o->argument_count);
-    if (!c_preprocessor && !pp.start(o->path)) {
-        dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);
-        return 1;
-    }
-    if (phase == DumpPhase::Preprocessing)
-        dump_preprocessing(request, files, pp, diagnostics, out.get());
-    else {
+    if (phase == DumpPhase::Preprocessing) {
+        OwnedObject<TokenStream> tokens_object(pp);
+        (*tokens_object).read_c_preprocessor(*p);
+        dump_preprocessed(*tokens_object, out.get());
+    } else {
         Optional<cc::Context &> lowered;
         {
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;
-            if (c_preprocessor)
-                tokens.read_c_preprocessor(*p);
+            tokens.read_c_preprocessor(*p);
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());
@@ -922,48 +863,9 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     return status;
 }
 
-/* a unit whose prefix is in the mapped image (-fpch-image): the second
-   half of its translation unit and the end of compile() */
-static int compile_from_image(const CplusplusCompileOptions *o, pp::Context *p,
-                              const cc::Options *co)
-{
-    port::image_restore_executable();
-    UnitFrame &f = *static_cast<UnitFrame *>(port::image_root_get(0));
-    OwnedBuffer out, messages;
-    Optional<cc::Context &> lowered;
-    f.pp_options->dependency = PreprocessorHook<const char *, bool>{
-        .call = compile_dependency, .context = p};
-    /* the unit's include path (the writer's strings are not here) */
-    f.pp_options->include_directories.clear();
-    compile_main_text(o, *f.pp_options);
-    compile_search_path(o->search, *f.pp_options);
-    f.pp_options->embed_directories.clear();
-    for (const char *embed_directory :
-         common::vspan(o->embed_directories, o->embed_directory_count))
-        f.pp_options->embed_directories.append(embed_directory);
-    f.tokens->pp.files.directory = "";
-    if (o->directory)
-        f.tokens->pp.files.directory = o->directory;
-    int status = finish_translation_unit(f, {.o = o,
-                                             .p = p,
-                                             .co = co,
-                                             .path = o->path,
-                                             .out = out.get(),
-                                             .lowered = lowered});
-    DiagnosticConsumer &diagnostics = *f.diagnostics;
-    if (!pass_codegen_and_emit(lowered))
-        status = 1;
-    Reporter(p, f.tokens->pp.files).messages(diagnostics);
-    if (!compile_write(co->outfd, out) || diagnostics.error_count)
-        status = 1;
-    return status;
-}
-
 int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
                      const cc::Options *co)
 {
-    if (port::image_zone_loaded)
-        return compile_from_image(o, p, co);
     return compile(o, p, co);
 }
 
@@ -986,16 +888,6 @@ bool cplusplus_prefix_checked(const char *const *arguments, int count)
     for (int i = 0; i < count; i++)
         checked |= !strcmp(arguments[i], "-fcxx-prefix-checked");
     return checked;
-}
-
-bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count)
-{
-    /* an image keeps the front end's memory, not the C preprocessor's */
-    bool reads = !port::image_zone_on && !port::image_zone_loaded;
-
-    for (int i = 0; i < count; i++)
-        reads &= strncmp(arguments[i], "-fcxx-dump=", 11) != 0;
-    return reads;
 }
 
 int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
@@ -1121,14 +1013,7 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
          common::vspan(o->embed_directories, o->embed_directory_count))
         (*built->options).embed_directories.append(embed_directory);
     /* the C preprocessor has been given P to read (driver/job.cpp) */
-    bool c_preprocessor =
-        cplusplus_reads_c_preprocessor(o->arguments, o->argument_count);
-    if (c_preprocessor)
-        (*built->tokens).read_c_preprocessor(*p);
-    else if (!(*built->pp).start(o->path)) {
-        destroy(built);
-        return {};
-    }
+    (*built->tokens).read_c_preprocessor(*p);
     (*built->parse).prefix_declarations(&*built->prefix_nodes);
     void *storage = cplusplus::heap_malloc(sizeof(cplusplus::SemanticAnalysis));
     if (!storage) {
@@ -1153,8 +1038,7 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
     (*built->analysis).entity_table.freeze_details(true);
     /* a prefix that advances __COUNTER__ would start each member further on
        than its own includes do */
-    if ((*built->diagnostics).error_count || (*built->pp).counter ||
-        (c_preprocessor && pp::counter_value(p))) {
+    if ((*built->diagnostics).error_count || pp::counter_value(p)) {
         destroy(built);
         return {};
     }
@@ -1223,7 +1107,6 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
         options.embed_directories.append(embed_directory);
     OwnedObject<Preprocessor> pp_object(files, options);
     Preprocessor &pp = *pp_object;
-    pp.share_from(*prefix->pp);
     /* the prefix's #pragma diagnostic state, and what it warned of */
     diagnostics.share_from(*prefix->diagnostics);
     Optional<cc::Context &> lowered;
@@ -1231,8 +1114,7 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
         OwnedObject<TokenStream> tokens_object(pp);
         TokenStream &tokens = *tokens_object;
         tokens.share_from(*prefix->tokens);
-        if (prefix->context &&
-            cplusplus_reads_c_preprocessor(o->arguments, o->argument_count)) {
+        if (prefix->context) {
             pp::prefix_share(p, prefix->context);
             tokens.share_c_preprocessor(*p);
             if (files.behavior.prefix_checked)
@@ -1273,9 +1155,8 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
                                                  .lowered = lowered});
         /* the depfile: of the prefix's files, those the unit included */
         for (const auto &d : prefix->dependencies)
-            if (!pp.still_hidden(d.device, d.inode))
-                compile_dependency(p, prefix->dependency_paths.data() + d.path,
-                                   d.system);
+            compile_dependency(p, prefix->dependency_paths.data() + d.path,
+                               d.system);
     }
     if (!pass_codegen_and_emit(lowered))
         status = 1;

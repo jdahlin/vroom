@@ -409,6 +409,8 @@ struct Context {
     /* cxx_token_next's look ahead */
     pp::Ptok cxx_ahead;
     bool cxx_has_ahead;
+    uint32_t cxx_expansion, cxx_ahead_expansion; /* of the last token read */
+    uint32_t cxx_spelling_file; /* the file entry that spelled the last one */
     pp::PpContext *contexts;
     int context_depth, file_context_count;
     common::Arena permanent_region, temporary_region;

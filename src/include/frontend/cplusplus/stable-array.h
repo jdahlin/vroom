@@ -23,7 +23,6 @@
 
 #include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/owned.h"
-#include "port/image-zone.h"
 #include "port/page-snapshot.h"
 #ifdef __linux__
 #include <sys/mman.h>
@@ -35,7 +34,7 @@ namespace cplusplus
 /* address space per array, not memory: pages are mapped as they are
    touched (port/reserve.h), so only what a TU writes counts toward
    ulimit -v (OpenTTD's network_command.cpp outgrows 1 GiB in one table) */
-inline constexpr size_t STABLE_ARRAY_BYTES = port::IMAGE_SLOT_BYTES;
+inline constexpr size_t STABLE_ARRAY_BYTES = size_t{1} << 32;
 
 inline port::JobRegionPool stable_array_regions = VJOB_REGION_POOL_INIT(1);
 
@@ -49,19 +48,9 @@ template <typename T, typename Index = size_t> class StableArray
   public:
     StableArray()
     {
-        void *base = nullptr;
-        if (port::image_zone_on) [[unlikely]] {
-            /* the image zone's slots: the same address in the process that
-               loads the image (STABLE_ARRAY_BYTES = port::IMAGE_SLOT_BYTES) */
-            base = port::image_slot_next();
-            if (!base)
-                common::job_fail("image zone: out of stable-array slots");
-            in_zone = true;
-        } else {
-            set = port::job_region_pool_take(&stable_array_regions);
-            base = port::job_region_acquire(set, STABLE_ARRAY_BYTES,
-                                            "stable array");
-        }
+        set = port::job_region_pool_take(&stable_array_regions);
+        void *base =
+            port::job_region_acquire(set, STABLE_ARRAY_BYTES, "stable array");
         common::region_init(&region, base, STABLE_ARRAY_BYTES);
         elements = static_cast<T *>(base);
     }
@@ -75,8 +64,6 @@ template <typename T, typename Index = size_t> class StableArray
         }
         if (snapshot >= 0)
             port::page_snapshot_close(snapshot);
-        if (in_zone)
-            return;
         vregion_unpoison(&region);
         /* the elements are written before they are read, so a region goes
            back as it is unless it holds more than the pool should keep */
@@ -217,7 +204,7 @@ template <typename T, typename Index = size_t> class StableArray
        false where the host has no snapshots (the caller copies) */
     bool map_from(const StableArray &other)
     {
-        if (in_zone || mapping || VCC_ASAN)
+        if (mapping || VCC_ASAN)
             return false;
         size_t bytes = other.count * sizeof(T);
         int memory =
@@ -246,7 +233,6 @@ template <typename T, typename Index = size_t> class StableArray
     /* this array's published bytes, made by the first clone of it */
     mutable int snapshot = -1;
     port::JobRegion *set = nullptr;
-    bool in_zone = false;
     size_t protected_bytes = 0;
     common::Region region{};
     T *elements = nullptr;

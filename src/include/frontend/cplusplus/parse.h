@@ -50,10 +50,6 @@ class TokenStream
     TokenStream &operator=(const TokenStream &) = delete;
     /* the tokens come from the C preprocessor; before the first one is
        asked for */
-    bool reads_c_preprocessor() const
-    {
-        return static_cast<bool>(c_source);
-    }
     void read_c_preprocessor(pp::Context &p)
     {
         c_source = p;
@@ -118,6 +114,13 @@ class TokenStream
        set by the parser before the first token is made */
     OwnedArray<bool> revertible_keywords;
 
+    /* the next token of the C preprocessor, its pragmas acted on, as it
+       comes (-fcxx-dump=preprocessed) */
+    pp::CxxToken next_preprocessing_token()
+    {
+        return read_c();
+    }
+
   private:
     StableArray<Token, TokenIndex> tokens;
     /* the tokens at which source_files::layout_pragma changed, and what it
@@ -170,12 +173,7 @@ class TokenStream
     bool rebuilds_as(const PreprocessingToken &first, const Token &t) const;
     /* the run expansion() found last: lookups go mostly in token order */
     size_t last_run = 0;
-    /* the preprocessing token read ahead to see whether a string literal is
-       followed by another */
-    PreprocessingToken lookahead;
-    bool has_lookahead = false;
     bool complete = false;
-    PreprocessingToken read();
     /* the tokens up to i exist: almost always, so tested here */
     void make_through(TokenIndex i)
     {

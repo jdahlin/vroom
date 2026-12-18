@@ -13,7 +13,6 @@
 #include "port/fd.h"
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/compile.h"
-#include "port/image-zone.h"
 #include "simd-search.h"
 #include "frontend/cplusplus/print.h"
 
@@ -36,16 +35,6 @@ void SourceFile::take(OwnedArray<char> text, size_t length)
 
 bool SourceFile::open(const char *path)
 {
-    /* a precompiled header's memory image keeps the files' names, not
-       their text (doc/PLAN-pch.md P3) */
-    size_t image_size = 0;
-    if (const char *text = port::image_map_file(path, &image_size)) {
-        name = path;
-        physical_characters = bytes_of(text);
-        size = static_cast<uint32_t>(image_size);
-        index_lines();
-        return true;
-    }
     FILE *f = fopen(path, "rb");
     if (!f)
         return false;

@@ -203,9 +203,7 @@ static void job_pp_options_finish(driver::Job *job,
     /* -fcxx-prefix=P: the C preprocessor reads P as an -include and pauses
        before the main file (main_enter) */
     bool prefix_read = false;
-    bool c_preprocessor =
-        job->cxx && cplusplus_reads_c_preprocessor(job->cxx_arguments,
-                                                   job->cxx_argument_count);
+    bool c_preprocessor = job->cxx;
     job->pp_options.no_header_cache =
         c_preprocessor && !job->preprocess_explicit;
     if (c_preprocessor) {

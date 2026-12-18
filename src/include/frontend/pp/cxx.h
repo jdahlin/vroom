@@ -21,6 +21,9 @@ struct CxxToken {
     /* a user-defined literal's ud-suffix, the last bytes of the spelling
        ([lex.ext]); 0: none */
     uint32_t suffix_length;
+    /* where the outermost macro that made the token was invoked, 0: none
+       (loc is then the token's own place; for a macro's body token, the same) */
+    uint32_t expansion;
 };
 
 /* token_next for C++ ([lex.pptoken]); use one of the two for a whole
@@ -35,7 +38,7 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t);
  * definition shared from another translation unit.  Call it before the next
  * token is asked for.
  */
-uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t);
+uint32_t cxx_spelling_location(pp::Context *p, const pp::CxxToken *t);
 
 /*
  * t's spelling as [lex.phases]/1 leaves it: without line splices, except

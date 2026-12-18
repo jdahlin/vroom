@@ -472,6 +472,17 @@ char *work_directory_make(const Case &c, const Probe &p, int index)
     return dir;
 }
 
+/* whether needle is within [line, end) */
+static bool line_has(const char *line, const char *end, const char *needle)
+{
+    size_t n = strlen(needle);
+
+    for (const char *q = line; q + n <= end; q++)
+        if (!strncmp(q, needle, n))
+            return true;
+    return false;
+}
+
 /* stdout as a token a line, then the diagnostics' lines */
 char *tokens_and_diagnostics(const char *out, const char *err)
 {
@@ -486,8 +497,8 @@ char *tokens_and_diagnostics(const char *out, const char *err)
         const char *end = strchr(line, '\n');
         if (!end)
             end = line + strlen(line);
-        if (is_head(line, end) && !strstr(line, ": note: ") &&
-            !strstr(line, ": remark: "))
+        if (is_head(line, end) && !line_has(line, end, ": note: ") &&
+            !line_has(line, end, ": remark: "))
             text = text_format("%s%.*s\n", text, static_cast<int>(end - line),
                                line);
         if (!*end)

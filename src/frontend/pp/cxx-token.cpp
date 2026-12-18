@@ -32,10 +32,25 @@ static void cxx_read(pp::Context *p, pp::Ptok *t)
 {
     if (p->cxx_has_ahead) {
         *t = p->cxx_ahead;
+        p->cxx_expansion = p->cxx_ahead_expansion;
         p->cxx_has_ahead = false;
         return;
     }
     pp::token_next(p, t);
+    /* a macro's replacement is read from the macro's own context; the
+       builtin macros' values and a single token are marked */
+    p->cxx_expansion = 0;
+    if (p->context_depth) {
+        const pp::PpContext &c = p->contexts[p->context_depth - 1];
+
+        if ((c.type == pp::PpContextLexed || c.type == pp::PpContextTokens) &&
+            c.macro_to_enable)
+            p->cxx_expansion = c.location;
+    }
+    if (!p->cxx_expansion && (t->flags & pp::PpTokenFlagFromMacro))
+        p->cxx_expansion = t->loc;
+    if (p->cxx_expansion)
+        t->flags |= pp::PpTokenFlagFromMacro;
 }
 
 /* whether the last token came from a cached header's record: its spellings
@@ -54,6 +69,7 @@ static const pp::Ptok *cxx_touching(pp::Context *p, const pp::Ptok *t)
 
     pp::temporary_hold(p, 1); /* t's spelling stays */
     pp::cxx_read(p, &p->cxx_ahead);
+    p->cxx_ahead_expansion = p->cxx_expansion;
     pp::temporary_hold(p, held);
     p->cxx_has_ahead = true;
     bool apart = p->cxx_ahead.s != t->s + t->len;
@@ -221,6 +237,7 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
         pp::cxx_invalid_report(p, k);
         pp::cxx_read(p, k);
     }
+    t->expansion = p->cxx_expansion;
     if (k->kind == lex::LexTokenUnknown) [[unlikely]]
         pp::cxx_invalid_report(p, k);
     else if (k->kind == lex::LexTokenIdentifier) {
@@ -341,19 +358,42 @@ const char *cxx_pragma_text(const pp::CxxToken *t, size_t *len)
     return k->s + i;
 }
 
-uint32_t cxx_spelling_location(const pp::Context *p, const pp::CxxToken *t)
+uint32_t cxx_spelling_location(pp::Context *p, const pp::CxxToken *t)
 {
     auto s = std::bit_cast<uintptr_t>(t->token.s);
-
-    for (uint32_t i = 0; i < p->file_count; i++) {
+    auto within = [&](uint32_t i) {
         const pp::FileEntry *e = &p->files[i];
+
+        if (!e->lex_file) /* (a dependency only) */
+            return false;
         /* addresses as numbers: s may be in no file's text */
         auto src = std::bit_cast<uintptr_t>(e->lex_file->src);
+        return s >= src && s < src + e->lex_file->size;
+    };
+    /* (the preprocessor's own text: pasted, stringized, a builtin's value) */
+    auto made = std::bit_cast<uintptr_t>(p->temporary_region.base);
 
-        if (s >= src && s < src + e->lex_file->size)
-            return e->location_base + static_cast<uint32_t>(s - src);
+    if (s >= made && s < made + p->temporary_region.cap)
+        return 0;
+    /* a macro's tokens come in runs from one file */
+    uint32_t found = p->cxx_spelling_file;
+
+    if (found >= p->file_count || !within(found)) {
+        found = p->file_count;
+        for (uint32_t i = p->file_count; i-- > 0;)
+            if (within(i)) {
+                found = i;
+                break;
+            }
+        if (found == p->file_count)
+            return 0;
+        p->cxx_spelling_file = found;
     }
-    return 0;
+    const pp::FileEntry *e = &p->files[found];
+
+    return e->location_base +
+           static_cast<uint32_t>(s -
+                                 std::bit_cast<uintptr_t>(e->lex_file->src));
 }
 
 } // namespace pp

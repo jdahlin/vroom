@@ -30,47 +30,30 @@
 
 #include "common/asan.h"
 #include "common/attributes.h"
-#include "port/image-zone.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "common/fail.h"
 
 namespace cplusplus
 {
 
-/* The front end's memory: malloc's, or, once the image zone is made
-   (port/image-zone.h, doc/PLAN-pch.md P3), the zone's, whose contents a
-   precompiled header's image carries.  A block is the zone's by its
-   address, so one made before the zone and freed after is still right. */
+/* The front end's memory is malloc's */
 inline void *heap_malloc(size_t n)
 {
-    if (port::image_zone_on) [[unlikely]]
-        return port::image_alloc(n);
     return ::malloc(n);
 }
 
 inline void *heap_calloc(size_t n, size_t size)
 {
-    if (port::image_zone_on) [[unlikely]]
-        return port::image_calloc(n, size);
     return ::calloc(n, size);
 }
 
 inline void heap_free(void *p)
 {
-    if (port::image_zone_on) [[unlikely]] {
-        if (port::image_zone_contains(p))
-            port::image_free(p);
-        else
-            ::free(p);
-        return;
-    }
     ::free(p);
 }
 
 inline void *heap_realloc(void *p, size_t n)
 {
-    if (port::image_zone_on) [[unlikely]]
-        return port::image_realloc_any(p, n);
     return ::realloc(p, n);
 }
 
