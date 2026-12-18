@@ -5,6 +5,7 @@
  * inspected (executing it needs an OS-enabled user-interrupt facility).
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include <array>
 #include <stdio.h>
@@ -21,7 +22,6 @@ namespace
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
-    CheckCases cases = {};
 };
 
 Context context;
@@ -146,25 +146,27 @@ const char *uintr_source =
     "push $41; jmp handler\");\n"
     "    return 1;\n}\n";
 
-char *judge(void *ctx, int index)
+char *judge(void *ctx, const Instance &instance)
 {
     auto *c = static_cast<Context *>(ctx);
-    char *name = text_dup(c->cases.names[index]);
+    int index = instance.index;
+    const char *test = instance.test;
     char *tag = text_format("t%d", index);
     char *ret = text_format("%s/src/test/interrupt/return.c", c->root);
     Array<char *> flags;
     char *assembly = nullptr;
-    if (!strncmp(name, "return:", 7)) {
-        /* return:O1:gregs:s */
-        flags.add() = text_format("-%.2s", name + 7);
-        if (strstr(name, ":gregs")) {
+    if (!strcmp(test, "return")) {
+        /* return[level=O1,state=gregs,mode=s] */
+        flags.add() = text_format("-%s", instance.value("level"));
+        if (!strcmp(instance.value("state"), "gregs")) {
             flags.add() = flag("-mgeneral-regs-only");
             flags.add() = flag("-DGREGS");
         }
-        return build_and_run(c, tag, &flags, ret, name[strlen(name) - 1] == 's',
-                             nullptr, nullptr);
+        return build_and_run(c, tag, &flags, ret,
+                             !strcmp(instance.value("mode"), "s"), nullptr,
+                             nullptr);
     }
-    if (!strncmp(name, "local-fp:", 9)) {
+    if (!strcmp(test, "local-fp")) {
         size_t n = 0;
         char *text = file_text(ret, &n);
         const std::array<const char *, 5> decls = {
@@ -176,18 +178,19 @@ char *judge(void *ctx, int index)
                 text_format("__attribute__((target(\"sse2\"))) %s", d));
         /* (a file per case: they run at once) */
         char *src = write_file(c, text_format("local-fp%d.c", index), text);
-        flags.add() = flag(name + 9);
+        flags.add() = flag(instance.value("flag"));
         flags.add() = flag("-O2");
         return build_and_run(c, tag, &flags, src, false, nullptr, nullptr);
     }
-    if (!strncmp(name, "hardened:", 9)) {
+    if (!strcmp(test, "hardened")) {
         const std::array<const char *, 5> h = {
             "-O2", "-fcf-protection=branch", "-fpatchable-function-entry=3,1",
             "-mfunction-return=thunk-extern", "-mindirect-branch-cs-prefix"};
         for (const char *f : h)
             flags.add() = flag(f);
         flags.add() = flag("-fstack-protector-all");
-        char *why = build_and_run(c, tag, &flags, ret, name[9] == 's',
+        char *why = build_and_run(c, tag, &flags, ret,
+                                  !strcmp(instance.value("mode"), "s"),
                                   &assembly, "thunk");
         if (!why && assembly &&
             (!strstr(assembly, "endbr64") ||
@@ -196,9 +199,10 @@ char *judge(void *ctx, int index)
                 "interrupt integration lost kernel entry/return protection");
         return why;
     }
-    if (!strncmp(name, "invalid:", 8)) {
-        char *src = write_file(c, text_format("invalid%d.c", index),
-                               invalid[static_cast<size_t>(atoi(name + 8))]);
+    if (!strcmp(test, "invalid")) {
+        auto which = static_cast<size_t>(atoi(instance.value("declaration")));
+        char *src =
+            write_file(c, text_format("invalid%d.c", index), invalid[which]);
         flags.add() = flag("-fsyntax-only");
         Array<char *> a;
         a.add() = text_dup(base_flags);
@@ -207,11 +211,11 @@ char *judge(void *ctx, int index)
         char *err = nullptr;
         if (!compile_capture(c->root, a.v, a.n, &err, nullptr))
             return text_format("accepted invalid interrupt declaration: %s",
-                               invalid[static_cast<size_t>(atoi(name + 8))]);
+                               invalid[which]);
         return nullptr;
     }
     /* uintr, local-uintr */
-    bool local = !strcmp(name, "local-uintr");
+    bool local = !strcmp(instance.value("variant"), "local");
     char *text = text_dup(uintr_source);
     if (local) {
         text = replace_all(text,
@@ -259,24 +263,18 @@ int run_suite(const Host &h, const Options &o)
     context.work = text_format("%s/build/vtest-interrupt", h.source_root);
     mkdir(text_format("%s/build", h.source_root), 0777);
     mkdir(context.work, 0777);
-    CheckCases &k = context.cases;
-    k.suite = "interrupt";
-    for (const char *level : {"O0", "O1", "O2"})
-        for (const char *g : {"fp", "gregs"})
-            for (const char *m : {"s", "c"})
-                k.names.add() = text_format("return:%s:%s:%s", level, g, m);
-    for (const char *f : {"-mno-sse2", "-mgeneral-regs-only"})
-        k.names.add() = text_format("local-fp:%s", f);
-    for (const char *m : {"s", "c"})
-        k.names.add() = text_format("hardened:%s", m);
-    for (int i = 0; i < 6; i++)
-        k.names.add() = text_format("invalid:%d", i);
-    k.names.add() = text_dup("uintr");
-    k.names.add() = text_dup("local-uintr");
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+    Collector collector;
+    collector.test("return")
+        .parametrize("level", {"O0", "O1", "O2"})
+        .parametrize("state", {"fp", "gregs"})
+        .parametrize("mode", {"s", "c"});
+    collector.test("local-fp")
+        .parametrize("flag", {"-mno-sse2", "-mgeneral-regs-only"});
+    collector.test("hardened").parametrize("mode", {"s", "c"});
+    collector.test("invalid").parametrize("declaration",
+                                          {"0", "1", "2", "3", "4", "5"});
+    collector.test("uintr").parametrize("variant", {"plain", "local"});
+    return collector_run("interrupt", collector, judge, &context, o, true);
 }
 
 Suite interrupt_suite = {

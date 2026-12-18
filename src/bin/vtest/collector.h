@@ -33,6 +33,8 @@ struct Binding {
 struct Instance {
     const char *id = nullptr;   /* the case's name */
     const char *test = nullptr; /* the declared test */
+    int index =
+        0; /* its position among the collected cases (unique: a name for scratch files) */
     Array<Binding> bindings;
     /* the value bound to AXIS; "" when the test has no such axis (a judge's bug: VBUG-style failure is the judge's) */
     const char *value(const char *axis) const;
@@ -52,21 +54,21 @@ class Test
   private:
     friend class Collector;
     struct Axis {
-        const char *name;
-        Array<const char *> values;
+        const char *name = nullptr;
+        Array<const char *> values = {};
     };
     struct Row {
-        const char *name;
-        Array<Binding> bindings;
+        const char *name = nullptr;
+        Array<Binding> bindings = {};
     };
     struct Exclusion {
-        Array<Binding> bindings;
-        const char *why;
+        Array<Binding> bindings = {};
+        const char *why = nullptr;
     };
-    const char *name_;
-    Array<Axis> axes_;
-    Array<Row> rows_;
-    Array<Exclusion> exclusions_;
+    const char *name_ = nullptr;
+    Array<Axis> axes_ = {};
+    Array<Row> rows_ = {};
+    Array<Exclusion> exclusions_ = {};
 };
 
 class Collector
@@ -80,7 +82,7 @@ class Collector
     void describe(FILE *out);
 
   private:
-    Array<Test *> tests_;
+    Array<Test *> tests_ = {};
 };
 
 using InstanceJudge = char *(*)(void *context, const Instance &instance);

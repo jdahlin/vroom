@@ -245,8 +245,10 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
     run.judge = judge;
     run.context = context;
     cases.suite = suite;
-    for (const Instance &i : run.instances)
-        cases.names.add() = text_dup(i.id);
+    for (int k = 0; k < run.instances.n; k++) {
+        run.instances[k].index = k;
+        cases.names.add() = text_dup(run.instances[k].id);
+    }
     for (char *d : dropped)
         cases.skipped.add() = d;
     cases.judge = judge_index;
