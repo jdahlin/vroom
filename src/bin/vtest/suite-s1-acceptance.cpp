@@ -600,8 +600,13 @@ char *judge_cli(Context *c)
                                    s->name, directory);
         }
     }
-    static constexpr std::array<Row, 8> rows = {
-        {{.arguments = "build/linux/src/vtest-out/diag-O2/a.o --collect-only",
+    static constexpr std::array<Row, 11> rows = {
+        {{.arguments = "diag --set report.tail-lines=0",
+          .expected = "report.tail-lines takes 1 to 200 (not 0)"},
+         {.arguments = "diag --set nosuch.key=1",
+          .expected = "no option 'nosuch.key'"},
+         {.arguments = "--help", .expected = "report.tail-lines"},
+         {.arguments = "build/linux/src/vtest-out/diag-O2/a.o --collect-only",
           .expected = "diag: "},
          {.arguments = "src/test/diag --collect-only", .expected = "diag: "},
          {.arguments = "src/nowhere",
