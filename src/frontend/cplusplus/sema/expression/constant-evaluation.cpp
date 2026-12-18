@@ -8421,7 +8421,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
     case SemanticNode::Kind::NewObject: {
         /* [expr.const]/2.18 (C++17): a new-expression or delete-expression
            is no core constant expression before C++20 */
-        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
+            !state.folding) {
             if (!state.potential)
                 return CONST_NOT_CONSTANT_RULE;
             return CONST_NOT_CONSTANT;
@@ -8847,7 +8848,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         auto delete_object_node = x.as<SemanticNode::Kind::DeleteObject>();
         /* [expr.const]/2.18 (C++17): a new-expression or delete-expression
            is no core constant expression before C++20 */
-        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
+            !state.folding) {
             if (!state.potential)
                 return CONST_NOT_CONSTANT_RULE;
             return CONST_NOT_CONSTANT;
