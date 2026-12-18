@@ -420,7 +420,9 @@ void SemanticAnalysis::note_hidden(Optional<sema::Declared> e_declared) const
     Optional<sema::Declared> e = e_declared;
     if (in_hidden_code())
         return;
-    uint32_t name = e->entity().name;
+    uint32_t name = 0;
+    if (e)
+        name = e->entity().name;
     if (!name) {
         tokens.pp.note_hidden_use("an unnamed entity", 17);
         return;
@@ -442,7 +444,9 @@ void SemanticAnalysis::note_binding(
     EntityIndex from = index_of(from_declared);
     /* found where it is declared (or through an inline or unnamed
        namespace): no using brought it */
-    EntityIndex home = found->entity().enclosing;
+    EntityIndex home;
+    if (found)
+        home = found->entity().enclosing;
     if (!is_namespace(declared_or_none(home)))
         return;
     for (EntityIndex h = home;; h = declared_of(h).entity().enclosing) {
@@ -859,7 +863,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
            namespace declares the name, which the definition's lookup
            would find instead) */
         bool outer = declared_around(r.found_in, name);
-        if (late && !early && !functions &&
+        if (late && !early && !functions && r.entity &&
             r.entity->entity().kind == Entity::Kind::ClassType &&
             named_by_elaborated_specifier(name, lookup_horizon))
             late = false;
