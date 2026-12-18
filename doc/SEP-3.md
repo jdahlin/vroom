@@ -11,6 +11,11 @@ same collection, parametrization, scheduling and reporting rules. Define
 named runs and fixtures in C++ alongside the suites. Retire CTest when each
 job has a verified replacement. CMake continues to build the tools.
 
+Put component tests in a `tests/` directory beside the code they exercise.
+A directory is a test selector. Run target programs on native hosts by
+default. Cross-target compilation and inspection remain useful everywhere.
+New QEMU integration and guest debugging are outside this proposal.
+
 The first delivery is a failed CI run that a developer can inspect offline.
 A developer should be able to see the failing input, comparison or stack,
 open the exact binary with matching symbols, and get a command to reproduce
@@ -172,10 +177,43 @@ Use `build/test-results/<run-id>/`. Prune completed local runs by configurable
 age and size, preserving active and pinned runs. Generate a GitHub job
 summary and source annotations from the same sanitized events as the archive.
 
-Write a versioned manifest and append-only events to a unique run directory.
-Derive terminal output, JUnit and summaries from the same events. Flush enough
-state before entering crash-prone code for the supervisor to identify an
-interrupted case. Preserve partial archives when a worker dies.
+#### One metadata format
+
+Use one versioned UTF-8 JSON Lines stream, `run.jsonl`, as the authoritative
+metadata for a run. One complete JSON object per line lets the reader recover
+completed records after a crash without rewriting a growing JSON document.
+The supervisor serializes compact worker events in batches. Workers do not
+construct JSON on the compilation path.
+
+```jsonl
+{"seq":0,"kind":"run","version":1,"id":"r17","context":"native","seed":42}
+{"seq":1,"kind":"case","id":"vir/edit::inline","owner":"src/vir","params":{}}
+{"seq":2,"kind":"start","id":"vir/edit::inline","worker":2,"stage":"verify"}
+{"seq":3,"kind":"result","id":"vir/edit::inline","outcome":"FAIL","elapsed_ns":74000}
+{"seq":4,"kind":"end","complete":true}
+```
+
+The example shows one failed assertion in a completely recorded run.
+Completeness and success are independent. Require a versioned header,
+monotonic sequence numbers and stable references. Reject unknown major
+versions. Ignore additive fields. An incomplete final line or missing end
+record marks an interrupted run. Report interior corruption with its offset.
+Retain per-thread crash slots until the supervisor has committed their state.
+
+Build references, collection decisions, parameters, fixture dependencies,
+steps, worker order, results, replay inputs, coverage and attachments use
+the same stream. Store shared metadata once and refer to it by ID. Keep
+large or binary payloads as separate files referenced by relative path,
+size, media type and digest. Reject paths escaping the archive. Record an
+omission reason for withheld bytes. No per-case metadata sidecars.
+
+Use the same record definitions for `--collect --jsonl`, live reporting and
+offline inspection. JUnit, CI annotations, timing indexes and last-failure
+selection are derived views. Test that deleting all derived files leaves
+inspection and rerun selection unchanged. This is the interchange format.
+C++ collectors and inline expectations remain the authoring interface.
+
+#### Evidence and retention
 
 * **Once per build**, publish exact tools, matching debug symbols, runtime
   objects, build IDs, revision and CI image identity. Keep them at least as
@@ -200,9 +238,11 @@ and scan the complete upload for leaks.
 
 Start on Linux with raw fault information, build IDs and matching images.
 Keep the linked file before cleanup or save pre-relocation bytes for a
-memory-only image. Distinguish guest faults from Wine or QEMU failures.
-Missing platform unwind support must not block archiving the reproducer.
-Defer portable symbolization until each host has a tested capture path.
+memory-only image. Prefer native offline symbolization from the matching
+image and debug data. Where unwinding is unavailable, preserve the fault
+address and module offsets when available and record the missing stack.
+For existing Wine jobs distinguish launcher failures from observed program
+failures. A missing guest stack does not block the native milestone.
 
 Use a final CI upload step even after test failures. Do not copy a worker's
 whole environment or duplicate build trees per case. Cap optional large
@@ -287,6 +327,60 @@ Expand a shared fixture axis once, even through multiple dependencies. Apply
 run defaults only to declared axes. Preserve explicitly required regression
 rows in CI. User filters narrow the resulting set. Diagnose conflicting
 bindings and explain excluded rows. Show expansion counts before execution.
+
+### Tests beside the implementation
+
+Use the smallest directory that owns the behavior. For example,
+
+```text
+src/frontend/cplusplus/sema/tests/    semantic queries and analysis
+src/frontend/cplusplus/lexer/tests/   C++ lexical rules
+src/frontend/lex/tests/               shared lexer
+src/vir/tests/                        VIR builder and editing
+src/vir/pass/tests/                   transformations shared across passes
+src/codegen/gen/tests/                function builder
+src/bin/vtest/tests/                  runner behavior
+```
+
+Keep a test's inputs, expected output and supporting files together.
+Build test-only C++ sources into test targets, outside production unity
+lists and release binaries. Distinguish compiled test registrations from
+compiler inputs explicitly. Never compile every `.cpp` fixture into vtest.
+Keep shared integration suites, third-party corpora and cross-component
+programs in `src/test/`. Register component ownership for relevant shared
+cases without copying their inputs or running them twice.
+
+```text
+vtest src/frontend/cplusplus/sema
+vtest src/frontend/cplusplus/lexer/tests
+vtest src/frontend/lex src/vir --collect
+vtest src/vir/pass --select 'simplify and not slow'
+```
+
+An implementation directory selects its subtree by owner, including shared
+cases assigned there. A literal `tests/` path selects files under that path.
+Match path components, union multiple selectors by stable case ID, then
+intersect with filters and run requirements. Resolve paths from the working
+directory and normalize to repository-relative paths. Index suite roots so
+a lexer-only invocation can skip unrelated collectors. Fail an explicit
+empty selection with a diagnostic. Check that selecting sema excludes
+lexer-only cases and that selecting both includes a shared case once.
+
+### Replace self-test modes with ordinary cases
+
+Extract the assertions behind `virtest --selftest` into VIR builder, edit
+and codegen tests. Split `-fcxx-dump=selftest` between parser and semantic
+analysis tests. Move `vtest check ... --selftest` and generator tests next
+to their implementations. Give each independent behavior a name, individual
+failure evidence and a direct selector. Keep stateful sequences together.
+For runner behavior, launch an isolated child on a tiny explicit fixture
+catalogue and assert on its exit and records. Never recursively run the
+parent suite. Retain cheap production invariant checks in the compiler.
+
+Inventory old assertions, run both paths and compare failures on deliberately
+broken fixtures. Preserve host coverage and update CI and documentation
+before deleting the old command modes. A case that just invokes an aggregate
+self-test is a temporary migration adapter.
 
 ### Dependency injection
 
@@ -506,13 +600,24 @@ Measure the compiler implementation itself. VIR instruction-form coverage
 and pass counters remain separate reports. Instrumenting only the programs
 compiled by vcc would miss the code this gate is intended to exercise.
 
-The host compiler currently builds vtest and the compiler. Pilot build-time
-instrumentation that supplies a complete executable-region map and hit IDs
-to a native runtime. Evaluate [source coverage mapping](https://llvm.org/docs/CoverageMappingFormat.html)
-and [instrumentation callbacks](https://clang.llvm.org/docs/SanitizerCoverage.html).
-Callbacks alone do not describe all unexecuted source lines. Choose the
-implementation after measuring mapping fidelity, portability and overhead.
-Keep merging, reporting and gating in vtest without external report commands.
+Implement instrumentation and executable-line mapping in vcc. Assign
+source regions before optimization, including executable regions with zero
+hits. Emit a versioned vroom mapping and instrument the generated program
+with lightweight hit recording. A native runtime merges worker-local hits
+by build and region ID. vtest reads the mapping, reports missed lines and
+applies policy. Keep workers' crash evidence distinct from a complete map.
+
+First compile small known-answer programs with vcc and check both taken and
+untaken lines. Then use vcc to build instrumented compiler components and
+exercise them through real suites. Expand the measured set as self-hosting
+allows. A host-built compiler running instrumented test programs does not
+measure its own source. Record unsupported components and targets explicitly.
+Do not enable a whole-compiler gate while required components are unmeasured.
+
+Clang and GCC may act as development oracles on the same fixtures. Compare
+line attribution and investigate differences in optimization and macro
+expansion. Neither compiler, its coverage file formats nor external reporting
+commands are dependencies of routine collection, reporting or gating.
 
 Record build ID, instrumented targets, worker completeness, cache use and
 base, head and tested tree IDs. For a tested merge, compute its diff against
@@ -531,8 +636,9 @@ exemptions for failure handlers.
 ## S6 — Migration and acceptance
 
 1. Adapt the existing build/run, snapshot and custom check paths to emit the
-   common outcomes before changing their execution. Add runner self-tests
-   for fail-fast, wrong-stage XFAIL, dead workers, timeouts and blocked cases.
+   common outcomes before changing their execution. Add cases under
+   `src/bin/vtest/tests/` for fail-fast, wrong-stage XFAIL, dead workers,
+   timeouts and blocked cases.
 2. Pilot collection and fixtures on `c2y-cache`, `asm-random` and `vir-shape`.
    Confirm that filtering one ID avoids setup for all unrelated cases.
    Exercise cache isolation, seed replay and fixture cleanup under failure.
@@ -562,7 +668,6 @@ Document the loss of CTest-based IDE discovery and provide machine-readable
 collection and exact-ID commands. Keep interactive review and the TUI out
 of S1. Consider pass bisection and input reduction once reruns are reliable.
 
-Open implementation choices are the portable
-crash-capture mechanism per host, archive size and retention limits, and the
-coverage mapping backend. Record measurements and resolutions under the
-corresponding stage as work lands.
+Open choices include crash capture per host, archive size and retention
+limits, and the encoding of vcc coverage maps. Record measurements and
+decisions under the corresponding stage as work lands.
