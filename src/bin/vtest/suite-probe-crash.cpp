@@ -15,7 +15,6 @@ namespace vtest_suite
 namespace
 {
 
-CheckCases cases;
 std::atomic<int> started{0};
 
 void wait_for(int count)
@@ -26,8 +25,9 @@ void wait_for(int count)
     }
 }
 
-char *judge(void *, int index)
+char *judge(void *, const Instance &instance)
 {
+    int index = instance.index;
     if (index == 0) { /* in flight until the crash */
         started.fetch_add(1);
         for (int i = 0; i < 5000; i++) {
@@ -44,12 +44,11 @@ char *judge(void *, int index)
 
 int run_suite(const Host &, const Options &o)
 {
-    cases.suite = "probe-crash";
-    cases.names.add() = "in-flight";
-    cases.names.add() = "faults";
-    cases.names.add() = "queued";
-    cases.judge = judge;
-    return collector_run_cases(&cases, o);
+    Collector collector;
+    collector.test("in-flight");
+    collector.test("faults");
+    collector.test("queued");
+    return collector_run("probe-crash", collector, judge, nullptr, o, false);
 }
 
 Suite crash_suite = {

@@ -13,10 +13,9 @@ namespace vtest_suite
 namespace
 {
 
-CheckCases cases;
-
-char *judge(void *, int index)
+char *judge(void *, const Instance &instance)
 {
+    int index = instance.index;
     const char *value = getenv("VCC_DR");
     if (index == 0 && value)
         return text_format("VCC_DR is set (%s) where the step has none", value);
@@ -27,11 +26,10 @@ char *judge(void *, int index)
 
 int run_suite(const Host &, const Options &o)
 {
-    cases.suite = "probe-env";
-    cases.names.add() = "expect-unset";
-    cases.names.add() = "expect-set";
-    cases.judge = judge;
-    return collector_run_cases(&cases, o);
+    Collector collector;
+    collector.test("expect-unset");
+    collector.test("expect-set");
+    return collector_run("probe-env", collector, judge, nullptr, o, false);
 }
 
 Suite env_suite = {.name = "probe-env",

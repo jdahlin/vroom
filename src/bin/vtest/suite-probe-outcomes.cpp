@@ -16,11 +16,11 @@ namespace vtest_suite
 namespace
 {
 
-CheckCases cases;
 Array<char *> behaviours;
 
-char *judge(void *, int index)
+char *judge(void *, const Instance &instance)
 {
+    int index = instance.index;
     const char *what = behaviours[index];
     if (!strcmp(what, "fail"))
         return text_dup("fails on purpose");
@@ -46,19 +46,17 @@ int run_suite(const Host &h, const Options &o)
         fprintf(stderr, "probe-outcomes: no tests/outcomes.tsv\n");
         return 2;
     }
+    Collector collector;
     for (char *line = strtok(text, "\n"); line; line = strtok(nullptr, "\n")) {
         if (*line == '#')
             continue;
         char *copy = text_dup(line);
         char *id = strsep(&copy, "\t");
         char *what = strsep(&copy, "\t");
-        cases.names.add() = id;
+        collector.test(id);
         behaviours.add() = what;
     }
-    cases.suite = "probe-outcomes";
-    cases.judge = judge;
-    cases.forked = true;
-    return collector_run_cases(&cases, o);
+    return collector_run("probe-outcomes", collector, judge, nullptr, o, true);
 }
 
 Suite probe_suite = {.name = "probe-outcomes",

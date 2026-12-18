@@ -12,11 +12,11 @@ namespace vtest_suite
 namespace
 {
 
-CheckCases cases;
 int leaked = 0;
 
-char *judge(void *, int index)
+char *judge(void *, const Instance &instance)
 {
+    int index = instance.index;
     if (index == 0) {
         leaked = 1;
         return nullptr;
@@ -28,12 +28,10 @@ char *judge(void *, int index)
 
 int run_suite(const Host &, const Options &o)
 {
-    cases.suite = "probe-leak";
-    cases.names.add() = "leak-set";
-    cases.names.add() = "leak-read";
-    cases.judge = judge;
-    cases.forked = true;
-    return collector_run_cases(&cases, o);
+    Collector collector;
+    collector.test("leak-set");
+    collector.test("leak-read");
+    return collector_run("probe-leak", collector, judge, nullptr, o, true);
 }
 
 Suite leak_suite = {

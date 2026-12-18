@@ -18,7 +18,6 @@ namespace vtest_suite
 namespace
 {
 
-CheckCases cases;
 std::atomic<int> *arrived = nullptr; /* shared between the forked workers */
 
 /* wait until both held cases have started (five seconds at most: a single job would wait for ever) */
@@ -31,8 +30,9 @@ void hold()
     }
 }
 
-char *judge(void *, int index)
+char *judge(void *, const Instance &instance)
 {
+    int index = instance.index;
     if (index == 0)
         hold();
     if (index == 1) {
@@ -49,13 +49,11 @@ int run_suite(const Host &, const Options &o)
     if (mem == MAP_FAILED)
         return 2;
     arrived = new (mem) std::atomic<int>(0);
-    cases.suite = "probe-barrier";
-    cases.names.add() = "held-pass";
-    cases.names.add() = "held-segv";
-    cases.names.add() = "queued-pass";
-    cases.judge = judge;
-    cases.forked = true;
-    return collector_run_cases(&cases, o);
+    Collector collector;
+    collector.test("held-pass");
+    collector.test("held-segv");
+    collector.test("queued-pass");
+    return collector_run("probe-barrier", collector, judge, nullptr, o, true);
 }
 
 Suite barrier_suite = {
