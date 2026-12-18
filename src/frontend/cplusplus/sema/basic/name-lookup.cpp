@@ -932,15 +932,15 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
                                       LookupFilter filter) const
 {
     LookupResult r;
-    OwnedArray<EntityIndex> searched;
+    OwnedArray<sema::Scope> searched;
     /* the namespaces whose S(N, m) is still to be added */
-    OwnedArray<EntityIndex> work;
+    OwnedArray<sema::Scope> work;
     work.append(n);
     while (!work.empty()) {
-        sema::Scope x = scope_at(work.back());
+        sema::Scope x = work.back();
         work.resize(work.size() - 1);
         bool again = false;
-        for (EntityIndex other : searched)
+        for (sema::Scope other : searched)
             if (other == x)
                 again = true;
         if (again)
@@ -949,7 +949,7 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
         size_t first = searched.size();
         searched.append(x);
         for (size_t i = first; i < searched.size(); i++) {
-            sema::Scope y = scope_at(searched[i]);
+            sema::Scope y = searched[i];
             if (!entity_table[y].has_using_directive)
                 continue;
             for (const UsingDirectiveRecord &u : using_directives) {
@@ -958,7 +958,7 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
                     nominated.enclosing != y)
                     continue;
                 bool seen = false;
-                for (EntityIndex other : searched)
+                for (sema::Scope other : searched)
                     if (other == u.nominated)
                         seen = true;
                 if (!seen)
@@ -967,7 +967,7 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
         }
         bool found = false;
         for (size_t i = first; i < searched.size(); i++) {
-            EntityIndex e = declared_in(scope_at(searched[i]), name, filter);
+            EntityIndex e = declared_in(searched[i], name, filter);
             if (!e) {
                 if (entity_table[searched[i]].unknown_names)
                     mark_unknown(
@@ -984,7 +984,7 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
         if (found)
             continue;
         for (size_t i = first; i < searched.size(); i++) {
-            sema::Scope y = scope_at(searched[i]);
+            sema::Scope y = searched[i];
             if (!entity_table[y].has_using_directive)
                 continue;
             for (const UsingDirectiveRecord &u : using_directives)
