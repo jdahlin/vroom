@@ -550,7 +550,8 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
                 !ambiguous)
                 considered = true;
         }
-        if (x.kind == Entity::Kind::ClassType && considered) {
+        if (x.kind == Entity::Kind::ClassType &&
+            (considered || found.found_in == space)) {
             /* [dcl.type.elab]/3: "the union class-key shall be used to
                refer to a union, and either the class or struct class-key
                shall be used to refer to a non-union class" */
