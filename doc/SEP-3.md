@@ -333,7 +333,6 @@ void cache_replay(RunBuilder &run)
     run.select_suite("c2y-cache");
     run.environment("VCC_DR", "1");
     run.environment("VCC_DR_GAIN", "0");
-    run.isolation(Isolation::Process);
 }
 VTEST_RUN("cache-replay", cache_replay);
 
@@ -364,6 +363,84 @@ Expand a shared fixture axis once, even through multiple dependencies. Apply
 run defaults only to declared axes. Preserve explicitly required regression
 rows in CI. User filters narrow the resulting set. Diagnose conflicting
 bindings and explain excluded rows. Show expansion counts before execution.
+
+### Per-case options and process boundaries
+
+Borrow [pytest's markers for fixture data](https://docs.pytest.org/en/stable/how-to/fixtures.html#using-markers-to-pass-data-to-fixtures)
+and [registered command-line options](https://docs.pytest.org/en/stable/example/simple.html#pass-different-values-to-a-test-function-depending-on-command-line-options).
+A collector registers each option's name, type, choices, default and scope.
+Tests supply values as metadata, including on individual parameter rows.
+Validate before dispatch. Fixtures receive resolved, read-only values.
+Options affecting fixture output participate in its cache key. Keep compiler
+arguments, runner options and program arguments separate. A test cannot
+inject arbitrary runner arguments, change the CPU budget or enable blessing.
+
+For suite-specific settings, register a namespaced key in C++ before
+collection. For example, a sema collector could declare a bounded integer
+`cxx-sema.max-diffs` for the diagnostic display limit. Accept
+`//% option cxx-sema.max-diffs=3` on a local input or set the value in
+the collector for a vendored case. Expose `--set cxx-sema.max-diffs=3`
+and list registered keys in help. This limit affects presentation only.
+Always evaluate every claim. Reject unknown keys and out-of-range values.
+
+Two independent choices matter for C++ regressions. In-process always means
+inside a reusable worker, never the supervising process.
+
+| Option | `inprocess` | `process` |
+|---|---|---|
+| `--compiler` | Call the driver library in a reusable worker | Start a fresh compiler worker for the case |
+| `--program` | Load the linked image in a reusable native execution shard | Launch the executable via the OS in a fresh process |
+
+Both default to `auto`. Prefer reuse where supported. Preserve required
+isolation and native loader constraints. A fresh compiler worker still uses
+the driver library so a multi-step case can share state internally. Tests
+of the actual `v++` command line explicitly use a driver process fixture.
+A fork of an already warmed compiler does not guarantee clean initial state.
+
+```sh
+vtest cxx-sema --compiler=process
+vtest cxx-run --compiler=inprocess --program=process
+vtest cxx-run --compiler=process --program=process
+```
+
+For example, a program that changes process-wide state can require its own
+executable process while retaining fast compilation.
+
+```cpp
+//% test run
+//% flags -std=c++20
+//% require program=process
+```
+
+A C++ collector can express the same requirement or supply a soft default.
+
+```cpp
+test.require(options.program, Mode::Process);
+test.set_default(options.compiler, Mode::InProcess);
+```
+
+Resolve defaults from suite to run to case or parameter row, then apply
+explicit CLI choices. Treat requirements as constraints throughout. Reject
+a conflicting explicit choice with the case ID and reason. If the host
+cannot satisfy a required mode, report UNSUPPORTED under the usual CI
+rules. Reject a program option on a purely compile-only selection.
+`--explain` and `run.jsonl` show requested and actual modes, their origins
+and any automatic fallback. A forced in-process run must never silently
+fall back to OS execution. Keep legacy `--isolate` behavior on old commands
+during migration and document the corresponding stage-specific choices.
+
+Today `cxx-sema` uses `compile_capture` and normally runs in forked check
+workers on POSIX. It has no program stage. Preserve its recorded oracle,
+diagnostic comparison and suite-wide checks in both compiler modes. For
+`cxx-run`, preserve flags, multi-unit linking, O0 symbol checks, stdin,
+arguments, output and exit checks across both program modes. Return fixture
+results across process boundaries as records or artifacts, never pointers.
+
+Test a state leak with two ordered cases, verify fresh execution removes
+it, and check worker reuse by counting launches. Compare all four supported
+`cxx-run` combinations on a small corpus and both `cxx-sema` modes on the
+same recorded inputs. Include a loader-ineligible program and an explicit
+mode conflict. Run this focused parity check outside the default matrix.
 
 ### Tests beside the implementation
 
