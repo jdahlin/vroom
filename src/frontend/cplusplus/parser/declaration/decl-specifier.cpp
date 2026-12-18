@@ -1280,8 +1280,10 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
                  (names.declaring_scope() == names.current() ||
                   names.searches_other_scopes());
     /* [ext.microsoft] friend class X; of no declared X declares it, visible,
-       in the innermost enclosing namespace */
+       in the innermost enclosing namespace (not a friend class template's:
+       its own template-head makes it no class) */
     if (!qualifier && !template_id && facts.friend_ &&
+        !(names.within_template() && !names.within_class_template_member()) &&
         at(PreprocessingOpOrPunc::Semicolon) &&
         found == NameKind::NotDeclared &&
         tokens.files.behavior.microsoft_compatibility) {

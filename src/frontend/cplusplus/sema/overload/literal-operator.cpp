@@ -436,7 +436,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
            the number of code units in str (i.e., its length excluding the
            terminating null character). ... Otherwise, the literal L is
            treated as a call of the form operator "" X(str, len)" */
-        /* [ext:gnu] template<class C, C...> */
+        /* [impl.clang] template<class C, C...> */
         if (held_templates)
             return not_supported_because(current_declaration, "lex.ext",
                                          "a string literal operator template");

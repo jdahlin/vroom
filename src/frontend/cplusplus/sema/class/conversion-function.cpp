@@ -78,7 +78,7 @@ AnalysisResult SemanticAnalysis::conversion_type(SyntaxRef id,
             "a type-specifier");
     type = s.type;
     /* [class.conv.fct]/1 via [dcl.type]/3: no type is defined in a
-       conversion-type-id; declared all the same, as clang does */
+       conversion-type-id; [impl.clang] declared all the same, as clang does */
     for (SyntaxElement x : seq.elements())
         if (x.is(SyntaxKind::ClassSpecifier) ||
             x.is(SyntaxKind::EnumSpecifier)) {

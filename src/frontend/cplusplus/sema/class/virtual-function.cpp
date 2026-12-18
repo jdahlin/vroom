@@ -481,8 +481,8 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                 !depends_on_template_parameter(entity_table[e].type)) {
                 const struct Type &overrider =
                     type_table[entity_table[e].type.unqualified()];
-                /* (clang reports it and keeps the override; not with a
-                   pointer or reference, whose thunk has no class) */
+                /* [impl.clang] clang reports it and keeps the override; not
+                   with a pointer or reference, whose thunk has no class */
                 const char *rule =
                     "the return type of an overriding function shall be "
                     "either identical to the return type of the overridden "

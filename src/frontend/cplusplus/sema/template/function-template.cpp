@@ -317,7 +317,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                  Type::Kind::ClassType ||
              type_table[entity_table[tp].type.unqualified()].kind ==
                  Type::Kind::Placeholder);
-        /* [ext:gnu] template<class C, C...>, a string literal's */
+        /* [impl.clang] template<class C, C...>, a string literal's */
         bool string_pack = false;
         if (parameters.size() == 2 && template_parameter_entities[first] &&
             template_parameter_entities[first + 1] &&
