@@ -63,7 +63,7 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
 {
     if (!list_initializer_list(t))
         return false;
-    const sema::Class c = class_of(type_table[t.unqualified()].entity);
+    const sema::Class c = class_of(t);
     if (!c.instantiated())
         return false;
     const InstantiationRecord &inst =
@@ -730,8 +730,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                          .entity]
                             .details()
                             .size &&
-                        !is_aggregate(class_of(
-                            type_table[list_target.unqualified()].entity))) {
+                        !is_aggregate(class_of(list_target))) {
                         /* [over.ics.list]/2 (C++20): "If the initializer
                            list is a designated-initializer-list, a
                            conversion is only possible if the parameter has
@@ -804,8 +803,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                 tr.kind == Type::Kind::LvalueReference ||
                                 tr.kind == Type::Kind::RvalueReference;
                             bool bound_to_element = false;
-                            const sema::Class to_class = class_of(
-                                type_table[list_target.unqualified()].entity);
+                            const sema::Class to_class = class_of(list_target);
                             if (list_is_identity(written_arguments.value()[k],
                                                  to_class)) {
                                 /* [over.ics.list]/2: "the one required to

@@ -714,7 +714,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                                                         ExpressionMeaning &m,
                                                         bool ambiguity_is_error)
 {
-    const sema::Class cls = class_of(type_table[m.type.unqualified()].entity);
+    const sema::Class cls = class_of(m.type);
     require_complete(cls);
     /* [expr.const]: a class not complete has no conversion function */
     if (!cls.defined() && !cls.instantiated() &&

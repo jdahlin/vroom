@@ -350,7 +350,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
                                                   ExpressionMeaning &m)
 {
     uint32_t name = tokens.files.identifiers.intern("get", 3) + 1;
-    const sema::Class c = class_of(type_table[type.unqualified()].entity);
+    const sema::Class c = class_of(type);
     bool ambiguous = false;
     EntityIndex member = class_member_lookup(c, name, ambiguous);
     /* a member template ([temp.mem]): not analysed */

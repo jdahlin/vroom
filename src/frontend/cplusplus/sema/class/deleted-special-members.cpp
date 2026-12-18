@@ -29,8 +29,7 @@ AnalysisResult SemanticAnalysis::temporary_destroyed(TokenIndex at,
                                                      const ExpressionMeaning &m)
 {
     if (m.category == ValueCategory::Prvalue && is_class_type(m.type) &&
-        temporary_destructor_unusable(
-            class_of(type_table[m.type.unqualified()].entity)))
+        temporary_destructor_unusable(class_of(m.type)))
         return ill_formed_at_token(at,
                                    "the destructor of a temporary object is "
                                    "potentially invoked and it is deleted or "

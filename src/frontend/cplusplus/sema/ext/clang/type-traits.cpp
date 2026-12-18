@@ -554,7 +554,7 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
             break;
         /* [class.prop]/9: a trivial eligible (not deleted) default, copy
            or move constructor */
-        const sema::Class c = class_of(type_table[t.unqualified()].entity);
+        const sema::Class c = class_of(t);
         bool trivial = entity_table[c].bytewise_construction;
         OwnedArray<sema::Function> constructors;
         every_constructor(c, constructors);

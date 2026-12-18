@@ -272,7 +272,7 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
     QualifiedType category, OwnedArray<SemanticIndex> &statements,
     bool constant, bool equality_compatible, SemanticIndex &block)
 {
-    const sema::Class c = class_of(type_table[category.unqualified()].entity);
+    const sema::Class c = class_of(category);
     const char *name = "equivalent";
     if (comparison_category(category) == 1)
         name = "equal";

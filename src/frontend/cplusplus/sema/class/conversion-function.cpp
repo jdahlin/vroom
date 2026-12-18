@@ -777,10 +777,8 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
        through using-declarations is not known to be right) */
     /* ([over.ics.rank]/3-/4 compared both standard conversion sequences
        of each pair of candidates, compare_conversions) */
-    if (ambiguous &&
-        !repeated_base_class(
-            class_of(type_table[m.type.unqualified()].entity)) &&
-        !templated_class(class_of(type_table[m.type.unqualified()].entity)))
+    if (ambiguous && !repeated_base_class(class_of(m.type)) &&
+        !templated_class(class_of(m.type)))
         return ill_formed(at, "an ambiguous conversion function",
                           "over.match.conv");
     if (ambiguous)

@@ -329,6 +329,11 @@ inline bool sema::Class::declared() const
            Entity::Kind::ClassType;
 }
 
+inline sema::Class SemanticAnalysis::class_of(QualifiedType t) const
+{
+    return class_of(type_table[t.unqualified()].entity);
+}
+
 inline Optional<sema::Class> SemanticAnalysis::as_class(QualifiedType t) const
 {
     if (!t.bits)

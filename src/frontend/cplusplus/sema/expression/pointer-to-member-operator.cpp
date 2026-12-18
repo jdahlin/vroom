@@ -97,7 +97,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         address_of_glvalue(at, object);
     }
     QualifiedType pointee = type_table[object.type.unqualified()].operand;
-    const sema::Class u = class_of(type_table[pointee.unqualified()].entity);
+    const sema::Class u = class_of(pointee);
     require_complete(declared_or_none(t));
     require_complete(u);
     /* (the member pointer's own class, complete or not, needs no

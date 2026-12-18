@@ -2642,8 +2642,7 @@ bool SemanticAnalysis::accessible_named_in(sema::Class naming,
     if (naming == declared)
         return false;
     for (sema::Base base_index : naming.bases()) {
-        const sema::Class of =
-            class_of(type_table[base_index.type().unqualified()].entity);
+        const sema::Class of = class_of(base_index.type());
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;
@@ -2666,8 +2665,7 @@ Access SemanticAnalysis::access_as_member_of(sema::Class naming,
         return access;
     Access best = Access::Inaccessible;
     for (sema::Base base_index : naming.bases()) {
-        const sema::Class of =
-            class_of(type_table[base_index.type().unqualified()].entity);
+        const sema::Class of = class_of(base_index.type());
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;

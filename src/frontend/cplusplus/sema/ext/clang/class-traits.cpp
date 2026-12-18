@@ -718,8 +718,7 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
         }
         out.append(t.unqualified());
         if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
-            layout_member_types(class_of(type_table[t.unqualified()].entity),
-                                out);
+            layout_member_types(class_of(t), out);
         (void)self;
     };
     sema::Class cls = c;
@@ -1102,8 +1101,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
     bool pieces_in_union = false;
     for (sema::Base base_index : cls->bases()) {
         const Entity &b = entity_table[base_index];
-        const sema::Class bc =
-            class_of(type_table[b.type.unqualified()].entity);
+        const sema::Class bc = class_of(b.type);
         /* an empty base has no bytes of its own */
         if (empty_class(bc))
             continue;
@@ -1132,9 +1130,8 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
             m.no_unique_address &&
             type_table[m.type.unqualified()].kind == Type::Kind::ClassType;
         if (overlapping) {
-            if (!unique_class_extent(
-                    class_of(type_table[m.type.unqualified()].entity), sub,
-                    covered, check_copyable))
+            if (!unique_class_extent(class_of(m.type), sub, covered,
+                                     check_copyable))
                 return false;
         } else if (!unique_representation(m.type, sub, check_copyable))
             return false;

@@ -87,7 +87,7 @@ bool SemanticAnalysis::elided_destructor(sema::Function d) const
         while (type_table[t.unqualified()].kind == Type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         if (type_table[t.unqualified()].kind == Type::Kind::ClassType &&
-            destroys(class_of(type_table[t.unqualified()].entity)))
+            destroys(class_of(t)))
             return false;
     }
     for (DeclarationIndex k = x.first_declaration; k;

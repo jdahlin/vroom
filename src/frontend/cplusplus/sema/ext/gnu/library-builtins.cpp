@@ -955,8 +955,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, sema::Function called,
         if (class_object && c11)
             f = FundamentalType::UnsignedLongInt;
         if (class_object && generic_form) {
-            const sema::Class c =
-                class_of(type_table[pointee.unqualified()].entity);
+            const sema::Class c = class_of(pointee);
             if (!class_trivially_copyable(c))
                 return not_supported_builtin(
                     n, "ext.gnu", called,

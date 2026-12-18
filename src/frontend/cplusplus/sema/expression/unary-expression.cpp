@@ -1190,8 +1190,7 @@ bool SemanticAnalysis::temporary_destructor_throws(SemanticIndex x)
     if (!element_destructor(s.type, object))
         return false;
     bool throws = false;
-    class_destructible(class_of(type_table[object.unqualified()].entity),
-                       throws);
+    class_destructible(class_of(object), throws);
     return throws;
 }
 

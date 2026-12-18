@@ -3421,8 +3421,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 entity_node.entity() == state.initialized_variable &&
                 (tk == Type::Kind::Array ||
                  (tk == Type::Kind::ClassType &&
-                  is_aggregate(
-                      class_of(type_table[e.type.unqualified()].entity)) &&
+                  is_aggregate(class_of(e.type)) &&
                   state.objects[0].value.kind != ConstantValue::Kind::None))) {
                 /* (an aggregate its initializer list builds: its members
                    so far; one a constructor makes is not followed) */
@@ -3452,11 +3451,10 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                    began its life outside the evaluation */
                 /* (an empty class's copy reads no value,
                    [class.copy.ctor]/14) */
-                o.static_unusable =
-                    !e.constexpr_ && e.usable == Constness::NotConstant &&
-                    (tk != Type::Kind::ClassType ||
-                     !copy_reads_nothing(
-                         class_of(type_table[e.type.unqualified()].entity)));
+                o.static_unusable = !e.constexpr_ &&
+                                    e.usable == Constness::NotConstant &&
+                                    (tk != Type::Kind::ClassType ||
+                                     !copy_reads_nothing(class_of(e.type)));
                 o.outside = o.static_unusable;
                 append_object(state, o);
                 /* (named first inside an invocation, it outlives it: a
@@ -4731,7 +4729,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         if (e.automatic_variable() && !e.constexpr_ &&
             !usable_referent(tokens.files.behavior, e) &&
             type_table[et.unqualified()].kind == Type::Kind::ClassType &&
-            !empty_class(class_of(type_table[et.unqualified()].entity)))
+            !empty_class(class_of(et)))
             return CONST_NOT_CONSTANT_NOTE(
                 rule_note::read_non_constexpr_variable);
     }
@@ -4763,7 +4761,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         x.as<SemanticNode::Kind::Entity>().entity() &&
         frame_object(state, declared_of(x.entity_a())) == no_frame_object) {
         const Entity &e = entity_table[x.entity_a()];
-        const sema::Class c = class_of(type_table[x.type.unqualified()].entity);
+        const sema::Class c = class_of(x.type);
         if (e.kind == Entity::Kind::Variable && empty_class(c) &&
             copy_reads_nothing(c) &&
             (!e.automatic || !c.is_lambda() ||
@@ -6833,8 +6831,7 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
     if (op == PreprocessingOpOrPunc::Spaceship) {
         if (type_table[x.type.unqualified()].kind != Type::Kind::ClassType)
             return CONST_UNKNOWN;
-        const sema::Class category =
-            class_of(type_table[x.type.unqualified()].entity);
+        const sema::Class category = class_of(x.type);
         const OrderingCategory &known = ordering_values(category);
         if (!known.known)
             return CONST_UNKNOWN;
@@ -7853,8 +7850,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             }
             if (type_table[to_obj.unqualified()].kind != Type::Kind::ClassType)
                 return CONST_UNKNOWN;
-            const sema::Class dst =
-                class_of(type_table[to_obj.unqualified()].entity);
+            const sema::Class dst = class_of(to_obj);
             /* [expr.dynamic.cast]/9.1: the one dst object derived from the
                subobject v points to, via public bases only, found from v
                itself before the whole object is asked */
@@ -11062,8 +11058,7 @@ Constness SemanticAnalysis::evaluate_spaceship(
 {
     if (type_table[x.type.unqualified()].kind != Type::Kind::ClassType)
         return CONST_UNKNOWN;
-    const sema::Class category =
-        class_of(type_table[x.type.unqualified()].entity);
+    const sema::Class category = class_of(x.type);
     const OrderingCategory &known = ordering_values(category);
     if (!known.known)
         return CONST_UNKNOWN;

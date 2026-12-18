@@ -163,7 +163,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
            or a scalar only */
         if (!tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
             type_table[type.unqualified()].kind == Type::Kind::ClassType &&
-            !is_aggregate(class_of(type_table[type.unqualified()].entity)))
+            !is_aggregate(class_of(type)))
             return ill_formed(n,
                               "a non-aggregate class cannot be initialized "
                               "with an initializer list",
@@ -257,8 +257,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                (tokens.files.behavior.has(LanguageFeature::RvalueReferences) ||
                 /* ([ext.clang] before C++11: where the result's class has a
                    constructor taking an rvalue reference) */
-                declares_move_constructor(
-                    class_of(type_table[returns.unqualified()].entity)) ||
+                declares_move_constructor(class_of(returns)) ||
                 /* (... or a conversion function with a ref-qualifier) */
                 !conversion_ignores_value_category(class_of(object.entity))) &&
                m.type.unqualified() != returns.unqualified()) {

@@ -612,7 +612,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
        scope */
     if (r == AnalysisResult::WellFormed &&
         type_table[t.unqualified()].kind == Type::Kind::ClassType) {
-        const sema::Class c = class_of(type_table[t.unqualified()].entity);
+        const sema::Class c = class_of(t);
         if (c.is_lambda() && c.index().index() >= entities_before) {
             Optional<sema::Scope> fn = optional_scope(saved_scope);
             while (fn &&

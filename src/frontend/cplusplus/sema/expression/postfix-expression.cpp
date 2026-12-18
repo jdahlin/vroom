@@ -56,8 +56,7 @@ bool SemanticAnalysis::parameter_destructor_unusable(
 {
     if (type_table[parameter.unqualified()].kind != Type::Kind::ClassType)
         return false;
-    const sema::Class sub =
-        class_of(type_table[parameter.unqualified()].entity);
+    const sema::Class sub = class_of(parameter);
     if (entity_table[sub].kind != Entity::Kind::ClassType)
         return false;
     return temporary_destructor_unusable(sub);

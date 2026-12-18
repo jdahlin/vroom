@@ -579,8 +579,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             /* (a class whose default constructor is trivial: default-
                initialized, its elements are left as they are, [dcl.init]/7) */
             if (ik == Type::Kind::ClassType)
-                bounded_scalar = trivial_default_constructor(
-                    class_of(type_table[inner.unqualified()].entity));
+                bounded_scalar = trivial_default_constructor(class_of(inner));
         }
         if (!bounded_scalar)
             return not_supported_because(

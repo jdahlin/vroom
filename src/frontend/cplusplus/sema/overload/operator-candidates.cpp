@@ -146,8 +146,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     op != PreprocessingOpOrPunc::Arrow;
     for (const ExpressionMeaning &e : operands)
         if (builtins && class_operand(e))
-            builtins = converts_to_non_class(
-                class_of(type_table[e.type.unqualified()].entity), logical);
+            builtins = converts_to_non_class(class_of(e.type), logical);
     /* [over.match.oper], Table 15: a=b, a[b] and (by [over.call.object]) a(b)
        have member candidates alone: a of class type */
     bool member_only = op == PreprocessingOpOrPunc::Equal ||

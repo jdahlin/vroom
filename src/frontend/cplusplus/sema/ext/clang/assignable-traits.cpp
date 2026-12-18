@@ -187,8 +187,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
             type_table[from.type.unqualified()].kind == Type::Kind::ClassType) {
             require_complete(
                 declared_or_none(type_table[from.type.unqualified()].entity));
-            const sema::Class uc =
-                class_of(type_table[from.type.unqualified()].entity);
+            const sema::Class uc = class_of(from.type);
             if (!uc.complete()) {
                 /* [dcl.init.ref]/5.1: an lvalue of the referred type, or of
                    a type reference-related to it, is bound directly, and

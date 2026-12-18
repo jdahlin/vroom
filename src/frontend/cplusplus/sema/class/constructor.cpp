@@ -3051,10 +3051,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         source.type.unqualified() != type.unqualified() &&
                         type_table[source.type.unqualified()].kind ==
                             Type::Kind::ClassType &&
-                        derived_from(
-                            class_of(
-                                type_table[source.type.unqualified()].entity),
-                            class_of(record.entity)))
+                        derived_from(class_of(source.type),
+                                     class_of(record.entity)))
                         VTRY_SET(read,
                                  to_base(first_token(init),
                                          class_of(record.entity), source));
@@ -4435,7 +4433,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
         QualifiedType et;
         if (flattened_array(type, elements, et) &&
             type_table[et.unqualified()].kind == Type::Kind::ClassType &&
-            !copies_bytes(class_of(type_table[et.unqualified()].entity))) {
+            !copies_bytes(class_of(et))) {
             QualifiedType from_et =
                 QualifiedType::make(et.unqualified(), et.cv() | from.type.cv());
             /* [class.copy.ctor]/14: "if the member is an array, each

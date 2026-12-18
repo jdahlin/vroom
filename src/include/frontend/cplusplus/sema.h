@@ -3249,6 +3249,9 @@ class SemanticAnalysis
     sema::Scope scope_of(Optional<sema::Class> c) const;
     /* the class t is the type of, complete or not */
     Optional<sema::Class> as_class(QualifiedType t) const;
+    /* the class t is the type of, known to be one (also one given up
+       after an error) */
+    sema::Class class_of(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */
     Optional<sema::Enum> as_enumeration(EntityIndex e) const;
     /* the enumeration t is the type of, complete or not */

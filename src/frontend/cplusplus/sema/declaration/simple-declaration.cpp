@@ -2712,9 +2712,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 (semantics[value.node].kind == SemanticNode::Kind::Construct &&
                  entity_table[semantics[value.node].entity_b()].special ==
                      Entity::SpecialMember::Constructor &&
-                 defaults_member(
-                     class_of(type_table[element.unqualified()].entity),
-                     ImplicitMember::DefaultConstructor));
+                 defaults_member(class_of(element),
+                                 ImplicitMember::DefaultConstructor));
             /* (a constructor of the class's own: asked, but only a
                constant answer is taken, as the constexpr constructor may
                leave subobjects uninitialized, which constinit allows,

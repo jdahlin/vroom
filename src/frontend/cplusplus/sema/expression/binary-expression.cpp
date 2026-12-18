@@ -267,8 +267,7 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
         n++;
         member_of[n] = EntityIndex{};
         if (members) {
-            const sema::Class cx =
-                class_of(type_table[px.unqualified()].entity);
+            const sema::Class cx = class_of(px);
             EntityIndex cy = type_table[py.unqualified()].entity;
             bool complete = cx.complete() && entity_table[cy].details().size;
             if (cx == cy ||
@@ -447,8 +446,8 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                reference-related to C1, the cv-combined type of T2 and T1 or
                the cv-combined type of T1 and T2, respectively": the base
                class's */
-            const sema::Class cx = class_of(type_table[x.unqualified()].entity);
-            const sema::Class cy = class_of(type_table[y.unqualified()].entity);
+            const sema::Class cx = class_of(x);
+            const sema::Class cy = class_of(y);
             bool ambiguous = false;
             QualifiedType base = x;
             if (base_step(cx, cy, ambiguous))

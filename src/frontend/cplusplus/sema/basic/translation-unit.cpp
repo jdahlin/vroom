@@ -407,8 +407,7 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
         QualifiedType t = m.type;
         t = element_type(t);
         if (type_table[t.unqualified()].kind != Type::Kind::ClassType ||
-            !const_default_constructible(
-                class_of(type_table[t.unqualified()].entity)))
+            !const_default_constructible(class_of(t)))
             return false;
     }
     for (sema::Base base : c.bases()) {
@@ -557,8 +556,7 @@ AnalysisResult SemanticAnalysis::declare_variable_rules(
     QualifiedType element = type;
     element = element_type(element);
     if (type_table[element.unqualified()].kind == Type::Kind::ClassType)
-        user_default = const_default_constructible(
-            class_of(type_table[element.unqualified()].entity));
+        user_default = const_default_constructible(class_of(element));
     if (definition && !initialized && !user_default &&
         cv_of(type_table, type).has(cv_const))
         return ill_formed_at_token(id,

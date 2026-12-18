@@ -174,8 +174,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
         op == PreprocessingOpOrPunc::Equal &&
         type_table[record.operand.unqualified()].kind ==
             Type::Kind::ClassType) {
-        const sema::Class c =
-            class_of(type_table[record.operand.unqualified()].entity);
+        const sema::Class c = class_of(record.operand);
         if (entity_table[c].kind == Entity::Kind::ClassType) {
             require_complete(c);
             if (class_trivially_copyable(c)) {

@@ -48,7 +48,7 @@ bool SemanticAnalysis::structural_member_type(QualifiedType t) const
 {
     t = element_type(t);
     if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
-        return structural_class(class_of(type_table[t.unqualified()].entity));
+        return structural_class(class_of(t));
     /* (a scalar type is structural: a floating member too, though a
        floating parameter has no rules yet) */
     return is_floating(t) || structural_parameter_type(t);
@@ -89,7 +89,7 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
                                                 TemplateArgument &out)
 {
     QualifiedType type = QualifiedType::make(to.unqualified(), cv_none);
-    if (!structural_class(class_of(type_table[type.unqualified()].entity)))
+    if (!structural_class(class_of(type)))
         return not_supported_because(
             at, "temp.param",
             "a parameter of a class type that is not structural");

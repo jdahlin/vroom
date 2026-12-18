@@ -68,8 +68,7 @@ SemanticAnalysis::builtin_invoke(SyntaxRef n, sema::Function called,
            its conversion to that reference */
         if (type_table[object.type.unqualified()].kind ==
             Type::Kind::ClassType) {
-            const sema::Class c =
-                class_of(type_table[object.type.unqualified()].entity);
+            const sema::Class c = class_of(object.type);
             uint32_t made = entity_table[c].instantiation.number();
             if (made && c != pointer.entity && named(c, "reference_wrapper") &&
                 has_conversion_functions(c) &&

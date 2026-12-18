@@ -169,8 +169,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     AnalysisResult r = AnalysisResult::WellFormed;
     if (member) {
         bool ambiguous = false;
-        const sema::Class c =
-            class_of(type_table[range.type.unqualified()].entity);
+        const sema::Class c = class_of(range.type);
         EntityIndex e = class_member_lookup(c, name, ambiguous);
         if (ambiguous || entity_table[e].kind != Entity::Kind::Function)
             /* a member template, a data member, a type */
