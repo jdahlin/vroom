@@ -231,7 +231,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
        ignored" (base_class_name).  All named first: a specialization
        instantiated here lists its own bases in class_bases, which must
        come before this class's range */
-    OwnedArray<EntityIndex> named_bases;
+    OwnedArray<Optional<sema::Declared>> named_bases;
     OwnedArray<TokenIndex> named_ids;
     for (size_t si = 0; si < specifiers.size(); si++) {
         SyntaxElement name = specifiers[si];
@@ -256,7 +256,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
         if (named == AnalysisResult::IllFormed && !instantiation_depth &&
             unsupported.size() == unsupported_before) {
             record_recovered_error();
-            named_bases.append(EntityIndex{});
+            named_bases.append({});
             named_ids.append(id);
             continue;
         }
@@ -274,7 +274,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
          */
         if (base && !entity_table[base].details().size)
             define_deferred_member_class(class_of(index_of(base)), true);
-        named_bases.append(index_of(base));
+        named_bases.append(base);
         named_ids.append(id);
     }
     entity_table.set(entity_table[c], &EntityDetails::first_base,
@@ -323,10 +323,11 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
             }
         }
         TokenIndex id = named_ids[si];
-        EntityIndex base = named_bases[si];
+        Optional<sema::Declared> left_out = named_bases[si];
         /* (one left out above) */
-        if (!base)
+        if (!left_out)
             continue;
+        const sema::Declared base = left_out.value();
         const Entity &bx = entity_table[base];
         /* (a class whose definition the analysis could not follow: not
            known to be incomplete) */
@@ -1476,7 +1477,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
                 break;
             }
             if (!derived &&
-                base_subobjects(class_of(EntityIndex(enc)), cur_class) > 0)
+                base_subobjects(class_of(enc.index()), cur_class) > 0)
                 derived = true;
         }
         for (sema::Base b : cur_class.bases(*this)) {

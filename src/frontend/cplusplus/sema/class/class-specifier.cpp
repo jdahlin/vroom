@@ -2432,7 +2432,7 @@ bool SemanticAnalysis::accessible(sema::Declared member,
         const Entity &c = entity_table[k];
         if (c.kind != Entity::Kind::ClassType)
             break;
-        const auto walked_class = class_of(EntityIndex(k));
+        const auto walked_class = class_of(k.index());
         for (sema::Base base_index : walked_class.bases(*this))
             if (base_index.dependent(*this))
                 argument_named = true;
