@@ -650,7 +650,11 @@ AnalysisResult SemanticAnalysis::enum_head_attributes(SyntaxElement c,
         packing = EnumPacking::Packed;
         flags -= GnuFlag::Packed;
     }
-    /* aligned, visibility: the enumeration's layout or symbols */
+    /* [ext:gnu_attributes] visibility has no effect on an enumeration's
+       own declaration */
+    flags -= GnuFlag::DefaultVisibility;
+    flags -= GnuFlag::HiddenVisibility;
+    /* aligned: the enumeration's layout */
     if (flags)
         return not_supported_because(
             c, "dcl.enum", "a layout or symbol attribute of an enumeration");
