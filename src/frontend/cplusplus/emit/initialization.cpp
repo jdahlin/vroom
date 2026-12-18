@@ -11,17 +11,18 @@ namespace cplusplus::emission
 uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
                                               TokenIndex at)
 {
+    const sema::Declared owner = static_owner.value();
     OwnedBuffer zgr;
-    if (!abi().reference_temporary(static_owner, static_temporaries, zgr.get()))
+    if (!abi().reference_temporary(owner, static_temporaries, zgr.get()))
         return fail("an entity whose symbol is not mangled", at);
     static_temporaries++;
     OwnedBuffer written;
     if (target_id == pp::PpDarwin)
         common::buffer_string_append(written.get(), "_");
     common::buffer_append(written.get(), zgr.data(), zgr.size());
-    EntityIndex named = enclosing_function(static_owner);
+    EntityIndex named = enclosing_function(owner);
     if (!named)
-        named = static_owner;
+        named = owner;
     int storage = cc::AstStorageNone;
     uint32_t linked = 0;
     symbol_linkage(analysis.declared_of(named), storage, linked);
@@ -32,7 +33,7 @@ uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
     else
         storage = cc::AstStorageStatic;
     /* [class.temporary]/6: it has the reference's storage duration */
-    if (analysis.entity_table[static_owner].c11_thread_local)
+    if (analysis.entity_table[owner].c11_thread_local)
         flags |= cc::AstSymbolFlagThread;
     bool weak = flags & cc::AstSymbolFlagWeak;
     uint32_t depth = 1;

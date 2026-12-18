@@ -269,7 +269,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        (which takes the VTT after this and leaves the virtual bases out),
        0 any other function; its class, its this and its VTT parameter */
     int structor_variant = 0;
-    EntityIndex structor_class, structor_this;
+    EntityIndex structor_this;
     uint32_t vtt_parameter = 0;
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
@@ -489,7 +489,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        initialization is being lowered and the initializer's root node: a
        prvalue bound to the reference initialized there has static storage
        ([class.temporary]/6), _ZGR<name>_ */
-    EntityIndex static_owner;
+    Optional<sema::Declared> static_owner;
     SemanticIndex static_root;
     /* the temporaries of static_owner named so far (the discriminator of
        the next one's symbol, itanium_reference_temporary_name) */

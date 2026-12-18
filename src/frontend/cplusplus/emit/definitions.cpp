@@ -54,11 +54,9 @@ bool CEmitter::definition_body(sema::Declared e, uint32_t s, int variant)
         parameters.append(p);
     }
     structor_variant = variant;
-    structor_class = {};
     structor_this = {};
     vtt_parameter = 0;
     if (variant) {
-        structor_class = x.enclosing;
         structor_this = entity_index_in(items[0]);
     }
     if (variant == 2) {
@@ -120,7 +118,6 @@ bool CEmitter::definition_body(sema::Declared e, uint32_t s, int variant)
     in_function = false;
     defining_symbol = 0;
     structor_variant = 0;
-    structor_class = {};
     structor_this = {};
     vtt_parameter = 0;
     /* -Wpsabi of the definition: its sites, not its statements */
@@ -891,7 +888,7 @@ bool CEmitter::static_temporary(sema::Declared owner, SemanticIndex n,
             return true;
         }
     const SemanticNode &x = l->node(n);
-    EntityIndex outer_owner = l->static_owner;
+    Optional<sema::Declared> outer_owner = l->static_owner;
     uint32_t outer_count = l->static_temporaries;
     l->static_owner = owner;
     l->static_temporaries = taken;
