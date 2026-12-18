@@ -14,3 +14,17 @@ CustomChecks:
       - BindName: root
         Message: "a child read by its position: read it through the node's view (syntax-views.inc, the ALTERNATIVES table of vtest gen syntax-views), which names it and checks the node's shape"
         Level: Warning
+  - Name: vcc-sema-handle-analysis-param
+    Query: |
+      match cxxMethodDecl(isConst(), ofClass(cxxRecordDecl(anyOf(hasName("Node"), isDerivedFrom("Node"), hasName("Base"), hasName("Enum")))), hasAnyParameter(hasType(references(qualType(isConstQualified(), hasDeclaration(cxxRecordDecl(hasName("SemanticAnalysis"))))))), isExpansionInFileMatching("include/frontend/cplusplus/sema/")).bind("root")
+    Diagnostic:
+      - BindName: root
+        Message: "read-only sema handle query takes SemanticAnalysis: use sema::current_analysis() instead (doc/SEP-1.md)"
+        Level: Warning
+  - Name: vcc-sema-range-entity-index
+    Query: |
+      match cxxForRangeStmt(hasLoopVariable(varDecl(hasType(namedDecl(hasName("TableIndex"))))), hasRangeInit(hasType(namedDecl(anyOf(hasName("EntityRange"), hasName("MemberRun"), hasName("DataMembers"), hasName("Bases"), hasName("VirtualBases"), hasName("BaseClasses"), hasName("Constructors"), hasName("DirectSubobjects")))))).bind("root")
+    Diagnostic:
+      - BindName: root
+        Message: "range-for loop discards typed sema handle into EntityIndex: bind the handle type directly (doc/SEP-1.md S6d)"
+        Level: Warning
