@@ -929,7 +929,7 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
    or a label inside a GNU statement expression. Unknown forms conservatively
    keep the branch; declarations/VLA bounds need their own scope traversal. */
 template <class Target>
-bool walk_branch_entry_check_t(cc::Context *c, uint32_t n, bool cases_enter)
+bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
 {
     if (!n)
         return false;
@@ -948,25 +948,20 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n, bool cases_enter)
     case cc::AstNodeContinue:
         return false;
     case cc::AstNodeLabel:
-        return true;
     case cc::AstNodeCase:
     case cc::AstNodeDefault:
-        /* (a case of a switch inside the branch is entered only through that switch) */
-        return cases_enter ||
-               walk_branch_entry_check_t<Target>(c, x->c, cases_enter);
+        return true;
     case cc::AstNodeBlock:
     case cc::AstNodeBuiltin:
         for (uint32_t i = 0; i < x->c; i++)
-            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i],
-                                                  cases_enter))
+            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i]))
                 return true;
         return false;
     case cc::AstNodeCall:
-        if (walk_branch_entry_check_t<Target>(c, x->a, cases_enter))
+        if (walk_branch_entry_check_t<Target>(c, x->a))
             return true;
         for (uint32_t i = 0; i < x->c; i++)
-            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i],
-                                                  cases_enter))
+            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i]))
                 return true;
         return false;
     case cc::AstNodeMember:
@@ -982,10 +977,10 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n, bool cases_enter)
     case cc::AstNodeExpression:
     case cc::AstNodeReturn:
     case cc::AstNodeGotoIndirect:
-        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter);
+        return walk_branch_entry_check_t<Target>(c, x->a);
     case cc::AstNodeCast:
         return (T(c, x->ty)->flags & cc::AstTypeFlagVla) ||
-               walk_branch_entry_check_t<Target>(c, x->a, cases_enter);
+               walk_branch_entry_check_t<Target>(c, x->a);
     case cc::AstNodeIndex:
     case cc::AstNodeBinary:
     case cc::AstNodeLogicalAnd:
@@ -995,28 +990,23 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n, bool cases_enter)
     case cc::AstNodeComplex:
     case cc::AstNodeWhile:
     case cc::AstNodeDo:
-        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
-               walk_branch_entry_check_t<Target>(c, x->b, cases_enter);
     case cc::AstNodeSwitch:
-        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
-               walk_branch_entry_check_t<Target>(c, x->b, false);
+        return walk_branch_entry_check_t<Target>(c, x->a) ||
+               walk_branch_entry_check_t<Target>(c, x->b);
     case cc::AstNodeConditional:
     case cc::AstNodeIf:
-        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
-               walk_branch_entry_check_t<Target>(c, x->b, cases_enter) ||
-               walk_branch_entry_check_t<Target>(c, x->c, cases_enter);
+        return walk_branch_entry_check_t<Target>(c, x->a) ||
+               walk_branch_entry_check_t<Target>(c, x->b) ||
+               walk_branch_entry_check_t<Target>(c, x->c);
     case cc::AstNodeFor:
-        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
-               walk_branch_entry_check_t<Target>(c, x->b, cases_enter) ||
-               walk_branch_entry_check_t<Target>(c, c->lists[x->c],
-                                                 cases_enter) ||
-               walk_branch_entry_check_t<Target>(c, c->lists[x->c + 1],
-                                                 cases_enter);
+        return walk_branch_entry_check_t<Target>(c, x->a) ||
+               walk_branch_entry_check_t<Target>(c, x->b) ||
+               walk_branch_entry_check_t<Target>(c, c->lists[x->c]) ||
+               walk_branch_entry_check_t<Target>(c, c->lists[x->c + 1]);
     case cc::AstNodeAsm: {
         const AstAsmStatement *a = &c->asms[x->a];
         for (uint32_t i = 0; i < a->nout + a->nin; i++)
-            if (walk_branch_entry_check_t<Target>(c, a->ops[i].expr,
-                                                  cases_enter))
+            if (walk_branch_entry_check_t<Target>(c, a->ops[i].expr))
                 return true;
         return false;
     }
@@ -1030,7 +1020,7 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n, bool cases_enter)
             return true;
         return y->kind == cc::AstSymbolVariable &&
                y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern &&
-               walk_branch_entry_check_t<Target>(c, x->b, cases_enter);
+               walk_branch_entry_check_t<Target>(c, x->b);
     }
     default:
         return true;
@@ -2772,8 +2762,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
 
 /* for the walker files compiled on their own */
 template bool walk_branch_entry_check_t<VirbuildWalkTarget>(cc::Context *c,
-                                                            uint32_t n,
-                                                            bool cases_enter);
+                                                            uint32_t n);
 template bool walk_call_can_inline_t<VirbuildWalkTarget>(CodegenContext *e,
                                                          uint32_t s,
                                                          uint32_t call);

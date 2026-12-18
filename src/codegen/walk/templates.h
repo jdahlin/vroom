@@ -74,8 +74,7 @@ static CodegenValue walk_bitint_value_normalize_t(CodegenContext *e,
                                                   CodegenValue v,
                                                   cc::AstQualifiedType t);
 template <class Target>
-bool walk_branch_entry_check_t(cc::Context *c, uint32_t n,
-                               bool cases_enter = true);
+bool walk_branch_entry_check_t(cc::Context *c, uint32_t n);
 template <class Target>
 static int walk_builtin_constant_p_t(CodegenContext *e, uint32_t arg);
 template <class Target>
