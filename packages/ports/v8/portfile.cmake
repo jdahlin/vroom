@@ -15,6 +15,9 @@ vcpkg_from_git(
     REF b821a287cabf238f306f303b49c976f553202a0d
 )
 
+# gclient finds its helpers (luci-auth for the storage downloads, the cipd client) on PATH
+vcpkg_add_to_path("${DEPOT_TOOLS}")
+
 set(checkout "${CURRENT_BUILDTREES_DIR}/checkout")
 file(MAKE_DIRECTORY "${checkout}")
 file(WRITE "${checkout}/.gclient" "solutions = [
@@ -23,7 +26,9 @@ file(WRITE "${checkout}/.gclient" "solutions = [
     \"url\": \"https://chromium.googlesource.com/v8/v8.git@${VERSION}\",
     \"deps_file\": \"DEPS\",
     \"managed\": False,
-    \"custom_deps\": {},
+    \"custom_deps\": {
+      \"v8/third_party/llvm-build/Release+Asserts\": None,
+    },
   },
 ]
 ")
@@ -47,7 +52,17 @@ foreach(tool ${llvm_tools})
     get_filename_component(name "${tool}" NAME)
     file(CREATE_LINK "${tool}" "${toolchain}/bin/${name}" SYMBOLIC)
 endforeach()
-file(CREATE_LINK "${llvm}/lib" "${toolchain}/lib" SYMBOLIC)
+# the resource directory, with the run-time libraries where GN looks for them
+# (lib/clang/VERSION/lib/TRIPLE/libclang_rt.builtins.a; LLVM's package has lib/linux/libclang_rt.builtins-ARCH.a)
+set(resource "${toolchain}/lib/clang/23")
+file(MAKE_DIRECTORY "${resource}/lib/x86_64-unknown-linux-gnu" "${resource}/lib/aarch64-unknown-linux-gnu")
+file(CREATE_LINK "${llvm}/lib/clang/23/include" "${resource}/include" SYMBOLIC)
+file(CREATE_LINK "${llvm}/lib/clang/23/lib/linux/libclang_rt.builtins-x86_64.a"
+     "${resource}/lib/x86_64-unknown-linux-gnu/libclang_rt.builtins.a" SYMBOLIC)
+if(EXISTS "${llvm}/lib/clang/23/lib/linux/libclang_rt.builtins-aarch64.a")
+    file(CREATE_LINK "${llvm}/lib/clang/23/lib/linux/libclang_rt.builtins-aarch64.a"
+         "${resource}/lib/aarch64-unknown-linux-gnu/libclang_rt.builtins.a" SYMBOLIC)
+endif()
 if(DEFINED ENV{VCC_BUILD})
     set(vcc_bin "$ENV{VCC_BUILD}")
 else()

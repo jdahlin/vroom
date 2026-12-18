@@ -145,6 +145,7 @@ void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
     state->slot_text = a->slot_text;
     state->slot_text_size = a->slot_text_size;
     memset(state->slot_text_state, 0, f->slot_count);
+    state->slot_text_scanned = false;
     for (uint32_t v = 0; v < n; v++) {
         state->block_of[v] = NONE, state->forward[v] = v, state->next[v] = 0;
         state->inserted_before[v] = 0, state->use_counts[v] = 0,
@@ -577,6 +578,41 @@ bool known_slot_string(const State *state, uint32_t slot, const char **bytes,
     return true;
 }
 
+/* known_slot_string can only say yes for a slot that a strcpy or a memcpy writes: one pass over the
+   function leaves every other slot answered (2) and asks only these (0), instead of each slot
+   scanning the whole function */
+void slot_copy_targets_mark(State *state)
+{
+    vir::Function *f = state->f;
+
+    state->slot_text_scanned = true;
+    memset(state->slot_text_state, 2, f->slot_count);
+    if (!state->host || !state->host->library_function)
+        return;
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        const vir::Insn *in = &f->insns[i];
+        uint32_t destination = 0;
+
+        if (in->op == vir::Op::Memcpy)
+            destination = in->a;
+        else if (in->op == vir::Op::Call &&
+                 state->host->library_function(state->host->host,
+                                               &f->insns[in->a]) ==
+                     vir::LibraryFunction::Strcpy &&
+                 f->extra[in->c] == 2)
+            destination = f->extra[in->c + 1];
+        else
+            continue;
+        uint32_t slot = 0;
+        int64_t offset = 0;
+
+        if (vir::alias::slot_address(f, state->resolve(destination), &slot,
+                                     &offset) &&
+            slot < f->slot_count)
+            state->slot_text_state[slot] = 0;
+    }
+}
+
 } // namespace
 
 /* load q reads bytes of a local array that only copies of one string literal write: the
@@ -598,6 +634,8 @@ bool literal_load_value(State *state, uint32_t q, uint32_t *value)
         return false;
     uint32_t slot = address.base;
 
+    if (!state->slot_text_scanned)
+        slot_copy_targets_mark(state);
     if (!state->slot_text_state[slot]) {
         const char *text = nullptr;
         uint64_t length = 0;
