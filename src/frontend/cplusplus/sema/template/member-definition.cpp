@@ -17,8 +17,8 @@ namespace cplusplus
 namespace
 {
 
-/* an out-of-class qualifier's names: none counted behind a leading ::, which
-   these forms are not written with */
+/* an out-of-class qualifier's names (a leading :: starts the lookup at the
+   global namespace: ::boost::parameter::keyword<T>::instance) */
 struct Qualification {
     SyntaxElement outer, inner;
     size_t names = 0;
@@ -31,16 +31,25 @@ struct Qualification {
         if (!nested)
             return;
         QualifierSegments path(nested);
-        if (path.global)
-            return;
         names = path.names.size();
+        /* namespaces before a class template's name (::b::p::X<T>) are one
+           name for these forms, the innermost: p::X<T> */
+        size_t first = 0;
+        while (first + 1 < names && path.names[first].is_identifier() &&
+               path.names[first + 1].is_identifier())
+            first++;
+        if (first + 1 < names &&
+            path.names[first + 1].is(SyntaxKind::SimpleTemplateId))
+            names -= first;
+        else
+            first = 0;
         if (names > 0)
-            outer = path.names[0];
+            outer = path.names[first];
         if (names > 1)
-            inner = path.names[1];
+            inner = path.names[first + 1];
         member_classes = names > 1;
         for (size_t i = 1; i < names; i++)
-            if (!path.names[i].is_identifier())
+            if (!path.names[first + i].is_identifier())
                 member_classes = false;
     }
 };
