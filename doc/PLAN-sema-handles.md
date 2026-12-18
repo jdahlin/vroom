@@ -181,11 +181,17 @@ Writes: `entity_table.set(..., next_overload, ...)` in allocation-functions
 and `declare`, `bind` calls, and the `hidden_type` copies stay explicit table
 mutations.
 
-SEP-2 B5, `prior` in `declare`: it stays an `EntityIndex`.  Every assignment is
-an unclassified result (`entity_table.find`, `block_declared`,
-`find_c_linkage`, `lookup_in_namespace`: a held template name of kind None, a
-class, a typedef, a variable or a function), which the SEP keeps as an index
-until a branch proves the kind; those branches hold typed handles
-(`prior_function`, `Optional<Function>` from `declared_unbound` and
-`function_beside_template`).  Typing `prior` as `Optional<Declared>` needs a
-`.value()` at about 80 sites and narrows nothing (tried, reverted).
+SEP-2 B5, `prior` in `declare` and `declare_local` (PR 1452): an
+`Optional<sema::Declared>`.  Each assignment converts an unclassified lookup
+result once (`declared_or_none`, or the typed Function/Declared a lookup
+returns); raw keys that stay (table lookups, held-template chains, `hides`,
+`using_tail`) take `index_of(prior)`.  Unchanged: `block_declared` and
+`overloads_of` chains (mixed), the unnamed-class scan.  ASan (`vcc-asan`)
+`cxx-sema` found and fixed: a null `qsort` in vtest's suite, a null COFF state
+read in the section order, and a use-after-free in
+`evaluate_analysed_expressions` (a lambda body's analysis moved the array it
+iterated).  Left: two ASan-only stack overflows in the constant evaluator's
+recursion (`CXX/expr/expr.const/p2-0x.cpp`, C++11 and C++2a), bounded
+recursion being PLAN-robustness.  The "ambient isolation test" is SEP-1's
+(`src/test/cxx/ambient-analysis-test.cpp` on `cxx/sep1-ambient-analysis`): it
+runs when SEP-1 lands.
