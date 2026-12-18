@@ -648,6 +648,23 @@ bool SemanticAnalysis::same_constraints(SyntaxRef a, SyntaxRef b)
     return same_constraint_tokens(x, y, pa, pb);
 }
 
+bool SemanticAnalysis::head_has_constraint(SyntaxRef n) const
+{
+    if (head_constraint(n))
+        return true;
+    OwnedArray<SyntaxRef> parameters;
+    if (!n.size() ||
+        !first_element(n.elements()).is(SyntaxKind::TemplateHead) ||
+        !template_head_list(first_element(n.elements()), parameters))
+        return false;
+    for (SyntaxRef p : parameters) {
+        TemplateParameterParts x;
+        if (template_parameter_form(p, x) && x.constraint)
+            return true;
+    }
+    return false;
+}
+
 /* the position, among a template-head's parameters, of the one token t
    names, or their count */
 size_t SemanticAnalysis::parameter_named_by(

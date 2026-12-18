@@ -1715,7 +1715,7 @@ AnalysisResult SemanticAnalysis::matching_pattern(
            with dependent arguments there is nothing to check for
            satisfaction, only that the constraints are equivalent */
         if (declaring_member_head && dependent_arguments(d) &&
-            head_constraint(s.declaration)) {
+            head_has_constraint(s.declaration)) {
             satisfied = same_constraints(s.declaration, declaring_member_head);
         } else {
             VTRY(c, template_constraints_satisfied(TemplateRef::at(k), d,

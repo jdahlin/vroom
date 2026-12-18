@@ -735,26 +735,32 @@ E	47:15-47:41	prvalue	int	0
 E	47:15-47:52	prvalue	bool	1
 E	47:45-47:52	lvalue	const int
 E	48:15-48:44	lvalue	int ()
-E	48:15-48:46	prvalue	int
-E	48:15-48:72	prvalue	bool
+E	48:15-48:46	prvalue	int	1
+E	48:15-48:72	prvalue	bool	1
 E	48:50-48:72	lvalue	const int
 E	49:15-49:45	lvalue	int ()
-E	49:15-49:47	prvalue	int
-E	49:15-49:74	prvalue	bool
+E	49:15-49:47	prvalue	int	2
+E	49:15-49:74	prvalue	bool	1
 E	49:51-49:74	lvalue	const int
 E	82:15-82:58	prvalue	int	0
 E	82:15-82:69	prvalue	bool	1
 E	82:62-82:69	lvalue	const int
+E	83:15-83:56	prvalue	int	1
+E	83:15-84:37	prvalue	bool	1
+E	84:15-84:37	lvalue	const int
+E	85:15-85:57	prvalue	int	2
+E	85:15-86:38	prvalue	bool	1
+E	86:15-86:38	lvalue	const int
 E	126:15-126:38	prvalue	int	0
 E	126:15-126:49	prvalue	bool	1
 E	126:32-126:37	lvalue	const char[4]
 E	126:42-126:49	lvalue	const int
-E	127:15-127:43	prvalue	int
-E	127:15-127:69	prvalue	bool
+E	127:15-127:43	prvalue	int	1
+E	127:15-127:69	prvalue	bool	1
 E	127:37-127:42	lvalue	const char[4]
 E	127:47-127:69	lvalue	const int
-E	128:15-128:44	prvalue	int
-E	128:15-128:71	prvalue	bool
+E	128:15-128:44	prvalue	int	2
+E	128:15-128:71	prvalue	bool	1
 E	128:38-128:43	lvalue	const char[4]
 E	128:48-128:71	lvalue	const int
 E	132:45-132:46	prvalue	int	1
@@ -836,16 +842,22 @@ E	49:51-49:74	lvalue	const int
 E	82:15-82:58	prvalue	int	0
 E	82:15-82:69	prvalue	bool	1
 E	82:62-82:69	lvalue	const int
+E	83:15-83:56	prvalue	int	1
+E	83:15-84:37	prvalue	bool	1
+E	84:15-84:37	lvalue	const int
+E	85:15-85:57	prvalue	int	2
+E	85:15-86:38	prvalue	bool	1
+E	86:15-86:38	lvalue	const int
 E	126:15-126:38	prvalue	int	0
 E	126:15-126:49	prvalue	bool	1
 E	126:32-126:37	lvalue	const char[4]
 E	126:42-126:49	lvalue	const int
-E	127:15-127:43	prvalue	int
-E	127:15-127:69	prvalue	bool
+E	127:15-127:43	prvalue	int	1
+E	127:15-127:69	prvalue	bool	1
 E	127:37-127:42	lvalue	const char[4]
 E	127:47-127:69	lvalue	const int
-E	128:15-128:44	prvalue	int
-E	128:15-128:71	prvalue	bool
+E	128:15-128:44	prvalue	int	2
+E	128:15-128:71	prvalue	bool	1
 E	128:38-128:43	lvalue	const char[4]
 E	128:48-128:71	lvalue	const int
 E	132:45-132:46	prvalue	int	1

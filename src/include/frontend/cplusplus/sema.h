@@ -9852,6 +9852,9 @@ class SemanticAnalysis
                       const OwnedArray<TemplateArgument> &arguments,
                       bool &satisfied);
     bool same_constraints(SyntaxRef a, SyntaxRef b);
+    /* [temp.pre]/1: whether a template-head has a requires-clause or a
+       type-constraint */
+    bool head_has_constraint(SyntaxRef n) const;
     bool template_head_constrained(SyntaxRef n);
     bool argument_is_parameter(const TemplateArgument &a,
                                sema::Declared pe_declared) const;
