@@ -9,6 +9,7 @@
  * the host C runtime.  The JSON-rebuilds-the-text and SARIF checks are vcc-mutate.py's.
  */
 #include "collect.h"
+#include "collector.h"
 #include "regex.h"
 #include <array>
 #include <stdint.h>
@@ -277,6 +278,7 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
     char **names = nullptr;
     int n = directory_names(root, "", &names);
     char *include = text_format("%s/src/test/rt/include", h.source_root);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         char *directory = text_format("%s/%s", root, names[i]);
         size_t length = 0;
@@ -288,13 +290,9 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
             const bool aarch64 = !strcmp(target, "aarch64-linux-gnu");
             if (link_story && (aarch64 || !host_has_runtime(h)))
                 continue; /* (linked and run for the host's own target only) */
-            Case &c = case_add(out, "onboarding",
-                               text_format("%s %s", names[i], target),
-                               directory, o, true);
-            c.cwd = directory;
-            for (char *q = c.id; *q; q++)
-                if (*q == '.' || *q == ' ')
-                    *q = '_';
+            Test &test = collector.test(text_format("%s %s", names[i], target))
+                             .source(directory)
+                             .directory(directory);
             Array<char *> base;
             base.add() = text_dup("v++");
             base.add() = text_format("--target=%s", target);
@@ -316,29 +314,15 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
             }
             if (link_story) {
                 for (const char *variant : {"broken", "fixed", "valid"}) {
-                    Array<char *> compile;
-                    for (int k = 0; k < base.n; k++)
-                        compile.add() = base[k];
-                    compile.add() = text_dup("-c");
-                    compile.add() = text_format("%s.c", variant);
-                    compile.add() = text_dup("-o");
-                    compile.add() = text_format("%s.o", variant);
-                    probe_add(&c, compile.v, compile.n, nullptr);
-                    Array<char *> link;
-                    for (const char *a :
-                         {"vlink", "-no-pie", "--eh-frame-hdr",
-                          "--dynamic-linker", "/lib64/ld-linux-x86-64.so.2"})
-                        link.add() = text_dup(a);
-                    for (const char *a : {h.crt1, h.crti, h.crtbegin})
-                        link.add() = text_dup(a);
-                    link.add() = text_format("%s.o", variant);
-                    for (const char *a : {h.libgcc, h.libgcc_s, h.libm, h.libc,
-                                          h.libc_nonshared, h.crtend, h.crtn})
-                        link.add() = text_dup(a);
-                    link.add() = text_dup("-o");
-                    link.add() = text_format("%s.exe", variant);
-                    Probe &l = probe_add(&c, link.v, link.n, nullptr);
-                    l.link = true;
+                    test.probe({.argv = {}, .expectation = ""});
+                    for (char *f : base)
+                        test.probe_argument(f);
+                    test.probe_argument("-c");
+                    test.probe_argument(text_format("%s.c", variant));
+                    test.probe_argument("-o");
+                    test.probe_argument(text_format("%s.o", variant));
+                    unsigned checks = check_silent;
+                    const char *want_text = nullptr;
                     if (!strcmp(variant, "broken")) {
                         size_t m = 0;
                         char *want = file_text(
@@ -346,11 +330,21 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
                         char *newline = strchr(want, '\n');
                         if (newline)
                             *newline = 0;
-                        l.checks = check_refused;
-                        l.error_contains = want;
-                    } else {
-                        l.checks = check_silent;
+                        checks = check_refused;
+                        want_text = want;
                     }
+                    test.probe(
+                        {.argv = {"vlink", "-no-pie", "--eh-frame-hdr",
+                                  "--dynamic-linker",
+                                  "/lib64/ld-linux-x86-64.so.2", h.crt1, h.crti,
+                                  h.crtbegin, text_format("%s.o", variant),
+                                  h.libgcc, h.libgcc_s, h.libm, h.libc,
+                                  h.libc_nonshared, h.crtend, h.crtn, "-o",
+                                  text_format("%s.exe", variant)},
+                         .expectation = "",
+                         .checks = checks,
+                         .link = true,
+                         .error_contains = want_text});
                 }
                 continue;
             }
@@ -358,15 +352,11 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
                 "", "-fdiagnostics-style=narrated",
                 "-fdiagnostics-format=json"};
             std::array<const char *, 3> names_of = {"stderr", "narrated", ""};
+            const char *gap = "0";
+            if (has_line(meta, "known-gap ", target))
+                gap = "1";
             for (size_t style = 0; style < 3; style++) {
-                Array<char *> argv;
-                for (int k = 0; k < base.n; k++)
-                    argv.add() = base[k];
-                argv.add() = text_dup("-fsyntax-only");
-                if (*styles[style])
-                    argv.add() = text_dup(styles[style]);
-                argv.add() = text_dup("broken.c");
-                char *expect = nullptr;
+                const char *expect = "";
                 if (*names_of[style]) {
                     expect = text_format("%s/%s.%s.expect", directory,
                                          names_of[style], target);
@@ -374,27 +364,34 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
                         expect = text_format("%s/%s.expect", directory,
                                              names_of[style]);
                 }
-                probe_add(&c, argv.v, argv.n, expect);
+                if (style == 2)
+                    test.probe({.argv = {},
+                                .expectation = expect,
+                                .render_argument =
+                                    text_format("%s\x1f%s", directory, gap),
+                                .verify = onboarding_verify,
+                                .verify_reads_streams = true});
+                else
+                    test.probe({.argv = {}, .expectation = expect});
+                for (char *f : base)
+                    test.probe_argument(f);
+                test.probe_argument("-fsyntax-only");
+                if (*styles[style])
+                    test.probe_argument(styles[style]);
+                test.probe_argument("broken.c");
             }
-            c.probes.v[2].verify = onboarding_verify;
-            c.probes.v[2].verify_reads_streams = true;
-            const char *gap = "0";
-            if (has_line(meta, "known-gap ", target))
-                gap = "1";
-            c.probes.v[2].render_argument =
-                text_format("%s\x1f%s", directory, gap);
             for (const char *variant : {"fixed", "valid"}) {
-                Array<char *> argv;
-                for (int k = 0; k < base.n; k++)
-                    argv.add() = base[k];
-                argv.add() = text_dup("-fsyntax-only");
-                argv.add() = text_format("%s.c", variant);
-                Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
-                p.checks = check_silent;
+                test.probe(
+                    {.argv = {}, .expectation = "", .checks = check_silent});
+                for (char *f : base)
+                    test.probe_argument(f);
+                test.probe_argument("-fsyntax-only");
+                test.probe_argument(text_format("%s.c", variant));
             }
             (void)aarch64;
         }
     }
+    collector_cases("onboarding", collector, h, o, out);
 }
 
 Suite onboarding_suite = {.name = "onboarding",

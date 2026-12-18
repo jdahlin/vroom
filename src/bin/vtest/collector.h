@@ -93,6 +93,8 @@ class Test
         const char *error_contains = nullptr; /* Probe::error_contains */
         bool compare_as_elf =
             false; /* check_same_as_alternative: equal as elf_canonical_text says */
+        bool verify_reads_streams =
+            false; /* the verifier reads ID.pK.{out,err,status} on disk */
     };
     /* an argument "{AXIS}" in a probe's argv is the instance's value of AXIS (a flag set per target, per level) */
     Test &source(
@@ -180,6 +182,8 @@ class Test
         bool compare_as_elf =
             false; /* check_same_as_alternative: equal as elf_canonical_text says */
         Array<const char *> alternative;
+        bool verify_reads_streams =
+            false; /* the verifier reads ID.pK.{out,err,status} on disk */
     };
     struct ExtraSource {
         Array<char *> flags;

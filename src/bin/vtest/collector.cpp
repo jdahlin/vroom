@@ -107,6 +107,7 @@ Test &Test::probe(const ProbeSpec &spec)
     p.verify = spec.verify;
     p.section = spec.section;
     p.compare_as_elf = spec.compare_as_elf;
+    p.verify_reads_streams = spec.verify_reads_streams;
     p.link = spec.link;
     p.error_contains = spec.error_contains;
     return *this;
@@ -647,6 +648,7 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                 p.section = axis_substitute(spec.section, instance);
             p.link = spec.link;
             p.compare_as_elf = spec.compare_as_elf;
+            p.verify_reads_streams = spec.verify_reads_streams;
             if (spec.alternative.n) {
                 char **alt = static_cast<char **>(
                     calloc(static_cast<size_t>(spec.alternative.n) + 1,
