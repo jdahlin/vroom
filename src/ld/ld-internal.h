@@ -646,8 +646,7 @@ struct Script {
     bool has_phdrs;
     VVEC(ld::VersionNode) version_nodes;
     VVEC(const char *) version_locals;
-    VVEC(const char *)
-    dynamic_list; /* --dynamic-list: the exported names (globs) */
+    uint32_t dynamic_list_first; /* version nodes from here: --dynamic-list's */
     uint32_t version_definition_count; /* named nodes */
     VVEC(uint32_t)
     referenced_symbols; /* names referenced by expressions, in parse order (lld referencedSymbols) */
