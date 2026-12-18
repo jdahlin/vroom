@@ -53,7 +53,10 @@ jobs:
   musl:
     uses: ./.github/workflows/musl.yml
   # macOS/arm64, no container (.github/ci/setup-macos.sh installs Homebrew llvm)
+  # off: the xcode-27 runner is never scheduled (the jobs end cancelled after 15 minutes with no step run); macOS
+  # results are checked by hand after landing.  Remove `if: false` when the runner is back.
   macos:
+    if: false
     uses: ./.github/workflows/macos.yml
   # Windows x64 as vcc's host: cl builds and tests it, the same three commands as the other hosts
   windows:
