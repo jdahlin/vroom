@@ -1,4 +1,4 @@
 clang: accept
 vcc: refused
 verdict: refused
-refused: cannot compile function 'f1': VIR: inline asm: out of general registers
+refused: cannot compile function 'f3': VIR: inline asm: an input in no register, memory or immediate
