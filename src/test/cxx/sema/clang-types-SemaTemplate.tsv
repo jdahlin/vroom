@@ -3582,6 +3582,7 @@ E	84:11-84:15	prvalue	int	0
 E	84:13-84:14	prvalue	int	0
 E	105:21-105:31	prvalue	<bound member function type>
 E	105:21-105:33	prvalue	void
+E	110:11-110:19	lvalue	const int
 E	117:11-117:20	lvalue	const int
 E	124:11-124:20	lvalue	const int
 @	SemaTemplate/instantiate-sizeof.cpp	-std=c++11
