@@ -249,8 +249,10 @@ int run_speed(const Host &h, const Options &o)
         file_read(text_format("%s/src/test/llvm-test-suite/limits-O%d.tsv",
                               h.source_root, speed.level));
     if (!speed.clang_json || !speed.limits) {
-        fprintf(stderr, "no clang-O%d.json or limits-O%d.tsv for this level\n",
-                speed.level, speed.level);
+        fprintf(
+            stderr,
+            "needs clang-O%d.json and limits-O%d.tsv: none for this level\n",
+            speed.level, speed.level);
         return 1;
     }
     char *scratch = text_format("%s/build", h.source_root);
