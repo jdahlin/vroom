@@ -112,6 +112,27 @@ bool Parser::less_than_operator(unsigned i)
             at(StandardKeyword::Operator, i - 3));
     if (!at_identifier(i - 1))
         return false;
+    /* a name after ::, with no template before it, is a template's only
+       when lookup in its qualifier finds one: a variable's (S::value < 3,
+       R::value < N) and, after a template-id (a dependent qualifier, whose
+       member is no template without the keyword), a member no class
+       declares as a template are operands */
+    if (i >= 3 && is_operator(peek(i - 2), PreprocessingOpOrPunc::ColonColon) &&
+        !at(StandardKeyword::Template, i - 3)) {
+        uint32_t member = tokens.identifier(position + i - 1);
+        if (is_operator(peek(i - 3), PreprocessingOpOrPunc::Greater))
+            return !names.declared_as_member_template(member) &&
+                   !names.declared_as_member_variable_template(member);
+        if (at_identifier(i - 3) &&
+            (i < 4 ||
+             !is_operator(peek(i - 4), PreprocessingOpOrPunc::ColonColon))) {
+            ScopeIndex scope{};
+            NameKind outer = names.lookup_unqualified_nested(
+                tokens.identifier(position + i - 3), scope);
+            if (outer == NameKind::TypeName || outer == NameKind::NamespaceName)
+                return names.lookup_qualified(scope, member) == NameKind::Other;
+        }
+    }
     if (i >= 2 &&
         (is_operator(peek(i - 2), PreprocessingOpOrPunc::ColonColon) ||
          is_operator(peek(i - 2), PreprocessingOpOrPunc::Dot) ||
