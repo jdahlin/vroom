@@ -147,7 +147,7 @@ void test_longjmp_recovery(const Unit &a, const Unit &b, sema::Class cls)
         common::job_jb = nullptr;
         common::job_fail_fd = 2;
         cplusplus_analysis_binding_restore(saved);
-        (void)common::job_failure_status();
+        VCHECK(common::job_failure_status() == 1);
     } else {
         common::job_jb = &jb;
         common::job_fail_fd = -1;

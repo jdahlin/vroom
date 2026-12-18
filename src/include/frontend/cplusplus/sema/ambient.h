@@ -19,11 +19,6 @@ namespace cplusplus
 class SemanticAnalysis;
 } // namespace cplusplus
 
-extern "C" {
-const void *cplusplus_analysis_binding_save(void);
-void cplusplus_analysis_binding_restore(const void *saved);
-}
-
 namespace cplusplus::sema
 {
 
