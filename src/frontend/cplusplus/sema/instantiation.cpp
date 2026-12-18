@@ -2164,12 +2164,12 @@ bool SemanticAnalysis::emitted_functions_needed()
     for (uint32_t i = emitted_scanned; i < entity_table.size(); i++) {
         Entity::Kind k = entities[EntityIndex{i}].kind;
         if (k == Entity::Kind::Function || k == Entity::Kind::Variable)
-            emitted_candidates.append(EntityIndex{i});
+            emitted_candidates.append(declared_of(EntityIndex{i}));
     }
     common::keep_max(emitted_scanned, entity_table.size());
     size_t kept = 0;
     for (size_t c = 0; c < emitted_candidates.size(); c++) {
-        EntityIndex f = emitted_candidates[c];
+        const sema::Declared f = emitted_candidates[c];
         if (inert_here(f)) {
             emitted_candidates[kept++] = f;
             continue;

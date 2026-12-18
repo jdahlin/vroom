@@ -2075,7 +2075,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* (a class specialization's member is instantiated where it is
            used, [temp.inst]/1; another is defined here) */
         if (!entity_table[m.qualifier].instantiation)
-            weak_static_members.append(index_of(declared_entity));
+            weak_static_members.append(variable_of(index_of(declared_entity)));
         /* (lowered from here: clang defines it, internal in an unnamed
            namespace, whether it is used or not) */
         if (!entity_table[m.qualifier].instantiation)
@@ -2101,7 +2101,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (r == AnalysisResult::WellFormed && s.constexpr_ && !s.inline_ &&
             kind == Entity::Kind::Variable &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus17)
-            weak_static_members.append(index_of(declared_entity));
+            weak_static_members.append(variable_of(index_of(declared_entity)));
     } else {
         qualified_declarator = m.qualified_namespace;
         qualified_scope = m.namespace_qualifier;

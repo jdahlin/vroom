@@ -271,7 +271,7 @@ bool ItaniumMangler::translation_unit_number(EntityIndex c)
             n++;
     }
     if (!seen)
-        analysis.unnumbered_closures.append(c);
+        analysis.unnumbered_closures.append(analysis.declared_of(c));
     OwnedBuffer written;
     print(written.get(), "$_", static_cast<unsigned long long>(n));
     enc.source_name(written.data(), written.size());
