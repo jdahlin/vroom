@@ -845,7 +845,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     SyntaxElement op = access.first, member = access.second;
     bool arrow = op.is(PreprocessingOpOrPunc::Arrow);
     TokenIndex name = 0;
-    EntityIndex qual_class = {};
+    Optional<sema::Scope> qual_class;
     SyntaxElement qualifier;
     bool conversion_id = false;
     QualifiedType conversion_target;
@@ -1045,8 +1045,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                           "expr.ref");
     if (conversion_id) {
         EntityIndex written_class;
-        if (qual_class && qual_class != c) {
-            VTRY(br, to_base(member.first_token(), class_of(qual_class), m,
+        if (qual_class && qual_class->index() != c) {
+            VTRY(br, to_base(member.first_token(), qual_class->to_class(), m,
                              true, true));
         }
         if (qual_class)
@@ -1089,10 +1089,10 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     }
     Optional<sema::Scope> lookup_class = optional_scope(c);
     if (qual_class) {
-        if (qual_class != c) {
-            VTRY(br, to_base(name, class_of(qual_class), m, true, true));
+        if (qual_class->index() != c) {
+            VTRY(br, to_base(name, qual_class->to_class(), m, true, true));
         }
-        lookup_class = optional_scope(qual_class);
+        lookup_class = qual_class;
     }
     if (tokens.identifier(name) ==
         operator_name(PreprocessingOpOrPunc::Equal)) {

@@ -773,12 +773,12 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
         if (member && xt.kind == Type::Kind::PointerToMember &&
             qualification_convertible(x, u))
             return 1;
-        EntityIndex derived = {};
-        EntityIndex base = {};
+        Optional<sema::Class> derived;
+        Optional<sema::Class> base;
         if (ut.kind == Type::Kind::ClassType &&
             xt.kind == Type::Kind::ClassType) {
-            derived = xt.entity;
-            base = ut.entity;
+            derived = class_of(xt.entity);
+            base = class_of(ut.entity);
         } else if (ut.kind == Type::Kind::Pointer &&
                    xt.kind == Type::Kind::Pointer) {
             /* [conv.qual], at every level */
@@ -800,18 +800,18 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
                 return 1;
             if (upt.kind == Type::Kind::ClassType &&
                 xpt.kind == Type::Kind::ClassType) {
-                derived = xpt.entity;
-                base = upt.entity;
+                derived = class_of(xpt.entity);
+                base = class_of(upt.entity);
             }
         }
         if (!derived || !base || derived == base)
             continue;
-        if (!entity_table[derived].defined)
+        if (!derived->defined())
             return -1;
-        if (!derived_from(class_of(derived), class_of(base)))
+        if (!derived_from(*derived, *base))
             continue;
         /* (through a virtual base: not judged) */
-        sema::Class from = class_of(derived), to = class_of(base);
+        sema::Class from = *derived, to = *base;
         if (!single_nonvirtual_path(from, to)) {
             OwnedArray<sema::Field> any;
             if (!nonvirtual_path(from, to, any))

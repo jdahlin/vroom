@@ -1191,15 +1191,14 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             into.kind == Type::Kind::ClassType && !same) {
             bool ambiguous = false;
             /* (copies: completing a specialization adds types) */
-            EntityIndex source = from.entity, destination = into.entity;
+            const sema::Class source = class_of(m.type),
+                              destination = class_of(referenced);
             /* [expr.static.cast]/2: either may be a specialization not yet
                instantiated, whose bases say whether they are related */
-            require_complete(declared_or_none(source));
-            require_complete(declared_or_none(destination));
-            related = base_step(class_or_none(source), class_of(destination),
-                                ambiguous) ||
-                      base_step(class_or_none(destination), class_of(source),
-                                ambiguous);
+            require_complete(source);
+            require_complete(destination);
+            related = base_step(source, destination, ambiguous) ||
+                      base_step(destination, source, ambiguous);
         }
         /* [expr.static.cast]/4: "T t(E);" binds the reference to a
            temporary of the implicitly converted value */
