@@ -1297,11 +1297,14 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
        harfbuzz's AAT::Lookup beside OT::Lookup.  Elsewhere it keeps the
        outer one: refused where used, until templates are checked well
        enough to take it) */
-    bool hides = alone && !names.declares_itself(name) &&
-                 (names.declaring_scope() == names.current() ||
-                  names.searches_other_scopes() ||
-                  (found == NameKind::TemplateName &&
-                   !names.within_class_template_member()));
+    bool hides =
+        alone && !names.declares_itself(name) &&
+        (names.declaring_scope() == names.current() ||
+         names.searches_other_scopes() ||
+         (found == NameKind::TemplateName &&
+          !names.within_class_template_member()) ||
+         (found == NameKind::TypeName && names.within_template() &&
+          names.kind_of(names.declaring_scope()) == ScopeKind::Namespace));
     /* [ext.microsoft] friend class X; of no declared X declares it, visible,
        in the innermost enclosing namespace (not a friend class template's:
        its own template-head makes it no class) */
