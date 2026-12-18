@@ -58,6 +58,8 @@ class Test
     }
     Test &parametrize(const char *axis,
                       std::initializer_list<const char *> values);
+    /* the same for values computed at collection (a count of generated cases): VALUES[0..COUNT) */
+    Test &parametrize(const char *axis, const char *const *values, int count);
     Test &row(const char *name, std::initializer_list<Binding> bindings);
     Test &exclude(std::initializer_list<Binding> bindings, const char *why);
     /* the fixtures its cases need (and, through them, theirs): see fixture.h */

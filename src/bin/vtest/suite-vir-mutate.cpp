@@ -45,7 +45,6 @@ struct Random {
 
 Array<Source> sources;
 unsigned long long seed = 1;
-CheckCases mutate_cases;
 
 const std::array<const char *, 81> words = {"add",
                                             "sub",
@@ -201,8 +200,9 @@ char *mutate(Random *rng, const Source &src, size_t *length_out)
     return b;
 }
 
-char *judge_mutant(void *, int index)
+char *judge_mutant(void *, const Instance &instance)
 {
+    int index = atoi(instance.value("n"));
     Random rng;
     rng.state = seed * 1000003ULL + static_cast<unsigned long long>(index);
     const Source &src =
@@ -240,7 +240,6 @@ char *judge_mutant(void *, int index)
 
 int run_mutate(const Host &h, const Options &o)
 {
-    mutate_cases.suite = "vir-mutate";
     char *directory = text_format("%s/src/test/vir", h.source_root);
     const std::array<const char *, 1> suffixes = {".vir"};
     Array<char *> files;
@@ -266,11 +265,13 @@ int run_mutate(const Host &h, const Options &o)
         count = atoi(e);
     if (const char *e = getenv("VTEST_SEED"))
         seed = strtoull(e, nullptr, 10);
+    Collector collector;
+    Array<const char *> numbers;
     for (int i = 0; i < count; i++)
-        mutate_cases.names.add() = text_format("mutant-%d", i);
-    mutate_cases.judge = judge_mutant;
-    mutate_cases.forked = true;
-    return collector_run_cases(&mutate_cases, o);
+        numbers.add() = text_format("%d", i);
+    collector.test("mutant").parametrize("n", numbers.v, numbers.n);
+    return collector_run("vir-mutate", collector, judge_mutant, nullptr, o,
+                         true);
 }
 
 Suite mutate_suite = {

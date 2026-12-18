@@ -16,12 +16,19 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the directory of the programs */
 struct AppleContext {
     char *directory = nullptr;
-    CheckCases cases = {};
 };
 
-AppleContext apple;
+Host suite_host;
+FixtureRef<AppleContext> workspace;
+
+const char *workspace_up(FixtureFrame &, AppleContext &c)
+{
+    c.directory = text_format("%s/src/test/cxx/apple", suite_host.source_root);
+    return nullptr;
+}
 
 /* the text of function SYMBOL in the assembly: after its label, up to the Lfe label; null when missing */
 char *function_text(const char *assembly, const char *symbol)
@@ -68,9 +75,10 @@ char *other_lines(const char *err)
     return other;
 }
 
-char *judge_apple(void *, int index)
+char *judge_apple(void *, const Instance &instance)
 {
-    const char *name = apple.cases.names.v[index];
+    const AppleContext &apple = instance.get(workspace);
+    const char *name = instance.test;
     char *path = text_format("%s/%s", apple.directory, name);
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -174,17 +182,21 @@ char *judge_apple(void *, int index)
 
 int run_apple(const Host &h, const Options &o)
 {
-    apple.directory = text_format("%s/src/test/cxx/apple", h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<AppleContext, workspace_up>(
+        "workspace", FixtureSuite);
+    char *directory = text_format("%s/src/test/cxx/apple", h.source_root);
     const std::array<const char *, 1> suffixes = {".cpp"};
-    files_below(apple.directory, suffixes.data(), 1, &apple.cases.names);
-    if (!apple.cases.names.n) {
+    Array<char *> files;
+    files_below(directory, suffixes.data(), 1, &files);
+    if (!files.n) {
         fprintf(stderr, "cxx-apple: no tests found\n");
         return 1;
     }
-    apple.cases.suite = "cxx-apple";
-    apple.cases.judge = judge_apple;
-    apple.cases.forked = true;
-    return collector_run_cases(&apple.cases, o);
+    for (char *file : files)
+        collector.test(file).uses({workspace});
+    return collector_run("cxx-apple", collector, judge_apple, nullptr, o, true);
 }
 
 Suite apple_suite = {.name = "cxx-apple",

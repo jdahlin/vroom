@@ -41,6 +41,21 @@ const char *Instance::value(const char *axis) const
     return found;
 }
 
+Test &Test::parametrize(const char *axis, const char *const *values, int count)
+{
+    for (const Axis &a : axes_)
+        if (!strcmp(a.name, axis))
+            collection_error(name_,
+                             text_format("axis %s is declared twice", axis));
+    if (count <= 0)
+        collection_error(name_, text_format("axis %s has no values", axis));
+    Axis &a = axes_.add();
+    a.name = axis;
+    for (int i = 0; i < count; i++)
+        a.values.add() = values[i];
+    return *this;
+}
+
 Test &Test::parametrize(const char *axis,
                         std::initializer_list<const char *> values)
 {
