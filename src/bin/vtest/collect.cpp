@@ -451,8 +451,11 @@ Case *table_case_add(const Host &h, const Options &o, Collected *out,
     }
     Case &c =
         native_case_add(h, o, out, suite, name, path, flags, false, plain_ok);
-    if (e)
+    if (e) {
         c.xfail = text_dup(e->why);
+        if (!strncmp(e->verb, "xfail@", 6))
+            c.xfail_stage = text_dup(e->verb + 6);
+    }
     return &c;
 }
 

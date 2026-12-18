@@ -484,12 +484,10 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
         }
         if (nops == 1 && (!strcmp(mn, "fnsave") || !strcmp(mn, "frstor") ||
                           !strcmp(mn, "fnstenv") || !strcmp(mn, "fldenv"))) {
-            uint8_t selected_3;
-            if (mn[2] == 's' || mn[1] == 'r') {
+            /* fnsave and frstor are DD /6 and DD /4, fnstenv and fldenv D9 /6 and D9 /4 (mn[2] is 's' in fnstenv too) */
+            uint8_t selected_3 = 0xd9;
+            if (!strcmp(mn, "fnsave") || !strcmp(mn, "frstor"))
                 selected_3 = 0xdd;
-            } else {
-                selected_3 = 0xd9;
-            }
             std::array<uint8_t, 1> ops = {static_cast<uint8_t>(selected_3)};
 
             if (o[0].kind == as::XkExpr)

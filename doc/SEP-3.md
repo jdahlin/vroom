@@ -32,12 +32,56 @@ S6 replaces them in `AGENTS.md` and `PLAN-tests.md`.
 | Stage | Exit condition | State |
 |---|---|---|
 | S0 | Inventory jobs, cases and costs at a pinned revision | Proposed |
-| S1 | Account for every selected case and archive CI failures | Proposed |
+| S1 | Account for every selected case and archive CI failures | Partly built (see S1 status below) |
 | S2 | Collect parametrized cases and inject fixtures in pilot suites | Proposed |
 | S3 | Migrate source directives, VIR comparisons and snapshot review | Proposed |
 | S4 | Schedule the PR and main matrices under one CPU budget | Proposed |
 | S5 | Define the coverage handoff and validate Cobertura export with instrumented fixtures | Proposed |
 | S6 | Demonstrate job parity and remove CTest registrations | Proposed |
+
+### S1 status (2026-12-18)
+
+Built, in `src/bin/vtest/` and tested by the `check-accounting` and `s1-acceptance`
+suites (both in `tests.cmake`): NOT-RUN accounting for the check, build/run and
+snapshot paths (a case `-x` stopped before is no pass; a lost run is never an
+XFAIL); `--record DIR` writing `run.jsonl` (header with command line, working
+directory and tool digest; case, result, incident and attach records; end last)
+and the reader's checks (contiguous sequence, one result per case, end record,
+attachment files); outcomes CRASH, ERROR and TIMEOUT with incident links;
+`xfail@STAGE` in skip tables; `vtest show [--failed|--case]`, `vtest rerun`,
+`vtest report --junit-xml`; archives of every `vtest_suite` uploaded by the x86
+jobs; expected and actual bytes of an output mismatch kept as files.
+
+Also built: start records with the worker that took a case; a hard deadline for check cases in forked
+workers (`--case-timeout MS`, default 120 s: the worker is killed, the case is TIMEOUT, a fresh worker goes
+on); a recording policy for restricted inputs (`work/spec` bytes never enter the archive, an omission reason
+does); `vtest report --summary` (Markdown job summary and `::error` annotations, appended to
+`GITHUB_STEP_SUMMARY` by the x86 jobs); `vtest prune`; `vtest rerun --root DIR` for a moved checkout, and a
+refusal to rerun with another vtest build; the catalogue has pass, fail, SIGSEGV, abort, exit status and hang
+rows, a fail-fast run, a barrier run (two held cases, one faults, one queued) and a state-leak pair (fails in one
+worker, passes with `--isolate`).
+
+Also built: crash evidence (a forked worker's fault handler leaves the signal, the address and the frames as
+module+offset; the incident record carries them); journaling for suites judged in this process (each verdict is
+committed as it is made, a fatal signal marks the faulting case CRASH, the cases in flight ERROR with the same
+incident, the cases queued NOT-RUN, and ends the archive incomplete).
+
+Also built: a build process that dies ends the archive with one incident and every case ERROR against it
+(`--break build-crash` makes the build child die, for `s1-acceptance`); vtest takes the checkout root from its own place
+(`ROOT/build/.../vtest`) before the path compiled into it, so a moved build reads the moved tests.  Checked by hand
+on 2026-12-18 (the "offline diagnosis and relocated rerun" gate, here for a local failing suite, not a CI job): a
+failing `vcc` case recorded with `--record`, the archive, the vtest binary and a checkout moved to another path, the
+original path rewritten in the archive, `vtest show --case` read it and `vtest rerun --root NEW` reproduced the
+failure (exit 1) from the moved tree.
+
+A test program that faults in the in-process loader leaves its machine state in the incident: signal, faulting address, pc, sp, flags, the general registers, the x87 control/status/tag words and stack, MXCSR and 512 bytes at sp (`ID.fault`, `suite-probe-fault`, `s1-acceptance` machine-state); `show --case` prints it.  x86-64 Linux only; a program run as a child process (native suites, qemu) is not covered yet.  The motivating case is the x87 failure that only shows in CI (the vcpkg/QEMU session).
+
+`vtest show --case ID` prints the incident's frames symbolized through `addr2line` when it is installed (raw `module+offset` otherwise).
+
+Not built yet: sanitizer output; the blocked-setup catalogue
+case (it needs S2's fixtures); the CI comparison of `-j 1` against `-j 6` under two seeds over every suite (`s1-acceptance`
+matrix-equal compares the catalogue); the driver's own embedded include path (`VCC_INCDIR`) is still the one compiled in, so a relocated
+rerun of a case that includes a vcc header uses the original headers; the same gate on a real failing CI job.  The `vtest suite vcc -j 8` flake is fixed (doc/SEP-3-baseline.md): the in-process loader now resets the x87 and SSE state before each program.  The archive header also has a `host` record (CPU model, flags, microcode, kernel, virtualized, the tool's own x87/MXCSR; `vtest show DIR --host`).
 
 ## Problem statement
 
@@ -372,6 +416,20 @@ Require the no-op comparison against S0 and an offline diagnosis and
 relocated rerun of one deliberately failing Linux CI job before moving on.
 
 ## S2 — Collection, named runs and fixtures
+
+### S2 status (2026-12-18)
+
+Built: `--program auto|inprocess|process` (the program stage of "Per-case options and process
+boundaries"; `--compiler` and `//% require` are not built).  `process` links every image for the
+system's loader (the dynamic linker and the C runtime's start files, as arm64 always does) and
+launches it through the OS; `inprocess` runs it in a shard of this tool's loader and refuses, with
+the reason, a program that needs a process of its own (thread-local storage), never falling back;
+`auto` is today's choice.  The run header records the requested mode and each result the actual one
+(`"program":"inprocess|process"`); `s1-acceptance` program-modes checks the three modes, the
+machine state only the loader's run keeps, the refusal and a bad mode.  `vcc`, `cxx-run`, `gcc` and
+`atomic` pass in both modes.  A refused forced-inprocess case is a FAIL at stage `load` for now, not
+UNSUPPORTED.  Named runs: `vtest --run NAME [-j N] [-O L] [--record DIR] [--explain]`, `vtest --list-runs [--all]` (`named-run.h`, runs in `run-definitions.cpp`: `cache-replay`, `cxx-run`, `vcc`; `probe-env-ab/ba` are test children).  A run is a list of steps, one `vtest suite` process each; a step starts from the parent's environment minus the managed names (`VCC_DR`, `VCC_DR_GAIN`, `VCC_VMREG_CHECK`, even when set to 0) plus its own values; archives go to `DIR/NN-STEP/`.  `s1-acceptance` named-runs checks a contaminated parent in both orders, `--explain`, `--list-runs`, an unknown run.  CTest's `c2y-cache-replay` is now `vtest --run cache-replay`; the other `ENVIRONMENT` property (cxx-run-O0's `VCC_VMREG_CHECK`) and the CI jobs are not migrated yet.  Terminal output: `--progress=dots` (one symbol per outcome, a failure ends the line and its block follows) and `-v` (one line per case with outcome, id, duration and reason), through `run_record_result` so that every suite path reports; `--progress=none` is the default (today's output), `live` is refused as not built, `--summary` and the errors-only default are not built (the existing summary lines are what other tests read).  `s1-acceptance` progress checks both and that the archives agree.  `--compiler auto|inprocess|process`: `process` builds each case in a `vtest build` process of its own (a manifest and results file each, merged into `build.tsv` in order, the shared runtime object private to the process; 558 `vcc` cases 4.7 s against 3.1 s) and gives each case of a check suite a forked worker (the `probe-leak` state leak goes); the header records the request.  `s1-acceptance` also covers vtest's selection (`-k` OR, `collect` counts), `--failed` and `--order seed:N`, so that each flag has a test of its own.  Not built: collectors and fixtures, options and `--set`, `--compiler`, per-case
+requirements, `--explain`, the selection and terminal sections.
 
 One invocation chooses one named run and resolves one immutable context.
 It describes the host, execution runtime, defaults, capabilities, seed and

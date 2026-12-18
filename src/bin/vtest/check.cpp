@@ -1,6 +1,8 @@
 #include "check.h"
 #include "check-internal.h"
+#include "run-record.h"
 #include <atomic>
+#include "port/fault.h"
 #include "driver/driver.h"
 #include "port/clock.h"
 #include "port/task.h"
@@ -38,6 +40,79 @@ char *bytes_of(int fd, size_t *length)
 namespace
 {
 
+thread_local int thread_index = -1; /* this thread's place in Pool::active */
+Pool *crash_pool = nullptr;
+
+/* the result of case I (start, incident, result) into the archive, once */
+void record_verdict(Pool *pool, RunRecord *record, int i)
+{
+    Verdict &v = pool->verdicts[i];
+    if (v.recorded)
+        return;
+    v.recorded = true;
+    const char *id = pool->cases->names[pool->picked[i]];
+    if (v.judged || v.worker >= 0)
+        run_record_start(record, id, v.worker);
+    if (!v.judged) {
+        run_record_result(record, id, "NOT-RUN", nullptr, 0,
+                          "no verdict: stopped by -x or its worker was lost");
+        return;
+    }
+    if (!v.why) {
+        run_record_result(record, id, "PASS", nullptr, 0, nullptr);
+        return;
+    }
+    const char *label = "FAIL";
+    if (v.outcome)
+        label = v.outcome;
+    if (v.outcome)
+        run_record_incident(record, v.why, v.evidence);
+    run_record_result(record, id, label, "judge", 0, v.why);
+}
+
+/* a fatal signal in a suite whose cases run in this process: the case that faulted is CRASH, the cases in flight on other
+   threads are ERROR with the same incident, verdicts already committed stay, and the run ends incomplete */
+[[noreturn]] void crash_handler(const port::FaultState &state)
+{
+    progress_suspend();
+    int signal = state.signal;
+    Pool *pool = crash_pool;
+    RunRecord *record = pool->live;
+    char *cause = text_format("crashed: signal %d", signal);
+    char *evidence = text_format(
+        R"j("signal":%d,"address":"0x%llx","pc":"0x%llx","sp":"0x%llx")j",
+        signal, static_cast<unsigned long long>(state.address),
+        static_cast<unsigned long long>(state.pc),
+        static_cast<unsigned long long>(state.sp));
+    run_record_incident(record, cause, evidence);
+    int incident = record->pending_incident;
+    for (size_t t = 0; t < pool->active.size(); t++) {
+        int slot = pool->active[t].load();
+        if (slot < 0 || pool->verdicts[slot].recorded)
+            continue;
+        pool->verdicts[slot].recorded = true;
+        const char *id = pool->cases->names[pool->picked[slot]];
+        run_record_start(record, id, static_cast<int>(t));
+        record->pending_incident = incident;
+        if (static_cast<int>(t) == thread_index)
+            run_record_result(record, id, "CRASH", "judge", 0, cause);
+        else
+            run_record_result(record, id, "ERROR", "judge", 0,
+                              "interrupted by the crash of another case");
+    }
+    for (int i = 0; i < pool->picked.n;
+         i++) { /* (queued behind the crash: never started) */
+        if (pool->verdicts[i].recorded)
+            continue;
+        pool->verdicts[i].recorded = true;
+        run_record_result(record, pool->cases->names[pool->picked[i]],
+                          "NOT-RUN", nullptr, 0,
+                          "the run ended in a crash before it started");
+    }
+    run_record_end(record, false);
+    port::fault_die(signal);
+}
+
 void judge_item(void *arg, size_t i)
 {
     auto *pool = static_cast<Pool *>(arg);
@@ -45,8 +120,21 @@ void judge_item(void *arg, size_t i)
     if (pool->stop.load(
             std::memory_order_relaxed)) /* -x: a case failed already */
         return;
+    if (thread_index < 0)
+        thread_index =
+            pool->threads.fetch_add(1) % static_cast<int>(pool->active.size());
+    if (pool->live)
+        pool->active[static_cast<size_t>(thread_index)].store(slot);
     pool->verdicts[slot].why =
         pool->cases->judge(pool->cases->context, pool->picked[slot]);
+    pool->verdicts[slot].judged = true;
+    if (pool->live) {
+        while (pool->live_lock.test_and_set(std::memory_order_acquire)) {
+        }
+        record_verdict(pool, pool->live, slot);
+        pool->live_lock.clear(std::memory_order_release);
+        pool->active[static_cast<size_t>(thread_index)].store(-1);
+    }
     if (pool->verdicts[slot].why && pool->first)
         pool->stop.store(true, std::memory_order_relaxed);
 }
@@ -82,7 +170,9 @@ int check_run(CheckCases *cases, const Options &o)
     Pool pool = {};
     pool.cases = cases;
     pool.first = o.first;
-    pool.isolate = o.isolate;
+    pool.isolate =
+        o.isolate ||
+        !strcmp(o.compiler, "process"); /* a fresh worker for each case */
     pool.journal_dir = o.out_directory;
     if (o.replay) {
         size_t len = 0;
@@ -148,17 +238,48 @@ int check_run(CheckCases *cases, const Options &o)
             std::swap(pool.picked[i], pool.picked[j]);
         }
     }
+    RunRecord record;
+    if (o.record) {
+        if (!run_record_open(&record, o.record, cases->suite, o.level,
+                             o.seed)) {
+            fprintf(stderr, "%s: cannot write %s/run.jsonl\n", cases->suite,
+                    o.record);
+            return 2;
+        }
+        for (int i = 0; i < pool.picked.n; i++)
+            run_record_case(&record, cases->names[pool.picked[i]]);
+        fflush(record.file); /* the selection is on disk before anything runs */
+    }
+    pool.deadline_milliseconds = o.case_deadline_milliseconds;
     port::task_budget_set(width);
     if (cases->forked) {
         /* children are forked from the main thread only: the pool is not used */
         run_forked(&pool, width);
-    } else
+    } else {
+        if (o.record) {
+            for (auto &a : pool.active)
+                a.store(-1);
+            pool.live = &record;
+            crash_pool = &pool;
+            port::fault_handlers_install(port::FaultCrashes, crash_handler,
+                                         {.stay_unmasked = true});
+        }
         port::task_parallel_for(static_cast<size_t>(pool.picked.n), width,
                                 judge_item, &pool, 0);
-    int failed = 0;
+        if (o.record) {
+            port::fault_handlers_default(port::FaultCrashes);
+            pool.live = nullptr;
+        }
+    }
+    int failed = 0, not_run = 0;
     Array<char *> selected, failed_now;
     for (int i = 0; i < pool.picked.n; i++) {
         const char *why = pool.verdicts[i].why;
+        record_verdict(&pool, &record, i);
+        if (!pool.verdicts[i].judged) {
+            not_run++; /* -x stopped before it, or its worker was lost; an earlier failure stays recorded */
+            continue;
+        }
         selected.add() = cases->names[pool.picked[i]];
         if (!why)
             continue;
@@ -168,10 +289,12 @@ int check_run(CheckCases *cases, const Options &o)
             printf("FAIL %s\n    %s\n", cases->names[pool.picked[i]], why);
     }
     failures_record(o, selected, failed_now);
-    printf("%s: %d passed, %d failed, %d dropped  (%.2f s)\n", cases->suite,
-           pool.picked.n - failed, failed, cases->skipped.n,
-           port::clock_seconds() - t0);
-    return failed != 0;
+    progress_finish();
+    printf("%s: %d passed, %d failed, %d not run, %d dropped  (%.2f s)\n",
+           cases->suite, pool.picked.n - failed - not_run, failed, not_run,
+           cases->skipped.n, port::clock_seconds() - t0);
+    run_record_end(&record, true);
+    return failed != 0 || not_run != 0;
 }
 
 void capture_begin(Capture *c)

@@ -191,7 +191,9 @@ struct Case {
     Array<Compile> sources;
     char *symbols_path =
         nullptr; /* NAME.symbols: what the main object must define (symbols.cpp); null: not checked */
-    char *xfail = nullptr;        /* a known failure: the TODO.md item */
+    char *xfail = nullptr; /* a known failure: the TODO.md item */
+    char *xfail_stage =
+        nullptr; /* `xfail@STAGE` in the skip table: only a failure at that stage is expected (null: any) */
     int timeout_milliseconds = 0; /* 0: the run's; also the compile's limit */
     enum class Build { Run, LinkOnly, CompileOnly } build = Build::Run;
     bool output_free = false;   /* only the exit status is checked */
@@ -233,8 +235,12 @@ struct Options {
     Array<char *> filters;     /* substring of a case's name; none: all */
     int jobs = 0;
     int timeout_milliseconds = 20000;
+    int case_deadline_milliseconds =
+        120000; /* --case-timeout: a check case judged in a forked worker is killed after this (TIMEOUT) */
     bool why = false, list = false, bless = false, keep = false, quiet = false;
     const char *junit = nullptr;
+    const char *record =
+        nullptr; /* --record DIR: the run archive, DIR/run.jsonl (run-record.h) */
     /* --msvc-root: on x86-64 Linux, build for the Windows target against this msvc-wine install, run by Wine */
     const char *msvc_root = nullptr;
     bool first =
@@ -247,6 +253,10 @@ struct Options {
         nullptr; /* where vtest and vxx are (the directory of argv[0]) */
     bool full =
         false; /* --full: every source of a suite that runs a coverage-minimal corpus */
+    const char *compiler =
+        "auto"; /* --compiler auto|inprocess|process: compile in a reusable worker, or give every case a fresh process (a build process each; a check case judged in a forked worker of its own) */
+    const char *program =
+        "auto"; /* --program auto|inprocess|process: where a built program runs (a reusable shard of this tool's loader, or a fresh OS process); a forced inprocess never falls back */
     bool isolate =
         false; /* --isolate: each case in a process of its own, where a suite can run them in this one */
     const char *cpu_mask =
@@ -280,6 +290,8 @@ struct Suite {
     bool link_atomic = false; /* also links libatomic (wide atomics call it) */
     /* a check suite (check.h): judges its cases itself, nothing is built; o.list: only list them */
     int (*run)(const Host &, const Options &) = nullptr;
+    bool probe =
+        false; /* a child of another suite's test (s1-acceptance): `vtest all` leaves it out */
     Suite *next = nullptr;
 };
 
@@ -315,6 +327,13 @@ void case_drop(Collected *c, const char *name, const char *why);
 bool case_selected(const Options &o, const char *name);
 /* remember the failures of this run for --failed: SELECTED are the cases this run covered, FAILED those that failed;
    the failures of cases it did not cover stay */
+/* the verdict of one case: "pass", "fail", "xfail" or "xpass".  A case with no result (its shard ended early:
+   `infrastructure`) is a failure whatever its expectation says: a declared failure cannot cover a lost run. */
+const char *outcome_kind(bool passed, bool xfail, bool infrastructure);
+/* does a marker declared for DECLARED (null: any stage) cover a failure at STAGE?  A crash, a timeout or a lost run
+   is covered only by a marker that names that stage. */
+bool xfail_covers(const char *declared, const char *stage);
+
 void failures_record(const Options &o, const Array<char *> &selected,
                      const Array<char *> &failed);
 Case &case_add(Collected *c, const char *suite, const char *name,

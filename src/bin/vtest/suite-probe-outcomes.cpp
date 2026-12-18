@@ -1,0 +1,71 @@
+/*
+ * The probe-outcomes suite: the cases of tests/outcomes.tsv, each doing what its BEHAVIOUR column says (pass, fail,
+ * a fault, an abort, an exit status).  Not run by `vtest all`: the s1-acceptance suite runs it as a child.
+ */
+#include "check.h"
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+CheckCases cases;
+Array<char *> behaviours;
+
+char *judge(void *, int index)
+{
+    const char *what = behaviours[index];
+    if (!strcmp(what, "fail"))
+        return text_dup("fails on purpose");
+    if (!strcmp(what, "segv"))
+        raise(SIGSEGV);
+    if (!strcmp(what, "abort"))
+        abort();
+    if (!strcmp(what, "hang"))
+        for (;;)
+            pause();
+    if (!strcmp(what, "exit3"))
+        exit(3);
+    return nullptr;
+}
+
+int run_suite(const Host &h, const Options &o)
+{
+    size_t length = 0;
+    char *text = file_text(
+        text_format("%s/src/bin/vtest/tests/outcomes.tsv", h.source_root),
+        &length);
+    if (!text) {
+        fprintf(stderr, "probe-outcomes: no tests/outcomes.tsv\n");
+        return 2;
+    }
+    for (char *line = strtok(text, "\n"); line; line = strtok(nullptr, "\n")) {
+        if (*line == '#')
+            continue;
+        char *copy = text_dup(line);
+        char *id = strsep(&copy, "\t");
+        char *what = strsep(&copy, "\t");
+        cases.names.add() = id;
+        behaviours.add() = what;
+    }
+    cases.suite = "probe-outcomes";
+    cases.judge = judge;
+    cases.forked = true;
+    return check_run(&cases, o);
+}
+
+Suite probe_suite = {.name = "probe-outcomes",
+                     .about = "child of s1-acceptance: one case per outcome",
+                     .run = run_suite,
+                     .probe = true};
+SuiteRegistration probe_registration(&probe_suite);
+
+} // namespace
+
+} // namespace vtest_suite

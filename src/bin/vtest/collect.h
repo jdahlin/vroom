@@ -22,7 +22,7 @@ void dg_flags_add(const char *source, Array<char *> *flags);
 /* the dg options the inline and alias suites keep: what clang-style compilers understand too */
 bool inline_flag_wanted(const char *flag);
 
-/* a suite's skip table, NAME TAB drop|xfail TAB REASON per line (# comments): next to its tests */
+/* a suite's skip table, NAME TAB drop|xfail|xfail@STAGE TAB REASON per line (# comments): next to its tests; xfail@STAGE (compile, link, load, exit, output, symbols, signal, timeout) covers a failure at that stage only */
 struct SkipEntry {
     char *name = nullptr;
     char *verb = nullptr;

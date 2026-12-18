@@ -1,4 +1,9 @@
 #include <algorithm>
+#include <bit>
+#include "port/fault.h"
+#include <dlfcn.h>
+#include <signal.h>
+#include <time.h>
 #include <array>
 #include <atomic>
 #include <sys/mman.h>
@@ -20,7 +25,16 @@ struct Child {
     pid_t pid = 0;
     int fd = -1;
     int slot = -1;
+    int64_t started_ns = 0;
+    bool killed = false; /* the case ran past the deadline */
 };
+
+int64_t monotonic_ns()
+{
+    timespec t = {};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return int64_t{t.tv_sec} * 1000000000 + t.tv_nsec;
+}
 
 /* the judge in a child: its verdict comes back through a memfd */
 bool child_start(CheckCases *c, Pool *pool, int slot, Child *child)
@@ -47,17 +61,25 @@ bool child_start(CheckCases *c, Pool *pool, int slot, Child *child)
     child->pid = pid;
     child->fd = fd;
     child->slot = slot;
+    child->started_ns = monotonic_ns();
     return true;
 }
 
 void child_finish(Pool *pool, const Child &child, int status)
 {
     char *result = nullptr;
-    if (WIFSIGNALED(status))
+    if (child.killed) {
+        result =
+            text_format("the case ran past %d ms and its process was killed",
+                        pool->deadline_milliseconds);
+        pool->verdicts[child.slot].outcome = "TIMEOUT";
+    } else if (WIFSIGNALED(status)) {
         result = text_format("crashed: signal %d", WTERMSIG(status));
-    else if (WEXITSTATUS(status))
+        pool->verdicts[child.slot].outcome = "CRASH";
+    } else if (WEXITSTATUS(status)) {
         result = text_format("the judge exited with %d", WEXITSTATUS(status));
-    else {
+        pool->verdicts[child.slot].outcome = "ERROR";
+    } else {
         size_t length = 0;
         char *text = bytes_of(child.fd, &length);
         if (length)
@@ -67,6 +89,7 @@ void child_finish(Pool *pool, const Child &child, int status)
     }
     close(child.fd);
     pool->verdicts[child.slot].why = result;
+    pool->verdicts[child.slot].judged = true;
 }
 
 void run_isolated(Pool *pool, int width)
@@ -78,6 +101,8 @@ void run_isolated(Pool *pool, int width)
             Child child = {};
             if (!child_start(pool->cases, pool, next, &child)) {
                 pool->verdicts[next].why = text_dup("fork failed");
+                pool->verdicts[next].outcome = "ERROR";
+                pool->verdicts[next].judged = true;
                 next++;
                 continue;
             }
@@ -86,9 +111,22 @@ void run_isolated(Pool *pool, int width)
             next++;
         }
         int status = 0;
-        pid_t done = waitpid(-1, &status, 0);
+        pid_t done = waitpid(-1, &status, WNOHANG);
         if (done < 0)
             break;
+        if (done == 0) {
+            /* nothing has ended: kill what ran past its deadline, then wait a little */
+            if (pool->deadline_milliseconds > 0)
+                for (int i = 0; i < running.n; i++)
+                    if (!running[i].killed &&
+                        monotonic_ns() - running[i].started_ns >
+                            int64_t{pool->deadline_milliseconds} * 1000000) {
+                        running[i].killed = true;
+                        kill(running[i].pid, SIGKILL);
+                    }
+            usleep(2000);
+            continue;
+        }
         for (int i = 0; i < running.n; i++)
             if (running[i].pid == done) {
                 child_finish(pool, running[i], status);
@@ -104,10 +142,23 @@ void run_isolated(Pool *pool, int width)
 
 constexpr int max_workers = 64;
 
+constexpr int fault_frames = 24;
+
+/* what a worker's fault handler leaves for the supervisor: the signal, the address and the return addresses */
+struct Fault {
+    std::atomic<int> signal;
+    uintptr_t address;
+    int frame_count;
+    std::array<void *, fault_frames> frames;
+};
+
 struct SharedState {
+    std::array<Fault, 64> fault; /* per worker (max_workers) */
     std::atomic<int> next;
     std::atomic<bool> stop;
     std::array<std::atomic<int>, max_workers> current_slot;
+    std::array<std::atomic<int64_t>, max_workers>
+        started_ns; /* when the worker's case began (0: between cases) */
 };
 
 struct Worker {
@@ -122,6 +173,7 @@ struct Worker {
 struct VerdictRecord {
     int slot;
     uint32_t length;
+    uint32_t failed; /* 0: the case passed (length 0), 1: why follows */
 };
 
 bool write_all(int fd, const void *data, size_t n)
@@ -139,11 +191,65 @@ bool write_all(int fd, const void *data, size_t n)
     return true;
 }
 
+SharedState *fault_shared = nullptr;
+int fault_worker = 0;
+
+[[noreturn]] void fault_handler(const port::FaultState &state)
+{
+    Fault &f = fault_shared->fault[static_cast<size_t>(fault_worker)];
+    f.address = state.address;
+    f.frame_count = std::min(state.frame_count, fault_frames);
+    for (int i = 0; i < f.frame_count; i++)
+        f.frames[static_cast<size_t>(i)] = state.frames[static_cast<size_t>(i)];
+    f.signal.store(state.signal, std::memory_order_release);
+    port::fault_die(state.signal); /* (the default action now) */
+}
+
+void worker_fault_handlers_install(SharedState *shared, int worker_id)
+{
+    fault_shared = shared;
+    fault_worker = worker_id;
+    port::fault_handlers_install(port::FaultCrashes, fault_handler,
+                                 {.frames = true});
+}
+
+/* the evidence of a worker's fault as JSON members: signal, address, frames as module+offset */
+char *fault_evidence(const SharedState *shared, int worker_id)
+{
+    const Fault &f = shared->fault[static_cast<size_t>(worker_id)];
+    int signal = f.signal.load(std::memory_order_acquire);
+    if (!signal)
+        return nullptr;
+    char *text =
+        text_format(R"j("signal":%d,"address":"0x%llx","frames":[)j", signal,
+                    static_cast<unsigned long long>(f.address));
+    for (int i = 0; i < f.frame_count; i++) {
+        const char *comma = ",";
+        if (!i)
+            comma = "";
+        /* the module and the offset in it: the program's own frames resolve against its debug data */
+        void *frame = f.frames[static_cast<size_t>(i)];
+        Dl_info where = {};
+        if (dladdr(frame, &where) && where.dli_fname)
+            text = text_format(R"j(%s%s"%s+0x%llx")j", text, comma,
+                               where.dli_fname,
+                               static_cast<unsigned long long>(
+                                   std::bit_cast<uintptr_t>(frame) -
+                                   std::bit_cast<uintptr_t>(where.dli_fbase)));
+        else
+            text = text_format(R"j(%s%s"0x%llx")j", text, comma,
+                               static_cast<unsigned long long>(
+                                   std::bit_cast<uintptr_t>(frame)));
+    }
+    return text_format("%s]", text);
+}
+
 [[noreturn]] void worker_loop(Pool *pool, SharedState *shared, int worker_id,
                               int verdict_fd, int journal_fd)
 {
     CheckCases *c = pool->cases;
     int total = pool->picked.n;
+    worker_fault_handlers_install(shared, worker_id);
     for (;;) {
         if (shared->stop.load(std::memory_order_relaxed))
             break;
@@ -152,22 +258,31 @@ bool write_all(int fd, const void *data, size_t n)
             break;
         shared->current_slot[static_cast<size_t>(worker_id)].store(
             slot, std::memory_order_release);
+        if (pool->started_by)
+            pool->started_by[slot] = worker_id;
+        shared->started_ns[static_cast<size_t>(worker_id)].store(
+            monotonic_ns(), std::memory_order_release);
         /* record the case before running it, so a crash still leaves its exact prefix */
         int index = pool->picked[slot];
         const char *name = c->names[index];
         write_all(journal_fd, name, strlen(name));
         write_all(journal_fd, "\n", 1);
         char *why = c->judge(c->context, index);
+        /* a pass is a record too: a slot with none was never judged */
+        VerdictRecord rec = {
+            .slot = slot, .length = 0, .failed = why != nullptr};
+        if (why)
+            rec.length = static_cast<uint32_t>(strlen(why));
+        if (!write_all(verdict_fd, &rec, sizeof rec) ||
+            !write_all(verdict_fd, why, rec.length))
+            _exit(3);
         if (why) {
-            VerdictRecord rec = {.slot = slot,
-                                 .length = static_cast<uint32_t>(strlen(why))};
-            if (!write_all(verdict_fd, &rec, sizeof rec) ||
-                !write_all(verdict_fd, why, rec.length))
-                _exit(3);
             free(why);
             if (pool->first)
                 shared->stop.store(true, std::memory_order_relaxed);
         }
+        shared->started_ns[static_cast<size_t>(worker_id)].store(
+            0, std::memory_order_release);
         shared->current_slot[static_cast<size_t>(worker_id)].store(
             -1, std::memory_order_release);
     }
@@ -217,11 +332,14 @@ bool worker_read_verdicts(Pool *pool, int fd)
         if (pos + rec.length > n)
             break;
         if (rec.slot >= 0 && rec.slot < pool->picked.n) {
-            char *why = static_cast<char *>(malloc(rec.length + 1));
-            memcpy(why, buf + pos, rec.length);
-            why[rec.length] = 0;
-            pool->verdicts[rec.slot].why = why;
-            any_failed = true;
+            pool->verdicts[rec.slot].judged = true;
+            if (rec.failed) {
+                char *why = static_cast<char *>(malloc(rec.length + 1));
+                memcpy(why, buf + pos, rec.length);
+                why[rec.length] = 0;
+                pool->verdicts[rec.slot].why = why;
+                any_failed = true;
+            }
         }
         pos += rec.length;
     }
@@ -270,13 +388,25 @@ void run_forked(Pool *pool, int width)
         return;
     }
     auto *shared = static_cast<SharedState *>(mem);
+    size_t slots = static_cast<size_t>(pool->picked.n) * sizeof(int);
+    void *who = mmap(nullptr, slots, PROT_READ | PROT_WRITE,
+                     MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (who != MAP_FAILED) {
+        pool->started_by = static_cast<int *>(who);
+        for (int i = 0; i < pool->picked.n; i++)
+            pool->started_by[i] = -1;
+    }
     shared->next.store(0, std::memory_order_relaxed);
     shared->stop.store(false, std::memory_order_relaxed);
-    for (int i = 0; i < max_workers; i++)
+    for (int i = 0; i < max_workers; i++) {
         shared->current_slot[static_cast<size_t>(i)].store(
             -1, std::memory_order_relaxed);
+        shared->started_ns[static_cast<size_t>(i)].store(
+            0, std::memory_order_relaxed);
+    }
 
     std::array<Worker, max_workers> workers = {};
+    std::array<bool, max_workers> timed_out = {};
     int live = 0;
     for (int i = 0; i < width; i++) {
         workers[static_cast<size_t>(i)].id = i;
@@ -290,7 +420,29 @@ void run_forked(Pool *pool, int width)
     }
     while (live > 0) {
         int status = 0;
-        pid_t done = waitpid(-1, &status, 0);
+        pid_t done = waitpid(-1, &status, WNOHANG);
+        if (done == 0) {
+            /* nothing has ended: a case past its deadline is killed, here, where a hung worker cannot stop the check */
+            if (pool->deadline_milliseconds > 0) {
+                int64_t now = monotonic_ns();
+                for (int i = 0; i < width; i++) {
+                    Worker &w = workers[static_cast<size_t>(i)];
+                    int64_t began =
+                        shared->started_ns[static_cast<size_t>(i)].load(
+                            std::memory_order_acquire);
+                    if (w.alive && !timed_out[static_cast<size_t>(i)] &&
+                        began &&
+                        now - began >
+                            int64_t{pool->deadline_milliseconds} * 1000000) {
+                        timed_out[static_cast<size_t>(i)] = true;
+                        kill(w.pid, SIGKILL);
+                    }
+                }
+            }
+            timespec ms = {.tv_sec = 0, .tv_nsec = 1000000};
+            nanosleep(&ms, nullptr);
+            continue;
+        }
         if (done < 0) {
             if (errno == EINTR)
                 continue;
@@ -302,6 +454,10 @@ void run_forked(Pool *pool, int width)
                 continue;
             w.alive = false;
             live--;
+            shared->started_ns[static_cast<size_t>(i)].store(
+                0,
+                std::
+                    memory_order_release); /* (a respawned worker is not judged by its dead predecessor's case) */
             bool had_failure = worker_read_verdicts(pool, w.verdict_fd);
             bool crashed = WIFSIGNALED(status) ||
                            (WIFEXITED(status) && WEXITSTATUS(status));
@@ -310,12 +466,22 @@ void run_forked(Pool *pool, int width)
                     std::memory_order_acquire);
                 if (slot >= 0 && slot < pool->picked.n &&
                     !pool->verdicts[slot].why) {
-                    if (WIFSIGNALED(status))
+                    pool->verdicts[slot].judged = true;
+                    pool->verdicts[slot].evidence = fault_evidence(shared, i);
+                    if (timed_out[static_cast<size_t>(i)]) {
+                        pool->verdicts[slot].why = text_format(
+                            "the case ran past %d ms and its worker was killed",
+                            pool->deadline_milliseconds);
+                        pool->verdicts[slot].outcome = "TIMEOUT";
+                    } else if (WIFSIGNALED(status)) {
                         pool->verdicts[slot].why =
                             text_format("crashed: signal %d", WTERMSIG(status));
-                    else
+                        pool->verdicts[slot].outcome = "CRASH";
+                    } else {
                         pool->verdicts[slot].why = text_format(
                             "the judge exited with %d", WEXITSTATUS(status));
+                        pool->verdicts[slot].outcome = "ERROR";
+                    }
                 }
                 had_failure = true;
                 if (pool->first)
@@ -328,11 +494,20 @@ void run_forked(Pool *pool, int width)
             if (crashed && !shared->stop.load(std::memory_order_relaxed) &&
                 shared->next.load(std::memory_order_relaxed) < pool->picked.n) {
                 w.gen++;
+                timed_out[static_cast<size_t>(i)] = false;
+                shared->fault[static_cast<size_t>(i)].signal.store(
+                    0, std::memory_order_relaxed);
                 if (worker_spawn(pool, shared, &w))
                     live++;
             }
             break;
         }
+    }
+    if (pool->started_by) {
+        for (int i = 0; i < pool->picked.n; i++)
+            pool->verdicts[i].worker = pool->started_by[i];
+        munmap(pool->started_by, slots);
+        pool->started_by = nullptr;
     }
     munmap(mem, sizeof(SharedState));
 }

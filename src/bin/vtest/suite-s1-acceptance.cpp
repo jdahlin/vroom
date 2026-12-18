@@ -1,0 +1,845 @@
+/*
+ * The s1-acceptance suite (doc/SEP-3.md, "S1 acceptance"): the real vtest as a child runs the probe-outcomes
+ * catalogue at -j 1 and -j 6 under two order seeds, uncached, and the archive, `vtest show` and the JUnit report
+ * are checked against tests/outcomes.tsv, whose expected outcomes were written down apart from the runner:
+ * one outcome per selected ID, the exit status, the counts.  Worker numbers, arrival order and times are ignored.
+ */
+#include "check.h"
+#include "run-record.h"
+#include <algorithm>
+#include <array>
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+struct Context {
+    const Host *host = nullptr;
+    CheckCases cases = {};
+    Array<char *> ids, expected;
+};
+
+Context context;
+
+int shell(const char *command)
+{
+    int status = system(command);
+    if (status < 0)
+        return -1;
+    if ((status & 0x7f) == 0)
+        return (status >> 8) & 0xff;
+    return 128 + (status & 0x7f);
+}
+
+/* a fault in a suite judged in this process: CRASH for the case, ERROR for its peer in flight with the same incident,
+   NOT-RUN for the case queued behind, committed verdicts kept, the run incomplete, the process dying of the signal */
+char *judge_in_process(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *dir = text_format("%s/build/vtest-s1-acceptance/in-process",
+                            c->host->source_root);
+    shell(text_format("rm -rf '%s'", dir));
+    int status =
+        shell(text_format("cd '%s' && '%s' suite probe-crash -j 2 --order "
+                          "canonical --record '%s' >/dev/null 2>&1",
+                          c->host->source_root, self, dir));
+    if (status != 128 + 11)
+        return text_format("the child exited with %d, expected 139 (SIGSEGV)",
+                           status);
+    RunSummary s;
+    if (!run_record_read(dir, &s))
+        return text_dup("no archive");
+    if (s.complete || s.problem)
+        return text_format(
+            "the archive of a crashed run: complete=%d problem=%s", s.complete,
+            text_or_empty(s.problem));
+    struct Want {
+        const char *id, *outcome;
+    };
+    static constexpr std::array<Want, 3> want = {
+        {{.id = "in-flight", .outcome = "ERROR"},
+         {.id = "faults", .outcome = "CRASH"},
+         {.id = "queued", .outcome = "NOT-RUN"}}};
+    for (const Want &w : want) {
+        int found = 0;
+        for (int k = 0; k < s.results_list.n; k++) {
+            if (strcmp(s.results_list[k].id, w.id))
+                continue;
+            found++;
+            if (strcmp(s.results_list[k].outcome, w.outcome))
+                return text_format("%s: %s, expected %s", w.id,
+                                   s.results_list[k].outcome, w.outcome);
+        }
+        if (found != 1)
+            return text_format("%s has %d outcomes", w.id, found);
+    }
+    if (s.incidents != 1)
+        return text_format("%d incidents, expected 1", s.incidents);
+    int linked = 0;
+    for (int k = 0; k < s.results_list.n; k++)
+        linked += s.results_list[k].incident == 1;
+    if (linked != 2)
+        return text_format("%d results link to the incident, expected 2 (the "
+                           "fault and its peer)",
+                           linked);
+    return nullptr;
+}
+
+/* the same catalogue at -j 1 and -j 6 under two seeds gives the same sorted (id, outcome, stage) lines: what may differ
+   (worker numbers, arrival order, paths, times) is left out of the comparison */
+char *judge_matrix_suite(Context *c, const char *suite)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *first = nullptr;
+    for (int run = 0; run < 4; run++) {
+        char *dir = text_format("%s/build/vtest-s1-acceptance/matrix-%s-%d",
+                                c->host->source_root, suite, run);
+        shell(text_format("rm -rf '%s'", dir));
+        shell(text_format("cd '%s' && '%s' suite %s -j %d "
+                          "--case-timeout 300 --order seed:%d "
+                          "--record '%s' >/dev/null 2>&1",
+                          c->host->source_root, self, suite, 1 + 5 * (run % 2),
+                          1 + run / 2, dir));
+        RunSummary s;
+        if (!run_record_read(dir, &s) || !s.complete)
+            return text_format("run %d: the archive: %s", run,
+                               text_or_empty(s.problem));
+        Array<char *> lines;
+        for (int k = 0; k < s.results_list.n; k++)
+            lines.add() = text_format("%s|%s|%s", s.results_list[k].id,
+                                      s.results_list[k].outcome,
+                                      text_or_empty(s.results_list[k].stage));
+        std::sort(lines.v, lines.v + lines.n,
+                  [](char *a, char *b) { return strcmp(a, b) < 0; });
+        char *all = text_dup("");
+        for (int k = 0; k < lines.n; k++)
+            all = text_format("%s%s\n", all, lines[k]);
+        if (!first)
+            first = all;
+        else if (strcmp(first, all))
+            return text_format("run %d differs from run 0:\n%s\nagainst\n%s",
+                               run, all, first);
+    }
+    return nullptr;
+}
+
+char *judge_matrix(Context *c)
+{
+    static constexpr std::array<const char *, 10> suites = {
+        "probe-outcomes", "vir",          "diag",       "vir-shape",
+        "explain",        "contracts",    "onboarding", "x86target",
+        "x86-leaf-frame", "vir-roundtrip"};
+    for (const char *name : suites) {
+        char *why = judge_matrix_suite(c, name);
+        if (why)
+            return text_format("%s: %s", name, why);
+    }
+    return nullptr;
+}
+
+/* a compiled program that faults in the in-process loader: the incident keeps the machine state (pc, sp, flags,
+   registers, the x87 state and the bytes at sp), and `show --case` prints it */
+char *judge_machine_state(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *dir = text_format("%s/build/vtest-s1-acceptance/machine-state",
+                            c->host->source_root);
+    shell(text_format("rm -rf '%s'", dir));
+    shell(text_format(
+        "cd '%s' && '%s' suite probe-fault --record '%s' >/dev/null 2>&1",
+        c->host->source_root, self, dir));
+    size_t length = 0;
+    char *stream = file_text(text_format("%s/run.jsonl", dir), &length);
+    if (!stream)
+        return text_dup("no archive");
+    for (const char *want :
+         {R"j("signal":11)j", R"j("address":"0x8")j", R"j("pc":"0x)j",
+          R"j("sp":"0x)j", R"j("flags":"0x)j", R"j("regs":"rax=0x)j",
+          R"j("x87":"cw=0x)j", R"j(mxcsr=0x)j", R"j( st0=0x)j",
+          R"j("stack":")j"})
+        if (!strstr(stream, want))
+            return text_format("the incident lacks %s", want);
+    shell(text_format(
+        "'%s' show '%s' --case probe-fault/segv > '%s/shown.txt' 2>&1", self,
+        dir, dir));
+    char *shown = file_text(text_format("%s/shown.txt", dir), &length);
+    if (!shown || !strstr(shown, "regs") || !strstr(shown, "stack at sp"))
+        return text_dup("`vtest show --case` prints no registers");
+    return nullptr;
+}
+
+/* --program: the same crashing program in the loader's shard and in a process of its own: the archive names where it
+   ran, only the loader's run has the machine state, a bad mode is refused */
+char *judge_program_modes(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    struct Mode {
+        const char *name;
+        bool state;
+    };
+    static constexpr std::array<Mode, 3> modes = {
+        {{.name = "inprocess", .state = true},
+         {.name = "process", .state = false},
+         {.name = "auto", .state = true}}};
+    for (const Mode &m : modes) {
+        char *dir = text_format("%s/build/vtest-s1-acceptance/program-%s",
+                                c->host->source_root, m.name);
+        shell(text_format("rm -rf '%s'", dir));
+        shell(text_format("cd '%s' && '%s' suite probe-fault -d '%s/build' "
+                          "--program %s --record '%s' >/dev/null 2>&1",
+                          c->host->source_root, self, dir, m.name, dir));
+        size_t length = 0;
+        char *stream = file_text(text_format("%s/run.jsonl", dir), &length);
+        if (!stream)
+            return text_format("%s: no archive", m.name);
+        if (!strstr(stream, text_format(R"j("program":"%s",)j", m.name)))
+            return text_format(
+                "%s: the header does not name the requested mode", m.name);
+        const char *actual = m.name;
+        if (!strcmp(m.name, "auto"))
+            actual = "inprocess";
+        if (!strstr(stream, text_format(R"j("program":"%s")j", actual)) ||
+            !strstr(stream, R"j("kind":"result")j"))
+            return text_format("%s: no result names the program mode %s",
+                               m.name, actual);
+        bool has_state = strstr(stream, R"j("pc":"0x)j") != nullptr;
+        if (has_state != m.state)
+            return text_format("%s: machine state present=%d, expected %d",
+                               m.name, has_state, m.state);
+    }
+    /* a program that needs the system's loader (thread-local storage): forced in-process is refused, never run elsewhere */
+    char *refusal =
+        text_format("%s/build/vtest-s1-acceptance/program-refusal.txt",
+                    c->host->source_root);
+    shell(text_format(
+        "cd '%s' && '%s' suite vcc -d "
+        "'%s/build/vtest-s1-acceptance/refusal-out' -k vcc/data_sections "
+        "--program inprocess > '%s' 2>&1",
+        c->host->source_root, self, c->host->source_root, refusal));
+    size_t refusal_length = 0;
+    char *refused = file_text(refusal, &refusal_length);
+    if (!refused || !strstr(refused, "needs a process of its own") ||
+        !strstr(refused, "0 passed, 1 failed"))
+        return text_format("a forced in-process run of an OS-loader program "
+                           "was not refused: %s",
+                           text_or_empty(refused));
+    int status = shell(text_format(
+        "cd '%s' && '%s' suite probe-fault --program sideways >/dev/null 2>&1",
+        c->host->source_root, self));
+    if (status != 2)
+        return text_format("--program sideways exited with %d, expected 2",
+                           status);
+    return nullptr;
+}
+
+/* named runs: a contaminated parent (VCC_DR=1 and VCC_VMREG_CHECK=1 in its environment) starts steps without the
+   switches, a step that sets one sees it (even VCC_DR=0), in both orders; the plan explains itself and lists */
+char *judge_named_runs(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    for (const char *name : {"probe-env-ab", "probe-env-ba"}) {
+        char *dir = text_format("%s/build/vtest-s1-acceptance/run-%s",
+                                c->host->source_root, name);
+        shell(text_format("rm -rf '%s'", dir));
+        int status = shell(text_format(
+            "cd '%s' && VCC_DR=1 VCC_DR_GAIN=5 VCC_VMREG_CHECK=1 '%s' --run %s "
+            "--record '%s' >'%s.txt' 2>&1",
+            c->host->source_root, self, name, dir, dir));
+        if (status != 0) {
+            size_t length = 0;
+            return text_format(
+                "%s exited with %d: %s", name, status,
+                text_or_empty(file_text(text_format("%s.txt", dir), &length)));
+        }
+        const char *first_step = "set", *second_step = "unset";
+        if (strstr(name, "ab")) {
+            first_step = "unset";
+            second_step = "set";
+        }
+        RunSummary s1, s2;
+        if (!run_record_read(text_format("%s/01-%s", dir, first_step), &s1) ||
+            !run_record_read(text_format("%s/02-%s", dir, second_step), &s2) ||
+            !s1.complete || !s2.complete || s1.pass != 1 || s2.pass != 1)
+            return text_format(
+                "%s: a step has no complete archive with one passing case",
+                name);
+    }
+    char *plan = text_format("%s/build/vtest-s1-acceptance/plan.txt",
+                             c->host->source_root);
+    shell(
+        text_format("cd '%s' && '%s' --run cxx-run --explain -j 3 > '%s' 2>&1",
+                    c->host->source_root, self, plan));
+    size_t length = 0;
+    char *text = file_text(plan, &length);
+    if (!text || !strstr(text, "step 1 O0: suite cxx-run") ||
+        !strstr(text, "set: VCC_VMREG_CHECK=1") ||
+        !strstr(text, "removed from the environment: VCC_DR VCC_DR_GAIN "
+                      "VCC_VMREG_CHECK") ||
+        !strstr(text, "-O 0 -j 3"))
+        return text_format("--explain: %s", text_or_empty(text));
+    shell(text_format("cd '%s' && '%s' --list-runs > '%s' 2>&1",
+                      c->host->source_root, self, plan));
+    text = file_text(plan, &length);
+    if (!text || !strstr(text, "cache-replay") || strstr(text, "probe-env-ab"))
+        return text_format("--list-runs: %s", text_or_empty(text));
+    if (shell(text_format("cd '%s' && '%s' --run nonesuch >/dev/null 2>&1",
+                          c->host->source_root, self)) != 2)
+        return text_dup("an unknown run is not refused with 2");
+    return nullptr;
+}
+
+/* terminal progress: dots, one symbol per outcome (a failure ends the line, its block follows), -v one line per case, a
+   mode that is not built is refused, and none of it changes the archive */
+char *judge_progress(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *base =
+        text_format("%s/build/vtest-s1-acceptance", c->host->source_root);
+    shell(text_format("cd '%s' && '%s' suite probe-outcomes -d "
+                      "'%s/progress-build' --progress=dots --case-timeout 300 "
+                      "--order canonical --record '%s/progress-a' > "
+                      "'%s/progress-dots.txt' 2>&1",
+                      c->host->source_root, self, base, base, base));
+    shell(text_format("cd '%s' && '%s' suite probe-outcomes -d "
+                      "'%s/progress-build' -v --case-timeout 300 "
+                      "--order canonical --record '%s/progress-b' > "
+                      "'%s/progress-verbose.txt' 2>&1",
+                      c->host->source_root, self, base, base, base));
+    size_t length = 0;
+    char *dots = file_text(text_format("%s/progress-dots.txt", base), &length);
+    char *verbose =
+        file_text(text_format("%s/progress-verbose.txt", base), &length);
+    if (!dots || !strstr(dots, "...F\nFAIL fail-1") ||
+        !strstr(dots, "\nC\nFAIL crash-segv") ||
+        !strstr(dots, "\nE\nFAIL exit-3") || !strstr(dots, "\nT\nFAIL hang-1"))
+        return text_format("dots output: %s", text_or_empty(dots));
+    if (!verbose || !strstr(verbose, "PASS        pass-1") ||
+        !strstr(verbose, "CRASH       crash-segv") ||
+        !strstr(verbose, "TIMEOUT     hang-1"))
+        return text_format("-v output: %s", text_or_empty(verbose));
+    RunSummary a, b;
+    if (!run_record_read(text_format("%s/progress-a", base), &a) ||
+        !run_record_read(text_format("%s/progress-b", base), &b) ||
+        a.cases != b.cases || a.pass != b.pass || a.fail != b.fail)
+        return text_dup("the archives of the two presentations differ");
+    if (shell(text_format("cd '%s' && '%s' suite probe-outcomes "
+                          "--progress=live >/dev/null 2>&1",
+                          c->host->source_root, self)) != 2)
+        return text_dup("--progress=live is not refused with 2");
+    return nullptr;
+}
+
+/* --compiler: the build stage is one process for the run, or with `process` one for each case (a manifest and a results
+   file of its own, merged in the manifest's order, no leftover runtime object); a check suite's cases get a forked worker
+   each (the state leak of probe-leak goes); the same verdicts either way; the header records the request; a bad mode is
+   refused */
+char *judge_compiler_modes(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *base =
+        text_format("%s/build/vtest-s1-acceptance", c->host->source_root);
+    for (const char *mode : {"inprocess", "process"}) {
+        char *out = text_format("%s/compiler-%s", base, mode);
+        shell(text_format("rm -rf '%s'", out));
+        int status = shell(text_format(
+            "cd '%s' && '%s' suite vcc -k x87_start_state -k "
+            "vir_x87_long_double -d '%s' --compiler %s --record '%s/archive' "
+            ">'%s.txt' 2>&1",
+            c->host->source_root, self, out, mode, out, out));
+        if (status != 0)
+            return text_format("--compiler %s: exit %d", mode, status);
+        size_t length = 0;
+        char *stream =
+            file_text(text_format("%s/archive/run.jsonl", out), &length);
+        if (!stream ||
+            !strstr(stream, text_format(R"j("compiler":"%s")j", mode)))
+            return text_format("--compiler %s: the header does not record it",
+                               mode);
+        int built_alone = 0;
+        for (int k = 0; k < 2; k++)
+            if (access(text_format("%s/build-%d.tsv", out, k), 0) == 0)
+                built_alone++;
+        bool want_alone = !strcmp(mode, "process");
+        if (want_alone != (built_alone == 2))
+            return text_format(
+                "--compiler %s: %d cases built in a process of their own", mode,
+                built_alone);
+        if (shell(text_format("ls '%s' | grep -q '^_rt_[0-9]*[.][0-9]*[.]o'",
+                              out)) == 0)
+            return text_format(
+                "--compiler %s: a private runtime object was left", mode);
+    }
+    /* a state leak between two ordered cases: gone when each case has a worker of its own */
+    int shared =
+        shell(text_format("cd '%s' && '%s' suite probe-leak >/dev/null 2>&1",
+                          c->host->source_root, self));
+    int fresh = shell(text_format(
+        "cd '%s' && '%s' suite probe-leak --compiler process >/dev/null 2>&1",
+        c->host->source_root, self));
+    if (shared != 1 || fresh != 0)
+        return text_format("probe-leak: shared worker exit %d (want 1), fresh "
+                           "workers exit %d (want 0)",
+                           shared, fresh);
+    /* a case that never ends is killed at the deadline in the isolated mode too (it once waited for ever) */
+    char *outcomes =
+        text_format("%s/build/vtest-s1-acceptance/isolated-outcomes.txt",
+                    c->host->source_root);
+    shell(text_format("cd '%s' && timeout 60 '%s' suite probe-outcomes -d "
+                      "'%s/build/vtest-s1-acceptance/isolated-build' "
+                      "--compiler process --case-timeout 300 > '%s' 2>&1",
+                      c->host->source_root, self, c->host->source_root,
+                      outcomes));
+    size_t outcomes_length = 0;
+    char *outcomes_text = file_text(outcomes, &outcomes_length);
+    if (!outcomes_text || !strstr(outcomes_text, "3 passed, 6 failed"))
+        return text_format("probe-outcomes --compiler process: %s",
+                           text_or_empty(outcomes_text));
+    if (shell(text_format(
+            "cd '%s' && '%s' suite atomic --compiler sideways >/dev/null 2>&1",
+            c->host->source_root, self)) != 2)
+        return text_dup("--compiler sideways is not refused with 2");
+    return nullptr;
+}
+
+/* selection: -k is a literal substring, repeated -k is OR, `collect` lists what a run would take and counts it */
+char *judge_selection(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *list = text_format("%s/build/vtest-s1-acceptance/selection.txt",
+                             c->host->source_root);
+    struct Row {
+        const char *arguments;
+        const char *header;
+    };
+    static constexpr std::array<Row, 4> rows = {
+        {{.arguments = "", .header = "probe-outcomes: 9 collected"},
+         {.arguments = "-k fail", .header = "probe-outcomes: 2 collected"},
+         {.arguments = "-k pass-1 -k fail-2",
+          .header = "probe-outcomes: 2 collected"},
+         {.arguments = "-k nonesuch",
+          .header = "probe-outcomes: 0 collected"}}};
+    for (const Row &row : rows) {
+        shell(
+            text_format("cd '%s' && '%s' collect probe-outcomes %s > '%s' 2>&1",
+                        c->host->source_root, self, row.arguments, list));
+        size_t length = 0;
+        char *text = file_text(list, &length);
+        if (!text || strncmp(text, row.header, strlen(row.header)))
+            return text_format("collect %s: %s", row.arguments,
+                               text_or_empty(text));
+    }
+    shell(text_format(
+        "cd '%s' && '%s' suite probe-outcomes -d '%s/selection-build' -k "
+        "pass-1 -k fail-2 --case-timeout 300 "
+        "> '%s' 2>&1",
+        c->host->source_root, self, c->host->source_root, list));
+    size_t length = 0;
+    char *text = file_text(list, &length);
+    if (!text || !strstr(text, "1 passed, 1 failed"))
+        return text_format("suite -k pass-1 -k fail-2: %s",
+                           text_or_empty(text));
+    return nullptr;
+}
+
+/* --failed runs only what failed in the last run of the suite and level (the list is kept below the working directory,
+   so this child has its own); --order seed:N is one order for one seed and another for another */
+char *judge_failed_and_order(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *base =
+        text_format("%s/build/vtest-s1-acceptance", c->host->source_root);
+    char *cwd = text_format("%s/failed-cwd", base);
+    shell(text_format("rm -rf '%s' && mkdir -p '%s'", cwd, cwd));
+    const char *common = "--case-timeout 300";
+    shell(text_format("cd '%s' && '%s' suite probe-outcomes -d '%s/failed-out' "
+                      "%s >/dev/null 2>&1",
+                      cwd, self, base, common));
+    char *again = text_format("%s/failed-again.txt", base);
+    shell(text_format("cd '%s' && '%s' suite probe-outcomes -d '%s/failed-out' "
+                      "%s --failed > '%s' 2>&1",
+                      cwd, self, base, common, again));
+    size_t length = 0;
+    char *text = file_text(again, &length);
+    if (!text || !strstr(text, "0 passed, 6 failed"))
+        return text_format("--failed ran the wrong set: %s",
+                           text_or_empty(text));
+    std::array<char *, 3> orders = {};
+    constexpr std::array<int, 3> seeds = {5, 5, 6};
+    for (size_t k = 0; k < orders.size(); k++) {
+        char *dir = text_format("%s/order-%zu", base, k);
+        shell(text_format("rm -rf '%s'", dir));
+        shell(text_format("cd '%s' && '%s' suite probe-outcomes -d "
+                          "'%s/failed-out' %s --order seed:%d --record '%s' "
+                          ">/dev/null 2>&1",
+                          cwd, self, base, common, seeds[k], dir));
+        RunSummary s;
+        if (!run_record_read(dir, &s))
+            return text_format("order run %zu has no archive", k);
+        orders[k] = text_dup("");
+        for (int r = 0; r < s.results_list.n; r++)
+            orders[k] = text_format("%s%s ", orders[k], s.results_list[r].id);
+    }
+    if (strcmp(orders[0], orders[1]))
+        return text_format("seed 5 twice gave two orders:\n%s\n%s", orders[0],
+                           orders[1]);
+    if (!strcmp(orders[0], orders[2]))
+        return text_dup("seeds 5 and 6 gave the same order");
+    return nullptr;
+}
+
+/* a crash incident's frames start at the code that faulted, not in the handler or the signal trampoline */
+char *judge_crash_frames(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *base = text_format("%s/build/vtest-s1-acceptance/frames",
+                             c->host->source_root);
+    char *shown = text_format("%s.txt", base);
+    shell(text_format(
+        "rm -rf '%s' && cd '%s' && '%s' suite probe-outcomes --case-timeout "
+        "300 -d "
+        "'%s/build' --record '%s' "
+        ">/dev/null 2>&1; '%s' show '%s' --case crash-segv > '%s' 2>&1",
+        base, c->host->source_root, self, base, base, self, base, shown));
+    size_t length = 0;
+    char *text = file_text(shown, &length);
+    if (!text || !strstr(text, "incident 1: crashed: signal 11"))
+        return text_format("no crash incident: %s", text_or_empty(text));
+    if (strstr(text, "dispatch") || strstr(text, "__restore_rt"))
+        return text_format("the handler's own frames are listed:\n%s", text);
+    if (!strstr(text, "  /") && !strstr(text, "  build/"))
+        return text_format("no frames at all:\n%s", text);
+    return nullptr;
+}
+
+/* the build process dies: one incident, every case ERROR against it (nothing says which one it was compiling), incomplete */
+char *judge_build_crash(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *dir = text_format("%s/build/vtest-s1-acceptance/build-crash",
+                            c->host->source_root);
+    shell(text_format("rm -rf '%s'", dir));
+    int status =
+        shell(text_format("cd '%s' && '%s' suite vcc -k vir_x87 --break "
+                          "build-crash --record '%s' >/dev/null 2>&1",
+                          c->host->source_root, self, dir));
+    if (status != 2)
+        return text_format("the child exited with %d, expected 2", status);
+    RunSummary s;
+    if (!run_record_read(dir, &s) || s.complete || s.problem ||
+        s.incidents != 1 || s.cases < 1)
+        return text_format(
+            "the archive: complete=%d incidents=%d cases=%d problem=%s",
+            s.complete, s.incidents, s.cases, text_or_empty(s.problem));
+    for (int k = 0; k < s.results_list.n; k++)
+        if (strcmp(s.results_list[k].outcome, "ERROR") ||
+            s.results_list[k].incident != 1)
+            return text_format("%s: %s, expected ERROR against incident 1",
+                               s.results_list[k].id, s.results_list[k].outcome);
+    return nullptr;
+}
+
+/* state leakage: in one worker the second case fails; isolated, both pass (the archive says which) */
+char *judge_leak(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    for (int isolated = 0; isolated < 2; isolated++) {
+        char *dir = text_format("%s/build/vtest-s1-acceptance/leak-%d",
+                                c->host->source_root, isolated);
+        shell(text_format("rm -rf '%s'", dir));
+        const char *flag = "";
+        if (isolated)
+            flag = "--isolate";
+        int status =
+            shell(text_format("cd '%s' && '%s' suite probe-leak -j 1 %s "
+                              "--order canonical --record '%s' >/dev/null 2>&1",
+                              c->host->source_root, self, flag, dir));
+        RunSummary s;
+        if (!run_record_read(dir, &s) || !s.complete)
+            return text_format("the archive: %s", text_or_empty(s.problem));
+        const char *want = "FAIL";
+        int want_status = 1;
+        if (isolated) {
+            want = "PASS";
+            want_status = 0;
+        }
+        if (status != want_status)
+            return text_format("isolated=%d: exit %d, expected %d", isolated,
+                               status, want_status);
+        for (int k = 0; k < s.results_list.n; k++)
+            if (!strcmp(s.results_list[k].id, "leak-read") &&
+                strcmp(s.results_list[k].outcome, want))
+                return text_format("isolated=%d: leak-read is %s, expected %s",
+                                   isolated, s.results_list[k].outcome, want);
+    }
+    return nullptr;
+}
+
+/* two cases held at a barrier, one then faults, a third queued: the fault is CRASH with one incident, the peer and the
+   queued case still get their verdicts */
+char *judge_barrier(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *dir = text_format("%s/build/vtest-s1-acceptance/barrier",
+                            c->host->source_root);
+    shell(text_format("rm -rf '%s'", dir));
+    int status =
+        shell(text_format("cd '%s' && '%s' suite probe-barrier -j 2 --order "
+                          "canonical --record '%s' >/dev/null 2>&1",
+                          c->host->source_root, self, dir));
+    if (status != 1)
+        return text_format("the child exited with %d, expected 1", status);
+    RunSummary s;
+    if (!run_record_read(dir, &s) || !s.complete)
+        return text_format("the archive: %s", text_or_empty(s.problem));
+    struct Want {
+        const char *id, *outcome;
+    };
+    static constexpr std::array<Want, 3> want = {
+        {{.id = "held-pass", .outcome = "PASS"},
+         {.id = "held-segv", .outcome = "CRASH"},
+         {.id = "queued-pass", .outcome = "PASS"}}};
+    for (const Want &w : want) {
+        int found = 0;
+        for (int k = 0; k < s.results_list.n; k++) {
+            if (strcmp(s.results_list[k].id, w.id))
+                continue;
+            found++;
+            if (strcmp(s.results_list[k].outcome, w.outcome))
+                return text_format("%s: %s, expected %s", w.id,
+                                   s.results_list[k].outcome, w.outcome);
+        }
+        if (found != 1)
+            return text_format("%s has %d outcomes", w.id, found);
+    }
+    if (s.incidents != 1)
+        return text_format("%d incidents, expected 1", s.incidents);
+    return nullptr;
+}
+
+/* fail-fast: -x at one job in table order stops at the first failure; everything after it is NOT-RUN, never a pass */
+char *judge_fail_fast(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *dir = text_format("%s/build/vtest-s1-acceptance/fail-fast",
+                            c->host->source_root);
+    shell(text_format("rm -rf '%s'", dir));
+    int status = shell(text_format(
+        "cd '%s' && '%s' suite probe-outcomes -j 1 -x --case-timeout 300 "
+        "--order canonical --record '%s' >/dev/null 2>&1",
+        c->host->source_root, self, dir));
+    if (status != 1)
+        return text_format("the child exited with %d, expected 1", status);
+    RunSummary s;
+    if (!run_record_read(dir, &s) || !s.complete)
+        return text_format("the archive: %s", text_or_empty(s.problem));
+    if (s.results_list.n != c->ids.n)
+        return text_format("%d outcomes for %d cases", s.results_list.n,
+                           c->ids.n);
+    /* pass-1..3 PASS, fail-1 FAIL, then NOT-RUN: the table's first failure is the fourth row */
+    for (int i = 0; i < c->ids.n; i++) {
+        const char *want = "NOT-RUN";
+        if (i < 3)
+            want = "PASS";
+        else if (i == 3)
+            want = "FAIL";
+        for (int k = 0; k < s.results_list.n; k++)
+            if (!strcmp(s.results_list[k].id, c->ids[i]) &&
+                strcmp(s.results_list[k].outcome, want))
+                return text_format("%s: %s, expected %s", c->ids[i],
+                                   s.results_list[k].outcome, want);
+    }
+    return nullptr;
+}
+
+/* case index: 0..3 the four runs of the matrix (-j 1/6 x seed 1/2) */
+char *judge(void *ctx, int index)
+{
+    auto *c = static_cast<Context *>(ctx);
+    if (index == 4)
+        return judge_fail_fast(c);
+    if (index == 5)
+        return judge_barrier(c);
+    if (index == 6)
+        return judge_leak(c);
+    if (index == 7)
+        return judge_in_process(c);
+    if (index == 8)
+        return judge_build_crash(c);
+    if (index == 9)
+        return judge_matrix(c);
+    if (index == 10)
+        return judge_machine_state(c);
+    if (index == 11)
+        return judge_program_modes(c);
+    if (index == 12)
+        return judge_named_runs(c);
+    if (index == 13)
+        return judge_progress(c);
+    if (index == 14)
+        return judge_compiler_modes(c);
+    if (index == 15)
+        return judge_selection(c);
+    if (index == 16)
+        return judge_failed_and_order(c);
+    if (index == 17)
+        return judge_crash_frames(c);
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    int jobs = 1;
+    if (index % 2)
+        jobs = 6;
+    int seed = 1 + index / 2;
+    char *dir = text_format("%s/build/vtest-s1-acceptance/run-%d",
+                            c->host->source_root, index);
+    shell(text_format("rm -rf '%s'", dir));
+    int status = shell(text_format(
+        "cd '%s' && '%s' suite probe-outcomes -j %d --case-timeout 300 --order "
+        "seed:%d --record '%s' "
+        ">/dev/null 2>&1",
+        c->host->source_root, self, jobs, seed, dir));
+    if (status != 1)
+        return text_format("the child exited with %d, expected 1", status);
+    RunSummary s;
+    if (!run_record_read(dir, &s))
+        return text_dup("no archive");
+    if (!s.complete)
+        return text_format("the archive is incomplete: %s",
+                           text_or_empty(s.problem));
+    if (s.results_list.n != c->ids.n)
+        return text_format("%d outcomes for %d cases", s.results_list.n,
+                           c->ids.n);
+    for (int i = 0; i < c->ids.n; i++) {
+        int found = 0;
+        for (int k = 0; k < s.results_list.n; k++) {
+            if (strcmp(s.results_list[k].id, c->ids[i]))
+                continue;
+            found++;
+            if (strcmp(s.results_list[k].outcome, c->expected[i]))
+                return text_format("%s: %s, expected %s", c->ids[i],
+                                   s.results_list[k].outcome, c->expected[i]);
+        }
+        if (found != 1)
+            return text_format("%s has %d outcomes", c->ids[i], found);
+    }
+    /* every case that ran has a start record (the -x run's NOT-RUN cases have none) */
+    if (s.starts != c->ids.n)
+        return text_format("%d start records for %d cases", s.starts, c->ids.n);
+    /* each crash or error is explained by an incident record */
+    int linked = 0;
+    for (int k = 0; k < s.results_list.n; k++)
+        if (s.results_list[k].incident)
+            linked++;
+    if (linked != 4 || s.incidents != 4)
+        return text_format("%d results link to %d incidents, expected 3",
+                           linked, s.incidents);
+    /* a fault keeps its evidence: the signal and frames as module+offset, for a symbolizer */
+    size_t stream_length = 0;
+    char *stream = file_text(text_format("%s/run.jsonl", dir), &stream_length);
+    if (!stream || !strstr(stream, R"j("signal":11,"address":)j") ||
+        !strstr(stream, R"j("frames":[")j") || !strstr(stream, "+0x"))
+        return text_dup("the SIGSEGV incident has no fault evidence");
+    /* the offline reader and the report agree with the table (3 FAIL-class errors: 2 FAIL, 2 CRASH, 1 ERROR) */
+    char *report = text_format("%s/report.xml", dir);
+    if (shell(text_format("'%s' report '%s' --junit-xml '%s'", self, dir,
+                          report)))
+        return text_dup("vtest report failed");
+    size_t n = 0;
+    char *xml = file_text(report, &n);
+    if (!xml ||
+        !strstr(xml, R"j(tests="9" failures="2" errors="4" skipped="0")j"))
+        return text_format("the JUnit counts: %s", text_or_empty(xml));
+    if (shell(text_format("'%s' show '%s' >/dev/null", self, dir)) != 1)
+        return text_dup("vtest show did not exit 1 for a run with failures");
+    return nullptr;
+}
+
+int run_suite(const Host &h, const Options &o)
+{
+    context.host = &h;
+    size_t length = 0;
+    char *text = file_text(
+        text_format("%s/src/bin/vtest/tests/outcomes.tsv", h.source_root),
+        &length);
+    if (!text) {
+        fprintf(stderr, "s1-acceptance: no tests/outcomes.tsv\n");
+        return 2;
+    }
+    for (char *line = strtok(text, "\n"); line; line = strtok(nullptr, "\n")) {
+        if (*line == '#')
+            continue;
+        char *copy = text_dup(line);
+        context.ids.add() = strsep(&copy, "\t");
+        strsep(&copy, "\t");
+        context.expected.add() = copy;
+    }
+    CheckCases &k = context.cases;
+    k.suite = "s1-acceptance";
+    k.names.add() = "j1-seed1";
+    k.names.add() = "j6-seed1";
+    k.names.add() = "j1-seed2";
+    k.names.add() = "j6-seed2";
+    k.names.add() = "fail-fast";
+    k.names.add() = "barrier-crash";
+    k.names.add() = "state-leak";
+    k.names.add() = "in-process-crash";
+    k.names.add() = "build-crash";
+    k.names.add() = "matrix-equal";
+    k.names.add() = "machine-state";
+    k.names.add() = "program-modes";
+    k.names.add() = "named-runs";
+    k.names.add() = "progress";
+    k.names.add() = "compiler-modes";
+    k.names.add() = "selection";
+    k.names.add() = "failed-and-order";
+    k.names.add() = "crash-frames";
+    k.judge = judge;
+    k.context = &context;
+    k.forked = true;
+    return check_run(&k, o);
+}
+
+Suite acceptance_suite = {
+    .name = "s1-acceptance",
+    .about = "SEP-3 S1: the outcome catalogue run as a child at -j 1 and -j 6, "
+             "archive, show and JUnit against an independent table",
+    .run = run_suite};
+SuiteRegistration acceptance_registration(&acceptance_suite);
+
+} // namespace
+
+} // namespace vtest_suite
