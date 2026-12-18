@@ -1195,6 +1195,7 @@ static void macro_body_substitute_simple(pp::Context *p, const pp::Macro *m,
         p, r, n, m->name, 0,
         0); /* r[0] took the name's SOL/SPACE (the context's "first") */
     p->contexts[p->context_depth - 1].trailing_space = ngs;
+    p->contexts[p->context_depth - 1].location = eloc;
     pp::macro_table_disable(p, m->name);
 }
 
@@ -1251,6 +1252,7 @@ static int macro_body_substitute(pp::Context *p, const pp::Macro *m,
                  nf;
     pp::context_tokens_push(p, r, n, m->name, 0, 0);
     p->contexts[p->context_depth - 1].trailing_space = ngs;
+    p->contexts[p->context_depth - 1].location = eloc;
     pp::macro_table_disable(p, m->name);
     return 0;
 }

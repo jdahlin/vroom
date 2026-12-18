@@ -991,11 +991,9 @@ bool cplusplus_prefix_checked(const char *const *arguments, int count)
 bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count)
 {
     /* an image keeps the front end's memory, not the C preprocessor's */
-    bool reads = !port::image_zone_on && !port::image_zone_loaded;
-
-    for (int i = 0; i < count; i++)
-        reads &= strncmp(arguments[i], "-fcxx-dump=", 11) != 0;
-    return reads;
+    (void)arguments;
+    (void)count;
+    return !port::image_zone_on && !port::image_zone_loaded;
 }
 
 int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
