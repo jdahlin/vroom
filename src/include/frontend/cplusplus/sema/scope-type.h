@@ -68,6 +68,9 @@ class ScopeDeclaration : public Scope
     /* [basic.scope.param], [basic.scope.temp] */
     void declare_parameter_scope() const;
     void declare_template_scope() const;
+    /* not all its names are known from now on, for this subclause's reason
+       (the first reason stays) */
+    void declare_unknown_names(const char *subclause) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;

@@ -127,6 +127,12 @@ class Declared : public Node
     /* [class.access]: a member's */
     Access access() const;
     bool defined() const;
+    /* the chain of its declarations: 0 when it has none, else the first,
+       each followed by next_declaration (0 at the end) */
+    uint32_t first_declaration() const;
+    uint32_t next_declaration(uint32_t declaration) const;
+    /* the syntax of one of them */
+    SyntaxRef declaration_node(uint32_t declaration) const;
 
   protected:
     using Node::Node;
@@ -156,6 +162,20 @@ template <typename Handle> class Declaring : public Handle
     }
     Entity &record() const;
     SemanticAnalysis *writer{};
+};
+
+/* a held name or another declared entity whose reasons are recorded */
+class DeclaredDeclaration : public Declaring<Declared>
+{
+  public:
+    /* why a declaration that held the name was refused */
+    void declare_held_because(const char *subclause) const;
+    /* a name that member function templates hold: no entity of its own */
+    void declare_held_by_template() const;
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    using Declaring::Declaring;
 };
 
 } // namespace cplusplus::sema

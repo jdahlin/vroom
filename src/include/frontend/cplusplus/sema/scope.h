@@ -76,6 +76,13 @@ inline void ScopeDeclaration::declare_parameter_scope() const
 {
     record().parameter_scope = true;
 }
+inline void ScopeDeclaration::declare_unknown_names(const char *subclause) const
+{
+    record().unknown_names = true;
+    if (!entity().details().unknown_because[0])
+        writer->entity_table.set(record(), &EntityDetails::unknown_because,
+                                 subclause);
+}
 inline void ScopeDeclaration::declare_template_scope() const
 {
     record().template_scope = true;

@@ -3137,6 +3137,9 @@ class SemanticAnalysis
     sema::FunctionDeclaration new_function(uint32_t name, sema::Scope scope);
     /* the writer of an existing function's declaration */
     sema::FunctionDeclaration declaration_of(sema::Function f);
+    sema::DeclaredDeclaration declaration_of(sema::Declared d);
+    sema::ScopeDeclaration declaration_of(sema::Scope s);
+    sema::DeclaredDeclaration new_held_name(uint32_t name, sema::Scope scope);
     sema::VariableDeclaration new_variable(uint32_t name, sema::Scope scope);
     sema::TypedefDeclaration new_typedef(uint32_t name, sema::Scope scope);
     sema::NamespaceDeclaration new_namespace(uint32_t name, sema::Scope scope);

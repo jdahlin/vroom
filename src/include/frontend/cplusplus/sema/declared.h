@@ -35,6 +35,18 @@ inline bool Declared::defined() const
 {
     return entity().defined;
 }
+inline uint32_t Declared::first_declaration() const
+{
+    return entity().first_declaration;
+}
+inline uint32_t Declared::next_declaration(uint32_t declaration) const
+{
+    return current_analysis().entity_table.declaration(declaration).next;
+}
+inline SyntaxRef Declared::declaration_node(uint32_t declaration) const
+{
+    return current_analysis().entity_table.declaration(declaration).node;
+}
 template <typename Handle> inline Entity &Declaring<Handle>::record() const
 {
     return writer->entity_table[this->id];
@@ -57,6 +69,16 @@ inline void Declaring<Handle>::declare_linkage(Entity::Linkage declared) const
 template <typename Handle> inline void Declaring<Handle>::define() const
 {
     this->record().defined = true;
+}
+
+inline void
+DeclaredDeclaration::declare_held_because(const char *subclause) const
+{
+    writer->entity_table.set(record(), &EntityDetails::held_because, subclause);
+}
+inline void DeclaredDeclaration::declare_held_by_template() const
+{
+    record().held_by_template = true;
 }
 
 } // namespace cplusplus::sema
