@@ -214,6 +214,9 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                     return false;
                 }
             }
+        } else if (!strcmp(key, "units")) {
+            for (int i = 1; i < w.n; i++)
+                out->units.add() = w[i];
         } else if (!strcmp(key, "flags")) {
             for (int i = 1; i < w.n; i++) {
                 out->flags.add() = w[i];

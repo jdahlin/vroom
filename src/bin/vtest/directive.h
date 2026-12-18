@@ -8,6 +8,7 @@
  *   tags WORD...
  *   parametrize (a, b)                then one `//%   v1 v2` line per row (a bare `parametrize a` is one column)
  *   requires KEY=V[,V]...             os, arch, abi (lp64|llp64), opt: the case is dropped when one is unmet
+ *   units NAME...                     more sources of one program (cxx-run: src/test/cxx/run/units)
  *   flags TOKEN...                    argv tokens, split before ${a} is replaced by the row's value
  *   xfail bug=ID [when=opt:L|os:N|arch:N] [stage=S] [kind=K]
  *
@@ -46,6 +47,7 @@ struct DirectiveSpec {
     Array<char *> cells; /* rows of columns.n cells, flat */
     Array<char *> flags; /* unsubstituted tokens */
     Array<int> flag_lines;
+    Array<char *> units; /* more sources of the program, by name */
 
     int rows() const
     {

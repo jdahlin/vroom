@@ -15,8 +15,10 @@
  */
 #include "collect.h"
 #include "collector.h"
+#include "directive.h"
 #include "host-cpu.h"
 #include <host/posix.h>
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -168,6 +170,8 @@ struct RunContext {
     char *source;
     bool hosted;
     const char *cxx_library;
+    const DirectiveSpec *spec;
+    int row;
 };
 
 void run_declare(Test &test, const RunContext *ctx)
@@ -182,6 +186,7 @@ void run_declare(Test &test, const RunContext *ctx)
     Array<char *> own;
     directive_words(source, "cxx-run-flags", &own);
     directive_words(source, "cxx-run-vflags", &own);
+    directive_row_flags(*ctx->spec, ctx->row, &own);
     Array<char *> flags;
     common_flags(h, o, hosted, &flags);
     for (int i = 0; i < own.n; i++)
@@ -200,6 +205,8 @@ void run_declare(Test &test, const RunContext *ctx)
     test.compile(compile);
     Array<char *> units;
     directive_words(source, "cxx-run-units", &units);
+    for (char *u : ctx->spec->units)
+        units.add() = u;
     for (int u = 0; u < units.n; u++) {
         Array<char *> unit;
         for (int i = 0; i < flags.n; i++)
@@ -210,6 +217,9 @@ void run_declare(Test &test, const RunContext *ctx)
     }
     test.with_runtime().with_cxx_runtime();
     char *xfail = directive_text(source, "cxx-run-xfail");
+    if (!xfail)
+        if (const char *bug = directive_xfail(*ctx->spec, h, o))
+            xfail = text_dup(bug);
     if (xfail &&
         expect_arch) { /* an x86-64 gap that arm64 does not have: xfail-aarch64.tsv, NAME TAB pass TAB why */
         static Array<SkipEntry> passes;
@@ -264,9 +274,22 @@ void add_program(const Host &h, const Options &o, Collector &collector,
     Array<char *> own;
     directive_words(source, "cxx-run-flags", &own);
     directive_words(source, "cxx-run-vflags", &own);
+    DirectiveSpec spec;
+    char *directive_error = nullptr;
+    if (!directives_parse(source, path, &spec, &directive_error)) {
+        fprintf(stderr, "vtest: collection error: %s\n", directive_error);
+        exit(2);
+    }
+    for (char *f : spec.flags)
+        own.add() = f;
     bool hosted = false;
     for (int i = 0; i < own.n; i++)
         hosted |= !strcmp(own[i], "-fexceptions");
+    if (char *unmet = directive_unmet(spec, h, o)) {
+        collector.drop(text_format("%s: %s", name, unmet));
+        free(source);
+        return;
+    }
     const char *cxx_library = nullptr;
     if (hosted) { /* exceptions: libstdc++'s run time (the unwinder, __cxa_throw), the system's loader */
         cxx_library = cxx_library_find(h);
@@ -323,14 +346,22 @@ void add_program(const Host &h, const Options &o, Collector &collector,
         }
         free(needs);
     }
-    const RunContext ctx = {.h = &h,
-                            .o = &o,
-                            .name = name,
-                            .path = path,
-                            .source = source,
-                            .hosted = hosted,
-                            .cxx_library = cxx_library};
-    run_declare(collector.test(name).source(path), &ctx);
+    for (int row = 0; row < std::max(spec.rows(), 1); row++) {
+        const RunContext ctx = {.h = &h,
+                                .o = &o,
+                                .name = name,
+                                .path = path,
+                                .source = source,
+                                .hosted = hosted,
+                                .cxx_library = cxx_library,
+                                .spec = &spec,
+                                .row = row};
+        run_declare(collector
+                        .test(text_format("%s%s", name,
+                                          directive_row_suffix(spec, row)))
+                        .source(path),
+                    &ctx);
+    }
 }
 
 void collect_cxx_run(const Host &h, const Options &o, Collected *out)

@@ -789,7 +789,7 @@ tokens before `${a}` is replaced) and `xfail bug=ID [when=opt:L|os:N|arch:N] [st
 `parametrize`, a row of the wrong width, an unbound `${name}`, an orphan continuation and a malformed `xfail` are errors
 `FILE:LINE: message`.  The `directives` suite (`src/test/directives`, `--bless` rewrites the `.expect` files) checks what each
 file declares and each error.  The `vcc` suite reads the directives of its sources (`src/test/vcc/directive_rows.c`: a case per
-row, `requires` drops, `xfail when=` applies at the whole case).  Not built: `stage=` and `kind=` precision of an xfail (parsed and
+row, `requires` drops, `xfail when=` applies at the whole case); `cxx-run` reads them too, with a `units` key for the extra sources (`src/test/cxx/run/directive-rows.cpp`; its `cxx-run-*` comments still work, and the 3152 cases at -O0 are the same plus the two rows), and no test is converted yet.  Not built: `stage=` and `kind=` precision of an xfail (parsed and
 validated, the case still xfails as a whole), `${...}` in `requires`, quoted tokens, inline diagnostic ids, `tags` selection, the
 other suites' dialects (`cxx-run-*`, `diag-*`, `dg-*`, `abi`), the adapters for upstream corpora, and the VIR pass format.
 
