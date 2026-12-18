@@ -642,7 +642,13 @@ int all_main(int argc, char **argv)
                       return a.last_time > b.last_time;
                   return strcmp(a.name, b.name) < 0;
               });
-    int passed = 0, skipped = 0, failed = 0, next = 0, running_slots = 0;
+    int passed = 0, skipped = 0, failed = 0, deselected = 0, next = 0,
+        running_slots = 0;
+    bool selecting =
+        false; /* -k: a suite none of whose cases match is deselected, as pytest does, not skipped */
+    for (int i = 0; i < passed_on.n; i++)
+        if (!strcmp(passed_on[i], "-k"))
+            selecting = true;
     double total_time = 0;
     for (int i = 0; i < suites.n; i++)
         total_time += suites[i].last_time;
@@ -821,9 +827,11 @@ int all_main(int argc, char **argv)
                     last--;
                 needs = strstr(text, "fetch-testsuites") ||
                         strstr(last, "needs ") ||
-                        strstr(last, "no case collected");
+                        strstr(text, "no case collected");
             }
-            if (status != 0 && !needs) {
+            if (needs && selecting && strstr(text, "no case collected")) {
+                deselected++;
+            } else if (status != 0 && !needs) {
                 failed++;
                 failures.add() = a.name;
             } else if (needs) {
@@ -906,6 +914,8 @@ int all_main(int argc, char **argv)
         tally = text_format("%d failed, %s", failed, tally);
     if (skipped)
         tally = text_format("%s, %d skipped", tally, skipped);
+    if (deselected)
+        tally = text_format("%s, %d deselected", tally, deselected);
     tally = text_format("%s in %.2fs", tally, elapsed);
     rule(tally, '=');
     printf("%d suites; cases: %d passed, %d failed, %d xfail, %d dropped\n",
