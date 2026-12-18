@@ -10234,6 +10234,10 @@ class SemanticAnalysis
        accept the values of the template template-parameter's, whose types
        the earlier arguments of outer substitute; narrowing: an integral
        value of the template-parameter's is not one of the argument's */
+    enum class RelaxedMatch : uint8_t { Matches, Fails, Unknown };
+    RelaxedMatch relaxed_template_match(const FunctionTemplate &wanted,
+                                        const FunctionTemplate &given,
+                                        SyntaxRef &mismatch);
     bool template_parameters_accept(const FunctionTemplate &wanted,
                                     const FunctionTemplate &given,
                                     TemplateRef outer, uint32_t position,

@@ -808,14 +808,18 @@ AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
     record.is_class = true;
     record.is_parameter = true;
     VTRY(r, declare_template_parameters(n, inner, inner_scope, own, 0));
-    /* [temp.arg.template]/3 matches a placeholder parameter (auto *,
-       auto &) by deduction, which template_parameters_match does not do */
+    /* [temp.arg.template]/3 matches a placeholder parameter by deduction:
+       relaxed_template_match follows auto * (and auto and decltype(auto),
+       which have no declarator); a reference (auto &) is not followed */
     for (uint32_t k = 0; k < record.parameter_count; k++) {
         TemplateParameterParts y;
         EntityIndex inner_parameter =
             template_parameter_entities[record.first_parameter + k];
+        QualifiedType inner_type = entity_table[inner_parameter].type;
+        Type::Kind inner_kind = type_table[inner_type.unqualified()].kind;
         if (template_parameter_form(inner[k], y) && y.has_declarator &&
-            contains_placeholder(entity_table[inner_parameter].type))
+            contains_placeholder(inner_type) &&
+            inner_kind != Type::Kind::Pointer)
             return not_supported_because(n, "temp.arg.template",
                                          "a template template parameter with "
                                          "a placeholder declarator");
