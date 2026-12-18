@@ -11753,7 +11753,7 @@ class SemanticAnalysis
         QualifiedType target;
         /* a derived-to-base Conversion ([over.best.ics]/6, [conv.ptr]/3):
            its classes */
-        EntityIndex base_from = 0, base_to = 0;
+        Optional<sema::Class> base_from, base_to;
         /* a user-defined conversion sequence: the converting constructor
            ([over.ics.user]/1) */
         EntityIndex function = 0;

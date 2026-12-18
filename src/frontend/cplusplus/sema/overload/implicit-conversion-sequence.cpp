@@ -291,8 +291,8 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
                 return of_form(Sequence::Form::Unknown);
             /* [over.ics.rank]/4.4.3 and /4.4.6 order these as /4.4.4
                and /4.4.5 order D* to B*: the derived class first */
-            s.base_from = t.entity;
-            s.base_to = f.entity;
+            s.base_from = class_of(t.entity);
+            s.base_to = class_of(f.entity);
             return s;
         }
         return of_form(Sequence::Form::Unknown);
@@ -357,7 +357,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         s.qualification_after =
             static_cast<bool>(target_pointee.cv().without(pointee.cv()));
         if (fp.kind == Type::Kind::ClassType)
-            s.base_from = fp.entity;
+            s.base_from = class_of(fp.entity);
         return s;
     }
     /* [conv.ptr]/3: "A prvalue of type "pointer to cv D", where D is a
@@ -374,8 +374,8 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
                        ambiguous))
             return of_form(Sequence::Form::Bad);
         s.ambiguous_base = ambiguous;
-        s.base_from = fp.entity;
-        s.base_to = tp.entity;
+        s.base_from = class_of(fp.entity);
+        s.base_to = class_of(tp.entity);
         return s;
     }
     /* [diff.lex]/3: a string literal to char*, wchar_t* and so on (the
@@ -591,8 +591,8 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
                 s.ambiguous_base = ambiguous;
                 s.identity = false;
                 s.rank = 2;
-                s.base_from = c2;
-                s.base_to = c1;
+                s.base_from = class_of(c2);
+                s.base_to = class_of(c1);
             }
         } else {
             /* /5.1.2, /5.3.2, /5.4.1: only a user-defined conversion binds */
@@ -817,8 +817,8 @@ SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
     if (c != owner) {
         s.identity = false;
         s.rank = 2;
-        s.base_from = c;
-        s.base_to = owner;
+        s.base_from = class_of(c);
+        s.base_to = class_of(owner);
     }
     return s;
 }
