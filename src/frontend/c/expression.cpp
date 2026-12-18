@@ -1459,7 +1459,16 @@ CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
             best = s, nbest = 1;
             memcpy(br.data(), r.data(), args->n * sizeof(int));
         } else if (better == worse) {
-            nbest++;
+            /* clang: equal conversions, the one with more enable_if attributes wins (glibc's "prefer this overload") */
+            int have = c->attr[c->syms[s].attrs].enable_if,
+                held = c->attr[c->syms[best].attrs].enable_if;
+
+            if (!better && have > held) {
+                best = s, nbest = 1;
+                memcpy(br.data(), r.data(), args->n * sizeof(int));
+            } else if (have == held) {
+                nbest++;
+            }
         }
     }
     if (!best) {

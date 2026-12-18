@@ -1378,7 +1378,7 @@ static inline uint32_t typedef_sugar_declared(cc::Context *c, uint32_t td,
 static inline bool attribute_is_empty(const Attrs *a)
 {
     const auto *p = reinterpret_cast<const unsigned char *>(a);
-    unsigned o = a->prio | a->tlsmodel | a->fmtarg;
+    unsigned o = a->prio | a->tlsmodel | a->fmtarg | a->enable_if;
 
     for (size_t i = 0; i <= offsetof(Attrs, unavail); i++)
         o |= p[i];
