@@ -1875,6 +1875,22 @@ int main(int argc, char **argv)
             printf("bad: %s\n", detail);
         return !ok;
     }
+    /* `vtest` alone, or `vtest -j 4 -O 1 ...` (options first), is `vtest all ...`: collect and run, as pytest does */
+    bool bare = argc == 1;
+    if (argc > 1 && argv[1][0] == '-' && strcmp(argv[1], "--run") &&
+        strcmp(argv[1], "--list-runs") && strcmp(argv[1], "-h") &&
+        strcmp(argv[1], "--help"))
+        bare = true;
+    if (bare) {
+        char **all_argv = static_cast<char **>(
+            calloc(static_cast<size_t>(argc) + 2, sizeof(char *)));
+        all_argv[0] = argv[0];
+        all_argv[1] = const_cast<char *>(
+            "all"); // const_cast: argv is mutable text, never written
+        for (int i = 1; i < argc; i++)
+            all_argv[i + 1] = argv[i];
+        return vtest_suite::all_main(argc + 1, all_argv);
+    }
     if (argc > 1 && !strcmp(argv[1], "all"))
         return vtest_suite::all_main(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "prune"))
