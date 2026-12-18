@@ -62,9 +62,6 @@ struct PchPrefix {
 };
 bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out);
 void pch_prefix_close(PchPrefix *p);
-/* the memory image beside a recipe (doc/PLAN-pch.md P3): the recipe's
-   hash when every input it lists still has its size and mtime, else 0 */
-unsigned long long pch_recipe_current(const char *cwd, const char *path);
 
 /* one -E job; argv[0] is ignored.  Returns the exit status. */
 int job_run(int argc, char **argv, const driver::Environment *env);

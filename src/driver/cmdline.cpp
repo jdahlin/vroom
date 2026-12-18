@@ -1196,8 +1196,6 @@ constexpr OptionDef option_defs[] = {
     opt_ignore(OptionGroup::Pch, "-building-pch-with-obj"),
     opt_ignore(OptionGroup::Pch, "-fpch-instantiate-templates"),
     opt_ignore(OptionGroup::Pch, "-fno-pch-timestamp"),
-    opt_help(OptionGroup::Pch, "-fpch-image", nullptr,
-             "Use or write a mapped memory image beside a PCH recipe."),
 
     /* Linker forwarding (parsed by vlink) */
     opt_help(OptionGroup::Link, "-Wl,ARG,...", nullptr,
