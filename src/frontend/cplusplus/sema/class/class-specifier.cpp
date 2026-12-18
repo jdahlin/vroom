@@ -734,14 +734,14 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             /* (X itself may be a nested class: X::Y::Z, a
                specialization's where a template's member is being defined
                for it) */
-            EntityIndex around = entity_table[q.entity].enclosing;
-            while (!is_namespace(declared_or_none(around)) &&
+            sema::Scope around = scope_at(entity_table[q.entity].enclosing);
+            while (!around.namespace_scope(*this) &&
                    entity_table[around].kind == Entity::Kind::ClassType &&
                    (!entity_table[around].instantiation || instantiation_depth))
-                around = entity_table[around].enclosing;
+                around = around.parent(*this);
             if (!declared ||
                 entity_table[q.entity].kind != Entity::Kind::ClassType ||
-                !is_namespace(declared_or_none(around))) {
+                !around.namespace_scope(*this)) {
                 /* the class this would define is not known to be
                    incomplete from here on */
                 if (declared) {
@@ -3028,10 +3028,11 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     if (node.is(SyntaxKind::FunctionDefinition,
                 SyntaxKind::MemberDeclaration) &&
         abbreviated_function(node)) {
-        EntityIndex top = c.enclosing(*this);
-        while (top && entity_table[top].kind == Entity::Kind::ClassType)
-            top = entity_table[top].enclosing;
-        if (is_namespace(declared_or_none(top)))
+        sema::Scope top = c.enclosing(*this);
+        while (!top.global() &&
+               entity_table[top].kind == Entity::Kind::ClassType)
+            top = top.parent(*this);
+        if (top.namespace_scope(*this))
             return member_function_template(c, node, node, access);
     }
     if (SyntaxRef id = conversion_function_id_of(node))
@@ -4279,10 +4280,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
            time, which passes the site's __builtin_source_location() */
         if (entity_table[function].name && named(declared_of(e), "current") &&
             named(c, "source_location")) {
-            EntityIndex around = c.enclosing(*this);
-            while (around && entity_table[around].inline_)
-                around = entity_table[around].enclosing;
-            if (scope_at(around).std_namespace(*this))
+            sema::Scope around = c.enclosing(*this);
+            while (!around.global() && entity_table[around].inline_)
+                around = around.parent(*this);
+            if (around.std_namespace(*this))
                 entity_table[function].immediate = false;
         }
         if (definition)

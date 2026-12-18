@@ -92,10 +92,11 @@ AnalysisResult SemanticAnalysis::closure_member_friend(SyntaxRef n,
                         PreprocessingOpOrPunc::LeftParenthesis) &&
             is_operator(tokens[t + 2],
                         PreprocessingOpOrPunc::RightParenthesis)) {
-            EntityIndex op = entity_table[closure].details().call_operator;
+            Optional<sema::Declared> op =
+                declared_or_none(entity_table[closure].details().call_operator);
             if (op) {
-                befriend(c, declared_of(op));
-                befriend_template(c, declared_of(op));
+                befriend(c, op.value());
+                befriend_template(c, op.value());
             }
             break;
         }
