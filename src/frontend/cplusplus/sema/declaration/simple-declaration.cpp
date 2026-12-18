@@ -2567,7 +2567,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* [dcl.array]/7: an array of unknown bound completed by its
            initializer, whether or not what follows is analysed */
         entity_table[declared_entity].type = type;
-        declared_names.back().type = type;
+        /* (not the last name: a lambda in the initializer declared its own) */
+        for (size_t k = declared_names.size(); k-- > 0;)
+            if (declared_names[k].entity == declared_entity) {
+                declared_names[k].type = type;
+                break;
+            }
     }
     /* [stmt.ranged]/1: "= *begin" reads the variable begin, which is not
        usable in constant expressions ([expr.const]) */

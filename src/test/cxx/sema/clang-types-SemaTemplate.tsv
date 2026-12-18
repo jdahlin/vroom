@@ -1615,6 +1615,7 @@ D	198:13	int[3]
 D	205:6	void (int)
 D	218:8	void ()
 D	237:8	void ()
+D	266:8	float (*)(float &&)
 D	277:7	int
 D	289:5	int ()
 D	319:5	int ()
@@ -4558,8 +4559,10 @@ E	110:19-110:36	lvalue	const bool
 E	111:18-111:35	lvalue	const bool
 E	131:14-131:25	prvalue	void
 @	SemaTemplate/pr52909.cpp	-std=c++20
+D	34:6	auto
 E	34:10-34:18	prvalue	int
 @	SemaTemplate/pr52909.cpp	-std=c++23
+D	34:6	auto
 E	34:10-34:18	prvalue	int
 @	SemaTemplate/pr52970.cpp	-std=c++11
 D	23:16	bool (...)
@@ -4973,6 +4976,9 @@ D	135:7	int
 D	143:7	int
 D	144:7	int
 D	151:7	int
+D	166:10	int
+D	167:10	bool
+D	168:10	char
 D	171:11	int
 D	172:11	int
 D	173:11	bool

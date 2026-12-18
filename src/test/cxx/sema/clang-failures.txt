@@ -1,9 +1,6 @@
 # failures of vtest suite cxx-sema on clang's C++ tests that are known (xfail): KIND TEST OPTIONS: reason.
 # --check fails on a failure not listed here and on a listed one that passes now: fix it, then
 # `vtest suite cxx-sema --bless` in the same commit.  Never add a line to hide a regression.
-claims SemaCXX/constant-expression-cxx2b.cpp -std=c++20 -Wno-c++23-extensions: the declaration at 148:22: `m` is no `int`, clang `const int`
-claims SemaCXX/constant-expression-cxx2b.cpp -std=c++23 -Wpre-c++23-compat: the declaration at 148:22: `m` is no `int`, clang `const int`
-claims SemaCXX/init-priority-attr.cpp -std=gnu++17 -DSYSTEM: the declaration at 50:5: `main` is no `int ()`, clang `int`
 claims SemaCXX/ms-ptr-qualifiers.cpp -std=gnu++17 -fms-extensions: the declaration at 5:22: `B` is no `int * const`, clang `int *`
 claims SemaCXX/ms-ptr-qualifiers.cpp -std=gnu++17 -fms-extensions: the declaration at 8:22: `C` is no `int * const`, clang `__sptr __ptr32 int *`
 claims SemaCXX/nullability.cpp -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs: the declaration at 39:37: `nonnull_int_ptr_3` is no `std::nullptr_t`, clang `int`
