@@ -1132,6 +1132,7 @@ AnalysisResult SemanticAnalysis::declare(
     }
     if (prior && kind == Entity::Kind::Function &&
         entity_table[prior].kind == Entity::Kind::Function) {
+        const sema::Function prior_function = function_of(prior);
         /* [ext:gnu_attributes] [impl.clang] a function with clang's
            enable_if is another than one of the same parameters without */
         EntityIndex same = {};
@@ -1157,7 +1158,7 @@ AnalysisResult SemanticAnalysis::declare(
                         declaration, "class.friend",
                         "a friend-declared function that cannot join the "
                         "overload set");
-                sema::Function last = last_overload(function_or_none(prior));
+                sema::Function last = last_overload(prior_function);
                 entity_table.set(entity_table[last],
                                  &EntityDetails::next_overload, u.index());
                 entity_table.set(entity_table[u], &EntityDetails::hidden_type,
