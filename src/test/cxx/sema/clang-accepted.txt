@@ -1623,7 +1623,6 @@ CXX/over/over.oper/over.literal/p5.cpp:9 -std=c++11
 CXX/over/over.oper/over.literal/p8.cpp:11 -std=c++11
 CXX/over/over.oper/over.oper.general/p1.cpp:126 -std=c++20 -Wno-unused
 CXX/over/over.over/p2-resolve-single-template-id.cpp:44 -std=gnu++17 -Wno-bool-conversion
-CXX/over/over.over/p4.cpp:16 -std=gnu++17
 CXX/special/class.copy/p11.0x.copy.cpp:75 -std=c++11
 CXX/special/class.copy/p11.0x.move.cpp:112 -std=c++11
 CXX/special/class.copy/p11.0x.move.cpp:18 -std=c++11
