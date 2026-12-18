@@ -9,6 +9,7 @@
 #include "collect.h"
 #include "option.h"
 #include "run-record.h"
+#include "collector.h"
 #include "port/clock.h"
 #include "port/task.h"
 #include <algorithm>
@@ -1149,11 +1150,19 @@ int suite_main(int argc, char **argv)
                     c.xfail = text_dup(g.why);
         }
     }
+    /* the suite's cases are the tests of a Collector like any other suite's: one declaration of each id (a duplicate is a
+       collection error), the same expansion that `--collect-only` and the run archive list */
+    Collector collector;
+    for (int i = 0; i < all.cases.n; i++)
+        collector.test(all.cases[i].name);
+    Array<Instance> instances;
+    Array<char *> collector_dropped;
+    collector.expand(&instances, &collector_dropped);
     Array<Case> cases;
-    for (int i = 0; i < all.cases.n; i++) {
-        if (matches_filter(o, all.cases[i].name))
+    /* (a test without axes has one instance, in declaration order: instance k is case k) */
+    for (int i = 0; i < instances.n && i < all.cases.n; i++)
+        if (matches_filter(o, instances[i].id))
             cases.add() = all.cases[i];
-    }
     double collected = port::clock_seconds();
     RunRecord record;
     /* (a snapshot suite opens its archive itself, once: a second open would truncate the first's selection) */
