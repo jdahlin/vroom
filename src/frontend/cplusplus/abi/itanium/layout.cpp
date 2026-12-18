@@ -978,7 +978,7 @@ const char *ClassLayout::finalization()
 
 } // namespace
 
-const char *itanium_class_layout(SemanticAnalysis &analysis, EntityIndex c)
+const char *itanium_class_layout(SemanticAnalysis &analysis, sema::Class c)
 {
     ClassLayout layout(analysis, c);
     const char *rule = layout.initialization();

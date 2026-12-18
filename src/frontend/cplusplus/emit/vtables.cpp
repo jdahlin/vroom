@@ -55,7 +55,7 @@ uint32_t CEmitter::vtable(EntityIndex k, TokenIndex at)
     /* (its vcall and vbase offsets are not laid out: the record's layout
        refuses it too, but a key function alone never lays the record out) */
     OwnedBuffer name;
-    if (!abi().vtable(k, name.get()))
+    if (!abi().vtable(analysis.class_of(k), name.get()))
         return fail("a virtual table whose symbol is not mangled", at);
     const Entity &x = analysis.entity_table[k];
     /* [abi:vague-vtable]: a template specialization's tables, and those of
@@ -266,7 +266,7 @@ uint32_t CEmitter::vtt_define(EntityIndex k, uint32_t table, int storage,
                               uint32_t flags, TokenIndex at)
 {
     OwnedBuffer name;
-    if (!abi().vtt(k, name.get()))
+    if (!abi().vtt(analysis.class_of(k), name.get()))
         return fail("a VTT whose symbol is not mangled", at);
     VttLayout layout;
     vtable_layout.vtt_of(k, layout);
@@ -293,7 +293,8 @@ uint32_t CEmitter::vtt_define(EntityIndex k, uint32_t table, int storage,
             continue;
         }
         name.clear();
-        if (!abi().construction_vtable(k, t.base_offset, t.k, name.get()))
+        if (!abi().construction_vtable(analysis.class_of(k), t.base_offset,
+                                       analysis.class_of(t.k), name.get()))
             return fail("a construction virtual table whose symbol is not "
                         "mangled yet",
                         at);
