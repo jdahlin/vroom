@@ -17,6 +17,8 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_DECLARED_TYPE_H
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_DECLARED_TYPE_H
 
+#include "frontend/cplusplus/sema/ambient.h"
+
 namespace cplusplus
 {
 class SemanticAnalysis;

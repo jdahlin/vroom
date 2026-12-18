@@ -1000,8 +1000,10 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     {
         /* pp_open lexes the main file: a full identifier table ends the job. */
         static thread_local jmp_buf jo;
+        const void *saved_cxx_binding = cplusplus_analysis_binding_save();
         if (setjmp(jo)) {
             common::job_jb = nullptr;
+            cplusplus_analysis_binding_restore(saved_cxx_binding);
             job->status = common::job_failure_status();
             job_cleanup(job, br);
             return job->status;
@@ -1009,6 +1011,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         common::job_jb = &jo;
         p = pp::pp_open(&job->pp_options);
         common::job_jb = nullptr;
+        VCHECK(cplusplus_analysis_binding_save() == saved_cxx_binding);
     }
     if (!p) {
         job->status = 1;
@@ -1023,8 +1026,10 @@ static VNOINLINE int job_run_one(int argc, char **argv,
 
     jmp_buf jb;
     pp::fatal_jump_set(p, &jb);
+    const void *saved_cxx_binding = cplusplus_analysis_binding_save();
     if (setjmp(jb)) {
         common::job_jb = nullptr;
+        cplusplus_analysis_binding_restore(saved_cxx_binding);
         job->status = common::job_failure_status();
         if (job->output_temporary_fd >= 0) {
             port::file_close(job->output_temporary_fd);
@@ -1034,6 +1039,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     } else {
         common::job_jb = &jb;
         job_execute(job, p, env, argc, argv);
+        VCHECK(cplusplus_analysis_binding_save() == saved_cxx_binding);
     }
 
     common::job_jb = nullptr;

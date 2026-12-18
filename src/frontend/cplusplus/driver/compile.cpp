@@ -577,6 +577,7 @@ static int analyse_translation_unit(
     OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
                                                   diagnostics);
     SemanticAnalysis &analysis = *analysis_object;
+    sema::AnalysisBinding analysis_binding(analysis);
     analysis.record_claims = request.phase() == DumpPhase::Analysis;
     const char *path = o->path;
     uint32_t answered = UINT32_MAX;
@@ -1023,19 +1024,22 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
     built->analysis = new (cplusplus::OwnedPlacement{}, storage)
         cplusplus::SemanticAnalysis(*built->tree, *built->tokens, *built->parse,
                                     *built->diagnostics);
-    (*built->analysis).begin_translation_unit();
-    (*built->analysis)
-        .analyse_declarations((*built->prefix_nodes).data(),
-                              (*built->prefix_nodes).size());
-    (*built->analysis).instantiate_so_far(built->prefix_early);
-    built->answered = (*built->analysis).allocation_names_answered;
-    (*built->analysis)
-        .note_prefix_end((*built->tokens).made(), built->prefix_lazy);
-    (*built->analysis).note_inert_candidates();
-    (*built->tokens).pp.hide_prefix_files();
-    (*built->tokens).freeze(true);
-    (*built->analysis).type_table.freeze(true);
-    (*built->analysis).entity_table.freeze_details(true);
+    {
+        cplusplus::sema::AnalysisBinding analysis_binding(*built->analysis);
+        (*built->analysis).begin_translation_unit();
+        (*built->analysis)
+            .analyse_declarations((*built->prefix_nodes).data(),
+                                  (*built->prefix_nodes).size());
+        (*built->analysis).instantiate_so_far(built->prefix_early);
+        built->answered = (*built->analysis).allocation_names_answered;
+        (*built->analysis)
+            .note_prefix_end((*built->tokens).made(), built->prefix_lazy);
+        (*built->analysis).note_inert_candidates();
+        (*built->tokens).pp.hide_prefix_files();
+        (*built->tokens).freeze(true);
+        (*built->analysis).type_table.freeze(true);
+        (*built->analysis).entity_table.freeze_details(true);
+    }
     /* a prefix that advances __COUNTER__ would start each member further on
        than its own includes do */
     if ((*built->diagnostics).error_count || pp::counter_value(p)) {
@@ -1132,6 +1136,7 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
         OwnedObject<SemanticAnalysis> analysis_object(tree, tokens, parse,
                                                       diagnostics);
         SemanticAnalysis &analysis = *analysis_object;
+        cplusplus::sema::AnalysisBinding analysis_binding(analysis);
         analysis.share_from(*prefix->analysis);
         OwnedArray<NodeIndex> prefix_nodes;
         prefix_nodes.clone_from(*prefix->prefix_nodes);
@@ -1192,4 +1197,15 @@ void cplusplus_prefix_destroy(struct CplusplusPrefix *prefix)
     cplusplus::heap_free(prefix);
     if (context)
         pp::pp_close(context);
+}
+
+const void *cplusplus_analysis_binding_save(void)
+{
+    return cplusplus::sema::active_analysis;
+}
+
+void cplusplus_analysis_binding_restore(const void *saved)
+{
+    cplusplus::sema::active_analysis =
+        static_cast<const cplusplus::SemanticAnalysis *>(saved);
 }

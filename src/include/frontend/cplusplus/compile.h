@@ -100,6 +100,11 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
                                   pp::Context *p, const cc::Options *co);
 void cplusplus_prefix_destroy(struct CplusplusPrefix *prefix);
 
+/* Opaque save/restore of the C++ front end's thread-local analysis binding
+   across setjmp/longjmp job recovery points (doc/SEP-1.md S1). */
+const void *cplusplus_analysis_binding_save(void);
+void cplusplus_analysis_binding_restore(const void *saved);
+
 /* the text of a file that the front end reads in place of the file's on
    disk, or NULL to read it: vpp --rename-symbol's edited files, read by
    every translation unit of its second pass.  Set while no translation unit

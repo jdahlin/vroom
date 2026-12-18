@@ -8,8 +8,8 @@ Companion to `PLAN-sema-handles.md`.
 | Stage | Description | State |
 |---|---|---|
 | S0 | Inventory and baseline | done |
-| S1 | Bind the analysis before changing any calls | in progress |
-| S2 | Prove isolation and measure a pilot | pending |
+| S1 | Bind the analysis before changing any calls | done |
+| S2 | Prove isolation and measure a pilot | in progress |
 | S3 | Migrate entity queries | pending |
 | S4 | Remove read-only parameters across modules | pending |
 | S5 | Acceptance and cleanup | pending |
