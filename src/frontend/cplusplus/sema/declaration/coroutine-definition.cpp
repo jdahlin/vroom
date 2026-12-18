@@ -145,7 +145,7 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
                           "expr.await");
     const Entity &x = entity_table[f];
     if (x.name == name_of(tokens, "main") && !x.nonstatic_member &&
-        scope_at(x.enclosing).global())
+        scope_at(x.enclosing).is_global())
         return ill_formed(n, "the function main shall not be a coroutine",
                           "basic.start.main");
     if (x.special == Entity::SpecialMember::Constructor)
