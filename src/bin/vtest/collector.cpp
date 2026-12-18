@@ -110,6 +110,27 @@ Test &Test::probe_argument(const char *argument)
     return *this;
 }
 
+Test &Test::native(std::initializer_list<const char *> flags, bool plain_ok)
+{
+    recipe_.native = true;
+    recipe_.plain_ok = plain_ok;
+    for (const char *f : flags)
+        recipe_.native_flags.add() = f;
+    return *this;
+}
+
+Test &Test::native_flag(const char *flag)
+{
+    recipe_.native_flags.add() = flag;
+    return *this;
+}
+
+Test &Test::settings_from_source()
+{
+    recipe_.settings = true;
+    return *this;
+}
+
 Test &Test::xfail(const char *item)
 {
     recipe_.xfail = item;
@@ -469,7 +490,7 @@ static char *axis_substitute(const char *text, const Instance &instance)
     return out;
 }
 
-int collector_cases(const char *suite, Collector &collector, const Host &,
+int collector_cases(const char *suite, Collector &collector, const Host &host,
                     const Options &o, Collected *out)
 {
     Array<Instance> instances;
@@ -493,9 +514,36 @@ int collector_cases(const char *suite, Collector &collector, const Host &,
             collection_error(
                 instance.test,
                 "has no source: a recipe test names its main source");
-        Case &c = case_add(out, suite, instance.id, r.source, o, true, true);
-        if (r.expectation)
-            c.expect_path = text_dup(r.expectation);
+        Case *made = nullptr;
+        if (r.native) {
+            Array<char *> flags;
+            for (const char *f : r.native_flags)
+                flags.add() = axis_substitute(f, instance);
+            if (collector.skips_)
+                made = table_case_add(host, o, out, *collector.skips_, suite,
+                                      instance.id, r.source, flags, r.plain_ok);
+            else
+                made = &native_case_add(host, o, out, suite, instance.id,
+                                        r.source, flags, false, r.plain_ok);
+            if (!made)
+                continue;
+            if (r.settings) {
+                size_t length = 0;
+                char *text = file_text(r.source, &length);
+                case_settings_read(made, text);
+                free(text);
+            }
+            if (r.expectation) {
+                if (file_exists(r.expectation))
+                    expectation_read(r.expectation, &made->expect);
+                made->expect_path = text_dup(r.expectation);
+            }
+        } else {
+            made = &case_add(out, suite, instance.id, r.source, o, true, true);
+            if (r.expectation)
+                made->expect_path = text_dup(r.expectation);
+        }
+        Case &c = *made;
         for (const Test::OwnedProbe &spec : r.probes) {
             Array<char *> argv;
             for (const char *a : spec.argv)

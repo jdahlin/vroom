@@ -19,6 +19,7 @@
 #define VCC_BIN_VTEST_COLLECTOR_H
 
 #include "check.h"
+#include "collect.h"
 #include "fixture.h"
 #include <initializer_list>
 #include <stdio.h>
@@ -91,6 +92,14 @@ class Test
     Test &probe_argument(
         const char *
             argument); /* one more argument on the last probe's command line (a computed argv) */
+    /* a native test: compiled with the suite's shared C flags plus FLAGS (and the runtime), run on this host; the source's
+       vcc-require/vcc-stdin/vcc-args/vcc-timeout comments apply when `settings_from_source` */
+    Test &native(std::initializer_list<const char *> flags,
+                 bool plain_ok = false);
+    Test &native_flag(
+        const char
+            *flag); /* one more flag of a native test (a computed list) */
+    Test &settings_from_source();
     Test &xfail(const char *item);   /* a known failure: the TODO.md item */
     Test &timeout(int milliseconds); /* the case's limit */
     Test &output_free();             /* only the exit status is checked */
@@ -128,6 +137,8 @@ class Test
         const char *copy_directory = nullptr;
     };
     struct Recipe {
+        bool native = false, plain_ok = false, settings = false;
+        Array<const char *> native_flags;
         const char *source = nullptr;
         const char *expectation = nullptr;
         Array<OwnedProbe> probes;
@@ -161,6 +172,11 @@ class Collector
     {
         suite_drops_.add() = text_dup(why);
     }
+    /* the suite's skip table (skip.tsv): a recipe test it names is dropped or marked xfail by collector_cases */
+    void skip_table(Array<SkipEntry> *table)
+    {
+        skips_ = table;
+    }
     FixtureSet &fixtures()
     {
         return fixtures_;
@@ -176,6 +192,7 @@ class Collector
                                const Options &, Collected *);
     Array<Test *> tests_ = {};
     Array<char *> suite_drops_ = {};
+    Array<SkipEntry> *skips_ = nullptr;
     FixtureSet fixtures_ = {};
     friend int collector_run(const char *, Collector &, InstanceJudge, void *,
                              const Options &, bool);
