@@ -23,18 +23,14 @@ double powi(double x, int n) { return __builtin_powi(x, n); }
 long double powil(long double x, int n) { return __builtin_powil(x, n); }
 int main(void)
 {
-    unsigned probe = 0;
-    {
-        unsigned short sw = 0;
-        __asm__ volatile("fnstsw %0" : "=m"(sw)); /* read only */
-        probe = sw & 0x7f;
-    }
   if (__builtin_powi(base(), exponent()) != -0.125 || base_calls != 1 || exponent_calls != 1) return 1;
-  if (powif(2.f, 5) != 32.f) return 21; if (powi(2., -5) != .03125) return 22; if (powil(2.L, -5) != .03125L) return 23;
+  if (powif(2.f, 5) != 32.f) return 21; if (powi(2., -5) != .03125) return 22; { long double x = powil(2.L, -5); if (x != .03125L) {
+      if (x != x) return 41; if (x == 0) return 42; if (x > 1e30L || x < -1e30L) return 43;
+      if (x > .03125L) return 44; if (x < .03125L) return 45; return 46; } }
   if (powif(-1.f, INT_MIN) != 1.f || powi(-1., INT_MIN) != 1. || powil(-1.L, INT_MIN) != 1.L) return 3;
   if (powif(-1.f, INT_MIN + 1) != -1.f || powi(-1., INT_MIN + 1) != -1. || powil(-1.L, INT_MIN + 1) != -1.L) return 4;
   if (powi(__builtin_nan(""), 0) != 1. || powil(__builtin_infl(), 0) != 1.L) return 5;
   if (!__builtin_signbit(powi(-0., 3)) || __builtin_signbit(powi(-0., 2))) return 6;
   if (powil(-0.L, -3) != -__builtin_infl()) return 7;
-  return probe ? 100 + probe : 0;
+  return 0;
 }

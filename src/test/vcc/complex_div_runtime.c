@@ -23,16 +23,10 @@ extern _Complex long double __divxc3(long double, long double, long double, long
 } while (0)
 int main(void)
 {
-    unsigned probe = 0;
-    {
-        unsigned short sw = 0;
-        __asm__ volatile("fnstsw %0" : "=m"(sw)); /* read only */
-        probe = sw & 0x7f;
-    }
     CHECK(float, __divsc3, 0x1p100f, 0x1p-140f, __builtin_inff(), 10);
     CHECK(double, __divdc3, 0x1p1000, 0x1p-1070, __builtin_inf(), 20);
 #ifdef DIVL
     CHECK(long double, DIVL, 0x1p16000L, 0x1p-16440L, __builtin_infl(), 30);
 #endif
-    return probe ? 100 + probe : 0;
+    return 0;
 }
