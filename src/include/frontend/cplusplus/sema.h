@@ -2963,6 +2963,9 @@ namespace cplusplus
 class SemanticAnalysis
 {
   public:
+    /* the translation unit is a module unit (a module keyword among its
+       tokens, found by module_keyword_seen) */
+    bool module_keyword_found = false;
     /* [dcl.init.general]/15-16: the form of an initialization (clang's
        InitializationKind) */
     enum class InitForm : uint8_t { Copy, Direct, CopyList, DirectList };
@@ -4980,7 +4983,10 @@ class SemanticAnalysis
     AnalysisResult coroutine_start(SyntaxRef n, TokenIndex at);
     AnalysisResult coroutine_finish(SyntaxRef definition);
     bool module_keyword_seen();
-    bool module_keyword_scanned = false, module_keyword_found = false;
+    bool module_keyword_scanned = false, module_interface_found = false;
+    /* an export-declaration's declarations are analysed */
+    bool exporting = false;
+    AnalysisResult export_declaration(SyntaxRef d);
     AnalysisResult promise_static_call(SyntaxRef n, sema::Class c,
                                        uint32_t name,
                                        OwnedArray<ExpressionMeaning> &arguments,

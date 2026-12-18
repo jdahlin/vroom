@@ -1160,6 +1160,32 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                           "template",
                           "dcl.constexpr");
     if (items.empty() && s.declares_class) {
+        /* [dcl.pre]/5: without a declarator the decl-specifier-seq "shall
+           introduce one or more names": an unnamed enumeration introduces
+           none when it has no enumerator either (clang's "does not declare
+           anything", an error under -pedantic-errors) */
+        for (SyntaxElement c : specifiers.elements()) {
+            if (!c.is(SyntaxKind::EnumSpecifier))
+                continue;
+            bool named = false;
+            for (SyntaxElement h : SyntaxRef(c.index()).elements()) {
+                if (h.is_identifier() || h.is(SyntaxKind::EnumeratorList,
+                                              SyntaxKind::EnumeratorDefinition,
+                                              SyntaxKind::Enumerator))
+                    named = true;
+                if (!h.is(SyntaxKind::EnumHead))
+                    continue;
+                for (SyntaxElement part : SyntaxRef(h.index()).elements())
+                    if (part.is_identifier() ||
+                        part.is(SyntaxKind::EnumHeadName))
+                        named = true;
+            }
+            if (!named &&
+                extension_used(DiagnosticId::SemaUnnamedEnumerationNoDeclarator,
+                               declaration.first_token()) !=
+                    AnalysisResult::WellFormed)
+                return AnalysisResult::IllFormed;
+        }
         /* [dcl.pre]/5: a class declared: a storage class or other
            specifier with it is [dcl.pre]/5's "ill-formed" or clang's
            warning, not analysed */

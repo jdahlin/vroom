@@ -39457,6 +39457,13 @@ E	50:16-50:17	-
 E	51:11-51:13	lvalue	int
 @	CXX/module/module.interface/p3.cpp	-std=c++20 -pedantic-errors
 D	6:19	int
+D	34:14	-
+D	37:38	-
+D	39:20	-
+D	55:18	-
+E	10:22-10:26	-
+E	15:17-15:21	-
+E	55:22-55:23	-
 @	CXX/module/module.interface/p5.cpp	-std=c++2a -pedantic-errors
 D	5:5	int
 D	6:12	int
@@ -39470,6 +39477,7 @@ D	29:17	void ()
 D	32:11	int
 @	CXX/module/module.interface/p6.cpp	-std=c++20
 D	48:6	void ()
+D	52:13	-
 D	53:6	void ()
 D	55:6	void ()
 D	87:5	int
