@@ -58,13 +58,14 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         const sema::Class cls =
             class_of(type_table[operand.type.unqualified()].entity);
         require_complete(cls);
-        OwnedArray<EntityIndex> functions, templates;
+        OwnedArray<sema::Function> functions;
+        OwnedArray<EntityIndex> templates;
         QualifiedType to;
         unsigned pointers = 0;
         bool followed = visible_conversion_functions(cls, functions, templates);
         /* (clang skips conversion function templates here) */
         if (followed)
-            for (EntityIndex f : functions) {
+            for (sema::Function f : functions) {
                 if (entity_table[f].explicit_)
                     continue;
                 QualifiedType result =

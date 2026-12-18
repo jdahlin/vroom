@@ -11945,7 +11945,7 @@ class SemanticAnalysis
        in a nearer class hides, appended to out; false when one is a
        template, which analysis does not follow */
     bool visible_conversion_functions(
-        sema::Class c, OwnedArray<EntityIndex> &out,
+        sema::Class c, OwnedArray<sema::Function> &out,
         Optional<OwnedArray<EntityIndex> &> templates = {});
     /* (implicit_only: [over.match.copy]/1.2, [over.match.ref]/1.1 a
        copy-initialization's, whose explicit templates are no candidates
@@ -11955,7 +11955,7 @@ class SemanticAnalysis
                                                  QualifiedType a);
     bool deduce_conversion_templates(
         const OwnedArray<EntityIndex> &conv_templates, QualifiedType to,
-        OwnedArray<EntityIndex> &candidates, bool implicit_only = false);
+        OwnedArray<sema::Function> &candidates, bool implicit_only = false);
     /* conversion function template g is declared explicit (not
        explicit(bool)) */
     bool conversion_template_explicit(TemplateRef g);

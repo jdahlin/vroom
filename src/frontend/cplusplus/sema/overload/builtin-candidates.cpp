@@ -150,13 +150,14 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
             add_builtin_types(m, types);
         return AnalysisResult::WellFormed;
     }
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<EntityIndex> templates;
     if (!visible_conversion_functions(class_of(t.entity), functions, templates))
         return not_supported_because(n, "over.built",
                                      "a built-in operator on a class whose "
                                      "conversion functions are unknown");
     size_t arithmetic = 0;
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         if (entity_table[f].explicit_)
             continue;
         const ExpressionMeaning yields =
@@ -408,12 +409,13 @@ AnalysisResult SemanticAnalysis::builtin_candidates(
 AnalysisResult SemanticAnalysis::surrogate_candidates(
     SyntaxRef n, sema::Class c, OwnedArray<OverloadCandidate> &candidates)
 {
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<EntityIndex> templates;
     if (!visible_conversion_functions(c, functions, templates))
         return not_supported_because(n, "over.call.object",
                                      "a call of an object whose conversion "
                                      "functions are unknown");
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         if (entity_table[f].explicit_)
             continue;
         const ExpressionMeaning yields =

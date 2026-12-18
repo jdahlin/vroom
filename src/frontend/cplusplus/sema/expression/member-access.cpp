@@ -1062,12 +1062,13 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
            conversion function of exactly that type, of the class or a
            base; with no template among them, none of that type is no
            member (clang: "no member named 'operator long'") */
-        OwnedArray<EntityIndex> visible, visible_templates;
+        OwnedArray<sema::Function> visible;
+        OwnedArray<EntityIndex> visible_templates;
         const sema::Class cls = class_of(c);
         bool named =
             !visible_conversion_functions(cls, visible, visible_templates) ||
             !visible_templates.empty();
-        for (EntityIndex v : visible)
+        for (sema::Function v : visible)
             if (signature(v).result() == conversion_target)
                 named = true;
         /* ([impl.clang] a class kept with an ill-formed member function may

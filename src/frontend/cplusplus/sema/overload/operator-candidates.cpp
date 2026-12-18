@@ -60,7 +60,8 @@ bool SemanticAnalysis::converts_to_non_class(sema::Class c,
     }
     /* (a template beside a plain conversion function is not among its
        overloads) */
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<EntityIndex> templates;
     if (!visible_conversion_functions(c, functions, templates))
         return true;
     for (EntityIndex held : templates)

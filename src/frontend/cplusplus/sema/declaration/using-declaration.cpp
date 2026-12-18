@@ -327,13 +327,14 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
             n, "namespace.udecl",
             "a using of a conversion function of a class not found as a base");
     const sema::Class c = defining_class.value();
-    OwnedArray<EntityIndex> functions, templates;
+    OwnedArray<sema::Function> functions;
+    OwnedArray<EntityIndex> templates;
     if (!visible_conversion_functions(class_of(q.entity), functions, templates))
         return not_supported_because(
             n, "namespace.udecl",
             "a using of a conversion function that is not known");
     bool named = false;
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         if (signature(f).result() != type)
             continue;
         if (!accessible(declared_of(f), class_or_none(c)))
