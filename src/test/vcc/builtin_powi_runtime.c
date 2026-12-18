@@ -23,6 +23,7 @@ double powi(double x, int n) { return __builtin_powi(x, n); }
 long double powil(long double x, int n) { return __builtin_powil(x, n); }
 int main(void)
 {
+    unsigned probe = 0;
     {
         unsigned short cw = 0;
         unsigned char env[28] = {0};
@@ -30,7 +31,7 @@ int main(void)
         __asm__ volatile("fnstenv %0" : "=m"(env));
         __asm__ volatile("fldenv %0" : : "m"(env));
         if (cw != 0x37f) return 101;
-        if ((env[4] | env[5] << 8) & 0x3f) return 102; /* status: exceptions */
+        probe = (env[4] | env[5] << 8) & 0x7f; /* status: exceptions, stack fault */
         if (((env[4] | env[5] << 8) >> 11 & 7) != 0) return 103; /* top */
         if ((env[8] | env[9] << 8) != 0xffff) return 104; /* tags: all empty */
     }
@@ -41,5 +42,5 @@ int main(void)
   if (powi(__builtin_nan(""), 0) != 1. || powil(__builtin_infl(), 0) != 1.L) return 5;
   if (!__builtin_signbit(powi(-0., 3)) || __builtin_signbit(powi(-0., 2))) return 6;
   if (powil(-0.L, -3) != -__builtin_infl()) return 7;
-  return 0;
+  return probe ? 100 + probe : 0;
 }

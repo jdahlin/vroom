@@ -23,6 +23,7 @@ extern _Complex long double __divxc3(long double, long double, long double, long
 } while (0)
 int main(void)
 {
+    unsigned probe = 0;
     {
         unsigned short cw = 0;
         unsigned char env[28] = {0};
@@ -30,7 +31,7 @@ int main(void)
         __asm__ volatile("fnstenv %0" : "=m"(env));
         __asm__ volatile("fldenv %0" : : "m"(env));
         if (cw != 0x37f) return 101;
-        if ((env[4] | env[5] << 8) & 0x3f) return 102; /* status: exceptions */
+        probe = (env[4] | env[5] << 8) & 0x7f; /* status: exceptions, stack fault */
         if (((env[4] | env[5] << 8) >> 11 & 7) != 0) return 103; /* top */
         if ((env[8] | env[9] << 8) != 0xffff) return 104; /* tags: all empty */
     }
@@ -39,5 +40,5 @@ int main(void)
 #ifdef DIVL
     CHECK(long double, DIVL, 0x1p16000L, 0x1p-16440L, __builtin_infl(), 30);
 #endif
-    return 0;
+    return probe ? 100 + probe : 0;
 }
