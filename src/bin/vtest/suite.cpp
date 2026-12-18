@@ -276,7 +276,7 @@ void usage()
         "       vtest suite SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
         "[--timeout MS] [-d OUTDIR]\n"
         "                         [--junit FILE] [--bless] [--keep] [--full] "
-        "[--isolate] [--coverage FILE] [-q] "
+        "[--isolate] [--coverage FILE] [--by-std] [-q] "
         "[--pie|--pic]\n"
         "                         [--msvc-root DIR]  the Windows target, run "
         "by Wine\n"
@@ -592,6 +592,8 @@ int suite_main(int argc, char **argv)
             o.pic = "-fPIE";
         else if (!strcmp(argv[i], "--pic"))
             o.pic = "-fPIC";
+        else if (!strcmp(argv[i], "--by-std"))
+            o.by_std = true;
         else if (!strcmp(argv[i], "--why"))
             o.why = true;
         else if (!strcmp(argv[i], "--bless"))

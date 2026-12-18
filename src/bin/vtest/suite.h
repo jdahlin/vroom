@@ -234,6 +234,8 @@ struct Options {
     int jobs = 0;
     int timeout_milliseconds = 20000;
     bool why = false, list = false, bless = false, keep = false, quiet = false;
+    bool by_std =
+        false; /* --by-std: cxx-sema's verdicts per -std, as a table */
     const char *junit = nullptr;
     /* --msvc-root: on x86-64 Linux, build for the Windows target against this msvc-wine install, run by Wine */
     const char *msvc_root = nullptr;
