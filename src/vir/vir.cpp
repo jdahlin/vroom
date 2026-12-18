@@ -879,8 +879,12 @@ static void debug_value_renumber(const vir::Function *f, vir::DebugValue d,
         out[(*count)++] = d;
 }
 
-bool canon_dominated(vir::Function *f, const uint32_t *replaced,
-                     bool reverse_postorder)
+/* canon_dominated with the question whether there is a replacement map answered at compile
+   time: Editor::finish always has one, vir::canon never (its two sweeps then read and write
+   operands without the map's load and its tests) */
+template <bool HasMap>
+static bool canon_sweep(vir::Function *f, const uint32_t *replaced,
+                        bool reverse_postorder)
 {
     vir::Context *x = vir::context_get();
     uint32_t n = f->block_count, np = 0, *rpo = nullptr, *order = nullptr,
@@ -959,7 +963,7 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced,
                 while ((p = vir::operand_iterator_next(&it))) {
                     uint32_t v = *p;
 
-                    if (replaced && v < f->insn_count)
+                    if (HasMap && v < f->insn_count)
                         v = replaced[v];
                     if (v >= f->insn_count || tmp[v] != 0xffffffffu ||
                         !vir::opcode_is_constant(f->insns[v].op))
@@ -1058,7 +1062,7 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced,
                 while ((p = vir::operand_iterator_next(&iv))) {
                     uint32_t v = *p;
 
-                    if (replaced && v < f->insn_count)
+                    if (HasMap && v < f->insn_count)
                         v = replaced[v];
 
                     if (v < f->insn_count && tmp[v] != 0xffffffffu) {
@@ -1122,6 +1126,14 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced,
     f->valid = vir::
         VirValidDom; /* renumbered above; the predecessor lists are built when asked for */
     return true;
+}
+
+bool canon_dominated(vir::Function *f, const uint32_t *replaced,
+                     bool reverse_postorder)
+{
+    if (replaced)
+        return vir::canon_sweep<true>(f, replaced, reverse_postorder);
+    return vir::canon_sweep<false>(f, replaced, reverse_postorder);
 }
 
 /* ---------------- units ---------------- */
