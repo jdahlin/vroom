@@ -532,7 +532,7 @@ AnalysisResult SemanticAnalysis::extension_used(DiagnosticId id, TokenIndex at,
                                                 const char *argument)
 {
     DiagnosticSeverity severity = diagnostics.severity_at_token(id, at.index());
-    /* [ext:clang_sfinae_narrowing] clang's narrowing error is a substitution
+    /* [impl.clang] clang's narrowing error is a substitution
        failure whatever header it is in (libc++'s variant converting
        constructor tests list-initialization from the argument) */
     /* (not when -Wno-error=narrowing made it a warning: clang goes on) */
