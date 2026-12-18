@@ -45,6 +45,10 @@ void x64_vir_asm_operand_set(X64VirContext *context, X64AsmOperand *o,
         return;
     case A64AsmOperandMemory:
         o->kind = X64AsmOperandMemory;
+        if (r == vir::VirRegisterNone) { /* a local's slot: from the frame */
+            o->lvalue = x64_vir_memory_operand(context, v, 0);
+            return;
+        }
         o->lvalue = CodegenLvalue{.kind = CodegenLvalueRegister,
                                   .register_number = x64_vir_asm_register(r)};
         return;

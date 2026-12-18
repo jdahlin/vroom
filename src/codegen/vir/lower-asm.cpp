@@ -1202,6 +1202,12 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
     vir::Target target = vir::Target::A64Linux;
     if (x64)
         target = vir::Target::X8664linux;
+    /* r12 is a realigned frame's base for a local's address: a statement that
+       names it (a register variable or clobber) addresses locals by register */
+    bool names_r12 = clobbered_integer >> R12 & 1;
+    for (uint32_t i = 0; i < nops; i++)
+        if (plan[i].kind == A64AsmOperandRegister && plan[i].reg == R12)
+            names_r12 = true;
     /* registers: every operand its own, the register variables' as bound */
     for (uint32_t i = 0; i < nops; i++) {
         AsmPlan *o = &plan[i];
@@ -1243,6 +1249,19 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             if (!o->bits)
                 continue;
             clobbered_integer |= 1u << o->reg;
+        }
+        /* x86-64: a memory operand that is a local's slot is addressed from
+           the frame, `disp(%rsp)`, with no register for its address (the
+           lowering prints it as the loads and stores do), as clang does: a
+           statement with a dozen of them (FFmpeg's CABAC) would run out */
+        if (x64 && !names_r12 && o->kind == A64AsmOperandMemory) {
+            const vir::Insn &address = e->vir_builder->f.insns[o->value];
+
+            if (address.op == vir::Op::Slotaddr && !address.c &&
+                address.b < e->vir_builder->f.slot[address.a].size) {
+                o->reg = vir::VirRegisterNone;
+                continue;
+            }
         }
         if (o->kind == A64AsmOperandRegister || o->kind == A64AsmOperandMemory)
             o->reg = asm_register_take(e, &used);
