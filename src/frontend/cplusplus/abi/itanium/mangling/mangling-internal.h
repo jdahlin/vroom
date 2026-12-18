@@ -260,7 +260,7 @@ class ItaniumMangler
         return true;
     }
     /* [abi:mangling-special-vtables]: <special-name> ::= TV <type> */
-    bool vtable_name(EntityIndex c)
+    bool vtable_name(sema::Class c)
     {
         enc.write(Terminal::UnderscoreZMangledName);
         enc.write(Terminal::TVVirtualTable);
@@ -268,7 +268,7 @@ class ItaniumMangler
     }
     /* [abi:mangling-special-vtables]: <special-name> ::= TT <type>, the VTT
        ([abi:vtable-ctor-vtt]) */
-    bool vtt_name(EntityIndex c)
+    bool vtt_name(sema::Class c)
     {
         enc.write(Terminal::UnderscoreZMangledName);
         enc.write(Terminal::TTVtt);
@@ -276,8 +276,8 @@ class ItaniumMangler
     }
     /* [[impl.clang]] a construction virtual table ([abi:vtable-ctor]):
        TC <type> <offset> _ <base type>, the base's at offset in c */
-    bool construction_vtable_name(EntityIndex c, uint64_t offset,
-                                  EntityIndex base)
+    bool construction_vtable_name(sema::Class c, uint64_t offset,
+                                  sema::Class base)
     {
         enc.write(Terminal::UnderscoreZMangledName);
         enc.write(Terminal::TCConstructionVirtualTable);
@@ -487,8 +487,8 @@ class ItaniumMangler
     void keep_local_entity_ordinal(EntityIndex e, uint64_t ordinal) const;
     uint64_t local_class_ordinal(EntityIndex c, EntityIndex function) const;
     void local_class_discriminator(EntityIndex c, EntityIndex function);
-    bool closure_type_name(EntityIndex c);
-    bool explicit_head(EntityIndex c) const;
+    bool closure_type_name(sema::Class c);
+    bool explicit_head(sema::Class c) const;
     bool closure_numbered(EntityIndex c) const;
     /* writes "d [<number>] _" for a closure type or a class of one that is in a default argument, [abi:mangling-scope] */
     void default_argument_scope(EntityIndex local_class);

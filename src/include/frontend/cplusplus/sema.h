@@ -12957,15 +12957,15 @@ bool itanium_typeinfo_name(const SemanticAnalysis &analysis,
 /* [abi:mangling-special-vtables]: the symbol of class c's virtual table
    (_ZTV <type>) */
 bool itanium_vtable_name(const SemanticAnalysis &analysis,
-                         const Preprocessor &pp, EntityIndex c,
+                         const Preprocessor &pp, sema::Class c,
                          common::Buffer *out);
 /* its VTT's (_ZTT <type>, [abi:vtable-ctor-vtt]) and the construction
    virtual table of its base at offset (_ZTC <type> <offset> _ <base>) */
 bool itanium_vtt_name(const SemanticAnalysis &analysis, const Preprocessor &pp,
-                      EntityIndex c, common::Buffer *out);
+                      sema::Class c, common::Buffer *out);
 bool itanium_construction_vtable_name(const SemanticAnalysis &analysis,
-                                      const Preprocessor &pp, EntityIndex c,
-                                      uint64_t offset, EntityIndex base,
+                                      const Preprocessor &pp, sema::Class c,
+                                      uint64_t offset, sema::Class base,
                                       common::Buffer *out);
 /* [abi:mangling-special-guards]: the guard variable of variable e's
    initialization (_ZGV <encoding>) */
