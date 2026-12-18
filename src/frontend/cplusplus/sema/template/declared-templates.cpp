@@ -333,6 +333,25 @@ VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only,
     return 0;
 }
 
+/* a variable declaration's declarator-id N::v, plain or with an initializer
+   (no ptr-operators or array): the nested-name-specifier N::, else 0 */
+static SyntaxRef variable_declarator_nested(SyntaxRef declaration,
+                                            uint32_t skip)
+{
+    SyntaxTail parts(declaration, skip);
+    if (parts.size() != 3)
+        return 0;
+    SyntaxElement q = parts[1];
+    if (q.is(SyntaxKind::InitDeclarator) && q.size())
+        q = first_element(q.elements());
+    if (!q.is(SyntaxKind::QualifiedId) || q.size() != 2)
+        return 0;
+    SyntaxElement nested = first_element(q.elements());
+    if (!nested.is(SyntaxKind::NestedNameSpecifier))
+        return 0;
+    return nested;
+}
+
 /* a template-declaration whose declaration is a simple-declaration */
 AnalysisResult
 SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
@@ -407,8 +426,12 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
             return variable_partial_specialization(t, s, id, qualifier);
         /* [temp.static]/1: a static data member of a class template,
            defined outside it */
-        if (out_of_class_variable_member(s))
+        if (out_of_class_variable_member(s)) {
+            if (SyntaxRef nested = variable_declarator_nested(s, lead))
+                if (explicit_specialization_nominated(t, nested))
+                    return variable_template_definition(t, s);
             return member_definition_of_template(t, s);
+        }
         return variable_template_definition(t, s);
     }
     /* [temp.class.spec]/1: a partial specialization of a variable
@@ -434,8 +457,15 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
     }
     /* [temp.static]/1: a static data member of a class template defined
        outside it without an initializer (template<class T> int S<T>::m;) */
-    if (s.size() == 3 + gnu_before && out_of_class_variable_member(s))
+    if (s.size() == 3 + gnu_before && out_of_class_variable_member(s)) {
+        /* [temp.expl.spec]/5: a member of an explicit specialization is
+           defined as a normal class's (template<class E, class T> const T
+           A<void>::v;) */
+        if (SyntaxRef nested = variable_declarator_nested(s, gnu_before))
+            if (explicit_specialization_nominated(t, nested))
+                return variable_template_definition(t, s);
         return member_definition_of_template(t, s);
+    }
     /* [temp.fct]/1: a function template's declaration (template<class T>
        T f(T);), one declarator not in an init-declarator-list */
     /* [temp.pre]/1: a variable template without an initializer
