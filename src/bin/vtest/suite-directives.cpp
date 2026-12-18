@@ -29,14 +29,10 @@ const char *or_text(const char *value, const char *fallback)
 
 char *describe(const DirectiveSpec &spec)
 {
-    Host h = {};
-    h.os = "linux";
-    h.cpu = "x86_64";
-    h.native_triple = "x86_64-linux-gnu";
-    Options at2 = {};
-    at2.level = "-O2";
-    Options at0 = {};
-    at0.level = "-O0";
+    const Host h = {
+        .cpu = "x86_64", .os = "linux", .native_triple = "x86_64-linux-gnu"};
+    const Options at2 = {.level = "-O2"};
+    const Options at0 = {.level = "-O0"};
     char *text = text_format("kind=%s\ntags=", or_text(spec.kind, ""));
     for (int i = 0; i < spec.tags.n; i++) {
         const char *comma = ",";
@@ -71,7 +67,7 @@ char *judge(void *context, const Instance &instance)
         return text_format("%s: unreadable", path);
     DirectiveSpec spec;
     char *error = nullptr;
-    char *got;
+    char *got = nullptr;
     if (directives_parse(source, instance.test, &spec, &error))
         got = describe(spec);
     else
@@ -95,8 +91,8 @@ char *judge(void *context, const Instance &instance)
 
 int run_suite(const Host &h, const Options &o)
 {
-    Context context = {text_format("%s/src/test/directives", h.source_root),
-                       &o};
+    Context context = {
+        .dir = text_format("%s/src/test/directives", h.source_root), .o = &o};
     Collector collector;
     char **names = nullptr;
     for (const char *suffix : {".c", ".vir"}) {

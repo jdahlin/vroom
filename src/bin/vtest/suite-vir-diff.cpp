@@ -30,12 +30,13 @@ char *judge_fixture(const char *path)
     if (vir::diff_form_is(
             text)) /* already in diff form: vir-diff's own check is the projection of what virtest reads */
         return nullptr;
-    char *input = nullptr, *expected = nullptr, *error = nullptr, *diff;
+    char *input = nullptr, *expected = nullptr, *error = nullptr,
+         *diff = nullptr;
     if (!vir_legacy_split(text, &input, &expected, &error))
         return text_format("%s: %s", path, error);
     if (!vir_diff_make(input, expected, &diff, &error))
         return text_format("%s: %s", path, error);
-    char *in2, *ex2;
+    char *in2 = nullptr, *ex2 = nullptr;
     if (!vir_diff_project(diff, &in2, &ex2, &error))
         return text_format("%s: %s", path, error);
     if (strcmp(in2, input))
@@ -51,7 +52,7 @@ char *judge_fixture(const char *path)
 
 char *judge_markers()
 {
-    char *diff, *error = nullptr;
+    char *diff = nullptr, *error = nullptr;
     if (vir_diff_make("-x\n", "y\n", &diff, &error))
         return text_dup("a marker in the input was accepted");
     if (vir_diff_make("x\n", "+y\n", &diff, &error))
@@ -61,7 +62,8 @@ char *judge_markers()
 
 char *judge_mutation()
 {
-    char *diff, *error = nullptr, *in, *ex, *in2, *ex2;
+    char *diff = nullptr, *error = nullptr, *in = nullptr, *ex = nullptr,
+         *in2 = nullptr, *ex2 = nullptr;
     if (!vir_diff_make("a\nb\nc\n", "a\nB\nc\n", &diff, &error))
         return error;
     if (strcmp(diff, "a\n-b\n+B\nc\n"))

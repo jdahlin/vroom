@@ -322,7 +322,7 @@ void directive_row_flags(const DirectiveSpec &spec, int row, Array<char *> *out)
         for (int c = 0; c < spec.columns.n; c++) {
             char *name = text_format("${%s}", spec.columns[c]);
             const char *value = spec.cells[row * spec.columns.n + c];
-            char *found;
+            char *found = nullptr;
             while ((found = strstr(text, name)))
                 text = text_format("%.*s%s%s", static_cast<int>(found - text),
                                    text, value, found + strlen(name));
