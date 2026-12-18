@@ -25,7 +25,16 @@ int main(void)
 {
   if (__builtin_powi(base(), exponent()) != -0.125 || base_calls != 1 || exponent_calls != 1) return 1;
   if (powif(2.f, 5) != 32.f) return 21; if (powi(2., -5) != .03125) return 22; { long double x = powil(2.L, -5); if (x != .03125L) {
-      if (x != x) return 41; if (x == 0) return 42; if (x > 1e30L || x < -1e30L) return 43;
+      unsigned short cw = 0, sw = 0, cw2;
+      __asm__ volatile("fnstcw %0" : "=m"(cw));
+      __asm__ volatile("fnstsw %0" : "=m"(sw));
+      if (cw != 0x37f) return 63;
+      if ((sw >> 11 & 7) != 0) return 64; /* top of stack not 0 */
+      __asm__ volatile("fninit");
+      x = powil(2.L, -5);
+      if (x == .03125L) return 61;
+      __asm__ volatile("fnstcw %0" : "=m"(cw2));
+      if (x != x) return 62; if (x == 0) return 42; if (x > 1e30L || x < -1e30L) return 43;
       if (x > .03125L) return 44; if (x < .03125L) return 45; return 46; } }
   if (powif(-1.f, INT_MIN) != 1.f || powi(-1., INT_MIN) != 1. || powil(-1.L, INT_MIN) != 1.L) return 3;
   if (powif(-1.f, INT_MIN + 1) != -1.f || powi(-1., INT_MIN + 1) != -1. || powil(-1.L, INT_MIN + 1) != -1.L) return 4;
