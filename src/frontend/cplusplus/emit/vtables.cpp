@@ -9,10 +9,10 @@ namespace cplusplus::emission
 /* [abi:vtable-components]: the array of class k's virtual table: the
    offset to top, the RTTI pointer (null with -fno-rtti), then a
    function pointer per slot */
-cc::AstQualifiedType CEmitter::vtable_type(EntityIndex k)
+cc::AstQualifiedType CEmitter::vtable_type(sema::Class k)
 {
     TableSpec t;
-    t.k = analysis.class_of(k);
+    t.k = k;
     t.layout = t.k;
     return cc::ast_builder_type_array(c, pointer_to(void_type),
                                       vtable_layout.table_length(t), true);
@@ -22,7 +22,7 @@ cc::AstQualifiedType CEmitter::vtable_type(EntityIndex k)
    VTT and type_info of a class that an explicit instantiation declaration
    names (or a member class of one) are the unit's with the definition, with
    or without a key function */
-bool CEmitter::tables_elsewhere(EntityIndex k) const
+bool CEmitter::tables_elsewhere(sema::Class k) const
 {
     if (class_internal(k))
         return false;
@@ -44,26 +44,24 @@ bool CEmitter::tables_elsewhere(EntityIndex k) const
  * that they link as one, in a COMDAT group (as an inline function's,
  * symbol_linkage).  A class without linkage has a local one.
  */
-uint32_t CEmitter::vtable(EntityIndex k, TokenIndex at)
+uint32_t CEmitter::vtable(sema::Class k, TokenIndex at)
 {
     if (vtables[k])
         return vtables[k];
-    Optional<const DynamicClass &> d =
-        analysis.dynamic_of(analysis.class_of(k));
+    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     if (!d)
         return fail("the virtual table of a class that is not dynamic", at);
     /* (its vcall and vbase offsets are not laid out: the record's layout
        refuses it too, but a key function alone never lays the record out) */
     OwnedBuffer name;
-    if (!abi().vtable(analysis.class_of(k), name.get()))
+    if (!abi().vtable(k, name.get()))
         return fail("a virtual table whose symbol is not mangled", at);
     const Entity &x = analysis.entity_table[k];
     /* [abi:vague-vtable]: a template specialization's tables, and those of
        a key function declared inline after the class, are emitted where
        used */
     EntityIndex key = d->key_function;
-    if (key && ((x.instantiation &&
-                 !analysis.is_explicit_specialization(analysis.class_of(k))) ||
+    if (key && ((x.instantiation && !analysis.is_explicit_specialization(k)) ||
                 analysis.entity_table[key].inline_))
         key = {};
     bool elsewhere = tables_elsewhere(k);
@@ -88,7 +86,7 @@ uint32_t CEmitter::vtable(EntityIndex k, TokenIndex at)
     cc::ast_builder_toplevel(c, s);
     if (here) {
         TableSpec t;
-        t.k = analysis.class_of(k);
+        t.k = k;
         t.layout = t.k;
         if (!table_definition(t, s, at))
             return 0;
@@ -252,7 +250,7 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
  * table", and the VTT with them, with the virtual table's linkage
  * ([impl.clang]: _ZTT <type>, _ZTC <type> <offset> _ <base type>).
  */
-uint32_t CEmitter::vtt(EntityIndex k, TokenIndex at)
+uint32_t CEmitter::vtt(sema::Class k, TokenIndex at)
 {
     if (!vtable(k, at))
         return 0;
@@ -262,14 +260,14 @@ uint32_t CEmitter::vtt(EntityIndex k, TokenIndex at)
     return vtts[k];
 }
 
-uint32_t CEmitter::vtt_define(EntityIndex k, uint32_t table, int storage,
+uint32_t CEmitter::vtt_define(sema::Class k, uint32_t table, int storage,
                               uint32_t flags, TokenIndex at)
 {
     OwnedBuffer name;
-    if (!abi().vtt(analysis.class_of(k), name.get()))
+    if (!abi().vtt(k, name.get()))
         return fail("a VTT whose symbol is not mangled", at);
     VttLayout layout;
-    vtable_layout.vtt_of(analysis.class_of(k), layout);
+    vtable_layout.vtt_of(k, layout);
     cc::AstQualifiedType vp = pointer_to(void_type);
     cc::AstQualifiedType array =
         cc::ast_builder_type_array(c, vp, layout.entries.size(), true);
@@ -293,8 +291,7 @@ uint32_t CEmitter::vtt_define(EntityIndex k, uint32_t table, int storage,
             continue;
         }
         name.clear();
-        if (!abi().construction_vtable(analysis.class_of(k), t.base_offset, t.k,
-                                       name.get()))
+        if (!abi().construction_vtable(k, t.base_offset, t.k, name.get()))
             return fail("a construction virtual table whose symbol is not "
                         "mangled yet",
                         at);

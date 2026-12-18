@@ -1041,24 +1041,24 @@ codegen::SymbolIndex CEmitter::base_symbol_of(EntityIndex e)
 
 codegen::SymbolIndex CEmitter::vtt_symbol_of(EntityIndex k)
 {
-    return {.index = this->vtt(k, TokenIndex())};
+    return {.index = this->vtt(analysis.class_of(k), TokenIndex())};
 }
 
 bool CEmitter::sub_vtt(EntityIndex k, EntityIndex b, uint32_t *index)
 {
-    return this->base_sub_vtt(k, b, *index);
+    return this->base_sub_vtt(analysis.class_of(k), b, *index);
 }
 
 uint32_t CEmitter::vtt_group(EntityIndex k, uint32_t group)
 {
-    return this->vtt_group_index(k, group);
+    return this->vtt_group_index(analysis.class_of(k), group);
 }
 
 codegen::SymbolIndex CEmitter::address_point(EntityIndex k, uint32_t group,
                                              int64_t *offset)
 {
     CEmitter *l = this;
-    uint32_t s = l->vtable(k, TokenIndex());
+    uint32_t s = l->vtable(analysis.class_of(k), TokenIndex());
     if (!s)
         return {};
     TableSpec t;
@@ -1318,7 +1318,7 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
         uint32_t sym = 0;
         int64_t extra_addend = 0;
         if (r.target.kind == RawObjectTarget::Kind::VirtualTable) {
-            sym = vtable(r.target.entity, r.target.at);
+            sym = vtable(analysis.class_of(r.target.entity), r.target.at);
             if (!sym)
                 return false;
             cc::ast_builder_symbol_flags_add(c, sym, cc::AstSymbolFlagUsed);
@@ -1790,7 +1790,8 @@ bool CEmitter::translation_unit()
             continue;
         Optional<const DynamicClass &> d = analysis.dynamic_of(klass.value());
         if (d && d->key_function &&
-            analysis.entity_table[d->key_function].defined && !vtable(k, {}))
+            analysis.entity_table[d->key_function].defined &&
+            !vtable(klass.value(), {}))
             return false;
         /* [temp.explicit]/10, [impl.clang]: an explicit instantiation
            definition of a polymorphic class emits its virtual table, though
@@ -1798,7 +1799,7 @@ bool CEmitter::translation_unit()
            instantiation, libc++'s _LIBCPP_HIDE_FROM_ABI ones) uses it */
         if (d && analysis.entity_table[k].details().explicitly_instantiated ==
                      EntityDetails::InstantiationKind::Definition) {
-            uint32_t table = vtable(k, {});
+            uint32_t table = vtable(klass.value(), {});
             if (!table)
                 return false;
             cc::ast_builder_symbol_keep(c, table);

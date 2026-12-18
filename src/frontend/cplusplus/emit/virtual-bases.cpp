@@ -7,11 +7,11 @@ namespace cplusplus::emission
 
 /* [abi:vtable-ctor-vtt]: a virtual base's is one of the virtual VTTs,
    which only the complete object variants pass */
-bool CEmitter::base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const
+bool CEmitter::base_sub_vtt(sema::Class k, EntityIndex b, uint32_t &index) const
 {
     const Entity &base = analysis.entity_table[b];
     const sema::Class of = analysis.base_class_of(b);
-    const sema::Class derived = analysis.class_of(k);
+    const sema::Class derived = k;
     index = UINT32_MAX;
     if (!of.has_virtual_bases())
         return true;
@@ -24,10 +24,10 @@ bool CEmitter::base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const
     return index != UINT32_MAX;
 }
 
-uint32_t CEmitter::vtt_group_index(EntityIndex k, uint32_t group) const
+uint32_t CEmitter::vtt_group_index(sema::Class k, uint32_t group) const
 {
     VttLayout layout;
-    vtable_layout.vtt_of(analysis.class_of(k), layout);
+    vtable_layout.vtt_of(k, layout);
     for (uint32_t i = 0; i < layout.entries.size(); i++)
         if (!layout.entries[i].table && layout.entries[i].group == group)
             return i;
@@ -247,9 +247,8 @@ bool CEmitter::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
         return false;
     if (!define)
         return true;
-    EntityIndex k = x.enclosing;
-    Optional<const DynamicClass &> d =
-        analysis.dynamic_of(analysis.class_of(k));
+    const sema::Class k = x.enclosing.to_class();
+    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     if (!d || !d->deallocation) {
         fail("a deleting destructor without a deallocation function", at);
         return false;
@@ -292,7 +291,7 @@ bool CEmitter::complete_variant(EntityIndex e)
         return definition_body(e, complete, 1);
     /* no C body: the class's VTT and the base object destructor, which
            the direct builder calls */
-    uint32_t table = vtt(x.enclosing, body.at);
+    uint32_t table = vtt(x.enclosing.to_class(), body.at);
     uint32_t base = symbol(e, body.at, 2);
     if (!table || !base)
         return false;
