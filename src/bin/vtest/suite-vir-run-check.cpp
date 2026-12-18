@@ -785,6 +785,7 @@ int run_suite(const Host &h, const Options &o)
 
 Suite run_check_suite = {
     .name = "vir-run-check",
+    .covers = "src/vir",
     .about =
         "VIR's interpreter against natively called functions (x86-64, arm64)",
     .run = run_suite};

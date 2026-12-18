@@ -352,9 +352,11 @@ int run_asm(const Host &h, const Options &o)
     return check_run(&asm_cases, o);
 }
 
-Suite asm_suite = {.name = "asm-shape",
-                   .about = "C in, assembly checked (src/test/asm-shape)",
-                   .run = run_asm};
+Suite asm_suite = {
+    .name = "asm-shape",
+    .covers = "src/arch/a64 src/arch/x64 src/codegen src/test/asm-shape",
+    .about = "C in, assembly checked (src/test/asm-shape)",
+    .run = run_asm};
 SuiteRegistration asm_registration(&asm_suite);
 
 } // namespace

@@ -171,11 +171,14 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
             }
 }
 
-Suite bitint_suite = {.name = "bitint",
-                      .about = "wide _BitInt operations, float conversions, "
-                               "static values and calling convention",
-                      .collect = collect_bitint,
-                      .native_c = true};
+Suite bitint_suite = {
+    .name = "bitint",
+    .covers = "src/frontend/c src/test/bitint src/test/bitint-abi "
+              "src/test/bitint/generated src/test/c90 src/test/extint",
+    .about = "wide _BitInt operations, float conversions, "
+             "static values and calling convention",
+    .collect = collect_bitint,
+    .native_c = true};
 SuiteRegistration bitint_registration(&bitint_suite);
 
 } // namespace

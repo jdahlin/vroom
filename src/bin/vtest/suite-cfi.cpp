@@ -83,12 +83,14 @@ void collect_cfi(const Host &h, const Options &o, Collected *out)
         text_format("%s/src/test/gcc-torture/execute", h.source_root));
 }
 
-Suite cfi_suite = {.name = "cfi",
-                   .about =
-                       "unwind tables: one FDE per function, .text unchanged, "
-                       "the frame record",
-                   .collect = collect_cfi,
-                   .snapshot = true};
+Suite cfi_suite = {
+    .name = "cfi",
+    .covers = "src/arch/a64 src/codegen src/test/gcc-torture/execute "
+              "src/test/rt/include src/test/vcc",
+    .about = "unwind tables: one FDE per function, .text unchanged, "
+             "the frame record",
+    .collect = collect_cfi,
+    .snapshot = true};
 SuiteRegistration cfi_registration(&cfi_suite);
 
 } // namespace

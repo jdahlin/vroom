@@ -153,6 +153,7 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
 
 static Suite vcc_suite = {
     .name = "vcc",
+    .covers = "src/arch/a64 src/codegen src/frontend/c src/test/vcc",
     .about = "our own regression tests (src/test/vcc), built and run natively",
     .collect = collect_vcc,
     .native_c = true};

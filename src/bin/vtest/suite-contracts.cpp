@@ -440,10 +440,12 @@ int run_contracts(const Host &h, const Options &o)
     return check_run(&contracts_context.cases, o);
 }
 
-Suite contracts_suite = {.name = "contracts",
-                         .about = "wide-integer constraints, declaration "
-                                  "replay, _ExtInt and C90 mode contracts",
-                         .run = run_contracts};
+Suite contracts_suite = {
+    .name = "contracts",
+    .covers = "src/bin/vtest src/test/bitint src/test/c90 src/test/extint",
+    .about = "wide-integer constraints, declaration "
+             "replay, _ExtInt and C90 mode contracts",
+    .run = run_contracts};
 SuiteRegistration contracts_registration(&contracts_suite);
 
 } // namespace

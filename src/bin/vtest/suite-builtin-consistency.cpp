@@ -1378,6 +1378,7 @@ int run_consistency(const Host &h, const Options &o)
 }
 
 Suite consistency_suite = {.name = "builtin-consistency",
+                           .covers = "src/test/builtins",
                            .about = "vcc's builtins: __has_builtin, typed "
                                     "calls, -c and constant folding agree",
                            .run = run_consistency};

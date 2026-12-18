@@ -398,6 +398,7 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
 }
 
 Suite onboarding_suite = {.name = "onboarding",
+                          .covers = "src/test/onboarding src/test/rt/include",
                           .about =
                               "25 beginner C repair stories: exact messages, "
                               "semantic contracts (src/test/onboarding)",

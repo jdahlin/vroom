@@ -107,12 +107,13 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
     }
 }
 
-Suite cxx_prefix_suite = {.name = "cxx-prefix",
-                          .about =
-                              "-fcxx-prefix= against -include over "
-                              "src/test/cxx/run: status, diagnostics, object",
-                          .collect = collect_cxx_prefix,
-                          .snapshot = true};
+Suite cxx_prefix_suite = {
+    .name = "cxx-prefix",
+    .covers = "src/frontend/cplusplus src/test/cxx/prefix src/test/cxx/run",
+    .about = "-fcxx-prefix= against -include over "
+             "src/test/cxx/run: status, diagnostics, object",
+    .collect = collect_cxx_prefix,
+    .snapshot = true};
 SuiteRegistration cxx_prefix_registration(&cxx_prefix_suite);
 
 } // namespace

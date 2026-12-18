@@ -245,10 +245,11 @@ int run_suite(const Host &h, const Options &o)
     return check_run(&k, o);
 }
 
-Suite target_suite = {.name = "x86target",
-                      .about =
-                          "x86-64 target attributes, AVX ABI and wide vectors",
-                      .run = run_suite};
+Suite target_suite = {
+    .name = "x86target",
+    .covers = "src/arch/x64 src/test/x86target src/test/x86target/variadic",
+    .about = "x86-64 target attributes, AVX ABI and wide vectors",
+    .run = run_suite};
 SuiteRegistration target_registration(&target_suite);
 
 } // namespace

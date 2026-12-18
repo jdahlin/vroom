@@ -31,6 +31,7 @@ void collect_atomic(const Host &h, const Options &o, Collected *out)
 }
 
 Suite atomic_suite = {.name = "atomic",
+                      .covers = "src/frontend/c src/test/atomic",
                       .about =
                           "whole-object atomics with libatomic and threads",
                       .collect = collect_atomic,

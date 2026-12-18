@@ -10,6 +10,7 @@
 #include <array>
 #include <unistd.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -587,8 +588,23 @@ char *judge_cli(Context *c)
         const char *arguments;
         const char *expected;
     };
-    static constexpr std::array<Row, 5> rows = {
-        {{.arguments = "suite probe-outcomes",
+    /* every directory a suite says it covers exists */
+    for (const Suite *s = suite_first(); s; s = s->next) {
+        char *list = text_dup(s->covers);
+        for (char *directory = strtok(list, " "); directory;
+             directory = strtok(nullptr, " ")) {
+            struct stat info = {};
+            if (stat(text_format("%s/%s", c->host->source_root, directory),
+                     &info) != 0)
+                return text_format("%s covers %s: there is no such directory",
+                                   s->name, directory);
+        }
+    }
+    static constexpr std::array<Row, 7> rows = {
+        {{.arguments = "src/test/diag --collect-only", .expected = "diag: "},
+         {.arguments = "src/nowhere",
+          .expected = "no suite covers 'src/nowhere'"},
+         {.arguments = "suite probe-outcomes",
           .expected =
               "there are no subcommands: `vtest suite` is now `vtest NAME`"},
          {.arguments = "nosuchsuite",
@@ -962,6 +978,7 @@ int run_suite(const Host &h, const Options &o)
 
 Suite acceptance_suite = {
     .name = "s1-acceptance",
+    .covers = "src/bin/vtest src/port",
     .about = "SEP-3 S1: the outcome catalogue run as a child at -j 1 and -j 6, "
              "archive, show and JUnit against an independent table",
     .run = run_suite};

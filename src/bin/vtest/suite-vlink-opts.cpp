@@ -304,6 +304,7 @@ void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
 }
 
 Suite vlink_opts_suite = {.name = "vlink-opts",
+                          .covers = "src/ld src/test/rt src/test/vlink-opts",
                           .about = "vlink's options against ld.lld's answers, "
                                    "checked in (src/test/vlink-opts)",
                           .collect = collect_vlink_opts,

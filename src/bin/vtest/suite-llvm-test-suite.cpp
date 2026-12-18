@@ -281,6 +281,7 @@ int run_speed(const Host &h, const Options &o)
 
 Suite speed_suite = {
     .name = "llvm-test-suite",
+    .covers = "src/test/llvm-test-suite",
     .about = "generated code vs clang: instructions of llvm-test-suite's "
              "benchmarks under limits (work/, perf; -O 1|2)",
     .run = run_speed};

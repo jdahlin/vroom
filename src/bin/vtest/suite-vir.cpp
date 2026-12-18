@@ -240,6 +240,7 @@ int run_vir(const Host &h, const Options &o)
 }
 
 Suite vir_suite = {.name = "vir",
+                   .covers = "src/test/vir src/vir",
                    .about = "VIR's units (src/test/vir): parser, printer, "
                             "verifier, canon, dominators, passes",
                    .run = run_vir};

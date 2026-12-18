@@ -262,11 +262,13 @@ int run_x86(const Host &h, const Options &o)
 }
 
 Suite aarch64_suite = {.name = "vir-roundtrip",
+                       .covers = "src/vir",
                        .about = "the C suites' functions as VIR units (arm64), "
                                 "read back and run before and after passes",
                        .run = run_aarch64};
 SuiteRegistration aarch64_registration(&aarch64_suite);
 Suite x86_suite = {.name = "vir-roundtrip-x86",
+                   .covers = "src/arch/x64 src/vir",
                    .about = "the same for x86-64",
                    .run = run_x86};
 SuiteRegistration x86_registration(&x86_suite);

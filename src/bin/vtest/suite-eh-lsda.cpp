@@ -807,11 +807,13 @@ int run_eh_lsda(const Host &h, const Options &o)
     return check_run(&run.cases, o);
 }
 
-Suite eh_lsda_suite = {.name = "eh-lsda",
-                       .about = "src/test/eh C++ tests: the exception tables' "
-                                "handlers per function = clang++'s "
-                                "(NAME.lsda), the -fvir-report markers",
-                       .run = run_eh_lsda};
+Suite eh_lsda_suite = {
+    .name = "eh-lsda",
+    .covers = "src/frontend/cplusplus src/test/eh src/test/rt/include",
+    .about = "src/test/eh C++ tests: the exception tables' "
+             "handlers per function = clang++'s "
+             "(NAME.lsda), the -fvir-report markers",
+    .run = run_eh_lsda};
 SuiteRegistration eh_lsda_registration(&eh_lsda_suite);
 
 } // namespace

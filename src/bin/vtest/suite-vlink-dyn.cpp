@@ -292,6 +292,7 @@ int run_suite(const Host &h, const Options &o)
 }
 
 Suite dyn_suite = {.name = "vlink-dyn",
+                   .covers = "src/ld",
                    .about = "vlink's dynamic executables run against glibc",
                    .run = run_suite};
 SuiteRegistration dyn_registration(&dyn_suite);

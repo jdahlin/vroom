@@ -659,10 +659,14 @@ int run_target(const Host &h, const Options &o)
     return check_run(&target.cases, o);
 }
 
-Suite target_suite = {.name = "cxx-target",
-                      .about = "the Windows x64 targets of the C and C++ front "
-                               "ends: data models, selectany, MS layouts",
-                      .run = run_target};
+Suite target_suite = {
+    .name = "cxx-target",
+    .covers = "src/frontend/cplusplus src/test/cxx/layout-ms "
+              "src/test/cxx/layout-ms-random src/test/cxx/mangle-ms "
+              "src/test/cxx/target src/test/msvc-interop",
+    .about = "the Windows x64 targets of the C and C++ front "
+             "ends: data models, selectany, MS layouts",
+    .run = run_target};
 SuiteRegistration target_registration(&target_suite);
 
 } // namespace

@@ -129,6 +129,7 @@ void collect_pic(const Host &h, const Options &o, Collected *out)
 
 Suite pic_suite = {
     .name = "pic",
+    .covers = "src/ld src/test/pic",
     .about =
         "GOT and TLS relocations and symbols per code model (src/test/pic)",
     .collect = collect_pic,

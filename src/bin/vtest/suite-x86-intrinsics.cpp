@@ -865,11 +865,13 @@ int run_cxx(const Host &h, const Options &o)
 
 Suite c_suite = {
     .name = "x86-intrinsics",
+    .covers = "src/arch/x64",
     .about =
         "every x86 builtin on pseudo-random operands against clang's results",
     .run = run_c};
 SuiteRegistration c_registration(&c_suite);
 Suite cxx_suite = {.name = "x86-intrinsics-cxx",
+                   .covers = "src/arch/x64",
                    .about = "the same compiled as C++, every tenth builtin",
                    .run = run_cxx};
 SuiteRegistration cxx_registration(&cxx_suite);

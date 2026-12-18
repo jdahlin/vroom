@@ -168,6 +168,7 @@ int run_suite(const Host &h, const Options &o)
 
 Suite debug_suite = {
     .name = "opt-debug",
+    .covers = "src/test/opt-debug",
     .about = "-g rows after control-flow clean-ups; -g leaves .text alone",
     .run = run_suite};
 SuiteRegistration debug_registration(&debug_suite);

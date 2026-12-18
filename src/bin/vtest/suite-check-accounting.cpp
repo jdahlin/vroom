@@ -541,6 +541,7 @@ int run_suite(const Host &h, const Options &o)
 
 Suite accounting_suite = {
     .name = "check-accounting",
+    .covers = "src/bin/vtest src/port",
     .about = "check_run: a case -x stopped before is NOT-RUN, not a pass",
     .run = run_suite};
 SuiteRegistration accounting_registration(&accounting_suite);

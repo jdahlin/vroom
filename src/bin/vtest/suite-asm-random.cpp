@@ -63,6 +63,7 @@ void collect_asm_random(const Host &h, const Options &o, Collected *out)
 
 Suite asm_random_suite = {
     .name = "asm-random",
+    .covers = "src/arch/a64",
     .about = "random inline asm constraint shapes, self-checking "
              "(VTEST_PROGRAMS=N, VTEST_SEED=N)",
     .collect = collect_asm_random,

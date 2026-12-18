@@ -237,6 +237,7 @@ int run_suite(const Host &h, const Options &o)
 
 Suite leaf_suite = {
     .name = "x86-leaf-frame",
+    .covers = "src/arch/x64 src/test/x86-leaf-frame",
     .about = "frame-free x86-64 leaves: policy, exclusions, CFI, runtime",
     .run = run_suite};
 SuiteRegistration leaf_registration(&leaf_suite);

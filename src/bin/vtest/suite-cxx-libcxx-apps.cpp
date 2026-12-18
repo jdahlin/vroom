@@ -97,6 +97,7 @@ int run_apps(const Host &h, const Options &o)
 }
 
 Suite apps_suite = {.name = "cxx-libcxx-apps",
+                    .covers = "src/test/libcxx-apps",
                     .about = "small programs using libc++ headers never crash "
                              "v++ (src/test/libcxx-apps)",
                     .run = run_apps};

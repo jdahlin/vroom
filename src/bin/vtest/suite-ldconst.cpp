@@ -47,6 +47,7 @@ void collect_ldconst(const Host &h, const Options &o, Collected *out)
 
 Suite ldconst_suite = {
     .name = "ldconst",
+    .covers = "src/test/ldconst",
     .about = "long double literals and folds, bytes (src/test/ldconst)",
     .collect = collect_ldconst,
     .snapshot = true};

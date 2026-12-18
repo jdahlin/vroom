@@ -47,6 +47,9 @@ void collect_include_guard(const Host &h, const Options &o, Collected *out)
 }
 
 Suite include_guard_suite = {.name = "cxx-include-guard",
+                             .covers =
+                                 "src/frontend/cplusplus src/frontend/lex "
+                                 "src/frontend/pp src/test/cxx/include-guard",
                              .about = "the C++ preprocessor's include guard "
                                       "skip (src/test/cxx/include-guard)",
                              .collect = collect_include_guard,

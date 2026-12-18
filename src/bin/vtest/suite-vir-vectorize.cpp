@@ -168,6 +168,7 @@ int run_vector(const Host &h, const Options &o)
 }
 
 Suite vector_suite = {.name = "vir-vectorize",
+                      .covers = "src/test/vectorize src/vir",
                       .about = "the loop vectorizer: functions that must "
                                "(VECTOR) or must not (SCALAR) vectorize",
                       .run = run_vector};

@@ -166,6 +166,7 @@ int run_suite(const Host &h, const Options &o)
 
 Suite features_suite = {
     .name = "x86features",
+    .covers = "src/arch/x64 src/test/x86features",
     .about = "x86 -march and -m options: the predefined macros against clang's",
     .run = run_suite};
 SuiteRegistration features_registration(&features_suite);

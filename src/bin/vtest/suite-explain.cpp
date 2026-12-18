@@ -206,6 +206,7 @@ int run_suite(const Host &h, const Options &o)
 }
 
 Suite explain_suite = {.name = "explain",
+                       .covers = "src/diag",
                        .about = "the `vcc --explain` pages: wrong example "
                                 "gives the id, fixed one nothing",
                        .run = run_suite};

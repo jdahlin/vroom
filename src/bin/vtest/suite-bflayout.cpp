@@ -68,6 +68,7 @@ void collect_bflayout(const Host &h, const Options &o, Collected *out)
 }
 
 Suite bflayout_suite = {.name = "bflayout",
+                        .covers = "src/test/bflayout",
                         .about = "bit-field record layouts, the claims of "
                                  "--vcc-layout-checks (src/test/bflayout)",
                         .collect = collect_bflayout,

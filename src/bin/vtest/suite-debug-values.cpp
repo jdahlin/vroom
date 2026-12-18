@@ -212,6 +212,7 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
 
 Suite debug_values_suite = {
     .name = "debug-values",
+    .covers = "src/test/debug-info",
     .about = "the values gdb prints from -g programs are clang's (needs gdb)",
     .collect = collect_debug_values,
     .snapshot = true};

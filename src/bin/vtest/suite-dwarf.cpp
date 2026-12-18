@@ -186,6 +186,8 @@ void collect_dwarf(const Host &h, const Options &o, Collected *out)
 
 Suite dwarf_suite = {
     .name = "dwarf",
+    .covers = "src/arch/a64 src/codegen src/test/gcc-torture/execute "
+              "src/test/rt/include src/test/vcc",
     .about = "-g line tables: the in-process DWARF check, .text unchanged, "
              "-c = assembling -S",
     .collect = collect_dwarf,

@@ -429,6 +429,7 @@ int run_shape(const Host &h, const Options &o)
 
 Suite shape_suite = {
     .name = "vir-shape",
+    .covers = "src/codegen src/test/rt/include src/test/vir-shape src/vir",
     .about = "per pass: C in, VIR after canon checked (src/test/vir-shape)",
     .run = run_shape};
 SuiteRegistration shape_registration(&shape_suite);

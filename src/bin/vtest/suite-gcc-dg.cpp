@@ -158,6 +158,7 @@ void collect_dg(const Host &h, const Options &o, Collected *out)
 
 Suite dg_suite = {
     .name = "gcc-dg",
+    .covers = "src/test/gcc-dg",
     .about = "GCC's gcc.dg run tests and gcc.dg/torture (work/testsuites/gcc)",
     .collect = collect_dg,
     .native_c = true};

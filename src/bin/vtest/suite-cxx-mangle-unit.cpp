@@ -146,10 +146,13 @@ int run_mangle(const Host &h, const Options &o)
     return check_run(&mangle.cases, o);
 }
 
-Suite mangle_suite = {.name = "cxx-mangle-unit",
-                      .about = "the Itanium mangler's symbols, one file per "
-                               "ABI section (src/test/cxx/mangle)",
-                      .run = run_mangle};
+Suite mangle_suite = {
+    .name = "cxx-mangle-unit",
+    .covers = "src/frontend/cplusplus src/frontend/cplusplus/abi/itanium "
+              "src/test/cxx/mangle",
+    .about = "the Itanium mangler's symbols, one file per "
+             "ABI section (src/test/cxx/mangle)",
+    .run = run_mangle};
 SuiteRegistration mangle_registration(&mangle_suite);
 
 } // namespace

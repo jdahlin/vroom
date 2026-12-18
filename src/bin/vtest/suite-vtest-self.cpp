@@ -161,6 +161,7 @@ int run_suite(const Host &h, const Options &o)
 }
 
 Suite vtest_self_suite = {.name = "vtest-self",
+                          .covers = "src/bin/vtest src/test/vtest",
                           .about = "vtest's own build and run: exit status, "
                                    "libm, signals, a hang, a compile error",
                           .run = run_suite};

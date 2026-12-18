@@ -339,11 +339,14 @@ void collect_cxx_run(const Host &h, const Options &o, Collected *out)
     free(dir);
 }
 
-Suite cxx_run_suite = {.name = "cxx-run",
-                       .about = "the C++ front end's programs "
-                                "(src/test/cxx/run), built and run natively",
-                       .collect = collect_cxx_run,
-                       .native_c = true};
+Suite cxx_run_suite = {
+    .name = "cxx-run",
+    .covers = "src/codegen src/frontend/cplusplus "
+              "src/frontend/cplusplus/parser src/frontend/cplusplus/sema",
+    .about = "the C++ front end's programs "
+             "(src/test/cxx/run), built and run natively",
+    .collect = collect_cxx_run,
+    .native_c = true};
 SuiteRegistration cxx_run_registration(&cxx_run_suite);
 
 /* the words after `// NAME:` of every line of a source that has one */
@@ -448,6 +451,7 @@ void collect_eh(const Host &h, const Options &o, Collected *out)
 }
 
 Suite eh_suite = {.name = "eh",
+                  .covers = "src/frontend/cplusplus",
                   .about = "exceptions through vcc's code (src/test/eh), built "
                            "and run natively with libstdc++",
                   .collect = collect_eh,
@@ -502,6 +506,8 @@ void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
 }
 
 Suite cxx_abi_suite = {.name = "cxx-abi",
+                       .covers =
+                           "src/frontend/cplusplus src/frontend/cplusplus/sema",
                        .about = "C++ calling-convention tests "
                                 "(src/test/cxx/abi), caller and callee by vcc",
                        .collect = collect_cxx_abi,

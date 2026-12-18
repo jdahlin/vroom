@@ -303,6 +303,7 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
 }
 
 Suite asm_clang_suite = {.name = "asm-clang",
+                         .covers = "src/as src/test/asm-clang",
                          .about = "v++ on the inline asm tests of clang's "
                                   "own suite, a verdict per file "
                                   "(src/test/asm-clang)",

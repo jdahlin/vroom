@@ -279,6 +279,7 @@ int run_suite(const Host &h, const Options &o)
 
 Suite interrupt_suite = {
     .name = "interrupt",
+    .covers = "src/test/interrupt",
     .about = "x86-64 interrupt functions: entry, IRETQ, state, diagnostics",
     .run = run_suite};
 SuiteRegistration interrupt_registration(&interrupt_suite);

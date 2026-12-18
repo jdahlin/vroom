@@ -79,6 +79,7 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
 
 Suite vas_obj_suite = {
     .name = "vas-obj",
+    .covers = "src/arch/a64 src/arch/x64 src/as src/test/vas-obj",
     .about =
         "assembler objects = clang's (SHA-256 checked in), src/test/vas-obj",
     .collect = collect_vas_obj,

@@ -614,6 +614,7 @@ int run_cmdline(const Host &h, const Options &o)
 }
 
 Suite cmdline_suite = {.name = "vlink-msvc-cmdline",
+                       .covers = "src/ld",
                        .about = "vlink in link.exe mode: options and their "
                                 "effect on small MSVC-target objects",
                        .run = run_cmdline};

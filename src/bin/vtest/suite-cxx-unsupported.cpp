@@ -72,11 +72,14 @@ void collect_unsupported(const Host &h, const Options &o, Collected *out)
     }
 }
 
-Suite unsupported_suite = {.name = "cxx-unsupported",
-                           .about = "what the C++ front end refuses, with the "
-                                    "reason (src/test/cxx/unsupported)",
-                           .collect = collect_unsupported,
-                           .snapshot = true};
+Suite unsupported_suite = {
+    .name = "cxx-unsupported",
+    .covers = "src/frontend/cplusplus src/frontend/cplusplus/sema "
+              "src/test/cxx/unsupported",
+    .about = "what the C++ front end refuses, with the "
+             "reason (src/test/cxx/unsupported)",
+    .collect = collect_unsupported,
+    .snapshot = true};
 SuiteRegistration unsupported_registration(&unsupported_suite);
 
 } // namespace

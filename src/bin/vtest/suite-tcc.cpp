@@ -56,6 +56,7 @@ void collect_tcc(const Host &h, const Options &o, Collected *out)
 }
 
 Suite tcc_suite = {.name = "tcc",
+                   .covers = "src/codegen src/frontend/c src/test/tcc-tests2",
                    .about = "tcc's tests2 (src/test/tcc-tests2)",
                    .collect = collect_tcc,
                    .native_c = true};

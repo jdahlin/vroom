@@ -72,6 +72,7 @@ void collect_vlink_bad(const Host &h, const Options &o, Collected *out)
 }
 
 Suite vlink_bad_suite = {.name = "vlink-bad",
+                         .covers = "src/ld src/test/vlink-bad",
                          .about = "corrupt objects and archives: vlink fails "
                                   "cleanly (src/test/vlink-bad)",
                          .collect = collect_vlink_bad,

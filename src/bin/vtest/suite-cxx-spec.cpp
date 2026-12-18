@@ -583,6 +583,9 @@ int run_spec(const Host &h, const Options &o)
 }
 
 Suite spec_suite = {.name = "cxx-spec",
+                    .covers =
+                        "src/frontend/cplusplus src/frontend/cplusplus/parser "
+                        "src/frontend/cplusplus/sema src/test/cxx/spec",
                     .about = "vcc against the C++ standard's own verdicts on "
                              "its examples (src/test/cxx/spec)",
                     .run = run_spec};

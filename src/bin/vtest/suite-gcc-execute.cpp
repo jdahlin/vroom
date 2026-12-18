@@ -124,6 +124,7 @@ void collect_execute(const Host &h, const Options &o, Collected *out)
 
 Suite execute_suite = {
     .name = "gcc-execute",
+    .covers = "src/test/gcc-execute",
     .about =
         "GCC's gcc.c-torture/execute ieee and builtins (work/testsuites/gcc)",
     .collect = collect_execute,

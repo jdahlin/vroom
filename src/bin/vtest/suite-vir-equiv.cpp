@@ -201,12 +201,15 @@ int run_a64(const Host &h, const Options &o)
 }
 
 Suite x86_suite = {.name = "vir-equiv",
+                   .covers = "src/vir",
                    .about = "every pass on VIR: the suites' functions run the "
                             "same before and after it (x86-64)",
                    .run = run_x86};
 SuiteRegistration x86_registration(&x86_suite);
-Suite a64_suite = {
-    .name = "vir-equiv-a64", .about = "the same for arm64", .run = run_a64};
+Suite a64_suite = {.name = "vir-equiv-a64",
+                   .covers = "src/vir",
+                   .about = "the same for arm64",
+                   .run = run_a64};
 SuiteRegistration a64_registration(&a64_suite);
 
 } // namespace

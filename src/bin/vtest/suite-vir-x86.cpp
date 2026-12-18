@@ -659,6 +659,8 @@ int run_suite(const Host &h, const Options &o)
 
 Suite vir_x86_suite = {
     .name = "vir-x86",
+    .covers = "src/arch/x64 src/test/cxx/vir-direct src/test/vcc "
+              "src/test/vir-x86 src/vir",
     .about = "VIR on x86-64: lowering, shapes, runs against clang's output",
     .run = run_suite};
 SuiteRegistration vir_x86_registration(&vir_x86_suite);

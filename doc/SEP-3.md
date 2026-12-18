@@ -420,7 +420,8 @@ relocated rerun of one deliberately failing Linux CI job before moving on.
 ### S2 status (2026-12-18)
 
 The command line is pytest's, with no subcommands (`src/bin/vtest/cli.cpp`): `vtest [OPTIONS] [SUITE[::TEXT]...]`
-(no SUITE: every suite; `SUITE::TEXT` is `SUITE -k TEXT`; `--collect-only`/`--co`, `--lf`, `-n N`; with `-k`, a suite
+(no SUITE: every suite; a directory of the checkout selects the suites whose `covers` names it or a parent or child,
+`vtest src/frontend/cplusplus/sema`; `SUITE::TEXT` is `SUITE -k TEXT`; `--collect-only`/`--co`, `--lf`, `-n N`; with `-k`, a suite
 with no matching case is deselected, not skipped); the tools are options (`--check NAME`, `--gen NAME`,
 `--snapshot NAME`, `--msvc-run MODE`, `--show/--rerun/--report ID`, `--prune`, `--run NAME`, `--list-runs`); an old
 subcommand is an error that names its replacement; the processes vtest starts itself are reached by `--internal WORD`.

@@ -72,6 +72,7 @@ void collect_embed_search(const Host &h, const Options &o, Collected *out)
 }
 
 Suite embed_search_suite = {.name = "embed-search",
+                            .covers = "src/test/embed-search",
                             .about = "#embed and __has_embed search order and "
                                      "dependencies (src/test/embed-search)",
                             .collect = collect_embed_search,

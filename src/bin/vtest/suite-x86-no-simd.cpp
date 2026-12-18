@@ -157,6 +157,7 @@ int run_no_simd(const Host &h, const Options &o)
 }
 
 Suite no_simd_suite = {.name = "x86-no-simd",
+                       .covers = "src/arch/x64 src/test/vcc",
                        .about = "-mgeneral-regs-only: no vector or x87 "
                                 "register in the assembly (src/test/vcc)",
                        .run = run_no_simd};

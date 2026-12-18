@@ -104,6 +104,7 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
 
 Suite diag_suite = {
     .name = "diag",
+    .covers = "src/diag src/test/diag",
     .about =
         "vcc's diagnostics (src/test/diag): snapshots, ids, renderers, --fix",
     .collect = collect_diag,

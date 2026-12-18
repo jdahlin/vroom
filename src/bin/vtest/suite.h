@@ -299,6 +299,8 @@ struct Collected {
 /* a suite: where its tests are, how each is built */
 struct Suite {
     const char *name = nullptr;
+    /* the directories its tests are in and the implementation they cover, separated by spaces: `vtest PATH` selects it */
+    const char *covers = "";
     const char *about = nullptr;
     void (*collect)(const Host &, const Options &, Collected *) = nullptr;
     bool snapshot =

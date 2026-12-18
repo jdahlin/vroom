@@ -295,6 +295,7 @@ int run_suite(const Host &h, const Options &o)
 }
 
 Suite volatile_suite = {.name = "volatile",
+                        .covers = "src/test/volatile",
                         .about = "volatile loads and stores kept one for one "
                                  "at -O1, -O2 and -O3 (arm64)",
                         .run = run_suite};

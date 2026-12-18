@@ -59,6 +59,7 @@ void collect_c2y_cache(const Host &h, const Options &o, Collected *out)
 }
 
 Suite c2y_cache_suite = {.name = "c2y-cache",
+                         .covers = "src/frontend/pp src/test/c2y-cache",
                          .about = "C23/C2y extension diagnostics across the "
                                   "shared caches (src/test/c2y-cache)",
                          .collect = collect_c2y_cache,

@@ -160,6 +160,7 @@ int run_objects(const Host &h, const Options &o)
 
 Suite objects_suite = {
     .name = "x86-objects",
+    .covers = "src/arch/x64 src/test/vcc",
     .about = "v++ -c = the object of v++ -S's text (src/test/vcc)",
     .run = run_objects};
 SuiteRegistration objects_registration(&objects_suite);

@@ -187,6 +187,7 @@ int run_apple(const Host &h, const Options &o)
 }
 
 Suite apple_suite = {.name = "cxx-apple",
+                     .covers = "src/frontend/cplusplus src/test/cxx/apple",
                      .about = "arm64-apple-macos C++ built straight to VIR, "
                               "assembly checked per function",
                      .run = run_apple};

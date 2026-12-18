@@ -192,6 +192,7 @@ void collect_debug_coverage(const Host &h, const Options &o, Collected *out)
 }
 
 Suite debug_coverage_suite = {.name = "debug-coverage",
+                              .covers = "src/test/debug-coverage",
                               .about =
                                   "how much of f each variable has a location "
                                   "for, -g -O2 (needs llvm-dwarfdump)",

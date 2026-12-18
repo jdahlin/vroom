@@ -150,10 +150,13 @@ int run_clang_mangle(const Host &h, const Options &o)
     return check_run(&clang_mangle.cases, o);
 }
 
-Suite clang_mangle_suite = {.name = "cxx-mangle",
-                            .about = "vcc's _Z symbols = clang's on clang's "
-                                     "CodeGenCXX mangling tests",
-                            .run = run_clang_mangle};
+Suite clang_mangle_suite = {
+    .name = "cxx-mangle",
+    .covers = "src/frontend/cplusplus src/frontend/cplusplus/abi/itanium "
+              "src/test/cxx/mangle-clang",
+    .about = "vcc's _Z symbols = clang's on clang's "
+             "CodeGenCXX mangling tests",
+    .run = run_clang_mangle};
 SuiteRegistration clang_mangle_registration(&clang_mangle_suite);
 
 } // namespace

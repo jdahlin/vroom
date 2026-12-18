@@ -482,6 +482,7 @@ int run_builtins(const Host &h, const Options &o)
 }
 
 Suite builtins_suite = {.name = "builtins",
+                        .covers = "src/test/builtins src/test/vcc",
                         .about = "builtin stubs are refused with their "
                                  "diagnostic, builtins with a C body call no "
                                  "helper",

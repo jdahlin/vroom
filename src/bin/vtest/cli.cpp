@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 namespace vtest_suite
 {
@@ -79,6 +80,56 @@ bool suite_named(const char *name, size_t length)
     return found;
 }
 
+/* PATH, as a path from the checkout (an absolute one under the working directory, "./", a trailing "/" cut) */
+char *path_normalize(const char *path)
+{
+    std::array<char, 4096> cwd = {};
+    char *text = text_dup(path);
+    if (text[0] == '/' && getcwd(cwd.data(), cwd.size())) {
+        size_t length = strlen(cwd.data());
+        if (!strncmp(text, cwd.data(), length) && text[length] == '/')
+            text += length + 1;
+    }
+    while (!strncmp(text, "./", 2))
+        text += 2;
+    size_t end = strlen(text);
+    while (end > 1 && text[end - 1] == '/')
+        text[--end] = 0;
+    return text;
+}
+
+bool path_inside(const char *inner, const char *outer)
+{
+    size_t length = strlen(outer);
+    return !strncmp(inner, outer, length) &&
+           (inner[length] == 0 || inner[length] == '/');
+}
+
+/* the suites whose `covers` has a directory that contains PATH or lies inside it: added to `suites` (no suite twice);
+   how many suites matched */
+int paths_select(const char *path, char **suites, int *suite_count)
+{
+    int matched = 0;
+    for (const Suite *s = suite_first(); s; s = s->next) {
+        char *list = text_dup(s->covers);
+        bool covers = false;
+        for (char *directory = strtok(list, " "); directory;
+             directory = strtok(nullptr, " "))
+            if (path_inside(path, directory) || path_inside(directory, path))
+                covers = true;
+        if (!covers)
+            continue;
+        matched++;
+        bool known = false;
+        for (int i = 0; i < *suite_count; i++)
+            if (!strcmp(suites[i], s->name))
+                known = true;
+        if (!known)
+            suites[(*suite_count)++] = text_dup(s->name);
+    }
+    return matched;
+}
+
 void usage_print(FILE *out)
 {
     fputs(
@@ -147,7 +198,7 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
         return argv;
     }
     char **result = vector_make(3 * argc + 8);
-    char **suites = vector_make(argc);
+    char **suites = vector_make(argc + 128);
     char **rest = vector_make(argc);
     int suite_count = 0, rest_count = 0;
     const char *node_text = nullptr;
@@ -196,6 +247,17 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
             size_t length = strlen(a);
             if (colons)
                 length = static_cast<size_t>(colons - a);
+            if (!suite_named(a, length) && !colons && strchr(a, '/')) {
+                /* a directory or file of the checkout: the suites that cover it */
+                int matched =
+                    paths_select(path_normalize(a), suites, &suite_count);
+                if (matched == 0) {
+                    fprintf(stderr, "vtest: no suite covers '%s'\n", a);
+                    *exit_code = 4;
+                    return nullptr;
+                }
+                continue;
+            }
             if (!suite_named(a, length)) {
                 for (const Retired &old : retired) {
                     if (!strcmp(a, old.word)) {

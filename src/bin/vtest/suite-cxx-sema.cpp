@@ -1479,6 +1479,9 @@ int run_sema(const Host &h, const Options &o)
 }
 
 Suite sema_suite = {.name = "cxx-sema",
+                    .covers =
+                        "src/frontend/cplusplus src/frontend/cplusplus/parser "
+                        "src/frontend/cplusplus/sema src/test/cxx/sema",
                     .about = "the C++ analysis's verdicts against clang's, on "
                              "clang's C++ tests (recorded answers)",
                     .run = run_sema};

@@ -324,6 +324,7 @@ void collect_cxx_debug_lines(const Host &h, const Options &o, Collected *out)
 
 Suite cxx_debug_lines_suite = {
     .name = "cxx-debug-lines",
+    .covers = "src/frontend/cplusplus src/test/cxx/debug-lines",
     .about = "C++ -g line tables: marked lines have rows, functions are "
              "described (needs llvm-dwarfdump)",
     .collect = collect_cxx_debug_lines,

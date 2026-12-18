@@ -295,6 +295,7 @@ void collect_vlink_pe_bad(const Host &h, const Options &o, Collected *out)
 }
 
 Suite vlink_pe_bad_suite = {.name = "vlink-pe-bad",
+                            .covers = "src/ld src/test/vlink-pe-bad",
                             .about =
                                 "corrupt COFF objects, archives and import "
                                 "records: vlink -m i386pep fails cleanly",

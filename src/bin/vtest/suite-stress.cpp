@@ -1059,6 +1059,7 @@ int run_stress(const Host &h, const Options &o)
 }
 
 Suite stress_suite = {.name = "stress",
+                      .covers = "src/test/vcc",
                       .about = "pathological inputs fail cleanly",
                       .run = run_stress};
 SuiteRegistration stress_registration(&stress_suite);

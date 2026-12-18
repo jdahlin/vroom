@@ -48,11 +48,13 @@ void collect_depfile(const Host &h, const Options &o, Collected *out)
     free(dir);
 }
 
-Suite depfile_suite = {.name = "cxx-depfile",
-                       .about = "C++ -MD/-MMD/-MP depfiles from another "
-                                "directory (src/test/cxx/depfile)",
-                       .collect = collect_depfile,
-                       .snapshot = true};
+Suite depfile_suite = {
+    .name = "cxx-depfile",
+    .covers = "src/frontend/cplusplus src/frontend/pp src/test/cxx/depfile",
+    .about = "C++ -MD/-MMD/-MP depfiles from another "
+             "directory (src/test/cxx/depfile)",
+    .collect = collect_depfile,
+    .snapshot = true};
 SuiteRegistration depfile_registration(&depfile_suite);
 
 } // namespace

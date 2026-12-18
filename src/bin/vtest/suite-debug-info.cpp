@@ -519,6 +519,7 @@ void collect_debug_info(const Host &h, const Options &o, Collected *out)
 }
 
 Suite debug_info_suite = {.name = "debug-info",
+                          .covers = "src/test/debug-info",
                           .about =
                               "what -g describes: function signatures and "
                               "types, inlined calls (needs llvm-dwarfdump)",

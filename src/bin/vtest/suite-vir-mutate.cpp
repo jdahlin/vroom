@@ -274,6 +274,7 @@ int run_mutate(const Host &h, const Options &o)
 
 Suite mutate_suite = {
     .name = "vir-mutate",
+    .covers = "src/test/vir src/vir",
     .about = "random mutants of the VIR units: virtest never crashes or hangs",
     .run = run_mutate};
 SuiteRegistration mutate_registration(&mutate_suite);
