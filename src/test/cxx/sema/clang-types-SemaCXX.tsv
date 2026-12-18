@@ -43304,6 +43304,7 @@ E	26:13-26:14	-
 D	35:6	void ()
 @	SemaCXX/coroutine_handle-address-return-type.cpp	-std=c++20 -Wno-coroutines-unsupported-target
 D	72:5	int ()
+E	69:3-69:13	prvalue	void
 E	74:10-74:11	prvalue	int	0
 @	SemaCXX/coroutines.cpp	-std=c++23 -Wunused-result -Wno-coroutines-unsupported-target
 D	10:6	void ()
@@ -43358,7 +43359,7 @@ E	181:3-181:32	prvalue	void
 E	446:5-446:35	prvalue	void
 E	460:15-460:18	prvalue	int	123
 E	565:64-565:65	prvalue	int	0
-E	566:64-566:65	prvalue	int	0
+E	586:5-586:35	prvalue	void
 E	626:5-626:15	prvalue	void
 E	637:5-637:15	prvalue	void
 E	781:12-781:14	-
@@ -43426,7 +43427,7 @@ E	181:3-181:32	prvalue	void
 E	446:5-446:35	prvalue	void
 E	460:15-460:18	prvalue	int	123
 E	565:64-565:65	prvalue	int	0
-E	566:64-566:65	prvalue	int	0
+E	586:5-586:35	prvalue	void
 E	626:5-626:15	prvalue	void
 E	637:5-637:15	prvalue	void
 E	781:12-781:14	-
@@ -43494,7 +43495,7 @@ E	181:3-181:32	prvalue	void
 E	446:5-446:35	prvalue	void
 E	460:15-460:18	prvalue	int	123
 E	565:64-565:65	prvalue	int	0
-E	566:64-566:65	prvalue	int	0
+E	586:5-586:35	prvalue	void
 E	626:5-626:15	prvalue	void
 E	637:5-637:15	prvalue	void
 E	781:12-781:14	-

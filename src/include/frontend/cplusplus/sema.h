@@ -4982,10 +4982,13 @@ class SemanticAnalysis
     AnalysisResult promise_static_call(SyntaxRef n, sema::Class c,
                                        uint32_t name,
                                        OwnedArray<ExpressionMeaning> &arguments,
-                                       bool quiet, bool &found, bool &ok);
+                                       bool quiet, bool &found, bool &ok,
+                                       SemanticIndex &made);
+    bool nothrow_allocation_declared();
     AnalysisResult
     coroutine_allocation(SyntaxRef n, TokenIndex at, sema::Class c,
-                         const OwnedArray<ExpressionMeaning> &parameters);
+                         const OwnedArray<ExpressionMeaning> &parameters,
+                         bool on_failure);
     AnalysisResult promise_object(TokenIndex at, ExpressionMeaning &m);
     AnalysisResult await_of(SyntaxRef n, TokenIndex at, ExpressionMeaning a,
                             bool transform, ExpressionMeaning &m,

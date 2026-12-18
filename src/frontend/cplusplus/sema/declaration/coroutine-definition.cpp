@@ -78,6 +78,17 @@ AnalysisResult SemanticAnalysis::coroutine_member_call(
         return not_supported_because(
             n, "dcl.fct.def.coroutine",
             "a promise or awaiter member that is no function");
+    /* [over.match.funcs]/4: a static member function, the object
+       evaluated and discarded */
+    {
+        Optional<sema::Function> only = function_or_none(index_of(member));
+        OwnedArray<sema::Function> statics;
+        overload_set(only, statics);
+        if (statics.size() == 1 && !entity_table[only].nonstatic_member &&
+            !entity_table[only].explicit_object)
+            return static_member_call(n, only.value(), object, arguments, early,
+                                      m);
+    }
     ExpressionMeaning f = object;
     overloaded_callee = at;
     AnalysisResult r = member_access(at, member.value(), f);
@@ -257,17 +268,33 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
     if (!promise_class->complete())
         return ill_formed(n, "the promise type shall be a complete type",
                           "dcl.fct.def.coroutine");
-    /* /10: get_return_object_on_allocation_failure (not analysed) */
+    /* /10: "If any declarations are found" of
+       get_return_object_on_allocation_failure, it is called as a static
+       member function */
+    bool on_failure = false;
     {
         bool several = false;
-        if (class_member_lookup(
-                promise_class.value(),
-                name_of(tokens, "get_return_object_on_allocation_failure"),
-                several) ||
-            several)
+        const uint32_t failure =
+            name_of(tokens, "get_return_object_on_allocation_failure");
+        EntityIndex found =
+            class_member_lookup(promise_class.value(), failure, several);
+        if (several ||
+            (found && (entity_table[found].kind != Entity::Kind::Function ||
+                       entity_table[found].nonstatic_member)))
             return not_supported_because(
                 n, "dcl.fct.def.coroutine",
-                "a promise type with get_return_object_on_allocation_failure");
+                "a get_return_object_on_allocation_failure that is no static "
+                "member function");
+        if (found) {
+            on_failure = true;
+            OwnedArray<ExpressionMeaning> none;
+            bool present = false, ok = false;
+            SemanticIndex call = {};
+            VTRY(failed, promise_static_call(n, promise_class.value(), failure,
+                                             none, false, present, ok, call));
+            if (!ok)
+                return AnalysisResult::IllFormed;
+        }
     }
     /* [expr.await]/3: h, a std::coroutine_handle<P> */
     TemplateRef handle_template = 0;
@@ -314,23 +341,40 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
         InitializedValue copy;
         VTRY(copied, class_initialization(n, moved, pt, true, copy));
     }
+    /* /4: p1 is *this for a non-static member function (an explicit object
+       parameter is the first parameter already) */
+    if (x.nonstatic_member) {
+        /* (a stand-in of the object's type: in a lambda's body this is
+           not the closure object) */
+        ExpressionMeaning self;
+        VTRY(object_named,
+             named_entity(at,
+                          make_automatic_variable(
+                              current_scope, 0,
+                              QualifiedType::make(
+                                  entity_table[x.enclosing].type.unqualified(),
+                                  x.member_cv)),
+                          self, false));
+        OwnedArray<ExpressionMeaning> with_object;
+        with_object.append(self);
+        for (const ExpressionMeaning &each : lvalues)
+            with_object.append(each);
+        lvalues.clear();
+        for (const ExpressionMeaning &each : with_object)
+            lvalues.append(each);
+    }
     /* /5: the promise constructed from the lvalues p1 ... pn when a
-       constructor is viable for them, else value-initialized (*this
-       before them for a non-static member: not analysed) */
+       constructor is viable for them, else value-initialized (an
+       aggregate's: no constructor takes them) */
     {
         ExpressionMeaning constructed;
         bool by_parameters = false;
-        if (!lvalues.empty() && !x.nonstatic_member) {
+        if (!lvalues.empty() && !is_aggregate(promise_class.value())) {
             DiagnosticsSuppressed hush(diagnostics);
             by_parameters = class_direct_initialization(
                                 n, promise_class.value(), lvalues,
                                 constructed) == AnalysisResult::WellFormed;
         }
-        if (!lvalues.empty() && x.nonstatic_member)
-            return not_supported_because(
-                n, "dcl.fct.def.coroutine",
-                "the promise of a non-static member function coroutine "
-                "with parameters");
         OwnedArray<ExpressionMeaning> none;
         if (!by_parameters) {
             VTRY(value_initialized,
@@ -338,8 +382,8 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
                                              constructed));
         }
     }
-    VTRY(allocated,
-         coroutine_allocation(n, at, promise_class.value(), lvalues));
+    VTRY(allocated, coroutine_allocation(n, at, promise_class.value(), lvalues,
+                                         on_failure));
     function_state.coroutine = true;
     entity_table[f].coroutine = true;
     function_state.promise = make_automatic_variable(
@@ -399,10 +443,12 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
 AnalysisResult
 SemanticAnalysis::promise_static_call(SyntaxRef n, sema::Class c, uint32_t name,
                                       OwnedArray<ExpressionMeaning> &arguments,
-                                      bool quiet, bool &found, bool &ok)
+                                      bool quiet, bool &found, bool &ok,
+                                      SemanticIndex &made)
 {
     found = false;
     ok = false;
+    made = {};
     bool several = false;
     EntityIndex member = class_member_lookup(c, name, several);
     if (several)
@@ -439,6 +485,8 @@ SemanticAnalysis::promise_static_call(SyntaxRef n, sema::Class c, uint32_t name,
     if (r == AnalysisResult::Unsupported)
         return r;
     ok = r == AnalysisResult::WellFormed;
+    if (ok)
+        made = call.node;
     return AnalysisResult::WellFormed;
 }
 
@@ -450,8 +498,9 @@ SemanticAnalysis::promise_static_call(SyntaxRef n, sema::Class c, uint32_t name,
  */
 AnalysisResult SemanticAnalysis::coroutine_allocation(
     SyntaxRef n, TokenIndex at, sema::Class c,
-    const OwnedArray<ExpressionMeaning> &parameters)
+    const OwnedArray<ExpressionMeaning> &parameters, bool on_failure)
 {
+    SemanticIndex made = {};
     ExpressionMeaning size = integer_constant(size_fundamental_type(), 1, at);
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(size);
@@ -460,12 +509,12 @@ AnalysisResult SemanticAnalysis::coroutine_allocation(
     bool found = false, ok = false;
     const uint32_t allocate = allocation_function_name(AllocationFunction::New);
     VTRY(with_parameters,
-         promise_static_call(n, c, allocate, arguments, true, found, ok));
+         promise_static_call(n, c, allocate, arguments, true, found, ok, made));
     if (found && !ok) {
         OwnedArray<ExpressionMeaning> alone;
         alone.append(size);
         VTRY(sized,
-             promise_static_call(n, c, allocate, alone, true, found, ok));
+             promise_static_call(n, c, allocate, alone, true, found, ok, made));
         if (!ok)
             return ill_formed(n,
                               "the allocation function looked up in the "
@@ -473,6 +522,24 @@ AnalysisResult SemanticAnalysis::coroutine_allocation(
                               "coroutine's parameters or the size alone",
                               "dcl.fct.def.coroutine");
     }
+    /* /10: with get_return_object_on_allocation_failure the allocation
+       function is assumed to return nullptr on failure: the promise's
+       non-throwing ([impl.clang] reports that at the operator new), or
+       ::operator new(size_t, nothrow_t) */
+    if (on_failure && found) {
+        Optional<bool> throwing = call_may_throw(made);
+        if (!throwing || throwing.value())
+            return not_supported_because(
+                n, "dcl.fct.def.coroutine",
+                "a promise's operator new that may throw beside "
+                "get_return_object_on_allocation_failure");
+    }
+    if (on_failure && !found && !nothrow_allocation_declared())
+        return ill_formed(n,
+                          "the allocation function is "
+                          "::operator new(size_t, nothrow_t), which is not "
+                          "declared",
+                          "dcl.fct.def.coroutine");
     ExpressionMeaning pointer;
     pointer.type = QualifiedType::make(
         type_table.pointer_to(QualifiedType::make(
@@ -487,12 +554,12 @@ AnalysisResult SemanticAnalysis::coroutine_allocation(
     sized.append(pointer);
     sized.append(size);
     VTRY(sized_release,
-         promise_static_call(n, c, release, sized, true, found, ok));
+         promise_static_call(n, c, release, sized, true, found, ok, made));
     if (found && !ok) {
         OwnedArray<ExpressionMeaning> alone;
         alone.append(pointer);
         VTRY(released,
-             promise_static_call(n, c, release, alone, true, found, ok));
+             promise_static_call(n, c, release, alone, true, found, ok, made));
         if (!ok)
             return ill_formed(n,
                               "the deallocation function looked up in the "
@@ -501,6 +568,32 @@ AnalysisResult SemanticAnalysis::coroutine_allocation(
                               "dcl.fct.def.coroutine");
     }
     return AnalysisResult::WellFormed;
+}
+
+/* whether a global operator new(size_t, const std::nothrow_t &) is
+   declared */
+bool SemanticAnalysis::nothrow_allocation_declared()
+{
+    LookupResult found = lookup_qualified(
+        global_scope(), allocation_function_name(AllocationFunction::New),
+        LookupFilter::Any);
+    OwnedArray<sema::Function> set;
+    overload_set(function_or_none(index_of(found.entity)), set);
+    for (sema::Function o : set) {
+        CheckedSpan<const QualifiedType> parameters =
+            type_table.parameters(entity_table[o].type.unqualified());
+        if (parameters.size() != 2)
+            continue;
+        QualifiedType t = parameters[1];
+        const struct Type &r = type_table[t.unqualified()];
+        if (r.kind == Type::Kind::LvalueReference ||
+            r.kind == Type::Kind::RvalueReference)
+            t = r.operand;
+        Optional<sema::Class> k = class_of_operand(t);
+        if (k && named(declared_of(k->index()), "nothrow_t"))
+            return true;
+    }
+    return false;
 }
 
 /* the checks of a coroutine's whole body, once it is analysed */
@@ -616,7 +709,7 @@ AnalysisResult SemanticAnalysis::await_of(SyntaxRef n, TokenIndex at,
                                   "expr.await", m));
     /* [dcl.fct.def.coroutine]/15: "The expression co_await
        promise.final_suspend() shall not be potentially-throwing": its
-       calls (the awaiter's destructor is not looked at) */
+       calls, and a prvalue awaiter's destructor ([except.spec]/6) */
     if (!final_point)
         return AnalysisResult::WellFormed;
     bool throwing = false;
@@ -628,6 +721,18 @@ AnalysisResult SemanticAnalysis::await_of(SyntaxRef n, TokenIndex at,
                 n, "dcl.fct.def.coroutine",
                 "a final suspend point whose calls are not plain calls");
         throwing = throwing || t.value();
+    }
+    if (a.category == ValueCategory::Prvalue) {
+        Optional<sema::Class> awaiter = class_of_operand(a.type);
+        Optional<sema::Function> destructor;
+        if (awaiter)
+            destructor = destructor_of(awaiter.value());
+        if (destructor &&
+            entity_table[destructor].exceptions.allows !=
+                ExceptionSpecification::Allowance::None &&
+            !type_table[entity_table[destructor].type.unqualified()]
+                 .non_throwing)
+            throwing = true;
     }
     if (throwing)
         return ill_formed(n,
@@ -754,6 +859,12 @@ AnalysisResult SemanticAnalysis::coroutine_return(SyntaxRef n,
             return not_supported_because(
                 n, "stmt.return.coroutine",
                 "a co_return of a dependent operand that is void");
+        /* [class.copy.elision]/3: "an implicitly movable entity" named
+           by the operand is an xvalue (clang's in C++20 too: P2266R3,
+           no second resolution as an lvalue) */
+        if (operand.category == ValueCategory::Lvalue &&
+            implicitly_movable(operand_syntax))
+            operand.category = ValueCategory::Xvalue;
         if (!void_operand) {
             member = "return_value";
             arguments.append(operand);
