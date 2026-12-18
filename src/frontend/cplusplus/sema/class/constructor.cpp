@@ -963,9 +963,15 @@ bool SemanticAnalysis::function_specifiers_only(
         if (c.is(SyntaxKind::GnuAttributeSpecifier))
             continue;
         if (c.is(SyntaxKind::ExplicitSpecifier)) {
-            if (!explicit_specified || explicit_seen ||
-                names_dependent_entity(c.first_token(), c.end_token()))
+            if (!explicit_specified || explicit_seen)
                 return false;
+            /* (a dependent condition in a class template's pattern: its
+               instantiation decides) */
+            if (names_dependent_entity(c.first_token(), c.end_token())) {
+                explicit_seen = true;
+                explicit_conditional = true;
+                continue;
+            }
             bool constant = false, value = false;
             size_t unsupported_before = unsupported.size();
             AnalysisResult r = bool_constant_expression(

@@ -136,6 +136,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     SimpleTypeKeywords k;
     Qualifiers cv = cv_none;
     bool explicit_written = false;
+    bool explicit_dependent = false;
     unsigned const_ = 0, volatile_ = 0, typedef_ = 0, static_ = 0, extern_ = 0,
              mutable_ = 0, inline_ = 0, constexpr_ = 0, virtual_ = 0,
              friend_ = 0, explicit_ = 0, consteval_ = 0, c11_thread_local = 0,
@@ -187,10 +188,25 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                                   "explicit-specifier",
                                   "dcl.fct.spec");
             explicit_written = true;
-            if (names_dependent_entity(c.first_token(), c.end_token()))
-                return not_supported_because(
-                    c, "dcl.fct.spec",
-                    "a conversion function's dependent explicit-specifier");
+            /* (a dependent one of a class template's member is decided
+               where the class is instantiated, whose arguments it then
+               names; a member template's, after its own template head, is
+               not followed) */
+            if (names_dependent_entity(c.first_token(), c.end_token())) {
+                TokenIndex before = seq.first_token() - 1;
+                PreprocessingOpOrPunc led = PreprocessingOpOrPunc::Count;
+                if (tokens[before].kind == TokenKind::OperatorOrPunctuator)
+                    led = preprocessing_op_or_punc_primary(
+                        tokens[before].op_or_punc);
+                /* (a member template's, after its own template head: its
+                   specialization decides, as a constructor template's) */
+                if (led != PreprocessingOpOrPunc::Semicolon &&
+                    led != PreprocessingOpOrPunc::LeftBrace &&
+                    led != PreprocessingOpOrPunc::RightBrace &&
+                    led != PreprocessingOpOrPunc::Colon)
+                    explicit_dependent = true;
+                continue;
+            }
             bool constant = false, value = false;
             VTRY(er, bool_constant_expression(c, first_element(c.elements(2)),
                                               constant, value));
@@ -292,6 +308,33 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             return not_supported_because(
                 c, "dcl.align",
                 "an alignment specifier among these specifiers");
+        /* [dcl.fct.spec]/3-4 of an explicit-specifier where analysis
+           has no rules for the declaration (a constructor's not read as
+           one): at most one, and a constant condition */
+        if (c.is(SyntaxKind::ExplicitSpecifier)) {
+            unsigned explicits = 0;
+            for (SyntaxElement other : seq.elements())
+                if (other.is(SyntaxKind::ExplicitSpecifier) ||
+                    (other.is_token() && other.is(StandardKeyword::Explicit)))
+                    explicits++;
+            if (explicits > 1)
+                return ill_formed(c,
+                                  "a decl-specifier-seq has at most one "
+                                  "explicit-specifier",
+                                  "dcl.fct.spec");
+            if (!names_dependent_entity(c.first_token(), c.end_token())) {
+                bool constant = false, value = false;
+                VTRY(er, bool_constant_expression(
+                             c, first_element(c.elements(2)), constant, value));
+                if (!constant)
+                    return ill_formed(c,
+                                      "the constant-expression of an "
+                                      "explicit-specifier shall be a "
+                                      "contextually converted constant "
+                                      "expression of type bool",
+                                      "dcl.fct.spec");
+            }
+        }
         return not_supported_because(
             c, syntax_kind_subclause(SyntaxRef(c.index()).kind()),
             "a specifier that names no analysed type");
@@ -1149,6 +1192,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     s.virtual_ = virtual_ != 0;
     s.friend_ = friend_ != 0;
     s.explicit_ = explicit_ != 0;
+    s.explicit_dependent = explicit_dependent;
     s.constexpr_ = constexpr_;
     s.consteval_ = consteval_;
     /* [ext:clang_atomic] C's _Atomic qualifier: the type the specifiers

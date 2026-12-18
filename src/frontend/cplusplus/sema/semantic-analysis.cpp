@@ -925,10 +925,40 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                 if (ignored)
                     return AnalysisResult::WellFormed;
             }
+            /* [module.interface]/1: "An export-declaration shall ...
+               appear in the purview of a module interface unit": a
+               translation unit with no module-declaration has none */
+            if (r.is(SyntaxKind::ExportDeclaration) && !module_keyword_seen())
+                return ill_formed(d,
+                                  "an export-declaration shall appear in the "
+                                  "purview of a module interface unit",
+                                  "module.interface");
             return not_supported_because(
                 d, syntax_kind_subclause(d.kind()),
                 "a declaration of a kind that is not analysed");
         }});
+}
+
+/* whether a module keyword (phase 4's, [lex.pptoken]/1) is among the
+   translation unit's tokens: without one it is no module unit */
+bool SemanticAnalysis::module_keyword_seen()
+{
+    if (module_keyword_scanned)
+        return module_keyword_found;
+    module_keyword_scanned = true;
+    /* (the preprocessor's module keyword is spelled
+       __preprocessed_module) */
+    const char *spelled = "__preprocessed_module";
+    const uint32_t name = tokens.files.identifiers.intern(
+                              spelled, static_cast<uint32_t>(strlen(spelled))) +
+                          1;
+    for (TokenIndex t = {}; !tokens.at_end(t); t++)
+        if (tokens[t].preprocessing_kind ==
+                PreprocessingTokenKind::ModuleKeyword ||
+            (tokens[t].kind == TokenKind::Identifier &&
+             tokens.identifier(t) == name))
+            module_keyword_found = true;
+    return module_keyword_found;
 }
 
 /* [dcl.typedef] the typedef-names a translation unit starts with */

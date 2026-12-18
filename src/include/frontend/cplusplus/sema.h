@@ -4979,6 +4979,8 @@ class SemanticAnalysis
                                         ExpressionMeaning &m);
     AnalysisResult coroutine_start(SyntaxRef n, TokenIndex at);
     AnalysisResult coroutine_finish(SyntaxRef definition);
+    bool module_keyword_seen();
+    bool module_keyword_scanned = false, module_keyword_found = false;
     AnalysisResult promise_static_call(SyntaxRef n, sema::Class c,
                                        uint32_t name,
                                        OwnedArray<ExpressionMeaning> &arguments,
