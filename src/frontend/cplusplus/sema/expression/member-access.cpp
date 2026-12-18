@@ -688,7 +688,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
         bool member_ambiguous = false;
         if (base_step(
                 class_or_none(type_table[object.type.unqualified()].entity),
-                class_of(index_of(naming)), through_ambiguous) &&
+                naming->to_class(), through_ambiguous) &&
             !through_ambiguous &&
             base_step(naming, class_of(member_of), member_ambiguous) &&
             !member_ambiguous) {
@@ -696,8 +696,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
                of *this) */
             written_class = type_table[object.type.unqualified()].entity;
             ScopedValue<bool> to_naming(implicit_member_object, true);
-            VTRY_SET(r, to_base(at, class_of(index_of(naming)), object, false,
-                                true));
+            VTRY_SET(r, to_base(at, naming->to_class(), object, false, true));
         }
     }
     /* [class.member.lookup]/6: a non-static data member found in several
@@ -1097,11 +1096,10 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     }
     if (tokens.identifier(name) ==
         operator_name(PreprocessingOpOrPunc::Equal)) {
-        VTRY_SET(
-            r, named_assignment_operators(class_of(index_of(lookup_class)), n));
+        VTRY_SET(r, named_assignment_operators(lookup_class->to_class(), n));
     }
     bool ambiguous = false;
-    const sema::Class lookup_class_class = class_of(index_of(lookup_class));
+    const sema::Class lookup_class_class = lookup_class->to_class();
     EntityIndex e = class_member_lookup(lookup_class_class,
                                         tokens.identifier(name), ambiguous);
     if (ambiguous &&

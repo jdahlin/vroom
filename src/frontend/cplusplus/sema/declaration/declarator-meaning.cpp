@@ -2465,8 +2465,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             Optional<sema::Scope> owner = special_member_class;
             if (!owner)
                 owner = scope_of(defining_class);
-            VTRY(r,
-                 destructor_template_id(class_id, class_of(index_of(owner))));
+            VTRY(r, destructor_template_id(class_id, owner->to_class()));
             head = SyntaxRef(class_id).simple_template_id().template_name();
         }
         i = 1;

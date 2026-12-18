@@ -1475,11 +1475,10 @@ bool SemanticAnalysis::friend_conversion_known(Optional<sema::Class> k) const
 {
     if (!k || entity_table[k].kind != Entity::Kind::ClassType ||
         !entity_table[k].defined ||
-        base_has_conversion_functions(class_of(index_of(k))))
+        base_has_conversion_functions(k->to_class()))
         return false;
     bool templates = false;
-    for (EntityIndex o :
-         overloads_of(own_conversion_functions(class_of(index_of(k)))))
+    for (EntityIndex o : overloads_of(own_conversion_functions(k->to_class())))
         templates = templates || entity_table[o].kind != Entity::Kind::Function;
     return !templates;
 }

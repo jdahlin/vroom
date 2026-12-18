@@ -367,7 +367,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        implicit instantiation is defined where it is needed */
     if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
         index_of(scope) == scope_of(defining_class) &&
-        implicitly_instantiated_class(class_of(index_of(scope)))) {
+        implicitly_instantiated_class(scope->to_class())) {
         DeferredMemberEnum d;
         d.enumeration = enumeration.index();
         d.scope = current_scope;

@@ -1818,8 +1818,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                 return member_definition_unsupported(o.declaration, recorded,
                                                      refusals_before);
         }
-        defined = index_of(
-            defined_special_member(class_of(index_of(owner)), o, name));
+        defined = index_of(defined_special_member(owner->to_class(), o, name));
         if (!defined) {
             uint32_t lookup_id = member_definition_lookup_id(o, name);
             /* (the overload this definition is the member's) */

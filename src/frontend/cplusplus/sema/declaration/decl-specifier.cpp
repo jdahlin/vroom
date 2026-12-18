@@ -1482,8 +1482,7 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, sema::Declared e,
     }
     if (declared == naming ||
         entity_table[index_of(declared)].kind != Entity::Kind::ClassType ||
-        accessible_named_in(naming.to_class(), class_of(index_of(declared)),
-                            access))
+        accessible_named_in(naming.to_class(), declared->to_class(), access))
         return AnalysisResult::WellFormed;
     return access_error(t,
                         "a member of a base class named in a derived "

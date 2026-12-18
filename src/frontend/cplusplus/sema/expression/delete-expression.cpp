@@ -382,7 +382,7 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n,
     cookie = 0;
     if (!c)
         return AnalysisResult::WellFormed;
-    bool needed = destroys(class_of(index_of(c)));
+    bool needed = destroys(c->to_class());
     if (!needed && !global) {
         OwnedArray<sema::Function> set;
         bool in_class = false;

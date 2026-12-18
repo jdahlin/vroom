@@ -923,8 +923,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                 optional_scope(vtable_returns[d.first_slot + use]);
             Optional<bool> unchanged = true;
             if (returned && expected)
-                unchanged = returned_at_start(
-                    returned.value(), class_of(index_of(expected)), c, primary);
+                unchanged = returned_at_start(returned.value(),
+                                              expected->to_class(), c, primary);
             if (!unchanged)
                 return not_supported_because(
                     v.declaration, "class.virtual",
@@ -1292,9 +1292,8 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
                class: nothing to adjust) */
             if (!returned || scope_of(returned) == expected)
                 continue;
-            vtable_return_adjustments[slot] =
-                static_cast<int64_t>(base_path_offset(
-                    returned.value(), class_of(index_of(expected))));
+            vtable_return_adjustments[slot] = static_cast<int64_t>(
+                base_path_offset(returned.value(), expected->to_class()));
         }
     }
 }

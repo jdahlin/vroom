@@ -2756,10 +2756,10 @@ SemanticAnalysis::converted_member_class(Optional<sema::Class> target,
 {
     if (!target || target == member_class)
         return Constness::Constant;
-    uint32_t below = base_subobjects(class_of(index_of(target)), member_class);
+    uint32_t below = base_subobjects(target->to_class(), member_class);
     if (below > 1)
         return CONST_UNKNOWN;
-    if (below || base_subobjects(member_class, class_of(index_of(target))))
+    if (below || base_subobjects(member_class, target->to_class()))
         return Constness::Constant;
     return CONST_NOT_CONSTANT_RULE;
 }

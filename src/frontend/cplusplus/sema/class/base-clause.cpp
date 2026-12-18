@@ -267,13 +267,13 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
            entries to class_bases */
         /* ([temp.inst]/2: also a specialization whose instantiation was
            deferred to the end of the class it was named in) */
-        complete_for_trait(class_of(index_of(base)));
+        complete_for_trait(base->to_class());
         /* (a member class declared with its specialization, deferred while
            an argument of that is being defined: a base requires it here,
            V8's struct SavedData : TemporaryRegisterScopeBase<Self>::SavedData)
          */
         if (base && !entity_table[base].details().size)
-            define_deferred_member_class(class_of(index_of(base)), true);
+            define_deferred_member_class(base->to_class(), true);
         named_bases.append(base);
         named_ids.append(id);
     }

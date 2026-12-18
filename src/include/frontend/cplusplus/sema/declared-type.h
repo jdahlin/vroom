@@ -98,6 +98,10 @@ class Declared : public Node
     uint32_t name() const;
     /* the class, namespace, function or block it is declared in */
     Scope enclosing() const;
+    /* the class it is, known to be one (also one given up after an error) */
+    Class to_class() const;
+    /* the class it is, none for any other entity */
+    Optional<Class> as_class() const;
     QualifiedType type() const;
     /* [class.access]: a member's */
     Access access() const;

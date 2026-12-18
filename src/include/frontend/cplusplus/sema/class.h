@@ -323,6 +323,14 @@ inline Optional<sema::Class> SemanticAnalysis::access_enclosing_class() const
     return current_class();
 }
 
+inline sema::Class sema::Declared::to_class() const
+{
+    return current_analysis().class_of(index());
+}
+inline Optional<sema::Class> sema::Declared::as_class() const
+{
+    return current_analysis().as_class(index());
+}
 inline sema::Class sema::Scope::to_class() const
 {
     return current_analysis().class_of(index());

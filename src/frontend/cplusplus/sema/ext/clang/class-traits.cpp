@@ -734,7 +734,7 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
        size ([[no_unique_address]] of an empty class) may be at offset zero
        wherever it is declared, and is in M(X) too (clang's IsZeroSize) */
     bool first = true;
-    const auto walked_class = class_of(index_of(owner));
+    const auto walked_class = owner->to_class();
     for (sema::Field field : walked_class.data_members()) {
         if (field.unnamed_bit_field())
             continue;

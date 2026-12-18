@@ -662,7 +662,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             closures.keep(n.index());
             AnalysisResult r = deduced_class(n, ct, deduced);
             if (r == AnalysisResult::WellFormed)
-                r = class_conversion(n, class_of(index_of(deduced)), m);
+                r = class_conversion(n, deduced->to_class(), m);
             return r;
         }
     }
@@ -2081,9 +2081,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                is no object, and only a static member function can be
                called ([class.static.mfct]/2) */
             bool related =
-                from &&
-                (index_of(named_in) == from->index() ||
-                 base_step(from, class_of(index_of(named_in)), ambiguous));
+                from && (index_of(named_in) == from->index() ||
+                         base_step(from, named_in->to_class(), ambiguous));
             if (ambiguous)
                 return not_supported_because(
                     n, "temp.mem",

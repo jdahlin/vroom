@@ -264,7 +264,7 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
     found = declared_or_none(class_member_lookup(
-        class_of(index_of(c)),
+        c->to_class(),
         tokens.files.identifiers.intern(member, strlen(member)) + 1,
         ambiguous));
     if (ambiguous)
