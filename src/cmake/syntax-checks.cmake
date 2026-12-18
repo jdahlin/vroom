@@ -6,11 +6,13 @@ function(vcc_syntax_check target)
   set(stamps "")
   foreach(f IN LISTS A_SOURCES)
     set(stamp "${CMAKE_BINARY_DIR}/${target}/${f}.ok")
+    # the compiler writes the headers it read (a depfile): a header edit rechecks
+    # every file that includes it (IMPLICIT_DEPENDS is ignored by Ninja)
     add_custom_command(OUTPUT "${stamp}"
-      COMMAND ${A_FLAGS} "${SRC}/${f}"
+      COMMAND ${A_FLAGS} -MD -MF "${stamp}.d" -MT "${stamp}" "${SRC}/${f}"
       COMMAND ${CMAKE_COMMAND} -E touch "${stamp}"
       DEPENDS "${SRC}/${f}" builtin-registrations
-      IMPLICIT_DEPENDS CXX "${SRC}/${f}"
+      DEPFILE "${stamp}.d"
       COMMENT "${target}: ${f}" VERBATIM)
     list(APPEND stamps "${stamp}")
   endforeach()
