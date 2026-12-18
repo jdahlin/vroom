@@ -584,6 +584,192 @@ AnalysisResult SemanticAnalysis::substituted_parameter_type(
  * type holds every value of.  Templates of non-type parameters and no
  * packs; anything else is not judged here.
  */
+/*
+ * [temp.arg.template]/3-4 (C++17, P0522R0): A matches the template
+ * template-parameter P when P is at least as specialized: X<P's parameters>
+ * is valid for A.  Decided here by the parameters' kinds, counts, packs and
+ * defaults, and the types of non-type parameters when they are the same
+ * non-dependent type or A's is plain auto.  [impl.clang] A pack of P's
+ * also matches any number of A's parameters of its kind (clang's
+ * compatibility rule).  Unknown: a template template parameter, or
+ * non-type types this does not compare.
+ */
+SemanticAnalysis::RelaxedMatch
+SemanticAnalysis::relaxed_template_match(const FunctionTemplate &wanted,
+                                         const FunctionTemplate &given,
+                                         SyntaxRef &mismatch)
+{
+    /* (a parameter of P whose kind A's does not take: clang's error is on
+       it, as a narrowing one's) */
+    mismatch = 0;
+    auto form_of = [&](uint32_t parameter, TemplateParameterParts &form) {
+        return template_parameter_form(template_parameter_nodes[parameter],
+                                       form);
+    };
+    /* 0 type, 1 non-type, 2 template */
+    auto kind_of = [](const TemplateParameterParts &form) {
+        if (form.template_template)
+            return 2;
+        if (form.type)
+            return 0;
+        return 1;
+    };
+    /* a non-type parameter's type: concrete, auto, auto *, decltype(auto),
+       or another form (a reference, a constrained placeholder) */
+    enum class Shape : uint8_t {
+        Concrete,
+        Auto,
+        AutoPointer,
+        DecltypeAuto,
+        Other
+    };
+    auto shape_of = [&](QualifiedType t) {
+        bool decltype_auto = false;
+        EntityIndex concept_named;
+        if (!contains_placeholder(t, decltype_auto, concept_named))
+            return Shape::Concrete;
+        if (concept_named)
+            return Shape::Other;
+        const struct Type &record = type_table[t.unqualified()];
+        if (record.kind == Type::Kind::Pointer) {
+            const struct Type &to = type_table[record.operand.unqualified()];
+            if (to.kind == Type::Kind::Pointer ||
+                to.kind == Type::Kind::LvalueReference ||
+                to.kind == Type::Kind::RvalueReference ||
+                to.kind == Type::Kind::Array ||
+                to.kind == Type::Kind::Function || decltype_auto)
+                return Shape::Other;
+            return Shape::AutoPointer;
+        }
+        if (record.kind == Type::Kind::LvalueReference ||
+            record.kind == Type::Kind::RvalueReference ||
+            record.kind == Type::Kind::Array ||
+            record.kind == Type::Kind::Function)
+            return Shape::Other;
+        if (decltype_auto)
+            return Shape::DecltypeAuto;
+        return Shape::Auto;
+    };
+    /* whether P's non-type parameter p is a valid argument for A's a: A's
+       placeholder deduced from a value of P's type ([temp.arg.template]/4,
+       [temp.func.order]); [impl.clang] a placeholder of P's against a
+       concrete type of A's is taken */
+    auto value_fits = [&](uint32_t p, uint32_t a) {
+        QualifiedType pt = entity_table[template_parameter_entities[p]].type;
+        QualifiedType at = entity_table[template_parameter_entities[a]].type;
+        Shape ps = shape_of(pt), as = shape_of(at);
+        if (ps == Shape::Other || as == Shape::Other)
+            return RelaxedMatch::Unknown;
+        if (as == Shape::Auto || as == Shape::DecltypeAuto)
+            return RelaxedMatch::Matches;
+        if (as == Shape::AutoPointer) {
+            if (ps == Shape::AutoPointer)
+                return RelaxedMatch::Matches;
+            if (ps != Shape::Concrete)
+                return RelaxedMatch::Fails;
+            if (depends_on_template_parameter(pt))
+                return RelaxedMatch::Unknown;
+            if (type_table[pt.unqualified()].kind == Type::Kind::Pointer)
+                return RelaxedMatch::Matches;
+            if (type_table[pt.unqualified()].kind == Type::Kind::Fundamental &&
+                fundamental_type_is_integral(
+                    type_table[pt.unqualified()].fundamental))
+                return RelaxedMatch::Fails;
+            return RelaxedMatch::Unknown;
+        }
+        if (ps != Shape::Concrete)
+            return RelaxedMatch::Matches;
+        if (depends_on_template_parameter(pt) ||
+            depends_on_template_parameter(at))
+            return RelaxedMatch::Unknown;
+        if (pt.unqualified() == at.unqualified())
+            return RelaxedMatch::Matches;
+        /* an integer for a pointer, or a pointer for an integer */
+        const struct Type &f = type_table[pt.unqualified()];
+        const struct Type &t = type_table[at.unqualified()];
+        bool f_integer = f.kind == Type::Kind::Fundamental &&
+                         fundamental_type_is_integral(f.fundamental);
+        bool t_integer = t.kind == Type::Kind::Fundamental &&
+                         fundamental_type_is_integral(t.fundamental);
+        if ((f_integer && t.kind == Type::Kind::Pointer) ||
+            (t_integer && f.kind == Type::Kind::Pointer))
+            return RelaxedMatch::Fails;
+        return RelaxedMatch::Unknown;
+    };
+    RelaxedMatch result = RelaxedMatch::Matches;
+    uint32_t i = 0;
+    for (uint32_t j = 0; j < given.parameter_count; j++) {
+        uint32_t a = given.first_parameter + j;
+        TemplateParameterParts af;
+        if (!form_of(a, af))
+            return RelaxedMatch::Unknown;
+        if (i >= wanted.parameter_count) {
+            /* no argument left for it: a pack takes none, a default fills
+               it, else too few */
+            if (af.pack || af.has_default)
+                continue;
+            return RelaxedMatch::Fails;
+        }
+        uint32_t p = wanted.first_parameter + i;
+        TemplateParameterParts pf;
+        if (!form_of(p, pf))
+            return RelaxedMatch::Unknown;
+        if (kind_of(pf) != kind_of(af)) {
+            mismatch = template_parameter_nodes[p];
+            return RelaxedMatch::Fails;
+        }
+        if (kind_of(pf) == 2)
+            return RelaxedMatch::Unknown;
+        if (kind_of(pf) == 1) {
+            RelaxedMatch fits = value_fits(p, a);
+            if (fits == RelaxedMatch::Fails) {
+                mismatch = template_parameter_nodes[p];
+                return fits;
+            }
+            if (fits != RelaxedMatch::Matches)
+                result = fits;
+        }
+        if (af.pack) {
+            /* A's pack takes the rest of P's: each of its kind */
+            for (uint32_t k = i + 1; k < wanted.parameter_count; k++) {
+                TemplateParameterParts rest;
+                if (!form_of(wanted.first_parameter + k, rest))
+                    return RelaxedMatch::Unknown;
+                if (kind_of(rest) != kind_of(af)) {
+                    mismatch =
+                        template_parameter_nodes[wanted.first_parameter + k];
+                    return RelaxedMatch::Fails;
+                }
+                if (kind_of(rest) == 1) {
+                    RelaxedMatch fits =
+                        value_fits(wanted.first_parameter + k, a);
+                    if (fits == RelaxedMatch::Fails) {
+                        mismatch =
+                            template_parameter_nodes[wanted.first_parameter +
+                                                     k];
+                        return fits;
+                    }
+                    if (fits != RelaxedMatch::Matches)
+                        result = fits;
+                }
+            }
+            return result;
+        }
+        /* P's pack stays for A's next parameters */
+        if (!pf.pack)
+            i++;
+    }
+    /* P's parameters A has none for: too many, unless a pack */
+    for (; i < wanted.parameter_count; i++) {
+        TemplateParameterParts pf;
+        if (!form_of(wanted.first_parameter + i, pf))
+            return RelaxedMatch::Unknown;
+        if (!pf.pack)
+            return RelaxedMatch::Fails;
+    }
+    return result;
+}
+
 bool SemanticAnalysis::template_parameters_accept(
     const FunctionTemplate &wanted, const FunctionTemplate &given,
     TemplateRef outer, uint32_t position, const TemplateArgument *before,
@@ -2264,18 +2450,31 @@ AnalysisResult SemanticAnalysis::template_template_argument(
     const FunctionTemplate wanted =
         function_templates[entity_table[parameter].template_record];
     SyntaxRef narrowed = 0;
-    if (!template_parameters_match(wanted, given) &&
-        !template_parameters_accept(wanted, given, outer, position, before,
-                                    narrowed)) {
+    bool matches = template_parameters_match(wanted, given) ||
+                   template_parameters_accept(wanted, given, outer, position,
+                                              before, narrowed);
+    /* [temp.arg.template]/3-4 (C++17's P0522R0): P at least as
+       specialized as A, by its parameters' kinds, counts and packs */
+    RelaxedMatch relaxed = RelaxedMatch::Unknown;
+    if (!matches && !narrowed &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus17)
+        relaxed = relaxed_template_match(wanted, given, narrowed);
+    if (relaxed == RelaxedMatch::Fails && !narrowed)
+        return ill_formed(at,
+                          "a template template argument that is not at "
+                          "least as specialized as the template "
+                          "template-parameter",
+                          "temp.arg.template");
+    if (!matches && relaxed != RelaxedMatch::Matches) {
         /* [temp.arg.template]/3, [temp.arg.nontype]/2: a value of P's
            parameter that A's parameter's type does not hold would be a
            narrowing conversion ([dcl.init.list]/7), so A is not at least
            as specialized */
         if (!narrowed) {
             /* [temp.arg.template]/3 (before C++17's P0522R0): the parameter
-           lists must match.  [impl.vcc] The matching here does not follow
-           every pack and default a valid argument has, so some of those
-           are refused with this message (they were refused before too) */
+               lists must match.  [impl.vcc] The matching here does not
+               follow every pack and default a valid argument has, so some
+               of those are refused with this message */
             if (tokens.files.behavior.edition < StandardEdition::Cplusplus17)
                 return ill_formed(at,
                                   "a template template argument whose template "
@@ -2290,12 +2489,19 @@ AnalysisResult SemanticAnalysis::template_template_argument(
            an argument written at the use is then taken: the declaration
            that names it is not the one in error.  A default argument's use
            is) */
-        AnalysisResult r = ill_formed(narrowed,
-                                      "a template template argument whose "
-                                      "non-type parameter's type does not "
-                                      "hold the values of the template "
-                                      "template-parameter's",
-                                      "temp.arg.template");
+        AnalysisResult r = AnalysisResult::WellFormed;
+        if (relaxed == RelaxedMatch::Fails)
+            r = ill_formed(narrowed,
+                           "a template template argument whose parameter "
+                           "is of another kind than the template "
+                           "template-parameter's",
+                           "temp.arg.template");
+        else
+            r = ill_formed(narrowed,
+                           "a template template argument whose non-type "
+                           "parameter's type does not hold the values of the "
+                           "template template-parameter's",
+                           "temp.arg.template");
         TokenIndex from = first_token(written);
         if (substituting || from < at.first_token() || from >= at.end_token())
             return r;
