@@ -31,9 +31,9 @@ int main(void)
         __asm__ volatile("fnstenv %0" : "=m"(env));
         __asm__ volatile("fldenv %0" : : "m"(env));
         if (cw != 0x37f) return 101;
-        probe = (env[4] | env[5] << 8) & 0x7f; /* status: exceptions, stack fault */
         if (((env[4] | env[5] << 8) >> 11 & 7) != 0) return 103; /* top */
         if ((env[8] | env[9] << 8) != 0xffff) return 104; /* tags: all empty */
+        probe = (env[4] | env[5] << 8) & 0x7f; /* status: exceptions, stack fault */
     }
   if (__builtin_powi(base(), exponent()) != -0.125 || base_calls != 1 || exponent_calls != 1) return 1;
   if (powif(2.f, 5) != 32.f) return 21; if (powi(2., -5) != .03125) return 22; if (powil(2.L, -5) != .03125L) return 23;
