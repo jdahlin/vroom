@@ -4762,6 +4762,11 @@ class SemanticAnalysis
        namespace of, if given (a base's follow a class's own); 0 is the
        global namespace, so any_scope is none */
     static constexpr EntityIndex any_scope{UINT32_MAX};
+    /* the scopes whose access rights the code being analysed has: the
+       function, the class being defined, the current scope when it is no
+       namespace, the access class, and with default_argument the function
+       whose default argument it is; a namespace for an absent one */
+    std::array<sema::Scope, 5> access_start_scopes(bool default_argument) const;
     sema::Function last_overload(Optional<sema::Function> first_function,
                                  Optional<sema::Scope> of_scope = {}) const;
     /* f is a function with the parameter-type-list of type */

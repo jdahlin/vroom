@@ -2542,15 +2542,8 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
         }
     /* (a default argument is checked in its function's declaration:
        [class.access]/8, a friend function's has the friend's access) */
-    EntityIndex starts[5] = {0, scope_of(defining_class), 0,
-                             index_of(access_class),
-                             index_of(default_argument_function)};
-    if (function_state.active)
-        starts[0] = index_of(function_state.function);
-    if (!current_scope.namespace_scope(*this))
-        starts[2] = current_scope;
-    for (EntityIndex start : starts) {
-        for (sema::Scope here = scope_at(start); !here.namespace_scope(*this);
+    for (sema::Scope start : access_start_scopes(true)) {
+        for (sema::Scope here = start; !here.namespace_scope(*this);
              here = here.parent(*this)) {
             /* [class.access]/1: a friend of the class (or, for a
                protected member, of a class derived from it) */
@@ -2754,15 +2747,8 @@ bool SemanticAnalysis::accessible_through(
         friend_of_using_class(object_class.value(), class_of(x.enclosing),
                               x.name))
         return true;
-    std::array<EntityIndex, 4> starts = {EntityIndex{},
-                                         scope_of(defining_class),
-                                         EntityIndex{}, index_of(access_class)};
-    if (function_state.active)
-        starts[0] = index_of(function_state.function);
-    if (!current_scope.namespace_scope(*this))
-        starts[2] = current_scope;
-    for (EntityIndex start : starts)
-        for (sema::Scope here = scope_at(start); !here.namespace_scope(*this);
+    for (sema::Scope start : access_start_scopes(false))
+        for (sema::Scope here = start; !here.namespace_scope(*this);
              here = here.parent(*this))
             if (entity_table[here].kind == Entity::Kind::ClassType &&
                 ((object_class && here == object_class->index()) ||
@@ -2770,6 +2756,23 @@ bool SemanticAnalysis::accessible_through(
                            ambiguous)))
                 return true;
     return false;
+}
+
+std::array<sema::Scope, 5>
+SemanticAnalysis::access_start_scopes(bool default_argument) const
+{
+    const sema::Scope none = global_scope();
+    std::array<sema::Scope, 5> starts = {none, scope_of(defining_class), none,
+                                         none, none};
+    if (function_state.active)
+        starts[0] = scope_at(index_of(function_state.function));
+    if (!current_scope.namespace_scope(*this))
+        starts[2] = current_scope;
+    if (access_class)
+        starts[3] = access_class.value();
+    if (default_argument && default_argument_function)
+        starts[4] = scope_at(index_of(default_argument_function));
+    return starts;
 }
 
 bool SemanticAnalysis::accessible_at_here(sema::Class naming,
@@ -2783,14 +2786,8 @@ bool SemanticAnalysis::accessible_at_here(sema::Class naming,
         return false;
     if (in_friend_of(naming))
         return true;
-    EntityIndex starts[4] = {
-        {}, scope_of(defining_class), {}, index_of(access_class)};
-    if (function_state.active)
-        starts[0] = index_of(function_state.function);
-    if (!current_scope.namespace_scope(*this))
-        starts[2] = current_scope;
-    for (EntityIndex start : starts)
-        for (sema::Scope here = scope_at(start); !here.namespace_scope(*this);
+    for (sema::Scope start : access_start_scopes(false))
+        for (sema::Scope here = start; !here.namespace_scope(*this);
              here = here.parent(*this)) {
             if (entity_table[here].kind != Entity::Kind::ClassType)
                 continue;
