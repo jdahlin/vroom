@@ -30,6 +30,8 @@ int main(void)
       __asm__ volatile("fnstsw %0" : "=m"(sw));
       if (cw != 0x37f) return 63;
       if ((sw >> 11 & 7) != 0) return 64; /* top of stack not 0 */
+      x = powil(2.L, -5); /* the call is bound now */
+      if (x == .03125L) return 65;
       __asm__ volatile("fninit");
       x = powil(2.L, -5);
       if (x == .03125L) return 61;
