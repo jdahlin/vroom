@@ -598,6 +598,7 @@ argument in the thread.
   is a command-line option (vtest: `Options` in `src/bin/vtest/suite.h`, parsed
   in `suite.cpp`) or a CMake cache option; `getenv` in new code is rejected in
   review.  The existing `VTEST_*`/`VCC_*` variables stay until ported.
+- **No test runs clang** (the compiler, clang-tidy, clang-query, clang-format): reference outputs are checked in, the front end's own checks are vcc warnings (`cplusplus-check`); clang-tidy and clang-format run in the pre-commit hook only, never as a ctest or CI unit.  doc/PLAN-no-clang-in-tests.md.
 - **No new harnesses in Python or shell.**  A test is a self-checking program
   (exit status) built and run by vtest, listed as a `vcc_test()` line in
   `src/tests.cmake`; the glue is CMake/CTest and C++, not a script.  (The

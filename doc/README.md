@@ -50,6 +50,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [RESEARCH-cplusplus.md](RESEARCH-cplusplus.md): Research: does vroom's architecture carry to C++, and where does it fail?
 - [RESEARCH-cxx-memory.md](RESEARCH-cxx-memory.md): The C++ front end's memory
 - [RESEARCH-cxx-performance.md](RESEARCH-cxx-performance.md): Research: C++ for fast code in the front end, and the checks that keep it fast
+- [PLAN-no-clang-in-tests.md](PLAN-no-clang-in-tests.md): Plan: no test of ctest or CI runs clang; clang-tidy only in pre-commit, steps N1-N6, what is done
 - [RESEARCH-cxx-style.md](RESEARCH-cxx-style.md): Research: a C++ style guide for vcc, and the lint that enforces it
 - [RESEARCH-diagnostics.md](RESEARCH-diagnostics.md): Diagnostics: state of the art and design for vcc
 - [RESEARCH-frontend-folding.md](RESEARCH-frontend-folding.md): Constant folding in the front ends (research, 2026-12-07)
