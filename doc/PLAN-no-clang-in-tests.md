@@ -11,23 +11,24 @@ style rule is not a separate unit test.  What was done and what is left:
 |---|---|---|
 | `cxx-files-alone` (`cplusplus-check`) | `clang++ -fsyntax-only` per front-end file | **done**: `v++ -c` with `-Wold-style-cast -Wlambda-escape -Wglobal-constructors -Wexit-time-destructors -Werror` (`49e25f56da`) |
 | `cxx-lambda-escape`, `cxx-lambda-escape-cases` | clang-query | **done**: `-Wlambda-escape` in vcc (`21aaa2f529`) |
-| `cxx-lint` | clang-tidy (`.clang-tidy`, 90 checks, 21-file baseline) | N1 |
-| `cxx-casts`, `cxx-mangler-views`, `cxx-sema-views` | clang-tidy custom checks (`syntax-audit`) | N2 |
+| `cxx-lint` | clang-tidy (`.clang-tidy`, 90 checks, 21-file baseline) | **done** (N1): pre-commit hook only |
+| `cxx-mangler-views`, `cxx-sema-views` (`cxx-casts` needs no clang and stays) | clang-tidy custom checks (`syntax-audit`) | **done** (N2): hook `syntax-audit` |
 | `host-portability --check` | text rules plus the `custom-win-*` clang-tidy checks | N3 |
 | `cxx-mangle-unit --clang`, `cxx-sema`'s snapshot | clang as the reference | N4 (the checked-in expectations stay; only `--clang`/`snapshot` run it, by hand) |
 | `dwarf`, `debug-info`, `debug-coverage`, `cxx-debug-lines`, `vlink-opts`, `vlink-dyn`, `x86-leaf-frame`, `opt-debug` | `llvm-dwarfdump`, `ld.lld`, `llvm-nm`, `llvm-objdump` (LLVM binutils, not clang) | N5, a decision |
 
 ## Steps
 
-**N1: `cxx-lint` leaves ctest and CI.**  Drop the `ci_test(generic cxx-lint ...)`
-line and its `heavy` entry in `src/ci-tests.cmake`; the pre-commit hook `cxx-lint`
-(`.pre-commit-config.yaml`) stays and is the only runner.  The premerge `format`
-job (pre-commit on the changed files) is where CI sees it; confirm that job installs
-clang-tidy 23 (`.github/ci/Dockerfile` has it).  Baseline file and `vtest check
-lint` stay (the hook calls them).  Done when: `ctest -N` has no `cxx-lint`; a
-commit with a new finding is still refused by the hook.
+**N1 (done): `cxx-lint` leaves ctest and CI.**  The `ci_test(generic cxx-lint ...)`
+line and its `heavy` entry are gone; the pre-commit hook `cxx-lint` stays and is
+the only runner.  Consequence to know: the premerge `format` job runs only
+`clang-format` and `no-raw-allocation` (it has pre-commit but no clang-tidy and
+no built `vtest`), so **CI no longer lints**; the hook runs on a developer's
+machine at commit.  The hook lints the staged `.cpp` files; a header is read
+through them (`vtest check lint FILE.h` runs nothing).  Open: whether CI should
+run `pre-commit run cxx-lint` in a job that has clang-tidy and a build.
 
-**N2: the `syntax-audit` checks leave ctest, go to pre-commit.**  Same move for
+**N2 (done): the `syntax-audit` views leave ctest, go to pre-commit (`cxx-casts` stays: no clang).**  Same move for
 `cxx-casts`, `cxx-mangler-views`, `cxx-sema-views`: one hook `syntax-audit` on
 `src/frontend/cplusplus/**.cpp` (staged files only; `--casts` for the cast
 comments).  Where a rule is a plain question of the front end's own tree (an
