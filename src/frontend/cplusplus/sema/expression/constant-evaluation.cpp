@@ -10,8 +10,11 @@
  * not fold: invocations of constexpr functions, their statements and
  * objects.
  *
- * What it models: values of the integer types up to 64 bits, bool, the
- * unscoped and scoped enumerations, float and double; objects of those
+ * What it models: values of the integer types up to 128 bits, bool, the
+ * unscoped and scoped enumerations, float, double and long double (a value
+ * a double holds is a double; x87's and binary128's others are binary128
+ * bits rounded to the format, Kind::LongDouble, computed with softfloat.h:
+ * + - * /, comparisons, unary -, conversions, bit_cast, variables); objects of those
  * types that are local variables and parameters of the invocations
  * (state.objects, one frame per invocation), and variables usable in
  * constant expressions (entity::usable); arrays, classes, references
@@ -21,8 +24,8 @@
  * [basic.compound]/3.3), to variables of static storage duration and to
  * string literals (one object each, which stays: [lex.string]/9), pointer
  * assignment and `p += n`.  Every other kind of node, type or statement
- * answers unsupported ([expr.const]): a reference to a temporary, long
- * double.
+ * answers unsupported ([expr.const]): a reference to a temporary,
+ * __float128.
  *
  * Inside an evaluation analysis's not_constant does not decide: it says an
  * assignment or a read of a local is not a constant expression on its own,

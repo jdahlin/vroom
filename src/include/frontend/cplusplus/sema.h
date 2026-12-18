@@ -2068,8 +2068,10 @@ struct ConstantValue {
         None,
         /* [basic.fundamental]/11, up to 128 bits */
         Integer,
-        /* [basic.fundamental]/12: float and double as binary64; long double
-           as binary128 (softfloat.h), not filled yet */
+        /* [basic.fundamental]/12: float and double as binary64, a long
+           double a double holds too; LongDouble: the others, `integer` their
+           binary128 bits (softfloat.h) rounded to x87's or binary128's
+           precision */
         Floating,
         LongDouble,
         /* [basic.compound]/3: a null pointer value, or an object's address

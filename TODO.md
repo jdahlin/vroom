@@ -1493,6 +1493,22 @@ structure, not only in name.  Then the Microsoft exception model
 is Itanium-only).  Each is its own PR, checked against clang's output for
 `x86_64-pc-windows-msvc`.
 
+## Constant evaluation left after long double (2026-12-18)
+- **Wide long double in objects**: a constexpr variable of class or array type
+  whose long double members no double holds (`constexpr P p{1.0L / 3, ...}`) is
+  still initialized at run time (`value_tree` has no node for the value, so only
+  scalar variables are emitted as data).  Check: `-S -O0` of
+  `src/test/cxx/run/constexpr-long-double-wide-arith.cpp` with `p` used in main.
+- **`__float128`**: `evaluated_type` leaves out `Float128`, so `1.0q / 3 < 0.34q` and
+  `__builtin_fabsf128` are refused where clang folds them; the long double code
+  (`Kind::LongDouble`, binary128 bits) is the model.
+- **Scalar `__builtin_elementwise_*`**: `abs`, `fma`, `min`/`max` of integers,
+  `add_sat`, `popcount` are not evaluated on scalars (clang folds them).
+- C++23 immediate-escalating functions (P2564), C++26 placement new and labeled
+  `break`/`continue` in constant evaluation: `clang-failures.txt`'s
+  `cxx2b-consteval-propagate`, `cxx2c-constexpr-placement-new`,
+  `labeled-break-continue-constexpr`.
+
 ## From CodeRabbit on the combined exceptions PR (#1383)
 - C++ constant evaluation: `locate_element_array` gives a recovered array
   pointer extents but no string-literal identity, so `&"x"[0] == &"x"[0]` of two
