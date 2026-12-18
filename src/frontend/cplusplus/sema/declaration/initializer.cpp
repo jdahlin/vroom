@@ -2203,9 +2203,9 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     /* a member class of a specialization whose argument is being defined
        (CRTP: AbstractManglingParser<Derived, ...>::OperatorInfo in libc++abi)
        waits for it, unless an object of it is made, as here */
-    if (!c.size() && !c.instantiated())
+    if (c.empty() && !c.instantiated())
         define_deferred_member_class(c, true);
-    if (!c.size())
+    if (c.empty())
         /* [dcl.init.list]/3: list-initialization of an incomplete class:
            clang's "incomplete type" error */
         return not_supported_because(
@@ -2944,8 +2944,19 @@ AnalysisResult SemanticAnalysis::omitted_element_checks(SyntaxRef list,
 TokenIndex SemanticAnalysis::member_initializer_horizon(sema::Class cls) const
 {
     for (sema::Scope c = cls; !c.global(); c = c.parent())
-        if (entity_table[c].instantiation)
+        if (entity_table[c].instantiation) {
+            /* [temp.res]/10: the names of the member's initializer are those
+               visible at the class template's definition, not where the
+               use that asked for it is (a concept's evaluation instantiating
+               libc++'s formatter) */
+            const InstantiationRecord &made =
+                instantiations[entity_table[c].instantiation];
+            TemplateRef t =
+                class_template_of(declared_or_none(made.template_entity));
+            if (t && function_templates[t].definition)
+                return horizon_of(function_templates[t].definition);
             return lookup_horizon;
+        }
     return {};
 }
 
