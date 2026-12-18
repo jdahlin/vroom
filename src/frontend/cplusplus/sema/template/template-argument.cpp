@@ -2560,6 +2560,12 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
     OwnedArray<TemplateArgument> &arguments, const OwnedArray<bool> &set)
 {
     const FunctionTemplate ft = function_templates[template_index];
+    /* [temp.deduct]/8: "Access checking is done as part of the substitution
+       process", in the template's context: a default argument names the
+       template's own private members (libstdc++'s tuple::_ImplicitCtor) */
+    ScopedValue<Optional<sema::Scope>> access(access_class,
+                                              optional_scope(ft.entity));
+    ScopedValue own_access(unrelated_access_context, false);
     auto parameter_nodes =
         template_parameter_nodes.run(ft.first_parameter, ft.parameter_count);
     auto default_names = template_parameter_default_names.run(
