@@ -212,11 +212,6 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
            in it rejects neither the class that holds the template nor the
            use (instantiate() marks only a declaration that is the
            template's own: p14.cpp:60), so a definition is not analysed */
-        if (defines)
-            return not_supported_because(n, "temp.mem",
-                                         "the definition of an allocation "
-                                         "or deallocation function "
-                                         "template");
         for (const ParameterMeaning &p : function_parameters)
             if (p.default_argument)
                 return not_supported_because(n, "temp.mem",
