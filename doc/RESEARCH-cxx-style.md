@@ -270,7 +270,7 @@ or matcher that reports the same thing, for section 6.4.
 | 12 | `struct`: data, all public, no invariant.  `class`: private data behind member functions | 329 public members in classes | S | `misc-non-private-member-variables-in-classes` |
 | 13 | One way to give a name internal linkage | 66 `static`, 57 unnamed namespaces | S | `llvm-prefer-static-over-anonymous-namespace` or `misc-use-anonymous-namespace` |
 | 14 | `auto` for a lambda, in a range-`for`, and for a syntax view (`auto body = n.function_definition().function_body();`: the initializer names the view's type); a type's name elsewhere | 50 of 51 before the views; about 290 `auto x =` now, nearly all views | S | none (`modernize-use-auto` is the opposite rule). Superseded 2026-12-06: `modernize-use-auto` is on |
-| 15 | A lambda that captures by reference does not outlive its scope | holds: 257 reference captures (254 `[&]`), none escapes (2026-11-29) | T | `vtest check lambda-escape` (CI) |
+| 15 | A lambda that captures by reference does not outlive its scope | holds: 257 reference captures (254 `[&]`), none escapes (2026-11-29) | T | `-Wlambda-escape` in `cplusplus-check` (CI) |
 | 16 | Templates for owners, containers and parse helpers; no computation in types | 10 | S (count) | none |
 | 17 | Macros: include guards and X-macro tables; code is a `constexpr` or `inline` function | 36 `#define` | T | `cppcoreguidelines-macro-usage` |
 | 18 | One convention for output parameters | 576 references, 380 pointers | S | `google-runtime-references` was removed with Google's rule |
@@ -309,15 +309,15 @@ most specific to this tree are the ones a general tool does not have.
 A closure type has no name and no assignment, and only a captureless lambda
 converts to a function pointer, so a lambda leaves its scope only through a
 template argument, and the template then keeps it in one of a few places.
-`vtest check lambda-escape` matches those on the instantiated types of
-every file (`frontend/cplusplus/lambda-escape.query`): a member, a static,
+`-Wlambda-escape` (vcc's own, `sema/ext/vcc/lambda-escape.cpp`; `cplusplus-check`
+turns it on) matches those on the instantiated types of every file: a member, a static,
 placement `new`, a cast to `void *` or `char *`, a return, of a closure that
 captures by reference.  So parameters need no annotation, and a `[&]` that
 is only called or passed down needs nothing.  Today none of the 257 captures
 escapes, and the front end starts no thread and queues no callback.  A
 finding names the template's line that keeps the closure, not the lambda.
-Cases: `src/test/cxx/lambda-escape/cases.cpp` (`--selftest`).  CI runs both
-(`cmake --workflow --preset generic`); about 10 s on 8 cores.
+Cases: `src/test/diag/cxx_lambda_escape.cpp`.  CI runs the check with
+`cplusplus-check` (`cmake --workflow --preset generic`); no clang-query.
 
 Not seen: a captured `this` that outlives its object; a closure two by-value
 captures deep, or kept in a union; and a capture of something that dies or

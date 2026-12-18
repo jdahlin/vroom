@@ -106,6 +106,23 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
 {
     const struct Type target = type_table[to.unqualified()];
     bool by_static = kinds.has(CastKind::Static);
+    /* [ext:vcc_lambda_escape] a pointer to a closure that captures by
+       reference as a pointer to void or to characters */
+    if (target.kind == Type::Kind::Pointer &&
+        type_table[m.type.unqualified()].kind == Type::Kind::Pointer) {
+        const struct Type &to_object = type_table[target.operand.unqualified()];
+        const struct Type &from_object =
+            type_table[type_table[m.type.unqualified()].operand.unqualified()];
+        bool raw = to_object.kind == Type::Kind::Fundamental &&
+                   (to_object.fundamental == FundamentalType::Void ||
+                    to_object.fundamental == FundamentalType::Char ||
+                    to_object.fundamental == FundamentalType::SignedChar ||
+                    to_object.fundamental == FundamentalType::UnsignedChar ||
+                    to_object.fundamental == FundamentalType::Char8T);
+        if (raw && from_object.kind == Type::Kind::ClassType &&
+            keeps_reference_closure(class_of(from_object.entity)))
+            lambda_escapes(at.first_token(), "cast");
+    }
     if (!(target.kind == Type::Kind::Fundamental &&
           target.fundamental == FundamentalType::Void) &&
         binary128_conversion(m.type, to))

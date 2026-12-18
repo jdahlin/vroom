@@ -1043,6 +1043,7 @@ void SemanticAnalysis::end_translation_unit()
     finishing = true;
     instantiate_pending();
     check_late_undeclared_calls();
+    report_lambda_escapes();
     for (const UndefinedExplicitInstantiation &u :
          undefined_explicit_instantiations)
         if (!function_templates[u.pattern].definition) {

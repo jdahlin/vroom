@@ -410,7 +410,6 @@ build/linux/src/vtest suite cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src
 build/linux/src/vtest suite cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 build/linux/src/vtest suite cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
-vtest check lambda-escape [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)
 build/linux/src/vtest suite cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
 build/linux/src/vtest suite debug-info   # -g's function signatures, C types and inlined calls (src/test/debug-info, expectations = clang's, checked in; llvm-dwarfdump; <0.2 s)
 build/linux/src/vtest suite debug-values   # the values gdb prints from -g programs (src/test/debug-info "PRINT", expectations = clang's, checked in); vcc objects linked in process; needs gdb (<1 s)

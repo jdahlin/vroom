@@ -1,5 +1,6 @@
-// Cases for vtest check lambda-escape (--selftest): the check reports exactly
-// the lines marked "escapes: KIND" and nothing else.  Compiled, never run.
+/* diag-vxx-flags: -Wlambda-escape */
+// Cases for -Wlambda-escape (src/frontend/cplusplus/sema/ext/vcc/lambda-escape.cpp): the warning is issued on exactly
+// the lines marked "escapes: KIND" and nothing else.
 using size = decltype(sizeof 0);
 inline void *operator new(size, void *p) noexcept { return p; }
 void *global;
@@ -19,7 +20,7 @@ template <class F> void run(F f) { f(); }
 template <class... F> struct Overloaded : F... { using F::operator()...; };
 template <class... F> Overloaded(F...) -> Overloaded<F...>;
 
-#include "system-forward.h"
+#include "cxx_lambda_escape_system.h"
 
 void field(int x) { keep([&] { x++; }); }
 void reference(int x) { auto l = [&x] { x++; }; ref(l); }

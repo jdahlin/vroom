@@ -140,3 +140,7 @@ DIAGNOSTIC(SemaReturnWithValue, "sema_return_with_value", ExtensionWarning, Erro
    ignored unless asked for */
 DIAGNOSTIC(SemaOldStyleCast, "sema_old_style_cast", Warning, Ignore, "old-style-cast",
            "use of old-style cast")
+/* [ext:vcc_lambda_escape] vcc's style rule 15: a lambda that captures by
+   reference does not outlive its scope; ignored unless asked for */
+DIAGNOSTIC(SemaLambdaEscape, "sema_lambda_escape", Warning, Ignore, "lambda-escape",
+           "a lambda that captures by reference escapes its scope: %0")

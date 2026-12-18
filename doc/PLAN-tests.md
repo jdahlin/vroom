@@ -179,7 +179,7 @@ come from `vtest`'s own counters (T1 adds them).
   cxx-nullptr 0.91 to 0.02 s, cxx-layering 0.01 to 0.002 s, cxx-spec-anchors 0.13 to 0.007 s,
   host-portability 3.4 to 0.19 s; all six in 0.04 s of one process after the 0.04 s read of the tree.
   Lint drivers: `vtest check lint` (run-clang-tidy, the baseline JSON, --bless/--report; the pre-commit hook
-  and CI call it), `vtest check lambda-escape[-cases]` (clang-query on the task pool); `vtest gen builtin-tests
+  and CI call it); `vtest gen builtin-tests
   [--check]` replaces gen-builtin-tests.py; `vtest gen memory-cells` and `vtest gen semantic-views` replace their
   generators (output byte-identical apart from the header comment); `vtest check syntax-audit` (clang-tidy custom
   checks on the pool, the casts rule, the sema baseline, --bless; 0.09 s for the casts against 0.34 s, 28 s for
@@ -342,7 +342,7 @@ come from `vtest`'s own counters (T1 adds them).
 | family | scripts | how |
 |---|---|---|
 | source checks | std-headers, type-names, cxx-nullptr, cxx-layering, cxx-spec-anchors, cxx-spec-refs, host-portability, process-test | `vtest check NAME`: files read once, scanned with the lexer; baselines stay data files |
-| lint tools | cxx-lint, cxx-syntax-audit, cxx-lambda-escape | clang-tidy/clang-query drivers: a CMake target running the tool, the baseline compared in C++ (the tools are lints, not tests of vcc) |
+| lint tools | cxx-lint, cxx-syntax-audit | clang-tidy/clang-query drivers: a CMake target running the tool, the baseline compared in C++ (the tools are lints, not tests of vcc) |
 | generated-file checks | gen-*.py `--check`, cxx-spec-render, cxx-syntax-views | the generators are Python today; `--check` becomes a C++ regeneration compare or the generators are ported (later plan) |
 | VIR and records | vir-test, vir-exposure, vir-roundtrip, vir-shape, vir-vectorize, asm-shape, vcc-switch-plan, udivconst, sdivconst, rec-*, flow*, slot-observable, opt-rules, tail-controls, constant-control, switch-bitsets, virgen | suites over `.vir` / C inputs with `.expect` / CHECK lines, in process (`virtest` library) |
 | diagnostics and objects | vcc-diag, field-uses, onboarding, vas-obj, vlink-opts, vlink-bad, vlink-pe-bad, pic, cfi, dwarf, debug-*, cxx-depfile, cxx-prefix, cxx-include-guard, bflayout, ldconst | snapshot suites: `.stderr` / `.s` / `.o` expectations next to the input |
