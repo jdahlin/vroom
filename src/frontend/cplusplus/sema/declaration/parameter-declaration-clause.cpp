@@ -1034,7 +1034,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* ([impl.clang] a member function so declared is kept: the class
            may lack it here) */
         if (defines_function(parameters) && defining_class)
-            classes_kept_ill_formed.append(scope_of(defining_class));
+            classes_kept_ill_formed.append(defining_class.value());
         if (defines_function(parameters)) {
             AnalysisResult checked =
                 access_error(parameters,

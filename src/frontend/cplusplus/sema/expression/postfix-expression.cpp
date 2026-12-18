@@ -2718,10 +2718,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                        found stays a candidate beside them */
                     if (x.entity &&
                         entity_table[x.entity].kind == Entity::Kind::Function)
-                        using_directive_functions.append(index_of(x.entity));
+                        using_directive_functions.append(
+                            function_of(index_of(x.entity)));
                     if (several)
                         for (EntityIndex d : declared)
-                            using_directive_functions.append(d);
+                            using_directive_functions.append(function_of(d));
                     ScopedValue<EntityIndex> late(late_candidates_in,
                                                   late_associated);
                     VTRY_SET(r, template_call(n, t, found_template, specified,
