@@ -1524,6 +1524,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                     int64_t selected_16 = 0;
                     if (context->winframe && !realigned) {
                         selected_16 = v - context->wsave;
+                    } else if (context->stack_pointer_frame) {
+                        /* (no frame pointer: from rsp, as a memory operand) */
+                        selected_16 = v + context->frame_size - 8 -
+                                      context->stack_pointer_delta;
                     } else {
                         selected_16 = v;
                     }
@@ -1533,6 +1537,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                     int selected_17 = 0;
                     if (realigned) {
                         selected_17 = R12;
+                    } else if (context->stack_pointer_frame) {
+                        selected_17 = Rsp;
                     } else {
                         selected_17 = Rbp;
                     }
