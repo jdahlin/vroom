@@ -79,10 +79,10 @@ bool SemanticAnalysis::elided_destructor(sema::Function d) const
         x.special != Entity::SpecialMember::Destructor)
         return false;
     sema::Class cls = class_of(x.enclosing);
-    if (cls.base_classes(*this).begin() != cls.base_classes(*this).end())
+    if (cls.base_classes().begin() != cls.base_classes().end())
         return false;
-    for (sema::Field field : cls.data_members(*this)) {
-        QualifiedType t = field.type(*this);
+    for (sema::Field field : cls.data_members()) {
+        QualifiedType t = field.type();
         while (type_table[t.unqualified()].kind == Type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         if (type_table[t.unqualified()].kind == Type::Kind::ClassType &&

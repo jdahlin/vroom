@@ -45,9 +45,9 @@ bool is_pointer_or_reference(const struct Type &t)
 bool SemanticAnalysis::captures_by_reference(sema::Class c) const
 {
     bool found = false;
-    if (c.is_lambda(*this))
-        for (sema::Field field : c.data_members(*this)) {
-            Type::Kind kind = type_table[field.type(*this).unqualified()].kind;
+    if (c.is_lambda())
+        for (sema::Field field : c.data_members()) {
+            Type::Kind kind = type_table[field.type().unqualified()].kind;
             found = found || kind == Type::Kind::LvalueReference ||
                     kind == Type::Kind::RvalueReference ||
                     entity_table[field.index()].captures_object;
@@ -58,13 +58,13 @@ bool SemanticAnalysis::captures_by_reference(sema::Class c) const
 bool SemanticAnalysis::keeps_reference_closure(sema::Class c) const
 {
     bool found = captures_by_reference(c);
-    if (c.is_lambda(*this))
-        for (sema::Field field : c.data_members(*this)) {
-            const struct Type &t = type_table[field.type(*this).unqualified()];
+    if (c.is_lambda())
+        for (sema::Field field : c.data_members()) {
+            const struct Type &t = type_table[field.type().unqualified()];
             found = found || (t.kind == Type::Kind::ClassType &&
                               captures_by_reference(class_of(t.entity)));
         }
-    for (sema::Class base : c.base_classes(*this))
+    for (sema::Class base : c.base_classes())
         found = found || keeps_reference_closure(base);
     return found;
 }
@@ -99,7 +99,7 @@ void SemanticAnalysis::report_lambda_escapes()
                 is_reference_closure_type(x.type))
                 how = "field";
         } else if (x.kind == Entity::Kind::Variable && !x.automatic &&
-                   !variable_of(EntityIndex{i}).parameter(*this) &&
+                   !variable_of(EntityIndex{i}).parameter() &&
                    is_reference_closure_type(x.type)) {
             how = "static";
         } else if (x.kind == Entity::Kind::Function && !x.implicit &&
