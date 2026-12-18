@@ -626,13 +626,13 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     }
     /* [class.access]/6: the names of a qualified class-head and its
        base-clause are used by the class nominated's member */
-    EntityIndex head_context = access_class;
+    Optional<sema::Scope> head_context = access_class;
     if (head_qualifier)
         if (auto q = name_syntax.qualified_class_head_name())
             if (Optional<sema::Class> in =
                     qualifier_class(q.nested_name_specifier()))
-                head_context = in.value();
-    ScopedValue<EntityIndex> head_access(access_class, head_context);
+                head_context = in.value().scope(*this);
+    ScopedValue<Optional<sema::Scope>> head_access(access_class, head_context);
     bool is_final = false;
     uint32_t next = 2;
     if (unnamed)
@@ -2542,8 +2542,8 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
         }
     /* (a default argument is checked in its function's declaration:
        [class.access]/8, a friend function's has the friend's access) */
-    EntityIndex starts[5] = {0, scope_of(defining_class), 0, access_class,
-                             default_argument_function};
+    EntityIndex starts[5] = {0, scope_of(defining_class), 0,
+                             index_of(access_class), default_argument_function};
     if (function_state.active)
         starts[0] = index_of(function_state.function);
     if (!current_scope.namespace_scope(*this))
@@ -2753,8 +2753,9 @@ bool SemanticAnalysis::accessible_through(
         friend_of_using_class(object_class.value(), class_of(x.enclosing),
                               x.name))
         return true;
-    std::array<EntityIndex, 4> starts = {
-        EntityIndex{}, scope_of(defining_class), EntityIndex{}, access_class};
+    std::array<EntityIndex, 4> starts = {EntityIndex{},
+                                         scope_of(defining_class),
+                                         EntityIndex{}, index_of(access_class)};
     if (function_state.active)
         starts[0] = index_of(function_state.function);
     if (!current_scope.namespace_scope(*this))
@@ -2781,7 +2782,8 @@ bool SemanticAnalysis::accessible_at_here(sema::Class naming,
         return false;
     if (in_friend_of(naming))
         return true;
-    EntityIndex starts[4] = {{}, scope_of(defining_class), {}, access_class};
+    EntityIndex starts[4] = {
+        {}, scope_of(defining_class), {}, index_of(access_class)};
     if (function_state.active)
         starts[0] = index_of(function_state.function);
     if (!current_scope.namespace_scope(*this))

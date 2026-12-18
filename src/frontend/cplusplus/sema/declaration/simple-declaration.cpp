@@ -925,11 +925,12 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
     ScopedValue<bool> group(placeholder_group, false);
     /* (a template's declaration being substituted keeps its context) */
-    EntityIndex declarator_context =
-        scope_of(declarator_access_class(declaration));
+    Optional<sema::Scope> declarator_context =
+        optional_scope(scope_of(declarator_access_class(declaration)));
     if (!declarator_context)
         declarator_context = access_class;
-    ScopedValue<EntityIndex> member_context(access_class, declarator_context);
+    ScopedValue<Optional<sema::Scope>> member_context(access_class,
+                                                      declarator_context);
     ScopedValue<ClassHeadContext> function_context(
         friend_function_head, declarator_function_name(declaration));
     ClassHeadContext template_qualifier =

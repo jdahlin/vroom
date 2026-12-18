@@ -8576,7 +8576,7 @@ class SemanticAnalysis
     Optional<sema::Class> defining_class;
     /* [class.access]/6: the class a member's qualified declarator-id
        nominates while its declaration is analysed, 0 otherwise (declarator_access_class) */
-    EntityIndex access_class = 0;
+    Optional<sema::Scope> access_class;
     /* [class.friend]/2, [class.access]/6: the class template whose
        template-head is analysed (its scope and name, 0: none): a friend
        class template of that name is the befriended entity, whose head may

@@ -383,7 +383,7 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
        happens to ask (std::variant used in a friend of its alternative) */
     ScopedValue<Optional<sema::Class>> in_class(defining_class, c);
     ScopedValue<sema::Scope> scope(current_scope, c.scope(*this));
-    ScopedValue<EntityIndex> names(access_class, c);
+    ScopedValue<Optional<sema::Scope>> names(access_class, c.scope(*this));
     ScopedValue<EntityIndex> argument(default_argument_function, {});
     ScopedValue<bool> outside_body(function_state.active, false);
     ScopedValue<bool> of_base(special_member_of_base, subobject.base_subobject);

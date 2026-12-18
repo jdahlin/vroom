@@ -4057,7 +4057,8 @@ SemanticAnalysis::inherit_specialization(SyntaxRef at, sema::Class c,
     /* a definition in the class's context, within the construction's */
     InstantiationContext context;
     enter_instantiation(context, c.enclosing(*this), at);
-    ScopedValue<EntityIndex> member_context(access_class, c);
+    ScopedValue<Optional<sema::Scope>> member_context(access_class,
+                                                      c.scope(*this));
     AnalysisResult r = define_defaulted_special_member(c, e, at);
     leave_instantiation(context);
     return r;
@@ -4828,10 +4829,11 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     function_ref = RefQualifier::None;
     function_parameters.clear();
     /* [class.access]/6, as init_declarators */
-    EntityIndex context = scope_of(declarator_access_class(n));
+    Optional<sema::Scope> context =
+        optional_scope(scope_of(declarator_access_class(n)));
     if (!context)
         context = access_class;
-    ScopedValue<EntityIndex> member_context(access_class, context);
+    ScopedValue<Optional<sema::Scope>> member_context(access_class, context);
     ClassHeadContext template_qualifier = declarator_template_qualifier(n);
     if (!template_qualifier.name)
         template_qualifier = friend_head;

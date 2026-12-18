@@ -137,7 +137,8 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
         /* [temp.deduct]/8: "Access checking is done as part of the
            substitution process", in the template's context: the template
            is a friend of the class that befriends it ([temp.friend]/3) */
-        ScopedValue<EntityIndex> access(access_class, template_entity);
+        ScopedValue<Optional<sema::Scope>> access(
+            access_class, optional_scope(template_entity));
         ScopedValue own_access(unrelated_access_context, false);
         if (guide && ft.implicit_guide) {
             stage = GuideType;
@@ -654,7 +655,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         ScopedValue saved_friend(friend_allowed, ft.friend_class != 0);
         /* (its declarator again, in the template's context, as when the
            declaration was substituted) */
-        ScopedValue<EntityIndex> access(access_class, template_entity);
+        ScopedValue<Optional<sema::Scope>> access(
+            access_class, optional_scope(template_entity));
         r = function_definition(ft.definition);
     }
     member_template_declarator(0);
