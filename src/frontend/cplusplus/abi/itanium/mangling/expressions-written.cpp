@@ -1435,6 +1435,9 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                     first_lookup = false;
                 } else {
                     next = analysis.entity_table.find(scope, id);
+                    if (!next && analysis.entity_table[scope].kind ==
+                                     Entity::Kind::NamespaceEntity)
+                        next = analysis.namespace_member(scope, id);
                 }
                 if (!next)
                     return written_form(false);

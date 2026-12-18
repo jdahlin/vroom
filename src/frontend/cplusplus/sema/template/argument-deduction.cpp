@@ -1102,6 +1102,19 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
         x = table[x.unqualified()].operand;
         y = table[y.unqualified()].operand;
     }
+    /* (no conversion turns a function pointer into a pointer to a class type
+       or vice versa: [conv.ptr]) */
+    if ((table[p.unqualified()].kind == Type::Kind::Pointer &&
+         table[a.unqualified()].kind == Type::Kind::Pointer) &&
+        ((table[table[p.unqualified()].operand.unqualified()].kind ==
+              Type::Kind::Function &&
+          table[table[a.unqualified()].operand.unqualified()].kind ==
+              Type::Kind::ClassType) ||
+         (table[table[p.unqualified()].operand.unqualified()].kind ==
+              Type::Kind::ClassType &&
+          table[table[a.unqualified()].operand.unqualified()].kind ==
+              Type::Kind::Function)))
+        return false;
     const struct Type &ar = table[a.unqualified()];
     const struct Type &pr = table[p.unqualified()];
     /* (/4.3 needs P a class, a simple-template-id, or a pointer to one;

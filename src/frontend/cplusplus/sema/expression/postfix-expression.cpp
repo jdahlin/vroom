@@ -1691,10 +1691,6 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             continue;
         }
         VTRY(r, passed_expression(a, e));
-        if (e.entity && entity_table[e.entity].kind == Entity::Kind::Function)
-            return not_supported_because(
-                n, "over.match.class.deduct",
-                "class template argument deduction from a function argument");
         arguments.append(e);
     }
     implicit_deduction_guides(ct);

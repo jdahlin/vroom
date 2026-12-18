@@ -687,7 +687,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         if (SyntaxRef sid =
                 out_of_class_variable_member(inner, member_name, true)) {
             NominatedScope ns;
-            SyntaxRef item = DeclarationTail(inner, 0).second;
+            SyntaxRef item = DeclarationTail(inner, lead).second;
             /* [temp.expl.spec]/14: without an initializer it is a
                declaration, not a definition */
             bool declares_only = !item.is(SyntaxKind::InitDeclarator);
@@ -741,7 +741,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             if (record &&
                 instantiations[InstantiationRef::from_number(record)]
                         .specialization == ns.entity &&
-                entity_table[v].kind == Entity::Kind::Variable && !lead &&
+                entity_table[v].kind == Entity::Kind::Variable &&
                 /* [dcl.init.general]: a const or constexpr member may
                    have its initializer in the class ([class.static.data]
                    /3: "static data member 'a' already has an initializer");
@@ -1256,10 +1256,11 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
 {
     qualifier = {};
     variable_specialization_misplaced = false;
-    if (!d.is(SyntaxKind::SimpleDeclaration) || d.size() != 3)
+    uint32_t lead = attributes_without_effect_before(d);
+    if (!d.is(SyntaxKind::SimpleDeclaration) || d.size() != 3 + lead)
         return 0;
     /* ... with an initializer or without one (a declaration) */
-    SyntaxRef id = DeclarationTail(d, 0).second;
+    SyntaxRef id = DeclarationTail(d, lead).second;
     if (id.is(SyntaxKind::InitDeclarator)) {
         auto item = id;
         if (item.size() != 2)
