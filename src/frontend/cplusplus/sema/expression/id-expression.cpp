@@ -277,6 +277,21 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                 declared_of(index_of(found.unknown_entity)), m);
         }
     }
+    /* [basic.lookup.unqual], [expr.prim.id.unqual]/1: a __builtin_ name
+       that clang does not have either ([impl.clang]: by its __has_builtin
+       answers) and that no declaration declares is an undeclared name; a
+       system header's (the target builtins of clang's own intrinsic
+       headers, which the answers do not list) are left as they were */
+    if (!e && !found.unknown && builtin_spelled(name) && !in_system_header(t)) {
+        size_t builtin_length = 0;
+        const char *builtin_name =
+            tokens.files.identifiers.spelling(name - 1, &builtin_length);
+        if (!clang_has_builtin(tokens.files.behavior, builtin_name,
+                               builtin_length) &&
+            !unparsed_has)
+            return ill_formed_at_token(t, "an undeclared name",
+                                       "basic.lookup.unqual");
+    }
     if (!e) {
         AnalysisResult r =
             not_supported(current_declaration,
