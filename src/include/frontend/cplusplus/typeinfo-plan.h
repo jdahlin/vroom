@@ -17,6 +17,9 @@ namespace cplusplus
 
 /* __pointer_type_info's flags */
 inline constexpr uint32_t pointer_const = 1, pointer_volatile = 2;
+/* [abi:rtti-layout] __pointer_type_info's __incomplete_mask: the pointee is a
+   class that is not complete (clang sets no __incomplete_class_mask) */
+inline constexpr uint32_t pointer_incomplete = 8;
 
 struct TypeinfoPlan {
     /* the library class (__class_type_info, ...) whose virtual table the

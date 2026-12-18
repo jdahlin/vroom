@@ -78,8 +78,10 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
     case Type::Kind::ClassType: {
         k = r.entity;
         if (!analysis.entity_table[k].details().size) {
-            out.refused = true;
-            out.refusal = "the std::type_info object of an incomplete class";
+            /* a pointer to an incomplete class names the class's object, which
+               the class's own translation unit defines: declared here */
+            out.storage = Storage::Declared;
+            out.define = false;
             return;
         }
         d = analysis.dynamic_of(analysis.class_of(k));
@@ -182,6 +184,9 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
             qualifiers |= pointer_const;
         if (to.cv().has(cv_volatile))
             qualifiers |= pointer_volatile;
+        if (r.kind == Type::Kind::Pointer && pr.kind == Type::Kind::ClassType &&
+            !analysis.entity_table[pr.entity].details().size)
+            qualifiers |= pointer_incomplete;
         integer(2, qualifiers);
         pointee(3, to.unqualified());
         if (r.kind == Type::Kind::PointerToMember)
