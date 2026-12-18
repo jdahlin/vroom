@@ -137,13 +137,17 @@ bool ItaniumMangler::constraint_namespace(sema::Declared t,
 {
     scope = 0;
     OwnedArray<SyntaxElement> names;
-    if (!qualifier_name_list(qualifier, names))
+    /* a leading :: names the global namespace first (::boost::asio::
+       completion_token_for) */
+    bool global = qualifier.is_node() && qualifier.nested_name_specifier() &&
+                  qualifier.nested_name_specifier().global();
+    if (!qualifier_name_list(qualifier, names, true))
         return false;
     for (SyntaxElement name : names) {
         if (!name.is_identifier())
             return false;
         Optional<sema::Declared> next = {};
-        if (!scope)
+        if (!scope && !global)
             next = analysis.constraint_name(analysis.declaring_scope(t),
                                             name.token());
         else

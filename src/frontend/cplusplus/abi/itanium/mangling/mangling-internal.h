@@ -732,13 +732,14 @@ inline SyntaxElement only_child(SyntaxElement e)
 }
 
 /* the names of nested-name-specifier e in order (N::M:: N and M); false
-   if it begins with :: or a name has template before it */
-inline bool qualifier_name_list(SyntaxElement e, OwnedArray<SyntaxElement> &out)
+   if it begins with :: (unless global_ok) or a name has template before it */
+inline bool qualifier_name_list(SyntaxElement e, OwnedArray<SyntaxElement> &out,
+                                bool global_ok = false)
 {
     NestedNameSpecifier q;
     if (e.is_node())
         q = e.nested_name_specifier();
-    if (!q || q.global())
+    if (!q || (q.global() && !global_ok))
         return false;
     for (NestedNameSpecifier::Part part : q.parts()) {
         if (part.has_template)
