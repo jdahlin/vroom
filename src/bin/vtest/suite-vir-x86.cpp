@@ -8,6 +8,7 @@
  * -fvir-cxx=only and compared with clang++ (the cxx-run suite runs them), llvm tools.
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include "regex.h"
 #include <array>
@@ -654,7 +655,7 @@ int run_suite(const Host &h, const Options &o)
     k.judge = judge;
     k.context = &context;
     k.forked = true;
-    return check_run(&k, o);
+    return collector_run_cases(&k, o);
 }
 
 Suite vir_x86_suite = {

@@ -10,6 +10,7 @@
 //   win64-model      win64-llp64.cpp: every claim well-formed, the six LLP64 macros, objects written
 //   layout-ms/NAME   the `microsoft-layout-claims` dump of each fixture, then the MSVC target
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <array>
 #include <ctype.h>
@@ -656,7 +657,7 @@ int run_target(const Host &h, const Options &o)
     target.cases.suite = "cxx-target";
     target.cases.judge = judge_target;
     target.cases.forked = true;
-    return check_run(&target.cases, o);
+    return collector_run_cases(&target.cases, o);
 }
 
 Suite target_suite = {

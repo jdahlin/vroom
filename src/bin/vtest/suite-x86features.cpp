@@ -6,6 +6,7 @@
  * regression test of the shared canonical macros keeping their -dM parameter tokens (they pointed into a job's buffer).
  */
 #include "check.h"
+#include "collector.h"
 #include "port/fd.h"
 #include <algorithm>
 #include <array>
@@ -161,7 +162,7 @@ int run_suite(const Host &h, const Options &o)
         k.names.add() = text_dup(context.table[i].flags);
     k.judge = judge;
     k.context = &context;
-    return check_run(&k, o);
+    return collector_run_cases(&k, o);
 }
 
 Suite features_suite = {

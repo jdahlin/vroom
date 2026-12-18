@@ -5,6 +5,7 @@
 // has it).  The expectations are clang's: they were checked with clang++ -c when written, and
 // `src/scripts/cxx-mangle.py` still compares against it; this suite needs no other compiler.
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <array>
 #include <elf.h>
@@ -143,7 +144,7 @@ int run_mangle(const Host &h, const Options &o)
     mangle.cases.suite = "cxx-mangle-unit";
     mangle.cases.judge = judge_mangle;
     mangle.cases.forked = true;
-    return check_run(&mangle.cases, o);
+    return collector_run_cases(&mangle.cases, o);
 }
 
 Suite mangle_suite = {

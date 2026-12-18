@@ -6,6 +6,7 @@
  * the cases that depend on the target are dropped on another host at collection.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "gcc-directives.h"
 #include <array>
@@ -348,7 +349,7 @@ int run_directives(const Host &h, const Options &o)
         context.cases.names.add() = text_dup(c.name);
     }
     context.cases.judge = judge_directives;
-    return check_run(&context.cases, o);
+    return collector_run_cases(&context.cases, o);
 }
 
 Suite directives_suite = {.name = "gcc-directives",

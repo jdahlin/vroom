@@ -5,6 +5,7 @@
  * and run by one `vtest run`, both children of this process (/proc/self/exe); x86-64 Linux hosts only.
  */
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -157,7 +158,7 @@ int run_suite(const Host &h, const Options &o)
     k.judge = judge;
     k.context = &context;
     k.forked = true;
-    return check_run(&k, o);
+    return collector_run_cases(&k, o);
 }
 
 Suite vtest_self_suite = {.name = "vtest-self",

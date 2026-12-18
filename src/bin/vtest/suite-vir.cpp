@@ -9,6 +9,7 @@
  */
 #include "../virtest/virtest.h"
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -236,7 +237,7 @@ int run_vir(const Host &h, const Options &o)
     vir_cases.judge = judge_vir;
     vir_cases.context = &vir_context;
     vir_cases.forked = true;
-    return check_run(&vir_cases, o);
+    return collector_run_cases(&vir_cases, o);
 }
 
 Suite vir_suite = {.name = "vir",

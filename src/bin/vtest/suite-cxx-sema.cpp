@@ -16,6 +16,7 @@
 // clang's canonical types recorded per place in clang-types-*.tsv (sema-claims.cpp), the lowering with the
 // recorded -O0 symbols; no clang runs here.
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "sema-claims.h"
 #include <algorithm>
@@ -1472,7 +1473,7 @@ int run_sema(const Host &h, const Options &o)
         for (int i = 0; i < sema.runs.n; i++)
             sema.slots.add();
     }
-    int status = check_run(&sema.cases, o);
+    int status = collector_run_cases(&sema.cases, o);
     if (o.bless)
         lists_bless(base);
     return status;

@@ -11,6 +11,7 @@
  * and address-space cases always are.
  */
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "port/tree.h"
 #include "regex.h"
@@ -1055,7 +1056,7 @@ int run_stress(const Host &h, const Options &o)
     }
     stress_context.cases.judge = judge_stress;
     stress_context.cases.context = &stress_context;
-    return check_run(&stress_context.cases, o);
+    return collector_run_cases(&stress_context.cases, o);
 }
 
 Suite stress_suite = {.name = "stress",

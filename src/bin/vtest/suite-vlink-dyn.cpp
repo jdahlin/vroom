@@ -9,6 +9,7 @@
  * else; NAME.aarch64.c files are arm64's alone (what vlink does for arm64 only: ifuncs).
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include <array>
 #include <elf.h>
@@ -288,7 +289,7 @@ int run_suite(const Host &h, const Options &o)
     k.judge = judge;
     k.context = &context;
     k.forked = true;
-    return check_run(&k, o);
+    return collector_run_cases(&k, o);
 }
 
 Suite dyn_suite = {.name = "vlink-dyn",

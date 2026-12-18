@@ -5,6 +5,7 @@
  * compiles (it needs headers this host lacks) is not counted.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "collect.h"
 #include <stdio.h>
@@ -155,7 +156,7 @@ int run_objects(const Host &h, const Options &o)
     }
     objects_context.cases.judge = judge_objects;
     objects_context.cases.context = &objects_context;
-    return check_run(&objects_context.cases, o);
+    return collector_run_cases(&objects_context.cases, o);
 }
 
 Suite objects_suite = {

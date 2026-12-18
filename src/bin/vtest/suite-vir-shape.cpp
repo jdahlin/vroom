@@ -17,6 +17,7 @@
  * The expressions are vtest's own subset (regex.h).  The compiles run in this process (driver::job_run).
  */
 #include "check.h"
+#include "collector.h"
 #include "port/fd.h"
 #include "regex.h"
 #include <stdio.h>
@@ -424,7 +425,7 @@ int run_shape(const Host &h, const Options &o)
     shape_cases.judge = judge_shape;
     shape_cases.context = &shape_context;
     shape_cases.forked = true;
-    return check_run(&shape_cases, o);
+    return collector_run_cases(&shape_cases, o);
 }
 
 Suite shape_suite = {

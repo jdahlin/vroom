@@ -12,6 +12,7 @@
  */
 #include "../virtest/virtest.h"
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "port/fd.h"
 #include "port/thread.h"
@@ -158,7 +159,7 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
     }
     d->cases.judge = judge_equiv;
     d->cases.context = d;
-    int status = check_run(&d->cases, o);
+    int status = collector_run_cases(&d->cases, o);
     if (o.list)
         return status;
     bool whole = !o.filters.n && !o.failed_only;

@@ -9,6 +9,7 @@
 // closes gets its line lowered in the same change, so the suite is a ratchet.  Without perf, a
 // program, clang or the work directory the suite fails (it is not in CI: it needs work/).
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include <array>
 #include <stdio.h>
@@ -276,7 +277,7 @@ int run_speed(const Host &h, const Options &o)
     speed.cases.suite = "llvm-test-suite";
     speed.cases.judge = judge_speed;
     speed.cases.forked = true;
-    return check_run(&speed.cases, o);
+    return collector_run_cases(&speed.cases, o);
 }
 
 Suite speed_suite = {

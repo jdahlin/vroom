@@ -269,12 +269,43 @@ char *judge_index(void *context, int index)
 
 } // namespace
 
+namespace
+{
+struct IndexedRun {
+    CheckCases *cases = nullptr;
+};
+
+const Array<char *> *carried_skips =
+    nullptr; /* the dropped cases of the suite being run through collector_run_cases */
+
+char *judge_by_position(void *context, const Instance &instance)
+{
+    CheckCases *list = static_cast<IndexedRun *>(context)->cases;
+    return list->judge(list->context, instance.index);
+}
+} // namespace
+
+int collector_run_cases(CheckCases *list, const Options &o)
+{
+    Collector collector;
+    for (const char *name : list->names)
+        collector.test(name);
+    IndexedRun indexed;
+    indexed.cases = list;
+    /* (the collector lists the cases and drops the ones the suite dropped, then runs them as the suite did) */
+    carried_skips = &list->skipped;
+    int status = collector_run(list->suite, collector, judge_by_position,
+                               &indexed, o, list->forked);
+    carried_skips = nullptr;
+    return status;
+}
+
 int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
                   void *context, const Options &o, bool forked)
 {
     Array<char *> dropped;
     collector.expand(&run.instances, &dropped);
-    if (o.list)
+    if (o.list && !carried_skips) /* (a list of names has nothing to expand) */
         collector.describe(stdout);
     run.judge = judge;
     run.context = context;
@@ -285,6 +316,9 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
     }
     for (char *d : dropped)
         cases.skipped.add() = d;
+    if (carried_skips)
+        for (char *d : *carried_skips)
+            cases.skipped.add() = d;
     cases.judge = judge_index;
     cases.context = &run;
     cases.forked = forked;

@@ -7,6 +7,7 @@
 //             may call only functions the program defines itself (the binary128 comparisons of aarch64's
 //             long double, __eqtf2 ..., excepted: vcc has no inline one yet)
 #include "check.h"
+#include "collector.h"
 #include "port/fd.h"
 #include "port/tree.h"
 #include <array>
@@ -465,7 +466,8 @@ int run_builtins(const Host &h, const Options &o)
     Array<char *> all;
     files_below(dir, suffixes.data(), 1, &all);
     for (const auto &stub : stub_cases)
-        builtins.cases.names.add() = text_format("stub/%s", stub.name);
+        builtins.cases.names.add() =
+            text_format("stub/%s/%s", stub.target, stub.name);
     builtins.cases.names.add() = text_dup("arity/c");
     builtins.cases.names.add() = text_dup("arity/c++");
     for (const SampleCall &c : sample_calls)
@@ -478,7 +480,7 @@ int run_builtins(const Host &h, const Options &o)
     builtins.cases.suite = "builtins";
     builtins.cases.judge = judge_builtins;
     builtins.cases.forked = true;
-    return check_run(&builtins.cases, o);
+    return collector_run_cases(&builtins.cases, o);
 }
 
 Suite builtins_suite = {.name = "builtins",

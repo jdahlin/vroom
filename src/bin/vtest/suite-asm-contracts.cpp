@@ -12,6 +12,7 @@
  * The programs of these probes also run in `vtest vcc`.
  */
 #include "check.h"
+#include "collector.h"
 #include "regex.h"
 #include <array>
 #include <stdio.h>
@@ -880,7 +881,7 @@ int run_contract(const Host &h, const Options &o, const char *name,
     contracts.cases.judge = judge_contract;
     contracts.cases.context = &contracts;
     contracts.cases.forked = true;
-    return check_run(&contracts.cases, o);
+    return collector_run_cases(&contracts.cases, o);
 }
 
 int run_bitsets(const Host &h, const Options &o)

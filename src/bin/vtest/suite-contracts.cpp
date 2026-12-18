@@ -9,6 +9,7 @@
  * v++ is the one next to vtest, run as a process where the case needs stdin, --batch or the environment.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/fd.h"
 #include "port/tree.h"
 #include "regex.h"
@@ -437,7 +438,7 @@ int run_contracts(const Host &h, const Options &o)
     contracts_context.cases.judge = judge_contract;
     contracts_context.cases.context = &contracts_context;
     contracts_context.cases.forked = true;
-    return check_run(&contracts_context.cases, o);
+    return collector_run_cases(&contracts_context.cases, o);
 }
 
 Suite contracts_suite = {

@@ -5,6 +5,7 @@
  * one outcome per selected ID, the exit status, the counts.  Worker numbers, arrival order and times are ignored.
  */
 #include "check.h"
+#include "collector.h"
 #include "run-record.h"
 #include <algorithm>
 #include <array>
@@ -1028,7 +1029,7 @@ int run_suite(const Host &h, const Options &o)
     k.judge = judge;
     k.context = &context;
     k.forked = true;
-    return check_run(&k, o);
+    return collector_run_cases(&k, o);
 }
 
 Suite acceptance_suite = {

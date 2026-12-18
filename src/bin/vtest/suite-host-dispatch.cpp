@@ -6,6 +6,7 @@
  * emulated baseline CPUs of the Python's --qemu are not run.)
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include "regex.h"
 #include <array>
@@ -310,7 +311,7 @@ int run_suite(const Host &h, const Options &o)
     cases.judge = judge;
     cases.context = &context;
     cases.forked = true;
-    return check_run(&cases, o);
+    return collector_run_cases(&cases, o);
 }
 
 Suite dispatch_suite = {.name = "host-dispatch",

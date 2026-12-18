@@ -12,6 +12,7 @@
  * Compiled in process (driver::job_run); expressions are regex.h's.
  */
 #include "check.h"
+#include "collector.h"
 #include "regex.h"
 #include <array>
 #include <stdio.h>
@@ -349,7 +350,7 @@ int run_asm(const Host &h, const Options &o)
         cases_drop_needing(&asm_cases, asm_context.directory, "mmintrin.h>");
     asm_cases.judge = judge_file;
     asm_cases.context = &asm_context;
-    return check_run(&asm_cases, o);
+    return collector_run_cases(&asm_cases, o);
 }
 
 Suite asm_suite = {

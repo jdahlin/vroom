@@ -13,6 +13,7 @@
 #include "port/tree.h"
 #include "port/fd.h"
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -235,7 +236,7 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
     }
     d->cases.judge = judge_dump;
     d->cases.context = d;
-    int status = check_run(&d->cases, o);
+    int status = collector_run_cases(&d->cases, o);
     if (const char *out = d->coverage) {
         if (FILE *f = fopen(out, "wb")) {
             for (size_t k = 0; k < coverage_state().chosen_count; k++)

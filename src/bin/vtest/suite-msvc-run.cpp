@@ -3,6 +3,7 @@
  * of programs.  Nothing here needs Windows: the job that produces the result lines does.
  */
 #include "check.h"
+#include "collector.h"
 #include "msvc-run.h"
 #include <array>
 #include <stdio.h>
@@ -124,7 +125,7 @@ int run_msvc(const Host &h, const Options &o)
     context.cases.names.add() = text_dup("select-150");
     context.cases.names.add() = text_dup("select-5");
     context.cases.judge = judge_msvc;
-    return check_run(&context.cases, o);
+    return collector_run_cases(&context.cases, o);
 }
 
 Suite msvc_run_suite = {.name = "msvc-run",

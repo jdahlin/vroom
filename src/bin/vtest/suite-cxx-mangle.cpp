@@ -5,6 +5,7 @@
 // first line `TARGET FLAGS` (`@SUITE@` is the CodeGenCXX directory), then the sorted symbols.  A file
 // that stops passing is an error; a file that starts passing is added by writing its .expect.
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <array>
 #include <stdio.h>
@@ -147,7 +148,7 @@ int run_clang_mangle(const Host &h, const Options &o)
     clang_mangle.cases.suite = "cxx-mangle";
     clang_mangle.cases.judge = judge_clang_mangle;
     clang_mangle.cases.forked = true;
-    return check_run(&clang_mangle.cases, o);
+    return collector_run_cases(&clang_mangle.cases, o);
 }
 
 Suite clang_mangle_suite = {

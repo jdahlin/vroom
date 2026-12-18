@@ -107,6 +107,11 @@ class Collector
                              const Options &, bool);
 };
 
+/* a suite whose cases are a list of names (`cases->names`, judged by position, `skipped` dropped): each name is a test of
+   its own, so the cases go through the collector like any other (the same ids, `--collect-only`, fixtures to be added);
+   the cases are `cases->judge(cases->context, index)` as before */
+int collector_run_cases(CheckCases *list, const Options &o);
+
 /* collect and run: the suite's `run` function builds a Collector and calls this */
 int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
                   void *context, const Options &o, bool forked = false);

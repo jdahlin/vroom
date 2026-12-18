@@ -3,6 +3,7 @@
 // allocation check, and its `// CHECK: SYMBOL: RE` (`CHECK-O2:` at -O2 only) lines must match the text of that function (RE a
 // regular expression, \n between instructions); `// PREBUILT: SYMBOL` must be reported prebuilt at -O0.
 #include "check.h"
+#include "collector.h"
 #include "regex.h"
 #include <array>
 #include <stdio.h>
@@ -183,7 +184,7 @@ int run_apple(const Host &h, const Options &o)
     apple.cases.suite = "cxx-apple";
     apple.cases.judge = judge_apple;
     apple.cases.forked = true;
-    return check_run(&apple.cases, o);
+    return collector_run_cases(&apple.cases, o);
 }
 
 Suite apple_suite = {.name = "cxx-apple",

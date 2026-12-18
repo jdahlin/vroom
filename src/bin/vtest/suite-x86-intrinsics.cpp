@@ -10,6 +10,7 @@
  * programs as C++ (vtest -k cxx: the same cases with language c++), and VTEST_STRIDE=N takes every Nth builtin.
  */
 #include "check.h"
+#include "collector.h"
 #include "host-cpu.h"
 #include "native.h"
 #include "regex.h"
@@ -850,7 +851,7 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
     k.judge = judge;
     k.context = &context;
     k.forked = true;
-    return check_run(&k, o);
+    return collector_run_cases(&k, o);
 }
 
 int run_c(const Host &h, const Options &o)

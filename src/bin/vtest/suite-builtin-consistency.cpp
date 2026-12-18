@@ -15,6 +15,7 @@
 // on a listed one that no longer happens (fix it, then `vtest builtin-consistency --bless`).
 // One case per target, the probes of one translation unit of one-line items bisected on a failure.
 #include "check.h"
+#include "collector.h"
 #include "port/fd.h"
 #include "port/tree.h"
 #include "regex.h"
@@ -1334,7 +1335,7 @@ int run_consistency(const Host &h, const Options &o)
     consistency.cases.suite = "builtin-consistency";
     consistency.cases.judge = judge_consistency;
     consistency.cases.forked = !o.bless;
-    int status = check_run(&consistency.cases, o);
+    int status = collector_run_cases(&consistency.cases, o);
     if (o.bless && !o.list) {
         Array<Found> all;
         for (auto &t : consistency.blessed)

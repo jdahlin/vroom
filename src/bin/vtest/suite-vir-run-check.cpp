@@ -10,6 +10,7 @@
 #include "../virtest/virtest.h"
 #include "port/fd.h"
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "native.h"
 #include "regex.h"
@@ -754,7 +755,7 @@ int run_suite(const Host &h, const Options &o)
     int old_count = directory_names(context.work, ".calls", &old);
     for (int i = 0; i < old_count; i++)
         unlink(text_format("%s/%s", context.work, old[i]));
-    int status = check_run(&context.cases, o);
+    int status = collector_run_cases(&context.cases, o);
     if (const char *out = o.coverage) {
         if (FILE *f = fopen(out, "wb")) {
             for (size_t k = 0; k < coverage_state().chosen_count; k++)

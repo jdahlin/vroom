@@ -8,6 +8,7 @@
  * scanned.  ldmxcsr and stmxcsr are allowed: _mm_getcsr and _mm_setcsr make them in clang's output too.
  */
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "regex.h"
 #include <array>
@@ -153,7 +154,7 @@ int run_no_simd(const Host &h, const Options &o)
                 &no_simd_cases.names);
     no_simd_cases.judge = judge_file;
     no_simd_cases.context = &no_simd_context;
-    return check_run(&no_simd_cases, o);
+    return collector_run_cases(&no_simd_cases, o);
 }
 
 Suite no_simd_suite = {.name = "x86-no-simd",

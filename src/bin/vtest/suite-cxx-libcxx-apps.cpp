@@ -4,6 +4,7 @@
 // a reason, exit 1) or success passes; a signal, an abort or any other status fails.  LIBCXX_INC names
 // libc++'s headers (default /usr/lib/llvm-23/include/c++/v1); without them the suite fails.
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <array>
 #include <stdio.h>
@@ -93,7 +94,7 @@ int run_apps(const Host &h, const Options &o)
     apps.cases.suite = "cxx-libcxx-apps";
     apps.cases.judge = judge_apps;
     apps.cases.forked = true;
-    return check_run(&apps.cases, o);
+    return collector_run_cases(&apps.cases, o);
 }
 
 Suite apps_suite = {.name = "cxx-libcxx-apps",

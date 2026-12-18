@@ -9,6 +9,7 @@
  * those six drop.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <array>
 #include <stdint.h>
@@ -557,7 +558,7 @@ int run_cmdline(const Host &h, const Options &o)
     char *ar = tool_path("llvm-ar");
     if (!clang || !ar) {
         fx.cases.skipped.add() = text_dup("all: needs clang and llvm-ar");
-        return check_run(&fx.cases, o);
+        return collector_run_cases(&fx.cases, o);
     }
     fx.lld_link = tool_path("lld-link");
     std::array<char, 4096> self{};
@@ -610,7 +611,7 @@ int run_cmdline(const Host &h, const Options &o)
         fx.cases.names.add() = text_dup(c.name);
     }
     fx.cases.judge = judge_cmdline;
-    return check_run(&fx.cases, o);
+    return collector_run_cases(&fx.cases, o);
 }
 
 Suite cmdline_suite = {.name = "vlink-msvc-cmdline",

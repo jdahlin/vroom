@@ -6,6 +6,7 @@
  * store reads its unit first.
  */
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <ctype.h>
 #include <stdio.h>
@@ -291,7 +292,7 @@ int run_suite(const Host &h, const Options &o)
     k.judge = judge;
     k.context = &context;
     k.forked = true;
-    return check_run(&k, o);
+    return collector_run_cases(&k, o);
 }
 
 Suite volatile_suite = {.name = "volatile",

@@ -7,6 +7,7 @@
 #include "../virtest/virtest.h"
 #include "port/fd.h"
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -269,7 +270,7 @@ int run_mutate(const Host &h, const Options &o)
         mutate_cases.names.add() = text_format("mutant-%d", i);
     mutate_cases.judge = judge_mutant;
     mutate_cases.forked = true;
-    return check_run(&mutate_cases, o);
+    return collector_run_cases(&mutate_cases, o);
 }
 
 Suite mutate_suite = {

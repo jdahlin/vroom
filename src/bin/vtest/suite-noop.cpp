@@ -5,6 +5,7 @@
  * "case-NNNNN", the same on every host; it is not in `vtest`'s cost in any way that matters (a few ms).
  */
 #include "check.h"
+#include "collector.h"
 #include <stdio.h>
 
 namespace vtest_suite
@@ -28,7 +29,7 @@ int run_suite(const Host &, const Options &o)
     for (int i = 0; i < noop_cases; i++)
         cases.names.add() = text_format("case-%05d", i);
     cases.judge = judge;
-    return check_run(&cases, o);
+    return collector_run_cases(&cases, o);
 }
 
 Suite noop_suite = {.name = "noop",

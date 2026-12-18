@@ -16,6 +16,7 @@
  * table's entries to their _ZTI symbols.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "collect.h"
 #include <algorithm>
@@ -804,7 +805,7 @@ int run_eh_lsda(const Host &h, const Options &o)
     run.cases.suite = "eh-lsda";
     run.cases.judge = judge_lsda;
     run.cases.forked = true;
-    return check_run(&run.cases, o);
+    return collector_run_cases(&run.cases, o);
 }
 
 Suite eh_lsda_suite = {

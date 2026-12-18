@@ -5,6 +5,7 @@
  * vectorized when its VIR has a vector type (i32x4, f64x2, ...).  One case per file and target.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/fd.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -164,7 +165,7 @@ int run_vector(const Host &h, const Options &o)
     vector_cases.judge = judge_vector;
     vector_cases.context = &vector_context;
     vector_cases.forked = true;
-    return check_run(&vector_cases, o);
+    return collector_run_cases(&vector_cases, o);
 }
 
 Suite vector_suite = {.name = "vir-vectorize",

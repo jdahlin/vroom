@@ -7,6 +7,7 @@
  * returns_twice must not be lost across redeclarations or the cache.  x86-64 and arm64, no runner needed.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "regex.h"
 #include <array>
@@ -221,7 +222,7 @@ int run_tail(const Host &h, const Options &o)
     tail_context.cases.context = &tail_context;
     tail_context.cases.forked =
         true; /* (the environment and the declaration cache are the child's) */
-    return check_run(&tail_context.cases, o);
+    return collector_run_cases(&tail_context.cases, o);
 }
 
 Suite tail_suite = {.name = "tail-controls",

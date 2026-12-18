@@ -12,6 +12,7 @@
  * src/scripts/cxx-spec-conformance.py, which it replaced.  The compiles run in a child per example.
  */
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -550,7 +551,7 @@ int run_spec(const Host &h, const Options &o)
     spec.cases.suite = "cxx-spec";
     spec.cases.judge = judge_example;
     spec.cases.forked = !o.bless;
-    int status = check_run(&spec.cases, o);
+    int status = collector_run_cases(&spec.cases, o);
     if (o.bless && !o.list) {
         FILE *f = fopen(results_path, "wb");
         if (!f)

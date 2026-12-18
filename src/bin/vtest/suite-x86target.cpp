@@ -7,6 +7,7 @@
  * the nested-target probe is not kept.
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include <array>
 #include <stdio.h>
@@ -242,7 +243,7 @@ int run_suite(const Host &h, const Options &o)
     k.judge = judge;
     k.context = &context;
     k.forked = true;
-    return check_run(&k, o);
+    return collector_run_cases(&k, o);
 }
 
 Suite target_suite = {
