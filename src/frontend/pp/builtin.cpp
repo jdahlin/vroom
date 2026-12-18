@@ -39,6 +39,7 @@ static void token_number_make(pp::Context *p, pp::Ptok *t, unsigned long long v)
     t->ctr = 0;
     t->flags &= ~(lex::LexTokenFlagSpliced | lex::LexTokenFlagRawString |
                   pp::PpTokenFlagNoExpand);
+    t->flags |= pp::PpTokenFlagFromMacro; /* a builtin macro's value */
 }
 
 /* a feature test's answer: clang writes a version (201907L) as a long */
@@ -75,6 +76,7 @@ static void token_string_make(pp::Context *p, pp::Ptok *t, const char *s,
     t->ctr = 0;
     t->flags &= ~(lex::LexTokenFlagSpliced | lex::LexTokenFlagRawString |
                   pp::PpTokenFlagNoExpand);
+    t->flags |= pp::PpTokenFlagFromMacro;
 }
 
 /* put t back: it is read again next */

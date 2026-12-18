@@ -232,6 +232,20 @@ void TokenStream::make_more_c(TokenIndex i)
         Token &made = tokens.back();
         if (made.kind == TokenKind::Invalid && kind == lex::LexTokenNumber)
             files.diagnostics.discard_since(issued);
+        /* a macro's token is at its invocation (expansion()), and where
+           its body spells it (location) */
+        SourceLocation made_by = 0;
+        if (pieces[0].expansion) {
+            made_by = pieces[0].expansion;
+            if (uint32_t spelled =
+                    pp::cxx_spelling_location(&*c_source, &pieces[0]))
+                made.location = spelled;
+        }
+        if (made_by != last_expansion) {
+            expansion_runs.append({.first = TokenIndex{(tokens.size() - 1)},
+                                   .expansion = made_by});
+            last_expansion = made_by;
+        }
         if (pieces.size() > 1) {
             /* pieces() counts them; their text is piece_spelling's */
             PreprocessingToken piece = rebuild(TokenIndex{tokens.size() - 1});

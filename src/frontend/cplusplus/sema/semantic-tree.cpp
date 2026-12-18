@@ -163,8 +163,14 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
                     entity_table[f].instantiation) {
                     uint32_t idx = entity_table[f].instantiation.index();
                     InstantiationRecord &rec = instantiations.at_index(idx);
-                    if (!rec.defined && !rec.defining && !rec.pending)
-                        want_definition(rec, idx);
+                    /* ([impl.clang] [expr.const]: a constexpr one is defined
+                       now, for a constant evaluation of the call:
+                       want_definition otherwise) */
+                    if (!rec.defined && !rec.defining && !rec.pending &&
+                        need_specialization_definition(current_declaration,
+                                                       f) !=
+                            AnalysisResult::WellFormed)
+                        return;
                 }
             }
 }
