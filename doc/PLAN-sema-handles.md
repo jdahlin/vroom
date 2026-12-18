@@ -160,3 +160,23 @@ helper's signature, held names stay raw); translation-unit.cpp 48 -> 48.
   per-test flags).  openttd.cpp -fsyntax-only (libc++, one pinned CPU, three
   alternating pairs): 12.936e9 instructions at #1449, 12.928e9 here
   (-0.06%), peak RSS 363 MB both, wall time within noise (0.97-1.98 s).
+
+### SEP-2 B0: the raw range loops left in sema/basic, by what they yield
+
+Counted after B1-B5 (`grep "for (EntityIndex"`): 19 of 28.  literal-types.cpp's three
+loops over `bases()` and `members()` (typed ranges) became `Base` / `Field`.
+
+| Loop | What it yields | Why it stays |
+|---|---|---|
+| allocation-functions:87, name-lookup:206, 491, 849, 1428, translation-unit:1182, 1296 | an overload chain from `overloads_of` | a held template name or a non-function can head or sit in the chain (`all_past_horizon` answers false for one); read-only |
+| translation-unit:1137 | the chain by `next_overload` from `prior` | mixed; ends at the first matching function |
+| name-lookup:449, 450, 618, 1810, translation-unit:231 | lexical / enclosing walks ending at the global scope | the step is `lexical_parent` or a raw helper (`enclosing_function`, `visible_local_class`), which take indices |
+| name-lookup:1208 | `walked`, the classes whose bases were walked | raw until a work item's kind is checked (B3) |
+| name-lookup:1384 | held function-template names ADL found | held names, not functions |
+| translation-unit:517, 585, 1839 | `block_declared` | friends and other non-functions share it |
+| translation-unit:973 | `ill_formed_member_classes` | compared with a record's raw entity |
+| translation-unit:1036 | a contiguous scan from `record.entity + 1` | kept as the SEP says: members of an unnamed class follow it in the table |
+
+Writes: `entity_table.set(..., next_overload, ...)` in allocation-functions
+and `declare`, `bind` calls, and the `hidden_type` copies stay explicit table
+mutations.

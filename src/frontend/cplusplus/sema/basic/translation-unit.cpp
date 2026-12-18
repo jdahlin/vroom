@@ -1113,18 +1113,19 @@ AnalysisResult SemanticAnalysis::declare(
                 declaration, "basic.scope.declarative",
                 "a function beside an unusable function template of its name");
         held_name = prior;
-        prior = 0;
         prior =
             index_of(function_beside_template(declared_of(held_name), type));
         if (!prior && !qualified) {
             /* [namespace.memdef]/3: a function a friend declaration
                declared first, its name not bound: it is now one of the
                non-template functions of the name */
-            prior = index_of(declared_unbound(scope, name, type));
-            if (prior) {
+            Optional<sema::Function> unbound =
+                declared_unbound(scope, name, type);
+            if (unbound) {
+                prior = unbound.value().index();
                 TemplateNameFunction x;
                 x.name = held_name;
-                x.function = function_of(prior);
+                x.function = unbound.value();
                 template_name_functions.append(x);
             }
         }
@@ -1146,8 +1147,10 @@ AnalysisResult SemanticAnalysis::declare(
             /* [namespace.memdef]/3, [class.friend]/6: the definition (or
                redeclaration) in the namespace is of the function the friend
                declaration declared there; it now joins the name's set */
-            EntityIndex u = index_of(declared_unbound(scope, name, type));
-            if (u) {
+            Optional<sema::Function> unbound =
+                declared_unbound(scope, name, type);
+            if (unbound) {
+                const sema::Function u = unbound.value();
                 if (entity_table[prior].named_by_using ||
                     entity_table[u].details().next_overload)
                     return not_supported_because(
@@ -1156,10 +1159,10 @@ AnalysisResult SemanticAnalysis::declare(
                         "overload set");
                 sema::Function last = last_overload(function_or_none(prior));
                 entity_table.set(entity_table[last],
-                                 &EntityDetails::next_overload, u);
+                                 &EntityDetails::next_overload, u.index());
                 entity_table.set(entity_table[u], &EntityDetails::hidden_type,
                                  entity_table[prior].details().hidden_type);
-                same = u;
+                same = u.index();
             }
         }
         if (!same && qualified)
@@ -1348,7 +1351,7 @@ AnalysisResult SemanticAnalysis::declare(
     }
     /* a qualified name's claim would be looked up where the declaration
        is, not in its namespace */
-    declare_name(declaration, declared_of(index_of(declared_entity)), id, type,
+    declare_name(declaration, declared_entity.value(), id, type,
                  declarations_claimable && !qualified);
     return AnalysisResult::WellFormed;
 }
@@ -1975,10 +1978,11 @@ QualifiedType SemanticAnalysis::block_type_of(sema::Variable variable) const
     QualifiedType type = entity_table[variable].type;
     if (block_types.empty())
         return type;
-    for (EntityIndex s = current_scope; s && !is_namespace(declared_or_none(s));
-         s = entity_table[s].enclosing)
+    for (sema::Scope s = current_scope;
+         s != global_scope() && !is_namespace(declared_or_none(s));
+         s = declaring_scope(s))
         for (const BlockType &b : block_types)
-            if (b.scope == s && b.entity == variable)
+            if (b.scope == s.index() && b.entity == variable)
                 return b.type;
     return type;
 }
@@ -2122,8 +2126,7 @@ AnalysisResult SemanticAnalysis::declare_local(
     entity_table.add_declaration(e, declaration);
     entity_table.bind(scope, name, e);
     declared_entity = declared_or_none(e);
-    declare_name(declaration, declared_of(index_of(declared_entity)), id, type,
-                 declarations_claimable);
+    declare_name(declaration, declared_of(e), id, type, declarations_claimable);
     return AnalysisResult::WellFormed;
 }
 
