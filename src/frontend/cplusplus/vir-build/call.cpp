@@ -113,7 +113,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         Name called = {.text = called_name.data(),
                        .length = called_name.size()};
         if (called == "_setjmp" || called == "setjmp") {
-            SymbolIndex setjmp_symbol = r.unit.symbol_of(e);
+            SymbolIndex setjmp_symbol = r.unit.symbol_of(a.declared_of(e));
             if (call_node.arguments_count() != 1 || !setjmp_symbol)
                 return refused("a setjmp of another form");
             NodeList passed = a.semantics.nodes(call_node.arguments_first());
@@ -326,7 +326,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
             }
             if (*why)
                 return {};
-            if (r.unit.stencil(n, e, &stencil)) {
+            if (r.unit.stencil(n, a.function_of(e), &stencil)) {
                 if (stencil.op.kind != ::codegen::X86Operator::Kind::None)
                     return operator_call(n, stencil.op, into);
                 return stencil_call(n, stencil, into);
@@ -366,7 +366,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         }
     }
     if (!symbol)
-        symbol = r.unit.symbol_of(e);
+        symbol = r.unit.symbol_of(a.declared_of(e));
     if (!symbol)
         return refused("a callee without a symbol");
     /* [expr.call]/7: the object argument and the arguments are

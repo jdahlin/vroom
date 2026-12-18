@@ -251,7 +251,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the address point of class k's virtual table: &vtable[2]
        ([abi:vtable-general]: after the offset to top and the RTTI
        pointer), a void ** */
-    uint32_t address_point(EntityIndex k, uint32_t group, TokenIndex at);
+    uint32_t address_point(sema::Class k, uint32_t group, TokenIndex at);
     struct TableEntry {
         uint32_t symbol = 0;
         int64_t value = 0;
@@ -294,16 +294,16 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     void static_local_symbols(const SemanticNode &n);
     void define_static_locals_in(SemanticIndex n);
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
-    codegen::SymbolIndex symbol_of(EntityIndex e) override;
+    codegen::SymbolIndex symbol_of(sema::Declared e) override;
     void keep_symbol(codegen::SymbolIndex s) override;
     bool has_rtti() const override
     {
         return rtti;
     }
-    codegen::SymbolIndex vcall_thunk_of(EntityIndex f) override;
+    codegen::SymbolIndex vcall_thunk_of(sema::Function f) override;
     uint32_t location_of(TokenIndex at) override;
-    uint32_t variable_of(EntityIndex e) override;
-    codegen::SymbolIndex special_symbol_of(EntityIndex e) override;
+    uint32_t variable_of(sema::Declared e) override;
+    codegen::SymbolIndex special_symbol_of(sema::Function e) override;
     bool dynamic_cast_symbols(TypeIndex source, TypeIndex target,
                               uint32_t *source_info, uint32_t *target_info,
                               uint32_t *function, uint32_t *bad_cast) override;
@@ -315,12 +315,12 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the symbol or string the last SourceLocation made, as the code
        generator's reference */
     uint32_t location_reference = 0;
-    bool filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
+    bool filter_symbols(sema::Function e, uint32_t *types, uint32_t room,
                         uint32_t *count, uint32_t *unexpected) override;
     bool instrument_symbols(uint32_t *enter, uint32_t *exit) override;
     uint32_t enter_hook = 0, exit_hook = 0;
     codegen::SymbolIndex memset_symbol() override;
-    bool global_guard(EntityIndex e, codegen::StaticGuard *out) override;
+    bool global_guard(sema::Declared e, codegen::StaticGuard *out) override;
     /* the access model of a thread-local variable defined here or not */
     int thread_model(bool local) const;
     /* the function s that only calls what the statements call, once per
@@ -355,13 +355,13 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the symbol of the function the direct builder is on */
     uint32_t direct_built = 0;
     bool generic_stencil(const SemanticNode &n, codegen::Stencil *out) override;
-    bool stencil(const SemanticNode &n, EntityIndex e,
+    bool stencil(const SemanticNode &n, sema::Function e,
                  codegen::Stencil *out) override;
-    bool thread_access(EntityIndex e, codegen::ThreadAccess *out) override;
-    bool static_temporary(EntityIndex owner, SemanticIndex n, bool backing,
+    bool thread_access(sema::Declared e, codegen::ThreadAccess *out) override;
+    bool static_temporary(sema::Declared owner, SemanticIndex n, bool backing,
                           uint32_t taken,
                           codegen::StaticTemporary *out) override;
-    bool static_guard(EntityIndex e, codegen::StaticGuard *out) override;
+    bool static_guard(sema::Declared e, codegen::StaticGuard *out) override;
     uint32_t label_reference(uint32_t identifier) override;
     uint32_t label_address(uint32_t identifier) override;
     bool eh_symbols(uint32_t *personality, uint32_t *begin_catch,
@@ -376,16 +376,16 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     };
     OwnedArray<CpuSymbol> cpu_symbols;
     codegen::SymbolIndex typeinfo_symbol(TypeIndex t, TokenIndex at) override;
-    codegen::SymbolIndex base_symbol_of(EntityIndex e) override;
-    codegen::SymbolIndex vtt_symbol_of(EntityIndex k) override;
-    bool sub_vtt(EntityIndex k, EntityIndex b, uint32_t *index) override;
-    uint32_t vtt_group(EntityIndex k, uint32_t group) override;
+    codegen::SymbolIndex base_symbol_of(sema::Function e) override;
+    codegen::SymbolIndex vtt_symbol_of(sema::Class k) override;
+    bool sub_vtt(sema::Class k, EntityIndex b, uint32_t *index) override;
+    uint32_t vtt_group(sema::Class k, uint32_t group) override;
     /* the element of class k's VTT that is the sub-VTT of its base
        subobject b, UINT32_MAX if b takes none; false: not found */
     bool base_sub_vtt(sema::Class k, EntityIndex b, uint32_t &index) const;
     /* the element of class k's VTT vtable group group is stored from */
     uint32_t vtt_group_index(sema::Class k, uint32_t group) const;
-    codegen::SymbolIndex address_point(EntityIndex k, uint32_t group,
+    codegen::SymbolIndex address_point(sema::Class k, uint32_t group,
                                        int64_t *offset) override;
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */

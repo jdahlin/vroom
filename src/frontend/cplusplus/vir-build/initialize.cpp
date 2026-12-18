@@ -695,7 +695,8 @@ bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
     if (group == whole->group_count)
         return refuse("a constant object's virtual table pointer");
     int64_t point = 0;
-    SymbolIndex symbol = r.unit.address_point(complete, group, &point);
+    SymbolIndex symbol =
+        r.unit.address_point(a.class_of(complete), group, &point);
     if (!symbol)
         return refuse("a virtual table not emitted");
     b->store({.address = x.at, .scalar = Scalar::Ptr, .align = 8},
@@ -763,9 +764,9 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
         return refuse("a zero-initialized base with virtual bases");
     SymbolIndex symbol;
     if (vtt.id)
-        symbol = r.unit.base_symbol_of(ctor);
+        symbol = r.unit.base_symbol_of(a.function_of(ctor));
     else
-        symbol = r.unit.special_symbol_of(ctor);
+        symbol = r.unit.special_symbol_of(a.function_of(ctor));
     if (!symbol)
         return refuse("a constructor without a symbol");
     pending_structor = true;

@@ -179,7 +179,7 @@ void Emitter::describe(const Local &l)
         return;
     uint32_t symbol = 0;
     if (r.has_variables)
-        symbol = r.unit.variable_of(l.entity);
+        symbol = r.unit.variable_of(a.declared_of(l.entity));
     if (symbol)
         debug_event(::codegen::gen::DebugEvent::Local, symbol);
     b->describe(l.place.address, symbol, r.keep_variables);
@@ -192,7 +192,7 @@ void Emitter::describe_indirect(EntityIndex e, Value address)
         return;
     uint32_t symbol = 0;
     if (r.has_variables)
-        symbol = r.unit.variable_of(e);
+        symbol = r.unit.variable_of(a.declared_of(e));
     if (symbol)
         debug_event(::codegen::gen::DebugEvent::Local, symbol);
     if (!r.keep_variables)
@@ -315,8 +315,8 @@ Value Emitter::next_static_temporary(uint32_t &destroyer, SemanticIndex n,
     const StaticGuard &g = *static_context;
     StaticTemporary made;
     if (r.static_temporaries) {
-        if (!r.unit.static_temporary(static_variable, n, backing, static_taken,
-                                     &made))
+        if (!r.unit.static_temporary(a.declared_of(static_variable), n, backing,
+                                     static_taken, &made))
             return refused("a static's temporary without a symbol");
         static_taken++;
     } else if (static_taken >= g.temporaries.size()) {
@@ -356,7 +356,7 @@ Value Emitter::static_bound(SemanticIndex bound)
     }
     QualifiedType element;
     if (EntityIndex d = a.index_of(a.emitted_destructor(o.type, element))) {
-        SymbolIndex destroyer = r.unit.special_symbol_of(d);
+        SymbolIndex destroyer = r.unit.special_symbol_of(a.function_of(d));
         if (record(o.type).kind != Type::Kind::ClassType || !destroyer ||
             !g.atexit || !g.dso_handle)
             return refused("a static's destructor without a registration");
@@ -511,7 +511,8 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
         uint32_t destroyer = g.array_destroyer;
         Value destroyed = b->integer(vir::Type::Ptr, 0);
         if (record(x.type).kind == Type::Kind::ClassType) {
-            destroyer = r.unit.special_symbol_of(destructor).index;
+            destroyer =
+                r.unit.special_symbol_of(a.function_of(destructor)).index;
             destroyed = object;
         }
         if (!destroyer || !g.atexit || !g.dso_handle)
@@ -531,7 +532,8 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
     /* (the guard is this unit's own: local-exec unless the output needs
        more, as the object) */
     ThreadAccess access;
-    if (!r.unit.thread_access(n.entity_a(), &access) || access.wrapper)
+    if (!r.unit.thread_access(a.declared_of(n.entity_a()), &access) ||
+        access.wrapper)
         return refuse("a thread-local static without a symbol");
     Place guard = {.address = b->thread_address(g.guard, access.model),
                    .scalar = Scalar::U8,
@@ -575,7 +577,7 @@ bool Emitter::guarded_static(const SemanticNode &n)
     bool per_thread = x.c11_thread_local || x.cxx_thread_local;
     if (!guard_of(n.entity_a(), &g))
         return refuse("a static local without a guard");
-    SymbolIndex object_symbol = r.unit.symbol_of(n.entity_a());
+    SymbolIndex object_symbol = r.unit.symbol_of(a.declared_of(n.entity_a()));
     if (!object_symbol)
         return refuse("a static local without a symbol");
     /* (a local static's reference members extend nothing) */
@@ -986,7 +988,7 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
         const VtableGroup &group = a.vtable_groups[d->first_group + g];
         uint32_t index = UINT32_MAX;
         if (from_vtt)
-            index = r.unit.vtt_group(k, g);
+            index = r.unit.vtt_group(a.class_of(k), g);
         Value point;
         if (index != UINT32_MAX) {
             point = b->load(
@@ -995,7 +997,8 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
                  .align = 8});
         } else {
             int64_t offset = 0;
-            SymbolIndex symbol = r.unit.address_point(k, g, &offset);
+            SymbolIndex symbol =
+                r.unit.address_point(a.class_of(k), g, &offset);
             if (!symbol)
                 return refuse("a virtual table not emitted");
             point = b->offset(b->symbol_address(symbol.index), offset);

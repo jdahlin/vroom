@@ -336,7 +336,7 @@ uint32_t CEmitter::location_of(TokenIndex at)
     return this->tokens.location(at);
 }
 
-uint32_t CEmitter::variable_of(EntityIndex e)
+uint32_t CEmitter::variable_of(sema::Declared e)
 {
     CEmitter *l = this;
     if (l->symbols[e])
@@ -345,7 +345,7 @@ uint32_t CEmitter::variable_of(EntityIndex e)
     return l->symbol(e, TokenIndex());
 }
 
-codegen::SymbolIndex CEmitter::symbol_of(EntityIndex e)
+codegen::SymbolIndex CEmitter::symbol_of(sema::Declared e)
 {
     CEmitter *l = this;
     return {.index = l->symbol(e, TokenIndex())};
@@ -356,12 +356,12 @@ void CEmitter::keep_symbol(codegen::SymbolIndex s)
     cc::ast_builder_symbol_keep(c, s.index);
 }
 
-codegen::SymbolIndex CEmitter::vcall_thunk_of(EntityIndex f)
+codegen::SymbolIndex CEmitter::vcall_thunk_of(sema::Function f)
 {
-    return {.index = vcall_thunk(analysis.function_of(f), TokenIndex())};
+    return {.index = vcall_thunk(f, TokenIndex())};
 }
 
-codegen::SymbolIndex CEmitter::special_symbol_of(EntityIndex e)
+codegen::SymbolIndex CEmitter::special_symbol_of(sema::Function e)
 {
     CEmitter *l = this;
     return {.index = l->special_callee(e, TokenIndex())};
@@ -485,7 +485,7 @@ bool CEmitter::asm_statement(const SemanticNode &n, uint32_t *index)
     return true;
 }
 
-bool CEmitter::filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
+bool CEmitter::filter_symbols(sema::Function e, uint32_t *types, uint32_t room,
                               uint32_t *count, uint32_t *unexpected)
 {
     CEmitter *l = this;
@@ -539,7 +539,7 @@ void CEmitter::static_temporaries_of(EntityIndex e, codegen::StaticGuard *out)
     out->temporary_model = thread_model(true);
 }
 
-bool CEmitter::global_guard(EntityIndex e, codegen::StaticGuard *out)
+bool CEmitter::global_guard(sema::Declared e, codegen::StaticGuard *out)
 {
     CEmitter *l = this;
     l->declare_atexit(l->analysis.entity_table[e].c11_thread_local);
@@ -794,7 +794,7 @@ BuiltinOperands builtin_operands(const SemanticNode &n)
 
 } // namespace
 
-bool CEmitter::stencil(const SemanticNode &n, EntityIndex e,
+bool CEmitter::stencil(const SemanticNode &n, sema::Function e,
                        codegen::Stencil *out)
 {
     CEmitter *l = this;
@@ -854,7 +854,7 @@ bool CEmitter::generic_stencil(const SemanticNode &n, codegen::Stencil *out)
     return ::codegen::x64_stencil_operands(l->c, out->record, &out->in_block);
 }
 
-bool CEmitter::thread_access(EntityIndex e, codegen::ThreadAccess *out)
+bool CEmitter::thread_access(sema::Declared e, codegen::ThreadAccess *out)
 {
     CEmitter *l = this;
     if (l->needs_thread_wrapper(e)) {
@@ -878,7 +878,7 @@ bool CEmitter::thread_access(EntityIndex e, codegen::ThreadAccess *out)
 /* the next object of static storage of owner's initialization, made when
    the direct builder asks for it: _ZGR<owner>_<n>, and for an array with
    destructors the function that destroys its elements */
-bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
+bool CEmitter::static_temporary(sema::Declared owner, SemanticIndex n,
                                 bool backing, uint32_t taken,
                                 codegen::StaticTemporary *out)
 {
@@ -926,7 +926,7 @@ bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
     return true;
 }
 
-bool CEmitter::static_guard(EntityIndex e, codegen::StaticGuard *out)
+bool CEmitter::static_guard(sema::Declared e, codegen::StaticGuard *out)
 {
     CEmitter *l = this;
     for (size_t i = 0; i < l->guarded_entities.size(); i++)
@@ -1030,7 +1030,7 @@ bool CEmitter::integer_value(SemanticIndex node, uint64_t *value)
     return l->evaluator.integer_constant(node, *value);
 }
 
-codegen::SymbolIndex CEmitter::base_symbol_of(EntityIndex e)
+codegen::SymbolIndex CEmitter::base_symbol_of(sema::Function e)
 {
     CEmitter *l = this;
     uint32_t s = l->symbol(e, TokenIndex(), 2);
@@ -1039,30 +1039,30 @@ codegen::SymbolIndex CEmitter::base_symbol_of(EntityIndex e)
     return {.index = s};
 }
 
-codegen::SymbolIndex CEmitter::vtt_symbol_of(EntityIndex k)
+codegen::SymbolIndex CEmitter::vtt_symbol_of(sema::Class k)
 {
-    return {.index = this->vtt(analysis.class_of(k), TokenIndex())};
+    return {.index = this->vtt(k, TokenIndex())};
 }
 
-bool CEmitter::sub_vtt(EntityIndex k, EntityIndex b, uint32_t *index)
+bool CEmitter::sub_vtt(sema::Class k, EntityIndex b, uint32_t *index)
 {
-    return this->base_sub_vtt(analysis.class_of(k), b, *index);
+    return this->base_sub_vtt(k, b, *index);
 }
 
-uint32_t CEmitter::vtt_group(EntityIndex k, uint32_t group)
+uint32_t CEmitter::vtt_group(sema::Class k, uint32_t group)
 {
-    return this->vtt_group_index(analysis.class_of(k), group);
+    return this->vtt_group_index(k, group);
 }
 
-codegen::SymbolIndex CEmitter::address_point(EntityIndex k, uint32_t group,
+codegen::SymbolIndex CEmitter::address_point(sema::Class k, uint32_t group,
                                              int64_t *offset)
 {
     CEmitter *l = this;
-    uint32_t s = l->vtable(analysis.class_of(k), TokenIndex());
+    uint32_t s = l->vtable(k, TokenIndex());
     if (!s)
         return {};
     TableSpec t;
-    t.k = analysis.class_of(k);
+    t.k = k;
     t.layout = t.k;
     TableShape sh;
     l->vtable_layout.table_shape(t, sh);
