@@ -7,8 +7,9 @@
  * `asm-random/x86-64-SEED [exit] exit K` is asm_case_(K-1) of `vtest --gen asm-shapes x86-64 SEED`.
  * VTEST_QEMU=1 on x86-64: the arm64 programs, under qemu-aarch64.
  */
-#include "asm-shapes.h"
 #include "collect.h"
+#include "collector.h"
+#include "asm-shapes.h"
 #include "source-check.h"
 #include <host/posix.h>
 #include <stdio.h>
@@ -36,6 +37,7 @@ void collect_asm_random(const Host &h, const Options &o, Collected *out)
         cpu = "aarch64";
     }
     char *directory = realpath(o.out_directory, nullptr);
+    Collector collector;
     for (int k = 0; k < programs; k++) {
         const uint64_t seed = first + static_cast<uint64_t>(k);
         char *name =
@@ -50,15 +52,13 @@ void collect_asm_random(const Host &h, const Options &o, Collected *out)
         fputs(program, f);
         fclose(f);
         free(program);
-        Array<char *> flags;
-        flags.add() = text_dup("-w");
-        native_case_add(h, o, out, "asm-random", name, path, flags, false);
+        collector.test(name).source(path).native({"-w"});
         /* the same program through the C++ front end, whose asm lowering is its own */
-        for (const char *flag : {"-x", "c++", "-std=c++14"})
-            flags.add() = text_dup(flag);
-        native_case_add(h, o, out, "asm-random", text_format("%s-cxx", name),
-                        path, flags, false);
+        collector.test(text_format("%s-cxx", name))
+            .source(path)
+            .native({"-w", "-x", "c++", "-std=c++14"});
     }
+    collector_cases("asm-random", collector, h, o, out);
 }
 
 Suite asm_random_suite = {

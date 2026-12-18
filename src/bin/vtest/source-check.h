@@ -11,8 +11,8 @@
  * the data file ROOT/src/scripts/NAME.baseline.  ROOT: --root, $VTEST_ROOT, else the current
  * directory.  A check is one self-registering file.
  */
-#ifndef VCC_BIN_VTEST_CHECK_H
-#define VCC_BIN_VTEST_CHECK_H
+#ifndef VCC_BIN_VTEST_SOURCE_CHECK_H
+#define VCC_BIN_VTEST_SOURCE_CHECK_H
 
 #include <stddef.h>
 #include <stdint.h>
