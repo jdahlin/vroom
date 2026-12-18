@@ -755,8 +755,8 @@ void CTypeTable::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
         const Entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;
-        uint32_t index =
-            vtable_layout.vbase_offset_index(e, record(b.type).entity);
+        uint32_t index = vtable_layout.vbase_offset_index(
+            analysis.class_of(e), analysis.base_class_of(base_index));
         if (!index)
             continue;
         pairs.append(type(b.type, at));

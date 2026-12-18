@@ -12,8 +12,8 @@ namespace cplusplus::emission
 cc::AstQualifiedType CEmitter::vtable_type(EntityIndex k)
 {
     TableSpec t;
-    t.k = k;
-    t.layout = k;
+    t.k = analysis.class_of(k);
+    t.layout = t.k;
     return cc::ast_builder_type_array(c, pointer_to(void_type),
                                       vtable_layout.table_length(t), true);
 }
@@ -88,8 +88,8 @@ uint32_t CEmitter::vtable(EntityIndex k, TokenIndex at)
     cc::ast_builder_toplevel(c, s);
     if (here) {
         TableSpec t;
-        t.k = k;
-        t.layout = k;
+        t.k = analysis.class_of(k);
+        t.layout = t.k;
         if (!table_definition(t, s, at))
             return 0;
     }
@@ -269,7 +269,7 @@ uint32_t CEmitter::vtt_define(EntityIndex k, uint32_t table, int storage,
     if (!abi().vtt(analysis.class_of(k), name.get()))
         return fail("a VTT whose symbol is not mangled", at);
     VttLayout layout;
-    vtable_layout.vtt_of(k, layout);
+    vtable_layout.vtt_of(analysis.class_of(k), layout);
     cc::AstQualifiedType vp = pointer_to(void_type);
     cc::AstQualifiedType array =
         cc::ast_builder_type_array(c, vp, layout.entries.size(), true);
@@ -293,8 +293,8 @@ uint32_t CEmitter::vtt_define(EntityIndex k, uint32_t table, int storage,
             continue;
         }
         name.clear();
-        if (!abi().construction_vtable(analysis.class_of(k), t.base_offset,
-                                       analysis.class_of(t.k), name.get()))
+        if (!abi().construction_vtable(analysis.class_of(k), t.base_offset, t.k,
+                                       name.get()))
             return fail("a construction virtual table whose symbol is not "
                         "mangled yet",
                         at);

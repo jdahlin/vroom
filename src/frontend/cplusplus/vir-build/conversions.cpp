@@ -387,7 +387,8 @@ Value Emitter::virtual_base_pointer(const SemanticNode &n)
     Label adjust = b->label(), done = b->label();
     b->branch_if(truth(object, Scalar::Ptr), adjust, done);
     b->place(adjust);
-    Value moved = vbase_adjusted(object, base.enclosing, v);
+    Value moved =
+        vbase_adjusted(object, base.enclosing.to_class(), a.class_of(v));
     if (!moved)
         return {};
     b->store(held, moved);
@@ -396,7 +397,7 @@ Value Emitter::virtual_base_pointer(const SemanticNode &n)
     return b->load(held);
 }
 
-Value Emitter::vbase_adjusted(Value object, EntityIndex k, EntityIndex v)
+Value Emitter::vbase_adjusted(Value object, sema::Class k, sema::Class v)
 {
     uint32_t index = VtableLayout{a}.vbase_offset_index(k, v);
     if (!index)

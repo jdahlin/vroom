@@ -1079,7 +1079,7 @@ class Emitter
     bool complete_destructor(const SemanticNode &body);
     /* object moved to its virtual base v by the vbase offset the virtual
        table of class k has */
-    Value vbase_adjusted(Value object, EntityIndex k, EntityIndex v);
+    Value vbase_adjusted(Value object, sema::Class k, sema::Class v);
     /* a class argument's group values: its pieces, or the address of its
        bytes or of the temporary */
     bool class_argument(const Argument &p, SemanticIndex item,

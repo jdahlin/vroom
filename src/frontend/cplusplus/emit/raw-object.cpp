@@ -167,8 +167,8 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
             if (group == whole->group_count)
                 return false;
             TableSpec t;
-            t.k = complete;
-            t.layout = complete;
+            t.k = analysis.class_of(complete);
+            t.layout = t.k;
             TableShape sh;
             vtable_layout.table_shape(t, sh);
             relocations.append(

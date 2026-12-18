@@ -1488,25 +1488,6 @@ struct DynamicClass {
     uint32_t first_vbase_entry = 0, vbase_entry_count = 0;
 };
 
-/* one virtual table of a group ([abi:vtable-general]): the offset of the
-   subobject whose virtual table pointer points into it (its offset to
-   top negated), and its function slots, vtable_slots[first_slot ..
-   first_slot + slot_count); vtable_adjustments has, per slot, what a
-   this-adjusting thunk adds to the subobject's address to call the
-   overrider ([abi:thunks]: 0, the function itself) */
-struct VtableGroup {
-    uint64_t offset = 0;
-    uint32_t first_slot = 0, slot_count = 0;
-    /* the class whose primary virtual table this is (its vbase offsets
-       are the table's, [abi:vtable-components]); when the subobject is
-       in a virtual base, that base's class and the subobject's offset in
-       it (offset is then in the complete object); whether the table is
-       the virtual base's own primary one, which has vcall offsets */
-    EntityIndex subobject_class = 0, in_virtual_base = 0;
-    uint64_t offset_in_virtual = 0;
-    bool virtual_primary = false;
-};
-
 /* one declaration of an entity: the syntax node that declares it */
 struct EntityDeclaration {
     SyntaxRef node = 0;
@@ -2972,6 +2953,30 @@ struct MemberTail {
 namespace cplusplus
 {
 
+/* one virtual table of a group ([abi:vtable-general]): the offset of the
+   subobject whose virtual table pointer points into it (its offset to
+   top negated), and its function slots, vtable_slots[first_slot ..
+   first_slot + slot_count); vtable_adjustments has, per slot, what a
+   this-adjusting thunk adds to the subobject's address to call the
+   overrider ([abi:thunks]: 0, the function itself) */
+struct VtableGroup {
+    uint64_t offset = 0;
+    uint32_t first_slot = 0, slot_count = 0;
+    /* the class whose primary virtual table this is (its vbase offsets
+       are the table's, [abi:vtable-components]); when the subobject is
+       in a virtual base, that base's class and the subobject's offset in
+       it (offset is then in the complete object); whether the table is
+       the virtual base's own primary one, which has vcall offsets */
+    Optional<sema::Class> subobject_class, in_virtual_base;
+    uint64_t offset_in_virtual = 0;
+    bool virtual_primary = false;
+};
+
+} // namespace cplusplus
+
+namespace cplusplus
+{
+
 class SemanticAnalysis
 {
   public:
@@ -3482,7 +3487,7 @@ class SemanticAnalysis
     OwnedArray<bool> vtable_own;
     struct GroupSource {
         EntityIndex base = 0;
-        EntityIndex virtual_class = 0;
+        Optional<sema::Class> virtual_class;
         uint64_t offset = 0;
     };
     OwnedArray<GroupSource> vtable_group_sources;
