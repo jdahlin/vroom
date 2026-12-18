@@ -1402,9 +1402,14 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                     !called.exceptions.written &&
                     called.details().implemented ==
                         PreprocessingOpOrPunc::Equal;
+                /* (a defaulted comparison's is its body's, made at its
+                   first use: not known before it) */
+                const bool comparison = called.operator_function &&
+                                        comparison_operator_name(called.name);
                 if (allows == ExceptionSpecification::Allowance::Implicit &&
                     !implicit_assignment &&
-                    (called.implicit || called.nonstatic_member) &&
+                    (called.implicit || called.nonstatic_member ||
+                     comparison) &&
                     !called.exceptions.written)
                     return not_supported_because(
                         n, "expr.unary.noexcept",
