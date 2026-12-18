@@ -15775,7 +15775,8 @@ static const char *library_builtin(const Name &whole)
          "log10f", "log10l", "pow",    "powf",  "powl",   "cbrt"});
     static constexpr auto more = std::to_array<const char *>(
         {"cbrtf", "cbrtl", "hypot", "hypotf", "hypotl", "expm1", "expm1f",
-         "expm1l", "log1p", "log1pf", "log1pl", "fmod", "fmodf", "fmodl"});
+         "expm1l", "log1p", "log1pf", "log1pl", "fmod", "fmodf", "fmodl",
+         "nanl", "nansl", "fmaximum_numl", "fminimum_numl"});
     static constexpr auto math = std::to_array<const char *>(
         {"floor",       "floorf",      "floorl",     "ceil",       "ceilf",
          "ceill",       "trunc",       "truncf",     "truncl",     "round",
