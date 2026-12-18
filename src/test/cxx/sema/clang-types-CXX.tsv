@@ -1287,6 +1287,12 @@ D	15:6	void ()
 @	CXX/class.derived/class.abstract/p3.cpp	-std=c++1z
 D	59:6	void ()
 E	17:34-17:35	-
+E	43:10-43:11	-
+E	48:8-48:9	-
+E	49:8-49:9	-
+E	54:7-54:8	-
+E	55:9-55:10	-
+E	55:14-55:15	-
 @	CXX/class.derived/class.abstract/p4.cpp	-std=gnu++17
 D	18:8	void ()
 D	38:8	void ()
@@ -2423,6 +2429,9 @@ E	39:10-39:11	prvalue	int	1
 E	40:8-40:10	prvalue	int	10
 @	CXX/dcl.dcl/dcl.attr/dcl.attr.grammar/p2-1z.cpp	-std=c++1z
 D	3:42	void ()
+D	12:29	int
+D	15:42	int
+D	16:44	int
 @	CXX/dcl.dcl/dcl.attr/dcl.attr.grammar/p6.cpp	-std=c++11
 D	5:5	int[10]
 E	5:7-5:9	-
@@ -28653,6 +28662,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -28876,6 +28887,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -29114,6 +29127,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -29352,6 +29367,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -29590,6 +29607,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -29826,6 +29845,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -30062,6 +30083,8 @@ D	982:56	void (...)
 D	985:8	void ()
 D	996:8	void ()
 D	1000:9	void *
+D	1008:8	void (char)
+D	1008:32	int
 D	1012:16	void
 D	1013:22	const void
 D	1014:8	void ()
@@ -31081,6 +31104,20 @@ E	1198:11-1198:12	lvalue	int (int)
 E	1198:11-1198:15	prvalue	int
 E	1210:11-1210:12	lvalue	int (short)
 E	1210:11-1210:15	prvalue	int
+E	1342:7-1342:12	prvalue	void
+E	1342:9-1342:11	prvalue	int *
+E	1342:10-1342:11	lvalue	int
+E	1343:16-1343:21	lvalue	int
+E	1343:18-1343:20	prvalue	int *
+E	1343:19-1343:20	lvalue	int
+E	1354:17-1354:20	lvalue	char
+E	1355:18-1355:28	lvalue	short
+E	1355:20-1355:21	prvalue	int
+E	1355:23-1355:24	prvalue	int
+E	1355:26-1355:27	prvalue	int
+E	1356:16-1356:23	lvalue	int
+E	1356:18-1356:19	prvalue	int
+E	1356:21-1356:22	prvalue	int
 @	CXX/drs/cwg6xx.cpp	-std=c++11 -pedantic-errors
 D	153:7	int
 D	162:7	int (int)
@@ -35568,6 +35605,9 @@ E	97:16-97:45	lvalue	const bool
 E	98:15-98:51	prvalue	bool	1
 E	98:16-98:51	lvalue	const bool
 E	247:46-247:47	-
+E	248:43-248:44	-
+E	248:49-248:50	-
+E	248:69-248:70	prvalue	int	4
 E	249:19-249:32	prvalue	int
 E	249:19-249:37	prvalue	bool
 E	249:21-249:22	-
@@ -35583,6 +35623,11 @@ E	251:19-251:37	prvalue	bool
 E	251:21-251:22	-
 E	251:28-251:29	-
 E	251:36-251:37	prvalue	int	3
+E	252:19-252:32	prvalue	int
+E	252:19-252:37	prvalue	bool
+E	252:21-252:22	-
+E	252:28-252:29	-
+E	252:36-252:37	prvalue	int	4
 E	373:13-373:16	prvalue	void
 @	CXX/drs/cwg7xx.cpp	-std=c++14 -pedantic-errors
 D	20:8	void ()
@@ -35612,6 +35657,9 @@ E	98:16-98:51	lvalue	const bool
 E	226:13-226:27	lvalue	const int
 E	227:13-227:28	lvalue	const int
 E	247:46-247:47	-
+E	248:43-248:44	-
+E	248:49-248:50	-
+E	248:69-248:70	prvalue	int	4
 E	249:19-249:32	prvalue	int
 E	249:19-249:37	prvalue	bool
 E	249:21-249:22	-
@@ -35627,6 +35675,11 @@ E	251:19-251:37	prvalue	bool
 E	251:21-251:22	-
 E	251:28-251:29	-
 E	251:36-251:37	prvalue	int	3
+E	252:19-252:32	prvalue	int
+E	252:19-252:37	prvalue	bool
+E	252:21-252:22	-
+E	252:28-252:29	-
+E	252:36-252:37	prvalue	int	4
 E	273:46-273:47	-
 E	373:13-373:16	prvalue	void
 @	CXX/drs/cwg7xx.cpp	-std=c++17 -pedantic-errors
@@ -35657,6 +35710,9 @@ E	98:16-98:51	lvalue	const bool
 E	226:13-226:27	lvalue	const int
 E	227:13-227:28	lvalue	const int
 E	247:46-247:47	-
+E	248:43-248:44	-
+E	248:49-248:50	-
+E	248:69-248:70	prvalue	int	4
 E	249:19-249:32	prvalue	int
 E	249:19-249:37	prvalue	bool
 E	249:21-249:22	-
@@ -35672,6 +35728,11 @@ E	251:19-251:37	prvalue	bool
 E	251:21-251:22	-
 E	251:28-251:29	-
 E	251:36-251:37	prvalue	int	3
+E	252:19-252:32	prvalue	int
+E	252:19-252:37	prvalue	bool
+E	252:21-252:22	-
+E	252:28-252:29	-
+E	252:36-252:37	prvalue	int	4
 E	273:46-273:47	-
 E	373:13-373:16	prvalue	void
 @	CXX/drs/cwg7xx.cpp	-std=c++20 -pedantic-errors
@@ -35702,6 +35763,9 @@ E	98:16-98:51	lvalue	const bool
 E	226:13-226:27	lvalue	const int
 E	227:13-227:28	lvalue	const int
 E	247:46-247:47	-
+E	248:43-248:44	-
+E	248:49-248:50	-
+E	248:69-248:70	prvalue	int	4
 E	249:19-249:32	prvalue	int
 E	249:19-249:37	prvalue	bool
 E	249:21-249:22	-
@@ -35717,6 +35781,11 @@ E	251:19-251:37	prvalue	bool
 E	251:21-251:22	-
 E	251:28-251:29	-
 E	251:36-251:37	prvalue	int	3
+E	252:19-252:32	prvalue	int
+E	252:19-252:37	prvalue	bool
+E	252:21-252:22	-
+E	252:28-252:29	-
+E	252:36-252:37	prvalue	int	4
 E	273:46-273:47	-
 E	373:13-373:16	prvalue	void
 @	CXX/drs/cwg7xx.cpp	-std=c++23 -pedantic-errors
@@ -35747,6 +35816,9 @@ E	98:16-98:51	lvalue	const bool
 E	226:13-226:27	lvalue	const int
 E	227:13-227:28	lvalue	const int
 E	247:46-247:47	-
+E	248:43-248:44	-
+E	248:49-248:50	-
+E	248:69-248:70	prvalue	int	4
 E	249:19-249:32	prvalue	int
 E	249:19-249:37	prvalue	bool
 E	249:21-249:22	-
@@ -35762,6 +35834,11 @@ E	251:19-251:37	prvalue	bool
 E	251:21-251:22	-
 E	251:28-251:29	-
 E	251:36-251:37	prvalue	int	3
+E	252:19-252:32	prvalue	int
+E	252:19-252:37	prvalue	bool
+E	252:21-252:22	-
+E	252:28-252:29	-
+E	252:36-252:37	prvalue	int	4
 E	273:46-273:47	-
 E	373:13-373:16	prvalue	void
 @	CXX/drs/cwg7xx.cpp	-std=c++2c -pedantic-errors
@@ -35792,6 +35869,9 @@ E	98:16-98:51	lvalue	const bool
 E	226:13-226:27	lvalue	const int
 E	227:13-227:28	lvalue	const int
 E	247:46-247:47	-
+E	248:43-248:44	-
+E	248:49-248:50	-
+E	248:69-248:70	prvalue	int	4
 E	249:19-249:32	prvalue	int
 E	249:19-249:37	prvalue	bool
 E	249:21-249:22	-
@@ -35807,6 +35887,11 @@ E	251:19-251:37	prvalue	bool
 E	251:21-251:22	-
 E	251:28-251:29	-
 E	251:36-251:37	prvalue	int	3
+E	252:19-252:32	prvalue	int
+E	252:19-252:37	prvalue	bool
+E	252:21-252:22	-
+E	252:28-252:29	-
+E	252:36-252:37	prvalue	int	4
 E	273:46-273:47	-
 E	373:13-373:16	prvalue	void
 @	CXX/drs/cwg8xx.cpp	-std=c++11 -pedantic-errors
@@ -37741,6 +37826,14 @@ E	471:24-471:25	prvalue	int	0
 E	476:11-476:12	prvalue	int	2
 E	492:20-492:21	prvalue	int	0
 E	502:22-502:23	prvalue	int	0
+E	504:13-504:24	lvalue	int
+E	504:14-504:24	prvalue	int *
+E	504:22-504:23	prvalue	int	4
+E	505:13-505:26	prvalue	int
+E	505:14-505:22	prvalue	void
+E	505:14-505:25	prvalue	int
+E	505:21-505:22	lvalue	int *const
+E	505:24-505:25	prvalue	int	2
 E	513:22-513:24	prvalue	int *
 E	513:23-513:24	lvalue	int
 E	513:31-513:33	prvalue	int *
@@ -39184,6 +39277,9 @@ D	3:8	double (double, double)
 D	10:5	int ()
 D	13:7	int
 D	14:7	int
+E	13:12-13:17	prvalue	int
+E	13:16-13:17	prvalue	int	1
+E	14:12-14:17	prvalue	int
 @	CXX/expr/p8.cpp	-std=gnu++17
 D	4:5	int
 D	5:20	const volatile int
@@ -41667,6 +41763,10 @@ E	174:17-174:22	prvalue	bool	0
 E	175:5-175:12	prvalue	int
 E	175:7-175:11	prvalue	int
 E	175:9-175:10	prvalue	int	0
+E	201:19-201:24	prvalue	bool	0
+E	202:17-202:27	prvalue	int
+E	203:27-203:37	prvalue	int
+E	206:17-206:27	lvalue	<dependent type>
 E	213:17-213:22	prvalue	bool	0
 E	215:5-215:6	prvalue	int	1
 E	215:5-215:14	prvalue	int	1

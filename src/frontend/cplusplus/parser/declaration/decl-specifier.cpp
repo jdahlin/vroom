@@ -1159,7 +1159,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     bool final_ = name && at_word("final") &&
                   (at(PreprocessingOpOrPunc::LeftBrace, 1) ||
                    at(PreprocessingOpOrPunc::Colon, 1));
-    bool definition = !facts.type_specifier_seq &&
+    bool definition = (!facts.type_specifier_seq || facts.definitions_parsed) &&
                       (final_ || at(PreprocessingOpOrPunc::LeftBrace) ||
                        at(PreprocessingOpOrPunc::Colon));
     if (definition) {
@@ -1279,6 +1279,20 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     bool hides = alone && !names.declares_itself(name) &&
                  (names.declaring_scope() == names.current() ||
                   names.searches_other_scopes());
+    /* [ext.microsoft] friend class X; of no declared X declares it, visible,
+       in the innermost enclosing namespace (not a friend class template's:
+       its own template-head makes it no class) */
+    if (!qualifier && !template_id && facts.friend_ &&
+        !(names.within_template() && !names.within_class_template_member()) &&
+        at(PreprocessingOpOrPunc::Semicolon) &&
+        found == NameKind::NotDeclared &&
+        tokens.files.behavior.microsoft_compatibility) {
+        ScopeIndex outer = names.current();
+        ScopeIndex region = names.enter(ScopeKind::Class);
+        names.reenter(outer);
+        names.declare_in(names.nearest_namespace_or_block(), name,
+                         NameKind::TypeName, region);
+    }
     if (!qualifier && !template_id && !facts.friend_ &&
         ((found != NameKind::TypeName && found != NameKind::TemplateName) ||
          hides)) {

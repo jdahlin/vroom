@@ -352,6 +352,11 @@ codegen::SymbolIndex CEmitter::symbol_of(EntityIndex e)
     return {.index = l->symbol(e, TokenIndex())};
 }
 
+void CEmitter::keep_symbol(codegen::SymbolIndex s)
+{
+    cc::ast_builder_symbol_keep(c, s.index);
+}
+
 codegen::SymbolIndex CEmitter::vcall_thunk_of(EntityIndex f)
 {
     return {.index = vcall_thunk(f, TokenIndex())};

@@ -695,9 +695,13 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     /* an array of an abstract class: ill-formed before C++20 (C++17's
        [dcl.array]/1: "T ... shall not be ... an abstract class type"),
        where clang still reports it */
-    if (abstract_class(type))
-        return ill_formed(at, "an array of an abstract class",
-                          "class.abstract");
+    if (abstract_class(type)) {
+        /* [impl.clang] declared all the same, as above */
+        AnalysisResult checked =
+            access_error(at, "an array of an abstract class", "class.abstract");
+        if (checked != AnalysisResult::WellFormed)
+            return checked;
+    }
     /* [ext:clang_vla] an array of variable length arrays: not analysed */
     if (has_variable_bound(type))
         return not_supported_because(at, "dcl.array",
@@ -1260,7 +1264,9 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         default:
             break;
         }
-        if (conversion_type)
+        /* [impl.clang] an operator declared ill-formed is none: clang
+           drops it from overload resolution */
+        if (conversion_type || hold_ill_formed)
             continue;
         operators_held = true;
         if (t + 1 < end &&
@@ -1995,6 +2001,12 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     /* (from C++11 it is the member the class declared before it) */
     bool own_member_friend = friend_declarator && defining_class &&
                              scope.entity == scope_of(defining_class);
+    /* (a class around the one being defined names the members it declared
+       before the nested class) */
+    if (friend_declarator && defining_class)
+        for (EntityIndex k = entity_table[scope_of(defining_class)].enclosing;
+             k; k = entity_table[k].enclosing)
+            own_member_friend = own_member_friend || k == scope.entity;
     defining_class = {};
     if (is_namespace(declared_or_none(scope.entity))) {
         m.qualified_namespace = true;
@@ -2620,12 +2632,20 @@ void SemanticAnalysis::implicitly_non_throwing(DeclaratorMeaning &m,
     const struct Type &f = type_table[type.unqualified()];
     bool deallocation = m.allocation == AllocationFunction::Delete ||
                         m.allocation == AllocationFunction::DeleteArray;
+    /* [impl.clang] __va_start is the compiler's own, the global one:
+       non-throwing */
+    bool builtin =
+        tokens.files.behavior.microsoft_compatibility &&
+        current_scope == global_scope() && m.has_id &&
+        tokens[m.id].kind == TokenKind::Identifier &&
+        tokens.identifier(m.id) == tokens.pp.identifier("__va_start", 10) + 1;
     if (f.kind == Type::Kind::Function &&
         m.exceptions.allows == ExceptionSpecification::Allowance::Implicit &&
-        (deallocation || m.destructor || m.gnu_flags.has(GnuFlag::Nothrow)))
+        (deallocation || m.destructor || builtin ||
+         m.gnu_flags.has(GnuFlag::Nothrow)))
         m.exceptions.allows = ExceptionSpecification::Allowance::None;
     if (f.kind == Type::Kind::Function && !f.non_throwing &&
-        !m.exceptions.written && (deallocation || m.destructor) &&
+        !m.exceptions.written && (deallocation || m.destructor || builtin) &&
         tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType)) {
         OwnedArray<QualifiedType> parameters;

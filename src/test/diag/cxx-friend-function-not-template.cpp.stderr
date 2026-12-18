@@ -1,0 +1,4 @@
+cxx-friend-function-not-template.cpp:6:13: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+    6 | template<A::I N> void f(int) {}
+      |             ^
+1 error generated.

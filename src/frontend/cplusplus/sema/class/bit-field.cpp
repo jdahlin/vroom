@@ -159,6 +159,18 @@ AnalysisResult SemanticAnalysis::member_bit_field(sema::Class c,
     bool constant_width = false;
     VTRY_SET(r, integral_constant_expression(declaration, w, constant_width));
     fold_reinterpreted_integer(w, constant_width);
+    /* [impl.clang] a width that is no constant expression and folds
+       (clang warns), an allocation not deallocated too */
+    if (!constant_width && w.node) {
+        ConstantEvaluation state;
+        state.folding = true;
+        ConstantValue folded;
+        if (evaluate_node(state, w.node, folded) == Constness::Constant &&
+            folded.kind == ConstantValue::Kind::Integer) {
+            constant_width = true;
+            w.value = static_cast<uint64_t>(folded.integer);
+        }
+    }
     if (!constant_width)
         return not_a_constant_expression(declaration);
     common::Int128 width_value =

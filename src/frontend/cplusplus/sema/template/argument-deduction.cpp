@@ -1682,9 +1682,15 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
     /* the first template parameter pack, wherever it is ([temp.param]/14:
        the parameters after it deduced or with defaults) */
     uint32_t pack = ft.parameter_count;
-    for (uint32_t i = ft.parameter_count; i-- > 0;)
-        if (template_parameter_is_pack(ft.first_parameter + i))
+    for (uint32_t i = ft.parameter_count; i-- > 0;) {
+        uint32_t size = 0;
+        /* (one expanded from an enclosing pack, its arguments already
+           grouped, takes no more) */
+        if (template_parameter_is_pack(ft.first_parameter + i) &&
+            !(i < deduced.size() &&
+              expanded_pack_size(function_template, i, size)))
             pack = i;
+    }
     /* [temp.arg.explicit]/3: "A template argument list may be specified
        when referring to a specialization of a function template"; /6:
        "The template argument list shall not specify more

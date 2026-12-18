@@ -343,8 +343,12 @@ TokenIndex ItaniumMangler::class_abi_tag(QualifiedType t)
             break;
         t = r.operand;
     }
-    if (record(t).kind == Type::Kind::ClassType && record(t).entity)
-        return analysis.entity_table[record(t).entity].abi_tag;
+    if (record(t).kind == Type::Kind::ClassType && record(t).entity) {
+        EntityIndex c = record(t).entity;
+        if (analysis.entity_table[c].abi_tag)
+            return analysis.entity_table[c].abi_tag;
+        return analysis.template_abi_tag(c);
+    }
     return TokenIndex{};
 }
 
@@ -395,6 +399,8 @@ bool ItaniumMangler::has_abi_tag(EntityIndex e)
 void ItaniumMangler::abi_tags(EntityIndex e)
 {
     TokenIndex own = analysis.entity_table[e].abi_tag;
+    if (!own)
+        own = analysis.template_abi_tag(e);
     TokenIndex implicit = implicit_abi_tag(e);
     if (!own) {
         own = implicit;

@@ -147,7 +147,9 @@ AnalysisResult SemanticAnalysis::gnu_vector_type(SyntaxRef at, uint64_t bytes,
     if (!half &&
         (element.kind != Type::Kind::Fundamental ||
          element.fundamental == FundamentalType::Bool || !is_arithmetic(type)))
-        return ill_formed(at, "invalid vector element type", "ext.gnu");
+        /* [impl.clang] the declaration keeps the type without the
+           attribute */
+        return access_error(at, "invalid vector element type", "ext.gnu");
     uint64_t each = size_of_type(type);
     if (bytes > UINT32_MAX || !vector_size_fits(bytes, each))
         return ill_formed(at, "vector size is not a multiple of the element's",

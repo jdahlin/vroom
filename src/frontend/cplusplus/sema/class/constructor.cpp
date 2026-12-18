@@ -1258,11 +1258,11 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
                   listed[1].default_argument)) &&
                 parameters[0].unqualified() ==
                     entity_table[c].type.unqualified())
-                return ill_formed_at_token(m.id,
-                                           "a constructor for a class X is "
-                                           "ill-formed if its only parameter "
-                                           "is of type cv X",
-                                           "class.copy.ctor");
+                return access_error(m.id,
+                                    "a constructor for a class X is "
+                                    "ill-formed if its only parameter "
+                                    "is of type cv X",
+                                    "class.copy.ctor");
         }
         for (sema::Function ctor : c.constructors(*this))
             if (ctor.type(*this) == type && !trailing_requires &&
@@ -1619,6 +1619,22 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(sema::Class c,
     in_member_declarator = false;
     if (r != AnalysisResult::WellFormed)
         return r;
+    /* [impl.clang] a defaulted ++ or -- is rejected (the parser's
+       diagnostic) and stays a member, so that its uses are not reported */
+    if (m.has_id && m.operator_function &&
+        (m.implemented == PreprocessingOpOrPunc::PlusPlus ||
+         m.implemented == PreprocessingOpOrPunc::MinusMinus)) {
+        /* (reported in the template, not again for its instantiations) */
+        if (!entity_table[c].instantiation && !instantiation_depth) {
+            VTRY(reported,
+                 recovered_error_at(m.id,
+                                    "only a special member function or a "
+                                    "comparison operator function is "
+                                    "explicitly defaulted",
+                                    "dcl.fct.def.default"));
+        }
+        return member_declarator(c, n, d, s, access, true);
+    }
     if (m.has_id && m.operator_function &&
         m.implemented != PreprocessingOpOrPunc::Equal)
         return not_supported_because(
@@ -2526,6 +2542,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         }
         for (uint32_t exp_k = 0; exp_k < times; exp_k++) {
             ExpansionScope scope(*this, item_expands[idx], exp_k);
+            /* [temp.res]/6: as a statement's, whether it names a template
+               argument is its own */
+            ScopedValue<bool> named(argument_named, false);
             TokenIndex id = {};
             uint32_t name = 0;
             EntityIndex e = {};

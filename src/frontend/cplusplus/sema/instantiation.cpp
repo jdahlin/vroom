@@ -712,7 +712,13 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     if (r == AnalysisResult::IllFormed &&
         ft.definition.is(SyntaxKind::LambdaExpression))
         lambda_error_in_enclosing(ft.definition);
-    if (r == AnalysisResult::IllFormed && dependent &&
+    /* [impl.clang] a template whose definition was reported ill-formed is
+       not reported again where it is instantiated */
+    bool pattern_reported = false;
+    for (const AnalysedDeclaration &d : declarations)
+        if (d.node == ft.declaration && d.result == AnalysisResult::IllFormed)
+            pattern_reported = true;
+    if (r == AnalysisResult::IllFormed && dependent && !pattern_reported &&
         instantiations.at_index(index).wanted_by)
         use_ill_formed(instantiations.at_index(index).wanted_by);
     /* [impl.clang] a deleted function referred to by another template's

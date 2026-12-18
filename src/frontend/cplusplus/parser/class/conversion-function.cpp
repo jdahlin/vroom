@@ -41,6 +41,7 @@ NodeIndex Parser::conversion_type_id()
     TokenIndex first = position;
     DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
+    specifiers.definitions_parsed = true;
     /* CWG2413: a conversion-type-id is a type-id-only context (C++20,
        with [temp.res]/5) */
     specifiers.implicit_typename =

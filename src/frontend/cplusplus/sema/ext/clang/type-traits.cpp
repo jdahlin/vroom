@@ -302,6 +302,13 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         if (type_table[e.unqualified()].kind == Type::Kind::ClassType &&
             tokens.files.behavior.address_field_padding)
             return false;
+        /* (clang holds a class with an ill-formed member as invalid) */
+        if (type_table[e.unqualified()].kind == Type::Kind::ClassType &&
+            entity_table[type_table[e.unqualified()].entity]
+                .member_ill_formed) {
+            value = false;
+            return true;
+        }
         value =
             !(kind == Type::Kind::Fundamental && f == FundamentalType::Void);
         return true;

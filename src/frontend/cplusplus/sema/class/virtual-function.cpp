@@ -383,6 +383,18 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
             declaration, "class.virtual",
             "a constexpr virtual function of a local class");
     if (overridden) {
+        /* [class.virtual]/8: a covariant return type's class is complete,
+           so a specialization in it is instantiated here */
+        if (Optional<sema::Class> covariant = returned_class(e)) {
+            /* (an identical return type needs no completion) */
+            Optional<sema::Class> same =
+                returned_class(function_of(overridden));
+            bool identical =
+                same && scope_of(same.value()) == scope_of(covariant.value());
+            if (!identical)
+                (void)require_complete(
+                    entity_table[scope_of(covariant.value())].type);
+        }
         const Entity &g = entity_table[overridden];
         /* [class.virtual]/8: "The return type of an overriding function
            shall be either identical to the return type of the overridden
@@ -405,22 +417,6 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                 et.kind == Type::Kind::Function && gt.operand != et.operand) {
                 const struct Type &br = type_table[gt.operand.unqualified()];
                 const struct Type &dr = type_table[et.operand.unqualified()];
-                auto simple = [](Type::Kind k) {
-                    return k == Type::Kind::Fundamental ||
-                           k == Type::Kind::Enumeration ||
-                           k == Type::Kind::ClassType;
-                };
-                /* "both are pointers to classes, both are lvalue
-                   references to classes, or both are rvalue references to
-                   classes": a return type that is neither, differing */
-                if (simple(br.kind) || simple(dr.kind))
-                    return ill_formed_at_token(
-                        id,
-                        "the return type of an overriding function shall be "
-                        "either identical to the return type of the "
-                        "overridden function or covariant with the classes "
-                        "of the functions",
-                        "class.virtual");
                 /* "the class type in the return type of D::f shall be
                    complete at the point of declaration of D::f or shall be
                    the class type D" */
@@ -489,17 +485,31 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
             if (gt.kind == Type::Kind::Function &&
                 et.kind == Type::Kind::Function &&
                 !depends_on_template_parameter(g.type) &&
-                !depends_on_template_parameter(entity_table[e].type))
-                return ill_formed_at_token(
-                    id,
+                !depends_on_template_parameter(entity_table[e].type)) {
+                const struct Type &overrider =
+                    type_table[entity_table[e].type.unqualified()];
+                /* [impl.clang] clang reports it and keeps the override; not
+                   with a pointer or reference, whose thunk has no class */
+                const char *rule =
                     "the return type of an overriding function shall be "
                     "either identical to the return type of the overridden "
-                    "function or covariant with the classes of the functions",
-                    "class.virtual");
-            return not_supported_because(
-                declaration, "class.virtual",
-                "an override with another return type that is not an accepted "
-                "covariant return");
+                    "function or covariant with the classes of the functions";
+                Type::Kind to =
+                    type_table[overrider.operand.unqualified()].kind;
+                if (to != Type::Kind::Fundamental &&
+                    to != Type::Kind::Enumeration &&
+                    to != Type::Kind::ClassType)
+                    return ill_formed_at_token(id, rule, "class.virtual");
+                AnalysisResult checked =
+                    access_error(id, rule, "class.virtual");
+                if (checked != AnalysisResult::WellFormed)
+                    return checked;
+            } else {
+                return not_supported_because(
+                    declaration, "class.virtual",
+                    "an override with another return type that is not an "
+                    "accepted covariant return");
+            }
         }
         /* [class.virtual]/4: "If a virtual function f in some class B is
            marked with the virt-specifier final and in a class D derived
@@ -1280,7 +1290,9 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
                 returned_class(function_of(vtable_slots[slot]));
             /* (the same class needs none, whether it was analysed or not) */
             vtable_return_adjustments[slot] = 0;
-            if (scope_of(returned) == expected)
+            /* (an override recovered after a return type error returns no
+               class: nothing to adjust) */
+            if (!returned || scope_of(returned) == expected)
                 continue;
             vtable_return_adjustments[slot] =
                 static_cast<int64_t>(base_path_offset(

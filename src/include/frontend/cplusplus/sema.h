@@ -725,6 +725,9 @@ struct EntityDetails {
        left undefined, and a use of it is refused (body_failures' index
        plus one) */
     uint32_t unsupported_body = 0;
+    /* a function whose definition has an error that leaves it invalid
+       (clang): a call of it is not a constant expression, silently */
+    bool invalid_body = false;
     /* [ext:gnu_attributes] a defined function: the features its target
        attribute and [ext:clang_pragma_attribute] pragmas give it, the offset
        plus one of a string in target_strings (0: none) */
@@ -3694,6 +3697,8 @@ class SemanticAnalysis
         return syntax_parser;
     }
     /* a token's spelling, as written (an entity's abi_tag, its section) */
+    /* a class specialization: its template definition's abi_tag */
+    TokenIndex template_abi_tag(EntityIndex e) const;
     size_t token_spelling(TokenIndex i, common::Buffer *out) const
     {
         return tokens.spelling(i, out);
@@ -4856,6 +4861,9 @@ class SemanticAnalysis
     bool defaulted_member_equality(sema::Class c, SyntaxElement d,
                                    const Specified &s);
     Optional<sema::Class> defaulted_comparison;
+    /* the instantiations made before the explicit specialization being
+       declared */
+    size_t instantiated_before_specialization = 0;
     bool cannot_throw_comparison(sema::Class c);
     bool declared_constexpr = false;
     AnalysisResult constexpr_compatible(SyntaxRef n, bool compatible);
@@ -5084,7 +5092,16 @@ class SemanticAnalysis
     bool dependent_base_specifier(sema::Class c, SyntaxElement name) const;
     bool member_class_dependent_base(sema::Class c, SyntaxElement name) const;
     uint32_t own_pack_parameter(uint32_t name) const;
-    uint32_t explicit_argument_position(TemplateRef ft, uint32_t i) const;
+    uint32_t explicit_argument_position(TemplateRef ft, uint32_t i);
+    bool defined_by_class_pattern(EntityIndex e) const;
+    /* [temp.variadic]/5: whether parameter k of ft is a pack whose type
+       expands an enclosing specialization's pack, of size arguments */
+    bool expanded_pack_size(TemplateRef ft, uint32_t k, uint32_t &size);
+    /* the explicit arguments of each such pack made one pack argument, so
+       that argument i is parameter i's */
+    struct TemplateArgument;
+    void group_expanded_packs(TemplateRef ft,
+                              OwnedArray<TemplateArgument> &arguments);
     AnalysisResult base_class_name(SyntaxElement name, SyntaxRef n,
                                    Optional<sema::Declared> &base,
                                    TokenIndex &id);
@@ -6890,6 +6907,10 @@ class SemanticAnalysis
        error there is not a substitution failure ([temp.deduct]/8), which
        the caller that drops a candidate for one does not tell apart */
     bool invalid_specialization_called = false;
+    /* gnu_attribute_specifier reads abi_tag only: a class template's head
+       names its specializations before the other attributes' arguments
+       can be analysed */
+    bool reading_abi_tag_only = false;
     AnalysisResult bool_constant_expression(SyntaxRef at, SyntaxElement e,
                                             bool &constant, bool &value);
     /* [except.spec]/2: whether the noexcept-specifier n makes the exception
@@ -7546,6 +7567,7 @@ class SemanticAnalysis
     EntityIndex pointed_variable(const ConstantEvaluation &state,
                                  const ConstantValue &p, uint64_t &offset,
                                  uint64_t &step) const;
+    SemanticIndex without_address_casts(SemanticIndex node) const;
     Constness evaluate_pointer_binary(ConstantEvaluation &state,
                                       SemanticIndex node, ConstantValue &v);
     /* [expr.rel]/4: the order of the places a and b, designated parts of
@@ -8589,6 +8611,9 @@ class SemanticAnalysis
     struct ClassHeadContext {
         EntityIndex scope = 0;
         uint32_t name = 0;
+        /* the head of a function template's declaration: only a friend
+           template of the name is its friend */
+        bool template_head = false;
     };
     ClassHeadContext friend_head;
     /* [class.access]/6: the name an unqualified function declarator at
@@ -10199,6 +10224,7 @@ class SemanticAnalysis
                                  OwnedArray<TemplateArgument> &arguments);
     /* [temp.class]: a class template declared without a definition
        (template<class T> struct S;) */
+    AnalysisResult class_head_abi_tag(SyntaxRef specifier, TokenIndex &tag);
     AnalysisResult class_template_declaration(SyntaxRef n,
                                               SyntaxRef elaborated);
     /* [temp.arg.template]/3: whether an argument template's parameters
@@ -10555,15 +10581,28 @@ class SemanticAnalysis
                              Qualifiers cv, RefQualifier ref);
     /* a constraint's atoms in disjunctive normal form: the clauses of
        conjoined atoms, clause_end between them; none is one empty clause */
-    static constexpr uint64_t clause_end = ~uint64_t{0};
-    static void conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom);
-    static bool atoms_subsume(const OwnedArray<uint64_t> &p,
-                              const OwnedArray<uint64_t> &q);
-    void function_template_atoms(TemplateRef f, OwnedArray<uint64_t> &atoms);
     struct ConstraintBinding {
         uint32_t name = 0;
         uint64_t value = 0;
     };
+    static constexpr uint64_t clause_end = ~uint64_t{0};
+    static void conjoin_atom(OwnedArray<uint64_t> &atoms, uint64_t atom);
+    bool atoms_subsume(const OwnedArray<uint64_t> &p,
+                       const OwnedArray<uint64_t> &q) const;
+    /* [temp.constr.fold] (C++26): each fold expanded constraint met, its
+       atom and its pattern's, fold_patterns[first, first + count) */
+    struct FoldAtom {
+        uint64_t atom = 0;
+        bool conjunction = false;
+        uint32_t first = 0, count = 0;
+    };
+    OwnedArray<FoldAtom> fold_atoms;
+    OwnedArray<uint64_t> fold_patterns;
+    bool fold_subsumes(uint64_t p, uint64_t q) const;
+    bool fold_atom(SyntaxElement e, EntityIndex scope,
+                   const OwnedArray<ConstraintBinding> &env,
+                   OwnedArray<uint64_t> &atoms, unsigned depth);
+    void function_template_atoms(TemplateRef f, OwnedArray<uint64_t> &atoms);
     /* the disjunctions constraint_atoms has split into clauses, bounded
        because each doubles them */
     uint32_t disjunctions_expanded = 0;
@@ -10574,8 +10613,17 @@ class SemanticAnalysis
                           OwnedArray<uint64_t> &atoms, unsigned depth);
     void concept_atoms(TemplateRef ct, const OwnedArray<uint64_t> &arguments,
                        OwnedArray<uint64_t> &atoms, unsigned depth);
+    /* a template argument of literals alone, tokens [first, end) */
+    struct LiteralArgument {
+        TokenIndex first = 0, end = 0;
+        uint64_t hash = 0;
+    };
+    /* each one analysed once */
+    OwnedArray<LiteralArgument> known_literal_arguments;
+    void literal_arguments(SyntaxElement e, OwnedArray<LiteralArgument> &out);
+    bool only_literals(SyntaxElement e) const;
     uint64_t constraint_mapping(SyntaxElement a,
-                                const OwnedArray<ConstraintBinding> &env) const;
+                                const OwnedArray<ConstraintBinding> &env);
     uint64_t concept_argument_mapping(SyntaxElement a,
                                       const OwnedArray<ConstraintBinding> &env);
     EntityIndex constraint_qualifier(sema::Scope scope, SyntaxElement q);

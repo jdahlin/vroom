@@ -968,6 +968,9 @@ struct DeclSpecifierFacts {
     bool declares_type = false;
     /* in: a type-id's type-specifier-seq, not a defining-type-specifier-seq */
     bool type_specifier_seq = false;
+    /* ... one in which a type definition is still parsed, for analysis to
+       refuse (a conversion-type-id's, as clang) */
+    bool definitions_parsed = false;
     /* how many decl-specifiers the sequence has */
     unsigned count = 0;
     /* in: [temp.res]/5's contexts, where a qualified-id that names a member
