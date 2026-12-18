@@ -54,16 +54,21 @@ bool has_vector_type(const char *line)
     return false;
 }
 
-VectorSuite vector_context;
-CheckCases vector_cases;
+Host suite_host;
+FixtureRef<VectorSuite> workspace;
 
-char *judge_vector(void *context, int index)
+const char *workspace_up(FixtureFrame &, VectorSuite &s)
 {
-    auto *s = static_cast<VectorSuite *>(context);
-    char *name = text_dup(vector_cases.names[index]); /* FILE:TARGET */
-    char *colon = strchr(name, ':');
-    *colon = 0;
-    const char *target = colon + 1;
+    s.root = text_dup(suite_host.source_root);
+    s.directory = text_format("%s/src/test/vectorize", suite_host.source_root);
+    return nullptr;
+}
+
+char *judge_vector(void *, const Instance &instance)
+{
+    const VectorSuite *s = &instance.get(workspace);
+    char *name = text_dup(instance.test);
+    const char *target = instance.value("target");
     char *path = text_format("%s/%s", s->directory, name);
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -151,21 +156,20 @@ char *judge_vector(void *context, int index)
 
 int run_vector(const Host &h, const Options &o)
 {
-    vector_cases.suite = "vir-vectorize";
-    vector_context.root = text_dup(h.source_root);
-    vector_context.directory =
-        text_format("%s/src/test/vectorize", h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<VectorSuite, workspace_up>(
+        "workspace", FixtureSuite);
+    char *directory = text_format("%s/src/test/vectorize", h.source_root);
     const std::array<const char *, 1> suffixes = {".c"};
     Array<char *> files;
-    files_below(vector_context.directory, suffixes.data(), 1, &files);
-    for (int i = 0; i < files.n; i++) {
-        vector_cases.names.add() = text_format("%s:x86_64", files[i]);
-        vector_cases.names.add() = text_format("%s:aarch64", files[i]);
-    }
-    vector_cases.judge = judge_vector;
-    vector_cases.context = &vector_context;
-    vector_cases.forked = true;
-    return collector_run_cases(&vector_cases, o);
+    files_below(directory, suffixes.data(), 1, &files);
+    for (char *file : files)
+        collector.test(file)
+            .parametrize("target", {"x86_64", "aarch64"})
+            .uses({workspace});
+    return collector_run("vir-vectorize", collector, judge_vector, nullptr, o,
+                         true);
 }
 
 Suite vector_suite = {.name = "vir-vectorize",

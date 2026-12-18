@@ -2,6 +2,7 @@
 #include <sys/ioctl.h>
 #endif
 #include "run-record.h"
+#include "named-run.h"
 #include "check.h"
 #include <ctype.h>
 #include <string.h>
@@ -101,7 +102,43 @@ bool field_int(const char *line, const char *key, int *value)
     p = strchr(p, ':') + 1;
     if (!isdigit(static_cast<unsigned char>(*p)))
         return false;
-    *value = atoi(p);
+    char *end = nullptr;
+    errno = 0;
+    long long wide = strtoll(p, &end, 10);
+    if (errno || (*end != ',' && *end != '}' && *end != 0) || wide > INT_MAX)
+        return false;
+    *value = static_cast<int>(wide);
+    return true;
+}
+
+bool known_outcome(const char *outcome)
+{
+    bool known = false;
+    for (const char *name :
+         {"PASS", "FAIL", "ERROR", "CRASH", "TIMEOUT", "XFAIL", "XPASS",
+          "NOT-RUN", "SKIP", "UNSUPPORTED"})
+        if (!strcmp(outcome, name))
+            known = true;
+    return known;
+}
+
+/* a non-negative integer of the width the writer used (nanoseconds do not fit an int); false when it is not one */
+bool field_long(const char *line, const char *key, long long *value)
+{
+    char *needle = text_format(R"j("%s":)j", key);
+    const char *p = strstr(line, needle);
+    free(needle);
+    if (!p)
+        return false;
+    p = strchr(p, ':') + 1;
+    if (!isdigit(static_cast<unsigned char>(*p)))
+        return false;
+    char *end = nullptr;
+    errno = 0;
+    long long wide = strtoll(p, &end, 10);
+    if (errno || (*end != ',' && *end != '}' && *end != 0))
+        return false;
+    *value = wide;
     return true;
 }
 
@@ -243,6 +280,18 @@ bool run_record_open(RunRecord *r, const char *directory, const char *suite,
         if (i)
             fputc(',', r->file);
         json_string(r->file, saved_argv[i], 4096);
+    }
+    fprintf(r->file, R"j(],"env":[)j");
+    bool first_variable = true;
+    for (const char *name : managed_environment) {
+        const char *value = getenv(name);
+        if (!first_variable)
+            fputc(',', r->file);
+        first_variable = false;
+        if (value)
+            json_string(r->file, text_format("%s=%s", name, value), 4096);
+        else
+            json_string(r->file, text_format("!%s", name), 4096);
     }
     fprintf(r->file, "]");
     char *cwd = realpath(".", nullptr);
@@ -515,6 +564,30 @@ void run_record_end(RunRecord *r, bool complete)
     r->file = nullptr;
 }
 
+/* the strings of the JSON array that follows KEY in the line; a string without its closing quote ends the array */
+static void read_strings(const char *line, const char *key, Array<char *> *out)
+{
+    const char *a = strstr(line, key);
+    if (!a)
+        return;
+    a += strlen(key);
+    while (*a == '"') {
+        const char *q = a + 1;
+        while (*q && *q != '"') {
+            if (*q == '\\' && q[1])
+                q++;
+            q++;
+        }
+        if (*q != '"')
+            return;
+        char *raw = text_format("%.*s", static_cast<int>(q - a - 1), a + 1);
+        out->add() = unescape(raw);
+        a = q + 1;
+        if (*a == ',')
+            a++;
+    }
+}
+
 bool run_record_read(const char *directory, RunSummary *s)
 {
     char *path = text_format("%s/run.jsonl", directory);
@@ -557,24 +630,8 @@ bool run_record_read(const char *directory, RunSummary *s)
             s->level = unescape(field_string(copy, "level"));
             s->cwd = unescape(field_string(copy, "cwd"));
             s->tool_digest = field_string(copy, "tool_xxh3");
-            const char *a = strstr(copy, R"j("argv":[)j");
-            if (a) {
-                a += 8;
-                while (*a == '"') {
-                    const char *q = a + 1;
-                    while (*q && *q != '"') {
-                        if (*q == '\\' && q[1])
-                            q++;
-                        q++;
-                    }
-                    char *raw =
-                        text_format("%.*s", static_cast<int>(q - a - 1), a + 1);
-                    s->command.add() = unescape(raw);
-                    a = q + 1;
-                    if (*a == ',')
-                        a++;
-                }
-            }
+            read_strings(copy, R"j("argv":[)j", &s->command);
+            read_strings(copy, R"j("env":[)j", &s->environment);
             int version = 0;
             if (!field_int(copy, "version", &version) ||
                 version != record_version)
@@ -597,9 +654,9 @@ bool run_record_read(const char *directory, RunSummary *s)
             else if (judged[at])
                 s->problem = text_format("line %d: a second result for %s",
                                          line_number, id);
-            else if (!outcome)
-                s->problem = text_format("line %d: a result without an outcome",
-                                         line_number);
+            else if (!outcome || !known_outcome(outcome))
+                s->problem = text_format(
+                    "line %d: a result without a known outcome", line_number);
             else {
                 judged[at] = true;
                 s->results++;
@@ -617,9 +674,9 @@ bool run_record_read(const char *directory, RunSummary *s)
                     s->problem = text_format("line %d: a result names incident "
                                              "%d, which was not recorded",
                                              line_number, rr.incident);
-                int ns = 0;
-                if (field_int(copy, "elapsed_ns", &ns))
-                    rr.milliseconds = ns / 1e6;
+                long long ns = 0;
+                if (field_long(copy, "elapsed_ns", &ns))
+                    rr.milliseconds = static_cast<double>(ns) / 1e6;
                 if (!strcmp(outcome, "FAIL")) {
                     char *stage = field_string(copy, "stage");
                     char *detail = field_string(copy, "detail");
@@ -658,7 +715,16 @@ bool run_record_read(const char *directory, RunSummary *s)
             s->attachments++;
         } else if (!strcmp(kind, "end")) {
             ended = true;
-            ended_complete = strstr(copy, R"j("complete":true)j") != nullptr;
+            const char *flag = strstr(copy, R"j("complete":)j");
+            if (flag)
+                flag += 11;
+            if (flag && !strncmp(flag, "true", 4) &&
+                (flag[4] == '}' || flag[4] == ','))
+                ended_complete = true;
+            else if (!flag || strncmp(flag, "false", 5) ||
+                     (flag[5] != '}' && flag[5] != ','))
+                s->problem =
+                    text_format("line %d: a malformed end record", line_number);
         }
         expected++;
     }
@@ -887,21 +953,45 @@ int run_record_rerun(int argc, char **argv)
         }
     }
     /* the recorded command, without its --record and case filters, narrowed to the case */
-    char *scratch = text_format("%s/rerun", directory);
-    port::tree_remove(
-        scratch); /* (an earlier rerun's answer is not this one's) */
+    char *absolute = realpath(directory, nullptr);
+    if (!absolute) {
+        fprintf(stderr, "vtest rerun: cannot resolve %s\n", directory);
+        return 2;
+    }
+    /* (the child starts in the recorded directory: its paths are absolute, and each attempt has a directory of its own, so
+       an earlier rerun's archive is never this one's) */
+    char *scratch =
+        text_format("%s/rerun-%ld", absolute, static_cast<long>(getpid()));
+    if (!port::tree_remove(scratch)) {
+        fprintf(stderr, "vtest rerun: cannot clear %s\n", scratch);
+        return 2;
+    }
     /* (the recorded vector is the parts' own, `suite NAME ...`: reached by --internal) */
     char *line = text_format("%s --internal", shell_quote(s.command[0]));
+    char *environment = text_dup("");
+    for (const char *entry : s.environment) {
+        if (entry[0] == '!')
+            environment =
+                text_format("%s -u %s", environment, shell_quote(entry + 1));
+        else
+            environment = text_format("%s %s", environment, shell_quote(entry));
+    }
+    if (s.environment.n)
+        line = text_format("env%s %s", environment, line);
     for (int i = 1; i < s.command.n; i++) {
         const char *w = s.command[i];
-        if (!strcmp(w, "--record") || !strcmp(w, "-k")) {
-            i++;
+        if (!strcmp(w, "--record") || !strcmp(w, "-k") || !strcmp(w, "-d") ||
+            !strcmp(w, "--junit")) {
+            i++; /* (the original run's output stays as it was) */
             continue;
         }
+        if (!strcmp(w, "--bless"))
+            continue; /* (a diagnostic rerun does not rewrite expectations) */
         line = text_format("%s %s", line, shell_quote(w));
     }
-    line = text_format("%s -k %s --record %s >/dev/null 2>&1", line,
-                       shell_quote(id), shell_quote(scratch));
+    line = text_format("%s -k %s --record %s -d %s >/dev/null 2>&1", line,
+                       shell_quote(id), shell_quote(scratch),
+                       shell_quote(text_format("%s/work", scratch)));
     if (s.cwd)
         line = text_format("cd %s && %s", shell_quote(s.cwd), line);
     printf("rerun: %s\n", line);
@@ -968,8 +1058,10 @@ int run_record_prune(int argc, char **argv)
     int kept = 0, removed = 0;
     for (int i = 0; i < runs.n; i++) {
         RunSummary s;
-        bool active = !run_record_read(runs[i].directory, &s) ||
-                      (s.problem && strstr(s.problem, "no end record"));
+        /* only an archive that read whole and ended is removable: a truncated or malformed record may be a writer between
+           flushes, a run still going */
+        bool active =
+            !run_record_read(runs[i].directory, &s) || s.problem || !s.complete;
         char *pin = text_format("%s/pinned", runs[i].directory);
         bool pinned = access(pin, 0) == 0;
         if (kept < keep || active || pinned) {
@@ -1080,6 +1172,30 @@ int run_record_show(int argc, char **argv)
     }
     RunSummary s;
     if (!run_record_read(directory, &s)) {
+        /* a session's archive: one directory per suite below it */
+        static constexpr std::array<const char *, 1> suffixes = {".jsonl"};
+        Array<char *> files;
+        files_below(directory, suffixes.data(), 1, &files);
+        int status = 0, found = 0;
+        for (int i = 0; i < files.n; i++) {
+            size_t n = strlen(files[i]);
+            if (n < 10 || strcmp(files[i] + n - 10, "/run.jsonl") ||
+                strchr(files[i], '/') != files[i] + n - 10)
+                continue;
+            found++;
+            Array<char *> sub_arguments;
+            char *child = text_format("%s/%.*s", directory,
+                                      static_cast<int>(n - 10), files[i]);
+            sub_arguments.add() = child;
+            if (failed_only)
+                sub_arguments.add() = const_cast<char *>("--failed");
+            if (host_requested)
+                sub_arguments.add() = const_cast<char *>("--host");
+            status = std::max(
+                status, run_record_show(sub_arguments.n, sub_arguments.v));
+        }
+        if (found)
+            return status;
         fprintf(stderr, "vtest show: cannot read %s/run.jsonl\n", directory);
         return 2;
     }

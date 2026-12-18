@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <unistd.h>
+#include <errno.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <stdlib.h>
@@ -21,13 +22,41 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the checkout, the shared work directory and the outcome table the catalogue run is judged against */
 struct Context {
     const Host *host = nullptr;
-    CheckCases cases = {};
     Array<char *> ids, expected;
 };
 
-Context context;
+Host suite_host;
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.host = &suite_host;
+    /* every case works in its own directory below this one: it exists before any case runs */
+    mkdir(text_format("%s/build", suite_host.source_root), 0777);
+    if (mkdir(
+            text_format("%s/build/vtest-s1-acceptance", suite_host.source_root),
+            0777) &&
+        errno != EEXIST)
+        return "cannot make build/vtest-s1-acceptance";
+    size_t length = 0;
+    char *text = file_text(text_format("%s/src/bin/vtest/tests/outcomes.tsv",
+                                       suite_host.source_root),
+                           &length);
+    if (!text)
+        return "no tests/outcomes.tsv";
+    for (char *line = strtok(text, "\n"); line; line = strtok(nullptr, "\n")) {
+        if (*line == '#')
+            continue;
+        char *copy = text_dup(line);
+        c.ids.add() = strsep(&copy, "\t");
+        strsep(&copy, "\t");
+        c.expected.add() = copy;
+    }
+    return nullptr;
+}
 
 int shell(const char *command)
 {
@@ -643,7 +672,9 @@ char *judge_cli(Context *c)
                                    s->name, directory);
         }
     }
-    static constexpr std::array<Row, 13> rows = {
+    /* review of the PR: a directory that selects many suites, the fail-fast of isolated mode, `--replay`'s operand, one
+       archive directory per suite of a session */
+    static constexpr std::array<Row, 17> rows = {
         {{.arguments = "--list-runs", .expected = "verify "},
          {.arguments = "diag --verify-each --collect-only",
           .expected = "diag: "},
@@ -667,7 +698,21 @@ char *judge_cli(Context *c)
          {.arguments = "probe-outcomes probe-params --collect-only",
           .expected = "--collect-only lists one SUITE"},
          {.arguments = "probe-outcomes -n 2 -k pass-1 --collect-only",
-          .expected = "probe-outcomes: 1 collected"}}};
+          .expected = "probe-outcomes: 1 collected"},
+         {.arguments = "src/frontend src/vir src/arch src/bin/vtest src/port "
+                       "src/diag --collect-only",
+          .expected = "--collect-only lists one SUITE"},
+         {.arguments =
+              "probe-outcomes -j 1 --compiler process -x --case-timeout 80",
+          .expected = "3 passed, 1 failed, 5 not run"},
+         {.arguments = "probe-leak -j 1 --replay "
+                       "build/vtest-s1-acceptance/nonexistent.journal",
+          .expected = "probe-leak"},
+         {.arguments = "probe-env probe-leak -j 1 --order canonical --record "
+                       "build/vtest-s1-acceptance/session "
+                       "> /dev/null 2>&1; build/linux/src/vtest --show "
+                       "build/vtest-s1-acceptance/session",
+          .expected = "probe-leak: 2 cases"}}};
     for (const Row &row : rows) {
         shell(text_format("cd '%s' && '%s' %s > '%s' 2>&1",
                           c->host->source_root, self, row.arguments, out));
@@ -873,9 +918,10 @@ char *judge_fail_fast(Context *c)
 }
 
 /* case index: 0..3 the four runs of the matrix (-j 1/6 x seed 1/2) */
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
+    Context *c = &instance.get(workspace);
+    int index = instance.index;
     if (index == 4)
         return judge_fail_fast(c);
     if (index == 5)
@@ -985,51 +1031,33 @@ char *judge(void *ctx, int index)
 
 int run_suite(const Host &h, const Options &o)
 {
-    context.host = &h;
-    size_t length = 0;
-    char *text = file_text(
-        text_format("%s/src/bin/vtest/tests/outcomes.tsv", h.source_root),
-        &length);
-    if (!text) {
-        fprintf(stderr, "s1-acceptance: no tests/outcomes.tsv\n");
-        return 2;
-    }
-    for (char *line = strtok(text, "\n"); line; line = strtok(nullptr, "\n")) {
-        if (*line == '#')
-            continue;
-        char *copy = text_dup(line);
-        context.ids.add() = strsep(&copy, "\t");
-        strsep(&copy, "\t");
-        context.expected.add() = copy;
-    }
-    CheckCases &k = context.cases;
-    k.suite = "s1-acceptance";
-    k.names.add() = "j1-seed1";
-    k.names.add() = "j6-seed1";
-    k.names.add() = "j1-seed2";
-    k.names.add() = "j6-seed2";
-    k.names.add() = "fail-fast";
-    k.names.add() = "barrier-crash";
-    k.names.add() = "state-leak";
-    k.names.add() = "in-process-crash";
-    k.names.add() = "build-crash";
-    k.names.add() = "matrix-equal";
-    k.names.add() = "machine-state";
-    k.names.add() = "program-modes";
-    k.names.add() = "named-runs";
-    k.names.add() = "progress";
-    k.names.add() = "compiler-modes";
-    k.names.add() = "selection";
-    k.names.add() = "failed-and-order";
-    k.names.add() = "crash-frames";
-    k.names.add() = "require-process";
-    k.names.add() = "collector";
-    k.names.add() = "cli";
-    k.names.add() = "fixtures";
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return collector_run_cases(&k, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    collector.test("j1-seed1").uses({workspace});
+    collector.test("j6-seed1").uses({workspace});
+    collector.test("j1-seed2").uses({workspace});
+    collector.test("j6-seed2").uses({workspace});
+    collector.test("fail-fast").uses({workspace});
+    collector.test("barrier-crash").uses({workspace});
+    collector.test("state-leak").uses({workspace});
+    collector.test("in-process-crash").uses({workspace});
+    collector.test("build-crash").uses({workspace});
+    collector.test("matrix-equal").uses({workspace});
+    collector.test("machine-state").uses({workspace});
+    collector.test("program-modes").uses({workspace});
+    collector.test("named-runs").uses({workspace});
+    collector.test("progress").uses({workspace});
+    collector.test("compiler-modes").uses({workspace});
+    collector.test("selection").uses({workspace});
+    collector.test("failed-and-order").uses({workspace});
+    collector.test("crash-frames").uses({workspace});
+    collector.test("require-process").uses({workspace});
+    collector.test("collector").uses({workspace});
+    collector.test("cli").uses({workspace});
+    collector.test("fixtures").uses({workspace});
+    return collector_run("s1-acceptance", collector, judge, nullptr, o, true);
 }
 
 Suite acceptance_suite = {

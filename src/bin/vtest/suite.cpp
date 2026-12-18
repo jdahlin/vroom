@@ -603,6 +603,7 @@ int all_main(int argc, char **argv)
         port::task_jobs_from_environment(port::task_cpus_probe().granted);
     Options::Order order = Options::Order::Lpt;
     Array<char *> passed_on;
+    const char *record_root = nullptr;
     Array<char *>
         only_names; /* the suites named on the command line (none: every suite) */
     for (int i = 2; i < argc; i++) {
@@ -620,6 +621,9 @@ int all_main(int argc, char **argv)
                 passed_on.add() = argv[i - 1];
                 passed_on.add() = argv[i];
             }
+        } else if (!strcmp(argv[i], "--record") && i + 1 < argc) {
+            record_root = argv
+                [++i]; /* (each suite's child gets a directory of its own below it) */
         } else if (!strcmp(argv[i], "-d")) {
             /* (every suite would reset the same directory) */
             fprintf(stderr, "vtest all: -d is for one suite\n");
@@ -775,6 +779,10 @@ int all_main(int argc, char **argv)
             args.add() = a.dots_file;
             for (int i = 0; i < passed_on.n; i++)
                 args.add() = passed_on[i];
+            if (record_root) {
+                args.add() = text_dup("--record");
+                args.add() = text_format("%s/%s", record_root, a.name);
+            }
             args.add() = nullptr;
             int fd = port::file_create(a.log);
             a.started = port::clock_seconds();
@@ -1474,6 +1482,14 @@ int suite_main(int argc, char **argv)
                 }
                 free(got);
                 free(outfile);
+            } else if (!strcmp(row->status, "built") ||
+                       !strcmp(row->status, "native")) {
+                /* the row says the image was made but not that it ran: the shard died before it wrote this case's result, so
+                   the result is lost (an xfail does not cover that) */
+                r.stage = "lost";
+                r.detail = text_format(
+                    "no result: the shard ended after building it (status %s)",
+                    row->status);
             } else {
                 r.stage = "run";
                 r.detail = text_format("status %s", row->status);

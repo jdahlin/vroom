@@ -96,8 +96,10 @@ void run_isolated(Pool *pool, int width)
 {
     Array<Child> running;
     int next = 0, live = 0;
-    while (next < pool->picked.n || live) {
-        while (next < pool->picked.n && live < width) {
+    bool stopped =
+        false; /* -x: after the first failure nothing more is started, what runs is drained */
+    while ((next < pool->picked.n && !stopped) || live) {
+        while (next < pool->picked.n && live < width && !stopped) {
             Child child = {};
             if (!child_start(pool->cases, pool, next, &child)) {
                 pool->verdicts[next].why = text_dup("fork failed");
@@ -130,6 +132,8 @@ void run_isolated(Pool *pool, int width)
         for (int i = 0; i < running.n; i++)
             if (running[i].pid == done) {
                 child_finish(pool, running[i], status);
+                if (pool->first && pool->verdicts[running[i].slot].why)
+                    stopped = true;
                 running[i] = running[running.n - 1];
                 running.n--;
                 live--;
@@ -415,6 +419,10 @@ void run_forked(Pool *pool, int width)
     }
     if (live == 0) {
         munmap(mem, sizeof(SharedState));
+        if (pool->started_by) {
+            munmap(pool->started_by, slots);
+            pool->started_by = nullptr;
+        }
         run_isolated(pool, width);
         return;
     }
@@ -434,6 +442,10 @@ void run_forked(Pool *pool, int width)
                         began &&
                         now - began >
                             int64_t{pool->deadline_milliseconds} * 1000000) {
+                        /* the worker may have finished that case and begun another since: the kill is for this one */
+                        if (shared->started_ns[static_cast<size_t>(i)].load(
+                                std::memory_order_acquire) != began)
+                            continue;
                         timed_out[static_cast<size_t>(i)] = true;
                         kill(w.pid, SIGKILL);
                     }

@@ -88,7 +88,9 @@ struct RunSummary {
     char *cwd = nullptr,
          *tool_digest =
              nullptr; /* where it ran; the digest of the vtest that ran it */
-    Array<char *> command;  /* argv of the run, from the header */
+    Array<char *> command; /* argv of the run, from the header */
+    Array<char *>
+        environment; /* the managed variables as the run had them: NAME=VALUE, or !NAME when unset */
     Array<char *> failures; /* "id [stage] detail" of each FAIL */
     char *problem =
         nullptr; /* the first thing wrong, with its line, else null (malloc'ed) */

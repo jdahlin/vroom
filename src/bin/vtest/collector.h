@@ -90,6 +90,11 @@ class Collector
 {
   public:
     Test &test(const char *name);
+    /* a case the suite does not collect, with why ("name: reason"): listed as dropped */
+    void drop(const char *why)
+    {
+        suite_drops_.add() = text_dup(why);
+    }
     FixtureSet &fixtures()
     {
         return fixtures_;
@@ -102,6 +107,7 @@ class Collector
 
   private:
     Array<Test *> tests_ = {};
+    Array<char *> suite_drops_ = {};
     FixtureSet fixtures_ = {};
     friend int collector_run(const char *, Collector &, InstanceJudge, void *,
                              const Options &, bool);

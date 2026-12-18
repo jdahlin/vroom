@@ -95,6 +95,8 @@ Test &Collector::test(const char *name)
 
 void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
 {
+    for (char *why : suite_drops_)
+        dropped->add() = why;
     for (Test *t : tests_) {
         /* a row binds every axis, each to a declared value */
         for (const Test::Row &r : t->rows_) {

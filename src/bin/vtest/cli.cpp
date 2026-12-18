@@ -37,14 +37,14 @@ constexpr std::array<Retired, 13> retired = {{
 }};
 
 /* options that take the next argument as their value: it is never a suite name */
-constexpr std::array<const char *, 20> value_options = {
+constexpr std::array<const char *, 21> value_options = {
     "-j",          "-n",         "-O",
     "-k",          "--vflags",   "--order",
     "--program",   "--compiler", "--record",
     "--junit",     "-d",         "--cpu-mask",
     "--cpu-claim", "--break",    "--msvc-root",
     "--timeout",   "--coverage", "--case-timeout",
-    "--progress",  "--set"};
+    "--progress",  "--set",      "--replay"};
 
 /* tools: the option names the part and takes its operand; the rest of the line is the part's */
 struct Tool {
@@ -219,8 +219,12 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
         *new_argc = argc;
         return argv;
     }
-    char **result = vector_make(3 * argc + 8);
-    char **suites = vector_make(argc + 128);
+    int registered = 0;
+    for (const Suite *s = suite_first(); s; s = s->next)
+        registered++;
+    /* every suite named or selected by a path is `--only NAME` in the vector of `all` */
+    char **result = vector_make(3 * argc + 2 * (argc + registered) + 16);
+    char **suites = vector_make(argc + registered);
     char **rest = vector_make(argc);
     int suite_count = 0, rest_count = 0;
     const char *node_text = nullptr;
