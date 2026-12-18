@@ -168,7 +168,7 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
                        want_definition otherwise) */
                     if (!rec.defined && !rec.defining && !rec.pending &&
                         need_specialization_definition(current_declaration,
-                                                       f) !=
+                                                       function_of(f)) !=
                             AnalysisResult::WellFormed)
                         return;
                 }

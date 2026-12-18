@@ -1240,6 +1240,10 @@ struct Preprocessor {
 
     /* the number of an identifier in files.identifiers */
     uint32_t identifier(const PreprocessingToken &token);
+    uint32_t identifier(const char *spelling, size_t n)
+    {
+        return files.identifiers.intern(spelling, n);
+    }
 
     /* -fcxx-prefix-checked: what the prefix read is hidden until the unit
        includes it; the C preprocessor knows which (pp::prefix_hide) */
