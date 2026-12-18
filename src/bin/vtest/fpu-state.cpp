@@ -6,6 +6,7 @@
 #include <string.h>
 
 #if defined(__x86_64__) && defined(__linux__)
+#include <signal.h>
 #include <sys/uio.h>
 #include <ucontext.h>
 #include <unistd.h>
@@ -79,8 +80,9 @@ State read()
     return from_fxsave(area.data());
 }
 
-void incident_save(int sig, siginfo_t *info, void *context)
+void incident_save(int sig, const void *info_pointer, const void *context)
 {
+    const auto *info = static_cast<const siginfo_t *>(info_pointer);
     const auto *uc = static_cast<const ucontext_t *>(context);
     const greg_t *g = uc->uc_mcontext.gregs;
     incident.sig = sig;
@@ -150,24 +152,30 @@ void incident_print(int fd, const char *test)
     incident.valid = false;
 }
 
+void print(int fd, const char *test, const char *when, const State &s)
+{
+    if (!s.valid)
+        return;
+    dprintf(fd, "%s: fpu %s: cw=0x%x sw=0x%x tag=0x%x mxcsr=0x%x\n", test, when,
+            s.control, s.status, s.tag, s.mxcsr);
+    print_stack(fd, s);
+}
+
 #else
 
 State read()
 {
     return State();
 }
-void incident_save(int, siginfo_t *, void *)
+void incident_save(int, const void *, const void *)
 {
 }
 void incident_print(int, const char *)
 {
 }
-namespace
-{
-void print_stack(int, const State &)
+void print(int, const char *, const char *, const State &)
 {
 }
-} // namespace
 
 #endif
 
@@ -189,15 +197,6 @@ void reset()
 #else
     fesetenv(FE_DFL_ENV);
 #endif
-}
-
-void print(int fd, const char *test, const char *when, const State &s)
-{
-    if (!s.valid)
-        return;
-    dprintf(fd, "%s: fpu %s: cw=0x%x sw=0x%x tag=0x%x mxcsr=0x%x\n", test, when,
-            s.control, s.status, s.tag, s.mxcsr);
-    print_stack(fd, s);
 }
 
 } // namespace vtest_fpu

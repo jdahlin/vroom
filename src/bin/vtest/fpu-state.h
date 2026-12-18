@@ -13,7 +13,6 @@
 #define VTEST_FPU_STATE_H
 
 #include <array>
-#include <signal.h>
 
 namespace vtest_fpu
 {
@@ -36,7 +35,8 @@ void reset();
 void print(int fd, const char *test, const char *when, const State &s);
 
 /* a signal handler (SA_SIGINFO) keeps what the kernel saved, `incident_print` writes it after the jump out */
-void incident_save(int sig, siginfo_t *info, void *context);
+void incident_save(int sig, const void *info,
+                   const void *context); /* siginfo_t *, ucontext_t * */
 void incident_print(int fd, const char *test);
 
 } // namespace vtest_fpu
