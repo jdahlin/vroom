@@ -680,7 +680,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
            failure (boost::asio's Property::value() of a property whose
            value() is not static) */
         if (entity_table[e].kind == Entity::Kind::Function &&
-            entity_table[e].nonstatic_member && (substituting || unevaluated))
+            entity_table[e].nonstatic_member && substituting && naming)
             return ill_formed_at_token(
                 at,
                 "call to a non-static member function without an object "
