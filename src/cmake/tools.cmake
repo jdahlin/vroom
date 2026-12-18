@@ -80,6 +80,10 @@ endif()
 vcc_objects(pp_cxx_token_test_main SOURCES test/pp/cxx-token-test.cpp)
 vcc_tool(pp-cxx-token-test HOST_LIBS OBJECTS pp_cxx_token_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# ambient-analysis-test: SEP-1 S2 isolation, concurrency, longjmp and prefix tests
+vcc_objects(ambient_analysis_test_main SOURCES test/cxx/ambient-analysis-test.cpp)
+vcc_tool(ambient-analysis-test HOST_LIBS OBJECTS ambient_analysis_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)
 vcc_objects(task_test_main SOURCES test/port/task-test.c)
