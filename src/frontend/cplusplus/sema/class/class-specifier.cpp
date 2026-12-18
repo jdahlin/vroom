@@ -2034,21 +2034,21 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
        otherwise, except as a friend declaration, the identifier is
        declared in the smallest namespace or block scope that contains the
        declaration": the scope a class it declares is declared in */
-    EntityIndex target = current_scope;
+    sema::Scope target = scope_at(current_scope);
     while (entity_table[target].kind == Entity::Kind::BlockScope &&
            entity_table[target].template_scope)
-        target = entity_table[target].enclosing;
-    if (is_namespace(declared_or_none(target)) && defining_class) {
+        target = target.parent(*this);
+    if (target.namespace_scope(*this) && defining_class) {
         target = scope_of(defining_class);
-        while (!is_namespace(declared_or_none(target)) &&
+        while (!target.namespace_scope(*this) &&
                entity_table[target].kind == Entity::Kind::ClassType)
-            target = entity_table[target].enclosing;
+            target = target.parent(*this);
     }
     /* a function parameter scope (a mem-initializer's expressions) is no
        block; a class's scope declares no class of an elaborated-type-specifier
        ([basic.scope.pdecl]/7.2) but the lookup of [basic.lookup.elab]/2
        may find one declared before: a class is named then, not declared */
-    bool declarable = is_namespace(declared_or_none(target)) ||
+    bool declarable = target.namespace_scope(*this) ||
                       (entity_table[target].kind == Entity::Kind::BlockScope &&
                        !entity_table[target].parameter_scope);
     /* ([basic.scope.pdecl]/7.2: in a member's declaration, the smallest
@@ -2056,11 +2056,11 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
        (its definition declares it [impl.clang]); not of an instantiation,
        whose template declared it) */
     if (!declarable && !sole && !instantiation_depth) {
-        EntityIndex around = target;
+        sema::Scope around = target;
         while (entity_table[around].kind == Entity::Kind::ClassType &&
                !entity_table[around].instantiation)
-            around = entity_table[around].enclosing;
-        if (is_namespace(declared_or_none(around))) {
+            around = around.parent(*this);
+        if (around.namespace_scope(*this)) {
             target = around;
             declarable = true;
         }
@@ -2427,12 +2427,12 @@ bool SemanticAnalysis::accessible(sema::Declared member,
          entity_table[naming].instantiation) ||
         (object_class && object_class->instantiated(*this)))
         argument_named = true;
-    for (EntityIndex k = scope_of(current_class()); k;
-         k = entity_table[k].enclosing) {
+    for (sema::Scope k = scope_of(current_class()); !k.global();
+         k = k.parent(*this)) {
         const Entity &c = entity_table[k];
         if (c.kind != Entity::Kind::ClassType)
             break;
-        const auto walked_class = class_of(k);
+        const auto walked_class = class_of(EntityIndex(k));
         for (sema::Base base_index : walked_class.bases(*this))
             if (base_index.dependent(*this))
                 argument_named = true;

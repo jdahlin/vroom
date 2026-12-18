@@ -1048,8 +1048,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             bool accessible = false;
             /* [class.access.nest]/1: a nested class is a member and has the
                same access rights as any other member. */
-            for (EntityIndex s = scope_of(cur); s && !accessible;
-                 s = entity_table[s].enclosing)
+            for (sema::Scope s = scope_of(cur); !s.global() && !accessible;
+                 s = s.parent(*this))
                 if (s == c)
                     accessible = true;
             /* [class.access.base]: a protected base is accessible in a
@@ -1462,25 +1462,24 @@ Optional<sema::Class> SemanticAnalysis::virtual_route(sema::Class c,
 bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
                                                sema::Class v) const
 {
-    auto walk = [&](auto &&self, EntityIndex cur_class,
+    auto walk = [&](auto &&self, sema::Class cur_class,
                     bool friend_of_derived) -> bool {
-        bool inside = in_friend_of(class_of(cur_class));
+        bool inside = in_friend_of(cur_class);
         bool derived = inside || friend_of_derived;
-        for (EntityIndex enc = scope_of(access_enclosing_class()); enc;
-             enc = entity_table[enc].enclosing) {
+        for (sema::Scope enc = scope_of(access_enclosing_class());
+             !enc.global(); enc = enc.parent(*this)) {
             if (entity_table[enc].kind != Entity::Kind::ClassType)
                 continue;
-            if (enc == cur_class) {
+            if (enc == cur_class.scope(*this)) {
                 inside = true;
                 derived = true;
                 break;
             }
             if (!derived &&
-                base_subobjects(class_of(enc), declared_or_none(cur_class)) > 0)
+                base_subobjects(class_of(EntityIndex(enc)), cur_class) > 0)
                 derived = true;
         }
-        const auto walked_class = class_of(cur_class);
-        for (sema::Base b : walked_class.bases(*this)) {
+        for (sema::Base b : cur_class.bases(*this)) {
             Access acc = b.access(*this);
             if (acc == Access::Private && !inside)
                 continue;
@@ -1492,12 +1491,12 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
             Optional<sema::Class> below = as_class(of);
             if (below && below.value() != v &&
                 virtual_base_of(below.value(), v) &&
-                self(self, of, friend_of_derived || inside))
+                self(self, below.value(), friend_of_derived || inside))
                 return true;
         }
         return false;
     };
-    return walk(walk, c.index(), false);
+    return walk(walk, c, false);
 }
 
 /* whether a path of public bases leads from c to its virtual base v */
