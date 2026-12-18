@@ -2355,23 +2355,6 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
                 op, walk_type_is_signed_t<Target>(c, lt),
                 codegen_integer_truncate(c, a.integer, lt),
                 codegen_integer_truncate(c, b.integer, lt)));
-        /* a string literal's address is not null (props[N - 1].name == NULL for a const table of names) */
-        if ((op == lex::LexTokenEqualEqual ||
-             op == lex::LexTokenExclamationEqual) &&
-            codegen_type_is_pointer(c, lt)) {
-            bool a_string = a.kind == CodegenValueAddress &&
-                            CODEGEN_REFERENCE_KIND(a.reference) ==
-                                CodegenReferenceString,
-                 b_string = b.kind == CodegenValueAddress &&
-                            CODEGEN_REFERENCE_KIND(b.reference) ==
-                                CodegenReferenceString;
-
-            if ((a_string && b.kind == CodegenValueConstant &&
-                 b.integer == 0) ||
-                (b_string && a.kind == CodegenValueConstant && a.integer == 0))
-                return codegen_value_constant(op ==
-                                              lex::LexTokenExclamationEqual);
-        }
         return Target::op_cmp(e, op,
                               codegen_type_is_pointer(c, lt)
                                   ? 8
@@ -3864,147 +3847,6 @@ static CodegenValue walk_statement_expression_emit_t(CodegenContext *e,
 
 /* ---------------- builtins ---------------- */
 
-/* the initializer of the const global object that expression n names (a variable, an element at a constant
-   index, a member): *init is its AST node, 0 for a zero-initialized part; *ty its type */
-template <class Target>
-static bool walk_const_object_find_t(CodegenContext *e, uint32_t n,
-                                     uint32_t *init, cc::AstQualifiedType *ty)
-{
-    cc::Context *c = e->compile_context;
-    const cc::Node *x = N(n);
-
-    switch (x->op) {
-    case cc::AstNodeCast:
-        if (x->aux != cc::AstCastArrayDecay)
-            return false;
-        return walk_const_object_find_t<Target>(e, x->a, init, ty);
-    case cc::AstNodeVariable: {
-        uint32_t s = codegen_symbol_canonical(c, x->a);
-        const cc::Sym *y = &c->syms[s];
-        cc::AstQualifiedType et = y->ty;
-
-        while (codegen_type_is_array(c, et))
-            et = T(c, et)->base;
-        if (y->kind != cc::AstSymbolVariable ||
-            codegen_symbol_is_local_variable(c, s) || !y->body ||
-            N(y->body)->op != cc::AstNodeInitializer ||
-            (AST_QUALIFIED_TYPE_QUALIFIERS(et) &
-             (cc::AstQualifierConst | cc::AstQualifierVolatile)) !=
-                cc::AstQualifierConst ||
-            (y->flags & cc::AstSymbolFlagWeak))
-            return false;
-        *init = y->body;
-        *ty = y->ty;
-        return true;
-    }
-    case cc::AstNodeIndex: {
-        uint32_t base = 0;
-        cc::AstQualifiedType bt = 0;
-        const cc::Node *b = nullptr;
-
-        if (x->aux == 1 || codegen_expression_has_side_effects(c, x->b) ||
-            !walk_const_object_find_t<Target>(e, x->a, &base, &bt) ||
-            !codegen_type_is_array(c, bt))
-            return false;
-        if (!walk_expression_is_constant_t<Target>(e, x->b))
-            return false;
-        CodegenValue iv = walk_value_emit_t<Target>(e, x->b);
-        if (iv.kind != CodegenValueConstant)
-            return false;
-        I128 k = iv.integer;
-        uint64_t es = codegen_type_size(c, T(c, bt)->base);
-        if (k < 0 || !es ||
-            static_cast<uint64_t>(k) >= codegen_type_size(c, bt) / es)
-            return false;
-        *ty = T(c, bt)->base;
-        *init = 0;
-        if (!base)
-            return true;
-        b = N(base);
-        if (b->op != cc::AstNodeInitializer || b->aux != 1)
-            return false;
-        const uint32_t *v = &c->lists[b->b];
-        for (uint32_t i = 0; i < b->c; i++)
-            if (static_cast<I128>(v[3 * i]) <= k &&
-                k <= static_cast<I128>(v[3 * i + 1]))
-                *init = v[3 * i +
-                          2]; /* (the last initializer of the element wins) */
-        return true;
-    }
-    case cc::AstNodeMember: {
-        uint32_t base = 0;
-        cc::AstQualifiedType bt = 0;
-        const cc::Field *f = &c->types.tags[x->b].f[x->c];
-        const cc::Node *b = nullptr;
-
-        if (f->bitfield ||
-            !walk_const_object_find_t<Target>(e, x->a, &base, &bt) ||
-            !codegen_type_is_record(c, bt))
-            return false;
-        *ty = f->ty;
-        *init = 0;
-        if (!base)
-            return true;
-        b = N(base);
-        if (b->op != cc::AstNodeInitializer || b->aux == 1)
-            return false;
-        if (b->aux == 2) { /* a union: its initialized member */
-            if (b->a != x->c)
-                return false;
-            *init = c->lists[b->b + x->c];
-            return true;
-        }
-        if (x->c < b->c)
-            *init = c->lists[b->b + x->c];
-        return true;
-    }
-    default:
-        return false;
-    }
-}
-
-/* a read of a scalar element of a const global object with a visible initializer: that initializer (clang -O2
-   folds it; an error() call under `if (props[N - 1].name == NULL)` depends on it).  probe: only whether it does */
-template <class Target>
-static bool walk_const_object_read_t(CodegenContext *e, uint32_t n,
-                                     CodegenValue *out, bool probe)
-{
-    cc::Context *c = e->compile_context;
-    const cc::Node *x = N(n);
-    uint32_t init = 0;
-    cc::AstQualifiedType ty = 0;
-    cc::Value cv = {};
-
-    if ((x->op != cc::AstNodeMember && x->op != cc::AstNodeIndex) ||
-        !(codegen_type_is_integer(c, x->ty) ||
-          codegen_type_is_pointer(c, x->ty)) ||
-        codegen_type_is_bitint(c, x->ty) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile) ||
-        !walk_const_object_find_t<Target>(e, n, &init, &ty))
-        return false;
-    if (!init) { /* zero-initialized */
-        *out = codegen_value_constant(0);
-        return true;
-    }
-    if (N(init)->op == cc::AstNodeInitializer ||
-        codegen_expression_has_side_effects(c, init))
-        return false;
-    if (codegen_type_is_integer(c, ty) && cc::eval(c, init, &cv) &&
-        cv.kind == cc::CcValueInteger) {
-        *out = codegen_value_constant(codegen_integer_truncate(c, cv.i, ty));
-        return true;
-    }
-    if (codegen_type_is_pointer(c, ty) &&
-        N(codegen_expression_casts_strip(c, init))->op == cc::AstNodeString) {
-        /* a string's address is not null */
-        if (!probe)
-            *out = walk_value_emit_t<Target>(
-                e, codegen_expression_casts_strip(c, init));
-        return true;
-    }
-    return false;
-}
-
 /* n is a constant once the bound constants are known (no loads, calls or side effects) */
 template <class Target>
 bool walk_expression_is_constant_t(CodegenContext *e, uint32_t n)
@@ -4013,19 +3855,7 @@ bool walk_expression_is_constant_t(CodegenContext *e, uint32_t n)
     const cc::Node *x = N(n);
     CodegenValue k;
 
-    if ((x->op == cc::AstNodeMember || x->op == cc::AstNodeIndex) &&
-        e->walk_state->const_object_probe_depth < 4) {
-        CodegenValue unused = {};
-        bool known = false;
-
-        e->walk_state->const_object_probe_depth++;
-        known = walk_const_object_read_t<Target>(e, n, &unused, true);
-        e->walk_state->const_object_probe_depth--;
-        return known;
-    }
-    if (!codegen_type_is_integer(c, x->ty) &&
-        !(codegen_type_is_pointer(c, x->ty) &&
-          (x->op == cc::AstNodeCast || x->op == cc::AstNodeNumber)))
+    if (!codegen_type_is_integer(c, x->ty))
         return false;
 
     switch (x->op) {
@@ -4045,8 +3875,6 @@ bool walk_expression_is_constant_t(CodegenContext *e, uint32_t n)
     case cc::AstNodeUnary:
         return walk_expression_is_constant_t<Target>(e, x->a);
     case cc::AstNodeBinary:
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
         return walk_expression_is_constant_t<Target>(e, x->a) &&
                walk_expression_is_constant_t<Target>(e, x->b);
     case cc::AstNodeConditional:
@@ -6008,10 +5836,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
         uint32_t as = 0;
         int64_t ak = 0;
         int i = 0;
-        CodegenValue folded = {};
 
-        if (walk_const_object_read_t<Target>(e, n, &folded, false))
-            return folded;
         if (walk_array_element_of_t<Target>(e, n, &as, &ak) &&
             (i = walk_array_element_find_t<Target>(e, as, ak)) >= 0)
             return codegen_value_constant(
@@ -6055,11 +5880,6 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
     case cc::AstNodeString:
     case cc::AstNodeMember:
     case cc::AstNodeDereference: {
-        CodegenValue folded = {};
-
-        if (x->op == cc::AstNodeMember &&
-            walk_const_object_read_t<Target>(e, n, &folded, false))
-            return folded;
         if (!codegen_type_is_array(c, x->ty) &&
             !codegen_type_is_function(c, x->ty))
             walk_scalar_check_t<Target>(e, n, x->ty);
@@ -6250,39 +6070,6 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
 
 /* ---------------- conditions: branches, not values ---------------- */
 
-/* whether pointer expression n is null (1) or not (0) from what the walker knows: a null pointer constant, a string
-   literal, a read of a const table's pointer element; -1 unknown */
-template <class Target>
-static int walk_pointer_nullness_t(CodegenContext *e, uint32_t n)
-{
-    cc::Context *c = e->compile_context;
-    cc::Value cv = {};
-    CodegenValue v = {};
-
-    n = codegen_expression_casts_strip(c, n);
-    if (N(n)->op == cc::AstNodeString)
-        return 0;
-    if (N(n)->op == cc::AstNodeNumber && cc::eval(c, n, &cv) &&
-        cv.kind == cc::CcValueInteger)
-        return cv.i == 0;
-    if ((N(n)->op == cc::AstNodeMember || N(n)->op == cc::AstNodeIndex) &&
-        codegen_type_is_pointer(c, N(n)->ty) &&
-        walk_const_object_read_t<Target>(e, n, &v, true)) {
-        if (!codegen_type_is_pointer(c, N(n)->ty))
-            return -1;
-        /* probe: the read folds; zero-initialized or a string's address */
-        CodegenValue r = {};
-        if (walk_const_object_read_t<Target>(e, n, &r, false)) {
-            if (r.kind == CodegenValueConstant)
-                return r.integer == 0;
-            if (r.kind == CodegenValueAddress &&
-                CODEGEN_REFERENCE_KIND(r.reference) == CodegenReferenceString)
-                return 0;
-        }
-    }
-    return -1;
-}
-
 /* Evaluate integer expressions after binding locals, without emitting code or
    changing the shared AST. The caller rejects side effects and volatile reads. */
 template <class Target>
@@ -6368,23 +6155,6 @@ static bool walk_integer_value_evaluate_t(CodegenContext *e, uint32_t n,
         *out = codegen_integer_truncate(c, v, x->ty);
         return true;
     case cc::AstNodeBinary:
-        if ((x->aux == lex::LexTokenEqualEqual ||
-             x->aux == lex::LexTokenExclamationEqual) &&
-            codegen_type_is_pointer(c, N(x->a)->ty) &&
-            codegen_type_is_pointer(c, N(x->b)->ty)) {
-            int ln = walk_pointer_nullness_t<Target>(e, x->a),
-                rn = walk_pointer_nullness_t<Target>(e, x->b);
-
-            /* one side a null constant or a non-null address and the other known too (string literals alone are
-               not compared: two distinct ones may be merged) */
-            if (ln >= 0 && rn >= 0 && (ln == 1 || rn == 1)) {
-                bool same = ln == rn; /* both null */
-                *out = static_cast<I128>(same);
-                if (x->aux != lex::LexTokenEqualEqual)
-                    *out = static_cast<I128>(!same);
-                return true;
-            }
-        }
         if (!walk_integer_value_evaluate_t<Target>(e, x->a, &a)) {
             int known = 0;
             if (codegen_type_is_integer(c, N(x->a)->ty)) {
@@ -6412,13 +6182,6 @@ static bool walk_integer_value_evaluate_t(CodegenContext *e, uint32_t n,
         else if (!walk_integer_fold_t<Target>(c, x->aux, x->ty, a, b, &v))
             return false;
         *out = codegen_integer_truncate(c, v, x->ty);
-        return true;
-    case cc::AstNodeMember:
-    case cc::AstNodeIndex:
-        if (!walk_const_object_read_t<Target>(e, n, &k, false) ||
-            k.kind != CodegenValueConstant)
-            return false;
-        *out = codegen_integer_truncate(c, k.integer, x->ty);
         return true;
     case cc::AstNodeComma:
         return walk_integer_value_evaluate_t<Target>(e, x->b, out);
