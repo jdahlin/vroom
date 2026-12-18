@@ -1702,6 +1702,14 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
     }
     if (cls->has_virtual_bases())
         return false;
+    /* [impl.clang] clang's own rule: first P2786's for a class that is not
+       polymorphic (clang's IsTriviallyRelocatableType: Holder<S> of a
+       polymorphic S is, S is not) */
+    if (!cpp26 && !cls->polymorphic()) {
+        bool cpp26_known = true;
+        if (relocatable_type(t, true, cpp26_known) && cpp26_known)
+            return true;
+    }
     /* [impl.clang] clang's own rule: a class it passes in registers by
        its trivial_abi */
     if (!cpp26 && entity_table[cls->index()].trivial_abi_attribute &&

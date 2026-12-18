@@ -1830,7 +1830,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             static_cast<OwnedArray<ParameterMeaning> &&>(saved_params);
         /* [over.match.class.deduct]/1.5: the aggregate deduction
            candidate, for a braced list and, from C++20, a parenthesized
-           expression-list ([dcl.init.general]/16.6.2.2) */
+           expression-list ([dcl.init]/17.6.2.2) */
         const bool aggregate_form =
             parts.braced_list() ||
             tokens.files.behavior.has(
