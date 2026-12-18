@@ -1342,6 +1342,15 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
     }
     const struct Type &pr = type_table[p.unqualified()];
     const struct Type &ar = type_table[a.unqualified()];
+    /* [temp.deduct.call]/4.3 allows one pointer level: a second one, P and
+       A pointers to pointers (F<T> ** against X **), no class derives from
+       a class template's specialization through a pointer to a pointer */
+    if (pr.kind == Type::Kind::Pointer && ar.kind == Type::Kind::Pointer &&
+        parameter.kind == Type::Kind::Pointer &&
+        argument.kind == Type::Kind::Pointer &&
+        type_table[pr.operand.unqualified()].kind == Type::Kind::Dependent &&
+        entity_table[type_table[pr.operand.unqualified()].entity].instantiation)
+        return 0;
     if (pr.kind != Type::Kind::Dependent ||
         !entity_table[pr.entity].instantiation)
         return -1;
