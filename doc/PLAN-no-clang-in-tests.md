@@ -21,12 +21,14 @@ style rule is not a separate unit test.  What was done and what is left:
 
 **N1 (done): `cxx-lint` leaves ctest and CI.**  The `ci_test(generic cxx-lint ...)`
 line and its `heavy` entry are gone; the pre-commit hook `cxx-lint` stays and is
-the only runner.  Consequence to know: the premerge `format` job runs only
-`clang-format` and `no-raw-allocation` (it has pre-commit but no clang-tidy and
-no built `vtest`), so **CI no longer lints**; the hook runs on a developer's
-machine at commit.  The hook lints the staged `.cpp` files; a header is read
-through them (`vtest check lint FILE.h` runs nothing).  Open: whether CI should
-run `pre-commit run cxx-lint` in a job that has clang-tidy and a build.
+the only runner.  CI runs it in the `format-lint` job of `x86.yml`
+(`x86 / debian13-x64-clang23-format-lint`): one job for clang-format and every
+other hook on the changed files (`pre-commit run --from-ref BASE --to-ref HEAD`),
+after the build job, so `vtest` and `compile_commands.json` are there; the text
+scans run on all files.  The old premerge `format` job is gone: **branch
+protection's required checks change** (drop `format`, add the new name).  The
+hook lints the staged `.cpp` files; a header is read through them (`vtest check
+lint FILE.h` runs nothing).
 
 **N2 (done): the `syntax-audit` views leave ctest, go to pre-commit (`cxx-casts` stays: no clang).**  Same move for
 `cxx-casts`, `cxx-mangler-views`, `cxx-sema-views`: one hook `syntax-audit` on

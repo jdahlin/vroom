@@ -493,7 +493,7 @@ before promotion. Exclusions live in `src/.clang-format-ignore`.
 `.github/workflows/premerge.yml` runs one reusable workflow per target in
 parallel (`arm64.yml`: job arm64 on ubuntu-24.04-arm, only what depends on
 the target; `x86.yml` on ubuntu-24.04: generic (the target-independent steps,
-once), x86, checks (VIR's verifier over the C and C++ suites), passes (each pass against VIR's interpreter), asan and the tsan jobs), after the `format` and `image` jobs.  Jobs
+once), x86, checks (VIR's verifier over the C and C++ suites), passes (each pass against VIR's interpreter), asan and the tsan jobs, and format-lint: every pre-commit hook on the changed files, clang-format and clang-tidy's cxx-lint and syntax-audit among them), after the `image` job.  Jobs
 run in the prebuilt image of `.github/ci/Dockerfile` (Debian 13, clang 23, qemu).
 `nightly.yml` runs `vtest suite asm-random` with new seeds (by hand: `gh workflow run nightly.yml -f seed=N`).
 The test set is `cmake --workflow --preset JOB`: the vendored C suites under qemu and
