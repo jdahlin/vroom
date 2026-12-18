@@ -541,6 +541,13 @@ ItaniumMangler::unresolved_qualifier_form(SyntaxElement q,
                        analysis.entity_table[r.entity].name)
             return QualifierLevel::Specialization;
     }
+    /* [impl.clang] an alias template's dependent specialization bound to
+       the name (mp_if<mp_if<A, B>, X>'s C): its expansion is a member of a
+       dependent type, mangled as that type; clang names the alias as
+       written, which the analysis does not keep */
+    if (r.kind == Type::Kind::Dependent && !t.cv() && !id &&
+        analysis.entity_table[r.entity].kind == Entity::Kind::DependentMember)
+        return QualifierLevel::TemplateParam;
     if (id && id.name().is_identifier())
         return QualifierLevel::AliasTemplateId;
     return QualifierLevel::None;
