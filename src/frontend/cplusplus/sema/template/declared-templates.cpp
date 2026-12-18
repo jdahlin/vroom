@@ -928,9 +928,9 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                         FlagSet parameter(template_parameter_declarator, true);
                         r = declarator(node, form.declarator, type, dm);
                         if (r == AnalysisResult::WellFormed &&
-                            (!dm.qualifier.global() || dm.qualified_namespace ||
-                             !dm.pack != !form.pack || dm.gnu_flags ||
-                             dm.aligned || dm.template_id ||
+                            (!dm.qualifier.is_global() ||
+                             dm.qualified_namespace || !dm.pack != !form.pack ||
+                             dm.gnu_flags || dm.aligned || dm.template_id ||
                              dm.has_id != form.named))
                             r = not_supported_because(
                                 node, "temp.param",
@@ -981,7 +981,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                     FlagSet parameter(template_parameter_declarator, true);
                     r = declarator(node, form.declarator, type, dm);
                     if (r == AnalysisResult::WellFormed &&
-                        (!dm.qualifier.global() || dm.qualified_namespace ||
+                        (!dm.qualifier.is_global() || dm.qualified_namespace ||
                          !dm.pack != !form.pack || dm.gnu_flags || dm.aligned ||
                          dm.template_id || dm.has_id != form.named))
                         r = not_supported_because(
@@ -1914,7 +1914,8 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
     if (!named)
         named = declared_or_none(index_of(x.unknown_entity));
     bool injected = qualified && !in_destructor_name && named &&
-                    !scope.global() && !is_namespace(declared_or_none(scope)) &&
+                    !scope.is_global() &&
+                    !is_namespace(declared_or_none(scope)) &&
                     entity_table[scope].kind == Entity::Kind::ClassType &&
                     entity_table[scope].name == name &&
                     entity_table[named].kind == Entity::Kind::ClassType &&
@@ -1948,7 +1949,7 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
     }
     /* [class.access]/4: a member template named by a qualified template-id
        (A<short>::C::B<int*>) is access-checked like any member's name */
-    if (qualified && named && !scope.global() &&
+    if (qualified && named && !scope.is_global() &&
         !is_namespace(declared_or_none(scope)) &&
         entity_table[scope].kind == Entity::Kind::ClassType) {
         VTRY(allowed, member_access_allowed(template_name.token(),

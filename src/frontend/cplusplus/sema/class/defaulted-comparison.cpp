@@ -360,10 +360,10 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     sema::Scope scope = c.enclosing();
     uint32_t std_name = tokens.files.identifiers.intern("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
-    while (!scope.global() && is_namespace(declared_or_none(scope)) &&
+    while (!scope.is_global() && is_namespace(declared_or_none(scope)) &&
            scope.name() && scope.name() != std_name)
         scope = scope.parent();
-    if (scope.global() || !scope.namespace_scope())
+    if (scope.is_global() || !scope.namespace_scope())
         return 0;
     uint32_t n = c.name();
     if (n == tokens.files.identifiers.intern("strong_ordering", 15) + 1)
@@ -603,8 +603,8 @@ bool SemanticAnalysis::defaulted_member_equality(sema::Class c, SyntaxElement d,
     function_parameters.clear();
     AnalysisResult r = declarator(current_declaration, d, type, m);
     in_member_declarator = false;
-    if (r != AnalysisResult::WellFormed || !m.has_id || !m.qualifier.global() ||
-        !m.operator_function || m.aligned ||
+    if (r != AnalysisResult::WellFormed || !m.has_id ||
+        !m.qualifier.is_global() || !m.operator_function || m.aligned ||
         (m.implemented != PreprocessingOpOrPunc::EqualEqual &&
          m.implemented != PreprocessingOpOrPunc::ExclamationEqual &&
          m.implemented != PreprocessingOpOrPunc::Spaceship) ||

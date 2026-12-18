@@ -46,7 +46,7 @@ uint32_t specifiers_position(SyntaxRef declaration, SyntaxRef specifiers)
 bool SemanticAnalysis::constexpr_member_redeclaration(
     const DeclaratorMeaning &m) const
 {
-    if (m.qualifier.global() || !is_class_entity(m.qualifier))
+    if (m.qualifier.is_global() || !is_class_entity(m.qualifier))
         return false;
     EntityIndex e = entity_table.find(m.qualifier, tokens.identifier(m.id));
     return e && entity_table[e].kind == Entity::Kind::Variable &&
@@ -60,7 +60,7 @@ bool SemanticAnalysis::constexpr_member_redeclaration(
 bool SemanticAnalysis::member_initialized_in_class(
     const DeclaratorMeaning &m) const
 {
-    if (m.qualifier.global() || !is_class_entity(m.qualifier))
+    if (m.qualifier.is_global() || !is_class_entity(m.qualifier))
         return false;
     EntityIndex e = entity_table.find(m.qualifier, tokens.identifier(m.id));
     if (!e || entity_table[e].kind != Entity::Kind::Variable ||
@@ -785,7 +785,8 @@ SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
         scope = scope_at(e);
         qualified = true;
     }
-    if (scope.global() || entity_table[scope].kind != Entity::Kind::ClassType)
+    if (scope.is_global() ||
+        entity_table[scope].kind != Entity::Kind::ClassType)
         return {};
     return class_or_none(scope);
 }
@@ -1654,11 +1655,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        (default_arguments, analysed as the class's own) */
     const Entity &qualifier_class = entity_table[m.qualifier];
     bool added_member_defaults =
-        !m.qualifier.global() && has_default_arguments &&
+        !m.qualifier.is_global() && has_default_arguments &&
         qualifier_class.kind == Entity::Kind::ClassType &&
         qualifier_class.defined && !qualifier_class.instantiation &&
         !qualifier_class.held_by_template;
-    if (!m.qualifier.global() && has_default_arguments &&
+    if (!m.qualifier.is_global() && has_default_arguments &&
         !added_member_defaults) {
         /* what calls of the member have is not known */
         LookupResult found = lookup_qualified(
@@ -1694,7 +1695,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     const GnuFlags gnu_flags = g.gnu_flags;
     if (m.mode) {
         /* mode: the type of a typedef-name or of a variable */
-        if (!m.qualifier.global() || m.qualified_namespace)
+        if (!m.qualifier.is_global() || m.qualified_namespace)
             return not_supported_because(
                 declaration, "ext.gnu", "a mode attribute on a qualified name");
         r = gnu_mode_type(declaration, m.mode, type);
@@ -1702,7 +1703,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return r;
     }
     if (m.vector_bytes) {
-        if (!m.qualifier.global() || m.qualified_namespace)
+        if (!m.qualifier.is_global() || m.qualified_namespace)
             return not_supported_because(
                 declaration, "ext.gnu",
                 "a vector_size attribute on a qualified name");
@@ -1712,7 +1713,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     if (g.ext_vector.given()) {
         /* [ext:clang_ext_vector_type] only a typedef-name's */
-        if (!s.typedef_ || !m.qualifier.global() || m.qualified_namespace)
+        if (!s.typedef_ || !m.qualifier.is_global() || m.qualified_namespace)
             return not_supported_because(
                 declaration, "ext.clang",
                 "ext_vector_type on a declaration that is no typedef");
@@ -1744,23 +1745,23 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        a symbol's attributes (abseil's ABSL_ATTRIBUTE_WEAK SetCode), and for a
        member function nodebug, nothrow (its exception specification,
        member_redeclaration) and [ext:microsoft_declspec] dllimport */
-    const bool qualified = !m.qualifier.global() || m.qualified_namespace;
+    const bool qualified = !m.qualifier.is_global() || m.qualified_namespace;
     const bool defines_variable = !is_function_type && !s.typedef_;
     GnuFlags allowed = gnu_visibility_flags;
     if (is_function_type)
         allowed |= GnuFlag::Noinline | GnuFlag::AlwaysInline | GnuFlag::Weak |
                    GnuFlag::Noreturn | GnuFlag::NoInstrument |
                    GnuFlag::NoStackProtector;
-    if (!m.qualifier.global())
+    if (!m.qualifier.is_global())
         allowed |= GnuFlag::AbiTag | GnuFlag::AlwaysInline | GnuFlag::Noinline |
                    GnuFlag::ExcludeFromExplicitInstantiation |
                    GnuFlag::PreserveMost | GnuFlag::PreserveAll |
                    GnuFlag::NoInstrument | GnuFlag::NoStackProtector |
                    GnuFlag::Noreturn;
-    if (!m.qualifier.global() && is_function_type)
+    if (!m.qualifier.is_global() && is_function_type)
         allowed |= GnuFlag::Nodebug | GnuFlag::Nothrow | GnuFlag::Dllimport |
                    GnuFlag::EnableIf;
-    if (!m.qualifier.global() && defines_variable)
+    if (!m.qualifier.is_global() && defines_variable)
         allowed |= GnuFlag::Section | GnuFlag::Used |
                    GnuFlag::RequireConstantInitialization;
     /* ([dcl.align]/6: the defining declaration of a variable may have an
@@ -1783,7 +1784,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         }
     } restore = {.scope = current_scope, .saved = current_scope};
     sema::Scope declared_in_scope = scope_at(current_scope);
-    if (!m.qualifier.global() && instantiating &&
+    if (!m.qualifier.is_global() && instantiating &&
         type_table[type.unqualified()].kind == Type::Kind::Function) {
         /* [temp.mem]/1: the definition outside the class of a member
            function template's specialization declares the specialization
@@ -1794,7 +1795,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         last_declared = index_of(declared);
         return r3;
     }
-    if (!m.qualifier.global() &&
+    if (!m.qualifier.is_global() &&
         type_table[type.unqualified()].kind == Type::Kind::Function) {
         if (initialized)
             return not_supported_because(
@@ -1942,7 +1943,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        class, redeclared without an initializer outside it (in a template's
        member definition too) is not initialized again */
     bool redundant =
-        !m.qualifier.global() && !initialized && !variable_instantiating &&
+        !m.qualifier.is_global() && !initialized && !variable_instantiating &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus17 &&
         constexpr_member_redeclaration(m);
     /* (a definition whose member has its initializer from the class) */
@@ -2053,7 +2054,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             declare_name(declaration, declared_of(index_of(declared_entity)),
                          m.id, type, declarations_claimable);
         current_scope = m.qualifier;
-    } else if (!m.qualifier.global() &&
+    } else if (!m.qualifier.is_global() &&
                (instantiating || variable_instantiating)) {
         bool var_inst = variable_instantiating != 0;
         if (var_inst)
@@ -2064,7 +2065,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                        declared_entity);
         if (r == AnalysisResult::WellFormed && !var_inst)
             current_scope = m.qualifier;
-    } else if (!m.qualifier.global()) {
+    } else if (!m.qualifier.is_global()) {
         r = static_member_definition(declaration, m.id, m.qualifier.to_class(),
                                      type, s, definition, declared_entity);
         if (r == AnalysisResult::WellFormed)
@@ -2142,10 +2143,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* (clang's attribute there is a warning, -Wrequire-constant-
            initialization's "added after initialization": the variable's
            initialization was checked without it) */
-        if (!m.qualifier.global() && !initialized && !x.constinit_ &&
+        if (!m.qualifier.is_global() && !initialized && !x.constinit_ &&
             x.definition && !s.constinit_)
             return AnalysisResult::WellFormed;
-        if (!m.qualifier.global() && !initialized && !x.constinit_ &&
+        if (!m.qualifier.is_global() && !initialized && !x.constinit_ &&
             x.definition)
             return ill_formed(declaration,
                               "the constinit specifier shall be applied to "
@@ -2222,7 +2223,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if ((gnu_flags & (GnuFlag::AbiTag | GnuFlag::HiddenVisibility)) &&
             (x.automatic ||
              (x.abi_tag && g.abi_tag && !same_abi_tag(x.abi_tag, g.abi_tag)) ||
-             (!m.qualifier.global() && g.abi_tag && !x.abi_tag)))
+             (!m.qualifier.is_global() && g.abi_tag && !x.abi_tag)))
             /* a local's, a second tag, or a tag the member's declaration
                lacks (clang: it must precede the definition) */
             return not_supported_because(
@@ -2283,7 +2284,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "_Thread_local applies only to a variable",
                               "ext.clang");
         if (!s.cxx_thread_local && !s.static_ && !s.extern_ &&
-            m.qualifier.global() && at_block_scope())
+            m.qualifier.is_global() && at_block_scope())
             return ill_formed(declaration,
                               "a _Thread_local variable at block scope is "
                               "declared static",
@@ -2291,7 +2292,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* (an earlier declaration without it) */
         if (!x.c11_thread_local && !specialization_declares_member &&
             !variable_instantiating &&
-            (!m.qualifier.global() ||
+            (!m.qualifier.is_global() ||
              x.first_declaration != x.last_declaration))
             return thread_local_mismatch(declaration);
         x.c11_thread_local = true;
@@ -2345,7 +2346,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        different one is clang's error */
     if (r == AnalysisResult::WellFormed && m.asm_label && !register_variable) {
         Entity &x = entity_table[declared_entity];
-        if (s.typedef_ || x.automatic || !m.qualifier.global() ||
+        if (s.typedef_ || x.automatic || !m.qualifier.is_global() ||
             m.qualified_namespace ||
             (x.kind != Entity::Kind::Function &&
              x.kind != Entity::Kind::Variable))

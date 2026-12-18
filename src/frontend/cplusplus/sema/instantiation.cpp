@@ -1197,7 +1197,8 @@ bool SemanticAnalysis::specializes_with_member_class(SyntaxRef specifier,
     sema::Scope outer = c.enclosing();
     while (outer.class_scope() && !entity_table[outer].instantiation)
         outer = outer.parent();
-    if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType)
+    if (outer.is_global() ||
+        entity_table[outer].kind != Entity::Kind::ClassType)
         return false;
     uint32_t name = c.name();
     auto punctuator = [&](TokenIndex t, PreprocessingOpOrPunc a,
@@ -1306,13 +1307,15 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
     if (define_deferred_member_class(c, true))
         return;
     sema::Scope outer = declaring_scope(c);
-    if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType)
+    if (outer.is_global() ||
+        entity_table[outer].kind != Entity::Kind::ClassType)
         return;
     /* (X<T>::Y::Z: Y a member class of the specialization, at any depth,
        X<T>::Y::W::Z) */
     while (outer.class_scope() && !entity_table[outer].instantiation)
         outer = outer.parent();
-    if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType ||
+    if (outer.is_global() ||
+        entity_table[outer].kind != Entity::Kind::ClassType ||
         !entity_table[outer].instantiation)
         return;
     uint32_t index = entity_table[outer].instantiation.index();
@@ -2128,7 +2131,7 @@ void SemanticAnalysis::note_inert_candidates()
         if (x.kind == Entity::Kind::Variable) {
             /* (a static data member's destructor is asked for) */
             if (!x.defined || x.nonstatic_member || x.automatic ||
-                x.enclosing.global())
+                x.enclosing.is_global())
                 emitted_inert[f] = Inert::Always;
             continue;
         }
@@ -2173,7 +2176,7 @@ bool SemanticAnalysis::emitted_functions_needed()
         if (x.kind != Entity::Kind::Function || !x.member_definition_needed)
             emitted_candidates[kept++] = f;
         if (x.kind == Entity::Kind::Variable && x.defined &&
-            !x.nonstatic_member && !x.automatic && !x.enclosing.global() &&
+            !x.nonstatic_member && !x.automatic && !x.enclosing.is_global() &&
             entity_table[x.enclosing].kind == Entity::Kind::ClassType) {
             marked = static_member_destructor_needed(x.type) || marked;
             continue;
@@ -2254,7 +2257,7 @@ bool SemanticAnalysis::early_instantiation_changed() const
         const Entity &x = entity_table[EntityIndex{static_cast<uint32_t>(i)}];
         /* an inline namespace joins its enclosing one's search */
         if (x.kind == Entity::Kind::NamespaceEntity && x.inline_ &&
-            !x.enclosing.global() &&
+            !x.enclosing.is_global() &&
             x.enclosing.index().index() < prefix_entities)
             return true;
     }
@@ -2573,7 +2576,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     /* ([dcl.constexpr]/1: a static data member declared constexpr is
        inline) */
     bool constexpr_member =
-        s.constexpr_ && !t.enclosing.global() &&
+        s.constexpr_ && !t.enclosing.is_global() &&
         entity_table[t.enclosing].kind == Entity::Kind::ClassType;
     entity_table[e].inline_ = !explicit_ || s.inline_ || constexpr_member;
     entity_table[e].constexpr_ = s.constexpr_;

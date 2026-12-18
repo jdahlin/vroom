@@ -2380,7 +2380,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                 q, "dcl.meaning",
                 "a qualified declarator naming this kind of entity");
         VTRY(r, declarator_qualifier(q.nested_name_specifier(), m));
-        if (m.destructor && m.qualifier.global())
+        if (m.destructor && m.qualifier.is_global())
             return not_supported_because(
                 q, "class.dtor", "a destructor qualified by a namespace");
         if (destructor_id) {
@@ -2402,7 +2402,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             i = 3;
         /* the suffixes are the member's: a cv-qualifier-seq may follow one
            of a class */
-        in_member_declarator = !m.qualifier.global();
+        in_member_declarator = !m.qualifier.is_global();
         /* [basic.lookup.qual]/3: "In a declaration in which the declarator-id
            is a qualified-id, names used before the qualified-id being declared
            are looked up in the defining namespace scope; names following the
@@ -2411,10 +2411,10 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            member template defined outside its class, [temp.mem]/1: the
            member's template-parameters' scope, whose enclosing scope is
            the class's, [temp.local]) */
-        if (!m.qualifier.global() &&
+        if (!m.qualifier.is_global() &&
             entity_table[scope_before].enclosing == m.qualifier)
             current_scope = scope_before;
-        else if (!m.qualifier.global() &&
+        else if (!m.qualifier.is_global() &&
                  entity_table[scope_before].template_scope &&
                  entity_table[m.qualifier].instantiation) {
             /* (a member template's definition instantiated for a
@@ -2422,7 +2422,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                scope inside that specialization, [temp.local]) */
             entity_table[scope_before].enclosing = m.qualifier;
             current_scope = scope_before;
-        } else if (!m.qualifier.global())
+        } else if (!m.qualifier.is_global())
             current_scope = m.qualifier;
         else if (entity_table[scope_before].kind == Entity::Kind::BlockScope &&
                  entity_table[scope_before].enclosing == m.namespace_qualifier)

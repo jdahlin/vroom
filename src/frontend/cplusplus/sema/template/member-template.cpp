@@ -190,7 +190,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
                                    "temp.mem");
     if (!m.has_id)
         return not_supported_because(n, "temp.mem", "no declarator-id");
-    if (!m.qualifier.global() || m.qualified_namespace)
+    if (!m.qualifier.is_global() || m.qualified_namespace)
         return not_supported_because(n, "temp.mem",
                                      "a qualified declarator-id");
     if (m.destructor)

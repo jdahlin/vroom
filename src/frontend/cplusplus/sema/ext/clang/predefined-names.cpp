@@ -586,7 +586,7 @@ static void join_element(SemanticAnalysis &a, SyntaxElement e, OwnedBuffer &out)
    C<T, U>), 0 if none */
 static EntityIndex enclosing_specialization(SemanticAnalysis &a, EntityIndex f)
 {
-    for (sema::Scope e = a.declaring_scope(f); !e.global(); e = e.parent())
+    for (sema::Scope e = a.declaring_scope(f); !e.is_global(); e = e.parent())
         if (a.entity_table[e].kind == Entity::Kind::ClassType &&
             a.entity_table[e].instantiation && a.specialized_template(e))
             return e;
@@ -1047,7 +1047,7 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
        table) */
     const Entity x = a.entity_table[f];
     if (!x.nonstatic_member && x.kind == Entity::Kind::Function &&
-        !x.enclosing.global() &&
+        !x.enclosing.is_global() &&
         a.entity_table[x.enclosing].kind == Entity::Kind::ClassType)
         append(out, "static ");
     if (x.virtual_)

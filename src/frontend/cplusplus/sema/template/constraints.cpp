@@ -156,7 +156,7 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     EntityIndex named = {};
     if (name_at) {
         VTRY_VALUE(ns, nested_name_specifier(written.first));
-        if (ns.entity.global())
+        if (ns.entity.is_global())
             return not_supported_because(
                 q, "temp.param", "a type-constraint with an unknown qualifier");
         LookupResult found =
@@ -957,7 +957,7 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
             type = QualifiedType::make(stand.type, cv_none);
         } else {
             const Entity &x = entity_table[bound];
-            if (depth > 8 || !x.first_declaration || x.enclosing.global() ||
+            if (depth > 8 || !x.first_declaration || x.enclosing.is_global() ||
                 entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
                 !entity_table[x.enclosing].instantiation)
                 continue;
@@ -1273,7 +1273,7 @@ EntityIndex SemanticAnalysis::constraint_name(sema::Scope scope,
         return {};
     for (sema::Scope s = scope;; s = s.parent()) {
         EntityIndex e = entity_table.find(s, name);
-        if (e || s.global())
+        if (e || s.is_global())
             return e;
     }
 }
@@ -1283,12 +1283,13 @@ EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
 {
     for (sema::Scope s = scope;; s = s.parent()) {
         EntityIndex e{};
-        if (s.global() || entity_table[s].kind == Entity::Kind::NamespaceEntity)
+        if (s.is_global() ||
+            entity_table[s].kind == Entity::Kind::NamespaceEntity)
             e = index_of(
                 lookup_in_namespace(s, name, LookupFilter::Scopes).entity);
         else
             e = entity_table.find(s, name);
-        if (e || s.global())
+        if (e || s.is_global())
             return e;
     }
 }
@@ -1297,7 +1298,7 @@ EntityIndex SemanticAnalysis::constraint_concept(sema::Scope scope,
                                                  TokenIndex i) const
 {
     EntityIndex e = constraint_name(scope, i);
-    if (!e && !scope.global() &&
+    if (!e && !scope.is_global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && concept_of(declared_or_none(e)))
@@ -1329,7 +1330,7 @@ EntityIndex SemanticAnalysis::constraint_class_template(sema::Scope scope,
                                                         TokenIndex i) const
 {
     EntityIndex e = constraint_name(scope, i);
-    if (!e && !scope.global() &&
+    if (!e && !scope.is_global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && class_template_of(declared_or_none(e)))
@@ -1346,7 +1347,7 @@ Optional<sema::Class> SemanticAnalysis::constraint_class(sema::Scope scope,
                                                          TokenIndex i) const
 {
     EntityIndex e = constraint_name(scope, i);
-    if (!e && !scope.global() &&
+    if (!e && !scope.is_global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && entity_table[e].kind == Entity::Kind::ClassType)

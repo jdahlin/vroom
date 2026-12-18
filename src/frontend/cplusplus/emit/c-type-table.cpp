@@ -549,7 +549,7 @@ void CTypeTable::debug_scope(EntityIndex e, common::Buffer *out) const
 void CTypeTable::debug_class_name(EntityIndex e, common::Buffer *out)
 {
     const Entity x = analysis.entity_table[e];
-    if (!x.enclosing.global() &&
+    if (!x.enclosing.is_global() &&
         analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType) {
         debug_class_name(x.enclosing, out);
         common::buffer_string_append(out, "::");

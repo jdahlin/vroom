@@ -88,7 +88,7 @@ bool indirect_parameter(EntityIndex e)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
-    return x.kind == Entity::Kind::Variable && !x.enclosing.global() &&
+    return x.kind == Entity::Kind::Variable && !x.enclosing.is_global() &&
            analysis.entity_table[x.enclosing].kind ==
                Entity::Kind::BlockScope &&
            analysis.entity_table[x.enclosing].parameter_scope &&

@@ -45,7 +45,7 @@ class Scope : public Node
     {
         return a.id == b.id;
     }
-    bool global() const
+    bool is_global() const
     {
         return !id;
     }

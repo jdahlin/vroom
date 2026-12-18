@@ -52,7 +52,7 @@ bool SemanticAnalysis::this_outside_local_class() const
         pointee.entity == scope_of(defining_class))
         return false;
     for (sema::Scope s = entity_table[scope_of(defining_class)].enclosing;
-         !s.global(); s = s.parent()) {
+         !s.is_global(); s = s.parent()) {
         if (entity_table[s].kind == Entity::Kind::Function)
             return entity_table[s].enclosing == pointee.entity;
         if (s == pointee.entity)
@@ -954,7 +954,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         VTRY(qr,
              nested_name_specifier(qualifier, false, false, optional_scope(c))
                  .into(qscope));
-        if (!qscope.global && !qscope.dependent && !qscope.entity.global() &&
+        if (!qscope.global && !qscope.dependent && !qscope.entity.is_global() &&
             entity_table[qscope.entity].kind == Entity::Kind::Enumeration) {
             /* [expr.ref]/6.2, [dcl.enum]/10: E1.Enum::e names the
                enumerator e, E1 evaluated first (TLI.ReciprocalEstimate::
@@ -974,14 +974,14 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         if (!qscope.dependent &&
             entity_table[c].kind == Entity::Kind::ClassType &&
             (qscope.global ||
-             (!qscope.entity.global() && entity_table[qscope.entity].kind ==
-                                             Entity::Kind::NamespaceEntity)))
+             (!qscope.entity.is_global() && entity_table[qscope.entity].kind ==
+                                                Entity::Kind::NamespaceEntity)))
             return ill_formed(n,
                               "a qualified member name of a namespace names "
                               "no member of the object's class",
                               "expr.ref");
         require_complete(declared_or_none(qscope.entity));
-        if (qscope.global || qscope.dependent || qscope.entity.global() ||
+        if (qscope.global || qscope.dependent || qscope.entity.is_global() ||
             entity_table[qscope.entity].kind != Entity::Kind::ClassType ||
             !entity_table[qscope.entity].details().size)
             return not_supported_because(n, "expr.ref",
@@ -1198,7 +1198,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
 bool SemanticAnalysis::lexically_enclosed_in(sema::Class inner,
                                              sema::Class outer) const
 {
-    for (sema::Scope c = inner.enclosing(); !c.global(); c = c.parent())
+    for (sema::Scope c = inner.enclosing(); !c.is_global(); c = c.parent())
         if (c == outer)
             return true;
     return false;

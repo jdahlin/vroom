@@ -104,7 +104,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         return r;
     /* [basic.def]/2: extern without an initializer declares the template
        without defining it */
-    if (s.extern_ && !has_init && m.qualifier.global() &&
+    if (s.extern_ && !has_init && m.qualifier.is_global() &&
         declaration.is(SyntaxKind::SimpleDeclaration)) {
         /* [dcl.constexpr]/9: "a constexpr specifier used in an object
            declaration declares the object as const.  Such an object ...
@@ -117,7 +117,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         has_definition = false;
     }
     if (!m.has_id || m.qualified_namespace || !s.has_type || s.typedef_ ||
-        (s.extern_ && (has_init || !m.qualifier.global() ||
+        (s.extern_ && (has_init || !m.qualifier.is_global() ||
                        !declaration.is(SyntaxKind::SimpleDeclaration))) ||
         s.declares_enumeration ||
         (s.gnu_flags.without(GnuFlag::DefaultVisibility)) || s.aligned ||
@@ -139,7 +139,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     uint32_t name = tokens.identifier(m.id);
     /* [temp.mem]/1: out-of-class definition of a static data member template */
     /* (without an initializer too: a definition, [basic.def]/2) */
-    if (!m.qualifier.global()) {
+    if (!m.qualifier.is_global()) {
         if (entity_table[m.qualifier].kind != Entity::Kind::ClassType)
             return not_supported_because(n, "temp.pre",
                                          "a qualified variable template other "

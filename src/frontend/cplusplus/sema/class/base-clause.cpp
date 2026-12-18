@@ -1046,7 +1046,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             bool accessible = false;
             /* [class.access.nest]/1: a nested class is a member and has the
                same access rights as any other member. */
-            for (sema::Scope s = scope_of(cur); !s.global() && !accessible;
+            for (sema::Scope s = scope_of(cur); !s.is_global() && !accessible;
                  s = s.parent())
                 if (s == c)
                     accessible = true;
@@ -1465,7 +1465,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
         bool inside = in_friend_of(cur_class);
         bool derived = inside || friend_of_derived;
         for (sema::Scope enc = scope_of(access_enclosing_class());
-             !enc.global(); enc = enc.parent()) {
+             !enc.is_global(); enc = enc.parent()) {
             if (entity_table[enc].kind != Entity::Kind::ClassType)
                 continue;
             if (enc == cur_class.scope()) {

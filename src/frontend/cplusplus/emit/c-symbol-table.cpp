@@ -60,7 +60,7 @@ void CSymbolTable::qualified_entity_name(EntityIndex e,
                                          common::Buffer *out) const
 {
     const Entity &x = analysis.entity_table[e];
-    if (!x.enclosing.global() &&
+    if (!x.enclosing.is_global() &&
         analysis.entity_table[x.enclosing].kind != Entity::Kind::Function) {
         qualified_entity_name(x.enclosing, out);
         common::buffer_string_append(out, "::");
@@ -324,14 +324,14 @@ uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
     if (x.kind == Entity::Kind::Variable && is_reference(x.type))
         cc::ast_builder_symbol_debug_kind(c, s, reference_debug_kind(x.type));
     /* (a member's scope is its class, which entries do not nest in yet) */
-    if (!x.enclosing.global() && analysis.entity_table[x.enclosing].kind ==
-                                     Entity::Kind::NamespaceEntity) {
+    if (!x.enclosing.is_global() && analysis.entity_table[x.enclosing].kind ==
+                                        Entity::Kind::NamespaceEntity) {
         OwnedBuffer scope;
         debug_scope(e, scope.get());
         cc::ast_builder_symbol_debug_scope(c, s, scope.data(), scope.size());
     }
     /* -g: a class's member is declared in its class (complete: type()) */
-    if (cc::ast_builder_debugging(c) && !x.enclosing.global() &&
+    if (cc::ast_builder_debugging(c) && !x.enclosing.is_global() &&
         analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
         analysis.entity_table[x.enclosing].defined)
         cc::ast_builder_symbol_debug_class(

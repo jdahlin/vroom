@@ -1266,7 +1266,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                 continue;
             /* an implicit member has no declaration: its class's */
             TokenIndex declared = declaring_token(declared_of(c.function));
-            if (!declared && !entity_table[c.function].enclosing.global())
+            if (!declared && !entity_table[c.function].enclosing.is_global())
                 declared = declaring_token(
                     declared_of(entity_table[c.function].enclosing));
             SourceLocation here = tokens.location(declared);

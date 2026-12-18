@@ -1861,7 +1861,7 @@ SyntaxElement SemanticAnalysis::address_of_overload_set(SyntaxElement e)
         size_t errors = diagnostics.error_count;
         if (nested_name_specifier(first_element(named.elements()))
                     .into(scope) == AnalysisResult::WellFormed &&
-            !scope.entity.global() && diagnostics.error_count == errors)
+            !scope.entity.is_global() && diagnostics.error_count == errors)
             x = lookup_qualified(
                 scope.entity,
                 tokens.identifier(last_element(named.elements()).token()),
@@ -4428,7 +4428,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     if (called && !entity_table[called].constexpr_ &&
         !(entity_table[called].virtual_ &&
           tokens.files.behavior.edition >= StandardEdition::Cplusplus20) &&
-        !(!entity_table[called].enclosing.global() &&
+        !(!entity_table[called].enclosing.is_global() &&
           entity_table[entity_table[called].enclosing].details().lambda) &&
         !(entity_table[called].details().gnu_builtin_row &&
           gnu_builtin_at(entity_table[called].details().gnu_builtin_row).fold !=
@@ -4767,7 +4767,7 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
     /* an earlier default member initializer made it immediate */
     if (!function_state.function && owner && entity_table[owner].immediate)
         return AnalysisResult::WellFormed;
-    if (owner && !entity_table[owner].enclosing.global() &&
+    if (owner && !entity_table[owner].enclosing.is_global() &&
         entity_table[entity_table[owner].enclosing].details().lambda &&
         !entity_table[owner].immediate) {
         entity_table[owner].immediate = true;

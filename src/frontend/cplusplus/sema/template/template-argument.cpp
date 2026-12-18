@@ -1734,7 +1734,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
     /* (a static member of a class is such an object or function too:
        [class.static]; a non-static one has no address without an object) */
     bool static_member = false;
-    if (!x.enclosing.global() &&
+    if (!x.enclosing.is_global() &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType)
         static_member = !x.nonstatic_member;
     /* [temp.arg.nontype]/2 (C++17): an object of static storage duration
@@ -1742,7 +1742,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        function, the argument of CopyEscapedRaw<replacement>) */
     bool local_static =
         x.kind == Entity::Kind::Variable && !x.automatic &&
-        !x.cxx_thread_local && !x.enclosing.global() &&
+        !x.cxx_thread_local && !x.enclosing.is_global() &&
         !is_namespace(declared_or_none(x.enclosing)) &&
         entity_table[x.enclosing].kind != Entity::Kind::ClassType;
     /* [impl.clang] (of a function that is no specialization and not
@@ -2229,7 +2229,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
                 cv_none);
             return AnalysisResult::WellFormed;
         }
-        if (!scope.entity.global() &&
+        if (!scope.entity.is_global() &&
             !is_namespace(declared_or_none(scope.entity)) &&
             entity_table[scope.entity].kind != Entity::Kind::ClassType)
             return not_supported_because(

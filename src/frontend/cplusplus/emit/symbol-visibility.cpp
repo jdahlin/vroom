@@ -164,7 +164,7 @@ Optional<SymbolVisibility> VisibilityRules::of_entity(EntityIndex e) const
            member function whatever its class says, one at namespace
            scope unless its namespace has a visibility attribute */
         bool member =
-            !x.enclosing.global() &&
+            !x.enclosing.is_global() &&
             analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType;
         /* [impl.clang]: a member of an explicitly instantiated class
            specialization whose class has a visibility attribute (the

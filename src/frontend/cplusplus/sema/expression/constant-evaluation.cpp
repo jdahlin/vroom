@@ -2830,10 +2830,10 @@ bool SemanticAnalysis::captured_reference_outside(
 bool SemanticAnalysis::closure_this(const Entity &e) const
 {
     sema::Scope scope = e.enclosing;
-    while (!scope.global() &&
+    while (!scope.is_global() &&
            entity_table[scope].kind != Entity::Kind::ClassType)
         scope = scope.parent();
-    return !scope.global() && entity_table[scope].details().lambda;
+    return !scope.is_global() && entity_table[scope].details().lambda;
 }
 
 /* the complete object the pointer p points into or past, as a key: an
@@ -3206,7 +3206,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                         t.kind != Type::Kind::Enumeration)
                         continue;
                     for (sema::Scope c2 = declaring_scope(t.entity);
-                         !c2.global(); c2 = c2.parent())
+                         !c2.is_global(); c2 = c2.parent())
                         if (entity_table[c2].kind == Entity::Kind::ClassType &&
                             !entity_table[c2].name &&
                             !entity_table[c2].details().lambda &&
@@ -10206,7 +10206,7 @@ Constness SemanticAnalysis::evaluate_allocation_call(
 {
     handled = false;
     const Entity &e = entity_table[called];
-    if (e.kind != Entity::Kind::Function || !e.enclosing.global() ||
+    if (e.kind != Entity::Kind::Function || !e.enclosing.is_global() ||
         !e.operator_function)
         return Constness::Unknown;
     const AllocationFunction kind = e.details().allocation;
@@ -10224,7 +10224,7 @@ Constness SemanticAnalysis::evaluate_allocation_call(
         if (kind == AllocationFunction::Delete)
             wanted = "deallocate";
         if (!state.function || !named(declared_of(state.function), wanted) ||
-            caller.enclosing.global() ||
+            caller.enclosing.is_global() ||
             !named(declared_of(specialized_template(caller.enclosing)),
                    "allocator")) {
             /* (a potential evaluation of a constexpr function's body does
@@ -10435,7 +10435,8 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
        function": evaluated, and not a constant expression where its body
        is not one */
     bool call_operator = false;
-    if (!e.enclosing.global() && entity_table[e.enclosing].details().lambda) {
+    if (!e.enclosing.is_global() &&
+        entity_table[e.enclosing].details().lambda) {
         EntityIndex declared =
             entity_table[e.enclosing].details().call_operator;
         /* (before C++17 no lambda's is constexpr) */
@@ -10451,8 +10452,9 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
        operator is": its body, the call operator's call, is evaluated and
        is not a constant expression where the call operator's is not */
     bool invoker =
-        !e.enclosing.global() && entity_table[e.enclosing].details().lambda &&
-        !call_operator && !e.nonstatic_member && !e.implicit &&
+        !e.enclosing.is_global() &&
+        entity_table[e.enclosing].details().lambda && !call_operator &&
+        !e.nonstatic_member && !e.implicit &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
     bool implicit_constexpr =
         call_operator || invoker ||
@@ -10496,7 +10498,7 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
         /* [expr.prim.lambda.closure]/4: a closure's function call operator
            is constexpr if it satisfies those rules, not decided yet; its
            conversion function and the function it returns (/11) too */
-        if (!e.enclosing.global() &&
+        if (!e.enclosing.is_global() &&
             entity_table[e.enclosing].details().lambda &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus17)
             return CONST_UNKNOWN;
@@ -10542,7 +10544,7 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
     /* an implicitly-declared default constructor's default member initializers
        with a location builtin were folded at the wrong place; an explicitly
        defaulted one (S() = default;) is folded at its declaration */
-    if (e.implicit && !e.defaulted && !e.enclosing.global()) {
+    if (e.implicit && !e.defaulted && !e.enclosing.is_global()) {
         const Entity &k = entity_table[e.enclosing];
         for (sema::Field member_index : members_of(k))
             if (entity_table[member_index].initializer_located)

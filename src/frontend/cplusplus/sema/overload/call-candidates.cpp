@@ -295,7 +295,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
        be a base class's, found through a using-declaration of the object's
        class; the implicit object argument converts to that base class, which
        is ill-formed when it is an ambiguous base. */
-    if (object && x.nonstatic_member && !x.enclosing.global() &&
+    if (object && x.nonstatic_member && !x.enclosing.is_global() &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
         object_class && object_class != x.enclosing &&
         entity_table[object_class].kind == Entity::Kind::ClassType) {

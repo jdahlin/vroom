@@ -96,7 +96,7 @@ EntityIndex Entities::find_c_linkage(uint32_t name, Entity::Kind kind) const
         EntityIndex at = c_linkage[i - 1];
         const Entity &e = entries[at];
         if (at.index() < count && e.kind == kind &&
-            (e.enclosing.global() ||
+            (e.enclosing.is_global() ||
              entries[e.enclosing].kind == Entity::Kind::NamespaceEntity) &&
             (!found || at < found))
             found = at;
@@ -222,7 +222,7 @@ void Entities::add_declaration(EntityIndex e, SyntaxRef node)
     else
         record.first_declaration = index;
     record.last_declaration = index;
-    if (record.enclosing.global() ||
+    if (record.enclosing.is_global() ||
         records[record.enclosing].kind != Entity::Kind::ClassType)
         visible_changes++;
 }

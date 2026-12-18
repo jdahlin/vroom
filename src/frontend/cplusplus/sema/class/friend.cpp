@@ -885,7 +885,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                                    "declares a function",
                                    "class.friend");
     /* /6: "the function name is unqualified" */
-    if (defines && (!m.qualifier.global() || m.qualified_namespace))
+    if (defines && (!m.qualifier.is_global() || m.qualified_namespace))
         return ill_formed_at_token(m.id,
                                    "a function defined in a friend "
                                    "declaration has an unqualified name",
@@ -893,7 +893,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     /* [temp.friend]/1: a qualified name that only function templates
        declare names the specialization of one that the type picks */
     if (!defines && !no_type && m.has_id &&
-        (!m.qualifier.global() || m.qualified_namespace)) {
+        (!m.qualifier.is_global() || m.qualified_namespace)) {
         Optional<sema::Scope> in = optional_scope(m.qualifier);
         if (!in)
             in = m.namespace_qualifier;
@@ -912,7 +912,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                 return friend_specialization(c, n, leading);
         }
     }
-    if (m.qualified_namespace && m.qualifier.global()) {
+    if (m.qualified_namespace && m.qualifier.is_global()) {
         /* (an operator function names its operator as a plain function
            its name: LLVM's friend raw_ostream &llvm::operator<<) */
         if (!m.has_id ||
@@ -925,7 +925,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                                          "not a plain named function");
         return qualified_friend_function(c, n, m, type);
     }
-    if (!m.qualifier.global() && m.has_id)
+    if (!m.qualifier.is_global() && m.has_id)
         return friend_member_function(c, n, m, type, no_type, s.constexpr_);
     if (no_type)
         return not_supported_because(
@@ -933,7 +933,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
             "an unqualified friend function declared without a type");
     /* an operator function ([over.oper]: its declaration's checks are
        operator_function_declaration's), not an allocation function */
-    if (!m.has_id || !m.qualifier.global() || m.qualified_namespace ||
+    if (!m.has_id || !m.qualifier.is_global() || m.qualified_namespace ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
         function_qualified() ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
@@ -1111,7 +1111,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
            declaration of a name no enclosing scope declares) */
         bool microsoft_unjudged = false;
         if (tokens.files.behavior.microsoft_compatibility) {
-            for (sema::Scope outer = declaring_scope(space); !outer.global();
+            for (sema::Scope outer = declaring_scope(space); !outer.is_global();
                  outer = outer.parent())
                 if (microsoft_friend_redeclares(outer, name, type))
                     microsoft_unjudged = true;
@@ -1780,7 +1780,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
             "a qualified friend naming a non-function, such as a template or a "
             "name brought by using");
     for (sema::Scope y = scope_at(in); y != scope; y = y.parent())
-        if (y.global() || !entity_table[y].inline_)
+        if (y.is_global() || !entity_table[y].inline_)
             return not_supported_because(n, "dcl.meaning",
                                          "a qualified friend naming a member "
                                          "of a non-inline nested namespace");

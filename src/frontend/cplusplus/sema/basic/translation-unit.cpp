@@ -240,7 +240,7 @@ bool SemanticAnalysis::unit_local_uncached(sema::Declared e) const
         const Entity &x = declared_of(k).entity();
         if (x.kind == Entity::Kind::ClassType &&
             !x.details().closure_variable) {
-            bool namespace_scope = x.enclosing.global() ||
+            bool namespace_scope = x.enclosing.is_global() ||
                                    declared_of(x.enclosing).entity().kind ==
                                        Entity::Kind::NamespaceEntity;
             if (x.details().lambda && namespace_scope)
@@ -306,8 +306,9 @@ bool SemanticAnalysis::type_without_external_linkage(QualifiedType t,
            translation unit could write (for a template argument) */
         if (arguments && !x.name && !x.details().linkage_name &&
             !x.details().lambda &&
-            (x.enclosing.global() || declared_of(x.enclosing).entity().kind ==
-                                         Entity::Kind::NamespaceEntity))
+            (x.enclosing.is_global() ||
+             declared_of(x.enclosing).entity().kind ==
+                 Entity::Kind::NamespaceEntity))
             return true;
         /* [basic.link]/4 (clang's template argument list linkage): a class
            template specialization has the weakest linkage of its template
@@ -853,7 +854,7 @@ AnalysisResult SemanticAnalysis::find_prior_declaration(
                     "a qualified redeclaration through a "
                     "using declaration or directive");
             for (sema::Scope y = in; y != scope; y = y.parent())
-                if (y.global() || !y.entity().inline_)
+                if (y.is_global() || !y.entity().inline_)
                     return ill_formed_at_token(
                         id,
                         "the nested-name-specifier of a declarator-id shall "
@@ -896,7 +897,7 @@ AnalysisResult SemanticAnalysis::find_prior_declaration(
            declared with the same name as a variable in global scope, unless
            both declarations denote the same entity" (a global variable of
            C language linkage is the variable this one redeclares) */
-        if (c_language && !scope.global() &&
+        if (c_language && !scope.is_global() &&
             is_namespace(declared_or_none(scope)) &&
             (kind == Entity::Kind::Function || kind == Entity::Kind::Variable))
             if (EntityIndex g = global_scope().bound(name))
@@ -1232,7 +1233,7 @@ AnalysisResult SemanticAnalysis::declare(
                 const Entity &m = declared_of(k).entity();
                 if (m.kind == Entity::Kind::ClassType && !m.name &&
                     !m.details().linkage_name && !m.details().lambda &&
-                    !m.enclosing.global() &&
+                    !m.enclosing.is_global() &&
                     declared_of(m.enclosing).entity().kind ==
                         Entity::Kind::ClassType &&
                     declared_of(m.enclosing).entity().linkage_of_name ==

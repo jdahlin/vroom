@@ -1391,7 +1391,7 @@ Optional<sema::Class> SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
     unsupported.resize(u);
     if (r != AnalysisResult::WellFormed || scope.dependent || scope.global)
         return {};
-    if (scope.entity.global() ||
+    if (scope.entity.is_global() ||
         entity_table[scope.entity].kind != Entity::Kind::ClassType ||
         !entity_table[scope.entity].details().size)
         return {};

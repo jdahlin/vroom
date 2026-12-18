@@ -1630,7 +1630,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         /* [expr.prim.id.qual]/2 with [basic.lookup.qual]/1: after an
            enumeration's nested-name-specifier only its enumerators are
            named, and an enumerator is no class, namespace or enumeration */
-        if (qualified && !scope.entity.global() &&
+        if (qualified && !scope.entity.is_global() &&
             scope.entity.entity().kind == Entity::Kind::Enumeration)
             return ill_formed_at_token(t,
                                        "the name found before :: shall "
@@ -1795,7 +1795,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                         open = true;
                 /* (a member class is left refused: of a class template's
                    specialization its use is a hard error, [impl.clang]) */
-                bool member = !x.enclosing.global() &&
+                bool member = !x.enclosing.is_global() &&
                               declared_of(x.enclosing).entity().kind ==
                                   Entity::Kind::ClassType;
                 if (substituting && !open && !member &&

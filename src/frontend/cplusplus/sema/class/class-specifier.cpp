@@ -101,7 +101,7 @@ void SemanticAnalysis::abandon(sema::Class c)
 
 bool SemanticAnalysis::is_local_class(sema::Declared c) const
 {
-    for (sema::Scope s = declaring_scope(c); !s.global(); s = s.parent())
+    for (sema::Scope s = declaring_scope(c); !s.is_global(); s = s.parent())
         if (!s.namespace_scope() &&
             entity_table[s].kind != Entity::Kind::ClassType)
             return true;
@@ -1164,7 +1164,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         /* (not for a template's member class: [temp.dep]'s bases are not
            looked into here) */
         bool templated = specialization != 0;
-        for (sema::Scope k = cls.enclosing(); !k.global() && !templated;
+        for (sema::Scope k = cls.enclosing(); !k.is_global() && !templated;
              k = k.parent())
             templated = entity_table[k].instantiation != 0;
         if (head_qualifier && !templated)
@@ -1507,7 +1507,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (body.function_definition().function_body().defaulted() ||
                 in_main_file(body.first_token()))
                 return false;
-            for (sema::Scope e = cls; !e.global(); e = e.parent())
+            for (sema::Scope e = cls; !e.is_global(); e = e.parent())
                 if (entity_table[e].kind == Entity::Kind::Function)
                     return false;
             ordinary = true;
@@ -2421,7 +2421,7 @@ bool SemanticAnalysis::accessible(sema::Declared member,
          entity_table[naming].instantiation) ||
         (object_class && object_class->instantiated()))
         argument_named = true;
-    for (sema::Scope k = scope_of(current_class()); !k.global();
+    for (sema::Scope k = scope_of(current_class()); !k.is_global();
          k = k.parent()) {
         const Entity &c = entity_table[k];
         if (c.kind != Entity::Kind::ClassType)
@@ -3038,7 +3038,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                 SyntaxKind::MemberDeclaration) &&
         abbreviated_function(node)) {
         sema::Scope top = c.enclosing();
-        while (!top.global() &&
+        while (!top.is_global() &&
                entity_table[top].kind == Entity::Kind::ClassType)
             top = top.parent();
         if (top.namespace_scope())
@@ -3858,7 +3858,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
     OwnedArray<ParameterMeaning> parameters;
     for (const ParameterMeaning &p : function_parameters)
         parameters.append(p);
-    if (!m.has_id || !m.qualifier.global())
+    if (!m.has_id || !m.qualifier.is_global())
         return not_supported_because(
             declaration, "class.mem",
             "a member declarator with no name or a qualified name");
@@ -3869,7 +3869,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         return not_supported_because(declaration, "dcl.align",
                                      "a member alignment above 2^28");
     if (m.gnu_flags.has(GnuFlag::MsProperty) && m.has_id &&
-        m.qualifier.global() && !s.typedef_ && !s.static_ && !s.extern_ &&
+        m.qualifier.is_global() && !s.typedef_ && !s.static_ && !s.extern_ &&
         !s.inline_)
         return held_property(declaration, c, m.id);
     /* [ext:gnu_asm_labels] a member's: not yet */
@@ -4297,7 +4297,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         if (function.name() && named(declared_of(e), "current") &&
             named(c, "source_location")) {
             sema::Scope around = c.enclosing();
-            while (!around.global() && entity_table[around].inline_)
+            while (!around.is_global() && entity_table[around].inline_)
                 around = around.parent();
             if (around.std_namespace())
                 entity_table[function].immediate = false;

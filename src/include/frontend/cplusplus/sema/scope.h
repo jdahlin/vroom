@@ -11,13 +11,13 @@ namespace cplusplus::sema
 
 inline uint32_t Scope::name() const
 {
-    if (global())
+    if (is_global())
         return 0;
     return entity().name;
 }
 inline Scope Scope::parent() const
 {
-    if (global())
+    if (is_global())
         return *this;
     const SemanticAnalysis &analysis = current_analysis();
     return analysis.entity_table[id].enclosing;
@@ -40,11 +40,11 @@ inline bool Scope::bound_by_using(uint32_t name) const
 }
 inline bool Scope::namespace_scope() const
 {
-    return global() || entity().kind == Entity::Kind::NamespaceEntity;
+    return is_global() || entity().kind == Entity::Kind::NamespaceEntity;
 }
 inline bool Scope::class_scope() const
 {
-    return !global() && entity().kind == Entity::Kind::ClassType;
+    return !is_global() && entity().kind == Entity::Kind::ClassType;
 }
 inline Scope Scope::innermost_namespace() const
 {
@@ -55,7 +55,7 @@ inline Scope Scope::innermost_namespace() const
 }
 inline bool Scope::inline_namespace() const
 {
-    return !global() && namespace_scope() && entity().inline_;
+    return !is_global() && namespace_scope() && entity().inline_;
 }
 inline Scope Scope::outside_inline_namespaces() const
 {
@@ -69,13 +69,13 @@ inline bool Scope::encloses(Scope inner) const
     for (;; inner = inner.parent()) {
         if (inner == *this)
             return true;
-        if (inner.global())
+        if (inner.is_global())
             return false;
     }
 }
 inline bool Scope::within_unnamed_namespace() const
 {
-    for (Scope at = *this; !at.global(); at = at.parent())
+    for (Scope at = *this; !at.is_global(); at = at.parent())
         if (at.namespace_scope() && !at.name())
             return true;
     return false;

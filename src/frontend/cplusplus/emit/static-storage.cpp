@@ -306,7 +306,7 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
        members, then the other constexpr variables (copies of those), then
        the rest */
     bool member_of_specialization =
-        x.instantiation || (!x.enclosing.global() &&
+        x.instantiation || (!x.enclosing.is_global() &&
                             analysis.entity_table[x.enclosing].instantiation);
     if (x.details().gnu_priority) {
         /* [ext:gnu_attributes] init_priority(N): [impl.clang] the

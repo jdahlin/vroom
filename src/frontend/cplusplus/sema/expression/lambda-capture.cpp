@@ -170,7 +170,7 @@ SemanticAnalysis::enclosing_capture_type(sema::Declared e_declared,
             break;
         }
         bool declared_inside = false;
-        for (sema::Scope s = scope_at(owner); !s.global(); s = s.parent())
+        for (sema::Scope s = scope_at(owner); !s.is_global(); s = s.parent())
             if (s == l.closure)
                 declared_inside = true;
         if (declared_inside)

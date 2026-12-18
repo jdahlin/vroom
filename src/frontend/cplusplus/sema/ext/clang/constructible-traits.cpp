@@ -143,7 +143,7 @@ bool SemanticAnalysis::default_initializer_pending(sema::Class c) const
     }
     if (!has)
         return false;
-    for (sema::Scope e = c.enclosing(); !e.global(); e = e.parent()) {
+    for (sema::Scope e = c.enclosing(); !e.is_global(); e = e.parent()) {
         Optional<sema::Class> enc = as_class(e);
         if (!enc)
             break;

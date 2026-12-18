@@ -1063,7 +1063,7 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
             return true;
         scope = scope_at(o->entity);
     } else {
-        while (!scope.global() && !scope.namespace_scope())
+        while (!scope.is_global() && !scope.namespace_scope())
             scope = scope.parent();
     }
     EntityIndex g = entity_table.find(
