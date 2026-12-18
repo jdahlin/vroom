@@ -537,6 +537,46 @@ char *judge_crash_frames(Context *c)
     return nullptr;
 }
 
+/* `vcc-require: program=process` in a test's source: the case runs in a process of its own whatever --program auto
+   would do, and an explicit --program inprocess is a conflict, reported UNSUPPORTED with the reason */
+char *judge_require_process(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *base = text_format("%s/build/vtest-s1-acceptance/require",
+                             c->host->source_root);
+    char *shown = text_format("%s-shown.txt", base);
+    shell(text_format("rm -rf '%s-auto' '%s-forced'", base, base));
+    int auto_status =
+        shell(text_format("cd '%s' && '%s' suite vcc -k require_process -d "
+                          "'%s-build' --record '%s-auto' "
+                          ">/dev/null 2>&1",
+                          c->host->source_root, self, base, base));
+    if (auto_status != 0)
+        return text_format(
+            "the case did not pass under --program auto (exit %d)",
+            auto_status);
+    size_t length = 0;
+    char *stream = file_text(text_format("%s-auto/run.jsonl", base), &length);
+    if (!stream || !strstr(stream, R"j("program":"process")j"))
+        return text_dup("the case did not run in a process of its own");
+    int forced_status = shell(text_format(
+        "cd '%s' && '%s' suite vcc -k require_process --program inprocess "
+        "-d '%s-build' --record '%s-forced' >/dev/null 2>&1; '%s' show "
+        "'%s-forced' "
+        "--case vcc/require_process > '%s' 2>&1",
+        c->host->source_root, self, base, base, self, base, shown));
+    (void)forced_status;
+    char *text = file_text(shown, &length);
+    if (!text || !strstr(text, "UNSUPPORTED") ||
+        !strstr(text, "needs a process of its own"))
+        return text_format("a forced --program inprocess is not UNSUPPORTED "
+                           "with the reason: %s",
+                           text_or_empty(text));
+    return nullptr;
+}
+
 /* the build process dies: one incident, every case ERROR against it (nothing says which one it was compiling), incomplete */
 char *judge_build_crash(Context *c)
 {
@@ -717,6 +757,8 @@ char *judge(void *ctx, int index)
         return judge_failed_and_order(c);
     if (index == 17)
         return judge_crash_frames(c);
+    if (index == 18)
+        return judge_require_process(c);
     char *self = realpath("/proc/self/exe", nullptr);
     if (!self)
         return text_dup("cannot find the vtest executable");
@@ -827,6 +869,7 @@ int run_suite(const Host &h, const Options &o)
     k.names.add() = "selection";
     k.names.add() = "failed-and-order";
     k.names.add() = "crash-frames";
+    k.names.add() = "require-process";
     k.judge = judge;
     k.context = &context;
     k.forked = true;

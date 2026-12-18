@@ -33,7 +33,7 @@ const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name);
 
 char *work_directory(const Host &h);
 
-/* vcc-stdin: TEXT (\\n and \\t escapes), vcc-args: WORDS, vcc-timeout: SECONDS (scaled by VCC_TIMEOUT_SCALE) */
+/* vcc-require: program=process (the only requirement; another key or value ends collection with exit 2), vcc-stdin: TEXT (\\n and \\t escapes), vcc-args: WORDS, vcc-timeout: SECONDS (scaled by VCC_TIMEOUT_SCALE) */
 void case_settings_read(Case *c, const char *source);
 
 /* one native test: the shared flags, FLAGS (the test's own), the vflags, the source, the runtime */

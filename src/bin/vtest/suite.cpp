@@ -71,6 +71,8 @@ const char *outcome_label(const char *kind, const char *stage)
             return "TIMEOUT";
         if (!strcmp(stage, "lost"))
             return "ERROR";
+        if (!strcmp(stage, "unsupported"))
+            return "UNSUPPORTED";
     }
     if (!strcmp(kind, "pass"))
         return "PASS";
@@ -921,6 +923,8 @@ int suite_main(int argc, char **argv)
             fprintf(m, "\x1f--vtest-compile-only");
         if (c.build == Case::Build::LinkOnly)
             fprintf(m, "\x1f--vtest-link-only");
+        if (c.needs_process)
+            fprintf(m, "\x1f--vtest-native");
         if (c.timeout_milliseconds)
             fprintf(m, "\x1f--vtest-timeout\x1f%d", c.timeout_milliseconds);
         for (int s = 0; s < c.sources.n; s++) {
@@ -1124,8 +1128,12 @@ int suite_main(int argc, char **argv)
                        (!strcmp(row->status, "linked") &&
                         c.build == Case::Build::LinkOnly)) {
                 passed = true;
-            } else if (!strcmp(row->status, "load") ||
-                       !strcmp(row->status, "unsupported")) {
+            } else if (!strcmp(row->status, "unsupported")) {
+                /* the host or the requested mode cannot run the case (a forced --program=inprocess of a program
+                   that needs the system's loader): not a failure of the program */
+                r.stage = "unsupported";
+                r.detail = first_line_of_errors(errfile);
+            } else if (!strcmp(row->status, "load")) {
                 r.stage = "load";
                 r.detail = first_line_of_errors(errfile);
             } else if (!strcmp(row->status, "timeout")) {

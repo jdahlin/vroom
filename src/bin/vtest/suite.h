@@ -196,7 +196,9 @@ struct Case {
         nullptr; /* `xfail@STAGE` in the skip table: only a failure at that stage is expected (null: any) */
     int timeout_milliseconds = 0; /* 0: the run's; also the compile's limit */
     enum class Build { Run, LinkOnly, CompileOnly } build = Build::Run;
-    bool output_free = false;   /* only the exit status is checked */
+    bool output_free = false; /* only the exit status is checked */
+    bool needs_process =
+        false; /* `vcc-require: program=process`: linked for the system's loader, run in a process of its own */
     char *stdin_text = nullptr; /* what the program reads on standard input */
     Array<char *> args;         /* its arguments after argv[0] */
     Expectation expect;

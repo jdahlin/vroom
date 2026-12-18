@@ -483,6 +483,17 @@ void case_settings_read(Case *c, const char *source)
         c->stdin_text = out;
         free(text);
     }
+    if (char *text = directive_text(source, "vcc-require")) {
+        if (strcmp(text, "program=process")) {
+            fprintf(stderr,
+                    "vtest: %s: unknown requirement 'vcc-require: %s' (only "
+                    "program=process)\n",
+                    c->id, text);
+            exit(2);
+        }
+        c->needs_process = true;
+        free(text);
+    }
     if (char *text = directive_text(source, "vcc-args")) {
         char *rest = text;
         for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
