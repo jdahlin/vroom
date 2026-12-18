@@ -418,6 +418,11 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
             current_declaration,
             unknown_name_subclause(declared_or_none(e), "basic.lookup.unqual"),
             "a name of an entity of unknown kind");
+    /* [ext:gnu_attributes] a weakref declaration names the target's symbol,
+       weakly: not made by code generation yet */
+    if (entity_table[e].gnu_flags.has(GnuFlag::WeakRef))
+        return not_supported_because(current_declaration, "ext.gnu",
+                                     "a use of a weakref declaration");
     /* [over.over]/1: a name of member function templates and functions,
        used without a call (a call weighs them: member_template_call): the
        function its target selects, template arguments deduced

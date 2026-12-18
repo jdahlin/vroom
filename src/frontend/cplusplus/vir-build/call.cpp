@@ -275,7 +275,9 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         /* (ignored: no target here is Windows) */
         GnuFlag::Dllimport,
         /* (not inlined: the external definition's) */
-        GnuFlag::InlineDefinition};
+        GnuFlag::InlineDefinition,
+        /* (the symbol's linkage: the entity's own) */
+        GnuFlag::InternalLinkage};
     /* (always_inline: inlined here, or defined elsewhere and called) */
     GnuFlags inlinable = {GnuFlag::AlwaysInline};
     auto changing = f.gnu_flags.raw() & ~harmless.raw();

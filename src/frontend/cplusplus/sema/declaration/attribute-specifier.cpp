@@ -621,6 +621,11 @@ AnalysisResult SemanticAnalysis::attributes_appertain(SyntaxElement c,
             return not_supported_because(use.at, "dcl.attr.grammar",
                                          "an attribute analysis has no rule "
                                          "for here");
+        /* [impl.clang] internal_linkage elsewhere is ignored ("only
+           applies to variables, functions, and classes", a warning) */
+        if (!use.rule.subjects.has(subject) &&
+            use.rule.flag == GnuFlag::InternalLinkage)
+            continue;
         if (!use.rule.subjects.has(subject))
             return ill_formed(use.at, does_not_apply(subject),
                               use.rule.subclause);
