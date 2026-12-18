@@ -394,10 +394,11 @@ bool SemanticAnalysis::declaration_visible(
             !tokens.pp.hidden(tokens[tree[node.index()].first_token].location))
             return true;
     }
+    bool redeclared_in_file = false;
     for (const Redeclaration &again : redeclarations)
         if (index_of(again.entity) == e && !tokens.pp.hidden(again.location))
-            return true;
-    return false;
+            redeclared_in_file = true;
+    return redeclared_in_file;
 }
 
 /* what is analysed now is in a header the unit does not include (an inline
@@ -719,6 +720,17 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             if (e && lookup_horizon &&
                 entity_table[e].kind == Entity::Kind::NamespaceEntity &&
                 declaring_token(declared_of(e)) > lookup_horizon) {
+                horizon_hidden++;
+                e = 0;
+            }
+            /* [basic.scope.pdecl]: a type name declared after the point of
+               lookup is not there yet either; an enclosing namespace's
+               declaration of the name is meant */
+            if (e && lookup_horizon &&
+                (entity_table[e].kind == Entity::Kind::TypedefName ||
+                 entity_table[e].kind == Entity::Kind::ClassType) &&
+                declaring_token(declared_of(e)) > lookup_horizon &&
+                declared_around(s, name)) {
                 horizon_hidden++;
                 e = 0;
             }
