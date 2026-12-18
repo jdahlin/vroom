@@ -1336,6 +1336,8 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 
     if (p->unused_macro_count) [[unlikely]]
         pp::unused_macro_used(p, m->name);
+    if (p->prefix) [[unlikely]]
+        pp::prefix_macro_used(p, m->name);
     if (m->kind == pp::PpMacroBuiltin)
         return pp::builtin_macro_expand(p, m, t);
     if (m->kind == pp::PpMacroObjectLike) {

@@ -60,6 +60,13 @@ class TokenStream
         files.use_c_preprocessor(p);
     }
 
+    /* ... a unit's, after share_from a prefix that read one */
+    void share_c_preprocessor(pp::Context &p)
+    {
+        c_source = p;
+        files.share_c_preprocessor(p);
+    }
+
     /* the token at i; every index from the end of the translation unit on is
        the end_of_file token */
     const Token &operator[](TokenIndex i);
