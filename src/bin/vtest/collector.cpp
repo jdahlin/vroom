@@ -101,6 +101,7 @@ Test &Test::probe(const ProbeSpec &spec)
     p.mask_x87_padding = spec.mask_x87_padding;
     p.expectation = spec.expectation;
     p.copy_directory = spec.copy_directory;
+    p.render_argument = spec.render_argument;
     p.checks = spec.checks;
     p.skip_if_fails = spec.skip_if_fails;
     p.verify = spec.verify;
@@ -570,6 +571,9 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             if (spec.copy_directory)
                 p.copy_directory =
                     axis_substitute(spec.copy_directory, instance);
+            if (spec.render_argument)
+                p.render_argument =
+                    axis_substitute(spec.render_argument, instance);
             p.checks = spec.checks;
             p.skip_if_fails = spec.skip_if_fails;
             p.verify = spec.verify;

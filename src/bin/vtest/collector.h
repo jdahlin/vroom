@@ -78,7 +78,9 @@ class Test
         const char *expectation =
             nullptr; /* this probe's own expectation file (default: the test's) */
         const char *copy_directory =
-            nullptr;         /* the job runs in a copy of this directory */
+            nullptr; /* the job runs in a copy of this directory */
+        const char *render_argument =
+            nullptr;         /* the verifier's second argument */
         unsigned checks = 0; /* Probe::checks */
         bool skip_if_fails =
             false; /* the case is dropped when this compile fails */
@@ -142,6 +144,7 @@ class Test
         const char *output_file = nullptr;
         bool mask_x87_padding = false;
         const char *expectation = nullptr;
+        const char *render_argument = nullptr;
         const char *copy_directory = nullptr;
         unsigned checks = 0; /* Probe::checks */
         bool skip_if_fails =
