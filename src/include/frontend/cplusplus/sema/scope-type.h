@@ -47,6 +47,8 @@ class Scope : public Node
     bool within_unnamed_namespace() const;
     /* [namespace.std]/1: namespace std of the global namespace */
     bool std_namespace() const;
+    /* the entity bound to NAME directly in this scope, 0 when none */
+    EntityIndex bound(uint32_t name) const;
     /* [namespace.def]/7: scope or an element of its inline namespace set */
     bool in_inline_namespace_set_of(Scope scope) const;
 

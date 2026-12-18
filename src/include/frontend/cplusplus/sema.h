@@ -3135,6 +3135,8 @@ class SemanticAnalysis
     Optional<sema::Namespace> as_namespace(EntityIndex e) const;
     sema::Namespace namespace_of(EntityIndex e) const;
     sema::FunctionDeclaration new_function(uint32_t name, sema::Scope scope);
+    /* the writer of an existing function's declaration */
+    sema::FunctionDeclaration declaration_of(sema::Function f);
     sema::VariableDeclaration new_variable(uint32_t name, sema::Scope scope);
     sema::TypedefDeclaration new_typedef(uint32_t name, sema::Scope scope);
     sema::NamespaceDeclaration new_namespace(uint32_t name, sema::Scope scope);

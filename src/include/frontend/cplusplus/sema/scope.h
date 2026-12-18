@@ -26,6 +26,10 @@ inline Entity &ScopeDeclaration::record() const
 {
     return writer->entity_table[index()];
 }
+inline EntityIndex Scope::bound(uint32_t name) const
+{
+    return current_analysis().entity_table.find(index(), name);
+}
 inline bool Scope::namespace_scope() const
 {
     return global() || entity().kind == Entity::Kind::NamespaceEntity;
