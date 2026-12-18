@@ -1334,7 +1334,7 @@ bool SemanticAnalysis::associated_namespaces(
  */
 bool SemanticAnalysis::argument_dependent_lookup(
     uint32_t name, const OwnedArray<QualifiedType> &arguments,
-    OwnedArray<EntityIndex> &found, Optional<sema::Declared> known_declared,
+    OwnedArray<sema::Function> &found, Optional<sema::Declared> known_declared,
     Optional<OwnedArray<EntityIndex> &> templates,
     Optional<EntityIndex &> held_by) const
 {
@@ -1388,11 +1388,11 @@ bool SemanticAnalysis::argument_dependent_lookup(
         if (entity_table[e].kind != Entity::Kind::Function)
             continue;
         bool seen = false;
-        for (EntityIndex other : found)
+        for (sema::Function other : found)
             if (other == e)
                 seen = true;
         if (!seen)
-            found.append(e);
+            found.append(function_of(e));
     }
     /* /4.3: the friend functions of the associated classes not declared
        in their namespaces */
@@ -1426,11 +1426,11 @@ bool SemanticAnalysis::argument_dependent_lookup(
              overloads_of(entity_table.find(entity_table[e].enclosing, name)))
             if (o == e)
                 visible = false;
-        for (EntityIndex other : found)
+        for (sema::Function other : found)
             if (other == e)
                 visible = false;
         if (visible)
-            found.append(e);
+            found.append(function_of(e));
     }
     return true;
 }

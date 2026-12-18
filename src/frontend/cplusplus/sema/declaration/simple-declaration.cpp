@@ -1638,7 +1638,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             m.qualifier, tokens.identifier(m.id), LookupFilter::Any);
         if (found.entity &&
             entity_table[found.entity].kind == Entity::Kind::Function) {
-            OwnedArray<EntityIndex> set;
+            OwnedArray<sema::Function> set;
             overload_set(function_or_none(index_of(found.entity)), set);
             for (EntityIndex f : set)
                 entity_table[f].unknown_defaults = true;

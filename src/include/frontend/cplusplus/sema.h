@@ -4548,7 +4548,7 @@ class SemanticAnalysis
        function template is one analysis did not follow too */
     bool argument_dependent_lookup(
         uint32_t name, const OwnedArray<QualifiedType> &arguments,
-        OwnedArray<EntityIndex> &found,
+        OwnedArray<sema::Function> &found,
         Optional<sema::Declared> known_declared = {},
         Optional<OwnedArray<EntityIndex> &> templates = {},
         Optional<EntityIndex &> held_by = {}) const;
@@ -10491,7 +10491,7 @@ class SemanticAnalysis
        inline namespace set around it, added to out (each once with what
        out holds) */
     void inline_set_functions(sema::Declared held_declared,
-                              OwnedArray<EntityIndex> &out) const;
+                              OwnedArray<sema::Function> &out) const;
     /* [temp.func.order] in a call of the given number of arguments
        ([temp.deduct.partial]/3.1): 1 when f is more specialized than g,
        -1 when g is more than f, 0 when neither; unknown set when analysis
@@ -11670,7 +11670,7 @@ class SemanticAnalysis
         return r;
     }
     void remove_hidden_assignments(sema::Class c,
-                                   OwnedArray<EntityIndex> &members) const;
+                                   OwnedArray<sema::Function> &members) const;
     /* [over.match.oper] (P2468R2): whether c's operator== is a rewrite
        target with a first operand of type first_operand */
     bool rewrite_target(const OverloadCandidate &c,
@@ -11698,7 +11698,7 @@ class SemanticAnalysis
         Optional<OwnedArray<uint32_t> &> first_arguments = {},
         Optional<OwnedArray<TemplateArgument> &> all = {});
     void function_candidates(
-        const OwnedArray<EntityIndex> &functions, bool member,
+        const OwnedArray<sema::Function> &functions, bool member,
         OwnedArray<OverloadCandidate> &candidates,
         Optional<OwnedArray<uint32_t> &> first_arguments = {}) const;
     AnalysisResult member_template_candidates(
@@ -12031,7 +12031,7 @@ class SemanticAnalysis
     /* the functions of the overload set whose first is e
        (entity::next_overload), each once, added to out */
     void overload_set(Optional<sema::Function> e,
-                      OwnedArray<EntityIndex> &out) const;
+                      OwnedArray<sema::Function> &out) const;
     /* [temp.dep.candidate]/1: e, a function of space, declared first after
        the template instantiated */
     bool declared_past_horizon(sema::Function e, sema::Scope space) const;
@@ -12098,13 +12098,13 @@ class SemanticAnalysis
     AnalysisResult deleted_use(TokenIndex at, sema::Function f);
     AnalysisResult explicit_object_call(
         SyntaxRef n, ExpressionMeaning &f, SemanticIndex object,
-        const OwnedArray<EntityIndex> &set,
+        const OwnedArray<sema::Function> &set,
         const OwnedArray<SyntaxElement> &arguments,
         OwnedArray<ExpressionMeaning> &early, ExpressionMeaning &m);
     AnalysisResult resolve_call(SyntaxRef n,
                                 const OwnedArray<SyntaxElement> &arguments,
                                 OwnedArray<ExpressionMeaning> &early,
-                                const OwnedArray<EntityIndex> &set,
+                                const OwnedArray<sema::Function> &set,
                                 SemanticIndex object, ExpressionMeaning &f);
     /* the token of the name of a function being called whose overload set
        overload resolution chooses from ([over.call.func]); 0 elsewhere,
@@ -12202,7 +12202,7 @@ class SemanticAnalysis
        one) a name denotes without arguments ([over.over]/1) */
     struct FunctionSet {
         TokenIndex at = 0;
-        OwnedArray<EntityIndex> functions;
+        OwnedArray<sema::Function> functions;
         OwnedArray<TemplateRef> templates;
     };
     bool function_set_at(TokenIndex at, FunctionSet &out) const;
@@ -12347,7 +12347,7 @@ class SemanticAnalysis
        all analysed */
     AnalysisResult allocation_functions(SyntaxRef n, AllocationFunction kind,
                                         Optional<sema::Class> c,
-                                        OwnedArray<EntityIndex> &set,
+                                        OwnedArray<sema::Function> &set,
                                         bool &in_class,
                                         bool class_complete = false,
                                         Optional<EntityIndex &> templates = {});

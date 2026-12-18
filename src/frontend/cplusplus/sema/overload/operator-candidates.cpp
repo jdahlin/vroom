@@ -205,7 +205,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            defined, the set of member candidates is the result of the
            qualified lookup of T1::operator@ ([over.call.func]); otherwise,
            the set of member candidates is empty." */
-        OwnedArray<EntityIndex> members, others;
+        OwnedArray<sema::Function> members, others;
         bool explicit_object_members = false;
         const struct Type &t1 = type_table[operand(0).type.unqualified()];
         bool members_looked_up = t1.kind == Type::Kind::ClassType;
@@ -368,14 +368,14 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 last_unsupported_held_by(found.unknown_entity);
             return refused;
         }
-        OwnedArray<EntityIndex> set;
+        OwnedArray<sema::Function> set;
         if (several) {
             for (EntityIndex d : declared) {
                 bool present = false;
-                for (EntityIndex have : set)
+                for (sema::Function have : set)
                     present = present || have == d;
                 if (!present)
-                    set.append(d);
+                    set.append(function_of(d));
             }
         } else if (found.entity) {
             const Entity &x = entity_table[found.entity];
@@ -395,7 +395,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     n, "over.match.oper",
                     "a non-member operator name that is not a namespace-scope "
                     "function");
-            set.append(index_of(found.entity));
+            set.append(function_of(index_of(found.entity)));
         }
         /* [namespace.udir]/6: an operator function template of a nominated
            namespace and functions of the scope the directive appears in
@@ -407,10 +407,10 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     !is_namespace(declared_or_none(entity_table[d].enclosing)))
                     continue;
                 bool present = false;
-                for (EntityIndex have : set)
+                for (sema::Function have : set)
                     present = present || have == d;
                 if (!present)
-                    set.append(d);
+                    set.append(function_of(d));
             }
         }
         OwnedArray<QualifiedType> types;
@@ -506,8 +506,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             /* [basic.lookup.argdep]/4: not templated, so nothing declared
                after the function is found, by either lookup */
             size_t kept = 0;
-            for (EntityIndex e : others)
-                if (!declared_after_source_order(function_of(e)))
+            for (sema::Function e : others)
+                if (!declared_after_source_order(e))
                     others[kept++] = e;
             others.resize(kept);
         } else if (found.past_horizon) {
@@ -522,7 +522,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             size_t extra = 0;
             if (postfix)
                 extra = 1;
-            for (EntityIndex e : others) {
+            for (sema::Function e : others) {
                 /* [over.match.oper]/3.2 (below): without a class operand
                    it is no candidate, declared early or late */
                 if (!any_class && !takes_enumeration(entity_table[e].type))
@@ -1020,12 +1020,12 @@ AnalysisResult SemanticAnalysis::binary_operator_function(
    names is hidden by c's own, implicit or not, of the same parameter (a
    CRTP base's operator=(const Derived &)) */
 void SemanticAnalysis::remove_hidden_assignments(
-    sema::Class c, OwnedArray<EntityIndex> &members) const
+    sema::Class c, OwnedArray<sema::Function> &members) const
 {
     size_t kept = 0;
-    for (EntityIndex f : members) {
+    for (sema::Function f : members) {
         bool hidden = false;
-        for (EntityIndex own : members)
+        for (sema::Function own : members)
             if (entity_table[f].enclosing != c &&
                 entity_table[own].enclosing == c &&
                 same_parameters(type_table, entity_table[f].type.unqualified(),
@@ -1092,7 +1092,7 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
             }
         return true;
     }
-    OwnedArray<EntityIndex> functions;
+    OwnedArray<sema::Function> functions;
     if (entity_table[g].kind == Entity::Kind::Function)
         overload_set(function_or_none(g), functions);
     for (const TemplateNameFunction &named : template_name_functions)

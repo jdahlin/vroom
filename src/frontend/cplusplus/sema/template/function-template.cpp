@@ -654,7 +654,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
        call of the name weighs against the template's specializations
        ([temp.over]/1): the name is held by an entity of its own, the
        functions kept */
-    OwnedArray<EntityIndex> functions;
+    OwnedArray<sema::Function> functions;
     /* (a scope with a using-directive, an inline namespace's among them,
        or names not known: lookup of the name finds more than the
        scope's own declarations, [namespace.udir]/2, unless no namespace

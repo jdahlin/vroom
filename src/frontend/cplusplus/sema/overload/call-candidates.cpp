@@ -33,7 +33,7 @@ namespace cplusplus
  * 0, a function has no template arguments.
  */
 void SemanticAnalysis::function_candidates(
-    const OwnedArray<EntityIndex> &functions, bool member,
+    const OwnedArray<sema::Function> &functions, bool member,
     OwnedArray<OverloadCandidate> &candidates,
     Optional<OwnedArray<uint32_t> &> first_arguments) const
 {
@@ -144,7 +144,7 @@ TokenIndex SemanticAnalysis::callee_name(SyntaxElement c) const
  */
 AnalysisResult SemanticAnalysis::resolve_call(
     SyntaxRef n, const OwnedArray<SyntaxElement> &arguments,
-    OwnedArray<ExpressionMeaning> &early, const OwnedArray<EntityIndex> &set,
+    OwnedArray<ExpressionMeaning> &early, const OwnedArray<sema::Function> &set,
     SemanticIndex object, ExpressionMeaning &f)
 {
     /* the use of the name lookup resolved: it is claimed to find the

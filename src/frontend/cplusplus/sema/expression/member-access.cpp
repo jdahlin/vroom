@@ -246,7 +246,7 @@ SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
     bool from_several_classes = false;
     if (x.kind == Entity::Kind::Function && next_overload &&
         at == overloaded_callee) {
-        OwnedArray<EntityIndex> set;
+        OwnedArray<sema::Function> set;
         overload_set(function_or_none(e), set);
         for (EntityIndex f : set)
             if (entity_table[f].enclosing != entity_table[set[0]].enclosing)

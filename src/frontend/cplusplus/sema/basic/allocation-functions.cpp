@@ -211,7 +211,7 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
        the replaceable ones among them, are template_name_functions' */
     if (found && entity_table[found].kind == Entity::Kind::None &&
         entity_table[found].held_by_template) {
-        OwnedArray<EntityIndex> functions;
+        OwnedArray<sema::Function> functions;
         inline_set_functions(declared_of(found), functions);
         if (functions.empty())
             return {};

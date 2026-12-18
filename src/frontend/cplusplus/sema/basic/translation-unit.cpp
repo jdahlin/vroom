@@ -1428,7 +1428,7 @@ VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
     if (!is_namespace(declared_or_none(scope)) &&
         entity_table[scope].kind != Entity::Kind::ClassType)
         home = scope.innermost_namespace(*this);
-    OwnedArray<EntityIndex> introduced;
+    OwnedArray<sema::Function> introduced;
     overload_set(function_or_none(prior), introduced);
     for (EntityIndex f : introduced)
         if (entity_table[f].kind == Entity::Kind::Function &&
@@ -1632,7 +1632,7 @@ EntityIndex SemanticAnalysis::linked_function(Optional<sema::Function> first,
                                               QualifiedType type,
                                               bool enable_if) const
 {
-    OwnedArray<EntityIndex> functions;
+    OwnedArray<sema::Function> functions;
     if (first)
         overload_set(first, functions);
     for (EntityIndex f : functions)

@@ -907,7 +907,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
         if (named && entity_table[named].kind == Entity::Kind::None &&
             entity_table[named].held_by_template) {
             /* (a non-template function of the type comes first, /1.2) */
-            OwnedArray<EntityIndex> functions;
+            OwnedArray<sema::Function> functions;
             inline_set_functions(declared_of(named), functions);
             bool plain = false;
             for (EntityIndex f : functions)
@@ -1004,7 +1004,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                           entity_table[prior].held_by_template;
     bool conflicting = false;
     if (using_bound && templates_held) {
-        OwnedArray<EntityIndex> functions;
+        OwnedArray<sema::Function> functions;
         inline_set_functions(declared_of(prior), functions);
         for (EntityIndex f : functions)
             if (entity_table[f].enclosing != space &&
@@ -1721,7 +1721,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
         entity_table[held].kind == Entity::Kind::None &&
         entity_table[held].held_by_template &&
         entity_table[held].enclosing == scope) {
-        OwnedArray<EntityIndex> functions;
+        OwnedArray<sema::Function> functions;
         inline_set_functions(declared_of(held), functions);
         for (EntityIndex f : functions)
             if (entity_table[f].enclosing == scope &&

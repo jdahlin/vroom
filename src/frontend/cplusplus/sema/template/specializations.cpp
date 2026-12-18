@@ -3040,7 +3040,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
        function template, variable, or static data member") */
     if (!f && !variable && c.defined && has_specifiers && !m.destructor &&
         !m.conversion_function && !m.operator_function && m.id) {
-        OwnedArray<EntityIndex> functions;
+        OwnedArray<sema::Function> functions;
         if (EntityIndex named =
                 entity_table.find(m.qualifier, tokens.identifier(m.id)))
             overload_set(function_or_none(named), functions);

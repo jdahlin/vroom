@@ -201,7 +201,7 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
         own_count++;
     bool copies = own_count < chain.size() &&
                   entity_table[chain[own_count]].details().using_shadow_of;
-    OwnedArray<EntityIndex> visible;
+    OwnedArray<sema::Function> visible;
     overload_set(head, visible);
     OwnedArray<EntityIndex> present; /* what the base's functions are */
     for (EntityIndex f : visible) {
@@ -221,7 +221,7 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
        until a call: ambiguous, [namespace.udecl]/12 example) */
     bool is_class = entity_table[c].kind == Entity::Kind::ClassType;
     OwnedArray<EntityIndex> introduced;
-    OwnedArray<EntityIndex> found;
+    OwnedArray<sema::Function> found;
     overload_set(e, found);
     for (EntityIndex f : found) {
         if (!plain(f))
@@ -757,7 +757,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             if (entity_table[prior].kind == Entity::Kind::Function) {
                 /* (as function_template_definition holds the name of
                    functions declared before a template) */
-                OwnedArray<EntityIndex> functions;
+                OwnedArray<sema::Function> functions;
                 overload_set(function_or_none(prior), functions);
                 prior = entity_table.make(Entity::Kind::None, name, scope);
                 entity_table[prior].held_by_template = true;
@@ -1028,7 +1028,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                    member function templates of this name; shadow the base's
                    functions so the templates join the overload set without
                    mutating the base's bindings */
-                OwnedArray<EntityIndex> introduced;
+                OwnedArray<sema::Function> introduced;
                 overload_set(function_or_none(e), introduced);
                 EntityIndex head{};
                 EntityIndex last{};
@@ -1150,7 +1150,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             entity_table[prior].held_by_template &&
             is_namespace(declared_or_none(scope)) &&
             function_template_of(declared_or_none(prior))) {
-            OwnedArray<EntityIndex> functions;
+            OwnedArray<sema::Function> functions;
             overload_set(function_or_none(e), functions);
             for (EntityIndex f : functions) {
                 bool present = false;

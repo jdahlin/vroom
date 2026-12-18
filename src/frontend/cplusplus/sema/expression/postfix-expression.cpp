@@ -2106,7 +2106,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     OwnedArray<ExpressionMeaning> early;
     /* the functions argument-dependent lookup found, with unqualified
        lookup's */
-    OwnedArray<EntityIndex> found_by_adl;
+    OwnedArray<sema::Function> found_by_adl;
     bool looked_up = false;
     /* the namespace whose functions declared after the template are no
        candidates ([temp.dep.candidate]/1) */
@@ -2194,20 +2194,21 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 types.append(e.type);
                 early.append(e);
             }
-            OwnedArray<EntityIndex> set;
+            OwnedArray<sema::Function> set;
             if (x.entity)
-                set.append(index_of(x.entity));
+                set.append(function_of(index_of(x.entity)));
             if (several)
                 for (EntityIndex d : declared)
-                    set.append(d);
+                    if (Optional<sema::Function> member = as_function(d))
+                        set.append(member.value());
             if (!argument_dependent_lookup(name, types, set) || set.empty() ||
                 (!x.entity && !several))
                 return not_supported_because(
                     n, "basic.lookup.argdep",
                     "argument-dependent lookup that failed or found nothing "
                     "for a name");
-            for (EntityIndex e : set)
-                overload_set(function_or_none(e), found_by_adl);
+            for (sema::Function e : set)
+                overload_set(e, found_by_adl);
             if (several) {
                 r = with_value(overloaded_callee, t, [&] {
                     return named_entity(t, declared_of(set[0]), f);
@@ -2254,12 +2255,13 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 }
                 early.append(e);
             }
-            OwnedArray<EntityIndex> set;
+            OwnedArray<sema::Function> set;
             if (x.entity)
-                set.append(index_of(x.entity));
+                set.append(function_of(index_of(x.entity)));
             if (several)
                 for (EntityIndex d : declared)
-                    set.append(d);
+                    if (Optional<sema::Function> member = as_function(d))
+                        set.append(member.value());
             OwnedArray<EntityIndex> held;
             if (!argument_dependent_lookup(name, types, set, {}, held))
                 return not_supported_because(
@@ -2340,8 +2342,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             }
             /* the functions of the sets found: [over.call.func]/3's
                candidate functions */
-            for (EntityIndex e : set)
-                overload_set(function_or_none(e), found_by_adl);
+            for (sema::Function e : set)
+                overload_set(e, found_by_adl);
             if (first_early) {
                 /* the callee named here: its own lookup would not tell
                    the later declarations apart */
@@ -2586,19 +2588,19 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         semantics[f.node].kind == SemanticNode::Kind::Entity && f.entity &&
         entity_table[f.entity].kind == Entity::Kind::Function)
         named = index_of(f.entity);
-    OwnedArray<EntityIndex> set;
+    OwnedArray<sema::Function> set;
     /* [class.conv.fct]/1: a conversion-function-id names the one
        conversion function to its type (member_access) */
     if (named && entity_table[named].conversion_function)
-        set.append(named);
+        set.append(function_of(named));
     else if (named)
         overload_set(function_or_none(named), set);
     for (EntityIndex e : found_by_adl)
         overload_set(function_or_none(e), set);
     if (hiding_late) {
         size_t kept = 0;
-        for (EntityIndex e : set)
-            if (!declared_past_horizon(function_of(e), hides_late))
+        for (sema::Function e : set)
+            if (!declared_past_horizon(e, hides_late))
                 set[kept++] = e;
         set.resize(kept);
     }
@@ -2688,7 +2690,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
  */
 AnalysisResult SemanticAnalysis::explicit_object_call(
     SyntaxRef n, ExpressionMeaning &f, SemanticIndex object,
-    const OwnedArray<EntityIndex> &set,
+    const OwnedArray<sema::Function> &set,
     const OwnedArray<SyntaxElement> &arguments,
     OwnedArray<ExpressionMeaning> &early, ExpressionMeaning &m)
 {
@@ -3575,7 +3577,7 @@ AnalysisResult SemanticAnalysis::template_call(
         early.append(e);
     }
     /* [basic.lookup.argdep]/1: for an unqualified name only */
-    OwnedArray<EntityIndex> others;
+    OwnedArray<sema::Function> others;
     OwnedArray<EntityIndex> adl_templates;
     EntityIndex known_name{};
     if (!adl_only)
@@ -3652,7 +3654,7 @@ AnalysisResult SemanticAnalysis::template_call(
     /* the name's non-template functions, candidates unless the name is a
        template-id's ([temp.arg.explicit]: only templates take template
        arguments) */
-    OwnedArray<EntityIndex> functions;
+    OwnedArray<sema::Function> functions;
     bool template_id =
         tokens[name + 1].kind == TokenKind::OperatorOrPunctuator &&
         preprocessing_op_or_punc_primary(tokens[name + 1].op_or_punc) ==
@@ -3716,7 +3718,7 @@ AnalysisResult SemanticAnalysis::template_call(
     if (!template_id)
         for (EntityIndex d : directed)
             for (EntityIndex overload : overloads_of(d))
-                others.append(overload);
+                others.append(function_of(overload));
     /* ([namespace.udir]/6: where lookup found the template first, those
        of a using-directive's namespace, an unnamed one's, are overloads
        with it) */
@@ -3731,7 +3733,7 @@ AnalysisResult SemanticAnalysis::template_call(
         for (EntityIndex d : declared) {
             if (entity_table[d].kind == Entity::Kind::Function &&
                 is_namespace(declared_or_none(entity_table[d].enclosing)))
-                others.append(d);
+                others.append(function_of(d));
             /* a namespace that declares templates of the name has them
                under a held name: the functions beside them too
                (LLVM's llvm::unwrap and llvm::object::unwrap) */
@@ -3743,11 +3745,11 @@ AnalysisResult SemanticAnalysis::template_call(
        lookup found are candidates too, every overload of each */
     if (!template_id)
         for (EntityIndex head : others) {
-            OwnedArray<EntityIndex> overloads;
+            OwnedArray<sema::Function> overloads;
             overload_set(function_or_none(head), overloads);
-            for (EntityIndex e : overloads) {
+            for (sema::Function e : overloads) {
                 bool present = false;
-                for (EntityIndex g : functions)
+                for (sema::Function g : functions)
                     if (g == e)
                         present = true;
                 if (!present)

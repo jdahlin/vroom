@@ -383,7 +383,7 @@ bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t,
             p == PreprocessingOpOrPunc::Ampersand)
             return false;
     }
-    OwnedArray<EntityIndex> set;
+    OwnedArray<sema::Function> set;
     overload_set(e, set);
     for (EntityIndex f : set)
         if (entity_table[f].kind != Entity::Kind::Function ||
