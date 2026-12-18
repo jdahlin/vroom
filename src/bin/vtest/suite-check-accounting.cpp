@@ -5,6 +5,7 @@
  * and over forked workers, and reads the summary line and the status.
  */
 #include "check.h"
+#include "collector.h"
 #include "run-record.h"
 #include "port/tree.h"
 #include <signal.h>
@@ -536,7 +537,7 @@ int run_suite(const Host &h, const Options &o)
     outer.names.add() = "summary";
     outer.judge = judge;
     outer.forked = true;
-    return check_run(&outer, o);
+    return collector_run_cases(&outer, o);
 }
 
 Suite accounting_suite = {
