@@ -203,6 +203,8 @@ bool Emitter::asm_statement(const SemanticNode &n)
             } else if (x64 && made.output && !strncmp(c, "@cc", 3) && c[3]) {
                 /* [ext:gnu_asm_statements] a flag output "=@cc<condition>":
                    the condition into a register (the lowering's setcc) */
+                if (label_count)
+                    return refuse("a flag output of asm goto");
                 in_register = true;
                 c += strlen(c) - 1;
             } else if (!x64 && *c == 'Z') {

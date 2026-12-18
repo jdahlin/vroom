@@ -1,3 +1,4 @@
 clang: reject
 vcc: reject
 verdict: agree
+error: 'strnlen' is unavailable: 'maxlen' is larger than the buffer size

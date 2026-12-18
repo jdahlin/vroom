@@ -1,3 +1,4 @@
 clang: reject
 vcc: reject
 verdict: agree
+error: it is possible to transfer into a block, but not in a way that bypasses declarations with initialization ([stmt.dcl])

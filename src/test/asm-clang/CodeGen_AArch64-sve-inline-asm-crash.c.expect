@@ -1,4 +1,4 @@
-clang: accept
+clang: reject
 vcc: reject
-verdict: we-reject
+verdict: agree
 error: conflicting types for 'funcB1'

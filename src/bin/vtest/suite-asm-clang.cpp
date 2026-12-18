@@ -77,7 +77,7 @@ char *run_line(const char *source)
 {
     for (const char *p = strstr(source, "RUN:"); p; p = strstr(p + 4, "RUN:")) {
         const char *eol = strchr(p, '\n');
-        size_t n = strcspn(p, "\n");
+        size_t n = strcspn(p + 4, "\n");
         char *line = text_format("%.*s", static_cast<int>(n), p + 4);
         if (strstr(line, "%clang_cc1")) {
             while (n && line[strlen(line) - 1] == '\\') {
@@ -88,7 +88,7 @@ char *run_line(const char *source)
                 if (!next)
                     break;
                 eol = strchr(next, '\n');
-                size_t m = strcspn(next, "\n");
+                size_t m = strcspn(next + 4, "\n");
                 line =
                     text_format("%s%.*s", line, static_cast<int>(m), next + 4);
             }
@@ -108,11 +108,31 @@ char *asm_clang_render(const char *base, const char *path)
 {
     size_t n = 0;
     char *source = file_text(path, &n);
-    const bool clang_rejects = source && strstr(source, "expected-error");
+    bool clang_rejects = false;
+    if (source) {
+        /* the prefixes -verify=A,B selects (plain -verify: "expected"), and `not` before the command */
+        char *run = run_line(source);
+        const char *verify = nullptr;
+        if (run)
+            verify = strstr(run, "-verify");
+        if (run && strstr(run, "not %clang_cc1"))
+            clang_rejects = true;
+        if (verify && verify[7] == '=') {
+            char *prefixes = text_format(
+                "%.*s", static_cast<int>(strcspn(verify + 8, " \t")),
+                verify + 8);
+            for (char *word = strtok(prefixes, ","); word;
+                 word = strtok(nullptr, ","))
+                if (strstr(source, text_format("%s-error", word)))
+                    clang_rejects = true;
+        } else if (strstr(source, "expected-error")) {
+            clang_rejects = true;
+        }
+    }
     char *status_text = file_text(text_format("%s.p0.status", base), &n);
-    int status = -1;
-    if (status_text)
-        status = atoi(status_text);
+    if (!status_text)
+        return text_dup("error: no compile status\n");
+    int status = atoi(status_text);
     char *err = file_text(text_format("%s.p0.err", base), &n);
     const char *vcc = "accept";
     char *detail = nullptr;
@@ -149,7 +169,7 @@ char *asm_clang_render(const char *base, const char *path)
                              vcc, verdict);
     if (refused)
         text = text_format("%srefused: %s\n", text, detail);
-    else if (!clang_rejects && status && detail)
+    else if (status && detail)
         text = text_format("%serror: %s\n", text, detail);
     return text;
 }
@@ -175,6 +195,13 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                     continue;
                 char *name = text_format("%s/%s", dir, names[i]);
                 char *run = run_line(source);
+                if (!run || strstr(source, "RUN: sed") ||
+                    strstr(source, "%clang_cc1") == nullptr) {
+                    case_drop(out, name,
+                              "no %clang_cc1 RUN line, or a RUN that rewrites "
+                              "the source first");
+                    continue;
+                }
                 const char *triple = "x86_64-unknown-linux-gnu";
                 char *given = nullptr;
                 if (run) {
@@ -264,6 +291,18 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                             k++;
                         argv.add() =
                             text_format("%.*s", static_cast<int>(k), s);
+                    }
+                }
+                if (run) {
+                    /* what selects the code under test: -D, -fblocks, the exception options */
+                    for (char *copy = text_dup(run),
+                              *word = strtok(copy, " \t");
+                         word; word = strtok(nullptr, " \t")) {
+                        if (!strncmp(word, "-D", 2) ||
+                            !strcmp(word, "-fblocks") ||
+                            !strcmp(word, "-fexceptions") ||
+                            !strcmp(word, "-fcxx-exceptions"))
+                            argv.add() = text_dup(word);
                     }
                 }
                 for (const char *a : std::array<const char *, 4>{

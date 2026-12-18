@@ -1,3 +1,4 @@
 clang: reject
 vcc: reject
 verdict: agree
+error: returning 'void' from a function with incompatible result type 'int'

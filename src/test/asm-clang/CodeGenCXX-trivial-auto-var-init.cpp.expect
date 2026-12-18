@@ -1,4 +1,4 @@
 clang: accept
-vcc: reject
-verdict: we-reject
-error: a block pointer needs blocks support (-fblocks) ([ext.clang])
+vcc: refused
+verdict: refused
+refused: the C++ front end does not handle a declaration the parser kept as tokens yet

@@ -1,3 +1,4 @@
 clang: reject
 vcc: reject
 verdict: agree
+error: expected '{' to begin the enum-specifier's enumerator-list ([dcl.enum])

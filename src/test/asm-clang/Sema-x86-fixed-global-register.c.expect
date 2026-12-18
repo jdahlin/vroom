@@ -1,3 +1,3 @@
-clang: accept
+clang: reject
 vcc: accept
-verdict: agree
+verdict: we-accept

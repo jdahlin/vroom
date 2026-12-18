@@ -20,6 +20,9 @@ __attribute__((noinline)) int below(unsigned a, unsigned b)
 
 int main()
 {
-    printf("%d %d %d %d\n", equal(3, 3), equal(3, 4), below(1, 2), below(2, 1));
+    int a = equal(3, 3), b = equal(3, 4), c = below(1, 2), d = below(2, 1);
+    printf("%d %d %d %d\n", a, b, c, d);
+    if (a != 1 || b != 0 || c != 1 || d != 0)
+        return 1;
     return 0;
 }
