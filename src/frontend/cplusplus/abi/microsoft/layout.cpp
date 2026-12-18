@@ -78,19 +78,16 @@ static bool class_layout(EntityIndex index, MicrosoftLayout &out,
 /* the most direct bases any class of c's hierarchy has; false when one
    has a virtual base ([msvc.layout.memptr]: the representation then has
    a vbtable offset, not modelled) */
-static bool inheritance_bases(EntityIndex c, int &most, unsigned depth)
+static bool inheritance_bases(sema::Class c, int &most, unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
-    if (depth >= 256 || analysis.entity_table[c].details().virtual_base_count)
+    if (depth >= 256 || c.has_virtual_bases())
         return false;
     int direct = 0;
     bool ok = true;
-    for (sema::Base b : analysis.bases_of(analysis.class_of(c))) {
+    for (sema::Base b : analysis.bases_of(c)) {
         direct++;
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        if (!of || !inheritance_bases(of, most, depth + 1))
+        if (!inheritance_bases(b.cls(), most, depth + 1))
             ok = false;
     }
     most = std::max(most, direct);
@@ -98,31 +95,26 @@ static bool inheritance_bases(EntityIndex c, int &most, unsigned depth)
 }
 
 /* a class (not an enum, which has no members either) without data */
-static bool empty_record(EntityIndex e)
+static bool empty_record(sema::Class c)
 {
-    const SemanticAnalysis &analysis = sema::current_analysis();
-    return analysis.entity_table[e].kind == Entity::Kind::ClassType &&
-           analysis.empty_class(analysis.class_of(e));
+    return sema::current_analysis().empty_class(c);
 }
 
 /* whether class c has an empty class anywhere among its bases */
-static bool has_empty_base(EntityIndex c, unsigned depth)
+static bool has_empty_base(sema::Class c, unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     bool found = false;
-    for (sema::Base b : analysis.bases_of(analysis.class_of(c))) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        if (!of || depth >= 256)
+    for (sema::Base b : analysis.bases_of(c)) {
+        if (depth >= 256)
             return true;
-        if (empty_record(of) || has_empty_base(of, depth + 1))
+        if (empty_record(b.cls()) || has_empty_base(b.cls(), depth + 1))
             found = true;
     }
     return found;
 }
 
-static bool has_empty_subobject(EntityIndex c, unsigned depth);
+static bool has_empty_subobject(sema::Class c, unsigned depth);
 
 /* whether a member of type `type` is an empty class or holds an empty
    subobject; an array is its element type, as clang's */
@@ -132,25 +124,23 @@ static bool type_has_empty_subobject(QualifiedType type, unsigned depth)
     const Type *t = &analysis.type_table[type.unqualified()];
     while (t->kind == Type::Kind::Array)
         t = &analysis.type_table[t->operand.unqualified()];
-    return t->kind == Type::Kind::ClassType && t->entity &&
-           (empty_record(t->entity) ||
-            has_empty_subobject(t->entity, depth + 1));
+    if (t->kind != Type::Kind::ClassType || !t->entity)
+        return false;
+    const sema::Class k = analysis.class_of(t->entity);
+    return empty_record(k) || has_empty_subobject(k, depth + 1);
 }
 
 /* whether a class has an empty subobject (a base or a member) beside its
    bytes: clang moves empty subobjects of one type that would share an
    offset, which the general path does not model */
-static bool has_empty_subobject(EntityIndex c, unsigned depth)
+static bool has_empty_subobject(sema::Class c, unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     if (depth >= 256)
         return true;
     const Entity &x = analysis.entity_table[c];
-    for (sema::Base id : analysis.bases_of(x)) {
-        const Type &t =
-            analysis.type_table[analysis.entity_table[id].type.unqualified()];
-        if (!t.entity || empty_record(t.entity) ||
-            has_empty_subobject(t.entity, depth + 1))
+    for (sema::Base id : analysis.bases_of(c)) {
+        if (empty_record(id.cls()) || has_empty_subobject(id.cls(), depth + 1))
             return true;
     }
     bool found = false;
@@ -166,22 +156,17 @@ static bool has_empty_subobject(EntityIndex c, unsigned depth)
    order, a byte more between one that ends with a zero-sized object and one that leads with one, as
    for any class (clang's layoutNonVirtualBase); 0 for a chain of single bases, 1 for
    struct a_m : a_s, m_tag with a_s : s_tag, m_tag : s_tag (m_tag at 1) */
-static uint64_t empty_extent(EntityIndex c, unsigned depth)
+static uint64_t empty_extent(sema::Class c, unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     if (depth >= 256)
         return 0;
     uint64_t size = 0;
     bool have_previous = false;
-    for (sema::Base b : analysis.bases_of(analysis.entity_table[c])) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        if (!of)
-            return size;
+    for (sema::Base b : analysis.bases_of(c)) {
         if (have_previous)
             size++;
-        size += empty_extent(of, depth + 1);
+        size += empty_extent(b.cls(), depth + 1);
         have_previous = true;
     }
     return size;
@@ -191,7 +176,7 @@ static uint64_t empty_extent(EntityIndex c, unsigned depth)
    of its own (an empty one, [[no_unique_address]]): the extent it takes as a base is then more than
    its bases' (cl.exe: struct alignas(16) E {}; struct A : F, E {}; struct D : A { int x; } has x at
    16), which empty_extent does not model, so the layout is refused */
-static bool empty_extent_unmodelled(EntityIndex c, unsigned depth)
+static bool empty_extent_unmodelled(sema::Class c, unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     if (depth >= 256)
@@ -204,13 +189,8 @@ static bool empty_extent_unmodelled(EntityIndex c, unsigned depth)
             return true;
     }
     bool unmodelled = false;
-    for (sema::Base b : analysis.bases_of(e)) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        unmodelled =
-            unmodelled || !of || empty_extent_unmodelled(of, depth + 1);
-    }
+    for (sema::Base b : analysis.bases_of(c))
+        unmodelled = unmodelled || empty_extent_unmodelled(b.cls(), depth + 1);
     return unmodelled;
 }
 
@@ -292,7 +272,7 @@ static bool type_layout(QualifiedType type, SizeAlign &out, unsigned depth)
         if (!t.entity)
             return false;
         int bases = 0;
-        if (!inheritance_bases(t.entity, bases, depth + 1))
+        if (!inheritance_bases(analysis.class_of(t.entity), bases, depth + 1))
             return false;
         bool function = analysis.type_table[t.operand.unqualified()].kind ==
                         Type::Kind::Function;
@@ -353,14 +333,16 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
             bool several_bases =
                 t.entity &&
                 analysis.entity_table[t.entity].details().base_count > 1;
-            bool leads_empty = t.entity && has_empty_base(t.entity, 0);
-            if ((several_bases && t.entity && empty_record(t.entity)) ||
+            bool leads_empty =
+                t.entity && has_empty_base(analysis.class_of(t.entity), 0);
+            if ((several_bases && t.entity &&
+                 empty_record(analysis.class_of(t.entity))) ||
                 (several_bases && leads_empty) || (listed_bases && leads_empty))
                 return false;
             listed_bases++;
         }
         if (!member.base_subobject && t.kind == Type::Kind::ClassType &&
-            t.entity && empty_record(t.entity))
+            t.entity && empty_record(analysis.class_of(t.entity)))
             has_empty_member = true;
     }
     /* [msvc.layout.base] an empty base of several empty bases takes bytes
@@ -370,7 +352,7 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
         if (of && analysis.entity_table[of].details().base_count > 1 &&
-            empty_record(of))
+            empty_record(analysis.class_of(of)))
             return false;
     }
     /* [msvc.layout.base] the members list holds the bases that are not
@@ -425,7 +407,7 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
             EntityIndex of =
                 analysis.type_table[analysis.entity_table[b].type.unqualified()]
                     .entity;
-            if (of && empty_extent_unmodelled(of, 0))
+            if (of && empty_extent_unmodelled(analysis.class_of(of), 0))
                 return false;
         }
     }
@@ -487,7 +469,7 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
-        if (of && empty_record(of)) {
+        if (of && empty_record(analysis.class_of(of))) {
             run++;
         } else {
             runs.append(run);
@@ -630,7 +612,7 @@ static bool class_layout_first(EntityIndex index, MicrosoftLayout &out,
     alignment = std::max(alignment, x.details().requested_alignment);
     /* [msvc.layout.empty] a class with no bytes is as big as it is
        aligned (1 when it has no alignment of its own) */
-    out.zero_sized = !size && !empty_record(index);
+    out.zero_sized = !size && !empty_record(analysis.class_of(index));
     if (!size)
         size = alignment;
     if (!align_checked(size, alignment, out.size))
@@ -662,7 +644,7 @@ static void bases_in_layout_order(const Entity &x,
 static bool holds_no_bytes(EntityIndex c, unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
-    if (empty_record(c))
+    if (empty_record(analysis.class_of(c)))
         return true;
     const Entity &x = analysis.entity_table[c];
     if (depth >= 256 || x.details().dynamic)
@@ -734,7 +716,7 @@ static bool leads_with_zero_sized(EntityIndex c, unsigned depth)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[c];
-    if (empty_record(c))
+    if (empty_record(analysis.class_of(c)))
         return true;
     if (depth >= 256)
         return false;
@@ -783,7 +765,7 @@ static bool class_layout_general(EntityIndex index, MicrosoftLayout &out,
             EntityIndex of =
                 analysis.type_table[analysis.entity_table[b].type.unqualified()]
                     .entity;
-            if (of && has_empty_subobject(of, 0))
+            if (of && has_empty_subobject(analysis.class_of(of), 0))
                 return false;
         }
     }
@@ -826,19 +808,19 @@ static bool class_layout_general(EntityIndex index, MicrosoftLayout &out,
         if (!align_checked(size, field.alignment, offset))
             return false;
         size = offset;
-        if (empty_record(of)) {
+        if (empty_record(analysis.class_of(of))) {
             /* (with nothing placed after the empty bases the class takes its alignment as its
                size, as libc++'s __max_align_impl has it; else the extent matters) */
             if (!analysis.members_of(x).empty() &&
-                empty_extent_unmodelled(of, 0))
+                empty_extent_unmodelled(analysis.class_of(of), 0))
                 return false;
-            size += empty_extent(of, 0);
+            size += empty_extent(analysis.class_of(of), 0);
         } else
             size += field.size;
         previous = of;
         have_previous = true;
         alignment = std::max(alignment, field.alignment);
-        if (!empty_record(of))
+        if (!empty_record(analysis.class_of(of)))
             out.members.append({.entity = id, .offset = offset});
     }
     for (sema::Field id : analysis.members_of(x)) {
@@ -861,7 +843,8 @@ static bool class_layout_general(EntityIndex index, MicrosoftLayout &out,
            empty member is placed as any member (cl.exe: E e after a base E is
            at 0, two empty members at 0 and 1) */
         const Type &mt = analysis.type_table[member.type.unqualified()];
-        bool empty_member = mt.entity && empty_record(mt.entity);
+        bool empty_member =
+            mt.entity && empty_record(analysis.class_of(mt.entity));
         /* (a zero-length array: its placement is the first path's) */
         if (!field.size && !empty_member)
             return false;
@@ -912,7 +895,8 @@ static bool class_layout(EntityIndex index, MicrosoftLayout &out,
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
-        if (!of || empty_record(of) || has_empty_subobject(of, 0))
+        if (!of || empty_record(analysis.class_of(of)) ||
+            has_empty_subobject(analysis.class_of(of), 0))
             empty_base = true;
         if (of && analysis.entity_table[of].details().dynamic)
             dynamic_bases++;
