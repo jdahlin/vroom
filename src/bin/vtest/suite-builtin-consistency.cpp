@@ -305,7 +305,7 @@ struct Generic {
     const char *constant;
 };
 
-const std::array<Generic, 48> generics = {{
+const std::array<Generic, 50> generics = {{
     {.pattern = "__builtin_(add|sub|mul)_overflow$",
      .params = "int a, int b, int *r",
      .call = "{N}(a, b, r)",
@@ -445,6 +445,15 @@ const std::array<Generic, 48> generics = {{
      .params = "double a",
      .call = "{N}(a)",
      .constant = "{N}(1.0)"},
+    /* the string compares take a control byte that must be a literal */
+    {.pattern = "__builtin_ia32_pcmpistr\\w+128$",
+     .params = "V16QI a, V16QI b",
+     .call = "{N}(a, b, 12)",
+     .constant = nullptr},
+    {.pattern = "__builtin_ia32_pcmpestr\\w+128$",
+     .params = "V16QI a, V16QI b",
+     .call = "{N}(a, 3, b, 4, 12)",
+     .constant = nullptr},
     {.pattern = "__builtin_isfpclass$",
      .params = "double a",
      .call = "{N}(a, 3)",

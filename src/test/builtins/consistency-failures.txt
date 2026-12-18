@@ -210,48 +210,48 @@ not-compiled __builtin_fminimum_numl c++/arm64/O2 # C++ code generation does not
 not-compiled __builtin_fminimum_numl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fminimum_numl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fminimum_numl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpestri128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpestri128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpestri128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestria128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpestria128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestria128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpestria128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestria128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpestria128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestric128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpestric128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestric128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpestric128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestric128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpestric128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestrio128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpestrio128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestrio128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpestrio128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestrio128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpestrio128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestris128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpestris128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestris128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpestris128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestris128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpestris128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestriz128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpestriz128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestriz128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpestriz128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestriz128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpestriz128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestrm128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpestrm128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestrm128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpestrm128' must be a constant integer
-not-compiled __builtin_ia32_pcmpestrm128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpestrm128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistri128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpistri128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistri128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpistri128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistri128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpistri128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistria128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpistria128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistria128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpistria128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistria128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpistria128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistric128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpistric128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistric128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpistric128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistric128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpistric128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistrio128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpistrio128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistrio128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpistrio128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistrio128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpistrio128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistris128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpistris128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistris128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpistris128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistris128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpistris128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistriz128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpistriz128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistriz128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpistriz128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistriz128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpistriz128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O0 # argument to '__builtin_ia32_pcmpistrm128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O1 # argument to '__builtin_ia32_pcmpistrm128' must be a constant integer
-not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O2 # argument to '__builtin_ia32_pcmpistrm128' must be a constant integer
+not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestria128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestria128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestria128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestric128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestric128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestric128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestrio128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestrio128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestrio128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestris128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestris128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestris128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestriz128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestriz128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestriz128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestrm128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestrm128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpestrm128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistri128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistri128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistri128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistria128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistria128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistria128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistric128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistric128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistric128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistrio128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistrio128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistrio128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistris128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistris128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistris128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistriz128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistriz128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistriz128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
