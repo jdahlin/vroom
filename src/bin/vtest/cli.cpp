@@ -1,0 +1,262 @@
+#include "cli.h"
+#include "suite.h"
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+/* the words that were subcommands: named in the error, so that an old command line says what replaces it */
+struct Retired {
+    const char *word;
+    const char *now;
+};
+
+constexpr std::array<Retired, 13> retired = {{
+    {.word = "suite", .now = "vtest NAME"},
+    {.word = "all", .now = "vtest"},
+    {.word = "collect", .now = "vtest NAME --collect-only"},
+    {.word = "check", .now = "vtest --check NAME"},
+    {.word = "gen", .now = "vtest --gen NAME"},
+    {.word = "snapshot", .now = "vtest --snapshot NAME"},
+    {.word = "show", .now = "vtest --show ID"},
+    {.word = "rerun", .now = "vtest --rerun ID"},
+    {.word = "report", .now = "vtest --report ID"},
+    {.word = "prune", .now = "vtest --prune"},
+    {.word = "msvc-run", .now = "vtest --msvc-run MODE"},
+    {.word = "build", .now = "(internal)"},
+    {.word = "run", .now = "vtest --run NAME"},
+}};
+
+/* options that take the next argument as their value: it is never a suite name */
+constexpr std::array<const char *, 19> value_options = {
+    "-j",          "-n",         "-O",
+    "-k",          "--vflags",   "--order",
+    "--program",   "--compiler", "--record",
+    "--junit",     "-d",         "--cpu-mask",
+    "--cpu-claim", "--break",    "--msvc-root",
+    "--timeout",   "--coverage", "--case-timeout",
+    "--progress"};
+
+/* tools: the option names the part and takes its operand; the rest of the line is the part's */
+struct Tool {
+    const char *option;
+    const char *part;
+    bool operand;
+};
+
+constexpr std::array<Tool, 8> tools = {{
+    {.option = "--check", .part = "check", .operand = true},
+    {.option = "--gen", .part = "gen", .operand = true},
+    {.option = "--snapshot", .part = "snapshot", .operand = true},
+    {.option = "--msvc-run", .part = "msvc-run", .operand = true},
+    {.option = "--show", .part = "show", .operand = true},
+    {.option = "--rerun", .part = "rerun", .operand = true},
+    {.option = "--report", .part = "report", .operand = true},
+    {.option = "--prune", .part = "prune", .operand = false},
+}};
+
+bool takes_value(const char *argument)
+{
+    bool value = false;
+    for (const char *option : value_options)
+        if (!strcmp(argument, option))
+            value = true;
+    return value;
+}
+
+bool suite_named(const char *name, size_t length)
+{
+    bool found = false;
+    for (const Suite *s = suite_first(); s; s = s->next)
+        if (strlen(s->name) == length && !strncmp(s->name, name, length))
+            found = true;
+    return found;
+}
+
+void usage_print(FILE *out)
+{
+    fputs(
+        "usage: vtest [OPTIONS] [SUITE[::TEXT]...]\n"
+        "\n"
+        "  no SUITE            every suite this host can run: collects, runs, "
+        "prints dots (-v: a line per case)\n"
+        "  SUITE               one suite; SUITE::TEXT only its cases whose "
+        "name contains TEXT\n"
+        "\n"
+        "selecting and running\n"
+        "  -k TEXT             only cases whose name contains TEXT "
+        "(repeatable)\n"
+        "  -x                  stop at the first failure          --lf     "
+        "only what failed last time\n"
+        "  -j N, -n N          jobs                               -O L     the "
+        "optimization level\n"
+        "  -v, -q              a line per case / fewer lines      "
+        "--progress=dots|none\n"
+        "  --collect-only, --co  list a suite's cases, run nothing (one "
+        "SUITE)\n"
+        "  --vflags F  --program auto|inprocess|process  --compiler "
+        "auto|inprocess|process\n"
+        "  --junit FILE  --record DIR  --bless  --keep  --isolate  --timeout "
+        "MS  -d OUTDIR\n"
+        "\n"
+        "tools\n"
+        "  --check NAME|all    the source checks             --gen NAME "
+        "[--check]   the generators\n"
+        "  --snapshot NAME     record clang's answers        --msvc-run "
+        "emit|judge  the MSVC job\n"
+        "  --show ID  --rerun ID  --report ID  --prune        the run archive\n"
+        "  --run NAME  --list-runs                            named runs\n"
+        "\n"
+        "suites:",
+        out);
+    for (const Suite *s = suite_first(); s; s = s->next)
+        if (!s->probe)
+            fprintf(out, " %s", s->name);
+    fputs("\n", out);
+}
+
+char **vector_make(int capacity)
+{
+    return static_cast<char **>(
+        calloc(static_cast<size_t>(capacity) + 2, sizeof(char *)));
+}
+
+} // namespace
+
+char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
+{
+    *exit_code = 0;
+    if (argc > 1 && !strcmp(argv[1], "--internal")) {
+        /* a part of vtest started by vtest: the vector without the marker */
+        char **result = vector_make(argc);
+        result[0] = argv[0];
+        for (int i = 2; i < argc; i++)
+            result[i - 1] = argv[i];
+        *new_argc = argc - 1;
+        return result;
+    }
+    if (argc > 1 &&
+        (!strcmp(argv[1], "--run") || !strcmp(argv[1], "--list-runs"))) {
+        *new_argc = argc;
+        return argv;
+    }
+    char **result = vector_make(3 * argc + 8);
+    char **suites = vector_make(argc);
+    char **rest = vector_make(argc);
+    int suite_count = 0, rest_count = 0;
+    const char *node_text = nullptr;
+    bool collect_only = false;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
+            usage_print(stdout);
+            *new_argc = 0;
+            return nullptr;
+        }
+        for (const Tool &tool : tools) {
+            if (suite_count ||
+                strcmp(
+                    a,
+                    tool.option)) /* (`NAME --check` is the suite's own option) */
+                continue;
+            if (tool.operand && i + 1 >= argc) {
+                fprintf(stderr, "vtest: %s needs an operand (vtest --help)\n",
+                        a);
+                *exit_code = 4;
+                return nullptr;
+            }
+            result[0] = argv[0];
+            result[1] = const_cast<char *>(tool.part);
+            int n = 2;
+            for (int k = i + 1; k < argc;
+                 k++) /* the rest of the line is the tool's */
+                result[n++] = argv[k];
+            *new_argc = n;
+            return result;
+        }
+        if (!strcmp(a, "--collect-only") || !strcmp(a, "--co")) {
+            collect_only = true;
+        } else if (!strcmp(a, "--lf")) {
+            rest[rest_count++] = const_cast<char *>("--failed");
+        } else if (!strcmp(a, "-n") && i + 1 < argc) {
+            rest[rest_count++] = const_cast<char *>("-j");
+            rest[rest_count++] = argv[++i];
+        } else if (a[0] == '-') {
+            rest[rest_count++] = argv[i];
+            if (takes_value(a) && i + 1 < argc)
+                rest[rest_count++] = argv[++i];
+        } else {
+            const char *colons = strstr(a, "::");
+            size_t length = strlen(a);
+            if (colons)
+                length = static_cast<size_t>(colons - a);
+            if (!suite_named(a, length)) {
+                for (const Retired &old : retired) {
+                    if (!strcmp(a, old.word)) {
+                        fprintf(stderr,
+                                "vtest: there are no subcommands: `vtest %s` "
+                                "is now `%s` (vtest --help)\n",
+                                a, old.now);
+                        *exit_code = 4;
+                        return nullptr;
+                    }
+                }
+                fprintf(
+                    stderr,
+                    "vtest: no suite named '%.*s' (vtest --help lists them)\n",
+                    static_cast<int>(length), a);
+                *exit_code = 4;
+                return nullptr;
+            }
+            if (colons) {
+                if (node_text && strcmp(node_text, colons + 2)) {
+                    fprintf(stderr, "vtest: one SUITE::TEXT per run\n");
+                    *exit_code = 4;
+                    return nullptr;
+                }
+                node_text = colons + 2;
+            }
+            suites[suite_count] = argv[i];
+            suites[suite_count][length] =
+                0; /* (the argument is ours: SUITE::TEXT is cut at the colons) */
+            suite_count++;
+        }
+    }
+    result[0] = argv[0];
+    int n = 1;
+    if (collect_only && suite_count != 1) {
+        fprintf(stderr, "vtest: --collect-only lists one SUITE\n");
+        *exit_code = 4;
+        return nullptr;
+    }
+    if (suite_count == 0) {
+        result[n++] = const_cast<char *>("all");
+    } else if (suite_count == 1) {
+        result[n++] = const_cast<char *>("suite");
+        if (collect_only)
+            result[n - 1] = const_cast<char *>("collect");
+        result[n++] = suites[0];
+    } else {
+        result[n++] = const_cast<char *>("all");
+        for (int i = 0; i < suite_count; i++) {
+            result[n++] = const_cast<char *>("--only");
+            result[n++] = suites[i];
+        }
+    }
+    if (node_text) {
+        result[n++] = const_cast<char *>("-k");
+        result[n++] = const_cast<char *>(node_text);
+    }
+    for (int i = 0; i < rest_count; i++)
+        result[n++] = rest[i];
+    *new_argc = n;
+    return result;
+}
+
+} // namespace vtest_suite

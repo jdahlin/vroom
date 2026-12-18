@@ -413,9 +413,9 @@ char *case_vtest_build(const char *name)
             "ffreestanding\x1fvt.c\n",
             fx.dir);
     fclose(f);
-    char *command = text_format(
-        "%s build '%s/vt.txt' -d '%s/vt-out' --msvc -j 1 >/dev/null 2>&1",
-        fx.vtest, fx.dir, fx.dir);
+    char *command = text_format("%s --internal build '%s/vt.txt' -d "
+                                "'%s/vt-out' --msvc -j 1 >/dev/null 2>&1",
+                                fx.vtest, fx.dir, fx.dir);
     int status = system(command);
     size_t n = 0;
     char *tsv = file_text(path_of("vt-out/build.tsv"), &n);

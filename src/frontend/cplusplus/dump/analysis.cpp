@@ -2,7 +2,7 @@
  * analysis.cpp: the developer outputs of semantic analysis (dump.h):
  * analysis, unsupported, declaration-claims, type-claims, lookup-claims,
  * check-tree, tree, symbols, layout-claims and stats, which
- * vtest suite cxx-sema checks against clang; and the selftest of the tables
+ * vtest cxx-sema checks against clang; and the selftest of the tables
  * analysis builds on.
  */
 #include "common/int128.h"
@@ -119,7 +119,7 @@ bool dump_analysis_selftest(common::Buffer *out)
             "[basic.link]/1: an entity's declarations in order");
     }
     {
-        /* the claims' encoding: what vtest suite cxx-sema compares with clang */
+        /* the claims' encoding: what vtest cxx-sema compares with clang */
         Types t;
         QualifiedType i =
             QualifiedType::make(t.fundamental(FundamentalType::Int), cv_none);
@@ -298,7 +298,7 @@ static bool dump_value_claim(const ImplementationDefinedBehavior &b,
  * type-claims: a line per expression analysis gave a type, in a
  * declaration that is well-formed or unsupported (type-claims.h); from
  * C++11 on, a fifth field with the value of a constant prvalue, which
- * vtest suite cxx-sema compares with the value clang evaluates.  An expression
+ * vtest cxx-sema compares with the value clang evaluates.  An expression
  * with a token a macro made, or one spelled over lines, is left out.
  */
 static void dump_type_claims(const SyntaxTree &tree, TokenStream &tokens,
@@ -393,7 +393,7 @@ static void dump_type_claims(const SyntaxTree &tree, TokenStream &tokens,
  *
  *     SYMBOL <tab> defined|inline|declared <tab> external|internal|none
  *
- * (itanium_symbol_name); vtest suite cxx-sema compares with clang -O0 on a file
+ * (itanium_symbol_name); vtest cxx-sema compares with clang -O0 on a file
  * it accepts and checks each defined one against its object's symbols.
  * An entity whose symbol needs rules not written yet is "unsupported", a
  * tab and FILE:LINE:COLUMN of its name.
@@ -514,7 +514,7 @@ static void dump_symbols(TokenStream &tokens, common::Buffer *out,
  *     FILE <tab> LINE:COLUMN <tab> NAME <tab> KIND <tab> FILE:LINE:COLUMN
  *
  * the place of the name, its spelling, the kind of entity found, and the
- * place of the name in that entity's first declaration.  vtest suite cxx-sema
+ * place of the name in that entity's first declaration.  vtest cxx-sema
  * compares each with the declaration clang's AST says the name at that
  * place refers to (the first of its redeclarations).  A use or a
  * declaration with a token a macro made is left out, and so is an entity
@@ -605,7 +605,7 @@ static void dump_lookup_claims(TokenStream &tokens, common::Buffer *out)
  * namespaces and classes, an unnamed namespace as (anonymous namespace),
  * an inline namespace left out, an unnamed class as (unnamed at
  * LINE:COLUMN), the place of its class-key (clang has the file there too,
- * which vtest suite cxx-sema takes out).  A class of block scope is its name
+ * which vtest cxx-sema takes out).  A class of block scope is its name
  * alone; false for a class nested in one (clang names the function).
  */
 static bool layout_class_name(TokenStream &tokens, EntityIndex c, bool nested,
@@ -676,7 +676,7 @@ static bool layout_class_name(TokenStream &tokens, EntityIndex c, bool nested,
  *     field <tab> OFFSET <tab> NAME
  *     bits <tab> BIT-OFFSET <tab> WIDTH <tab> NAME
  *
- * vtest suite cxx-sema compares each record with the one of that name in
+ * vtest cxx-sema compares each record with the one of that name in
  * clang -fdump-record-layouts-complete.  A class whose class-key a macro
  * made, or whose name clang would write another way, is left out.
  */

@@ -9,7 +9,7 @@
  *                    unread store (a mutant of the probe without it must be rejected by the contract)
  *   opt-rules-compile  the 26 probes of the former vcc-opt-rules.py compile at -O0..3 for both targets (the shape
  *                    checks of that script were off since the direct emitter went; the programs run in suite vcc)
- * The programs of these probes also run in `vtest suite vcc`.
+ * The programs of these probes also run in `vtest vcc`.
  */
 #include "check.h"
 #include "regex.h"

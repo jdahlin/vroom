@@ -4,11 +4,11 @@ Status (2026-11-30): SE1-SE4 done for n4861: 590 of 950 examples extracted,
 vcc passes 74.0 % of the language clauses' 1042 scored lines (63.3 % of 550
 examples); the 31 wrong examples are triaged (SE8); see "First result" below.  SE2b and SE5-SE8 not started.
 
-Prior work: `vtest gen parse-examples` (doc/PLAN-cxx-parse.md V2) extracted
+Prior work: `vtest --gen parse-examples` (doc/PLAN-cxx-parse.md V2) extracted
 the examples of P1's subclauses as parser tests, hand-annotated
 (`src/test/cxx/parse/spec/`, 140 files, `// syntax-error` / `// semantic`).
 It stays as it is; this suite is generated, never annotated, and scores the
-whole analysis, so its harness is `vtest suite cxx-spec`.
+whole analysis, so its harness is `vtest cxx-spec`.
 
 vcc's C++ front end is measured mostly against clang's own tests
 (`src/scripts/cxx-sema.py`), which encode clang's behaviour, bugs included.  The
@@ -167,7 +167,7 @@ the tree and only what is ours is checked in:
   `--check` (needs clang, ~45 s) says whether the manifest is current;
 - `src/test/cxx/spec/overlay.tsv` and, later, `completions/`: hand-written
   corrections and completions (SE2b), our text only;
-- `vtest suite cxx-spec` (harness), its baseline
+- `vtest cxx-spec` (harness), its baseline
   `src/test/cxx/spec/<draft>/results.tsv`.
 
 The manifest keeps the suite reviewable in diffs (a rule or verdict that
@@ -176,7 +176,7 @@ changes shows there) without the text.  Hand audits like
 
 ## Harness and the number (SE3)
 
-Its own script, `vtest suite cxx-spec`.  As built it reads vcc's
+Its own script, `vtest cxx-spec`.  As built it reads vcc's
 error lines (`v++ -x c++ -std=c++NN -fsyntax-only`, libc++ headers), not
 cxx-sema's `-fcxx-dump=analysis`: the verdict is per line, and an error's
 line is what the standard's comment is on.  vcc may stop at a function's
@@ -223,7 +223,7 @@ expected unqualified-id (25), several module declarations in one file (9),
 a header the example names but does not show (`#include "X.h"`).  These are
 SE2b's work.
 
-`vtest suite cxx-spec` (~4 s):
+`vtest cxx-spec` (~4 s):
 
 | clause | lines | pass | refused | wrong | examples | pass |
 |---|---|---|---|---|---|---|
@@ -346,7 +346,7 @@ lines or the difference is explained; the report shows "N completed, M
 unextracted with reason".  Status: not started.
 
 ### SE3: harness and baseline
-`vtest suite cxx-spec` with the outcome table above, report by
+`vtest cxx-spec` with the outcome table above, report by
 clause; `results.tsv` baseline.  Verified: on the pilot, every refused/wrong
 line inspected by hand once; the 15 wrongly rejected complete examples found
 in measurement appear as wrong.  Status: done (line verdicts from error

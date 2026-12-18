@@ -91,7 +91,7 @@ its paragraphs give the structure and the tests.  The ABI is a second,
 smaller reference of the same kind and gets the same treatment:
 
 - its sections cited by their HTML anchor, `[abi:vtable-components]` (2.5.2),
-  `[abi:mangling-type]` (5.1.5), checked by `vtest check spec-refs`.  The
+  `[abi:mangling-type]` (5.1.5), checked by `vtest --check spec-refs`.  The
   text has no licence that allows copying it into the tree (decided
   2026-11-17): `fetch-testsuites.sh itanium-abi` fetches `abi.html` and
   `abi-eh.html` at a pinned commit, and `src/scripts/itanium-abi.py` writes the
@@ -223,7 +223,7 @@ The principle is the lexer's and the parser's: the front end writes down
 what it concluded as **claims**, in a form clang can check by compiling,
 and nobody compares printed ASTs or message texts.
 
-### C1. Citations and rule coverage (`vtest check spec-refs`, <1 s)
+### C1. Citations and rule coverage (`vtest --check spec-refs`, <1 s)
 
 - As today: every `[label]/N` exists, every quote matches the spec.
 - The ABI the same way (section 2): every `[abi:label]` exists, every
@@ -237,7 +237,7 @@ and nobody compares printed ASTs or message texts.
 
 ### C2. The standard's examples (`src/test/cxx/sema/spec/LABEL.cpp`)
 
-- The files `vtest gen parse-examples` extracted for the parser, with the
+- The files `vtest --gen parse-examples` extracted for the parser, with the
   annotation `// semantic` now meaning "must be diagnosed on this line".
 - Comments that state a result (`// OK`, `// calls f(int)`, `// type is
   int&`, `// x is 3`) become claims by hand where they are precise.  The
@@ -550,7 +550,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   object fail the translation unit with a reason.  The mangler now gives
   an internal-linkage variable of the global namespace clang's `_ZL`
   name (`[impl.clang]`): symbols 691 verified, 0 refuted, 61 not emitted.
-  `cxxsema -S [-O0..3]` prints arm64 assembly; `vtest suite cxx-run`
+  `cxxsema -S [-O0..3]` prints arm64 assembly; `vtest cxx-run`
   compiles `src/test/cxx/run` (statements, references, operators and
   conversions, data and linkage) with it and with clang++ -O2, runs both
   under qemu: 16/16 runs as clang's at -O0 to -O3, and the -O0 objects
@@ -577,7 +577,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   target.  -fsyntax-only analyses, -S and -c lower and emit with the
   options C has; a construct not handled is "C++ code generation does not
   handle WHAT yet" at its location.  vcc, v++ and vccd link the cplusplus
-  module (Makefile `CXX_OBJ`).  `vtest suite cxx-run` now compiles with `v++
+  module (Makefile `CXX_OBJ`).  `vtest cxx-run` now compiles with `v++
   -c` (vcc's object writer, not clang's assembler): 16/16 run as clang's
   at -O0 to -O3, -O0 symbols clang's.  arm64 Darwin: the four programs run
   natively as clang++'s at -O0 to -O3 (by hand); x86-64 Linux compiles,
@@ -1506,7 +1506,7 @@ lines:
   copy constructor is mangled, so a capture of a class with a user copy
   constructor compiles.  Helpers in place of copies: `begin_synthesized`/
   `finish_synthesized`, `semantic_tree::set_list`, `this_object`,
-  `make_members_contiguous`.  `vtest suite cxx-run` links programs of several
+  `make_members_contiguous`.  `vtest cxx-run` links programs of several
   units (`/* cxx-run-units: */`, `src/test/cxx/run/units/`):
   `vague-linkage.cpp`; cases added to `lambdas.cpp`.  `src/scripts/cxx-sema.py`:
   declarations 55862 -> 55874 as clang, 12 we reject and clang accepts
@@ -2450,7 +2450,7 @@ lines:
 - Front end: [except.throw], [except.handle], [except.ctor], [except.spec],
   `typeid`, `dynamic_cast`, the RTTI objects.
 - Back end: landing pads and `.gcc_except_table` for arm64 and x86-64 in
-  the walker and in VIR's lowerings; `vtest suite cfi` extended.
+  the walker and in VIR's lowerings; `vtest cfi` extended.
 - Until then `-fno-exceptions` is the only mode: `throw` and `try` are
   errors as clang's.
 - Status (2026-11-24): try-blocks with handlers, throw-expressions and
@@ -2582,7 +2582,7 @@ libc++, Skia and nlohmann/json.  Its run tests are kept as
   `Tn` for value parameters of dependent type, `T::name()` in a parameter's
   type, array bounds and `_Float16`/`__fp16`, `DT` for decltype returns,
   `enable_if` overloads that differ only in the return type.  Today: the
-  `-O0` symbols are compared with clang's by `vtest suite cxx-run`.
+  `-O0` symbols are compared with clang's by `vtest cxx-run`.
 - Member template bodies parsed late lost their template depth (e0d34d7c).
   Today: the parser keeps the scope ([temp.mem]).
 

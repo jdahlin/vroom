@@ -1,6 +1,6 @@
 # vcc test suites
 
-Run them with `vtest suite vcc -j 6` (and gcc, tcc, inline, alias; `src/scripts/vcc-ctests.py` is the macOS runner only).  Each test is
+Run them with `vtest vcc -j 6` (and gcc, tcc, inline, alias; `src/scripts/vcc-ctests.py` is the macOS runner only).  Each test is
 built by clang (the oracle) and by vcc, linked with the bare-metal runtime in
 `rt/` and run under `qemu-system-aarch64 -M virt`; vcc passes when it prints
 and exits like clang's build.
@@ -14,7 +14,7 @@ and exits like clang's build.
 | `rt/` | our runtime: start.S, link.ld, a tiny libc (rt.c, include/) | here | | |
 | `emit/` | emitter tests (run.sh) | here | | |
 | `vcc/` | our regression tests, one per bug found outside the kernel (`--suite vcc`; self-checking: exit 0 or `abort()`, output compared with clang's) | here | | |
-| `vas/` | assembler encodings checked against llvm-mc: `vtest suite vas-obj` | here | | |
+| `vas/` | assembler encodings checked against llvm-mc: `vtest vas-obj` | here | | |
 
 The files are vendored as they are (no local edits), so updating is a copy.
 
@@ -99,7 +99,7 @@ compiler-rt for aarch64-linux here, so clang's build of a test that does
 ## Beginner diagnostic repair stories
 
 `onboarding/` contains 25 broken examples, 25 justified repairs and 25 intentional
-neighbors. `vtest suite onboarding` checks semantic message contracts, locations,
+neighbors. `vtest onboarding` checks semantic message contracts, locations,
 structured output, and clean compilation of the repairs/neighbors on Linux x86 and
 ARM. Missing diagnostic coverage is explicit; see [the corpus README](onboarding/README.md)
 for the distinction between a strict run and the known-gap CI baseline.

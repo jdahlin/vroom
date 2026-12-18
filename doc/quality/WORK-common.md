@@ -99,7 +99,7 @@ Rule to write into `scoped-cleanup.h`: a scope that holds a `VAUTO*` or
 `VLOCK` resource must not call anything that can `vjob_fail`; the library's
 buffer therefore fails by sticky flag, not by jump.
 
-Proof adds: `vtest suite stress --vccd`, `src/scripts/vccd-test.py`,
+Proof adds: `vtest stress --vccd`, `src/scripts/vccd-test.py`,
 `src/scripts/vlink-bad.py`, the ASan suite; a new stress case per failure path
 that can be reached from input.
 

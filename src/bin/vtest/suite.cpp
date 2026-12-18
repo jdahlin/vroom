@@ -189,9 +189,9 @@ int build_stage(const Options &o, Array<char *> &build_args,
             }
             Array<char *> args;
             for (int k = 0; k < build_args.n && build_args[k]; k++) {
-                if (k == 2)
+                if (k == 3)
                     args.add() = own;
-                else if (k == 6)
+                else if (k == 7)
                     args.add() = text_dup(
                         "1"); /* (the -j value: this process compiles one case) */
                 else
@@ -228,6 +228,7 @@ port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
 {
     Array<char *> args;
     args.add() = text_dup("vtest");
+    args.add() = text_dup("--internal");
     args.add() = text_dup("run");
     args.add() = text_dup("-d");
     args.add() = text_dup(out_dir);
@@ -405,8 +406,9 @@ void usage()
     fprintf(
         stderr,
         "usage: vtest all [-j N] [-O L] [--vflags F]   every suite this host "
-        "can run\n       vtest collect SUITE [--why] [-k TEXT]... [-O L]\n"
-        "       vtest suite SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
+        "can run\n       vtest SUITE --collect-only [--why] [-k TEXT]... [-O "
+        "L]\n"
+        "       vtest SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
         "[--timeout MS] [-d OUTDIR]\n"
         "                         [--junit FILE] [--bless] [--keep] [--full] "
         "[--isolate] [--coverage FILE] [-q] "
@@ -425,7 +427,7 @@ void usage()
 
 } // namespace
 
-/* `vtest all [-j N] [OPTIONS]`: every suite this host can run, as `vtest suite NAME -j 1 OPTIONS` children, N of
+/* `vtest all [-j N] [OPTIONS]`: every suite this host can run, as `vtest NAME -j 1 OPTIONS` children, N of
    them at a time (the slowest of the last run first, so that they overlap with the rest), each suite's log in
    build/vtest-all/NAME.txt and its time in NAME.time.  What a suite says it needs (another host, a corpus
    fetch-testsuites.sh brings) is skipped, not failed.  The exit status is 1 when a suite failed. */
@@ -600,8 +602,12 @@ int all_main(int argc, char **argv)
         port::task_jobs_from_environment(port::task_cpus_probe().granted);
     Options::Order order = Options::Order::Lpt;
     Array<char *> passed_on;
+    Array<char *>
+        only_names; /* the suites named on the command line (none: every suite) */
     for (int i = 2; i < argc; i++) {
-        if (!strcmp(argv[i], "-j") && i + 1 < argc)
+        if (!strcmp(argv[i], "--only") && i + 1 < argc)
+            only_names.add() = argv[++i];
+        else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             slots = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--order") && i + 1 < argc) {
             const char *ord = argv[++i];
@@ -624,7 +630,13 @@ int all_main(int argc, char **argv)
     make_directories("build/vtest-all");
     Array<AllSuite> suites;
     for (const Suite *s = suite_first(); s; s = s->next) {
-        if (s->probe)
+        bool named = false;
+        for (int i = 0; i < only_names.n; i++)
+            if (!strcmp(only_names[i], s->name))
+                named = true;
+        if (only_names.n && !named)
+            continue;
+        if (!only_names.n && s->probe)
             continue;
         AllSuite &a = suites.add();
         a.name = s->name;
@@ -685,7 +697,7 @@ int all_main(int argc, char **argv)
         printf("\n");
         printf("collecting ... ");
         fflush(stdout);
-        /* every suite lists its tests (`vtest collect NAME`, a few at a time): the total is known before the first runs */
+        /* every suite lists its tests (`vtest NAME --collect-only`, a few at a time): the total is known before the first runs */
         for (int base = 0; base < suites.n; base += slots) {
             int count = std::min(slots, suites.n - base);
             Array<port::ChildProcess> kids;
@@ -694,6 +706,7 @@ int all_main(int argc, char **argv)
                 AllSuite &a = suites[base + i];
                 Array<char *> args;
                 args.add() = self.data();
+                args.add() = text_dup("--internal");
                 args.add() = text_dup("collect");
                 args.add() = const_cast<char *>(a.name);
                 for (int k = 0; k < passed_on.n; k++)
@@ -752,6 +765,7 @@ int all_main(int argc, char **argv)
             }
             Array<char *> args;
             args.add() = self.data();
+            args.add() = text_dup("--internal");
             args.add() = text_dup("suite");
             args.add() = const_cast<char *>(a.name);
             args.add() = text_dup("-j");
@@ -1218,6 +1232,7 @@ int suite_main(int argc, char **argv)
     char *jobs = text_format("%d", o.jobs);
     Array<char *> build_args;
     build_args.add() = text_dup("vtest");
+    build_args.add() = text_dup("--internal");
     build_args.add() = text_dup("build");
     build_args.add() = manifest;
     build_args.add() = text_dup("-d");
@@ -1280,6 +1295,7 @@ int suite_main(int argc, char **argv)
         /* the test of the next block: the build process dies of a signal (--break build-crash) */
         build_args.n = 0;
         build_args.add() = text_dup("vtest");
+        build_args.add() = text_dup("--internal");
         build_args.add() = text_dup("build");
         build_args.add() = text_dup("--break-crash");
         build_args.add() = nullptr;

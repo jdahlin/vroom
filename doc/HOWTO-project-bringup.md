@@ -55,7 +55,7 @@ clause, not in the scratchpad.
 
 - Fix in the clause's file (`sema/CLAUSE/NAME.cpp`); cite `[label]/paragraph`.
 - Targeted checks first: the reduction, then the clause's tests with
-  `vtest suite NAME` and `vtest check all` before a PR.
+  `vtest NAME` and `vtest --check all` before a PR.
 - Rebuild the port to see that nothing that compiled broke.
 
 ## 6. Link and run

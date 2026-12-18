@@ -15,7 +15,7 @@ and object generation are still refused: emitting MinGW or Itanium objects would
 
 - **M0 — reference and baseline (started):** Establish repeatable native MSVC
   object and execution tests, record tool versions, and compare clang's target.
-  `vtest suite cxx-target` checks the first symbol fixtures against both the
+  `vtest cxx-target` checks the first symbol fixtures against both the
   `microsoft-symbols` developer dump and a clang-compatible compiler. The
   expected symbols were checked against cl 19.52.37025 in the Windows VM and
   clang 23 on Linux. `SPEC-msvc-mangling.md` records the implemented rules,
@@ -76,7 +76,7 @@ and object generation are still refused: emitting MinGW or Itanium objects would
   the 14 unit tests of `src/test/common` and `src/test/port` linked by vlink pass there
   (`src/scripts/msvc-self.py --tests --vlink build/msvc-sdk`). `vtest build --msvc` compiles and links
   MSVC-target tests in one process (ld::ld_main); the PE image ran in the VM. vtest also builds for Windows as a vxx-self-style program (`src/bin/vtest/vtest.cpp`: the loader stays POSIX-only, `vtest run` starts each image as a process; `src/scripts/msvc-vtest.ps1`): on the VM, 400 `src/test/cxx/run` sources at `-j 1` compile and link in 2.5 s (362 built, 38 refused by the front end, 1.7 s compile + 0.8 s link) and the 362 images run in 3.7 s (13 non-zero exits not yet compared with an oracle). Parallel jobs (`-j 2` and up) fail on Windows (job-region mapping errors, `vir: loops`): open. Shape test:
-  `vtest suite vlink-msvc-cmdline` (no Windows). Not done: `/OPT:ICF` folding (accepted, images 6 % larger
+  `vtest vlink-msvc-cmdline` (no Windows). Not done: `/OPT:ICF` folding (accepted, images 6 % larger
   than link.exe's), `/GL` objects, bigobj, CodeView/PDB (`/DEBUG` keeps symbols only), delay-load,
   manifests, the `src/test/cxx/run` set linked by vlink, and the extra vlink step in `msvc.yml`
   (that workflow is in PR #1323; `src/scripts/msvc-link-self.ps1 -Vlink PATH` is its hook). Microsoft headers and
@@ -146,11 +146,11 @@ Three jobs in `premerge.yml` (and `gate`'s needs), the same scripts as the local
 2. `cross` (Linux, the CI image): `.github/ci/premerge.sh msvc` builds v++, makes libc++'s headers for the target
    (`src/scripts/msvc-libcxx-headers.sh`: the image's libc++ with a `__config_site` for the Microsoft ABI, Win32 threads, no
    localization/filesystem), cross-compiles vcc's sources and the unit tests (`src/scripts/msvc-self.py --out`), and selects the
-   cxx/run programs (`vtest msvc-run emit`, `-n 150`).
+   cxx/run programs (`vtest --msvc-run emit`, `-n 150`).
 3. `windows` (windows-2025): `link.exe` links `vxx-self.exe` and it runs (`msvc-link-self.ps1`, `msvc-run-self.ps1`); the
    unit tests of `src/test/common` and `src/test/port` link and run (`msvc-unit-tests.ps1`); `vxx-self.exe` compiles the
    selected programs, link.exe links them and they run, against the exit status of each test's own `.expect` file
-   (`msvc-run-tests.ps1 -Compile`, judged by a Linux job, `vtest msvc-run judge`; the `cross` job ships its vtest in the archive).
+   (`msvc-run-tests.ps1 -Compile`, judged by a Linux job, `vtest --msvc-run judge`; the `cross` job ships its vtest in the archive).
 
 The scripts take `-Work/-Archive/-Root/-Self` (defaults: the VM's paths) and find vcvars with vswhere
 (`src/scripts/msvc-common.ps1`).
@@ -249,7 +249,7 @@ or caught.  The 16 gaps behind it were `cxx/run`'s `try`/`throw` tests.  The VIR
   `src/scripts/vcc-msvc-throw.py`).  `std::current_exception` helpers are open.
 - EW4: `noexcept` (terminate funclet), exception specifications, a destructor
   that throws, `function-try-block`.
-- EW5: the 16 tests natively; `vtest suite cxx-run`'s EH tests as the Linux side.
+- EW5: the 16 tests natively; `vtest cxx-run`'s EH tests as the Linux side.
 - EW6: cross-checks against cl.exe: the same tests built by cl.exe and by vcc
   run in the VM with the outputs compared; the MS STL's `<exception>`.
 

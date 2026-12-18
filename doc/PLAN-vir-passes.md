@@ -55,7 +55,7 @@ shared simplifier (`rules.cpp:195-311`).
   identical says which outputs differ and why, and shows the suites green at
   all levels.  Behaviour changes come in their own PR after the port.
 - **Tests in VIR's text form.**  Each pass has `src/test/vir/pass/NAME/*.vir`
-  (`; PASSES: canon,NAME`), run by `vtest suite vir`, and each test fails
+  (`; PASSES: canon,NAME`), run by `vtest vir`, and each test fails
   with the pass removed (memory: codegen changes need tests).
 - **Verifier after every pass in CI** (`-fvir-passes=verify`), at every level.
   Verification must not change which rows run: at `-O1` the optional rows
@@ -113,7 +113,7 @@ Status (2026-12-07): done.  The tools:
   dominated by its definition (`preir-check.cpp`, on dominators it computes
   itself): the check the table's comment missed.  With it the C suites
   verify after every pass at -O1, -O2 and -O3 on both targets.
-- `vtest suite vir-shape` and `src/test/vir-shape/`: a C test per row whose
+- `vtest vir-shape` and `src/test/vir-shape/`: a C test per row whose
   VIR after `canon` shows the row's effect (CHECK, CHECK-NEXT, CHECK-NOT,
   COUNT); the harness runs each with the verifier after every pass and
   fails a test whose checks still hold with its row left out.  In CI.
@@ -216,7 +216,7 @@ to 63.  `-fvir-dump-after=PASS[@F]` prints each function after PASS
 signatures `sig`s, asm statements `asm` declarations
 (`vir::print_function_unit`).  Units with inline asm carry `; VERIFY: no`:
 the compiler's asm descriptors are SPEC 8.6's second paragraph, which rule
-A4 does not read.  `vtest suite vir-roundtrip` (CI: arm64 and x86-64) dumps every
+A4 does not read.  `vtest vir-roundtrip` (CI: arm64 and x86-64) dumps every
 function of the C suites (with `vcc-ctests.py`'s flags) and reads it back
 with `virtest`: 20,715 functions on arm64 and 21,153 on x86-64, at -O1,
 -O2 and -O3, all read back.  Symbols carry the assembler's names
@@ -258,7 +258,7 @@ Status (2026-12-07): done.
   seeds (default 4) before and after P (default `compact`): equal, differs
   (an error), UB before (not a difference, 13.9), unsupported, timeout.
   `virtest --run [--args ...]` prints a log; `; RUN:` and `; EQUIV:` in a
-  `.vir` test do the same per file (SPEC 17.1).  vtest suite vir-roundtrip --equiv
+  `.vir` test do the same per file (SPEC 17.1).  vtest vir-roundtrip --equiv
   compact` runs it over the suites' dumps, in CI for both targets.
 - Tests: `src/test/vir/interpret/` (integer arithmetic and every UB flag,
   floats with NaN and the conversions' ranges, memory, control flow and
@@ -277,7 +277,7 @@ Status (2026-12-07): done.
   their items); unsupported on x86-64 is mostly the `x86` instruction (774)
   and `va_start` (196), on arm64 `va_start` and `asm`.  Run time: about 10 s
   per target at -j 6 for both sides on 4 seeds.
-- Validation (`vtest suite vir-run-check`): every global function of the suites
+- Validation (`vtest vir-run-check`): every global function of the suites
   that the interpreter runs without outside memory, calls, address
   arithmetic it chose or unwritten frame bytes, with scalar arguments and
   result, is called natively with the same 4 argument sets (each call in its

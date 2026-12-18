@@ -1,6 +1,6 @@
 /*
  * The probe-params suite: a collector with a product, a named row, an exclusion and a judge that reports one case
- * UNSUPPORTED.  A child of s1-acceptance; `vtest all` leaves it out.
+ * UNSUPPORTED.  A child of s1-acceptance; `vtest` leaves it out.
  */
 #include "collector.h"
 #include <string.h>
@@ -31,8 +31,10 @@ int run_suite(const Host &, const Options &o)
     Test &t = collector.test("transition");
     t.parametrize("kind", {"complex", "range"});
     t.parametrize("target", {"x64", "a64"});
-    t.row("legacy", {{"kind", "range"}, {"target", "x64"}});
-    t.exclude({{"kind", "complex"}, {"target", "a64"}},
+    t.row("legacy", {{.axis = "kind", .value = "range"},
+                     {.axis = "target", .value = "x64"}});
+    t.exclude({{.axis = "kind", .value = "complex"},
+               {.axis = "target", .value = "a64"}},
               "no complex on a64 yet");
     return collector_run("probe-params", collector, judge, nullptr, o);
 }

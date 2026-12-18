@@ -138,7 +138,7 @@ static bool text_write(const char *path, const char *text)
 int msvc_run_main(int argc, char **argv)
 {
     const char *usage =
-        "usage: vtest msvc-run emit TGZ [-n N] | judge RESULTS\n";
+        "usage: vtest --msvc-run emit TGZ [-n N] | judge RESULTS\n";
     if (argc < 4) {
         fputs(usage, stderr);
         return 2;

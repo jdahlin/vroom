@@ -20,7 +20,7 @@ targets): `sh` 120, `clang++` 28, `cmake` 14.  The 28 `clang++` entries are to
 be checked against `doc/PLAN-no-clang-in-tests.md` (they may be the host
 compiler of the unit tests).
 
-## Collection (`vtest collect SUITE`, all 80 suites)
+## Collection (`vtest SUITE --collect-only`, all 80 suites)
 
 Same revision, `vtest` built with `--target vtest` (32 s, `-j 6`), one run
 per suite under `taskset -c 2-7`, warm file cache, one sample (no noise
@@ -65,7 +65,7 @@ Not recorded yet per job: timeouts, exclusive resources and expected failures
 (only in the 387-test totals above), and the Windows/Wine and macOS runs, which
 this host cannot configure.
 
-## The no-op catalogue (`vtest suite noop`)
+## The no-op catalogue (`vtest noop`)
 
 `src/bin/vtest/suite-noop.cpp`: 20000 cases `case-NNNNN`, each judged by a
 function that returns at once; no compiler, linker or program.  `perf stat`
@@ -100,7 +100,7 @@ Reproduce the inventory: `cd src && cmake --preset vcc`, then
 
 ## Finding while wiring S1 (2026-12-18)
 
-`vtest suite vcc -O 2 -j 8` fails one case on main as well (three runs on
+`vtest vcc -O 2 -j 8` fails one case on main as well (three runs on
 `8ddb1bea7e`'s tree: `vcc/fp_compare_builtin [signal] signal 6`), `-j 16`
 (what ctest passes here) fails `vcc/vir_x87_long_double [output]` (457 bytes,
 expected 456), and `-j 6` and `-j 1` pass.  The failing case changes with the

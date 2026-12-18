@@ -35,7 +35,7 @@ reviews:
         - No off switch (-fno-...) for what clang/gcc always do; new own
           optimizations do get one.
         - Formatting and modernize checks are decided by clang-format and
-          vtest check lint; do not comment on them.
+          vtest --check lint; do not comment on them.
         - Do not ask for defensive checks of invariants the code already
           guarantees; internal errors go through VBUG/VCHECK.
         - Comments and docs are English; terse, plain style is intended.

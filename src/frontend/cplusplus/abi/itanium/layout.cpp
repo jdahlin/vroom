@@ -23,8 +23,8 @@
  * member by member.
  *
  * The ABI's prose is cited by section and said in our own words
- * (vtest check spec-refs); -fcxx-dump=layout-claims writes what this
- * file concluded and vtest suite cxx-sema compares it with clang's
+ * (vtest --check spec-refs); -fcxx-dump=layout-claims writes what this
+ * file concluded and vtest cxx-sema compares it with clang's
  * -fdump-record-layouts.
  */
 #include <algorithm>

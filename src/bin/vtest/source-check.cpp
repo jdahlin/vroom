@@ -359,14 +359,15 @@ int check_main(int argc, char **argv)
             c.files.add() = argv[i];
     }
     if (!name) {
-        fprintf(stderr,
-                "usage: vtest check NAME|all [--check] [--bless] [--list] [-v] "
-                "[--selftest] [--root DIR] [FILE...]\nchecks:\n");
+        fprintf(
+            stderr,
+            "usage: vtest --check NAME|all [--check] [--bless] [--list] [-v] "
+            "[--selftest] [--root DIR] [FILE...]\nchecks:\n");
         for (Check *k = first_check; k; k = k->next)
             fprintf(stderr, "  %-18s %s\n", k->name, k->about);
         return 2;
     }
-    if (!strcmp(argv[1], "gen")) /* vtest gen NAME is the check gen-NAME */
+    if (!strcmp(argv[1], "gen")) /* vtest --gen NAME is the check gen-NAME */
         name = vtest_suite::text_format("gen-%s", name);
     bool all = !strcmp(name, "all");
     Check *one = nullptr;

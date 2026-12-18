@@ -18,7 +18,7 @@ messages in src/scripts/vcc-diagcov.py.
   src/scripts/clangdiag.py show REGEX        records whose name or message matches
   src/scripts/clangdiag.py names [FILE]      record name, class, -W group and template of every diagnostic as
                                        tab separated text (default src/diag/clang-diagnostic-names.tsv:
-                                       what `vtest gen diagids` reads instead of the .td files)
+                                       what `vtest --gen diagids` reads instead of the .td files)
 """
 import itertools, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

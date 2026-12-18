@@ -2410,7 +2410,7 @@ class SemanticNode
 
   private:
     /* read and changed through the views of their kind, which say what
-       each holds (vtest gen semantic-views): a list's first index and count
+       each holds (vtest --gen semantic-views): a list's first index and count
        are in c and d, a computation type in d */
     template <auto K> friend class SemanticView;
     template <auto K> friend class SemanticEdit;

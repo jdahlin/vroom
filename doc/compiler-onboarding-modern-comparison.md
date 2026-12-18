@@ -102,7 +102,7 @@ find.
 | `--fix`, parseable edits and unified patches; only machine-applicable edits are written by `--fix` | Driver parser and `diagout.c:fix_collect`/`fix_write` | Make the preview/write distinction explicit. A patch can contain speculative suggestions; it is not equivalent to safe automatic repair. |
 | Twelve explain pages, compiled into the executable, each with wrong/fixed examples | [`doc/diag/README.md`](../doc/diag/README.md), `vcc-explain.py` (since removed) | IDs exist beyond these pages. Teach discovery and grow pages where they add conceptual value. |
 | Per-TU diagnostic store and build-level deduplication | `server/dstore.c`, plan D7 | A diagnostic query socket is not a complete language server. Unsaved-buffer handling, versioned edits, cancellation and compile context still need a contract. |
-| Snapshots, mutation tests, fuzzing, catalog and fix round trips | `vtest suite diag`, `vcc-mutate.py`, `vcc-diag-catalog.py`, `src/test/fuzz/fuzz-diag.c` | Add task outcomes and novice review; snapshots establish consistency rather than comprehension. |
+| Snapshots, mutation tests, fuzzing, catalog and fix round trips | `vtest diag`, `vcc-mutate.py`, `vcc-diag-catalog.py`, `src/test/fuzz/fuzz-diag.c` | Add task outcomes and novice review; snapshots establish consistency rather than comprehension. |
 
 Two concrete audit findings deserve follow-up:
 

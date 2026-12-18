@@ -323,7 +323,7 @@ bare `abort`) go.  The node, sym, list and type tables get an end check
 that ends the job with `vjob_fail("too many ...")` (`sym.c:196`, `:486`,
 `:549`, `type.c:73`, `:105`; today a fault).
 
-Proof adds: `vtest suite stress` and `--vccd` with a new case per table
+Proof adds: `vtest stress` and `--vccd` with a new case per table
 limit that can be reached from input (a TU with more nodes than the table
 holds), the ASan suite (`make -C src vcc-asan`, `src/scripts/vcc-sema.py run -j 3
 --bin-dir build/src-asan`, or the CI asan job).

@@ -1,7 +1,7 @@
 /*
  * The probe-env suite: two cases that look at VCC_DR (a presence switch: set to anything, even "0", it is on).
  * `expect-unset` fails when it is there, `expect-set` when it is not.  Children of s1-acceptance, which runs them as
- * steps of named runs and contaminates the parent's environment; `vtest all` leaves the suite out.
+ * steps of named runs and contaminates the parent's environment; `vtest` leaves the suite out.
  */
 #include "check.h"
 #include <stdlib.h>

@@ -1,8 +1,8 @@
 /*
  * The noop suite: a fixed catalogue of cases that do nothing (doc/SEP-3-baseline.md, SEP-3 S0).  Every
- * case passes at once, so `vtest collect noop` times collection alone and `vtest suite noop -j N` the
+ * case passes at once, so `vtest noop --collect-only` times collection alone and `vtest noop -j N` the
  * dispatch of precollected cases: no compiler, linker or program runs.  The catalogue is NOOP_CASES names
- * "case-NNNNN", the same on every host; it is not in `vtest all`'s cost in any way that matters (a few ms).
+ * "case-NNNNN", the same on every host; it is not in `vtest`'s cost in any way that matters (a few ms).
  */
 #include "check.h"
 #include <stdio.h>

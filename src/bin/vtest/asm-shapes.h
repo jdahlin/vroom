@@ -1,6 +1,6 @@
 /*
- * Random programs of inline asm constraint shapes (asm-shapes.cpp): `vtest gen asm-shapes` prints
- * one, `vtest suite asm-random` builds and runs many (doc/PLAN-invariants.md IV4).
+ * Random programs of inline asm constraint shapes (asm-shapes.cpp): `vtest --gen asm-shapes` prints
+ * one, `vtest asm-random` builds and runs many (doc/PLAN-invariants.md IV4).
  */
 #ifndef VCC_BIN_VTEST_ASM_SHAPES_H
 #define VCC_BIN_VTEST_ASM_SHAPES_H

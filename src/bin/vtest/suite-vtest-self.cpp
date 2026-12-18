@@ -100,13 +100,15 @@ char *judge(void *ctx, int)
     fclose(m);
     char *libvcc = text_format(
         "%.*s/libvcc.a", static_cast<int>(strrchr(self, '/') - self), self);
-    char *build = text_format("'%s' build '%s' -d '%s/o' --link '%s' --link "
-                              "'%s' --link '%s' > '%s/build.log' 2>&1",
-                              self, manifest, out, h.libm, h.libc, libvcc, out);
+    char *build =
+        text_format("'%s' --internal build '%s' -d '%s/o' --link '%s' --link "
+                    "'%s' --link '%s' > '%s/build.log' 2>&1",
+                    self, manifest, out, h.libm, h.libc, libvcc, out);
     if (shell(build))
         return text_format("vtest build failed (see %s/build.log)", out);
     char *run = text_format(
-        "'%s' run -d '%s/o' --timeout 500 > '%s/run.log' 2>&1", self, out, out);
+        "'%s' --internal run -d '%s/o' --timeout 500 > '%s/run.log' 2>&1", self,
+        out, out);
     if (shell(run))
         return text_format("vtest run failed (see %s/run.log)", out);
     size_t length = 0;

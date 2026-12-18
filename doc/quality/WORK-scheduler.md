@@ -221,7 +221,7 @@ the base.
 ## 2. Stages
 
 Each stage is one PR against main, usable alone.  Every stage's proof
-includes `src/scripts/vccd-test.py`, `vtest suite stress --vccd`,
+includes `src/scripts/vccd-test.py`, `vtest stress --vccd`,
 `src/scripts/vccd-cc.py`, the same three with the TSan build for stages 1-3
 (`make -C src -j 3 vcc-tsan`; `--bin-dir build/src-tsan`), and
 measurements before and after with `src/scripts/sched-measure.py`.
@@ -358,14 +358,14 @@ after with the machine's load, and anything this order got wrong.
 --cmp --kernel` 873/873; `vlink-opts.py` 66/66, `vlink-bad.py` 34/34;
 `VCC_LDCMP=1 vcc-ctests.py --no-cache` 2127/2129 (the two vlink-vs-lld image
 differences of the base, `data_sections` and `tls_static`); `vccd-test.py`
-28 pass, `vtest suite stress --vccd` 36/36, `vccd-cc.py` 174/174; TSan:
+28 pass, `vtest stress --vccd` 36/36, `vccd-cc.py` 174/174; TSan:
 `vcc-cbatch.py` 840/840 at `-j 6` and at `-j 3` with `VCC_THREADS=4`,
 `vccd-cc.py` 174/174, 0 reports.  Measurements (`sched-measure.py`, load
 4.6-5.8): A at `-j 6` 0.61 s (base 0.66), CPU equal, busy 100 % (83 %); E
 unchanged within noise, outputs byte-identical.
 
 Found on the way: under TSan, a thread that once ran a deeply nested input
-can crash later in `vtest suite stress --vccd` (`pp-if-parens-200k`, "nested bug
+can crash later in `vtest stress --vccd` (`pp-if-parens-200k`, "nested bug
 in the same thread"); vccd's old workers do the same with `-j 1`, so it is
 TSan's per-thread shadow stack and not the pool, which only reuses threads
 more often (LIFO).
@@ -395,7 +395,7 @@ the order exactly, at budget 1); `port/task.c` is unchanged.
 ### Stage 3 (2026-11-13): vccd on one budget, behind `--shared-pool`
 
 As in stage 3 above, off by default.  Proofs, without and with the switch:
-`vccd-test.py` 31 pass (1 skip, no sudo); `vtest suite stress --vccd` 36/36;
+`vccd-test.py` 31 pass (1 skip, no sudo); `vtest stress --vccd` 36/36;
 `vccd-cc.py` 174/174 (with the switch also at vccd `-j` 2 and 20,
 `VCCD_J`); TSan `vccd-cc.py` 174/174 in both modes, 0 reports.
 

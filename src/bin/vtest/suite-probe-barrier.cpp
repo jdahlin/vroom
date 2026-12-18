@@ -1,6 +1,6 @@
 /*
  * The probe-barrier suite: two cases held at a barrier until both have started, one of which then faults, and a
- * third case queued behind them (child of s1-acceptance; `vtest all` leaves it out).  Run with -j 2: the faulting
+ * third case queued behind them (child of s1-acceptance; `vtest` leaves it out).  Run with -j 2: the faulting
  * worker's case is CRASH, its held peer is still judged (PASS) in its own process, the queued case runs on a fresh worker.
  */
 #include "check.h"

@@ -1,6 +1,6 @@
 /*
  * The probe-crash suite: cases judged in this process (not forked), two of them in flight on two threads when one
- * faults, a third queued behind them (child of s1-acceptance; `vtest all` leaves it out).  Run with -j 2 and --record: the
+ * faults, a third queued behind them (child of s1-acceptance; `vtest` leaves it out).  Run with -j 2 and --record: the
  * faulting case is CRASH, its peer in flight ERROR with the same incident, the queued case NOT-RUN, the run ends incomplete.
  */
 #include "check.h"

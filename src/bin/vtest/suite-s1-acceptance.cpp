@@ -47,10 +47,9 @@ char *judge_in_process(Context *c)
     char *dir = text_format("%s/build/vtest-s1-acceptance/in-process",
                             c->host->source_root);
     shell(text_format("rm -rf '%s'", dir));
-    int status =
-        shell(text_format("cd '%s' && '%s' suite probe-crash -j 2 --order "
-                          "canonical --record '%s' >/dev/null 2>&1",
-                          c->host->source_root, self, dir));
+    int status = shell(text_format("cd '%s' && '%s' probe-crash -j 2 --order "
+                                   "canonical --record '%s' >/dev/null 2>&1",
+                                   c->host->source_root, self, dir));
     if (status != 128 + 11)
         return text_format("the child exited with %d, expected 139 (SIGSEGV)",
                            status);
@@ -105,7 +104,7 @@ char *judge_matrix_suite(Context *c, const char *suite)
         char *dir = text_format("%s/build/vtest-s1-acceptance/matrix-%s-%d",
                                 c->host->source_root, suite, run);
         shell(text_format("rm -rf '%s'", dir));
-        shell(text_format("cd '%s' && '%s' suite %s -j %d "
+        shell(text_format("cd '%s' && '%s' %s -j %d "
                           "--case-timeout 300 --order seed:%d "
                           "--record '%s' >/dev/null 2>&1",
                           c->host->source_root, self, suite, 1 + 5 * (run % 2),
@@ -157,9 +156,9 @@ char *judge_machine_state(Context *c)
     char *dir = text_format("%s/build/vtest-s1-acceptance/machine-state",
                             c->host->source_root);
     shell(text_format("rm -rf '%s'", dir));
-    shell(text_format(
-        "cd '%s' && '%s' suite probe-fault --record '%s' >/dev/null 2>&1",
-        c->host->source_root, self, dir));
+    shell(
+        text_format("cd '%s' && '%s' probe-fault --record '%s' >/dev/null 2>&1",
+                    c->host->source_root, self, dir));
     size_t length = 0;
     char *stream = file_text(text_format("%s/run.jsonl", dir), &length);
     if (!stream)
@@ -172,7 +171,7 @@ char *judge_machine_state(Context *c)
         if (!strstr(stream, want))
             return text_format("the incident lacks %s", want);
     shell(text_format(
-        "'%s' show '%s' --case probe-fault/segv > '%s/shown.txt' 2>&1", self,
+        "'%s' --show '%s' --case probe-fault/segv > '%s/shown.txt' 2>&1", self,
         dir, dir));
     char *shown = file_text(text_format("%s/shown.txt", dir), &length);
     if (!shown || !strstr(shown, "regs") || !strstr(shown, "stack at sp"))
@@ -199,7 +198,7 @@ char *judge_program_modes(Context *c)
         char *dir = text_format("%s/build/vtest-s1-acceptance/program-%s",
                                 c->host->source_root, m.name);
         shell(text_format("rm -rf '%s'", dir));
-        shell(text_format("cd '%s' && '%s' suite probe-fault -d '%s/build' "
+        shell(text_format("cd '%s' && '%s' probe-fault -d '%s/build' "
                           "--program %s --record '%s' >/dev/null 2>&1",
                           c->host->source_root, self, dir, m.name, dir));
         size_t length = 0;
@@ -226,7 +225,7 @@ char *judge_program_modes(Context *c)
         text_format("%s/build/vtest-s1-acceptance/program-refusal.txt",
                     c->host->source_root);
     shell(text_format(
-        "cd '%s' && '%s' suite vcc -d "
+        "cd '%s' && '%s' vcc -d "
         "'%s/build/vtest-s1-acceptance/refusal-out' -k vcc/data_sections "
         "--program inprocess > '%s' 2>&1",
         c->host->source_root, self, c->host->source_root, refusal));
@@ -238,7 +237,7 @@ char *judge_program_modes(Context *c)
                            "was not refused: %s",
                            text_or_empty(refused));
     int status = shell(text_format(
-        "cd '%s' && '%s' suite probe-fault --program sideways >/dev/null 2>&1",
+        "cd '%s' && '%s' probe-fault --program sideways >/dev/null 2>&1",
         c->host->source_root, self));
     if (status != 2)
         return text_format("--program sideways exited with %d, expected 2",
@@ -313,12 +312,12 @@ char *judge_progress(Context *c)
         return text_dup("cannot find the vtest executable");
     char *base =
         text_format("%s/build/vtest-s1-acceptance", c->host->source_root);
-    shell(text_format("cd '%s' && '%s' suite probe-outcomes -d "
+    shell(text_format("cd '%s' && '%s' probe-outcomes -d "
                       "'%s/progress-build' --progress=dots --case-timeout 300 "
                       "--order canonical --record '%s/progress-a' > "
                       "'%s/progress-dots.txt' 2>&1",
                       c->host->source_root, self, base, base, base));
-    shell(text_format("cd '%s' && '%s' suite probe-outcomes -d "
+    shell(text_format("cd '%s' && '%s' probe-outcomes -d "
                       "'%s/progress-build' -v --case-timeout 300 "
                       "--order canonical --record '%s/progress-b' > "
                       "'%s/progress-verbose.txt' 2>&1",
@@ -340,7 +339,7 @@ char *judge_progress(Context *c)
         !run_record_read(text_format("%s/progress-b", base), &b) ||
         a.cases != b.cases || a.pass != b.pass || a.fail != b.fail)
         return text_dup("the archives of the two presentations differ");
-    if (shell(text_format("cd '%s' && '%s' suite probe-outcomes "
+    if (shell(text_format("cd '%s' && '%s' probe-outcomes "
                           "--progress=live >/dev/null 2>&1",
                           c->host->source_root, self)) != 2)
         return text_dup("--progress=live is not refused with 2");
@@ -362,7 +361,7 @@ char *judge_compiler_modes(Context *c)
         char *out = text_format("%s/compiler-%s", base, mode);
         shell(text_format("rm -rf '%s'", out));
         int status = shell(text_format(
-            "cd '%s' && '%s' suite vcc -k x87_start_state -k "
+            "cd '%s' && '%s' vcc -k x87_start_state -k "
             "vir_x87_long_double -d '%s' --compiler %s --record '%s/archive' "
             ">'%s.txt' 2>&1",
             c->host->source_root, self, out, mode, out, out));
@@ -390,11 +389,10 @@ char *judge_compiler_modes(Context *c)
                 "--compiler %s: a private runtime object was left", mode);
     }
     /* a state leak between two ordered cases: gone when each case has a worker of its own */
-    int shared =
-        shell(text_format("cd '%s' && '%s' suite probe-leak >/dev/null 2>&1",
-                          c->host->source_root, self));
+    int shared = shell(text_format("cd '%s' && '%s' probe-leak >/dev/null 2>&1",
+                                   c->host->source_root, self));
     int fresh = shell(text_format(
-        "cd '%s' && '%s' suite probe-leak --compiler process >/dev/null 2>&1",
+        "cd '%s' && '%s' probe-leak --compiler process >/dev/null 2>&1",
         c->host->source_root, self));
     if (shared != 1 || fresh != 0)
         return text_format("probe-leak: shared worker exit %d (want 1), fresh "
@@ -404,7 +402,7 @@ char *judge_compiler_modes(Context *c)
     char *outcomes =
         text_format("%s/build/vtest-s1-acceptance/isolated-outcomes.txt",
                     c->host->source_root);
-    shell(text_format("cd '%s' && timeout 60 '%s' suite probe-outcomes -d "
+    shell(text_format("cd '%s' && timeout 60 '%s' probe-outcomes -d "
                       "'%s/build/vtest-s1-acceptance/isolated-build' "
                       "--compiler process --case-timeout 300 > '%s' 2>&1",
                       c->host->source_root, self, c->host->source_root,
@@ -415,7 +413,7 @@ char *judge_compiler_modes(Context *c)
         return text_format("probe-outcomes --compiler process: %s",
                            text_or_empty(outcomes_text));
     if (shell(text_format(
-            "cd '%s' && '%s' suite atomic --compiler sideways >/dev/null 2>&1",
+            "cd '%s' && '%s' atomic --compiler sideways >/dev/null 2>&1",
             c->host->source_root, self)) != 2)
         return text_dup("--compiler sideways is not refused with 2");
     return nullptr;
@@ -441,16 +439,16 @@ char *judge_selection(Context *c)
          {.arguments = "-k nonesuch",
           .header = "probe-outcomes: 0 collected"}}};
     for (const Row &row : rows) {
-        shell(
-            text_format("cd '%s' && '%s' collect probe-outcomes %s > '%s' 2>&1",
-                        c->host->source_root, self, row.arguments, list));
+        shell(text_format(
+            "cd '%s' && '%s' probe-outcomes --collect-only %s > '%s' 2>&1",
+            c->host->source_root, self, row.arguments, list));
         size_t length = 0;
         char *text = file_text(list, &length);
         if (!text || strncmp(text, row.header, strlen(row.header)))
             return text_format("collect %s: %s", row.arguments,
                                text_or_empty(text));
     }
-    shell(text_format("cd '%s' && '%s' suite probe-outcomes -d "
+    shell(text_format("cd '%s' && '%s' probe-outcomes -d "
                       "'%s/build/vtest-s1-acceptance/selection-build' -k "
                       "pass-1 -k fail-2 --case-timeout 300 "
                       "> '%s' 2>&1",
@@ -475,11 +473,11 @@ char *judge_failed_and_order(Context *c)
     char *cwd = text_format("%s/failed-cwd", base);
     shell(text_format("rm -rf '%s' && mkdir -p '%s'", cwd, cwd));
     const char *common = "--case-timeout 300";
-    shell(text_format("cd '%s' && '%s' suite probe-outcomes -d '%s/failed-out' "
+    shell(text_format("cd '%s' && '%s' probe-outcomes -d '%s/failed-out' "
                       "%s >/dev/null 2>&1",
                       cwd, self, base, common));
     char *again = text_format("%s/failed-again.txt", base);
-    shell(text_format("cd '%s' && '%s' suite probe-outcomes -d '%s/failed-out' "
+    shell(text_format("cd '%s' && '%s' probe-outcomes -d '%s/failed-out' "
                       "%s --failed > '%s' 2>&1",
                       cwd, self, base, common, again));
     size_t length = 0;
@@ -492,7 +490,7 @@ char *judge_failed_and_order(Context *c)
     for (size_t k = 0; k < orders.size(); k++) {
         char *dir = text_format("%s/order-%zu", base, k);
         shell(text_format("rm -rf '%s'", dir));
-        shell(text_format("cd '%s' && '%s' suite probe-outcomes -d "
+        shell(text_format("cd '%s' && '%s' probe-outcomes -d "
                           "'%s/failed-out' %s --order seed:%d --record '%s' "
                           ">/dev/null 2>&1",
                           cwd, self, base, common, seeds[k], dir));
@@ -521,10 +519,10 @@ char *judge_crash_frames(Context *c)
                              c->host->source_root);
     char *shown = text_format("%s.txt", base);
     shell(text_format(
-        "rm -rf '%s' && cd '%s' && '%s' suite probe-outcomes --case-timeout "
+        "rm -rf '%s' && cd '%s' && '%s' probe-outcomes --case-timeout "
         "300 -d "
         "'%s/build' --record '%s' "
-        ">/dev/null 2>&1; '%s' show '%s' --case crash-segv > '%s' 2>&1",
+        ">/dev/null 2>&1; '%s' --show '%s' --case crash-segv > '%s' 2>&1",
         base, c->host->source_root, self, base, base, self, base, shown));
     size_t length = 0;
     char *text = file_text(shown, &length);
@@ -549,7 +547,7 @@ char *judge_require_process(Context *c)
     char *shown = text_format("%s-shown.txt", base);
     shell(text_format("rm -rf '%s-auto' '%s-forced'", base, base));
     int auto_status =
-        shell(text_format("cd '%s' && '%s' suite vcc -k require_process -d "
+        shell(text_format("cd '%s' && '%s' vcc -k require_process -d "
                           "'%s-build' --record '%s-auto' "
                           ">/dev/null 2>&1",
                           c->host->source_root, self, base, base));
@@ -562,8 +560,8 @@ char *judge_require_process(Context *c)
     if (!stream || !strstr(stream, R"j("program":"process")j"))
         return text_dup("the case did not run in a process of its own");
     int forced_status = shell(text_format(
-        "cd '%s' && '%s' suite vcc -k require_process --program inprocess "
-        "-d '%s-build' --record '%s-forced' >/dev/null 2>&1; '%s' show "
+        "cd '%s' && '%s' vcc -k require_process --program inprocess "
+        "-d '%s-build' --record '%s-forced' >/dev/null 2>&1; '%s' --show "
         "'%s-forced' "
         "--case vcc/require_process > '%s' 2>&1",
         c->host->source_root, self, base, base, self, base, shown));
@@ -577,6 +575,43 @@ char *judge_require_process(Context *c)
     return nullptr;
 }
 
+/* the command line is pytest's: no subcommands (an old one says what replaced it), SUITE::TEXT, --collect-only, --lf, -n */
+char *judge_cli(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *out = text_format("%s/build/vtest-s1-acceptance/cli.txt",
+                            c->host->source_root);
+    struct Row {
+        const char *arguments;
+        const char *expected;
+    };
+    static constexpr std::array<Row, 5> rows = {
+        {{.arguments = "suite probe-outcomes",
+          .expected =
+              "there are no subcommands: `vtest suite` is now `vtest NAME`"},
+         {.arguments = "nosuchsuite",
+          .expected = "no suite named 'nosuchsuite'"},
+         {.arguments = "probe-outcomes::fail --collect-only",
+          .expected = "probe-outcomes: 2 collected"},
+         {.arguments = "probe-outcomes probe-params --collect-only",
+          .expected = "--collect-only lists one SUITE"},
+         {.arguments = "probe-outcomes -n 2 -k pass-1 --collect-only",
+          .expected = "probe-outcomes: 1 collected"}}};
+    for (const Row &row : rows) {
+        shell(text_format("cd '%s' && '%s' %s > '%s' 2>&1",
+                          c->host->source_root, self, row.arguments, out));
+        size_t length = 0;
+        char *text = file_text(out, &length);
+        if (!text || !strstr(text, row.expected))
+            return text_format("vtest %s: expected \"%s\", got: %s",
+                               row.arguments, row.expected,
+                               text_or_empty(text));
+    }
+    return nullptr;
+}
+
 /* a collector's expansion (product, named row, exclusion with a reason) and a judge's UNSUPPORTED */
 char *judge_collector(Context *c)
 {
@@ -586,8 +621,9 @@ char *judge_collector(Context *c)
     char *base = text_format("%s/build/vtest-s1-acceptance/collector",
                              c->host->source_root);
     char *listed = text_format("%s-listed.txt", base);
-    shell(text_format("cd '%s' && '%s' collect probe-params --why > '%s' 2>&1",
-                      c->host->source_root, self, listed));
+    shell(text_format(
+        "cd '%s' && '%s' probe-params --collect-only --why > '%s' 2>&1",
+        c->host->source_root, self, listed));
     size_t length = 0;
     char *text = file_text(listed, &length);
     if (!text || !strstr(text, "probe-params: 4 collected, 1 dropped") ||
@@ -599,12 +635,12 @@ char *judge_collector(Context *c)
                            text_or_empty(text));
     shell(text_format("rm -rf '%s'", base));
     shell(text_format(
-        "cd '%s' && '%s' suite probe-params --record '%s' >/dev/null 2>&1",
+        "cd '%s' && '%s' probe-params --record '%s' >/dev/null 2>&1",
         c->host->source_root, self, base));
     char *shown = text_format("%s-shown.txt", base);
-    shell(text_format(
-        "'%s' show '%s' --case 'transition[kind=range,target=a64]' > '%s' 2>&1",
-        self, base, shown));
+    shell(text_format("'%s' --show '%s' --case "
+                      "'transition[kind=range,target=a64]' > '%s' 2>&1",
+                      self, base, shown));
     text = file_text(shown, &length);
     if (!text || !strstr(text, ": UNSUPPORTED") ||
         !strstr(text, "needs hardware this host lacks"))
@@ -613,7 +649,7 @@ char *judge_collector(Context *c)
             text_or_empty(text));
     char *selected = text_format("%s-selected.txt", base);
     shell(text_format(
-        "cd '%s' && '%s' collect probe-params -k legacy > '%s' 2>&1",
+        "cd '%s' && '%s' probe-params --collect-only -k legacy > '%s' 2>&1",
         c->host->source_root, self, selected));
     text = file_text(selected, &length);
     if (!text || !strstr(text, "probe-params: 1 collected"))
@@ -630,10 +666,9 @@ char *judge_build_crash(Context *c)
     char *dir = text_format("%s/build/vtest-s1-acceptance/build-crash",
                             c->host->source_root);
     shell(text_format("rm -rf '%s'", dir));
-    int status =
-        shell(text_format("cd '%s' && '%s' suite vcc -k vir_x87 --break "
-                          "build-crash --record '%s' >/dev/null 2>&1",
-                          c->host->source_root, self, dir));
+    int status = shell(text_format("cd '%s' && '%s' vcc -k vir_x87 --break "
+                                   "build-crash --record '%s' >/dev/null 2>&1",
+                                   c->host->source_root, self, dir));
     if (status != 2)
         return text_format("the child exited with %d, expected 2", status);
     RunSummary s;
@@ -664,7 +699,7 @@ char *judge_leak(Context *c)
         if (isolated)
             flag = "--isolate";
         int status =
-            shell(text_format("cd '%s' && '%s' suite probe-leak -j 1 %s "
+            shell(text_format("cd '%s' && '%s' probe-leak -j 1 %s "
                               "--order canonical --record '%s' >/dev/null 2>&1",
                               c->host->source_root, self, flag, dir));
         RunSummary s;
@@ -698,10 +733,9 @@ char *judge_barrier(Context *c)
     char *dir = text_format("%s/build/vtest-s1-acceptance/barrier",
                             c->host->source_root);
     shell(text_format("rm -rf '%s'", dir));
-    int status =
-        shell(text_format("cd '%s' && '%s' suite probe-barrier -j 2 --order "
-                          "canonical --record '%s' >/dev/null 2>&1",
-                          c->host->source_root, self, dir));
+    int status = shell(text_format("cd '%s' && '%s' probe-barrier -j 2 --order "
+                                   "canonical --record '%s' >/dev/null 2>&1",
+                                   c->host->source_root, self, dir));
     if (status != 1)
         return text_format("the child exited with %d, expected 1", status);
     RunSummary s;
@@ -741,10 +775,10 @@ char *judge_fail_fast(Context *c)
     char *dir = text_format("%s/build/vtest-s1-acceptance/fail-fast",
                             c->host->source_root);
     shell(text_format("rm -rf '%s'", dir));
-    int status = shell(text_format(
-        "cd '%s' && '%s' suite probe-outcomes -j 1 -x --case-timeout 300 "
-        "--order canonical --record '%s' >/dev/null 2>&1",
-        c->host->source_root, self, dir));
+    int status = shell(
+        text_format("cd '%s' && '%s' probe-outcomes -j 1 -x --case-timeout 300 "
+                    "--order canonical --record '%s' >/dev/null 2>&1",
+                    c->host->source_root, self, dir));
     if (status != 1)
         return text_format("the child exited with %d, expected 1", status);
     RunSummary s;
@@ -805,6 +839,8 @@ char *judge(void *ctx, int index)
         return judge_require_process(c);
     if (index == 19)
         return judge_collector(c);
+    if (index == 20)
+        return judge_cli(c);
     char *self = realpath("/proc/self/exe", nullptr);
     if (!self)
         return text_dup("cannot find the vtest executable");
@@ -816,7 +852,7 @@ char *judge(void *ctx, int index)
                             c->host->source_root, index);
     shell(text_format("rm -rf '%s'", dir));
     int status = shell(text_format(
-        "cd '%s' && '%s' suite probe-outcomes -j %d --case-timeout 300 --order "
+        "cd '%s' && '%s' probe-outcomes -j %d --case-timeout 300 --order "
         "seed:%d --record '%s' "
         ">/dev/null 2>&1",
         c->host->source_root, self, jobs, seed, dir));
@@ -863,7 +899,7 @@ char *judge(void *ctx, int index)
         return text_dup("the SIGSEGV incident has no fault evidence");
     /* the offline reader and the report agree with the table (3 FAIL-class errors: 2 FAIL, 2 CRASH, 1 ERROR) */
     char *report = text_format("%s/report.xml", dir);
-    if (shell(text_format("'%s' report '%s' --junit-xml '%s'", self, dir,
+    if (shell(text_format("'%s' --report '%s' --junit-xml '%s'", self, dir,
                           report)))
         return text_dup("vtest report failed");
     size_t n = 0;
@@ -871,7 +907,7 @@ char *judge(void *ctx, int index)
     if (!xml ||
         !strstr(xml, R"j(tests="9" failures="2" errors="4" skipped="0")j"))
         return text_format("the JUnit counts: %s", text_or_empty(xml));
-    if (shell(text_format("'%s' show '%s' >/dev/null", self, dir)) != 1)
+    if (shell(text_format("'%s' --show '%s' >/dev/null", self, dir)) != 1)
         return text_dup("vtest show did not exit 1 for a run with failures");
     return nullptr;
 }
@@ -917,6 +953,7 @@ int run_suite(const Host &h, const Options &o)
     k.names.add() = "crash-frames";
     k.names.add() = "require-process";
     k.names.add() = "collector";
+    k.names.add() = "cli";
     k.judge = judge;
     k.context = &context;
     k.forked = true;

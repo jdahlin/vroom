@@ -1,8 +1,8 @@
 /*
- * vtest check lint: the style checks of .clang-tidy over src/, against a baseline
- * (doc/PLAN-cxx-style.md step C1; vtest check lint before it).
+ * vtest --check lint: the style checks of .clang-tidy over src/, against a baseline
+ * (doc/PLAN-cxx-style.md step C1; vtest --check lint before it).
  *
- *   vtest check lint [-j N] [--bless] [--report] [--checks A,B] [PATH...]
+ *   vtest --check lint [-j N] [--bless] [--report] [--checks A,B] [PATH...]
  *
  * PATH is a directory or a .cpp file (the pre-commit hook passes the staged ones; a count below
  * the baseline is then expected and not reported).  Runs clang-tidy, through run-clang-tidy and

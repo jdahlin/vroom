@@ -146,7 +146,7 @@ one byte for byte:
   the function after every incremental `finish` and fails on the first
   difference in instructions, blocks, extra lists, locations, debug values or
   the constant table.  CI's `checks` job runs the C and C++ suites with it.
-- `vtest suite vir-equiv` (the interpreter before and after each pass) and
+- `vtest vir-equiv` (the interpreter before and after each pass) and
   `vir-shape` run unchanged.
 - A selftest in `src/vir/edit-test.cpp`: random edits (replace, restart, insert,
   with and without constants and debug values) on random canonical functions,

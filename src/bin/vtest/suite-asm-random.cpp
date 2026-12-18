@@ -4,7 +4,7 @@
  *   VTEST_PROGRAMS=N   how many (8 functions each, default 48), each built as C and as C++
  *   VTEST_SEED=N       the first one's seed (default 1): program k of a run is seed N + k
  * Nothing is stored: the same seed is the same program, and a failure
- * `asm-random/x86-64-SEED [exit] exit K` is asm_case_(K-1) of `vtest gen asm-shapes x86-64 SEED`.
+ * `asm-random/x86-64-SEED [exit] exit K` is asm_case_(K-1) of `vtest --gen asm-shapes x86-64 SEED`.
  * VTEST_QEMU=1 on x86-64: the arm64 programs, under qemu-aarch64.
  */
 #include "asm-shapes.h"
@@ -69,7 +69,7 @@ Suite asm_random_suite = {
     .native_c = true};
 SuiteRegistration asm_random_registration(&asm_random_suite);
 
-/* vtest gen asm-shapes [x86-64|aarch64] [SEED]: one program on standard output */
+/* vtest --gen asm-shapes [x86-64|aarch64] [SEED]: one program on standard output */
 int run_gen_asm_shapes(vtest_check::Context &c)
 {
     AsmTarget target = AsmTarget::X64;
@@ -84,7 +84,7 @@ int run_gen_asm_shapes(vtest_check::Context &c)
         } else if (!*end) {
             seed = number;
         } else {
-            c.print("usage: vtest gen asm-shapes [x86-64|aarch64] [SEED]");
+            c.print("usage: vtest --gen asm-shapes [x86-64|aarch64] [SEED]");
             return 2;
         }
     }

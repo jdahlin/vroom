@@ -78,11 +78,11 @@ The targets are arm64 and x86-64 Linux (ELF) and macOS arm64 (Mach-O). Windows x
 ## Tests
 
 ```sh
-build/linux/src/vtest suite vcc -j 6     # our own regression programs against clang
-build/linux/src/vtest suite abi          # callers and callees from both compilers
-build/linux/src/vtest suite diag -j 6    # diagnostic text, locations and flags
-build/linux/src/vtest suite vir -j 6     # the IR parser, printer and verifier
-build/linux/src/vtest check all --check  # source checks
+build/linux/src/vtest vcc -j 6     # our own regression programs against clang
+build/linux/src/vtest abi          # callers and callees from both compilers
+build/linux/src/vtest diag -j 6    # diagnostic text, locations and flags
+build/linux/src/vtest vir -j 6     # the IR parser, printer and verifier
+build/linux/src/vtest --check all --check  # source checks
 ```
 
 Tests are CMake's: configure and build as above, then run them with CTest from `src/`:

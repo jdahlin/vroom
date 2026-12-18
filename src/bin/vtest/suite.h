@@ -1,8 +1,8 @@
 /*
  * vtest suite: collection apart from execution (doc/PLAN-tests.md).
  *
- *   vtest collect SUITE [options]   the cases this host can run, one per line (--why: the dropped ones)
- *   vtest suite SUITE [options]     collect, build (vtest build), run in shards (vtest run --shard),
+ *   vtest SUITE --collect-only [options]   the cases this host can run, one per line (--why: the dropped ones)
+ *   vtest SUITE [options]     collect, build (vtest build), run in shards (vtest run --shard),
  *                                   judge against the expectation files, report, exit 1 on a failure
  *
  * A suite names where its tests are and how each is built; the host probe
@@ -309,7 +309,7 @@ struct Suite {
     /* a check suite (check.h): judges its cases itself, nothing is built; o.list: only list them */
     int (*run)(const Host &, const Options &) = nullptr;
     bool probe =
-        false; /* a child of another suite's test (s1-acceptance): `vtest all` leaves it out */
+        false; /* a child of another suite's test (s1-acceptance): `vtest` leaves it out */
     Suite *next = nullptr;
 };
 
@@ -367,7 +367,7 @@ Probe &probe_add(Case *c, const char *const *argv, int argc,
 
 int suite_main(int argc, char **argv);
 int all_main(int argc, char **argv);
-/* vtest snapshot eh-lsda (suite-eh-lsda.cpp): src/test/eh/cxx_NAME.lsda from clang++ */
+/* vtest --snapshot eh-lsda (suite-eh-lsda.cpp): src/test/eh/cxx_NAME.lsda from clang++ */
 int eh_lsda_snapshot(const char *root);
 
 } // namespace vtest_suite

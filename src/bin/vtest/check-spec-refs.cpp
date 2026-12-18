@@ -1,8 +1,8 @@
 /*
- * vtest check spec-refs: the C++ front end's citations and grammar against work/spec/cxx-spec
+ * vtest --check spec-refs: the C++ front end's citations and grammar against work/spec/cxx-spec
  * (PLAN-cxx-spec.md L2, PLAN-cxx-parse.md V1; the Python script before it).
  *
- *   vtest check spec-refs [-v] [--missing CLAUSE] [--rules CLAUSE] [--abi-missing LABEL]
+ *   vtest --check spec-refs [-v] [--missing CLAUSE] [--rules CLAUSE] [--abi-missing LABEL]
  *                         [--ext-missing NAME] [FILE...]
  *
  *   refs      every [label]/N (and [label]/N.M) in src/frontend/cplusplus names a subclause of

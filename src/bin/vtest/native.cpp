@@ -160,6 +160,7 @@ void native_run(const char *image, const char *out, NativeResult *r)
         port::process_executable(self.data(), self.size()) > 0) {
         program = self.data();
         argv[k++] = self.data();
+        argv[k++] = const_cast<char *>("--internal");
         argv[k++] = const_cast<char *>("image-run");
         blocking = true;
     }

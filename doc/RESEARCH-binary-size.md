@@ -128,7 +128,7 @@ functions keep eight vector arguments live across calls that clang inlines
 (`add_int` is a loop of calls), and vectors are built from elements through
 general registers (`vpblendd` chains).
 
-x86 verification: vtest suite gcc -j 8` (all suites, 2 236 tests) and
+x86 verification: vtest gcc -j 8` (all suites, 2 236 tests) and
 `src/scripts/vcc-ctests.py` pass; the new tests are `src/test/vcc/vector-integer-planned.c`,
 `vector-float-scalar-operand.c`, `vector-wide-integer-scalar.c`,
 `vector-negate-divide.c`, `vector-convert-int-float.c`, `convert-u64-float.c`,

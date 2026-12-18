@@ -1,8 +1,8 @@
 /*
- * vtest check syntax-audit: what the type system does not tell about the C++ front end's syntax
- * views (vtest check syntax-audit before it).
+ * vtest --check syntax-audit: what the type system does not tell about the C++ front end's syntax
+ * views (vtest --check syntax-audit before it).
  *
- *   vtest check syntax-audit [-j N] [--casts] [--bless] [FILE...]
+ *   vtest --check syntax-audit [-j N] [--casts] [--bless] [FILE...]
  *
  * clang-tidy's query-based custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy) over
  * every file of the front end: an element's index() as a condition, and a child read by its
@@ -332,11 +332,12 @@ int run_audit(Context &c)
         FILE *out = fopen(baseline_path, "w");
         if (!out)
             return 2;
-        fputs("# sema/ files and their lines that read a syntax child by "
-              "position\n"
-              "# (vtest check syntax-audit --bless); a file may go down, never "
-              "up\n",
-              out);
+        fputs(
+            "# sema/ files and their lines that read a syntax child by "
+            "position\n"
+            "# (vtest --check syntax-audit --bless); a file may go down, never "
+            "up\n",
+            out);
         for (int i = 0; i < held.n; i++)
             fprintf(out, "%d %s\n", held[i].lines, held[i].file);
         fclose(out);

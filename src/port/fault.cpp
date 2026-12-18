@@ -1,6 +1,8 @@
 /* Fatal signals and the machine state at the fault (include/port/fault.h). */
 #include "port/fault.h"
-#include <cstdlib>
+#include <bit>
+#include <stdlib.h>
+#include <string.h>
 
 #ifdef _WIN32
 
@@ -93,15 +95,13 @@ void state_take(FaultState *f, const ucontext_t *uc)
         f->x87_tag = fp->ftw;
         f->mxcsr = fp->mxcsr;
         for (size_t i = 0; i < 8; i++)
-            __builtin_memcpy(f->x87_stack[i].data(), &fp->_st[i], 10);
+            memcpy(f->x87_stack[i].data(), &fp->_st[i], 10);
     }
     f->registers_valid = true;
     /* the bytes at sp, through a system call that fails instead of faulting */
     iovec local = {.iov_base = f->stack.data(), .iov_len = f->stack.size()};
-    iovec remote = {
-        .iov_base = reinterpret_cast<void *>(f->sp),
-        .iov_len =
-            f->stack.size()}; // reinterpret_cast: the saved sp is an address
+    iovec remote = {.iov_base = std::bit_cast<void *>(f->sp),
+                    .iov_len = f->stack.size()};
     ssize_t got = process_vm_readv(getpid(), &local, 1, &remote, 1, 0);
     if (got > 0)
         f->stack_length = static_cast<size_t>(got);
@@ -114,8 +114,8 @@ void dispatch(int signal, siginfo_t *info, void *context)
 {
     FaultState state;
     state.signal = signal;
-    state.address = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(
-        info->si_addr)); // reinterpret_cast: an address
+    state.address =
+        static_cast<uint64_t>(std::bit_cast<uintptr_t>(info->si_addr));
 #if defined(__linux__) && defined(__x86_64__)
     state_take(&state, static_cast<const ucontext_t *>(context));
 #else
@@ -131,9 +131,8 @@ void dispatch(int signal, siginfo_t *info, void *context)
     if (state.registers_valid) {
         int skip = 0;
         while (skip < state.frame_count) {
-            auto frame =
-                reinterpret_cast<uintptr_t>(state.frames[static_cast<size_t>(
-                    skip)]); // reinterpret_cast: a return address
+            auto frame = std::bit_cast<uintptr_t>(
+                state.frames[static_cast<size_t>(skip)]);
             if (frame == state.pc || frame == state.pc + 1)
                 break;
             skip++;

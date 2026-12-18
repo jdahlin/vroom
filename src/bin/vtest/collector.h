@@ -13,7 +13,7 @@
  * The cases are `standard-transition[kind=complex,target=x64]` (axes in declaration order) and
  * `standard-transition[legacy]`; -k, --failed and the run archive see those ids.  The judge gets the Instance and reads
  * the bound values by axis name.  An unbound axis, a repeated axis or a value that is not declared is a collection
- * error (exit 2).  `vtest collect SUITE` prints the expansion of each test before the cases.
+ * error (exit 2).  `vtest SUITE --collect-only` prints the expansion of each test before the cases.
  */
 #ifndef VCC_BIN_VTEST_COLLECTOR_H
 #define VCC_BIN_VTEST_COLLECTOR_H

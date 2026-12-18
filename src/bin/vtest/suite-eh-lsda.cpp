@@ -5,7 +5,7 @@
  *   - exception tables: each test is compiled at -O0 (-fexceptions) and the .gcc_except_table of the object is
  *     read as structure (the Itanium personality's LSDA, GCC's format, LLVM's EHStreamer): for each function the
  *     handlers its call sites reach, `catch TYPE`, `catch ...` and `filter(TYPE, ...)`, not offsets or
- *     encodings.  The expectation NAME.lsda next to the test is clang++'s, taken once (`vtest snapshot eh-lsda`,
+ *     encodings.  The expectation NAME.lsda next to the test is clang++'s, taken once (`vtest --snapshot eh-lsda`,
  *     which needs clang++; never --bless, which would write vcc's own).  A function with no handler has no line;
  *     a catch (...) whose pad only calls std::terminate (or clang's __clang_call_terminate) is a terminate pad,
  *     not a handler.  Cleanup regions and call-site order are the code generator's and not compared (the Python
@@ -776,7 +776,7 @@ char *judge_lsda(void *, int index)
     char *expect_path = text_format("%s/%s.lsda", run.directory, stem);
     char *want = file_text(expect_path, &length);
     if (!want)
-        return text_format("no %s (vtest snapshot eh-lsda)", expect_path);
+        return text_format("no %s (vtest --snapshot eh-lsda)", expect_path);
     if (strcmp(want, got))
         return first_difference(want, got);
     return nullptr;
@@ -816,13 +816,13 @@ SuiteRegistration eh_lsda_registration(&eh_lsda_suite);
 
 } // namespace
 
-/* `vtest snapshot eh-lsda`: NAME.lsda of every cxx_NAME.cpp, from clang++ -O0 -fexceptions (run from the
+/* `vtest --snapshot eh-lsda`: NAME.lsda of every cxx_NAME.cpp, from clang++ -O0 -fexceptions (run from the
    checkout) */
 int eh_lsda_snapshot(const char *root)
 {
     char *clang = tool_path("clang++");
     if (!clang) {
-        fprintf(stderr, "vtest snapshot eh-lsda: no clang++\n");
+        fprintf(stderr, "vtest --snapshot eh-lsda: no clang++\n");
         return 1;
     }
     char *dir = text_format("%s/src/test/eh", root);
@@ -851,7 +851,7 @@ int eh_lsda_snapshot(const char *root)
         if (!system(command))
             text = lsda_text(object);
         if (!text) {
-            fprintf(stderr, "vtest snapshot eh-lsda: %s: clang++ failed\n",
+            fprintf(stderr, "vtest --snapshot eh-lsda: %s: clang++ failed\n",
                     stem);
             failed++;
             continue;

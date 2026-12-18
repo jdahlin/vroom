@@ -1,6 +1,6 @@
 /*
  * The probe-fault suite: one program that faults (src/test/probe-fault/segv.c), built and run by the in-process
- * loader (child of s1-acceptance, which reads the machine state the archive keeps; `vtest all` leaves it out).
+ * loader (child of s1-acceptance, which reads the machine state the archive keeps; `vtest` leaves it out).
  */
 #include "collect.h"
 

@@ -47,7 +47,7 @@ bool progress_configure(const char *mode, bool verbose);
 void progress_finish(); /* ends the dots line before the summary */
 /* the columns of the terminal on stderr (stdout when that is not one), 80 when neither is */
 int terminal_width();
-/* append each case's progress character to PATH instead of printing it (`vtest all` reads it from its children) */
+/* append each case's progress character to PATH instead of printing it (`vtest` reads it from its children) */
 void progress_file_set(const char *path);
 void progress_suspend(); /* a fatal-signal handler is running: print nothing from here */
 /* a case began on WORKER (-1: unknown), before its result; order is the dispatch order of the run */
@@ -97,20 +97,20 @@ struct RunSummary {
 /* read DIR/run.jsonl without running anything; false when it cannot be read at all */
 bool run_record_read(const char *directory, RunSummary *summary);
 
-/* `vtest report DIR --junit-xml FILE`: JUnit XML derived from the archive alone (no compiler runs).  FAIL and XPASS are
+/* `vtest --report DIR --junit-xml FILE`: JUnit XML derived from the archive alone (no compiler runs).  FAIL and XPASS are
    failures; ERROR, CRASH and TIMEOUT errors; XFAIL, SKIP, UNSUPPORTED and NOT-RUN skipped entries with their disposition.
    An archive that is not complete gets an extra error case, so an interrupted run cannot look green.  0 written, 2 unreadable. */
 int run_record_report(int argc, char **argv);
 
-/* `vtest rerun DIR --case ID`: run that one case again as recorded and compare: 0 it passes now, 1 the recorded failure
+/* `vtest --rerun DIR --case ID`: run that one case again as recorded and compare: 0 it passes now, 1 the recorded failure
    reproduced (same outcome and stage), 2 a different outcome or no usable answer */
 int run_record_rerun(int argc, char **argv);
 
-/* `vtest prune PARENT --keep N`: remove the oldest run archives below PARENT (a subdirectory with a run.jsonl) beyond the N
+/* `vtest --prune PARENT --keep N`: remove the oldest run archives below PARENT (a subdirectory with a run.jsonl) beyond the N
    newest; a run without an end record (still active) and one holding a file named `pinned` stay.  Prints what it removed. */
 int run_record_prune(int argc, char **argv);
 
-/* `vtest show DIR [--failed]`: inspect an archive without running anything; 0 complete and green, 1 a failure, 2 incomplete or unreadable */
+/* `vtest --show DIR [--failed]`: inspect an archive without running anything; 0 complete and green, 1 a failure, 2 incomplete or unreadable */
 int run_record_show(int argc, char **argv);
 
 } // namespace vtest_suite

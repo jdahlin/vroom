@@ -194,7 +194,7 @@ reason to do this. `__is_target_arch` compares with aarch64 only, which is a bug
 
 99 of 132 VEX rows in `arch/x64/as` can be derived from the SSE row (`x64_vex_derive`
 already does it for others): -792 counted by the subagent. The bytes were not compared:
-`vtest suite vas-obj` must stay identical.
+`vtest vas-obj` must stay identical.
 
 ## 7. May the selected function be used here
 

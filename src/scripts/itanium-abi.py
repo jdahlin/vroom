@@ -9,7 +9,7 @@ WORK/spec/itanium-abi-index.tsv, a line per section
 
     LABEL <tab> FILE <tab> NUMBER <tab> TITLE
 
-which vtest check spec-refs checks citations against, and
+which vtest --check spec-refs checks citations against, and
 WORK/spec/itanium-abi-grammar.tsv, the mangling grammar: a line per alternative
 
     LABEL <tab> NONTERMINAL <tab> ALTERNATIVE

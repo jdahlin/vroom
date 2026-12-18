@@ -709,7 +709,7 @@ int run_record_report(int argc, char **argv)
     if (!directory || (!junit && !summary)) {
         fprintf(
             stderr,
-            "usage: vtest report DIR [--junit-xml FILE] [--summary FILE]\n");
+            "usage: vtest --report DIR [--junit-xml FILE] [--summary FILE]\n");
         return 2;
     }
     RunSummary s;
@@ -740,10 +740,10 @@ int run_record_report(int argc, char **argv)
             printf("::error title=%s %s::%.200s\n", r.outcome, r.id,
                    text_or_empty(r.detail));
         }
-        fprintf(
-            m,
-            "\nArchive: `%s` (`vtest show %s`, `vtest rerun %s --case ID`)\n",
-            directory, directory, directory);
+        fprintf(m,
+                "\nArchive: `%s` (`vtest --show %s`, `vtest --rerun %s --case "
+                "ID`)\n",
+                directory, directory, directory);
         fclose(m);
         if (!junit)
             return 0;
@@ -855,7 +855,7 @@ int run_record_rerun(int argc, char **argv)
             directory = argv[i];
     }
     if (!directory || !id) {
-        fprintf(stderr, "usage: vtest rerun DIR --case ID\n");
+        fprintf(stderr, "usage: vtest --rerun DIR --case ID\n");
         return 2;
     }
     RunSummary s;
@@ -890,7 +890,8 @@ int run_record_rerun(int argc, char **argv)
     char *scratch = text_format("%s/rerun", directory);
     port::tree_remove(
         scratch); /* (an earlier rerun's answer is not this one's) */
-    char *line = shell_quote(s.command[0]);
+    /* (the recorded vector is the parts' own, `suite NAME ...`: reached by --internal) */
+    char *line = text_format("%s --internal", shell_quote(s.command[0]));
     for (int i = 1; i < s.command.n; i++) {
         const char *w = s.command[i];
         if (!strcmp(w, "--record") || !strcmp(w, "-k")) {
@@ -936,7 +937,7 @@ int run_record_prune(int argc, char **argv)
             parent = argv[i];
     }
     if (!parent) {
-        fprintf(stderr, "usage: vtest prune PARENT --keep N\n");
+        fprintf(stderr, "usage: vtest --prune PARENT --keep N\n");
         return 2;
     }
     static constexpr std::array<const char *, 1> suffixes = {".jsonl"};
@@ -1074,7 +1075,7 @@ int run_record_show(int argc, char **argv)
             directory = argv[i];
     }
     if (!directory) {
-        fprintf(stderr, "usage: vtest show DIR [--failed]\n");
+        fprintf(stderr, "usage: vtest --show DIR [--failed]\n");
         return 2;
     }
     RunSummary s;
@@ -1088,7 +1089,7 @@ int run_record_show(int argc, char **argv)
             fprintf(stderr, "vtest show: %s is not in the archive\n", one);
             return 2;
         }
-        printf("%s: %s [%s] %.3f ms\n%s\nrerun: vtest rerun %s --case %s\n",
+        printf("%s: %s [%s] %.3f ms\n%s\nrerun: vtest --rerun %s --case %s\n",
                r->id, r->outcome, text_or_empty(r->stage), r->milliseconds,
                text_or_empty(r->detail), directory, one);
         if (r->incident > 0)

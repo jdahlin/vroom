@@ -51,6 +51,7 @@
 #endif
 #include "source-check.h"
 #include "suite.h"
+#include "cli.h"
 #include "fpu-state.h"
 #include "named-run.h"
 #include "run-record.h"
@@ -1822,6 +1823,16 @@ int run_main(char **only, int only_count, bool)
 int main(int argc, char **argv)
 {
     saved_argv = argv;
+    {
+        int exit_code = 0;
+        int translated_argc = 0;
+        char **translated = vtest_suite::cli_translate(
+            argc, argv, &translated_argc, &exit_code);
+        if (!translated)
+            return exit_code;
+        argc = translated_argc;
+        argv = translated;
+    }
     /* keep RSS bounded across all vtest modes (build, snapshot, check): trim scratch
        and zeroed job regions past 512 KB between compiles */
     port::job_region_keep_bytes = 512 << 10;
@@ -1831,7 +1842,7 @@ int main(int argc, char **argv)
         SIGCHLD,
         SIG_DFL); /* (an inherited SIG_IGN reaps children before wait can read their status) */
 #endif
-    /* vtest snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
+    /* vtest --snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
        run from the checkout, LLVM=DIR picks clang */
     if (argc > 2 && !strcmp(argv[1], "snapshot") &&
         !strcmp(argv[2], "cxx-sema"))
@@ -1874,29 +1885,6 @@ int main(int argc, char **argv)
         else
             printf("bad: %s\n", detail);
         return !ok;
-    }
-    /* `vtest` alone, or `vtest -j 4 -O 1 ...` (options first), is `vtest all ...`: collect and run, as pytest does */
-    bool bare = argc == 1;
-    if (argc > 1) {
-        /* only the options of `vtest all`/`vtest suite` start a bare run: anything else is the usage text */
-        static constexpr std::array<const char *, 12> options = {
-            "-j",      "-O",       "-v",        "-k",         "-x", "--failed",
-            "--order", "--vflags", "--program", "--compiler", "-q", "--bless"};
-        for (const char *option : options)
-            if (!strcmp(argv[1], option))
-                bare = true;
-        if (!strncmp(argv[1], "--progress=", 11))
-            bare = true;
-    }
-    if (bare) {
-        char **all_argv = static_cast<char **>(
-            calloc(static_cast<size_t>(argc) + 2, sizeof(char *)));
-        all_argv[0] = argv[0];
-        all_argv[1] = const_cast<char *>(
-            "all"); // const_cast: argv is mutable text, never written
-        for (int i = 1; i < argc; i++)
-            all_argv[i + 1] = argv[i];
-        return vtest_suite::all_main(argc + 1, all_argv);
     }
     if (argc > 1 && !strcmp(argv[1], "all"))
         return vtest_suite::all_main(argc, argv);

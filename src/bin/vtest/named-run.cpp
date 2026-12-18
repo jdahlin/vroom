@@ -29,10 +29,11 @@ struct Plan {
 
 bool step_pins_level(const RunStep &step)
 {
+    bool pinned = false;
     for (const char *a : step.arguments)
         if (a && !strcmp(a, "-O"))
-            return true;
-    return false;
+            pinned = true;
+    return pinned;
 }
 
 /* the command of a step as an argument vector (the first element is this tool) */
@@ -41,6 +42,7 @@ Array<char *> step_command(const Plan &plan, const RunStep &step, size_t index,
 {
     Array<char *> v;
     v.add() = text_dup(self);
+    v.add() = text_dup("--internal");
     v.add() = text_dup("suite");
     v.add() = text_dup(step.suite);
     for (const char *a : step.arguments)

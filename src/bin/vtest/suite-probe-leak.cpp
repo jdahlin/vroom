@@ -1,6 +1,6 @@
 /*
  * The probe-leak suite: one case leaves state behind (a global), the next one fails when it sees it (child of
- * s1-acceptance; `vtest all` leaves it out).  In one worker the second case fails; with --isolate each case has a process
+ * s1-acceptance; `vtest` leaves it out).  In one worker the second case fails; with --isolate each case has a process
  * of its own and both pass: the recorded worker of each case is what tells the two apart.
  */
 #include "check.h"

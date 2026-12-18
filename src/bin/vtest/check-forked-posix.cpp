@@ -361,7 +361,7 @@ void worker_save_journal(const Pool *pool, int worker_id, int gen,
             fwrite(text, 1, n, f);
             fclose(f);
             fprintf(stderr,
-                    "%s: worker %d log saved: %s (reproduce: vtest suite %s "
+                    "%s: worker %d log saved: %s (reproduce: vtest %s "
                     "-j 1 --replay %s)\n",
                     pool->cases->suite, worker_id, path, pool->cases->suite,
                     path);

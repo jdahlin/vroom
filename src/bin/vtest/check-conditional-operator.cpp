@@ -1,5 +1,5 @@
 /*
- * vtest check conditional-operator: the C++ front end written against the standard uses no conditional
+ * vtest --check conditional-operator: the C++ front end written against the standard uses no conditional
  * operator (a ? b : c, GNU's a ?: b): if/else, a switch, a table or a named helper says the same more
  * plainly (doc/PLAN-cxx-spec.md, Conventions).  Every `?` in code (not in comments, string or character
  * literals) of src/frontend/cplusplus and src/include/frontend/cplusplus is reported.  The pre-commit hook

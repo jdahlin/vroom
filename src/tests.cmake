@@ -134,14 +134,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
 endif()
 
-# A suite of `vtest suite NAME`: collected, built, run and judged by one tool, no Python, no other
+# A suite of `vtest NAME`: collected, built, run and judged by one tool, no Python, no other
 # compiler; its expectations are the files next to the tests (doc/PLAN-tests.md).
 function(vtest_suite name labels)
   list(GET ARGN 0 suite)
   if(suite IN_LIST vtest_unavailable)
     return() # (not built into this host's vtest)
   endif()
-  add_test(NAME ${name} COMMAND ${OUT}/vtest suite ${ARGN} -j ${JOBS} --junit ${OUT}/vtest-out/${name}.junit.xml
+  add_test(NAME ${name} COMMAND ${OUT}/vtest ${ARGN} -j ${JOBS} --junit ${OUT}/vtest-out/${name}.junit.xml
            --record ${OUT}/test-results/${name}
            WORKING_DIRECTORY "${SRC}/..")
   set_tests_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800 PROCESSORS ${JOBS})
@@ -204,31 +204,31 @@ if(vtest_dep)
   endforeach()
   # the source checks (vtest check, doc/PLAN-tests.md T7): one process each, no Python
   foreach(check std-headers type-names conditional-operator cxx-nullptr cxx-layering cxx-spec-anchors host-portability)
-    add_test(NAME check-${check} COMMAND ${OUT}/vtest check ${check} --check WORKING_DIRECTORY "${SRC}/..")
+    add_test(NAME check-${check} COMMAND ${OUT}/vtest --check ${check} --check WORKING_DIRECTORY "${SRC}/..")
     set_tests_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endforeach()
   # against work/spec: registered where it exists (a collection-time requirement, not a skip at run time);
   # the selftest has a spec of its own
   if(EXISTS "${SRC}/../work/spec/cxx-spec/README.md")
-    add_test(NAME check-spec-refs COMMAND ${OUT}/vtest check spec-refs WORKING_DIRECTORY "${SRC}/..")
+    add_test(NAME check-spec-refs COMMAND ${OUT}/vtest --check spec-refs WORKING_DIRECTORY "${SRC}/..")
     set_tests_properties(check-spec-refs PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
-    add_test(NAME check-gen-diagids COMMAND ${OUT}/vtest gen diagids --check WORKING_DIRECTORY "${SRC}/..")
+    add_test(NAME check-gen-diagids COMMAND ${OUT}/vtest --gen diagids --check WORKING_DIRECTORY "${SRC}/..")
     set_tests_properties(check-gen-diagids PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
-    add_test(NAME gen-syntax-views COMMAND ${OUT}/vtest gen syntax-views --check WORKING_DIRECTORY "${SRC}/..")
+    add_test(NAME gen-syntax-views COMMAND ${OUT}/vtest --gen syntax-views --check WORKING_DIRECTORY "${SRC}/..")
     set_tests_properties(gen-syntax-views PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   endif()
   # clang's inline asm tests (src/scripts/fetch-testsuites.sh llvm): registered where they exist
   if(EXISTS "${SRC}/../work/testsuites/llvm/clang/test/CodeGen")
-    add_test(NAME asm-clang COMMAND ${OUT}/vtest suite asm-clang -j 4 WORKING_DIRECTORY "${SRC}/..")
+    add_test(NAME asm-clang COMMAND ${OUT}/vtest asm-clang -j 4 WORKING_DIRECTORY "${SRC}/..")
     set_tests_properties(asm-clang PROPERTIES LABELS "x86;vtest" TIMEOUT 120)
   endif()
-  add_test(NAME check-spec-refs-selftest COMMAND ${CMAKE_COMMAND} -E env --unset=VCC_SPEC ${OUT}/vtest check spec-refs --selftest WORKING_DIRECTORY "${SRC}/..")
+  add_test(NAME check-spec-refs-selftest COMMAND ${CMAKE_COMMAND} -E env --unset=VCC_SPEC ${OUT}/vtest --check spec-refs --selftest WORKING_DIRECTORY "${SRC}/..")
   set_tests_properties(check-spec-refs-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
-  add_test(NAME check-gen-parse-examples-selftest COMMAND ${CMAKE_COMMAND} -E env --unset=VCC_SPEC ${OUT}/vtest gen parse-examples --selftest WORKING_DIRECTORY "${SRC}/..")
+  add_test(NAME check-gen-parse-examples-selftest COMMAND ${CMAKE_COMMAND} -E env --unset=VCC_SPEC ${OUT}/vtest --gen parse-examples --selftest WORKING_DIRECTORY "${SRC}/..")
   set_tests_properties(check-gen-parse-examples-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
   add_test(NAME process-test COMMAND ${OUT}/process-test WORKING_DIRECTORY "${SRC}/..")
   set_tests_properties(process-test PROPERTIES LABELS "x86;check;fast" TIMEOUT 60)
-  add_test(NAME check-selftest COMMAND ${OUT}/vtest check all --selftest WORKING_DIRECTORY "${SRC}/..")
+  add_test(NAME check-selftest COMMAND ${OUT}/vtest --check all --selftest WORKING_DIRECTORY "${SRC}/..")
   set_tests_properties(check-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   vtest_suite(vtest-self "x86;vtest" vtest-self)
   # CI's checks job: VIR's verifier after every pass, and the allocation check (on in every compile)

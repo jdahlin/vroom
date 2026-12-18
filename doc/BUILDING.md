@@ -72,10 +72,10 @@ ctest --preset vcc
 Many tests are suites of `vtest`, which can be run directly from the repository root:
 
 ```bash
-build/linux/src/vtest suite vcc -j 6
+build/linux/src/vtest vcc -j 6
 ```
 
-`vtest suite NAME -k TEXT` picks cases, and `vtest check all --check` runs the source checks.
+`vtest NAME -k TEXT` picks cases, and `vtest --check all --check` runs the source checks.
 
 The package builds (real projects through vcpkg, label `packages`, registered when a vcpkg checkout is found) are slow, so `ctest --preset vcc` leaves them out. To run them:
 

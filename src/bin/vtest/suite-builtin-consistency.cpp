@@ -12,7 +12,7 @@
 // the case), constexpr-claimed-not-folded, constexpr-folds-unclaimed, fold-c-only, fold-cxx-only.
 // The violations that exist today are src/test/builtins/consistency-failures.txt, one line per
 // `INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what v++ said]`; the suite fails on a violation not listed and
-// on a listed one that no longer happens (fix it, then `vtest suite builtin-consistency --bless`).
+// on a listed one that no longer happens (fix it, then `vtest builtin-consistency --bless`).
 // One case per target, the probes of one translation unit of one-line items bisected on a failure.
 #include "check.h"
 #include "port/fd.h"
@@ -1351,11 +1351,11 @@ int run_consistency(const Host &h, const Options &o)
         FILE *f = fopen(failures, "wb");
         if (!f)
             return 1;
-        fputs("# Known violations of vtest suite builtin-consistency: "
+        fputs("# Known violations of vtest builtin-consistency: "
               "INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what vxx said].\n"
               "# The suite fails on a violation not listed here and on a "
               "listed one that no longer happens: fix it, then\n"
-              "# `vtest suite builtin-consistency --bless` in the same commit. "
+              "# `vtest builtin-consistency --bless` in the same commit. "
               " Never add a line to hide a regression.\n"
               "# The text after # is informational and not compared.\n",
               f);

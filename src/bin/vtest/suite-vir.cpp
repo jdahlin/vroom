@@ -146,8 +146,7 @@ char *judge_unit(const VirCases *v, const char *rel)
         return nullptr;
     }
     if (!want)
-        return text_format("no expected output: vtest suite vir --bless -k %s",
-                           rel);
+        return text_format("no expected output: vtest vir --bless -k %s", rel);
     if (chdir(v->directory))
         return text_dup("cannot enter the test directory");
     char *out = nullptr, *err = nullptr;

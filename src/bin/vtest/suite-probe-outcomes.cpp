@@ -1,6 +1,6 @@
 /*
  * The probe-outcomes suite: the cases of tests/outcomes.tsv, each doing what its BEHAVIOUR column says (pass, fail,
- * a fault, an abort, an exit status).  Not run by `vtest all`: the s1-acceptance suite runs it as a child.
+ * a fault, an abort, an exit status).  Not run by `vtest`: the s1-acceptance suite runs it as a child.
  */
 #include "check.h"
 #include <signal.h>

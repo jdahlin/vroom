@@ -212,6 +212,8 @@ char *judge_crash()
     Capture c;
     capture_begin(&c);
     int status = check_run(&inner, o);
+    crash_second =
+        false; /* (the outer worker runs the next case: no leaking into it) */
     char *out = nullptr, *err = nullptr;
     size_t a = 0, b = 0;
     capture_end(&c, &out, &a, &err, &b);

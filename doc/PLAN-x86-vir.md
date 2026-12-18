@@ -69,7 +69,7 @@ the "one" may need a constant.)
 
 ## Steps
 
-Each step keeps `vtest suite x86-intrinsics` green; a builtin's stencil is
+Each step keeps `vtest x86-intrinsics` green; a builtin's stencil is
 deleted in the commit that gives it a table row or a generic operation.
 
 - **XV0** Baseline: add `--arch avx2` to `src/scripts/stockfish/run.py`; get it to

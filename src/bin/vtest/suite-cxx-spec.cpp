@@ -4,7 +4,7 @@
  * --render; their verdict lines (accept, reject) are the manifest in src/test/cxx/spec/DRAFT, and
  * results.tsv there is the expectation: the outcome (pass, refused, wrong) of every verdict line.
  * A line that passes there must pass now, and a line listed as failing must not pass now (then
- * `vtest suite cxx-spec --bless` rewrites the file, in the commit that made the fix).
+ * `vtest cxx-spec --bless` rewrites the file, in the commit that made the fix).
  *
  * Per example: the example with every error line blanked scores the accept lines and the example as
  * a whole; then one variant per error line, the other error lines blanked (vcc may stop at a
@@ -483,7 +483,7 @@ int run_spec(const Host &h, const Options &o)
     if (stat(spec.examples, &st)) {
         fprintf(stderr,
                 "no %s: src/scripts/fetch-testsuites.sh spec (or "
-                "vtest gen spec-examples)\n",
+                "vtest --gen spec-examples)\n",
                 spec.examples);
         return 1;
     }
@@ -555,7 +555,7 @@ int run_spec(const Host &h, const Options &o)
         FILE *f = fopen(results_path, "wb");
         if (!f)
             return 1;
-        fputs("# FILE:LINE (0: the example as a whole)\toutcome; vtest suite "
+        fputs("# FILE:LINE (0: the example as a whole)\toutcome; vtest "
               "cxx-spec --bless\n",
               f);
         /* the manifest order is the file order; lines sorted as text, as the Python did */
