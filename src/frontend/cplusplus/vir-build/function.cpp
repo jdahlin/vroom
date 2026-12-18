@@ -14122,6 +14122,13 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
         return b->inline_assembly(statement, words.data(), words.size(),
                                   vir::Type::I64);
     }
+    /* the pointer a result returned in memory is made at, else null */
+    if (name == "vcc_result_address" && !call_node.arguments_count()) {
+        handled = true;
+        if (result_object.id)
+            return result_object;
+        return constant(Scalar::Ptr, 0);
+    }
     /* __builtin_setjmp and __builtin_longjmp (whose second argument is 1) */
     if (name == "setjmp" && call_node.arguments_count() == 1) {
         handled = true;
@@ -14680,8 +14687,9 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     handled = true;
     /* [ext:gnu_va_arg] the list is the argument's object, or, of an array
        type (x86-64's), the pointer it decays to */
-    const bool starts =
-        is("__builtin_va_start") || is("__builtin_stdarg_start");
+    const bool starts = is("__builtin_va_start") ||
+                        is("__builtin_stdarg_start") ||
+                        is("__builtin_c23_va_start");
     if (starts || is("__builtin_va_end")) {
         if (!call_node.arguments_count())
             return {};
