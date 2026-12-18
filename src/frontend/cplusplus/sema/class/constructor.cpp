@@ -912,7 +912,7 @@ bool SemanticAnalysis::copy_or_move_constructor(sema::Class c,
     const sema::FunctionType f = signature(k);
     if (!f.parameter_count() ||
         (f.parameter_count() > 1 &&
-         function_of(k).trailing_default_arguments() < f.parameter_count() - 1))
+         k.trailing_default_arguments() < f.parameter_count() - 1))
         return false;
     const struct Type &p =
         type_table[signature(k).parameters()[0].unqualified()];
@@ -1515,7 +1515,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
             return AnalysisResult::WellFormed;
         }
         virt_override = virt_final = virt_pure = false;
-        return virtual_member(c, function_of(e), n, m.id, true);
+        return virtual_member(c, e, n, m.id, true);
     }
     ImplicitMember kind = ImplicitMember::DefaultConstructor;
     bool nonconst = false;
@@ -1558,8 +1558,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
     every_constructor(c, declared);
     for (sema::Function k : declared)
         if (!requires_clause && !entity_table[k].constraint_unsatisfied &&
-            !entity_table[k].trailing_requires &&
-            same_signature(function_of(k), type))
+            !entity_table[k].trailing_requires && same_signature(k, type))
             return ill_formed(n, "a member shall not be declared twice",
                               "class.mem");
     sema::Function e = declare_implicit(c, kind, nonconst);
@@ -2020,7 +2019,7 @@ AnalysisResult SemanticAnalysis::construct(
            ([class.conv.ctor]) of that class" */
         if ((copy && k.explicit_function()) ||
             entity_table[k].constraint_unsatisfied ||
-            ignored_by_overload_resolution(function_of(k)))
+            ignored_by_overload_resolution(k))
             continue;
         /* [over.match.funcs]/8: "A constructor inherited from class type C
            that has a first parameter of type 'reference to cv1 P' ... is
@@ -3782,11 +3781,9 @@ AnalysisResult SemanticAnalysis::implicit_constructors(sema::Class c,
                      EntityIndex());
     for (sema::Function f : declared) {
         ImplicitMember kind = ImplicitMember::CopyConstructor;
-        if (is_special_member(c, declared_of(f),
-                              ImplicitMember::DefaultConstructor))
+        if (is_special_member(c, f, ImplicitMember::DefaultConstructor))
             kind = ImplicitMember::DefaultConstructor;
-        else if (is_special_member(c, declared_of(f),
-                                   ImplicitMember::MoveConstructor))
+        else if (is_special_member(c, f, ImplicitMember::MoveConstructor))
             kind = ImplicitMember::MoveConstructor;
         const bool judges = !entity_table[f].constraint_unsatisfied &&
                             is_special_member(c, f, kind) &&
@@ -3829,7 +3826,7 @@ AnalysisResult SemanticAnalysis::implicit_constructors(sema::Class c,
             (made.deleted ||
              (made.trivial && (made.access == Access::Public ||
                                kind != ImplicitMember::DefaultConstructor)));
-        append_constructor(c, function_of(f), uncalled);
+        append_constructor(c, f, uncalled);
     }
     return AnalysisResult::WellFormed;
 }
@@ -4391,8 +4388,7 @@ AnalysisResult SemanticAnalysis::implicit_definitions(sema::Class c,
         ScopedValue deferred(needs_deferred_by);
         if (!entity_table[f].member_definition_needed)
             needs_deferred_by = f;
-        AnalysisResult r =
-            define_defaulted_special_member(c, function_of(f), n);
+        AnalysisResult r = define_defaulted_special_member(c, f, n);
         if (r != AnalysisResult::WellFormed)
             return r;
     }
@@ -4430,7 +4426,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
         if (entity_table[e].base_subobject)
             r = base_subobject_of(at, field_of(e), from);
         else
-            r = member_access(at, declared_of(e), from);
+            r = member_access(at, e, from);
         if (r != AnalysisResult::WellFormed)
             return r;
         /* [class.copy.ctor]/14: the move constructor initializes each
@@ -4975,8 +4971,7 @@ AnalysisResult SemanticAnalysis::added_special_defaults(SyntaxRef n,
                                                         sema::Function k)
 {
     const sema::FunctionType f = signature(k);
-    bool was_default =
-        function_of(k).trailing_default_arguments() == f.parameter_count();
+    bool was_default = k.trailing_default_arguments() == f.parameter_count();
     bool was_copy = copy_or_move_constructor(c, k);
     uint32_t first_before = entity_table[k].details().first_default;
     uint32_t count_before = entity_table[k].details().default_arguments;
@@ -4992,7 +4987,7 @@ AnalysisResult SemanticAnalysis::added_special_defaults(SyntaxRef n,
         return r;
     }
     if ((!was_default &&
-         function_of(k).trailing_default_arguments() == f.parameter_count()) ||
+         k.trailing_default_arguments() == f.parameter_count()) ||
         (!was_copy && copy_or_move_constructor(c, k))) {
         /* (the constructor stays what the class declared: [impl.clang]
            its copies are the implicit copy constructor's) */

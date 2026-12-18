@@ -347,7 +347,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     entity_table[c].member_count++;
     entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
     if (!u.is_union()) {
-        VTRY(struct_members, cxx03_union_members(class_of(u), n));
+        VTRY(struct_members, cxx03_union_members(u, n));
     }
     if (entity_table[c].union_ && variant_initialized(field_of(e)))
         /* [class.union]/2: a variant member of an anonymous union within
@@ -4680,7 +4680,7 @@ AnalysisResult SemanticAnalysis::member_typedef(sema::Class c,
     if (hides)
         entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
     entity_table[e].access = access;
-    set_typedef_alignment(declared_of(e), t.alignment);
+    set_typedef_alignment(e, t.alignment);
     entity_table.add_declaration(e, declaration);
     last_declared = e;
     /* [dcl.typedef]/9: the first typedef-name of an unnamed class (or
@@ -4931,8 +4931,7 @@ SemanticAnalysis::member_function_definition(sema::Class c,
         /* [class.compare.default]: the member operator== / operator<=>
            member_declarators declared */
         EntityIndex fn = last_declared;
-        ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
-                                                    class_of(c));
+        ScopedValue<Optional<sema::Class>> compared(defaulted_comparison, c);
         VTRY(br, analyse_function_body(definition, body));
         /* [class.spaceship]/3: a defaulted operator<=> implicitly declares a
            defaulted operator== if the class does not declare one */

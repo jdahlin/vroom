@@ -343,7 +343,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
     if ((entity_table[e].operator_function &&
          entity_table[e].details().implemented ==
              PreprocessingOpOrPunc::EqualEqual &&
-         function_of(e).defaulted_as_declared()) ||
+         e.defaulted_as_declared()) ||
         c.is_union())
         /* a defaulted virtual operator==, which a defaulted operator<=>
            declares again ([class.compare.default]/4), [class.union]/2's "A
@@ -552,7 +552,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
            definition.  Likewise, a function that does not have a deleted
            definition shall not override a function with a deleted
            definition."  ([impl.clang] the class is complete all the same) */
-        bool own_deleted = function_of(e).deleted_as_declared();
+        bool own_deleted = e.deleted_as_declared();
         if (declaration.is(SyntaxKind::FunctionDefinition) &&
             declaration.function_definition().function_body().deleted())
             own_deleted = true;
@@ -592,7 +592,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
     entity_table[e].final_function = virt_final;
     DeclaredVirtual v;
     v.c = c;
-    v.f = function_of(e);
+    v.f = e;
     v.overrides = overrides;
     v.declaration = declaration;
     declared_virtuals.append(v);

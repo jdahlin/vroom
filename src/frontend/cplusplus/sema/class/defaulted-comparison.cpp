@@ -245,7 +245,7 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
     SemanticIndex declaration = statement_node(
         SemanticNode::Kind::DeclarationStatement, at, v.index(), initial.node);
     ExpressionMeaning variable;
-    VTRY(r2b, named_entity(at, declared_of(v), variable, false));
+    VTRY(r2b, named_entity(at, v, variable, false));
     ExpressionMeaning zero = integer_constant(FundamentalType::Int, 0, at);
     zero.zero_literal = true;
     ExpressionMeaning unequal, returned = variable;
@@ -505,7 +505,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             if (r == AnalysisResult::WellFormed && is_base)
                 r = to_base(at, base_class_of(e), sides[k]);
             else if (r == AnalysisResult::WellFormed)
-                r = member_access(at, declared_of(e), sides[k]);
+                r = member_access(at, e, sides[k]);
             VTRY(side, r);
         }
         Optional<OwnedArray<SemanticIndex> &> collected;

@@ -119,18 +119,18 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
         entity_table.set(entity_table[e], &EntityDetails::member_templates,
                          head);
         entity_table.bind(c, name, e);
-        return function_of(e);
+        return e;
     }
     if (!head || entity_table[head].enclosing != c) {
         entity_table.set(entity_table[e], &EntityDetails::next_overload, head);
         entity_table.bind(c, name, e);
-        return function_of(e);
+        return e;
     }
     sema::Function last = last_overload(function_or_none(head), c.scope());
     entity_table.set(entity_table[e], &EntityDetails::next_overload,
                      entity_table[last].details().next_overload);
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);
-    return function_of(e);
+    return e;
 }
 
 /* whether the implicit assignment of class c, which declares no operator=,
@@ -227,7 +227,7 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
     /* ([temp.constr.decl]/3 leaves a member's constraint for its use; which
        special members are eligible is known from the class's end) */
     for (sema::Function f : declared)
-        constraint_unsatisfied_now(function_of(f));
+        constraint_unsatisfied_now(f);
     keep_most_constrained(declared);
     const bool deletes_copy =
         entity_table[c].closure_assignment_deleted ||
@@ -333,8 +333,8 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
             ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
                                                             needs_deferred_by);
             if (!entity_table[f].member_definition_needed)
-                needs_deferred_by = function_of(f);
-            r = implicit_assignment_body(c, n, function_of(f), returns);
+                needs_deferred_by = f;
+            r = implicit_assignment_body(c, n, f, returns);
         }
         if (r == AnalysisResult::WellFormed)
             continue;
@@ -474,7 +474,7 @@ SemanticAnalysis::implicit_assignment(sema::Class c, SyntaxRef n,
         if (entity_table[e].base_subobject) {
             VTRY_SET(r, base_subobject_of(at, e, from));
         } else {
-            VTRY_SET(r, member_access(at, declared_of(e), from));
+            VTRY_SET(r, member_access(at, e, from));
         }
         /* /13: "an xvalue referring to the parameter" for the move */
         if (move)

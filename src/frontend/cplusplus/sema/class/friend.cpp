@@ -1002,7 +1002,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
         OwnedArray<sema::Function> functions;
         inline_set_functions(declared_of(prior), functions);
         for (sema::Function f : functions)
-            if (f.enclosing() != space && same_signature(function_of(f), type))
+            if (f.enclosing() != space && same_signature(f, type))
                 conflicting = true;
     }
     /* [namespace.udecl]/14: a friend with the parameters of a function a
@@ -1252,7 +1252,7 @@ AnalysisResult SemanticAnalysis::befriend_function(
         entity_table[f].inline_ = true;
         bodies.append(n);
         friend_definitions.append(
-            {.definition = n, .function = function_of(f), .granting = c});
+            {.definition = n, .function = f, .granting = c});
     }
     /* [dcl.inline]: a function is inline once a declaration says so;
        [dcl.constexpr]/1: constexpr implies inline, and every declaration
@@ -1268,7 +1268,7 @@ AnalysisResult SemanticAnalysis::befriend_function(
         entity_table[f].immediate = s.consteval_;
     }
     if (m.operator_function) {
-        VTRY(o, operator_function_declaration(n, function_of(f)));
+        VTRY(o, operator_function_declaration(n, f));
     }
     entity_table.add_declaration(f, n);
     befriend(c, f);
@@ -1725,7 +1725,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
             if (f.enclosing() == scope && f.type() == type &&
                 !entity_table[f].c_language_linkage) {
                 entity_table.add_declaration(f, n);
-                befriend(c, declared_of(f));
+                befriend(c, f);
                 return AnalysisResult::WellFormed;
             }
     }
@@ -2007,7 +2007,7 @@ AnalysisResult SemanticAnalysis::friend_function_body(
         auto body = definition.function_body();
         if (body.defaulted()) {
             ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
-                                                        class_of(c));
+                                                        c);
             r = analyse_function_body(definition, body);
             if (f.name() == operator_name(PreprocessingOpOrPunc::EqualEqual))
                 note_defaulted_equality(c, f);

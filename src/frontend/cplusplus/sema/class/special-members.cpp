@@ -71,7 +71,7 @@ void SemanticAnalysis::declared_special_members(
         every_constructor(c, declared);
     }
     for (sema::Function f : declared)
-        if (is_special_member(c, declared_of(f), kind))
+        if (is_special_member(c, f, kind))
             out.append(f);
 }
 
@@ -85,7 +85,7 @@ void SemanticAnalysis::special_members(sema::Class c, ImplicitMember kind,
     declared_special_members(c, kind, declared);
     for (sema::Function f : declared)
         if (!entity_table[f].constraint_unsatisfied &&
-            !ignored_by_overload_resolution(function_of(f)))
+            !ignored_by_overload_resolution(f))
             out.append(f);
 }
 
@@ -116,8 +116,7 @@ void SemanticAnalysis::keep_most_constrained(
                 x.same_qualifiers(y) &&
                 same_parameters(type_table, x.type.unqualified(),
                                 y.type.unqualified()) &&
-                (!x.trailing_requires ||
-                 member_constraint_order(function_of(o), function_of(f)) > 0))
+                (!x.trailing_requires || member_constraint_order(o, f) > 0))
                 entity_table[f].constraint_unsatisfied = true;
         }
 }
@@ -166,7 +165,7 @@ bool SemanticAnalysis::user_provided_copy_assignment(sema::Class c) const
     bool provided = false;
     for (sema::Function f : operators)
         if (!f.implicit())
-            provided |= !function_of(f).deleted_as_declared();
+            provided |= !f.deleted_as_declared();
     return provided;
 }
 
