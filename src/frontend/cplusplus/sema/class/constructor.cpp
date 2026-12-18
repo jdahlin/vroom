@@ -2037,7 +2037,7 @@ AnalysisResult SemanticAnalysis::construct(
                      base_step(class_or_none(o.entity), class_of(from),
                                ambiguous)) &&
                     (o.entity == c ||
-                     base_step(c, class_of(o.entity), ambiguous)))
+                     base_step(c, class_of(p.operand), ambiguous)))
                     continue;
             }
         }
@@ -2783,14 +2783,14 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         "class.base.init");
             }
             if (record.kind == Type::Kind::ClassType &&
-                class_of(record.entity).has_constructors()) {
+                class_of(type).has_constructors()) {
                 /* [class.base.init]/7: direct-initialization: a constructor */
                 OwnedArray<ExpressionMeaning> arguments;
                 OwnedArray<SyntaxElement> listed_arguments;
                 SyntaxElement braced = written.braced_list();
                 if (!braced && written.list &&
                     written.list.is(SyntaxKind::BracedInitList)) {
-                    bool use_list = is_aggregate(class_of(record.entity));
+                    bool use_list = is_aggregate(class_of(type));
                     /* (a constructor template may take the list too) */
                     if (!use_list && !entity_table[record.entity]
                                           .details()
@@ -2799,8 +2799,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                            non-copy/move constructor initializes via its
                            implicit copy/move constructor from {a, b} */
                         use_list = true;
-                        for (EntityIndex cf :
-                             constructors_of(class_of(record.entity))) {
+                        for (EntityIndex cf : constructors_of(class_of(type))) {
                             if (entity_table[cf].implicit)
                                 continue;
                             uint32_t np = signature(cf).parameter_count();
@@ -2860,7 +2859,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                     }
                     /* [dcl.init.list]/3.4: store the value of an aggregate
                        member. A base's tail padding can hold derived members. */
-                    const sema::Class record_class = class_of(record.entity);
+                    const sema::Class record_class = class_of(type);
                     bool stored =
                         aggregate_value_stored(record_class, listed.node);
                     /* (an aggregate base's bytes are stored whole where
@@ -3193,12 +3192,12 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             !(user_provided &&
               entity_table[record.entity].details().anonymous_object ==
                   subobjects[i]) &&
-            default_constructor_deleted(class_of(record.entity))) {
+            default_constructor_deleted(class_of(declared))) {
             /* its default constructor is deleted ([class.default.ctor]/2),
                the deleted function called ([dcl.fct.def.delete]/2); C++03
                has none: [impl.clang] the subobject's class is ill-formed
                instead */
-            if (cxx03_default_used(class_of(record.entity)))
+            if (cxx03_default_used(class_of(declared)))
                 continue;
             return ill_formed(current_declaration,
                               "a subobject's default constructor, which is "
@@ -3212,7 +3211,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         if (record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].details().anonymous_object ==
                 subobjects[i] &&
-            class_of(record.entity).has_constructors()) {
+            class_of(declared).has_constructors()) {
             /* [class.union.anon]/1: an anonymous union's members belong to
                the class: its default member initializers run here.
                Before C++20 a constexpr constructor must initialize one
@@ -3243,7 +3242,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                             "a constexpr constructor that leaves an anonymous "
                             "union uninitialized before C++20");
                 }
-            VTRY(r, anonymous_member_initializers(at, class_of(record.entity),
+            VTRY(r, anonymous_member_initializers(at, class_of(declared),
                                                   designated, initialized[i]));
             continue;
         }
@@ -3627,7 +3626,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
         const struct Type &r = type_table[t.unqualified()];
         /* (a zero-length array has no element to destroy: clang accepts
            it, [impl.clang]) */
-        if (r.kind == Type::Kind::ClassType && destroys(class_of(r.entity)) &&
+        if (r.kind == Type::Kind::ClassType && destroys(class_of(t)) &&
             flexible)
             return ill_formed(n,
                               "a flexible array member of a type with "
@@ -4105,7 +4104,7 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
         from.node =
             expression_node(SemanticNode::Kind::Entity, from, at, p.index());
         if (kind.kind == Type::Kind::ClassType &&
-            !class_of(kind.entity).trivial()) {
+            !class_of(declared).trivial()) {
             from.node = semantics.with(
                 from.node, [&](SemanticNode &changed) { changed.op = 1; });
             nodes.append(from.node);
@@ -4467,7 +4466,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
             continue;
         }
         if (record.kind == Type::Kind::ClassType &&
-            !copies_bytes(class_of(record.entity))) {
+            !copies_bytes(class_of(type))) {
             OwnedArray<ExpressionMeaning> arguments;
             arguments.append(from);
             InitializedValue value;
@@ -4522,8 +4521,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
         }
         if (record.kind == Type::Kind::ClassType &&
             entity_table[e].field == UINT32_MAX &&
-            (!entity_table[e].virtual_base ||
-             empty_class(class_of(record.entity))))
+            (!entity_table[e].virtual_base || empty_class(class_of(type))))
             /* an empty base: no bytes */
             continue;
         VTRY_SET(r, operand_value(n, from));

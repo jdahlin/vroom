@@ -480,7 +480,7 @@ QualifiedType SemanticAnalysis::qualification_deduced_argument(QualifiedType p,
         at.kind == Type::Kind::PointerToMember && at.entity &&
         type_table[pt.operand.unqualified()].non_throwing &&
         type_table[at.operand.unqualified()].kind == Type::Kind::Function) {
-        const sema::Class in = class_of(at.entity);
+        const sema::Class in = class_of(a);
         const QualifiedType function = with_non_throwing(at.operand, true);
         return QualifiedType::make(type_table.pointer_to_member(in, function),
                                    a.cv());

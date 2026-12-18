@@ -411,7 +411,7 @@ bool SemanticAnalysis::base_class_of(QualifiedType base, QualifiedType derived)
     const struct Type &b = type_table[base.unqualified()];
     const struct Type &d = type_table[derived.unqualified()];
     return b.kind == Type::Kind::ClassType && d.kind == Type::Kind::ClassType &&
-           derived_from(class_of(d.entity), class_of(b.entity));
+           derived_from(class_of(derived), class_of(base));
 }
 
 bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,

@@ -283,12 +283,11 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             bool ambiguous = false;
             if (!entity_table[t.entity].details().size)
                 return of_form(Sequence::Form::Unknown);
-            if (!base_step(class_or_none(t.entity), class_of(f.entity),
-                           ambiguous))
+            if (!base_step(class_or_none(t.entity), class_of(from), ambiguous))
                 return of_form(Sequence::Form::Bad);
             OwnedArray<sema::Field> steps;
             if (ambiguous ||
-                !nonvirtual_path(class_of(t.entity), class_of(f.entity), steps))
+                !nonvirtual_path(class_of(to), class_of(from), steps))
                 return of_form(Sequence::Form::Unknown);
             /* [over.ics.rank]/4.4.3 and /4.4.6 order these as /4.4.4
                and /4.4.5 order D* to B*: the derived class first */
@@ -371,7 +370,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         bool ambiguous = false;
         require_complete(declared_or_none(fp.entity));
         if (!entity_table[fp.entity].details().size || !cv_kept ||
-            !base_step(class_or_none(fp.entity), class_of(tp.entity),
+            !base_step(class_or_none(fp.entity), class_of(target_pointee),
                        ambiguous))
             return of_form(Sequence::Form::Bad);
         s.ambiguous_base = ambiguous;
@@ -485,14 +484,13 @@ SemanticAnalysis::ConversionSequence
 SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
                                  bool user_defined)
 {
-    const struct Type t = type_table[to.unqualified()];
-    const Optional<sema::Class> c1_class = as_class(t.entity);
+    const Optional<sema::Class> c1_class = as_class(to);
     if (!c1_class)
         return of_form(Sequence::Form::Unknown);
     const sema::Class c1 = c1_class.value();
     const struct Type y = type_table[a.type.unqualified()];
     if (y.kind == Type::Kind::ClassType) {
-        const Optional<sema::Class> c2_class = as_class(y.entity);
+        const Optional<sema::Class> c2_class = as_class(a.type);
         if (!c2_class)
             return of_form(Sequence::Form::Unknown);
         const sema::Class c2 = c2_class.value();

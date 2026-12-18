@@ -1842,7 +1842,7 @@ bool SemanticAnalysis::has_mutable_subobject(QualifiedType type) const
            copy reads its member) */
         const struct Type &t = type_table[m.type.unqualified()];
         if (!cls->is_union() && t.kind == Type::Kind::ClassType &&
-            copy_reads_nothing(class_of(t.entity), true))
+            copy_reads_nothing(class_of(m.type), true))
             continue;
         if (m.mutable_member || has_mutable_subobject(m.type))
             return true;
@@ -2870,10 +2870,10 @@ Constness SemanticAnalysis::complete_object_has_member(QualifiedType t,
         return CONST_UNKNOWN;
     if (whole.entity == target)
         return Constness::Constant;
-    uint32_t bases = base_subobjects(class_of(whole.entity), target);
+    uint32_t bases = base_subobjects(class_of(t), target);
     if (!bases)
         return CONST_NOT_CONSTANT_RULE;
-    if (bases == 1 && empty_class(class_of(whole.entity)))
+    if (bases == 1 && empty_class(class_of(t)))
         return Constness::Constant;
     return CONST_UNKNOWN;
 }
@@ -2930,14 +2930,15 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         if (k.kind != Type::Kind::ClassType)
             return CONST_UNKNOWN;
         if (k.entity != target &&
-            base_subobjects(class_of(k.entity), declared_or_none(target)) ==
-                0) {
+            base_subobjects(class_of(pointer.operand),
+                            declared_or_none(target)) == 0) {
             if (!state.potential)
                 return CONST_NOT_CONSTANT_RULE;
             return CONST_UNKNOWN;
         }
         if (k.entity != target &&
-            base_subobjects(class_of(k.entity), declared_or_none(target)) != 1)
+            base_subobjects(class_of(pointer.operand),
+                            declared_or_none(target)) != 1)
             return CONST_UNKNOWN;
         out = place;
         return Constness::Constant;
@@ -4947,7 +4948,7 @@ uint32_t SemanticAnalysis::empty_base_target(ConstantEvaluation &state,
 {
     const struct Type &r = type_table[t.unqualified()];
     if (r.kind != Type::Kind::ClassType || !is_class_entity(r.entity) ||
-        !empty_class(class_of(r.entity)))
+        !empty_class(class_of(t)))
         return place;
     /* (an empty base of a class with members, which the object stands for:
        base_subobject_place) */
@@ -4982,7 +4983,7 @@ bool SemanticAnalysis::empty_base_of_initialized_variable(
     const Entity &b = entity_table[base];
     const struct Type &bt = type_table[b.type.unqualified()];
     return !b.virtual_base && bt.kind == Type::Kind::ClassType &&
-           is_class_entity(bt.entity) && empty_class(class_of(bt.entity));
+           is_class_entity(bt.entity) && empty_class(class_of(b.type));
 }
 
 /* [class.derived]/2: the place of the base class subobject base inside
@@ -11376,7 +11377,7 @@ SemanticIndex SemanticAnalysis::empty_base_pointer_tree(
     const struct Type &whole = type_table[x.type.unqualified()];
     if (target.kind != Type::Kind::ClassType ||
         whole.kind != Type::Kind::ClassType ||
-        !empty_class(class_of(target.entity)))
+        !empty_class(class_of(pointer.operand)))
         return {};
     /* the base entities from the variable's class down to the target,
        found depth first; a second path makes it ambiguous */

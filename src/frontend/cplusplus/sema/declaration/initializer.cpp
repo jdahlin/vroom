@@ -1086,8 +1086,8 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
     bool ambiguous = false;
     const bool related =
         !same && source.kind == Type::Kind::ClassType &&
-        static_cast<bool>(base_step(class_or_none(source.entity),
-                                    class_of(target.entity), ambiguous));
+        static_cast<bool>(
+            base_step(class_or_none(source.entity), class_of(type), ambiguous));
     const bool before17 =
         tokens.files.behavior.edition < StandardEdition::Cplusplus17;
     /* before C++17 a prvalue of the class initializes the object by its
@@ -1096,7 +1096,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
        instantiated ([temp.inst]/5, /13; clang's "in instantiation of
        default function argument expression") */
     if (same && m.category == ValueCategory::Prvalue && before17)
-        VTRY_SET(r, elided_copy_default_arguments(at, class_of(target.entity)));
+        VTRY_SET(r, elided_copy_default_arguments(at, class_of(type)));
     /* /17.6.1, or a copy constructor that copies the bytes ([class.copy.ctor]
        /11), of the base class subobject of a derived object */
     const bool bytes =
@@ -1105,11 +1105,11 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         !entity_table[target.entity].details().constructor_templates &&
         /* (a closure type being made has no size yet) */
         (!entity_table[target.entity].details().size ||
-         copies_bytes(class_of(target.entity)));
+         copies_bytes(class_of(type)));
     if (bytes || (same && m.category == ValueCategory::Prvalue)) {
         if (related)
-            VTRY_SET(r, to_base(at.first_token(), class_of(target.entity), m,
-                                true, true));
+            VTRY_SET(r,
+                     to_base(at.first_token(), class_of(type), m, true, true));
         VTRY_SET(r, operand_value(at, m));
         result.evaluation = Constness::Unknown;
         result.value = 0;
@@ -1123,7 +1123,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
     VTRY_SET(r, construct(at, type, arguments, {}, result, !direct));
     /* (a conversion function's glvalue result was copied just now) */
     const bool by_function =
-        same_or_derived_class(arguments[0], class_of(target.entity));
+        same_or_derived_class(arguments[0], class_of(type));
     if (direct || same || related || !before17 ||
         (by_function && arguments[0].category != ValueCategory::Prvalue))
         return AnalysisResult::WellFormed;
@@ -1952,7 +1952,7 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
                          .constructor_templates &&
                     tokens.files.behavior.edition >=
                         StandardEdition::Cplusplus20 &&
-                    is_aggregate(class_of(target.entity))) {
+                    is_aggregate(class_of(type))) {
                     OwnedArray<ExpressionMeaning> arguments;
                     VTRY(r, expression_list_meanings(parts.list, arguments));
                     return parenthesized_aggregate_initialization(
@@ -2629,7 +2629,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
         count = target.bound;
         unknown_bound = target.kind == Type::Kind::Array && !target.bound_known;
     } else {
-        aggregate_class_elements(class_of(target.entity), members);
+        aggregate_class_elements(class_of(type), members);
         count = members.size();
         if (entity_table[target.entity].union_ && count > 1)
             count = 1;
@@ -2659,7 +2659,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
         bool has_default = !arraylike && members[i].default_initializer;
         if (!arraylike && members[i].empty_base) {
             VTRY(r, empty_base_element(list, clauses, next, element,
-                                       is_aggregate(class_of(target.entity))));
+                                       is_aggregate(class_of(type))));
             continue;
         }
         if (next >= clauses.size()) {
@@ -2724,8 +2724,7 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
     SyntaxRef at, QualifiedType type, OwnedArray<ExpressionMeaning> &arguments,
     InitializedValue &result)
 {
-    const struct Type target = type_table[type.unqualified()];
-    const sema::Class c = class_of(target.entity);
+    const sema::Class c = class_of(type);
     OwnedArray<AggregateClassElement> members;
     aggregate_class_elements(c, members);
     uint64_t count = members.size();
@@ -3061,7 +3060,7 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
         if (entity_table[member_index].details().default_initializer)
             return true;
     OwnedArray<sema::Class> classes;
-    subobject_classes(class_of(t.entity), classes);
+    subobject_classes(class_of(type), classes);
     for (sema::Class k : classes)
         if (empty_list_runs_code(entity_table[k].type))
             return true;
@@ -3168,7 +3167,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
                 list, "dcl.init.list",
                 "an omitted initializer_list without a default constructor");
         OwnedArray<ExpressionMeaning> none;
-        if (empty_list_uses_constructors(class_of(of_element.entity))) {
+        if (empty_list_uses_constructors(class_of(element))) {
             OwnedArray<SyntaxElement> no_clauses;
             return class_list_initialization(list, no_clauses, element, false,
                                              one);
@@ -3441,14 +3440,14 @@ AnalysisResult SemanticAnalysis::designated_elements(
             return not_supported_because(
                 list, "dcl.init.list",
                 "designated initialization of an incomplete class");
-        if (!is_aggregate(class_of(target.entity)))
+        if (!is_aggregate(class_of(type)))
             return ill_formed(list,
                               "a designator selects an element of an "
                               "aggregate",
                               "dcl.init.aggr");
         is_union = entity_table[target.entity].union_;
         OwnedArray<AggregateClassElement> elements;
-        aggregate_class_elements(class_of(target.entity), elements);
+        aggregate_class_elements(class_of(type), elements);
         for (const AggregateClassElement &e : elements) {
             /* [dcl.init.aggr]/5.2: an empty base class is an element too,
                which no designator initializes: value-initialized (nothing

@@ -330,8 +330,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                        arguments are not compared with the defaults) */
                     DefaultsMatch dm = DefaultsMatch::Yes;
                     if (!dependent)
-                        dm = trailing_arguments_are_defaults(
-                            class_of(ar.entity), x.parameter_count);
+                        dm = trailing_arguments_are_defaults(class_of(a),
+                                                             x.parameter_count);
                     switch (dm) {
                     case DefaultsMatch::Yes:
                         break;
@@ -1315,7 +1315,7 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
     /* (a class declared and not defined is no derived class here; a
        specialization's bases are known once it is complete,
        [temp.deduct.call]/4.3 looking for one) */
-    const sema::Class argument_class = class_of(ar.entity);
+    const sema::Class argument_class = class_of(a);
     if (!argument_class.defined() && argument_class.instantiated())
         require_complete(argument_class);
     if (!argument_class.defined()) {

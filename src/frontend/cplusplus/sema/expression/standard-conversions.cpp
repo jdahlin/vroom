@@ -1219,10 +1219,10 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 tp.kind == Type::Kind::ClassType &&
                 entity_table[fp.entity].details().size &&
                 !pointee.cv().without(target_pointee.cv() | cv_unaligned) &&
-                base_step(class_or_none(fp.entity), class_of(tp.entity),
+                base_step(class_or_none(fp.entity), class_of(target_pointee),
                           ambiguous))
-                return pointer_to_base(at.first_token(), class_of(fp.entity),
-                                       class_of(tp.entity), to, m);
+                return pointer_to_base(at.first_token(), class_of(pointee),
+                                       class_of(target_pointee), to, m);
             /* [conv.ptr]/3: "A prvalue of type "pointer to cv D", where D
                is a complete class type, can be converted to a prvalue of
                type "pointer to cv B", where B is a base class of D": a
@@ -1235,7 +1235,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 entity_table[fp.entity].kind == Entity::Kind::ClassType &&
                 entity_table[tp.entity].kind == Entity::Kind::ClassType &&
                 (!entity_table[fp.entity].details().size ||
-                 !base_step(class_or_none(fp.entity), class_of(tp.entity),
+                 !base_step(class_or_none(fp.entity), class_of(target_pointee),
                             ambiguous)))
                 return ill_formed(at, rule, "dcl.init");
             /* a function pointer conversion: not analysed yet.  Between other object types (int* to a class
@@ -1329,15 +1329,14 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             entity_table[source.entity].details().call_operator &&
             entity_table[entity_table[source.entity].details().call_operator]
                     .kind == Entity::Kind::TemplateEntity)
-            return generic_closure_conversion(class_of(source.entity), to, at,
-                                              m);
+            return generic_closure_conversion(class_of(m.type), to, at, m);
         /* [conv]/1: no standard conversion takes another class type to a
            pointer; a class with conversion functions is not analysed here, and
            [over.best.ics]/4 leaves them to the
            caller */
         const struct Type fc = type_table[m.type.unqualified()];
         if (fc.kind == Type::Kind::ClassType && fc.entity &&
-            !has_conversion_functions(class_of(fc.entity)))
+            !has_conversion_functions(class_of(m.type)))
             return ill_formed(at, rule, "dcl.init");
         /* [over.match.conv]/1: nor does a class none of whose conversion
            functions yields what converts to the pointer */

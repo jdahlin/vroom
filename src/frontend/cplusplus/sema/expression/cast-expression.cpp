@@ -849,16 +849,16 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
         !entity_table[tp.entity].details().size)
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
-    const sema::Class tp_class = class_of(tp.entity);
+    const sema::Class tp_class = class_of(target_pointee);
     bool upward = static_cast<bool>(
         base_step(class_or_none(fp.entity), tp_class, ambiguous));
     bool to_derived =
         !upward && static_cast<bool>(base_step(class_or_none(tp.entity),
-                                               class_of(fp.entity), ambiguous));
+                                               class_of(pointee), ambiguous));
     if (!upward && !to_derived)
         return AnalysisResult::WellFormed;
     handled = true;
-    const sema::Class fp_class = class_of(fp.entity);
+    const sema::Class fp_class = class_of(pointee);
     sema::Class derived = fp_class, base = tp_class;
     if (to_derived) {
         derived = tp_class;
@@ -946,12 +946,12 @@ AnalysisResult SemanticAnalysis::reference_by_conversion_function(
     if (from.kind != Type::Kind::ClassType ||
         referenced.unqualified() == m.type.unqualified())
         return AnalysisResult::WellFormed;
-    const sema::Class source = class_of(from.entity);
+    const sema::Class source = class_of(m.type);
     require_complete(source);
     if (!has_conversion_functions(source))
         return AnalysisResult::WellFormed;
     if (into.kind == Type::Kind::ClassType) {
-        const sema::Class destination = class_of(into.entity);
+        const sema::Class destination = class_of(referenced);
         require_complete(destination);
         bool ambiguous = false;
         if (base_step(source, destination, ambiguous) ||
@@ -1239,7 +1239,7 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             into.kind == Type::Kind::ClassType &&
             from.kind == Type::Kind::ClassType &&
             entity_table[from.entity].defined &&
-            !has_conversion_functions(class_of(from.entity)))
+            !has_conversion_functions(class_of(m.type)))
             return ill_formed(at,
                               "a static_cast to a reference of an unrelated "
                               "class",

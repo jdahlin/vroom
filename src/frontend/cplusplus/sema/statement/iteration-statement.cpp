@@ -466,7 +466,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                ([basic.lookup.classref]), and if both find at least one
                declaration, begin-expr and end-expr are range.begin() and
                range.end(), respectively;" */
-            const sema::Class c = class_of(record.entity);
+            const sema::Class c = class_of(range.type);
             require_complete(c);
             if (entity_table[c].kind != Entity::Kind::ClassType ||
                 !c.complete())

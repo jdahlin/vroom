@@ -276,7 +276,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
             n, "class.union.anon",
             "an anonymous union with a storage class, specifier, cv-qualifier "
             "or attribute, or not of class type");
-    const sema::Class u = class_of(record.entity);
+    const sema::Class u = class_of(s.type);
     const Entity &x = entity_table[u];
     /* (one of size 0, a union of only a [ext:gnu_zero_length_array]
        flexible array member, is laid out: its alignment is known) */
@@ -4446,8 +4446,8 @@ AnalysisResult SemanticAnalysis::member_declarator(
            deferred, or an out-of-class member class definition of a class
            template specialization) */
         if (record.kind == Type::Kind::ClassType) {
-            if (!define_deferred_member_class(class_of(record.entity), true))
-                complete_member_class(class_of(record.entity));
+            if (!define_deferred_member_class(class_of(type), true))
+                complete_member_class(class_of(type));
         }
         uint64_t size = size_of_type(type);
         if (record.kind == Type::Kind::ClassType && !size &&

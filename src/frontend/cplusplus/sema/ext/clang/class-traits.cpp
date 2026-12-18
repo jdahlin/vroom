@@ -175,20 +175,20 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                 return not_supported_because(n, "meta.rel",
                                              "a virtual-base-of trait with a "
                                              "derived class that has no size");
-            const auto walked_class = class_of(dk.entity);
+            const auto walked_class = class_of(d);
             for (sema::Class base : walked_class.virtual_base_classes())
                 if (base.index() == bk.entity)
                     value = true;
         } else if (bk.entity == dk.entity) {
             value = !entity_table[bk.entity].union_;
         } else {
-            complete_for_trait(class_of(dk.entity));
+            complete_for_trait(class_of(d));
             if (!entity_table[dk.entity].details().size)
                 return not_supported_because(
                     n, "meta.rel",
                     "a base-of trait with a derived class that has no size");
-            Optional<sema::Class> base = as_class(bk.entity);
-            value = base && class_of(dk.entity).derives_from(base.value());
+            Optional<sema::Class> base = as_class(b);
+            value = base && class_of(d).derives_from(base.value());
         }
         /* [meta.rel] is_pointer_interconvertible_base_of: "Derived is
            a standard-layout class and Base is Derived or one of its
@@ -993,7 +993,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
             continue;
         if (record.kind == Type::Kind::ClassType) {
             bool member = false;
-            if (!defaulted_equality_subobjects(class_of(record.entity), member))
+            if (!defaulted_equality_subobjects(class_of(t), member))
                 return false;
             if (!member)
                 return true;
@@ -1065,8 +1065,7 @@ bool SemanticAnalysis::unique_representation(QualifiedType t, bool &answer,
     }
     bool unique = false;
     uint64_t extent = 0;
-    if (!unique_class_extent(class_of(record.entity), unique, extent,
-                             check_copyable))
+    if (!unique_class_extent(class_of(t), unique, extent, check_copyable))
         return false;
     answer = unique && extent == 8 * entity_table[record.entity].details().size;
     return true;
@@ -1528,8 +1527,7 @@ bool SemanticAnalysis::destroyed_by_callee(QualifiedType t) const
     const struct Type &r = type_table[t.unqualified()];
     return r.kind == Type::Kind::ClassType &&
            entity_table[r.entity].kind == Entity::Kind::ClassType &&
-           destroys(class_of(r.entity)) &&
-           passes_in_registers(class_of(r.entity));
+           destroys(class_of(t)) && passes_in_registers(class_of(t));
 }
 
 /* the automatic variable a return statement's operand copies (a copy
@@ -1641,7 +1639,7 @@ bool SemanticAnalysis::holds_data_member_pointer(QualifiedType t) const
         return type_table[r.operand.unqualified()].kind != Type::Kind::Function;
     if (r.kind != Type::Kind::ClassType)
         return false;
-    Optional<sema::Class> cls = as_class(r.entity);
+    Optional<sema::Class> cls = as_class(t);
     if (!cls)
         return false;
     for (sema::Field member_index : cls->members())
@@ -1700,7 +1698,7 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         return false;
     }
     require_complete(declared_or_none(record.entity));
-    Optional<sema::Class> cls = as_class(record.entity);
+    Optional<sema::Class> cls = as_class(t);
     if (!cls || !cls->complete()) {
         known = false;
         return false;

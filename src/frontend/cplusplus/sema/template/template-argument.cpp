@@ -45,7 +45,7 @@ bool SemanticAnalysis::structural_parameter_type(QualifiedType t) const
         return tokens.files.behavior.edition >= StandardEdition::Cplusplus20;
     if (r.kind == Type::Kind::ClassType)
         return !class_parameter_before_cxx20(t) &&
-               structural_class(class_of(r.entity));
+               structural_class(class_of(t));
     /* [temp.param]/6: "a structural type is ... an lvalue reference type"
        or a scalar type: a pointer or an lvalue reference to any type */
     return r.kind == Type::Kind::Pointer ||

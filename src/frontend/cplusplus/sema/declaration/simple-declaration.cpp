@@ -1983,7 +1983,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                default-initialized below, and its evaluation must be a
                constant ([dcl.constexpr]/10) */
             bool by_constructor = c.details().first_constructor &&
-                                  !class_of(record.entity).constructs_nothing();
+                                  !class_of(element).constructs_nothing();
             /* [dcl.constexpr]/10: "In any constexpr variable declaration,
                the full-expression of the initialization shall be a
                constant expression": the default-initialization of a class
@@ -1994,7 +1994,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             if (!by_constructor &&
                 !entity_table[record.entity].details().dynamic &&
                 !c.details().first_constructor && c.member_count &&
-                !const_default_constructible(class_of(record.entity)))
+                !const_default_constructible(class_of(element)))
                 return ill_formed_at_token(m.id,
                                            "a constexpr object shall be "
                                            "initialized: its default "
@@ -2005,7 +2005,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 (entity_table[record.entity].details().dynamic ||
                  c.member_count ||
                  (c.details().first_constructor &&
-                  !class_of(record.entity).constructs_nothing())))
+                  !class_of(element).constructs_nothing())))
                 return not_supported_because(
                     declaration, "dcl.init",
                     "default-initialization of this class object");

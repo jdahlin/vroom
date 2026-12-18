@@ -159,8 +159,7 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
     if (!entity_table[dt.entity].details().size &&
         !entity_table[dt.entity].defined)
         return false;
-    Optional<sema::Class> derived = as_class(dt.entity),
-                          base = as_class(bt.entity);
+    Optional<sema::Class> derived = as_class(dc), base = as_class(bc);
     OwnedArray<sema::Field> steps;
     if (!derived || !base ||
         !single_nonvirtual_path(derived.value(), base.value()) ||

@@ -1120,7 +1120,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
     const struct Type &record = type_table[t.unqualified()];
     switch (record.kind) {
     case Type::Kind::ClassType: {
-        const Optional<sema::Class> c_class = class_or_none(record.entity);
+        const Optional<sema::Class> c_class = class_or_none(t);
         if (!c_class)
             return false;
         const sema::Class c = c_class.value();

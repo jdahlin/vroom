@@ -180,7 +180,7 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
     QualifiedType element = target;
     if (t.kind == Type::Kind::ClassType) {
         if (!initializer_list_element(target, element))
-            return !overrides_element(list, class_of(t.entity));
+            return !overrides_element(list, class_of(target));
     } else if (t.kind == Type::Kind::Array) {
         element = t.operand;
     } else {

@@ -488,7 +488,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
         type_table.parameters(callee.unqualified());
     auto destroyed_class = [&](QualifiedType t) {
         const struct Type &k = type_table[t.unqualified()];
-        return k.kind == Type::Kind::ClassType && destroys(class_of(k.entity));
+        return k.kind == Type::Kind::ClassType && destroys(class_of(t));
     };
     for (uint32_t i = 0; i < x.parameter_count; i++) {
         if (!musttail_similar(mine[i], theirs[i]))

@@ -33,7 +33,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         if (arrow && fundamental_of(right.type) == FundamentalType::None &&
             !is_pointer(right.type) && other.kind != Type::Kind::Function &&
             !(other.kind == Type::Kind::ClassType &&
-              !has_conversion_functions(class_of(other.entity))))
+              !has_conversion_functions(class_of(right.type))))
             return not_supported_because(
                 n, "expr.mptr.oper",
                 ".* or ->* with a right operand that is not a member pointer");

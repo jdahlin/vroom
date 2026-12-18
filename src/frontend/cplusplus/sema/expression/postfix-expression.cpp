@@ -4590,7 +4590,7 @@ SemanticAnalysis::ellipsis_argument(SyntaxRef n, ExpressionMeaning &e,
            (C++03's non-POD one above covers it) */
         if (!builtin_call && !deferred_comparison &&
             argument_type.kind == Type::Kind::ClassType &&
-            !class_trivially_copyable(class_of(argument_type.entity))) {
+            !class_trivially_copyable(class_of(e.type))) {
             if (tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
                 VTRY(r, extension_used(DiagnosticId::SemaNonTrivialVarargs,
                                        n.first_token(), ""));
@@ -4608,8 +4608,7 @@ SemanticAnalysis::ellipsis_argument(SyntaxRef n, ExpressionMeaning &e,
             argument_type.entity && !instantiation_depth && !substituting) {
             bool any = false, usable = false;
             OwnedArray<sema::Function> constructors;
-            const sema::Class argument_type_class =
-                class_of(argument_type.entity);
+            const sema::Class argument_type_class = class_of(e.type);
             every_constructor(argument_type_class, constructors);
             for (sema::Function k : constructors)
                 if (copy_or_move_constructor(argument_type_class,
@@ -4627,8 +4626,8 @@ SemanticAnalysis::ellipsis_argument(SyntaxRef n, ExpressionMeaning &e,
         }
         if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||
-            !class_trivially_copyable(class_of(argument_type.entity)) ||
-            !passable_through_ellipsis(class_of(argument_type.entity)))
+            !class_trivially_copyable(class_of(e.type)) ||
+            !passable_through_ellipsis(class_of(e.type)))
             return not_supported_because(
                 n, "expr.call", "an ellipsis argument of an unhandled type");
         return AnalysisResult::WellFormed;

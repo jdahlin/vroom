@@ -164,7 +164,7 @@ bool SemanticAnalysis::trivial_zero_initialized(sema::Class c)
             continue;
         const struct Type &t = type_table[m.type.unqualified()];
         if (t.kind == Type::Kind::ClassType &&
-            !trivial_zero_initialized(class_of(t.entity)))
+            !trivial_zero_initialized(class_of(m.type)))
             return false;
     }
     return true;

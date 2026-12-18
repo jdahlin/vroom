@@ -356,7 +356,7 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return 0;
-    const sema::Class c = class_of(k.entity);
+    const sema::Class c = class_of(t);
     sema::Scope scope = c.enclosing();
     uint32_t std_name = tokens.files.identifiers.intern("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
