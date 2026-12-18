@@ -89,6 +89,17 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         if (std::atomic_load(&ctx->diagnostics.error_count))
             return 1;
     }
+    ctx->script.dynamic_list_first = ctx->script.version_nodes.n;
+    for (uint32_t i = 0; i < ctx->options.dynamic_lists.n; i++) {
+        size_t n = 0;
+        uint8_t *b = ld::file_map(ctx, ctx->options.dynamic_lists.v[i], &n);
+        if (!b)
+            return 1;
+        ld::dynamic_list_parse(
+            ctx, static_cast<const char *>(static_cast<const void *>(b)), n);
+        if (std::atomic_load(&ctx->diagnostics.error_count))
+            return 1;
+    }
     ld::input_sections_alloc(ctx, 0);
     ld::parallel_for(ctx->inputs.objects.n, ld::input_sections_fill, ctx);
     ld::comdat_groups_deduplicate(ctx);

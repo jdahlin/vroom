@@ -207,6 +207,12 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
     bool inherit_type = true;
 
     cc::attribute_merge(&at, &ds->at);
+    if (cc::type_is_function(
+            c, t)) { /* the parameters' pass_object_size: overload preference */
+        at.enable_if = static_cast<uint8_t>(
+            std::min<uint32_t>(255, at.enable_if + c->param_prefer));
+        c->param_prefer = 0;
+    }
     if (!at.visibility && c->nvis && file)
         at.visibility =
             c->visstk[c->nvis - 1]; /* #pragma GCC visibility push */
@@ -363,9 +369,12 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                 break;
         if (q) {
             prev = q;
-        } else if (at.overloadable &&
-                   (c->syms[head].flags & cc::AstSymbolFlagOverload)) {
+        } else if (at.overloadable) {
             cc::Sym *y = nullptr;
+
+            /* clang: the first declaration may be unmarked (libc's open before glibc's fortified overloads); it
+               keeps its name and heads the set */
+            c->syms[head].flags |= cc::AstSymbolFlagOverload;
 
             s = cc::symbol_new(c, kind, d->name, t, d->loc);
             y = &c->syms[s];

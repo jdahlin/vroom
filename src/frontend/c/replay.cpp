@@ -251,6 +251,7 @@ static int attr_fd(Fd *o)
     o[n++] = FDR(Attrs, packed, destructor, cc::KImm);
     o[n++] = FDR(Attrs, nonstring, error_fn, cc::KImm);
     o[n++] = FDR(Attrs, overloadable, noinstr, cc::KImm);
+    o[n++] = FD(Attrs, enable_if, cc::KImm);
     return n;
 }
 

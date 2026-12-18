@@ -929,7 +929,7 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
    or a label inside a GNU statement expression. Unknown forms conservatively
    keep the branch; declarations/VLA bounds need their own scope traversal. */
 template <class Target>
-bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
+bool walk_branch_entry_check_t(cc::Context *c, uint32_t n, bool cases_enter)
 {
     if (!n)
         return false;
@@ -948,20 +948,25 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
     case cc::AstNodeContinue:
         return false;
     case cc::AstNodeLabel:
+        return true;
     case cc::AstNodeCase:
     case cc::AstNodeDefault:
-        return true;
+        /* (a case of a switch inside the branch is entered only through that switch) */
+        return cases_enter ||
+               walk_branch_entry_check_t<Target>(c, x->c, cases_enter);
     case cc::AstNodeBlock:
     case cc::AstNodeBuiltin:
         for (uint32_t i = 0; i < x->c; i++)
-            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i]))
+            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i],
+                                                  cases_enter))
                 return true;
         return false;
     case cc::AstNodeCall:
-        if (walk_branch_entry_check_t<Target>(c, x->a))
+        if (walk_branch_entry_check_t<Target>(c, x->a, cases_enter))
             return true;
         for (uint32_t i = 0; i < x->c; i++)
-            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i]))
+            if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i],
+                                                  cases_enter))
                 return true;
         return false;
     case cc::AstNodeMember:
@@ -977,10 +982,10 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
     case cc::AstNodeExpression:
     case cc::AstNodeReturn:
     case cc::AstNodeGotoIndirect:
-        return walk_branch_entry_check_t<Target>(c, x->a);
+        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter);
     case cc::AstNodeCast:
         return (T(c, x->ty)->flags & cc::AstTypeFlagVla) ||
-               walk_branch_entry_check_t<Target>(c, x->a);
+               walk_branch_entry_check_t<Target>(c, x->a, cases_enter);
     case cc::AstNodeIndex:
     case cc::AstNodeBinary:
     case cc::AstNodeLogicalAnd:
@@ -990,23 +995,28 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
     case cc::AstNodeComplex:
     case cc::AstNodeWhile:
     case cc::AstNodeDo:
+        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, x->b, cases_enter);
     case cc::AstNodeSwitch:
-        return walk_branch_entry_check_t<Target>(c, x->a) ||
-               walk_branch_entry_check_t<Target>(c, x->b);
+        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, x->b, false);
     case cc::AstNodeConditional:
     case cc::AstNodeIf:
-        return walk_branch_entry_check_t<Target>(c, x->a) ||
-               walk_branch_entry_check_t<Target>(c, x->b) ||
-               walk_branch_entry_check_t<Target>(c, x->c);
+        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, x->b, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, x->c, cases_enter);
     case cc::AstNodeFor:
-        return walk_branch_entry_check_t<Target>(c, x->a) ||
-               walk_branch_entry_check_t<Target>(c, x->b) ||
-               walk_branch_entry_check_t<Target>(c, c->lists[x->c]) ||
-               walk_branch_entry_check_t<Target>(c, c->lists[x->c + 1]);
+        return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, x->b, cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, c->lists[x->c],
+                                                 cases_enter) ||
+               walk_branch_entry_check_t<Target>(c, c->lists[x->c + 1],
+                                                 cases_enter);
     case cc::AstNodeAsm: {
         const AstAsmStatement *a = &c->asms[x->a];
         for (uint32_t i = 0; i < a->nout + a->nin; i++)
-            if (walk_branch_entry_check_t<Target>(c, a->ops[i].expr))
+            if (walk_branch_entry_check_t<Target>(c, a->ops[i].expr,
+                                                  cases_enter))
                 return true;
         return false;
     }
@@ -1020,7 +1030,7 @@ bool walk_branch_entry_check_t(cc::Context *c, uint32_t n)
             return true;
         return y->kind == cc::AstSymbolVariable &&
                y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern &&
-               walk_branch_entry_check_t<Target>(c, x->b);
+               walk_branch_entry_check_t<Target>(c, x->b, cases_enter);
     }
     default:
         return true;
@@ -1749,7 +1759,15 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                  lbrk = walk_label_new_t<Target>(e);
 
         walk_label_place_t<Target>(e, lhead);
+        e->walk_state->condition_jumped = false;
         walk_condition_emit_t<Target>(e, x->a, false, lbrk);
+        if (e->walk_state->condition_jumped && e->is_reachable &&
+            !(e->unit->node_flags[x->b] & CodegenNodeHasLabel)) {
+            /* while (!(sizeof(*p) <= 8)) qemu_build_not_reached(): false whatever its operands, the body is dead */
+            e->walk_state->condition_jumped = false;
+            walk_label_place_t<Target>(e, lbrk);
+            return;
+        }
         walk_loop_push_t<Target>(e, lbrk, lhead);
         walk_statement_emit_t<Target>(e, x->b);
         state->loop_count--;
@@ -1789,8 +1807,22 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         else
             walk_statement_emit_t<Target>(e, x->a);
         walk_label_place_t<Target>(e, lhead);
-        if (x->b)
+        if (x->b) {
+            e->walk_state->condition_jumped = false;
             walk_condition_emit_t<Target>(e, x->b, false, lbrk);
+            if (e->walk_state->condition_jumped && e->is_reachable &&
+                !(e->unit->node_flags[body] & CodegenNodeHasLabel) &&
+                !(step && (e->unit->node_flags[step] & CodegenNodeHasLabel))) {
+                /* a condition false whatever its operands: neither the body nor the step runs */
+                e->walk_state->condition_jumped = false;
+                walk_label_place_t<Target>(e, lbrk);
+                if (state->cleanup_count > cmark) {
+                    walk_cleanups_run_t<Target>(e, cmark);
+                    state->cleanup_count = cmark;
+                }
+                return;
+            }
+        }
         walk_loop_push_t<Target>(e, lbrk, lcont);
         walk_statement_emit_t<Target>(e, body);
         state->loop_count--;
@@ -2740,7 +2772,8 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
 
 /* for the walker files compiled on their own */
 template bool walk_branch_entry_check_t<VirbuildWalkTarget>(cc::Context *c,
-                                                            uint32_t n);
+                                                            uint32_t n,
+                                                            bool cases_enter);
 template bool walk_call_can_inline_t<VirbuildWalkTarget>(CodegenContext *e,
                                                          uint32_t s,
                                                          uint32_t call);

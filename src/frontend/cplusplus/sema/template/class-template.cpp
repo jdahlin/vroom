@@ -380,10 +380,8 @@ AnalysisResult SemanticAnalysis::redeclared_template_defaults(
     }
     if (!any)
         return AnalysisResult::WellFormed;
-    if (defined)
-        return not_supported_because(n, "temp.param",
-                                     "a default template argument in a "
-                                     "redeclaration after the definition");
+    /* [temp.param]/10: the defaults of a redeclaration after the definition
+       count for the uses after it (no earlier use could have used one) */
     for (uint32_t i = 0; i < d.parameter_count; i++) {
         if (!template_parameter_has_default(
                 template_parameter_nodes[first + i]))

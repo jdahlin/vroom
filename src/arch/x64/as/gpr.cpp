@@ -722,6 +722,15 @@ VPRIV int x64_i_movx(as::Context *a, char *mn, as::XOp *o, int nops)
             return x64_mov_extend(a, from, to, sx, o);
         }
     }
+    /* AT&T movzx/movsx with register operands: the widths are the registers' (a memory source is ambiguous, as MC) */
+    if ((!strcmp(mn, "movzx") || !strcmp(mn, "movsx")) && nops == 2 &&
+        o[0].kind == as::XkReg && o[0].cls == as::XrGpr &&
+        o[1].kind == as::XkReg && o[1].cls == as::XrGpr) {
+        int from = o[0].size, to = o[1].size, sx = mn[3] == 's';
+
+        if (from < to && (from < 4 || (from == 4 && sx)))
+            return x64_mov_extend(a, from, to, sx, o);
+    }
     return as::error_report(a, "invalid instruction mnemonic '%s'", mn);
 }
 
