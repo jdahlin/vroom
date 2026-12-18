@@ -80,12 +80,11 @@ static bool class_layout(EntityIndex index, MicrosoftLayout &out,
    a vbtable offset, not modelled) */
 static bool inheritance_bases(sema::Class c, int &most, unsigned depth)
 {
-    const SemanticAnalysis &analysis = sema::current_analysis();
     if (depth >= 256 || c.has_virtual_bases())
         return false;
     int direct = 0;
     bool ok = true;
-    for (sema::Base b : analysis.bases_of(c)) {
+    for (sema::Base b : c.bases()) {
         direct++;
         if (!inheritance_bases(b.cls(), most, depth + 1))
             ok = false;
@@ -103,9 +102,8 @@ static bool empty_record(sema::Class c)
 /* whether class c has an empty class anywhere among its bases */
 static bool has_empty_base(sema::Class c, unsigned depth)
 {
-    const SemanticAnalysis &analysis = sema::current_analysis();
     bool found = false;
-    for (sema::Base b : analysis.bases_of(c)) {
+    for (sema::Base b : c.bases()) {
         if (depth >= 256)
             return true;
         if (empty_record(b.cls()) || has_empty_base(b.cls(), depth + 1))
@@ -139,7 +137,7 @@ static bool has_empty_subobject(sema::Class c, unsigned depth)
     if (depth >= 256)
         return true;
     const Entity &x = analysis.entity_table[c];
-    for (sema::Base id : analysis.bases_of(c)) {
+    for (sema::Base id : c.bases()) {
         if (empty_record(id.cls()) || has_empty_subobject(id.cls(), depth + 1))
             return true;
     }
@@ -158,12 +156,11 @@ static bool has_empty_subobject(sema::Class c, unsigned depth)
    struct a_m : a_s, m_tag with a_s : s_tag, m_tag : s_tag (m_tag at 1) */
 static uint64_t empty_extent(sema::Class c, unsigned depth)
 {
-    const SemanticAnalysis &analysis = sema::current_analysis();
     if (depth >= 256)
         return 0;
     uint64_t size = 0;
     bool have_previous = false;
-    for (sema::Base b : analysis.bases_of(c)) {
+    for (sema::Base b : c.bases()) {
         if (have_previous)
             size++;
         size += empty_extent(b.cls(), depth + 1);
@@ -189,7 +186,7 @@ static bool empty_extent_unmodelled(sema::Class c, unsigned depth)
             return true;
     }
     bool unmodelled = false;
-    for (sema::Base b : analysis.bases_of(c))
+    for (sema::Base b : c.bases())
         unmodelled = unmodelled || empty_extent_unmodelled(b.cls(), depth + 1);
     return unmodelled;
 }
