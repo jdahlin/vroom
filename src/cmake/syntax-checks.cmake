@@ -24,9 +24,10 @@ foreach(d IN LISTS vcc_includes)
 endforeach()
 # the C++ front end's files are read by vcc's own v++ (no other compiler runs in
 # the tests): its warnings are -Wold-style-cast (also in the headers written in
-# C's style, which switch it off with #pragma GCC diagnostic) and -Werror
+# C's style, which switch it off with #pragma GCC diagnostic), -Wlambda-escape,
+# -Wglobal-constructors, -Wexit-time-destructors (the lowering knows what is code, so -c) and -Werror
 vcc_syntax_check(cplusplus-check SOURCES ${cplusplus_SRC} ${cxxlower_SRC} TOOLS v++
-  FLAGS ${OUT}/v++ -x c++ ${cxx_dialect} ${inc_flags} -fno-rtti -Wold-style-cast ${vcc_werror_flag} -Wlambda-escape -fsyntax-only)
+  FLAGS ${OUT}/v++ -x c++ ${cxx_dialect} ${inc_flags} -fno-rtti -Wold-style-cast ${vcc_werror_flag} -Wlambda-escape -Wglobal-constructors -Wexit-time-destructors -c -o /dev/null)
 vcc_glob(bin_SRC bin/*/*.cpp)
 set(cxx_check_SRC ${as_SRC} ${AS_FILES} ${obj_SRC} ${LIB_SRC} ${LEX_SRC} ${PP_SRC}
   ${cc_SRC} ${pp_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${gen_SRC} ${VIRA_SRC}

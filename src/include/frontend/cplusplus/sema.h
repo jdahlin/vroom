@@ -3489,6 +3489,12 @@ class SemanticAnalysis
     /* whether an object of type t has a pointer to data member in it,
        whose null value is not all zero bits */
     bool holds_data_member_pointer(QualifiedType t) const;
+    /* [impl.clang] -Wglobal-constructors and -Wexit-time-destructors, asked
+       by the lowering of variable e of static storage duration, which
+       knows whether its initialization is code and whether it is destroyed
+       (ext/clang/static-storage-warnings.cpp) */
+    void warn_static_storage(EntityIndex e, bool dynamic_initialization,
+                             bool destroyed) const;
     uint64_t member_pointer_offset(sema::Field member) const;
     /* [class.copy.elision]/1.1 as clang applies it (its NRVO): the automatic
        variable a return statement's operand copies, 0 if none; the one

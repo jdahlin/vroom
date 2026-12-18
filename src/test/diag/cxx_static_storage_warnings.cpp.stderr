@@ -1,0 +1,16 @@
+cxx_static_storage_warnings.cpp:9:5: warning: declaration requires a global constructor [-Wglobal-constructors]
+    9 | int a = f();
+      |     ^
+cxx_static_storage_warnings.cpp:10:3: warning: declaration requires an exit-time destructor [-Wexit-time-destructors]
+   10 | D d;
+      |   ^
+cxx_static_storage_warnings.cpp:10:3: warning: declaration requires a global destructor [-Wglobal-constructors]
+   10 | D d;
+      |   ^
+cxx_static_storage_warnings.cpp:11:3: warning: declaration requires a global constructor [-Wglobal-constructors]
+   11 | C c;
+      |   ^
+cxx_static_storage_warnings.cpp:14:21: warning: declaration requires an exit-time destructor [-Wexit-time-destructors]
+   14 | void g() { static D s; static int q = f(); }
+      |                     ^
+5 warnings generated.

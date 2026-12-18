@@ -144,3 +144,12 @@ DIAGNOSTIC(SemaOldStyleCast, "sema_old_style_cast", Warning, Ignore, "old-style-
    reference does not outlive its scope; ignored unless asked for */
 DIAGNOSTIC(SemaLambdaEscape, "sema_lambda_escape", Warning, Ignore, "lambda-escape",
            "a lambda that captures by reference escapes its scope: %0")
+/* [impl.clang] a variable of static storage duration initialized or
+   destroyed by code, ignored unless asked for: clang's -Wglobal-constructors
+   and -Wexit-time-destructors */
+DIAGNOSTIC(SemaGlobalConstructor, "sema_global_constructor", Warning, Ignore, "global-constructors",
+           "declaration requires a global constructor")
+DIAGNOSTIC(SemaExitTimeDestructor, "sema_exit_time_destructor", Warning, Ignore, "exit-time-destructors",
+           "declaration requires an exit-time destructor")
+DIAGNOSTIC(SemaGlobalDestructor, "sema_global_destructor", Warning, Ignore, "global-constructors",
+           "declaration requires a global destructor")
