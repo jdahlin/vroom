@@ -24,6 +24,11 @@ namespace vtest_suite
    (An unsupported case still counts in the summary's failures: the usual CI rules, where UNSUPPORTED is not a pass.) */
 inline constexpr const char *unsupported_marker = "\x01unsupported\x01";
 char *unsupported(const char *why);
+/* ERROR: the case could not run (a fixture failed), as opposed to a verdict of its own */
+inline constexpr const char *error_marker = "\x01error\x01";
+char *error(const char *why);
+/* the label a judge's reason asks for (UNSUPPORTED, ERROR, else FAIL), `why` moved past its marker */
+const char *marker_label(const char **why);
 using JudgeFunction = char *(*)(void *context, int index);
 
 struct CheckCases {

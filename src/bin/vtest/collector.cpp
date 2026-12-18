@@ -57,6 +57,13 @@ Test &Test::parametrize(const char *axis,
     return *this;
 }
 
+Test &Test::uses(std::initializer_list<FixtureAny> fixtures)
+{
+    for (FixtureAny f : fixtures)
+        uses_.add() = f.slot;
+    return *this;
+}
+
 Test &Test::row(const char *name, std::initializer_list<Binding> bindings)
 {
     Row &r = rows_.add();
@@ -128,8 +135,16 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
                                     b.axis));
             }
         }
+        if (t->axes_.n == 0 && t->rows_.n == 0) {
+            /* a test with no parameters is one case, named as the test */
+            Instance inst;
+            inst.test = t->name_;
+            inst.id = t->name_;
+            instances->add() = inst;
+            continue;
+        }
         /* the product: an odometer over the axes, the last one fastest */
-        size_t n = static_cast<size_t>(t->axes_.n);
+        auto n = static_cast<size_t>(t->axes_.n);
         Array<int> position;
         for (size_t i = 0; i < n; i++)
             position.add() = 0;
@@ -202,6 +217,10 @@ void Collector::describe(FILE *out)
         if (!t->axes_.n) {
             product = 0;
             shape = text_dup("0");
+            if (!t->rows_.n) {
+                product = 1;
+                shape = text_dup("1");
+            }
         }
         fprintf(out, "%s: %s", t->name_, shape);
         if (t->rows_.n)
@@ -220,8 +239,11 @@ namespace
 
 struct Run {
     Array<Instance> instances;
-    InstanceJudge judge;
-    void *context;
+    InstanceJudge judge = nullptr;
+    void *context = nullptr;
+    FixtureRun *fixtures = nullptr;
+    Array<bool *>
+        needed; /* per instance: the fixtures its test needs, with theirs (null: none) */
 };
 
 Run run;
@@ -230,7 +252,19 @@ CheckCases cases;
 char *judge_index(void *context, int index)
 {
     Run *current = static_cast<Run *>(context);
-    return current->judge(current->context, current->instances[index]);
+    Instance &instance = current->instances[index];
+    bool *needed = current->needed[index];
+    if (!needed)
+        return current->judge(current->context, instance);
+    FixtureFrame frame = {};
+    char *why = nullptr;
+    if (!current->fixtures->case_up(needed, &frame, &why))
+        return error(why);
+    instance.fixtures = &frame;
+    char *verdict = current->judge(current->context, instance);
+    instance.fixtures = nullptr;
+    current->fixtures->case_down(needed, &frame);
+    return verdict;
 }
 
 } // namespace
@@ -254,7 +288,34 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
     cases.judge = judge_index;
     cases.context = &run;
     cases.forked = forked;
-    return check_run(&cases, o);
+    int slots = collector.fixtures_.count();
+    auto *wanted = static_cast<bool *>(
+        calloc(static_cast<size_t>(slots) + 1, sizeof(bool)));
+    for (int k = 0; k < run.instances.n; k++) {
+        bool *needed = nullptr;
+        for (const Test *t : collector.tests_) {
+            if (strcmp(t->name_, run.instances[k].test) || !t->uses_.n)
+                continue;
+            needed = static_cast<bool *>(
+                calloc(static_cast<size_t>(slots) + 1, sizeof(bool)));
+            for (int u : t->uses_)
+                needed[u] = true;
+        }
+        if (needed) {
+            FixtureRun scan(collector.fixtures_);
+            scan.closure(needed);
+            if (!o.list && case_selected(o, run.instances[k].id))
+                for (int i = 0; i < slots; i++)
+                    wanted[i] = wanted[i] || needed[i];
+        }
+        run.needed.add() = needed;
+    }
+    FixtureRun fixtures(collector.fixtures_);
+    run.fixtures = &fixtures;
+    fixtures.suite_up(wanted);
+    int status = check_run(&cases, o);
+    fixtures.suite_down();
+    return status;
 }
 
 } // namespace vtest_suite

@@ -66,10 +66,9 @@ void record_verdict(Pool *pool, RunRecord *record, int i)
     const char *why = v.why;
     if (v.outcome)
         label = v.outcome;
-    if (!strncmp(why, unsupported_marker, strlen(unsupported_marker))) {
-        label = "UNSUPPORTED";
-        why += strlen(unsupported_marker);
-    }
+    const char *marked = marker_label(&why);
+    if (strcmp(marked, "FAIL"))
+        label = marked;
     if (v.outcome)
         run_record_incident(record, v.why, v.evidence);
     run_record_result(record, id, label, "judge", 0, why);
@@ -150,6 +149,24 @@ bool matches(const Options &o, const char *name)
 }
 
 } // namespace
+
+const char *marker_label(const char **why)
+{
+    if (!strncmp(*why, unsupported_marker, strlen(unsupported_marker))) {
+        *why += strlen(unsupported_marker);
+        return "UNSUPPORTED";
+    }
+    if (!strncmp(*why, error_marker, strlen(error_marker))) {
+        *why += strlen(error_marker);
+        return "ERROR";
+    }
+    return "FAIL";
+}
+
+char *error(const char *why)
+{
+    return text_format("%s%s", error_marker, why);
+}
 
 char *unsupported(const char *why)
 {
@@ -296,11 +313,7 @@ int check_run(CheckCases *cases, const Options &o)
         failed++;
         failed_now.add() = cases->names[pool.picked[i]];
         if (!o.quiet) {
-            const char *label = "FAIL";
-            if (!strncmp(why, unsupported_marker, strlen(unsupported_marker))) {
-                label = "UNSUPPORTED";
-                why += strlen(unsupported_marker);
-            }
+            const char *label = marker_label(&why);
             printf("%s %s\n    %s\n", label, cases->names[pool.picked[i]], why);
         }
     }

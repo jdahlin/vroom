@@ -19,6 +19,7 @@
 #define VCC_BIN_VTEST_COLLECTOR_H
 
 #include "check.h"
+#include "fixture.h"
 #include <initializer_list>
 #include <stdio.h>
 
@@ -36,9 +37,18 @@ struct Instance {
     int index =
         0; /* its position among the collected cases (unique: a name for scratch files) */
     Array<Binding> bindings;
+    /* the fixtures of the test, set up for this case (null when it uses none) */
+    FixtureFrame *fixtures = nullptr;
+    template <class T> T &get(FixtureRef<T> ref) const
+    {
+        return fixtures->get(ref);
+    }
     /* the value bound to AXIS; "" when the test has no such axis (a judge's bug: VBUG-style failure is the judge's) */
     const char *value(const char *axis) const;
 };
+
+class Collector;
+using InstanceJudge = char *(*)(void *context, const Instance &instance);
 
 class Test
 {
@@ -50,9 +60,13 @@ class Test
                       std::initializer_list<const char *> values);
     Test &row(const char *name, std::initializer_list<Binding> bindings);
     Test &exclude(std::initializer_list<Binding> bindings, const char *why);
+    /* the fixtures its cases need (and, through them, theirs): see fixture.h */
+    Test &uses(std::initializer_list<FixtureAny> fixtures);
 
   private:
     friend class Collector;
+    friend int collector_run(const char *, Collector &, InstanceJudge, void *,
+                             const Options &, bool);
     struct Axis {
         const char *name = nullptr;
         Array<const char *> values = {};
@@ -69,12 +83,17 @@ class Test
     Array<Axis> axes_ = {};
     Array<Row> rows_ = {};
     Array<Exclusion> exclusions_ = {};
+    Array<int> uses_ = {};
 };
 
 class Collector
 {
   public:
     Test &test(const char *name);
+    FixtureSet &fixtures()
+    {
+        return fixtures_;
+    }
     /* the instances of every test, in declaration order, the product's last axis varying fastest; excluded ones go to
        `dropped` as "id: why"; exits with 2 and a message on a collection error */
     void expand(Array<Instance> *instances, Array<char *> *dropped);
@@ -83,9 +102,10 @@ class Collector
 
   private:
     Array<Test *> tests_ = {};
+    FixtureSet fixtures_ = {};
+    friend int collector_run(const char *, Collector &, InstanceJudge, void *,
+                             const Options &, bool);
 };
-
-using InstanceJudge = char *(*)(void *context, const Instance &instance);
 
 /* collect and run: the suite's `run` function builds a Collector and calls this */
 int collector_run(const char *suite, Collector &collector, InstanceJudge judge,

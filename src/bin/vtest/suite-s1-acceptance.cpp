@@ -576,6 +576,48 @@ char *judge_require_process(Context *c)
     return nullptr;
 }
 
+/* fixtures: a dependency chain set up in order, the suite scope once and the case scope for each case, teardown in
+   reverse after a failing case too, a failed setup reported once and its cases ERROR */
+char *judge_fixtures(Context *c)
+{
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *out = text_format("%s/build/vtest-s1-acceptance/fixtures.txt",
+                            c->host->source_root);
+    shell(text_format("cd '%s' && '%s' probe-fixtures > '%s' 2>&1",
+                      c->host->source_root, self, out));
+    size_t length = 0;
+    char *text = file_text(out, &length);
+    if (!text)
+        return text_dup("probe-fixtures printed nothing");
+    struct Count {
+        const char *needle;
+        int expected;
+    };
+    static constexpr std::array<Count, 6> counts = {
+        {{.needle = "fixture-event: up base", .expected = 1},
+         {.needle = "fixture-event: down base", .expected = 1},
+         {.needle = "fixture-event: up chain", .expected = 3},
+         {.needle = "fixture-event: down chain", .expected = 3},
+         {.needle = "fixture broken failed: no such tool", .expected = 1},
+         {.needle = "ERROR needs-broken", .expected = 1}}};
+    for (const Count &count : counts) {
+        int found = 0;
+        for (const char *p = strstr(text, count.needle); p;
+             p = strstr(p + 1, count.needle))
+            found++;
+        if (found != count.expected)
+            return text_format("\"%s\" %d times, not %d: %s", count.needle,
+                               found, count.expected, text);
+    }
+    const char *last_chain = strstr(text, "down base");
+    if (!strstr(text, "FAIL fails-late") || !last_chain ||
+        strstr(last_chain, "up chain"))
+        return text_format("order or verdicts: %s", text);
+    return nullptr;
+}
+
 /* the command line is pytest's: no subcommands (an old one says what replaced it), SUITE::TEXT, --collect-only, --lf, -n */
 char *judge_cli(Context *c)
 {
@@ -867,6 +909,8 @@ char *judge(void *ctx, int index)
         return judge_collector(c);
     if (index == 20)
         return judge_cli(c);
+    if (index == 21)
+        return judge_fixtures(c);
     char *self = realpath("/proc/self/exe", nullptr);
     if (!self)
         return text_dup("cannot find the vtest executable");
@@ -980,6 +1024,7 @@ int run_suite(const Host &h, const Options &o)
     k.names.add() = "require-process";
     k.names.add() = "collector";
     k.names.add() = "cli";
+    k.names.add() = "fixtures";
     k.judge = judge;
     k.context = &context;
     k.forked = true;
