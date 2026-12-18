@@ -12,6 +12,7 @@
  * is non-zero exactly when an error is reported.
  */
 #include "collect.h"
+#include "collector.h"
 #include "port/fd.h"
 #include <array>
 #include <stdio.h>
@@ -41,6 +42,7 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
     char **cpp_names = nullptr;
     int nc = directory_names(dir, ".c", &c_names);
     int ncpp = directory_names(dir, ".cpp", &cpp_names);
+    Collector collector;
     for (int i = 0; i < nc + ncpp; i++) {
         const char *file = c_names[0];
         if (i < nc)
@@ -67,15 +69,15 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
         if (char *extra = directive_text(source, "diag-vxx-flags"))
             words_push(&flags, extra);
         flags.add() = text_dup(file);
-        Case &c = case_add(out, "diag", file, path, o);
-        for (char *p = c.id; *p; p++)
-            if (*p == '.')
-                *p = '_';
+        Test &test = collector.test(file).source(path);
         unsigned checks = check_exit_matches_errors;
         if (!cplusplus) /* (the C++ front end's diagnostics have no ids, JSON, SARIF or fix-its) */
             checks |= check_every_diagnostic_has_id;
-        char *stderr_path = text_format("%s.stderr", path);
-        probe_add(&c, flags.v, flags.n, stderr_path).checks = checks;
+        test.probe({.argv = {},
+                    .expectation = text_format("%s.stderr", path),
+                    .checks = checks});
+        for (char *f : flags)
+            test.probe_argument(f);
         if (!cplusplus && strstr(source, "diag-formats")) {
             const std::array<const char *, 3> names = {
                 "-fdiagnostics-format=json", "-fdiagnostics-format=sarif",
@@ -83,22 +85,27 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
             const std::array<const char *, 3> suffixes = {"json", "sarif",
                                                           "narrated"};
             for (size_t k = 0; k < names.size(); k++) {
-                Array<char *> more;
-                more.add() = flags.v[0];
-                more.add() = text_dup(names[k]);
+                test.probe(
+                    {.argv = {},
+                     .expectation = text_format("%s.%s", path, suffixes[k])});
+                test.probe_argument(flags.v[0]);
+                test.probe_argument(names[k]);
                 for (int a = 1; a < flags.n; a++)
-                    more.add() = flags.v[a];
-                char *expect = text_format("%s.%s", path, suffixes[k]);
-                probe_add(&c, more.v, more.n, expect);
+                    test.probe_argument(flags.v[a]);
             }
         }
         if (!cplusplus && strstr(source, "diag-fix")) {
-            char *fixed = text_format("%s.fixed", path);
-            probe_add(&c, flags.v, flags.n, fixed).checks = check_fix_converges;
+            test.probe({.argv = {},
+                        .expectation = text_format("%s.fixed", path),
+                        .checks = check_fix_converges});
+            for (char *f : flags)
+                test.probe_argument(f);
         }
-        c.xfail = directive_text(source, "diag-xfail");
+        if (char *xfail = directive_text(source, "diag-xfail"))
+            test.xfail(xfail);
         free(source);
     }
+    collector_cases("diag", collector, h, o, out);
     free(dir);
 }
 
