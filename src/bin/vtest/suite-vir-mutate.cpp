@@ -5,6 +5,7 @@
  * is a function of its number and the seed, so a failure names a case that reruns.
  */
 #include "../virtest/virtest.h"
+#include "vir/diff-form.h"
 #include "port/fd.h"
 #include "check.h"
 #include "collector.h"
@@ -252,6 +253,8 @@ int run_mutate(const Host &h, const Options &o)
             sources.n--;
             continue;
         }
+        bool expanded = false;
+        s.text = vir::diff_form_expand(s.text, &s.length, &expanded);
         /* the unit without its expectation */
         for (size_t k = 0; k + 6 <= s.length; k++)
             if ((k == 0 || s.text[k - 1] == '\n') &&
