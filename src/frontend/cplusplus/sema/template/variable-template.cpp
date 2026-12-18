@@ -160,7 +160,11 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             !is_explicit_specialization(m.qualifier.to_class()) &&
             !member_variable_template_defined(vt))
             defined = false;
-        if (!vt || defined ||
+        /* [depr.static.constexpr]: a constexpr (so inline) static data
+           member template defined in its class is redeclared by one
+           without an initializer: redundant, no second definition */
+        const bool redundant = defined && !has_init;
+        if (!vt || (defined && !redundant) ||
             function_templates[vt].parameter_count != parameters.size() ||
             !same_template_parameters(first,
                                       function_templates[vt].first_parameter,
@@ -168,6 +172,8 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             return not_supported_because(n, "temp.pre",
                                          "a static member template definition "
                                          "that matches no declaration");
+        if (redundant)
+            return AnalysisResult::WellFormed;
         FunctionTemplate &record = function_templates[vt];
         /* [class.static.data]/4: "the namespace scope definition shall not
            contain an initializer" when the class's declaration has one */
