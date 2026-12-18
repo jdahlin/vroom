@@ -581,12 +581,30 @@ bool SemanticAnalysis::member_class_function_unjudged(
         count--;
     if (count == 3 && parts[0].is(SyntaxKind::DeclSpecifierSeq)) {
         bool typename_seen = false, qualified = false;
+        /* (a qualification of namespaces only, written without template
+           arguments before its last ::: std::coroutine_handle<void>, no
+           typename to judge) */
+        bool plain_chain = true;
+        bool first_name = true;
         for (TokenIndex t = parts[0].first_token(); t < parts[0].end_token();
              t++) {
             const Token &x = tokens[t];
+            if (first_name && x.kind == TokenKind::Identifier) {
+                first_name = false;
+                LookupResult q =
+                    lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
+                if (!q.entity || !is_namespace(q.entity))
+                    plain_chain = false;
+            }
             if (x.kind == TokenKind::OperatorOrPunctuator &&
                 preprocessing_op_or_punc_primary(x.op_or_punc) ==
-                    PreprocessingOpOrPunc::ColonColon)
+                    PreprocessingOpOrPunc::Less &&
+                !qualified)
+                plain_chain = false;
+            if (x.kind == TokenKind::OperatorOrPunctuator &&
+                preprocessing_op_or_punc_primary(x.op_or_punc) ==
+                    PreprocessingOpOrPunc::ColonColon &&
+                !plain_chain)
                 qualified = true;
             if (syntax_parser.keyword_of(x) == StandardKeyword::Typename)
                 typename_seen = true;
