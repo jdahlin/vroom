@@ -21,7 +21,7 @@ namespace cplusplus
  * <nested-name>; an entity of a function's block scope a <local-name>
  * ([abi:mangling-scope]).
  */
-bool ItaniumMangler::name(EntityIndex e)
+bool ItaniumMangler::name(sema::Declared e)
 {
     const Entities &table = analysis.entity_table;
     const sema::Scope scope = table[e].enclosing;
@@ -83,7 +83,7 @@ void ItaniumMangler::member_cv_ref_qualifiers(const Entity &x)
  * The CV-qualifiers and ref-qualifier are a non-static member function's
  * (the ones of its declarator).
  */
-bool ItaniumMangler::nested_name(EntityIndex e)
+bool ItaniumMangler::nested_name(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     enc.write(Terminal::NNestedName);
@@ -145,7 +145,7 @@ bool ItaniumMangler::prefix(sema::Scope scope)
         if (length == 12 && !memcmp(identifier, "basic_string", 12))
             code = Terminal::SbStdBasicString;
         if (c.instantiation && is_std(c.enclosing) &&
-            !in_inline_namespace(scope) && code != Terminal::EEnd) {
+            !in_inline_namespace(scope.declared()) && code != Terminal::EEnd) {
             enc.write(code);
             if (!template_args(scope))
                 return false;
@@ -169,7 +169,7 @@ bool ItaniumMangler::prefix(sema::Scope scope)
                  table[c.enclosing].kind != Entity::Kind::NamespaceEntity;
     if (!c.enclosing.is_global() && !local && !prefix(c.enclosing))
         return false;
-    if (!unqualified_name(scope))
+    if (!unqualified_name(scope.declared()))
         return false;
     if (is_class && !class_template_args(scope))
         return false;
@@ -190,7 +190,7 @@ bool ItaniumMangler::is_std(sema::Scope scope) const
     return scope.std_namespace();
 }
 
-bool ItaniumMangler::in_inline_namespace(EntityIndex e) const
+bool ItaniumMangler::in_inline_namespace(sema::Declared e) const
 {
     EntityIndex s = analysis.entity_table[e].enclosing;
     return s &&
@@ -199,7 +199,7 @@ bool ItaniumMangler::in_inline_namespace(EntityIndex e) const
 }
 
 /* whether e is declared, directly or not, within an unnamed namespace */
-bool ItaniumMangler::in_unnamed_namespace(EntityIndex e) const
+bool ItaniumMangler::in_unnamed_namespace(sema::Declared e) const
 {
     const Entities &table = analysis.entity_table;
     for (EntityIndex s = table[e].enclosing; s; s = table[s].enclosing)
@@ -216,7 +216,7 @@ bool ItaniumMangler::in_unnamed_namespace(EntityIndex e) const
  *
  * The second for a member of ::std.
  */
-bool ItaniumMangler::unscoped_name(EntityIndex e)
+bool ItaniumMangler::unscoped_name(sema::Declared e)
 {
     if (!analysis.entity_table[e].enclosing.is_global())
         enc.write(Terminal::StStdPrefix);
@@ -235,7 +235,7 @@ bool ItaniumMangler::unscoped_name(EntityIndex e)
  * unnamed namespace, whose name already keeps the symbol apart: both name
  * an unnamed namespace _GLOBAL__N_1 (_ZN12_GLOBAL__N_11fEv).
  */
-bool ItaniumMangler::unqualified_name(EntityIndex e, bool as_type)
+bool ItaniumMangler::unqualified_name(sema::Declared e, bool as_type)
 {
     if (!unqualified_name_without_tags(e, as_type))
         return false;
@@ -248,7 +248,7 @@ bool ItaniumMangler::unqualified_name(EntityIndex e, bool as_type)
    the function's <name> and its <bare-function-type>.  Each attribute's is
    a template argument, an expression that is no <expr-primary> between X
    and E */
-bool ItaniumMangler::enable_if_qualifier(EntityIndex e)
+bool ItaniumMangler::enable_if_qualifier(sema::Declared e)
 {
     if (!analysis.entity_table[e].gnu_flags.has(GnuFlag::EnableIf))
         return true;
@@ -291,7 +291,7 @@ bool ItaniumMangler::enable_if_term_of(const EnableIfTerm &term)
     case EnableIfTerm::Kind::Literal:
         return expr_primary_value(term.type, term.negative, term.value);
     case EnableIfTerm::Kind::External:
-        return expr_primary_external(term.entity);
+        return expr_primary_external(analysis.declared_of(term.entity));
     case EnableIfTerm::Kind::PrefixOperator:
     case EnableIfTerm::Kind::BinaryOperator: {
         ItaniumOperator o = ItaniumOperator::None;
@@ -368,7 +368,7 @@ bool ItaniumMangler::same_tag(TokenIndex a, TokenIndex b)
    mangled name has it already: the specialization of a function template
    mangles its return type, and a tag of an enclosing name or of a parameter
    type is written there */
-TokenIndex ItaniumMangler::implicit_abi_tag(EntityIndex e)
+TokenIndex ItaniumMangler::implicit_abi_tag(sema::Declared e)
 {
     const Entities &table = analysis.entity_table;
     const Entity &x = table[e];
@@ -393,12 +393,12 @@ TokenIndex ItaniumMangler::implicit_abi_tag(EntityIndex e)
     return tag;
 }
 
-bool ItaniumMangler::has_abi_tag(EntityIndex e)
+bool ItaniumMangler::has_abi_tag(sema::Declared e)
 {
     return analysis.entity_table[e].abi_tag || implicit_abi_tag(e);
 }
 
-void ItaniumMangler::abi_tags(EntityIndex e)
+void ItaniumMangler::abi_tags(sema::Declared e)
 {
     TokenIndex own = analysis.entity_table[e].abi_tag;
     if (!own)
@@ -439,7 +439,8 @@ void ItaniumMangler::abi_tags(EntityIndex e)
     enc.source_name(high->data() + 1, high->size() - 2);
 }
 
-bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
+bool ItaniumMangler::unqualified_name_without_tags(sema::Declared e,
+                                                   bool as_type)
 {
     const Entities &table = analysis.entity_table;
     const Entity &x = table[e];

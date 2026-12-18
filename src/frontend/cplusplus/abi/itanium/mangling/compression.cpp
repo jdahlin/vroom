@@ -20,7 +20,7 @@ bool ItaniumMangler::is_std_class_of_char(QualifiedType t, const char *name,
     EntityIndex c = r.entity;
     const Entity &x = analysis.entity_table[c];
     if (!x.instantiation || !x.name || !is_std(x.enclosing) ||
-        in_inline_namespace(c))
+        in_inline_namespace(analysis.declared_of(c)))
         return false;
     size_t length = 0;
     const char *identifier = spelling(x.name, &length);
@@ -41,7 +41,7 @@ Terminal ItaniumMangler::std_substitution(EntityIndex c) const
 {
     const Entity &x = analysis.entity_table[c];
     if (!is_class_entity(c) || !x.instantiation || !x.name ||
-        !is_std(x.enclosing) || in_inline_namespace(c))
+        !is_std(x.enclosing) || in_inline_namespace(analysis.declared_of(c)))
         return Terminal::EEnd;
     size_t length = 0;
     const char *identifier = spelling(x.name, &length);

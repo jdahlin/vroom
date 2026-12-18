@@ -215,11 +215,11 @@ class ItaniumMangler
     {
     }
 
-    bool mangled_name(EntityIndex e);
+    bool mangled_name(sema::Declared e);
     /* [class.union.anon]/3, [impl.clang]: the variable e is a namespace's
        anonymous union variable, its symbol (_Z1i) that of its first member,
        without L even when static */
-    bool anonymous_union_variable(EntityIndex e) const;
+    bool anonymous_union_variable(sema::Declared e) const;
     /* the first construct the mangler had no rule for (refuse), and the
        part of the symbol it was in; "" none */
     const char *refused = "";
@@ -246,7 +246,7 @@ class ItaniumMangler
                           ::= GR <object name> <seq-id> _
        the object name a variable's encoding (its <data name>), the
        first temporary without a seq-id, the next ones 0, 1, ... */
-    bool reference_temporary_name(EntityIndex e, uint32_t index)
+    bool reference_temporary_name(sema::Declared e, uint32_t index)
     {
         if (analysis.entity_table[e].kind != Entity::Kind::Variable)
             return false;
@@ -291,7 +291,7 @@ class ItaniumMangler
     /* [abi:mangling-special-guards]: <special-name> ::= GV <object name>,
        the guard variable of a variable's initialization, the object name
        its encoding */
-    bool guard_variable_name(EntityIndex e)
+    bool guard_variable_name(sema::Declared e)
     {
         const Entity &x = analysis.entity_table[e];
         if (x.kind != Entity::Kind::Variable)
@@ -455,32 +455,32 @@ class ItaniumMangler
     void refuse_expression(SyntaxElement x);
 
     /* ---- symbols.cpp: [abi:mangling-structure] ---- */
-    bool encoding(EntityIndex e);
-    bool encoding_of_specialization(EntityIndex e);
+    bool encoding(sema::Declared e);
+    bool encoding_of_specialization(sema::Declared e);
 
     /* ---- names.cpp: [abi:mangle.name] and the names of operators,
        constructors and destructors ---- */
-    bool name(EntityIndex e);
-    bool nested_name(EntityIndex e);
+    bool name(sema::Declared e);
+    bool nested_name(sema::Declared e);
     void member_cv_ref_qualifiers(const Entity &x);
     bool prefix(sema::Scope scope);
-    bool unscoped_name(EntityIndex e);
-    bool unqualified_name(EntityIndex e, bool as_type = false);
-    bool unqualified_name_without_tags(EntityIndex e, bool as_type);
-    void abi_tags(EntityIndex e);
-    TokenIndex implicit_abi_tag(EntityIndex e);
+    bool unscoped_name(sema::Declared e);
+    bool unqualified_name(sema::Declared e, bool as_type = false);
+    bool unqualified_name_without_tags(sema::Declared e, bool as_type);
+    void abi_tags(sema::Declared e);
+    TokenIndex implicit_abi_tag(sema::Declared e);
     TokenIndex class_abi_tag(QualifiedType t);
     bool same_tag(TokenIndex a, TokenIndex b);
-    bool has_abi_tag(EntityIndex e);
+    bool has_abi_tag(sema::Declared e);
     bool source_name(uint32_t identifier);
     bool operator_name(const Entity &x);
     bool ctor_dtor_name(Entity::SpecialMember which, EntityIndex inherited = 0);
     bool is_std(sema::Scope scope) const;
-    bool in_inline_namespace(EntityIndex e) const;
-    bool in_unnamed_namespace(EntityIndex e) const;
+    bool in_inline_namespace(sema::Declared e) const;
+    bool in_unnamed_namespace(sema::Declared e) const;
 
     /* ---- scopes.cpp: [abi:mangling-scope], [abi:closure-types] ---- */
-    bool local_name(EntityIndex e, sema::Function function);
+    bool local_name(sema::Declared e, sema::Function function);
     bool local_name_scope(sema::Function function);
     EntityIndex local_function(EntityIndex e,
                                Optional<EntityIndex &> local_class = {}) const;
@@ -511,7 +511,7 @@ class ItaniumMangler
     /* a parameter of the function being named, referred to in an
        <expression> where the mangler now is */
     void referenced_function_param(uint32_t position);
-    bool enable_if_qualifier(EntityIndex e);
+    bool enable_if_qualifier(sema::Declared e);
     bool enable_if_arguments(uint32_t chain);
     bool enable_if_term_of(const EnableIfTerm &term);
     bool class_enum_type(QualifiedType t);
@@ -521,7 +521,7 @@ class ItaniumMangler
     bool vector_type(const struct Type &r);
     bool matrix_type(const struct Type &r);
     bool type_transformation(const struct Type &r);
-    bool nested_name_of_dependent_member(EntityIndex e);
+    bool nested_name_of_dependent_member(sema::Declared e);
     bool prefix_of_dependent_member(TypeIndex q);
     bool type_of_written(QualifiedType t, EntityIndex member_class);
     bool typename_of_written(QualifiedType t, SyntaxRef n);
@@ -568,7 +568,7 @@ class ItaniumMangler
     bool template_parameter_object_name(EntityIndex object);
 
     /* ---- expressions.cpp: what the four sources share ---- */
-    bool expr_primary_external(EntityIndex e);
+    bool expr_primary_external(sema::Declared e);
     bool default_constructor_arguments(QualifiedType t);
     bool expr_primary_value(QualifiedType t, bool negative, uint64_t magnitude);
     bool expr_primary_value(FundamentalType t, bool negative,
@@ -581,7 +581,7 @@ class ItaniumMangler
     bool expr_primary_of_variable(EntityIndex t, SyntaxElement name);
     bool expr_primary_of_pattern_member(EntityIndex member);
     bool partial_pattern_args(EntityIndex specialization);
-    bool expr_primary_of_enumerator(EntityIndex e);
+    bool expr_primary_of_enumerator(sema::Declared e);
     bool expr_primary_of_integer_literal(TokenIndex token);
 
     /* ---- expressions-constraint.cpp: a requires-clause ---- */

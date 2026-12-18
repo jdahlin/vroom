@@ -167,7 +167,7 @@ bool ItaniumMangler::local_name_scope(sema::Function function)
  * here are the function's static local variables, the only local entities
  * with a symbol in S1.
  */
-bool ItaniumMangler::local_name(EntityIndex e, sema::Function function)
+bool ItaniumMangler::local_name(sema::Declared e, sema::Function function)
 {
     const Entities &table = analysis.entity_table;
     const Entity &x = table[e];
@@ -178,14 +178,14 @@ bool ItaniumMangler::local_name(EntityIndex e, sema::Function function)
     if (!unqualified_name(e))
         return false;
     uint64_t earlier = 0;
-    if (e.index() < analysis.local_entity_ordinals.size() &&
-        analysis.local_entity_ordinals[e.index()]) {
-        earlier = analysis.local_entity_ordinals[e.index()] - 1;
+    if (e.index().index() < analysis.local_entity_ordinals.size() &&
+        analysis.local_entity_ordinals[e.index().index()]) {
+        earlier = analysis.local_entity_ordinals[e.index().index()] - 1;
     } else {
         /* those of the name alone: a scan of every entity made since the
            function was quadratic in a large translation unit */
-        for (uint32_t i = table.first_named(x.name); i && i - 1 < e.index();
-             i = table.after_named(i)) {
+        for (uint32_t i = table.first_named(x.name);
+             i && i - 1 < e.index().index(); i = table.after_named(i)) {
             EntityIndex other{i - 1};
             if (function < other &&
                 table[other].kind == Entity::Kind::Variable &&

@@ -19,7 +19,7 @@ namespace cplusplus
  * each prefix is a candidate, the same one as the type it names (Q::a in
  * Q::a::b, as clang 23); the type as a whole is the one type() adds.
  */
-bool ItaniumMangler::nested_name_of_dependent_member(EntityIndex e)
+bool ItaniumMangler::nested_name_of_dependent_member(sema::Declared e)
 {
     enc.write(Terminal::NNestedName);
     if (!prefix_of_dependent_member(
@@ -83,7 +83,8 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
             /* ns::Q<args> in the enclosing <nested-name>: the namespace's
                <prefix>, Q (a candidate as the template-prefix), the
                arguments */
-            if (!this->prefix(prefix.enclosing) || !unqualified_name(c) ||
+            if (!this->prefix(prefix.enclosing) ||
+                !unqualified_name(analysis.declared_of(c)) ||
                 !class_template_args(c))
                 return false;
         }
@@ -178,7 +179,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
         enc.add_candidate(y);
         return template_args(c);
     }
-    if (x.instantiation && is_std(x.enclosing) && !in_inline_namespace(c)) {
+    if (x.instantiation && is_std(x.enclosing) &&
+        !in_inline_namespace(analysis.declared_of(c))) {
         /* [abi:mangling-compression]:
          *
          *     <substitution> ::= Sa
@@ -216,13 +218,13 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
        N <source-name> M Ul... E */
     if (!local && x.details().closure_variable) {
         enc.write(Terminal::NNestedName);
-        if (!unqualified_name(c))
+        if (!unqualified_name(analysis.declared_of(c)))
             return false;
         enc.write(Terminal::EEnd);
         return true;
     }
     if (x.enclosing.is_global() || is_std(x.enclosing))
-        return unscoped_name(c) && class_template_args(c);
+        return unscoped_name(analysis.declared_of(c)) && class_template_args(c);
     /* [impl.clang] a closure type of a default argument of a function that
        is neither inline nor a specialization is unique to the translation
        unit, $_N: its scope is the function's parameter scope, in a
@@ -235,9 +237,9 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
              Entity::Kind::NamespaceEntity)) {
         const sema::Scope space = table[x.enclosing].enclosing;
         if (space.is_global() || is_std(space))
-            return unqualified_name(c);
+            return unqualified_name(analysis.declared_of(c));
         enc.write(Terminal::NNestedName);
-        if (!prefix(space) || !unqualified_name(c))
+        if (!prefix(space) || !unqualified_name(analysis.declared_of(c)))
             return false;
         enc.write(Terminal::EEnd);
         return true;
@@ -248,7 +250,7 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
             return false;
         default_argument_scope(local_class);
         if (c == local_class) {
-            if (!unqualified_name(c, true))
+            if (!unqualified_name(analysis.declared_of(c), true))
                 return false;
             local_class_discriminator(local_class, local);
             return true;
@@ -261,7 +263,7 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     enc.write(Terminal::NNestedName);
     if (!prefix(x.enclosing))
         return false;
-    if (!unqualified_name(c))
+    if (!unqualified_name(analysis.declared_of(c)))
         return false;
     if (!class_template_args(c))
         return false;
@@ -514,7 +516,8 @@ bool ItaniumMangler::type_alternative(QualifiedType t, EntityIndex member_class)
     case Type::Kind::Dependent:
         if (analysis.entity_table[r.entity].kind ==
             Entity::Kind::DependentMember)
-            return nested_name_of_dependent_member(r.entity);
+            return nested_name_of_dependent_member(
+                analysis.declared_of(r.entity));
         if (analysis.entity_table[r.entity].kind ==
             Entity::Kind::TypeTransformation)
             return type_transformation(r);
@@ -578,7 +581,7 @@ bool ItaniumMangler::placeholder_type(const struct Type &r)
     if (at && !concept_entity)
         return false;
     enc.write(codes[at != 0][(r.entity.index() & 3) == 2]);
-    return !at || name(concept_entity);
+    return !at || name(analysis.declared_of(concept_entity));
 }
 
 /* [abi:mangle.pointer-to-member-type]: "Pointer-to-member types encode the
