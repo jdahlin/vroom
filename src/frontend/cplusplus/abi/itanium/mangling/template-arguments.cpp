@@ -343,8 +343,8 @@ bool ItaniumMangler::template_template_arg(EntityIndex t, uint32_t parameter)
         return true;
     }
     const Entities &table = analysis.entity_table;
-    EntityIndex scope = table[t].enclosing;
-    if (scope && !is_std(analysis.scope_at(scope))) {
+    const sema::Scope scope = table[t].enclosing;
+    if (!scope.is_global() && !is_std(scope)) {
         /* a member template of a class (a class template
            specialization's alias template: LLVM's
            WrapperFunction<Sig>::ResultSerializer), clang's
@@ -353,7 +353,7 @@ bool ItaniumMangler::template_template_arg(EntityIndex t, uint32_t parameter)
             table[scope].kind != Entity::Kind::ClassType)
             return false;
         enc.write(Terminal::NNestedName);
-        if (!prefix(analysis.scope_at(scope)) || !unqualified_name(t))
+        if (!prefix(scope) || !unqualified_name(t))
             return false;
         enc.write(Terminal::EEnd);
     } else if (!unscoped_name(t)) {

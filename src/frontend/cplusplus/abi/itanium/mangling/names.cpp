@@ -24,9 +24,9 @@ namespace cplusplus
 bool ItaniumMangler::name(EntityIndex e)
 {
     const Entities &table = analysis.entity_table;
-    EntityIndex scope = table[e].enclosing;
+    const sema::Scope scope = table[e].enclosing;
     /* (a closure type with a <data-member-prefix> is a <nested-name>) */
-    if ((scope == 0 || is_std(analysis.scope_at(scope))) &&
+    if ((scope.is_global() || is_std(scope)) &&
         !table[e].details().closure_variable)
         return unscoped_name(e);
     EntityIndex local_class = 0;
@@ -187,7 +187,7 @@ bool ItaniumMangler::prefix(sema::Scope scope)
    std of the global namespace */
 bool ItaniumMangler::is_std(sema::Scope scope) const
 {
-    return analysis.scope_at(scope).std_namespace();
+    return scope.std_namespace();
 }
 
 bool ItaniumMangler::in_inline_namespace(EntityIndex e) const
