@@ -2616,7 +2616,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 /* [class.base.init]/2: "a direct or virtual base" */
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType)
-                    e = virtual_base_of(c, class_of(base));
+                    e = index_of(virtual_base_of(c, class_of(base)));
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType) {
                     bool ambiguous = false;

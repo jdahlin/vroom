@@ -833,11 +833,11 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
     const sema::Class tp_class = class_of(tp.entity);
-    bool upward = base_step(class_or_none(fp.entity), tp_class, ambiguous) !=
-                  EntityIndex{};
+    bool upward = static_cast<bool>(
+        base_step(class_or_none(fp.entity), tp_class, ambiguous));
     bool to_derived =
-        !upward && base_step(class_or_none(tp.entity), class_of(fp.entity),
-                             ambiguous) != EntityIndex{};
+        !upward && static_cast<bool>(base_step(class_or_none(tp.entity),
+                                               class_of(fp.entity), ambiguous));
     if (!upward && !to_derived)
         return AnalysisResult::WellFormed;
     handled = true;

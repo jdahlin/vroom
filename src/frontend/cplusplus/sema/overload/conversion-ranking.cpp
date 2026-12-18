@@ -257,12 +257,10 @@ int SemanticAnalysis::compare_standard_conversions(
             return 1;
         if (a.base_to && b.base_to && a.base_to != b.base_to) {
             bool ambiguous = false;
-            bool a_derived =
-                base_step(class_or_none(a.base_to), class_of(b.base_to),
-                          ambiguous) != EntityIndex{};
-            bool b_derived =
-                base_step(class_or_none(b.base_to), class_of(a.base_to),
-                          ambiguous) != EntityIndex{};
+            bool a_derived = static_cast<bool>(base_step(
+                class_or_none(a.base_to), class_of(b.base_to), ambiguous));
+            bool b_derived = static_cast<bool>(base_step(
+                class_or_none(b.base_to), class_of(a.base_to), ambiguous));
             return prefer(a_derived, b_derived);
         }
     }

@@ -716,7 +716,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         if (chosen) {
             /* (its other groups are in its own virtual bases, nearly
                empty as it is: placed with c's virtual bases below) */
-            primary = virtual_base_of(cls, chosen.value());
+            primary = index_of(virtual_base_of(cls, chosen.value()));
             primary_virtual = true;
         }
     }
@@ -1053,7 +1053,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         Optional<const DynamicClass &> vd = dynamic_of(v.index());
         /* the primary virtual base's table is the class's own */
         if (vd && !allocated_with_primary(v) && !primary_of_nonvirtual_base(v))
-            secondary(virtual_base_of(cls, v), v.index(), *vd, 0);
+            secondary(index_of(virtual_base_of(cls, v)), v.index(), *vd, 0);
     }
     d.group_count = vtable_groups.size() - d.first_group;
     /* [class.virtual]/2: "In a derived class, if a virtual member function

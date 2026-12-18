@@ -3335,7 +3335,7 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> vbase_entries;
     /* the virtual base subobject of class c whose class is v, 0 if v is
        no virtual base of c */
-    EntityIndex virtual_base_of(sema::Class c, sema::Class v) const;
+    Optional<sema::Field> virtual_base_of(sema::Class c, sema::Class v) const;
     /* [abi:class-types] III: whether the virtual base class v is the
        primary base of class k, of its primary base, and so on (an
        indirect primary base): it is allocated with that base, not as a
@@ -8145,8 +8145,8 @@ class SemanticAnalysis
        found through c's bases (0 if base is no base of c, or either is no
        class); ambiguous when more than one path leads to it
        ([class.member.lookup]) */
-    EntityIndex base_step(Optional<sema::Class> c, sema::Class base,
-                          bool &ambiguous) const;
+    Optional<sema::Field> base_step(Optional<sema::Class> c, sema::Class base,
+                                    bool &ambiguous) const;
     Optional<sema::Class> virtual_route(sema::Class c, sema::Class base) const;
     bool virtual_base_accessible(sema::Class c, sema::Class v) const;
     bool public_path_to(sema::Class c, sema::Class v) const;

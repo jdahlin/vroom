@@ -437,12 +437,12 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
     return AnalysisResult::WellFormed;
 }
 
-EntityIndex SemanticAnalysis::virtual_base_of(sema::Class c,
-                                              sema::Class v) const
+Optional<sema::Field> SemanticAnalysis::virtual_base_of(sema::Class c,
+                                                        sema::Class v) const
 {
     for (sema::Base b : c.virtual_bases(*this))
         if (base_class_of(b) == v.index())
-            return b;
+            return field_of(b);
     return {};
 }
 
@@ -619,18 +619,19 @@ bool SemanticAnalysis::member_class_dependent_base(sema::Class c,
  * reached; ambiguous ([class.member.lookup]/6, [conv.ptr]/3) when two of
  * them lead to it.
  */
-EntityIndex SemanticAnalysis::base_step(Optional<sema::Class> c,
-                                        sema::Class base, bool &ambiguous) const
+Optional<sema::Field> SemanticAnalysis::base_step(Optional<sema::Class> c,
+                                                  sema::Class base,
+                                                  bool &ambiguous) const
 {
     Optional<sema::Class> derived = c, to = as_class(base);
     if (!derived || !to)
         return {};
-    EntityIndex found = {};
+    Optional<sema::Field> found;
     for (sema::Base b : derived->bases(*this)) {
         Optional<sema::Class> of = as_class(base_class_of(b));
         if (of && (of.value() == to.value() ||
                    base_subobjects(of.value(), to.value()))) {
-            found = b;
+            found = field_of(b);
             break;
         }
     }
@@ -995,7 +996,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
         if (c == base)
             return AnalysisResult::WellFormed;
         bool ambiguous = false;
-        EntityIndex step = base_step(class_or_none(c), base, ambiguous);
+        Optional<sema::Field> step =
+            base_step(class_or_none(c), base, ambiguous);
         /* [expr.ref]/6, [class.member.lookup]: a member of a complete
            class that c (complete) does not derive from is no member of c
            (a.bad::x() for an A a) */
@@ -1073,7 +1075,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
                 }
             }
         }
-        VTRY(r, nonvirtual_base_subobject(at, derived, field_of(step), m));
+        VTRY(r, nonvirtual_base_subobject(at, derived, step.value(), m));
     }
 }
 
@@ -1216,11 +1218,10 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
                                        "D, a program that necessitates this "
                                        "conversion is ill-formed",
                                        "conv.ptr");
-        EntityIndex subobject = virtual_base_of(derived, v.value());
+        Optional<sema::Field> subobject = virtual_base_of(derived, v.value());
         if (v.value() == base) {
             m.type = type;
-            converted(m, ConversionKind::DerivedToBase,
-                      field_or_none(subobject));
+            converted(m, ConversionKind::DerivedToBase, subobject);
             return AnalysisResult::WellFormed;
         }
         /* a base inside the virtual base: to the virtual base first, then
@@ -1230,7 +1231,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
                 entity_table[v->index()].type.unqualified(),
                 type_table[type.unqualified()].operand.cv())),
             cv_none);
-        converted(m, ConversionKind::DerivedToBase, field_or_none(subobject));
+        converted(m, ConversionKind::DerivedToBase, subobject);
         return pointer_to_base(at, v.value(), to, type, m);
     }
     /* [conv.ptr]/3: "The result of the conversion is a pointer to the base
@@ -1257,7 +1258,7 @@ SemanticAnalysis::direct_base_by_microsoft_extension(sema::Class from,
         if (entity_table[b].access != Access::Public)
             return {};
         if (entity_table[b].virtual_base)
-            return virtual_base_of(from, to);
+            return index_of(virtual_base_of(from, to));
         return b;
     }
     return {};
@@ -1569,8 +1570,7 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, sema::Class c,
         expression_node(SemanticNode::Kind::Address, address, at, m.node);
     address.type =
         QualifiedType::make(type_table.pointer_to(result.type), cv_none);
-    converted(address, ConversionKind::DerivedToBase,
-              field_or_none(virtual_base_of(c, v)));
+    converted(address, ConversionKind::DerivedToBase, virtual_base_of(c, v));
     result.node = expression_node(SemanticNode::Kind::Indirection, result, at,
                                   address.node);
     m = result;

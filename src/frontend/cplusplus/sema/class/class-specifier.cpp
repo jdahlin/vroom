@@ -2509,8 +2509,8 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
         if (!object_class || !x.nonstatic_member || special_member_of_base ||
             object_class->index() == member_class)
             return true;
-        return base_step(class_or_none(object_class->index()),
-                         class_of(member_class), ambiguous) != EntityIndex{};
+        return static_cast<bool>(base_step(class_or_none(object_class->index()),
+                                           class_of(member_class), ambiguous));
     };
     /* [class.friend]/2, [class.access]/6: the template-head of a friend
        class template belongs to the befriended entity */

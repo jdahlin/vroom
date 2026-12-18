@@ -894,7 +894,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
             bool twice = false;
             if (u.member == f &&
                 (u.c == c ||
-                 base_step(class_or_none(c), u.c, twice) != EntityIndex{}))
+                 static_cast<bool>(base_step(class_or_none(c), u.c, twice))))
                 introduced = true;
         }
         bool repeated = false;
