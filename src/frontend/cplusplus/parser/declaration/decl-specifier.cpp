@@ -524,6 +524,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
        ([dcl.fct.spec]/4) */
     bool explicit_seen = false;
     uint64_t dependent_before = names.dependent_found;
+    concrete_member_type = false;
     for (;;) {
         /* [ext.gnu] GCC manual 6.39: "An attribute specifier list may
            appear immediately before a declarator ... and among the
@@ -929,7 +930,9 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
     }
     if (position == first)
         return 0;
-    facts.dependent = names.dependent_found != dependent_before;
+    facts.dependent = names.dependent_found != dependent_before &&
+                      !(concrete_member_type &&
+                        names.dependent_found - dependent_before <= 1);
     /* [dcl.type.elab]/1: "An attribute-specifier-seq shall not appear in
        an elaborated-type-specifier unless the latter is the sole
        constituent of a declaration." */
@@ -974,6 +977,7 @@ NodeIndex Parser::simple_type_specifier_with_name()
     TokenIndex first = position;
     ScopeIndex scope = 0;
     bool known = false;
+    uint64_t dependent_before_qualifier = names.dependent_found;
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return 0;
@@ -992,6 +996,16 @@ NodeIndex Parser::simple_type_specifier_with_name()
     else if (known)
         kind =
             lookup_qualified_or_specialization(scope, name, region, dependent);
+    /* [temp.dep.type]/9: a member of a specialization whose template
+       arguments depend on nothing is not dependent, however its template
+       declares it (sink<char>::string_type, typedef str<C> string_type) */
+    if (dependent && qualifier && known && !qualifier_dependent &&
+        !template_keyword && !names.encloses_current(scope) &&
+        dependent_before_qualifier == names.dependent_found - 1) {
+        dependent = false;
+        names.dependent_found--;
+        concrete_member_type = true;
+    }
     if (kind == NameKind::TemplateName && !at(PreprocessingOpOrPunc::Less))
         tree.template_names_as_types.append(name_first);
     /* ([temp.names]/4: whatever the name is, without template it is no

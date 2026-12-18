@@ -1553,6 +1553,11 @@ class Parser
                             bool template_ids = true);
     NodeIndex simple_type_specifier_with_name();
     ScopeIndex last_type_region = 0;
+    /* the last simple-type-specifier named a member of a specialization
+       whose template arguments depend on nothing (not dependent, though its
+       template declares it so): decl_specifier_seq's dependent ignores the
+       names that led to it */
+    bool concrete_member_type = false;
     NodeIndex elaborated_or_class_specifier(DeclSpecifierFacts &facts);
     /* explicit ( constant-expression ) ([dcl.fct.spec]) */
     NodeIndex explicit_specifier();
