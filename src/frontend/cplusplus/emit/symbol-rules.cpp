@@ -61,8 +61,7 @@ bool has_mutable_subobject(QualifiedType type)
     const Type &t = analysis.type_table[object.unqualified()];
     if (t.kind != Type::Kind::ClassType)
         return false;
-    for (sema::Field member :
-         analysis.members_of(analysis.entity_table[t.entity])) {
+    for (sema::Field member : analysis.class_of(t.entity).members()) {
         const Entity &m = analysis.entity_table[member];
         if (m.mutable_member || has_mutable_subobject(m.type))
             return true;

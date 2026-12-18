@@ -408,7 +408,7 @@ static bool class_layout_first(sema::Class index, MicrosoftLayout &out,
     bool dynamic_first_base = false;
     bool dynamic_base = false;
     bool first = true;
-    for (sema::Field id : analysis.members_of(x)) {
+    for (sema::Field id : index.members()) {
         const Entity &member = analysis.entity_table[id];
         if (member.base_subobject) {
             const Type &t = analysis.type_table[member.type.unqualified()];
@@ -472,7 +472,7 @@ static bool class_layout_first(sema::Class index, MicrosoftLayout &out,
         if (run > 1)
             return false;
         for (int pass = 0; pass < 2; pass++)
-            for (sema::Field id : analysis.members_of(x)) {
+            for (sema::Field id : index.members()) {
                 const Entity &member = analysis.entity_table[id];
                 const Type &t = analysis.type_table[member.type.unqualified()];
                 bool dynamic_member =
@@ -484,7 +484,7 @@ static bool class_layout_first(sema::Class index, MicrosoftLayout &out,
                     placement.append(id);
             }
     } else {
-        for (sema::Field id : analysis.members_of(x))
+        for (sema::Field id : index.members())
             placement.append(id);
     }
     for (EntityIndex id : placement) {
@@ -773,8 +773,7 @@ static bool class_layout_general(sema::Class index, MicrosoftLayout &out,
         if (empty_record(of)) {
             /* (with nothing placed after the empty bases the class takes its alignment as its
                size, as libc++'s __max_align_impl has it; else the extent matters) */
-            if (!analysis.members_of(x).empty() &&
-                empty_extent_unmodelled(of, 0))
+            if (!index.members().empty() && empty_extent_unmodelled(of, 0))
                 return false;
             size += empty_extent(of, 0);
         } else
@@ -784,7 +783,7 @@ static bool class_layout_general(sema::Class index, MicrosoftLayout &out,
         if (!empty_record(of))
             out.members.append({.entity = id, .offset = offset});
     }
-    for (sema::Field id : analysis.members_of(x)) {
+    for (sema::Field id : index.members()) {
         const Entity &member = analysis.entity_table[id];
         if (member.base_subobject)
             continue;
@@ -829,11 +828,11 @@ static bool class_layout_general(sema::Class index, MicrosoftLayout &out,
 
 /* whether a class has a bit-field or a member an alignment attribute raises:
    the general path leaves those to the first one */
-static bool has_bit_field_or_aligned_member(const Entity &x)
+static bool has_bit_field_or_aligned_member(sema::Class c)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     bool found = false;
-    for (sema::Field id : analysis.members_of(x)) {
+    for (sema::Field id : c.members()) {
         const Entity &member = analysis.entity_table[id];
         found = found ||
                 (!member.base_subobject &&
@@ -866,9 +865,8 @@ static bool class_layout(sema::Class index, MicrosoftLayout &out,
     /* (a class the general path leaves to the first one, as before it
        existed: bit-fields and alignment attributes, no vfptr beside other
        bases) */
-    bool first =
-        !general || (dynamic_bases <= 1 && has_bit_field_or_aligned_member(
-                                               analysis.entity_table[index]));
+    bool first = !general ||
+                 (dynamic_bases <= 1 && has_bit_field_or_aligned_member(index));
     if (first && class_layout_first(index, out, depth))
         return true;
     out.members.clear();

@@ -3598,7 +3598,7 @@ AnalysisResult SemanticAnalysis::cxx03_union_members(sema::Class c, SyntaxRef n)
 {
     if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
         return AnalysisResult::WellFormed;
-    for (sema::Field member_index : members_of(entity_table[c])) {
+    for (sema::Field member_index : c.members()) {
         const Entity &m = entity_table[member_index];
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member)
             continue;
@@ -5160,7 +5160,7 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
            member is zero ([impl.clang] a reference member the class's
            error) */
         bool reference = false;
-        for (sema::Field e : members_of(entity_table[c]))
+        for (sema::Field e : c.members())
             reference |= type_table[e.type().unqualified()].kind ==
                          Type::Kind::LvalueReference;
         if (!reference &&

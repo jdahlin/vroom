@@ -2356,8 +2356,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     uint32_t listed = count;
     if (c_class) {
         listed = 0;
-        const Entity &x = entity_table[*c_class];
-        for (sema::Field member : members_of(x))
+        for (sema::Field member : c_class->members())
             if (initializer_member(field_of(member)))
                 listed++;
     }
@@ -7005,7 +7004,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
         mb.nonstatic_member && ma.enclosing == mb.enclosing && !ma.bit_field &&
         !mb.bit_field && is_class_entity(ma.enclosing) &&
         !entity_table[ma.enclosing].union_) {
-        for (sema::Field m : members_of(ma.enclosing.to_class())) {
+        for (sema::Field m : ma.enclosing.to_class().members()) {
             if (m == EntityIndex(ka)) {
                 order = -1;
                 return Constness::Constant;
@@ -10549,9 +10548,9 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
     /* an implicitly-declared default constructor's default member initializers
        with a location builtin were folded at the wrong place; an explicitly
        defaulted one (S() = default;) is folded at its declaration */
-    if (e.implicit && !e.defaulted && !e.enclosing.is_global()) {
-        const Entity &k = entity_table[e.enclosing];
-        for (sema::Field member_index : members_of(k))
+    Optional<sema::Class> owner = e.enclosing.as_class();
+    if (e.implicit && !e.defaulted && owner) {
+        for (sema::Field member_index : owner->members())
             if (entity_table[member_index].initializer_located)
                 return CONST_UNKNOWN;
     }

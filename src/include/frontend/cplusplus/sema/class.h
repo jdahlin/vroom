@@ -144,7 +144,8 @@ inline Field MemberSteps::value(const Source &s, Position p)
 inline MemberRun Class::members() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    return analysis.members_of(analysis.entity_table[id]);
+    const Entity &x = analysis.entity_table[id];
+    return {analysis, x.first_member, x.first_member + x.member_count};
 }
 
 inline Field DataMemberSteps::value(const Source &s, Position p)
@@ -251,14 +252,6 @@ inline ConstructorChain SemanticAnalysis::constructors_of(const Entity &x) const
 inline ConstructorChain SemanticAnalysis::constructors_of(sema::Class c) const
 {
     return constructors_of(entity_table[c]);
-}
-inline MemberRun SemanticAnalysis::members_of(const Entity &x) const
-{
-    return {*this, x.first_member, x.first_member + x.member_count};
-}
-inline MemberRun SemanticAnalysis::members_of(sema::Class c) const
-{
-    return members_of(entity_table[c]);
 }
 
 inline Optional<sema::Class> SemanticAnalysis::as_class(EntityIndex e) const
