@@ -170,9 +170,8 @@ struct RunContext {
     const char *cxx_library;
 };
 
-void run_finish(Case &c, void *context)
+void run_declare(Test &test, const RunContext *ctx)
 {
-    auto *ctx = static_cast<RunContext *>(context);
     const Host &h = *ctx->h;
     const Options &o = *ctx->o;
     const char *name = ctx->name;
@@ -198,7 +197,7 @@ void run_finish(Case &c, void *context)
         compile.add() = text_dup(cxx_library);
     }
     compile.add() = text_dup(path);
-    compile_add(&c, compile.v, compile.n);
+    test.compile(compile);
     Array<char *> units;
     directive_words(source, "cxx-run-units", &units);
     for (int u = 0; u < units.n; u++) {
@@ -207,12 +206,11 @@ void run_finish(Case &c, void *context)
             unit.add() = flags[i];
         unit.add() = text_format("%s/src/test/cxx/run/units/%s", h.source_root,
                                  units[u]);
-        compile_add(&c, unit.v, unit.n);
+        test.compile(unit);
     }
-    runtime_source_add(h, &c);
-    cxx_runtime_add(h, &c);
-    c.xfail = directive_text(source, "cxx-run-xfail");
-    if (c.xfail &&
+    test.with_runtime().with_cxx_runtime();
+    char *xfail = directive_text(source, "cxx-run-xfail");
+    if (xfail &&
         expect_arch) { /* an x86-64 gap that arm64 does not have: xfail-aarch64.tsv, NAME TAB pass TAB why */
         static Array<SkipEntry> passes;
         static bool read = false;
@@ -223,16 +221,16 @@ void run_finish(Case &c, void *context)
             skip_table_read(file, &passes);
         }
         if (skip_find(passes, name))
-            c.xfail = nullptr;
+            xfail = nullptr;
     }
-    if (c.xfail) {
+    if (xfail) {
         /* cxx-run-xfail-levels: 23: the known failure is at -O2 and -O3 only */
         if (char *levels = directive_text(source, "cxx-run-xfail-levels")) {
             if (!strchr(levels, o.level[strlen(o.level) - 1]))
-                c.xfail = nullptr;
+                xfail = nullptr;
             /* (-O0 alone: x86-64's symbols differ from clang's, which a Windows run does not judge) */
             if (!strcmp(levels, "0") && strstr(h.native_triple, "windows-msvc"))
-                c.xfail = nullptr;
+                xfail = nullptr;
             free(levels);
         }
     }
@@ -248,10 +246,12 @@ void run_finish(Case &c, void *context)
                 symbols = arch_symbols;
         }
         if (o.bless || file_exists(symbols))
-            c.symbols_path = symbols;
+            test.symbols(symbols);
     }
-    c.cwd = text_dup(
+    test.directory(
         h.source_root); /* (-include paths in a test's flags are relative to it) */
+    if (xfail)
+        test.xfail(xfail);
 }
 
 void add_program(const Host &h, const Options &o, Collector &collector,
@@ -323,15 +323,14 @@ void add_program(const Host &h, const Options &o, Collector &collector,
         }
         free(needs);
     }
-    auto *ctx = static_cast<RunContext *>(malloc(sizeof(RunContext)));
-    *ctx = {.h = &h,
-            .o = &o,
-            .name = name,
-            .path = path,
-            .source = source,
-            .hosted = hosted,
-            .cxx_library = cxx_library};
-    collector.test(name).source(path).finish(run_finish, ctx);
+    const RunContext ctx = {.h = &h,
+                            .o = &o,
+                            .name = name,
+                            .path = path,
+                            .source = source,
+                            .hosted = hosted,
+                            .cxx_library = cxx_library};
+    run_declare(collector.test(name).source(path), &ctx);
 }
 
 void collect_cxx_run(const Host &h, const Options &o, Collected *out)
@@ -420,9 +419,8 @@ struct EhContext {
     const char *cxx_library;
 };
 
-void eh_finish(Case &c, void *context)
+void eh_declare(Test &test, const EhContext *ctx)
 {
-    auto *ctx = static_cast<EhContext *>(context);
     const Host &h = *ctx->h;
     const Options &o = *ctx->o;
     const char *dir = ctx->dir;
@@ -431,7 +429,7 @@ void eh_finish(Case &c, void *context)
     char *source = ctx->source;
     const bool is_cxx = ctx->is_cxx;
     const char *cxx_library = ctx->cxx_library;
-    c.cwd = text_dup(h.source_root);
+    test.directory(h.source_root);
     if (is_cxx) {
         Array<char *> flags;
         common_flags(h, o, true, &flags);
@@ -444,7 +442,7 @@ void eh_finish(Case &c, void *context)
         flags.add() = text_dup("--vtest-link");
         flags.add() = text_dup(cxx_library);
         flags.add() = text_dup(path);
-        compile_add(&c, flags.v, flags.n);
+        test.compile(flags);
     } else {
         char *cpp_path = text_format("%s/%s.cpp", dir, stem);
         bool has_cpp = file_exists(cpp_path);
@@ -467,12 +465,11 @@ void eh_finish(Case &c, void *context)
             flags.add() = text_dup("--vtest-link");
             flags.add() = text_dup(cxx_library);
             flags.add() = text_dup(cpp_path);
-            compile_add(&c, flags.v, flags.n);
+            test.compile(flags);
         }
-        compile_add(&c, cflags.v, cflags.n);
+        test.compile(cflags);
     }
-    runtime_source_add(h, &c);
-    cxx_runtime_add(h, &c);
+    test.with_runtime().with_cxx_runtime();
 }
 
 /* src/test/eh: exceptions through vcc's code, hosted (the system's libstdc++ unwinder).  cxx_NAME.cpp is a C++
@@ -507,16 +504,15 @@ void collect_eh(const Host &h, const Options &o, Collected *out)
         char *path = text_format("%s/%s", dir, names[i]);
         size_t length = 0;
         char *source = file_text(path, &length);
-        auto *ctx = static_cast<EhContext *>(malloc(sizeof(EhContext)));
-        *ctx = {.h = &h,
-                .o = &o,
-                .dir = dir,
-                .stem = stem,
-                .path = path,
-                .source = source,
-                .is_cxx = is_cxx,
-                .cxx_library = cxx_library};
-        collector.test(stem).source(path).finish(eh_finish, ctx);
+        const EhContext ctx = {.h = &h,
+                               .o = &o,
+                               .dir = dir,
+                               .stem = stem,
+                               .path = path,
+                               .source = source,
+                               .is_cxx = is_cxx,
+                               .cxx_library = cxx_library};
+        eh_declare(collector.test(stem).source(path), &ctx);
     }
     collector_cases("eh", collector, h, o, out);
 }
@@ -540,9 +536,8 @@ struct AbiContext {
     char *callee_source;
 };
 
-void abi_finish(Case &c, void *context)
+void abi_declare(Test &test, const AbiContext *ctx)
 {
-    auto *ctx = static_cast<AbiContext *>(context);
     const Host &h = *ctx->h;
     const Options &o = *ctx->o;
     const char *dir = ctx->dir;
@@ -564,13 +559,14 @@ void abi_finish(Case &c, void *context)
         for (int v = 0; v < o.vflags.n; v++)
             flags.add() = text_dup(o.vflags.v[v]);
         flags.add() = text_dup(sources[k]);
-        compile_add(&c, flags.v, flags.n);
+        test.compile(flags);
     }
-    runtime_source_add(h, &c);
-    cxx_runtime_add(h, &c);
-    c.xfail = directive_text(caller_source, "vcc-xfail-x86");
-    if (!c.xfail)
-        c.xfail = directive_text(caller_source, "vcc-xfail");
+    test.with_runtime().with_cxx_runtime();
+    char *xfail = directive_text(caller_source, "vcc-xfail-x86");
+    if (!xfail)
+        xfail = directive_text(caller_source, "vcc-xfail");
+    if (xfail)
+        test.xfail(xfail);
 }
 
 /* src/test/cxx/abi/NAME (caller.cpp, callee.cpp, both by vcc) of the tests that say `abi-cxx-x86_64`: the
@@ -599,16 +595,15 @@ void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
                 continue;
             }
         }
-        auto *ctx = static_cast<AbiContext *>(malloc(sizeof(AbiContext)));
-        *ctx = {.h = &h,
-                .o = &o,
-                .dir = dir,
-                .name = names[i],
-                .caller = caller,
-                .callee = callee,
-                .caller_source = caller_source,
-                .callee_source = callee_source};
-        collector.test(names[i]).source(caller).finish(abi_finish, ctx);
+        const AbiContext ctx = {.h = &h,
+                                .o = &o,
+                                .dir = dir,
+                                .name = names[i],
+                                .caller = caller,
+                                .callee = callee,
+                                .caller_source = caller_source,
+                                .callee_source = callee_source};
+        abi_declare(collector.test(names[i]).source(caller), &ctx);
     }
     collector_cases("cxx-abi", collector, h, o, out);
 }
@@ -623,6 +618,11 @@ Suite cxx_abi_suite = {.name = "cxx-abi",
 SuiteRegistration cxx_abi_registration(&cxx_abi_suite);
 
 } // namespace
+
+void cxx_runtime_add_to(const Host &h, Case *c)
+{
+    cxx_runtime_add(h, c);
+}
 
 void cxx_run_flags(const Host &h, const Options &o, bool hosted,
                    Array<char *> *flags)

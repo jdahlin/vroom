@@ -16,6 +16,8 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
                     bool hosted, bool lenient = true, bool run = true);
 /* (run: the program runs on this host, so Windows compiles it for its own target; false: code generation for Linux) */
 void runtime_source_add(const Host &h, Case *c);
+/* the C++ support of src/test/rt/cxx-native.c, compiled into the program (suite-cxx-run.cpp) */
+void cxx_runtime_add_to(const Host &h, Case *c);
 
 /* gcc.dg's dg-options / dg-additional-options that apply here, as flags */
 void dg_flags_add(const char *source, Array<char *> *flags);

@@ -133,7 +133,8 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
         flags.add() = text_dup(path);
         Test &test = collector.test(stem)
                          .source(path)
-                         .compile_with_runtime(flags)
+                         .compile(flags)
+                         .with_runtime()
                          .settings_from_source();
         char *xfail = directive_text(source, "vcc-xfail");
         if (!xfail &&

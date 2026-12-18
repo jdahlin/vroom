@@ -141,11 +141,30 @@ Test &Test::native_flag(const char *flag)
     return *this;
 }
 
-Test &Test::compile_with_runtime(const Array<char *> &argv)
+Test &Test::compile(const Array<char *> &argv)
 {
     recipe_.has_raw = true;
+    Recipe::RawCompile &k = recipe_.raw_compiles.add();
     for (char *a : argv)
-        recipe_.raw_compile.add() = a;
+        k.argv.add() = a;
+    return *this;
+}
+
+Test &Test::with_runtime()
+{
+    recipe_.runtime = true;
+    return *this;
+}
+
+Test &Test::with_cxx_runtime()
+{
+    recipe_.cxx_runtime = true;
+    return *this;
+}
+
+Test &Test::symbols(const char *path)
+{
+    recipe_.symbols = path;
     return *this;
 }
 
@@ -155,13 +174,6 @@ Test &Test::native_source(const Array<char *> &flags, const char *path)
     for (char *f : flags)
         e.flags.add() = f;
     e.path = path;
-    return *this;
-}
-
-Test &Test::finish(void (*fn)(Case &c, void *context), void *context)
-{
-    recipe_.finish = fn;
-    recipe_.finish_context = context;
     return *this;
 }
 
@@ -584,8 +596,14 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
         Case *made = nullptr;
         if (r.has_raw) {
             made = &case_add(out, suite, instance.id, source, o);
-            compile_add(made, r.raw_compile.v, r.raw_compile.n);
-            runtime_source_add(host, made);
+            for (const Test::Recipe::RawCompile &k : r.raw_compiles)
+                compile_add(made, k.argv.v, k.argv.n);
+            if (r.runtime)
+                runtime_source_add(host, made);
+            if (r.cxx_runtime)
+                cxx_runtime_add_to(host, made);
+            if (r.symbols)
+                made->symbols_path = text_dup(r.symbols);
             if (r.settings) {
                 size_t length = 0;
                 char *text = file_text(source, &length);
@@ -626,9 +644,6 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                     expectation_read(r.expectation, &made->expect);
                 made->expect_path = text_dup(r.expectation);
             }
-        } else if (r.finish) {
-            made = &case_add(out, suite, instance.id, source, o);
-            r.finish(*made, r.finish_context);
         } else {
             made = &case_add(out, suite, instance.id, source, o, true, true);
             if (r.expectation)
