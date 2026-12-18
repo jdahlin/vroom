@@ -4,9 +4,9 @@
 namespace cplusplus::codegen::virbuild
 {
 
-bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
+bool Emitter::destroy(Value object, sema::Function destructor, Value vtt)
 {
-    if (a.elided_destructor(a.function_of(destructor)))
+    if (a.elided_destructor(destructor))
         return true;
     SymbolIndex symbol;
     if (vtt.id)
@@ -103,7 +103,7 @@ bool Emitter::run(const Cleanup &c)
         b->store(flag, b->integer(vir::Type::I32, 0));
     }
     if (!c.step) {
-        if (!destroy(c.object, c.destructor, c.vtt))
+        if (!destroy(c.object, a.function_of(c.destructor), c.vtt))
             return false;
     } else {
         /* where a throwing element's destructor unwinds to; without it the
@@ -137,7 +137,8 @@ bool Emitter::run(const Cleanup &c)
                       false, false);
         cleanup_pad = to;
         cleanup_pad_set = padded;
-        if (!destroy(b->offset(c.object, offset), c.destructor, {}))
+        if (!destroy(b->offset(c.object, offset), a.function_of(c.destructor),
+                     {}))
             return false;
         b->branch(head);
         b->place(end);
