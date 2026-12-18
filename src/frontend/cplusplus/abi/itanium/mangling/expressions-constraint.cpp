@@ -233,7 +233,7 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
         if (qual && u.is_token() && constraint_namespace(t, qual, scope)) {
             if (EntityIndex ct = analysis.constraint_class_template(
                     analysis.scope_at(scope), u.token()))
-                return name(ct);
+                return name(analysis.declared_of(ct));
         }
     }
     /* another type (an alias template's specialization, a typename, ...):
@@ -301,7 +301,7 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
        template-template argument (e.g. FunctionRef): its <name> */
     if (EntityIndex ct = analysis.constraint_class_template(
             analysis.declaring_scope(t), a.token()))
-        return name(ct);
+        return name(analysis.declared_of(ct));
     /* a class of the template's scope */
     if (Optional<sema::Class> k =
             analysis.constraint_class(analysis.declaring_scope(t), a.token()))
@@ -393,7 +393,7 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
         return false;
     /* C and C<>: the concept's name alone */
     if (!named.arguments())
-        return name(found);
+        return name(analysis.declared_of(found));
     /* (a substituted template-prefix of a namespace's member is still a
        nested-name's) */
     const sema::Scope scope = analysis.entity_table[found].enclosing;
@@ -405,9 +405,10 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
         enc.write(Terminal::NNestedName);
     if (!substitution(found)) {
         if (wrapped) {
-            if (!prefix(scope) || !unqualified_name(found))
+            if (!prefix(scope) ||
+                !unqualified_name(analysis.declared_of(found)))
                 return false;
-        } else if (!unscoped_name(found)) {
+        } else if (!unscoped_name(analysis.declared_of(found))) {
             return false;
         }
         add_candidate(found);

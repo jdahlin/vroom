@@ -315,6 +315,10 @@ inline Optional<sema::Class> sema::Declared::as_class() const
 {
     return current_analysis().as_class(index());
 }
+inline sema::Declared sema::Scope::declared() const
+{
+    return current_analysis().declared_of(index());
+}
 inline sema::Class sema::Scope::to_class() const
 {
     return current_analysis().class_of(index());

@@ -18,7 +18,7 @@ namespace cplusplus
  * is the one the C run-time calls ([basic.start.main]/1 makes it the
  * program's start, and every Itanium implementation spells it main).
  */
-bool ItaniumMangler::anonymous_union_variable(EntityIndex e) const
+bool ItaniumMangler::anonymous_union_variable(sema::Declared e) const
 {
     const Entity &x = analysis.entity_table[e];
     if (x.kind != Entity::Kind::Variable || x.name == 0)
@@ -28,7 +28,7 @@ bool ItaniumMangler::anonymous_union_variable(EntityIndex e) const
            analysis.entity_table[t.entity].details().anonymous_object == e;
 }
 
-bool ItaniumMangler::mangled_name(EntityIndex e)
+bool ItaniumMangler::mangled_name(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     if (x.kind == Entity::Kind::None)
@@ -98,7 +98,7 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
  *
  * A variable's encoding has no type.
  */
-bool ItaniumMangler::encoding(EntityIndex e)
+bool ItaniumMangler::encoding(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     if ((x.kind == Entity::Kind::Function ||
@@ -170,7 +170,7 @@ bool ItaniumMangler::encoding(EntityIndex e)
  *     <template-args> ::= I <template-arg>+ E
  *     <template-arg> ::= <type>
  */
-bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
+bool ItaniumMangler::encoding_of_specialization(sema::Declared e)
 {
     const Entities &table = analysis.entity_table;
     /* (a specialization named within another's arguments: the enclosing
@@ -306,7 +306,7 @@ bool itanium_symbol_name(const SemanticAnalysis &analysis,
                          common::Buffer *out, int variant)
 {
     ItaniumMangler m(analysis, pp, out, variant);
-    return m.mangled_name(e);
+    return m.mangled_name(analysis.declared_of(e));
 }
 
 bool itanium_symbol_name(const SemanticAnalysis &analysis,
@@ -314,7 +314,7 @@ bool itanium_symbol_name(const SemanticAnalysis &analysis,
                          common::Buffer *out, int variant, common::Buffer *why)
 {
     ItaniumMangler m(analysis, pp, out, variant);
-    if (m.mangled_name(e))
+    if (m.mangled_name(analysis.declared_of(e)))
         return true;
     if (!m.refused[0]) {
         common::buffer_string_append(why, "a construct it has no rule for");
@@ -331,7 +331,7 @@ bool itanium_reference_temporary_name(const SemanticAnalysis &analysis,
                                       uint32_t index, common::Buffer *out)
 {
     ItaniumMangler m(analysis, pp, out, 2);
-    return m.reference_temporary_name(e, index);
+    return m.reference_temporary_name(analysis.declared_of(e), index);
 }
 
 bool itanium_typeinfo_name(const SemanticAnalysis &analysis,
@@ -371,7 +371,7 @@ bool itanium_guard_variable_name(const SemanticAnalysis &analysis,
                                  common::Buffer *out)
 {
     ItaniumMangler m(analysis, pp, out, 0);
-    return m.guard_variable_name(e);
+    return m.guard_variable_name(analysis.declared_of(e));
 }
 
 bool itanium_thunk_name(const SemanticAnalysis &analysis,

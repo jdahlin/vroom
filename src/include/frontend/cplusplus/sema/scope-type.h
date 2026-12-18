@@ -57,6 +57,8 @@ class Scope : public Node
     bool namespace_scope() const;
     /* [basic.scope.class] */
     bool class_scope() const;
+    /* the entity it is, a namespace or a class: not for the global scope */
+    Declared declared() const;
     /* the class it is, known to be one (also one given up after an error) */
     Class to_class() const;
     /* the class it is, none for a namespace */

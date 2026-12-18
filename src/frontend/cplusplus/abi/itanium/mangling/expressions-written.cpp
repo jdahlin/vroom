@@ -816,7 +816,7 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
             const auto &b = binding;
             if (!b.specialization || b.cast != id.index().index())
                 continue;
-            if (!expr_primary_external(b.specialization))
+            if (!expr_primary_external(analysis.declared_of(b.specialization)))
                 return written_form(false);
             return written_form(true);
         }
@@ -1376,7 +1376,8 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
        L _Z <encoding> E */
     if (expression.is(SyntaxKind::QualifiedId))
         if (EntityIndex member = written_call(expression))
-            return written_form(expr_primary_external(member));
+            return written_form(
+                expr_primary_external(analysis.declared_of(member)));
     /* (Q::template f<args>: the template keyword changes nothing mangled) */
     QualifiedIdWritten qualified;
     if (expression.is(SyntaxKind::QualifiedId))
@@ -1455,10 +1456,11 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                     scope, analysis.token_identifier(member.token()));
             if (target &&
                 analysis.entity_table[target].kind == Entity::Kind::Enumerator)
-                return written_form(expr_primary_of_enumerator(target));
+                return written_form(
+                    expr_primary_of_enumerator(analysis.declared_of(target)));
             if (target &&
                 analysis.entity_table[target].kind == Entity::Kind::Variable) {
-                if (!expr_primary_external(target))
+                if (!expr_primary_external(analysis.declared_of(target)))
                     return written_form(false);
                 return written_form(true);
             }
@@ -1469,7 +1471,8 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                 analysis.entity_table[target].kind == Entity::Kind::Function &&
                 !analysis.entity_table[target].details().next_overload &&
                 !analysis.names_function_template(target))
-                return written_form(expr_primary_external(target));
+                return written_form(
+                    expr_primary_external(analysis.declared_of(target)));
             /* ns::f as a callee: [gs] sr <source-name of ns>+ E
                <source-name>, the namespaces as written (a function, or a
                name an inline namespace of ns holds); ::ns::f with gs */
@@ -1586,7 +1589,7 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
                 analysis.template_name_of(encoding_template), base.token()))
             unresolved_name = analysis.token_identifier(base.token());
         if (resolved) {
-            if (!expr_primary_external(resolved))
+            if (!expr_primary_external(analysis.declared_of(resolved)))
                 return written_form(false);
         } else if (unresolved_name &&
                    analysis.builtin_spelled(unresolved_name)) {
@@ -1729,7 +1732,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
     if (auto b = written_object_binding(expression)) {
         if (record(b->type).kind != Type::Kind::LvalueReference)
             enc.write(ItaniumOperator::AdAddressOf);
-        if (!expr_primary_external(b->specialization))
+        if (!expr_primary_external(analysis.declared_of(b->specialization)))
             return written_form(false);
         return written_form(true);
     }
@@ -1753,7 +1756,8 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
     }
     /* an element of the class's index pack: its value */
     if (auto b = written_value_binding(expression))
-        return written_form(expr_primary_of_enumerator(b->specialization));
+        return written_form(expr_primary_of_enumerator(
+            analysis.declared_of(b->specialization)));
     if (in_constraint() &&
         !analysis.constraint_parameter(
             analysis.template_name_of(encoding_template), expression.token()) &&
@@ -1786,14 +1790,16 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
             analysis.declaring_scope(encoding_template), expression.token());
         if (named &&
             analysis.entity_table[named].kind == Entity::Kind::Enumerator)
-            return written_form(expr_primary_of_enumerator(named));
+            return written_form(
+                expr_primary_of_enumerator(analysis.declared_of(named)));
         /* [abi:expressions] a variable of a namespace or a static member of
            the template's scope, named in a dependent expression: its
            <expr-primary>, L _Z <encoding> E (a constant k: L_ZL1kE) */
         if (named &&
             analysis.entity_table[named].kind == Entity::Kind::Variable &&
             !analysis.entity_table[named].nonstatic_member)
-            return written_form(expr_primary_external(named));
+            return written_form(
+                expr_primary_external(analysis.declared_of(named)));
     }
 
     /* [abi:expressions] true and false: L b 1 E, L b 0 E */

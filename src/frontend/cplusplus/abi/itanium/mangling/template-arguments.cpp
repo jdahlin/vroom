@@ -353,10 +353,10 @@ bool ItaniumMangler::template_template_arg(EntityIndex t, uint32_t parameter)
             table[scope].kind != Entity::Kind::ClassType)
             return false;
         enc.write(Terminal::NNestedName);
-        if (!prefix(scope) || !unqualified_name(t))
+        if (!prefix(scope) || !unqualified_name(analysis.declared_of(t)))
             return false;
         enc.write(Terminal::EEnd);
-    } else if (!unscoped_name(t)) {
+    } else if (!unscoped_name(analysis.declared_of(t))) {
         return false;
     }
     enc.add_candidate(x);
@@ -535,7 +535,8 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, SemanticIndex node)
                 operand.as<SemanticNode::Kind::Entity>().entity());
         }
         enc.write(ItaniumOperator::AdAddressOf);
-        return expr_primary_external(analysis.index_of(named));
+        return expr_primary_external(
+            analysis.declared_of(analysis.index_of(named)));
     }
     if (x.kind != SemanticNode::Kind::Constant)
         return refuse("a template parameter object's value of this kind");
@@ -693,7 +694,8 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
             if (!type(parameter_type.operand))
                 return false;
         }
-        if (!expr_primary_external(analysis.index_of(named)))
+        if (!expr_primary_external(
+                analysis.declared_of(analysis.index_of(named))))
             return false;
         if (element_of)
             enc.write(Terminal::EEnd);
@@ -741,7 +743,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
            the <expr-primary> below, L <type> 0 E */
         enc.write(Terminal::XTemplateArgExpression);
         enc.write(ItaniumOperator::AdAddressOf);
-        if (!expr_primary_external(entity_index_in(v)))
+        if (!expr_primary_external(analysis.declared_of(entity_index_in(v))))
             return false;
         enc.write(Terminal::EEnd);
         return true;
