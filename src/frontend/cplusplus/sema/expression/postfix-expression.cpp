@@ -3030,9 +3030,16 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
            that argument-dependent lookup finds: the call does that
            (template_call, function_template 0) */
         if (adl_template_calls && !qualified && !written.empty() && !x.entity &&
-            !x.unknown_entity && !x.unknown && !x.ambiguous &&
-            tokens.files.behavior.has(
-                LanguageFeature::FunctionNamesBeforeLess)) {
+            !x.unknown_entity && !x.unknown && !x.ambiguous) {
+            /* [impl.clang] before C++20 an extension (a name that names
+               functions is still no template-name there) */
+            if (!tokens.files.behavior.has(
+                    LanguageFeature::FunctionNamesBeforeLess)) {
+                AnalysisResult extended = extension_used(
+                    DiagnosticId::SemaAdlOnlyTemplateId, id.first_token());
+                if (extended != AnalysisResult::WellFormed)
+                    return extended;
+            }
             overloaded_written.clear();
             overloaded_written_expansion.clear();
             for (SyntaxElement a : written)

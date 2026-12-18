@@ -581,6 +581,7 @@ D	48:7	int
 D	52:7	int
 D	58:8	void ()
 D	59:7	int ()
+E	44:11-44:26	prvalue	int
 E	48:11-48:12	-
 E	52:11-52:12	-
 E	61:5-61:6	lvalue	void ()
@@ -599,6 +600,7 @@ D	48:7	int
 D	52:7	int
 D	58:8	void ()
 D	59:7	int ()
+E	44:11-44:26	prvalue	int
 E	48:11-48:12	-
 E	52:11-52:12	-
 E	61:5-61:6	lvalue	void ()
