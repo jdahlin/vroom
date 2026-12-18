@@ -178,9 +178,9 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
     ScopedValue<EntityIndex> outer_template(encoding_template,
                                             encoding_template);
     EntityIndex pattern_of = analysis.specialized_template(e);
-    EntityIndex scope = table[e].enclosing;
+    const sema::Scope scope = table[e].enclosing;
     ScopedValue<EntityIndex> in_partial(partial_class, scope);
-    bool nested = scope && !is_std(analysis.scope_at(scope));
+    bool nested = !scope.is_global() && !is_std(scope);
     EntityIndex local_class = 0;
     EntityIndex local = 0;
     if (nested) {
@@ -209,9 +209,9 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
        its lambda) is its substitution, its prefix with it */
     if (!substitution(pattern_of)) {
         if (nested) {
-            if (!prefix(analysis.scope_at(scope)))
+            if (!prefix(scope))
                 return false;
-        } else if (scope) {
+        } else if (!scope.is_global()) {
             enc.write(Terminal::StStdPrefix);
         }
         if (!unqualified_name(e))
