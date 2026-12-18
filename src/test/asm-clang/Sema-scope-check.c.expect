@@ -1,4 +1,6 @@
 clang: reject
 vcc: reject
-verdict: agree
+verdict: other-lines
 error: use of undeclared label 'x'
+reference lines: 4 12 21 28 46 53 61 67 72 95 127 137 155 159 162 175 189 224 234 238 242 254 261
+our lines: 46 169 184

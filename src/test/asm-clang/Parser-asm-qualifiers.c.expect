@@ -1,4 +1,6 @@
 clang: reject
 vcc: reject
-verdict: agree
+verdict: other-lines
 error: expected '('
+reference lines: 12 13 14 43 44 45 46 47 48 54 55 56
+our lines: 12 13 14 56

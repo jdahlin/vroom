@@ -1,4 +1,6 @@
 clang: reject
 vcc: reject
-verdict: agree
+verdict: other-lines
 error: invalid lvalue in asm output
+reference lines: 6 8
+our lines: 8

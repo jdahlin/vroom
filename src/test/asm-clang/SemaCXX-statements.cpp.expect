@@ -1,4 +1,6 @@
 clang: reject
 vcc: reject
-verdict: agree
+verdict: other-lines
 error: it is possible to transfer into a block, but not in a way that bypasses declarations with initialization ([stmt.dcl])
+reference lines: 13 25 31 56 73
+our lines: 13 25 56

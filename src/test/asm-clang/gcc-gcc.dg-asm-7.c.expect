@@ -1,4 +1,6 @@
 gcc: reject
 vcc: reject
-verdict: agree
+verdict: other-lines
 error: this lvalue is not supported by the shared code generator yet
+reference lines: 12 15 16 25
+our lines: 15

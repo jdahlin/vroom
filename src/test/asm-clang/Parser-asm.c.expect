@@ -1,4 +1,6 @@
 clang: reject
 vcc: reject
-verdict: agree
+verdict: other-lines
 error: use of undeclared identifier 'a'
+reference lines: 13 14 20 25 28 30 33 35 42
+our lines: 13 14 25 30 33 35 42

@@ -1,4 +1,6 @@
 gcc: reject
 vcc: reject
-verdict: agree
+verdict: other-lines
 error: unknown register name '4&' in asm
+reference lines: 8 9 10 11 12 13 14 15 20 21 22 23 24 25 26 27
+our lines: 14 15 26 27

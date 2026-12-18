@@ -103,16 +103,111 @@ bool contains_word(const char *text, const char *word)
     return strstr(text, word) != nullptr;
 }
 
+/* the sorted source lines in a set, as "3 5 9" */
+struct LineSet {
+    std::array<int, 128> lines = {};
+    int count = 0;
+    void add(int line)
+    {
+        if (line < 1 || count == static_cast<int>(lines.size()))
+            return;
+        for (int i = 0; i < count; i++)
+            if (lines[static_cast<size_t>(i)] == line)
+                return;
+        int at = count++;
+        while (at > 0 && lines[static_cast<size_t>(at - 1)] > line) {
+            lines[static_cast<size_t>(at)] = lines[static_cast<size_t>(at - 1)];
+            at--;
+        }
+        lines[static_cast<size_t>(at)] = line;
+    }
+    char *text() const
+    {
+        char *t = text_dup("");
+        for (int i = 0; i < count; i++)
+            t = text_format("%s%s%d", t, choose_text(i != 0, " ", ""),
+                            lines[static_cast<size_t>(i)]);
+        return t;
+    }
+};
+
+int line_of(const char *source, const char *at)
+{
+    int line = 1;
+    for (const char *p = source; p < at; p++)
+        if (*p == '\n')
+            line++;
+    return line;
+}
+
+/* an offset written after the marker: clang's `@+1`, `@-2`, `@12`; GCC's `.+1`, `.-1` */
+int offset_after(const char *at, int line, bool gcc)
+{
+    if (gcc) {
+        const char *eol = at + strcspn(at, "\n");
+        for (const char *p = at; p + 2 < eol; p++)
+            if (p[0] == '.' && (p[1] == '+' || p[1] == '-') && p[2] >= '0' &&
+                p[2] <= '9')
+                return line + atoi(p + 1);
+        return line;
+    }
+    if (*at != '@')
+        return line;
+    if (at[1] == '+' || at[1] == '-')
+        return line + atoi(at + 1);
+    if (at[1] >= '0' && at[1] <= '9')
+        return atoi(at + 1);
+    return line;
+}
+
+/* the lines a test says its compiler reports an error at: GCC's dg-error, clang's PREFIX-error */
+void expected_error_lines(const char *source, const char *marker, bool gcc,
+                          LineSet *set)
+{
+    for (const char *at = strstr(source, marker); at;
+         at = strstr(at + 1, marker)) {
+        const char *after = at + strlen(marker);
+        int line = line_of(source, at);
+        set->add(offset_after(after, line, gcc));
+    }
+}
+
+/* the lines of the `FILE:LINE:COL: error:` diagnostics of the file itself */
+void error_lines_of(const char *err, const char *file, LineSet *set)
+{
+    const char *base = strrchr(file, '/');
+    if (base)
+        base++;
+    else
+        base = file;
+    for (const char *p = err; p && *p; p = strchr(p, '\n')) {
+        if (*p == '\n')
+            p++;
+        const char *colon = strstr(p, base);
+        const char *eol = p + strcspn(p, "\n");
+        if (!colon || colon >= eol)
+            continue;
+        colon += strlen(base);
+        if (*colon != ':')
+            continue;
+        if (!strstr(colon, ": error:") || strstr(colon, ": error:") >= eol)
+            continue;
+        set->add(atoi(colon + 1));
+    }
+}
+
 /* the lines of one verdict, from the compile's status and diagnostics */
 char *asm_clang_render(const char *base, const char *path)
 {
     size_t n = 0;
     char *source = file_text(path, &n);
     bool clang_rejects = false;
+    LineSet expected;
     const bool gcc = strstr(path, "/gcc/testsuite/") != nullptr;
     if (gcc && source) {
         /* GCC's tests: a dg-error says the compiler rejects the file */
         clang_rejects = strstr(source, "dg-error") != nullptr;
+        expected_error_lines(source, "dg-error", true, &expected);
     } else if (source) {
         /* the prefixes -verify=A,B selects (plain -verify: "expected"), and `not` before the command */
         char *run = run_line(source);
@@ -127,10 +222,14 @@ char *asm_clang_render(const char *base, const char *path)
                 verify + 8);
             for (char *word = strtok(prefixes, ","); word;
                  word = strtok(nullptr, ","))
-                if (strstr(source, text_format("%s-error", word)))
+                if (strstr(source, text_format("%s-error", word))) {
                     clang_rejects = true;
+                    expected_error_lines(source, text_format("%s-error", word),
+                                         false, &expected);
+                }
         } else if (strstr(source, "expected-error")) {
             clang_rejects = true;
+            expected_error_lines(source, "expected-error", false, &expected);
         }
     }
     char *status_text = file_text(text_format("%s.p0.status", base), &n);
@@ -162,12 +261,21 @@ char *asm_clang_render(const char *base, const char *path)
         }
     }
     const char *verdict = "agree";
+    LineSet ours;
+    if (err)
+        error_lines_of(err, path, &ours);
+    const bool same_lines =
+        expected.count == ours.count &&
+        !memcmp(expected.lines.data(), ours.lines.data(),
+                sizeof(int) * static_cast<size_t>(ours.count));
     if (refused)
         verdict = "refused";
     else if (clang_rejects && !status)
         verdict = "we-accept";
     else if (!clang_rejects && status)
         verdict = "we-reject";
+    else if (clang_rejects && status && !same_lines)
+        verdict = "other-lines";
     char *text = text_format(
         "%s: %s\nvcc: %s\nverdict: %s\n", choose_text(gcc, "gcc", "clang"),
         choose_text(clang_rejects, "reject", "accept"), vcc, verdict);
@@ -175,6 +283,9 @@ char *asm_clang_render(const char *base, const char *path)
         text = text_format("%srefused: %s\n", text, detail);
     else if (status && detail)
         text = text_format("%serror: %s\n", text, detail);
+    if (!strcmp(verdict, "other-lines"))
+        text = text_format("%sreference lines: %s\nour lines: %s\n", text,
+                           expected.text(), ours.text());
     return text;
 }
 
