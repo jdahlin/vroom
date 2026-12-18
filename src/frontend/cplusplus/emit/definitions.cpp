@@ -677,6 +677,21 @@ bool CEmitter::thread_pointer_asm(uint32_t *index)
     return true;
 }
 
+bool CEmitter::system_register_asm(const char *name, uint32_t *index)
+{
+    CEmitter *l = this;
+    std::array<char, 96> tmpl = {};
+    snprintf(tmpl.data(), tmpl.size(), "mrs %%0, %s", name);
+    cc::AstBuilderAsmOperand output = {};
+    output.constraint = {.text = "=r", .length = 2};
+    output.type = cc::ast_builder_type_basic(cc::AstTypeLongLong);
+    uint32_t made = cc::ast_builder_asm(
+        l->c, {.text = tmpl.data(), .length = strlen(tmpl.data())}, true, false,
+        true, &output, 1, 1);
+    *index = cc::ast_builder_ast(l->c)->nodes[made].a;
+    return true;
+}
+
 uint32_t CEmitter::noop_coroutine_function()
 {
     if (!noop_coro_symbol) {

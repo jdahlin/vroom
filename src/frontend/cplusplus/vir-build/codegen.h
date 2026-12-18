@@ -248,6 +248,8 @@ class UnitServices
     /* the back end's record of an asm statement that reads the thread
        pointer into its one register output; false: the target has none */
     virtual bool thread_pointer_asm(uint32_t *index) = 0;
+    /* mrs of a system register, its name a string of letters, digits, _ */
+    virtual bool system_register_asm(const char *name, uint32_t *index) = 0;
     /* the no-operation coroutine's frame (two pointers, zero until stored)
        and the function both of them hold */
     virtual bool noop_coroutine(uint32_t *frame, uint32_t *function) = 0;
