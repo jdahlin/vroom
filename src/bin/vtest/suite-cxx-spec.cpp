@@ -61,7 +61,6 @@ struct SpecContext {
     char *expectation_text = nullptr;
     Array<Entry> entries;
     Array<Verdicts> results; /* by index; filled by an unforked run (--bless) */
-    CheckCases cases = {};
 };
 
 SpecContext spec;
@@ -433,8 +432,9 @@ int expected_kind(const char *file, int line)
     return -1;
 }
 
-char *judge_example(void *, int index)
+char *judge_example(void *, const Instance &instance)
 {
+    int index = instance.index;
     Verdicts local;
     Verdicts *v = &local;
     if (spec.results.v)
@@ -544,14 +544,13 @@ int run_spec(const Host &h, const Options &o)
     spec.work = text_format("%s/cxx-spec-work", scratch);
     if (!port::tree_make(spec.work))
         return 1;
+    Collector collector;
     for (int i = 0; i < spec.entries.n; i++)
-        spec.cases.names.add() = text_dup(spec.entries.v[i].file);
+        collector.test(spec.entries.v[i].file);
     for (int i = 0; i < spec.entries.n && o.bless; i++)
         spec.results.add();
-    spec.cases.suite = "cxx-spec";
-    spec.cases.judge = judge_example;
-    spec.cases.forked = !o.bless;
-    int status = collector_run_cases(&spec.cases, o);
+    int status = collector_run("cxx-spec", collector, judge_example, nullptr, o,
+                               !o.bless);
     if (o.bless && !o.list) {
         FILE *f = fopen(results_path, "wb");
         if (!f)

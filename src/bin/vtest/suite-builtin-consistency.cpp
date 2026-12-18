@@ -66,7 +66,6 @@ struct ConsistencyContext {
     Array<char *> known;          /* the lines of consistency-failures.txt */
     std::array<Array<Found>, 2> blessed;
     bool bless = false;
-    CheckCases cases = {};
 };
 
 ConsistencyContext consistency;
@@ -1187,8 +1186,9 @@ void problem_add(char **problems, char *piece)
         *problems = piece;
 }
 
-char *judge_consistency(void *, int index)
+char *judge_consistency(void *, const Instance &instance)
 {
+    int index = instance.index;
     Array<Found> found;
     observe_target(index, &found);
     const char *shortname = shorts[static_cast<size_t>(index)];
@@ -1330,12 +1330,11 @@ int run_consistency(const Host &h, const Options &o)
             consistency.known.add() = line;
         line = next;
     }
-    consistency.cases.names.add() = text_dup("arm64");
-    consistency.cases.names.add() = text_dup("x86_64");
-    consistency.cases.suite = "builtin-consistency";
-    consistency.cases.judge = judge_consistency;
-    consistency.cases.forked = !o.bless;
-    int status = collector_run_cases(&consistency.cases, o);
+    Collector collector;
+    collector.test("arm64");
+    collector.test("x86_64");
+    int status = collector_run("builtin-consistency", collector,
+                               judge_consistency, nullptr, o, !o.bless);
     if (o.bless && !o.list) {
         Array<Found> all;
         for (auto &t : consistency.blessed)

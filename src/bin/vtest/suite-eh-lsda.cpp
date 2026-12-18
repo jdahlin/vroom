@@ -655,7 +655,6 @@ struct Run {
     char *directory = nullptr; /* src/test/eh */
     const Host *host = nullptr;
     const Options *options = nullptr;
-    CheckCases cases = {};
 };
 
 Run run;
@@ -742,9 +741,9 @@ char *first_difference(const char *want, const char *got)
         "handlers differ\n--- clang++ (NAME.lsda)\n%s--- vcc\n%s", want, got);
 }
 
-char *judge_lsda(void *, int index)
+char *judge_lsda(void *, const Instance &instance)
 {
-    const char *name = run.cases.names.v[index];
+    const char *name = instance.test;
     char *path = text_format("%s/%s", run.directory, name);
     size_t length = 0;
     char *source = file_text(path, &length);
@@ -798,14 +797,12 @@ int run_eh_lsda(const Host &h, const Options &o)
     Array<char *> all;
     const std::array<const char *, 1> suffixes = {".cpp"};
     files_below(run.directory, suffixes.data(), 1, &all);
+    Collector collector;
     for (int i = 0; i < all.n; i++) {
         if (!strncmp(all[i], "cxx_", 4))
-            run.cases.names.add() = all[i];
+            collector.test(all[i]);
     }
-    run.cases.suite = "eh-lsda";
-    run.cases.judge = judge_lsda;
-    run.cases.forked = true;
-    return collector_run_cases(&run.cases, o);
+    return collector_run("eh-lsda", collector, judge_lsda, nullptr, o, true);
 }
 
 Suite eh_lsda_suite = {

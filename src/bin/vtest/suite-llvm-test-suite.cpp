@@ -43,7 +43,6 @@ struct SpeedContext {
     char *limits = nullptr;     /* the limits file's text */
     char *compiler = nullptr;   /* v++ */
     int level = 1;
-    CheckCases cases = {};
 };
 
 SpeedContext speed;
@@ -143,9 +142,10 @@ double perf_instructions(const char *path)
     return n;
 }
 
-char *judge_speed(void *, int index)
+char *judge_speed(void *, const Instance &instance)
 {
-    const char *name = speed.cases.names.v[index];
+    const char *name = instance.test;
+    int index = instance.index;
     bool cxx = strstr(name, "-C++") || strstr(name, "Adobe-C++");
     const char *extension = "c";
     if (cxx)
@@ -272,12 +272,11 @@ int run_speed(const Host &h, const Options &o)
         speed.compiler = text_format("%s/v++", bin);
     else
         speed.compiler = text_format("%s/build/linux/src/v++", h.source_root);
+    Collector collector;
     for (const char *p : PROGRAMS)
-        speed.cases.names.add() = text_dup(p);
-    speed.cases.suite = "llvm-test-suite";
-    speed.cases.judge = judge_speed;
-    speed.cases.forked = true;
-    return collector_run_cases(&speed.cases, o);
+        collector.test(p);
+    return collector_run("llvm-test-suite", collector, judge_speed, nullptr, o,
+                         true);
 }
 
 Suite speed_suite = {

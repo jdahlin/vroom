@@ -31,7 +31,6 @@ struct TargetContext {
     Array<char *> fixtures;        /* layout-ms file names */
     Array<char *> ms_fixtures;     /* mangle-ms file names */
     Array<char *> random_fixtures; /* layout-ms-random file names */
-    CheckCases cases = {};
 };
 
 TargetContext target;
@@ -598,8 +597,9 @@ char *random_layout_judge(int index)
 
 constexpr int fixed_cases = 5;
 
-char *judge_target(void *, int index)
+char *judge_target(void *, const Instance &instance)
 {
+    int index = instance.index;
     switch (index) {
     case 0:
         if (char *bad = thrown_copy_judge())
@@ -635,29 +635,26 @@ int run_target(const Host &h, const Options &o)
     char *dir = text_format("%s/src/test/cxx/layout-ms", h.source_root);
     const std::array<const char *, 1> suffixes = {".cpp"};
     files_below(dir, suffixes.data(), 1, &target.fixtures);
-    target.cases.names.add() = text_dup("msvc-selectany");
-    target.cases.names.add() = text_dup("msvc-pointer-casts");
-    target.cases.names.add() = text_dup("c-msvc-model");
-    target.cases.names.add() = text_dup("win64-model");
-    target.cases.names.add() = text_dup("mangle-ms/model");
+    Collector collector;
+    collector.test("msvc-selectany");
+    collector.test("msvc-pointer-casts");
+    collector.test("c-msvc-model");
+    collector.test("win64-model");
+    collector.test("mangle-ms/model");
     char *ms_dir = text_format("%s/src/test/cxx/mangle-ms", h.source_root);
     files_below(ms_dir, suffixes.data(), 1, &target.ms_fixtures);
     char *random_dir =
         text_format("%s/src/test/cxx/layout-ms-random", h.source_root);
     files_below(random_dir, suffixes.data(), 1, &target.random_fixtures);
     for (int i = 0; i < target.fixtures.n; i++)
-        target.cases.names.add() =
-            text_format("layout-ms/%s", target.fixtures.v[i]);
+        collector.test(text_format("layout-ms/%s", target.fixtures.v[i]));
     for (int i = 0; i < target.ms_fixtures.n; i++)
-        target.cases.names.add() =
-            text_format("mangle-ms/%s", target.ms_fixtures.v[i]);
+        collector.test(text_format("mangle-ms/%s", target.ms_fixtures.v[i]));
     for (int i = 0; i < target.random_fixtures.n; i++)
-        target.cases.names.add() =
-            text_format("layout-ms-random/%s", target.random_fixtures.v[i]);
-    target.cases.suite = "cxx-target";
-    target.cases.judge = judge_target;
-    target.cases.forked = true;
-    return collector_run_cases(&target.cases, o);
+        collector.test(
+            text_format("layout-ms-random/%s", target.random_fixtures.v[i]));
+    return collector_run("cxx-target", collector, judge_target, nullptr, o,
+                         true);
 }
 
 Suite target_suite = {

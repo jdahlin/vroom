@@ -161,7 +161,6 @@ struct Context {
     const char *break_how = nullptr;
     Array<Builtin> builtins;
     Array<Reference> references;
-    CheckCases cases = {};
 };
 
 Context context;
@@ -648,9 +647,10 @@ const char *signal_name(int signal)
     return "a signal";
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *ctx, const Instance &instance)
 {
     auto *c = static_cast<Context *>(ctx);
+    int index = instance.index;
     const Builtin &b = c->builtins[index * c->stride];
     char *tag = short_name(b);
     char *program = nullptr;
@@ -836,10 +836,9 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
         r.hash = strsep(&line, "\t");
         r.flags = text_dup(text_or_empty(line));
     }
-    CheckCases &k = context.cases;
-    k.suite = suite;
+    Collector collector;
     for (int i = 0; i * context.stride < context.builtins.n; i++)
-        k.names.add() = text_dup(context.builtins[i * context.stride].name);
+        collector.test(context.builtins[i * context.stride].name);
     /* each case carries the features it needs; the verdict is made here, once, for the judge and the summary */
     for (int i = 0; i < context.builtins.n; i++) {
         Builtin &b = context.builtins[i];
@@ -848,10 +847,7 @@ int run_with(const char *suite, const char *language, int stride, const Host &h,
             b.missing = text_dup(missing);
     }
     summarize_skips(context);
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return collector_run_cases(&k, o);
+    return collector_run(suite, collector, judge, &context, o, true);
 }
 
 int run_c(const Host &h, const Options &o)
