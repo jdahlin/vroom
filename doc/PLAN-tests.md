@@ -1,6 +1,6 @@
 # PLAN-tests: every test through CMake, none in Python
 
-See [SEP-3](../docs/SEP-3.md) for the proposed move from CTest to native vtest runs.
+See [SEP-3](SEP-3.md) for the proposed move from CTest to native vtest runs.
 
 Status: proposal (2026-12-13).  One PR, many small commits (one step or one
 harness family each); each commit leaves CI green.

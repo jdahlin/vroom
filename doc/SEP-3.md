@@ -1,7 +1,7 @@
 # SEP-3 — Native test collection, fixtures and recorded runs in vtest
 
 Proposed, 2026-12-18. Based on main at `d635974ae7`.
-Follows [PLAN-tests](../doc/PLAN-tests.md). All new interfaces below are proposals.
+Follows [PLAN-tests](PLAN-tests.md). All new interfaces below are proposals.
 
 ## Decision
 
@@ -16,6 +16,11 @@ A developer should be able to see the failing input, comparison or stack,
 open the exact binary with matching symbols, and get a command to reproduce
 the case without first rebuilding the compiler or repeating the suite.
 
+S0 and S1 are independently shippable. S2–S6 give the migration direction.
+The coverage backend and gate need a separate proposal and do not block
+CTest retirement. Current CTest registration rules remain in force until
+S6 replaces them in `AGENTS.md` and `PLAN-tests.md`.
+
 ## Status
 
 | Stage | Exit condition | State |
@@ -25,7 +30,7 @@ the case without first rebuilding the compiler or repeating the suite.
 | S2 | Collect parametrized cases and inject fixtures in pilot suites | Proposed |
 | S3 | Migrate source directives, VIR comparisons and snapshot review | Proposed |
 | S4 | Schedule the PR and main matrices under one CPU budget | Proposed |
-| S5 | Report changed-line coverage, then qualify a gate | Proposed |
+| S5 | Record the inputs needed for a separate changed-line coverage proposal | Proposed |
 | S6 | Demonstrate job parity and remove CTest registrations | Proposed |
 
 ## Problem statement
@@ -66,7 +71,7 @@ Borrow [nextest's recorded runs](https://nexte.st/docs/features/record-replay-re
 [Jest's interactive snapshot review](https://jestjs.io/docs/snapshot-testing),
 [Rust compiletest's revisions](https://rustc-dev-guide.rust-lang.org/tests/compiletest.html)
 and [FileCheck's scoped assertions](https://llvm.org/docs/CommandGuide/FileCheck.html).
-Keep the runner, generator and reports native. Avoid a general plugin system,
+Keep the runner, any generator and reports native. Avoid a general plugin system,
 an embedded scripting language and a second configuration language for CI.
 
 ## Implementation constraints and performance
@@ -89,8 +94,8 @@ processes, clocks and task scheduling. Check generated wrappers too.
   worker scratch regions and reset them at verified lifetime boundaries.
 * Keep compilation and linking in process. Spend processes on isolation
   boundaries and batches. Keep I/O off compiler threads where possible.
-  Publish compact worker events through bounded buffers with a crash-safe
-  current-case record. Format diffs, symbolize stacks and copy large
+  Publish compact worker events through bounded buffers with crash-safe
+  per-thread case records. Format diffs, symbolize stacks and copy large
   artifacts only on failure or explicit request.
 * Measure the cost of the passing path with recording and coverage enabled,
   then isolate each cost. Track instructions and heap calls per selected
@@ -120,8 +125,17 @@ duplicate IDs. Never derive names from discovery order, addresses or worker
 numbers. Store the context, effective flags and build identity alongside
 the ID so previous failures from incompatible runs cannot collide.
 
-Record selection before dispatch. A parent process journals starts and
-completions, including fixture setup and teardown. Each selected case gets
+Record selection before dispatch. Publish a slot per executing thread with
+case, stage and generation before entering a job. Propagate case identity
+to nested tasks. Preserve committed outcomes on process death. Assign CRASH
+only when fault attribution is reliable. Mark interrupted peers ERROR with
+the same incident ID. If attribution is unknown, record the process crash
+and mark all active cases ERROR. Leave queued cases NOT-RUN. Exercise both
+build and snapshot pools with two active cases at a barrier, one crashing,
+one queued and one already committed.
+
+A parent process journals starts and completions, including fixture setup
+and teardown. Each selected case gets
 exactly one terminal outcome. Keep the underlying stage and cause even
 when an expectation changes the verdict.
 
@@ -144,7 +158,19 @@ asserts its expected diagnostic or exit directly. Fail CI on unexplained
 missing results, missing required capabilities or an unexpectedly empty
 selection. Keep previous failures for cases a filtered run never judged.
 
+Record setup, teardown and whole-suite assertions as separate results that
+affect exit status, JUnit and the archive. For `vir-equiv`, merge witness
+counts across complete shards separately for each required target and level
+(O0, O1, O2). Never pool levels. Test all cases passing while one required
+O1 pass has no witness. Report filtered corpus checks as omitted. A missing
+required shard is an error. If a result cache supplies a pass, record its
+origin and skipped stages. Never credit those stages with fresh coverage.
+
 ### Run archive
+
+Use `build/test-results/<run-id>/`. Prune completed local runs by configurable
+age and size, preserving active and pinned runs. Generate a GitHub job
+summary and source annotations from the same sanitized events as the archive.
 
 Write a versioned manifest and append-only events to a unique run directory.
 Derive terminal output, JUnit and summaries from the same events. Flush enough
@@ -165,6 +191,19 @@ interrupted case. Preserve partial archives when a worker dies.
   A separate supervisor can symbolize after a crash. Record unavailable
   evidence explicitly. Restrict dumps that could contain secrets.
 
+Set a recording policy per input before collecting evidence. For restricted
+inputs such as `work/spec`, save the source pin, digest, relative path and
+generator arguments. Omit restricted bytes from every output, including
+derived diffs, diagnostics, attachments, dumps and CI annotations. List
+omissions in `show`. Test with a sentinel string in a restricted fixture
+and scan the complete upload for leaks.
+
+Start on Linux with raw fault information, build IDs and matching images.
+Keep the linked file before cleanup or save pre-relocation bytes for a
+memory-only image. Distinguish guest faults from Wine or QEMU failures.
+Missing platform unwind support must not block archiving the reproducer.
+Defer portable symbolization until each host has a tested capture path.
+
 Use a final CI upload step even after test failures. Do not copy a worker's
 whole environment or duplicate build trees per case. Cap optional large
 files and report truncation. Preserve the first failure if a diagnostic
@@ -183,6 +222,15 @@ Print the exact quoted rerun command and archive path with each failure.
 Test the archive reader on a clean machine without a checkout, with a missing
 symbol bundle, a mismatched build ID and a truncated journal.
 
+Record logical roots for the checkout, build, sysroot and resource headers.
+Rebind working directories, argv paths and both host discovery and driver
+search paths. `VTEST_ROOT` alone cannot override the embedded `VCC_INCDIR`.
+Record the CI container digest and print a pinned container command where
+available. Unpack under a different absolute path with the original checkout
+absent. Reproduce a failure that includes a vcc header and verify its digest.
+Refuse exact reruns when required inputs are absent or differ. Inspection
+must remain available without executing archive contents.
+
 ## S2 — Collection, named runs and fixtures
 
 One invocation chooses one named run and resolves one immutable context.
@@ -190,6 +238,13 @@ It describes the host, execution runtime, defaults, capabilities, seed and
 resource budget. Native and Wine runs are separate invocations. A compile-only
 test may still vary the target. Process-wide options take effect before
 worker initialization. Never mutate the process environment between threads.
+
+CI launches separate named invocations for incompatible contexts. Within
+one run partition work by process settings before spawning workers. Preserve
+`VCC_VMREG_CHECK=1` for the existing non-MSVC O0 cxx-run jobs in a separate
+pool. Explicitly unset inherited presence switches in ordinary workers.
+`VCC_DR=0` still enables replay. Test both launch orders with a contaminated
+parent environment.
 
 A suite may define its run, collection hook, fixtures and tests in one C++
 file. Shared runs such as `pr` and `full` live in a common translation unit.
@@ -236,38 +291,27 @@ bindings and explain excluded rows. Show expansion counts before execution.
 ### Dependency injection
 
 ```cpp
-VTEST_FIXTURE
-VirModule before(Source &source)
+void register_equivalence(Suite &s)
 {
-    return compile_vir(source);
-}
-
-VTEST_FIXTURE
-VirModule after(const VirModule &before, Pass &pass)
-{
-    return apply_pass(before.clone(), pass);
-}
-
-VTEST
-void equivalent(const VirModule &before, const VirModule &after)
-{
-    EXPECT_EQUIVALENT(before, after);
+    auto source = s.input<Source>("source");
+    auto pass = s.input<Pass>("pass");
+    auto before = s.fixture("before", compile_vir, source);
+    auto after = s.fixture("after", clone_and_apply, before, pass);
+    s.test("equivalent", check_equivalent, before, after);
 }
 ```
 
-Parameter names select fixtures, allowing two values of the same type.
-The host compiler checks generated calls. Resolve names in the suite and
-explicitly imported shared fixtures. Diagnose ambiguous bindings, cycles,
-missing dependencies and invalid lifetimes at their declarations.
+Pilot explicit typed C++ registration. Handles distinguish two fixtures of
+the same type. The runner injects their values into ordinary functions and
+the host compiler checks argument types. `clone_and_apply` takes the original
+by const reference. Resolve names once and diagnose duplicate IDs, missing
+dependencies, cycles and invalid lifetimes before dispatch.
 
-A small native build tool reads marked declarations and emits descriptors
-and typed invocation wrappers into the build tree. Include generated code in
-the declaring translation unit so internal linkage works. Limit the first
-version to named free functions with explicit return types and named
-parameters. Reject unsupported declarations with locations. Keep function
-bodies opaque and build the generator independently of the compiler under
-test. Compare build cost and diagnostics with explicit registration in the
-pilot before expanding the annotation grammar.
+Measure registration boilerplate and build cost on the three pilot suites.
+Only pursue signature-based generation if it materially reduces that cost.
+A generator would need portable declaration rules, dependency tracking and
+fresh output before linting on every supported host. Avoid a C++ parser in
+the initial build.
 
 Construct fixtures lazily and tear them down in reverse dependency order.
 Default to case scope. Session and suite scopes share immutable data, worker
@@ -285,7 +329,7 @@ after abnormal unwinding. Test teardown failures and setup that fails halfway.
 ```text
 vtest --run pr -j 6
 vtest --run verify --collect --group-by pass
-vtest --run full -k 'overflow and not vector' --param opt=2
+vtest --run full --select 'overflow and not vector' --param opt=2
 vtest --run cache-replay --explain <id>
 vtest --fixtures-per-test <id>
 vtest --setup-plan <id>
@@ -293,21 +337,32 @@ vtest --failed --durations 20
 vtest --order random --seed 317456891
 ```
 
+Keep `-k` as repeated literal substring filters with OR semantics.
+Reserve `--select` for expressions. Map old IDs to new ones during migration,
+including skip and XFAIL tables, expectation paths and saved failures.
+Reject ambiguous mappings. Prefer flags and typed parameters over new
+environment switches. Migrate existing seed and count switches with aliases.
+
 List suites, markers, fixtures and named runs from the registry. Explain
 effective flags, fixture dependencies, parameter origins and selection reasons.
 Update `src/test/README.md` and generate option and directive reference text
 from the implementations. Keep exact case IDs usable without expression parsing.
 
 Print errors only by default. Offer summaries, slow cases and setup timings
-on request. Use color on capable terminals, honor `NO_COLOR` and keep CI
-output plain. An optional TUI consumes the same events for progress, filtering
+on request. Use `--color=auto|always|never` with plain CI output by default.
+An optional TUI consumes the same events for progress, filtering
 and browsing failures. It must not affect scheduling or captured bytes.
 
 ## S3 — Test inputs and comparisons
 
 ### C and C++
 
-Use a reserved line-comment prefix and one typed directive parser. Source
+Use one typed directive parser. Support `//%` and `/*% ... */` for C and
+C++ (the latter works under strict C90), `;%` for VIR and the target's
+comment syntax for assembly. Keep line-sensitive tests stable with sidecars
+or trailing directives. Compare diagnostic locations and debug marks during
+migration. Borrow capability predicates from [lit](https://llvm.org/docs/CommandGuide/lit.html).
+Source
 files declare their contract. Suite collectors supply defaults and named
 runs choose the configurations to exercise. For example, on LP64 targets
 
@@ -343,11 +398,11 @@ the proposed complete diff spells common lines once.
 ```diff
 ; PASSES: canon,simplify
 ; CHANGES: yes
+; EXPECT-REPORT: pass simplify @f: changed, 2 instructions
 vir 1
 target x86_64-linux
-sig %s0 = (int) -> int
-
-func @f %s0 {
+sig %s = (int) -> int
+func @f %s {
 b0:
   v0:i64 = param 0.0
   v1:i32 = trunc v0
@@ -363,11 +418,26 @@ b0:
 
 In transformation mode a leading minus belongs to the input, a leading plus
 to the expected output. Strip only that marker. Unmarked lines belong to
-both. Parse and verify both programs. Run the named pipeline on the input.
-Compare the resulting structure with the expectation under consistent SSA
-and block renaming. Preserve instruction order, control-flow edges, types,
+both. Parse the input, apply a leading `canon` if requested and verify
+before the first registry pass and after
+each pass. Verify the expected program independently. Raw input can require
+canonicalization, as in `compact/keep-loop-and-diamond.vir`. Compare the
+result under consistent signature, SSA and block renaming.
+Preserve instruction order, control-flow edges, types,
 operands, flags and memory attributes. In this example retaining `nuw` is a
 failure. Keep byte-exact snapshots for printer, parser and verifier tests.
+
+Compare pass reports separately and in order. `CHANGES: yes` enables
+reporting. The expected report above asserts the pass, function, change
+and instruction count. Also test `; EXPECT-REPORT: pass simplify @f: unchanged`.
+Reject missing or extra reports. Keep existing equivalence inputs and
+assertions through migration.
+
+Use one projection reader in virtest, vtest, snapshot review and
+`vir-mutate`. Before migrating a seed compare its projected input bytes
+with the prior input, preserving comments and stripping new control
+metadata. Resolve partial patterns to their full fixture before mutation.
+A syntax error on a diff marker must never count as a successful seed check.
 
 For focused checks, name a complete input fixture and a function. Match
 the two projections against that function before and after the chosen pass.
@@ -403,7 +473,12 @@ no semantic guarantee.
 
 ## S4 — Scheduling and optimization levels
 
-Use one task budget across suites, compilation and execution shards. Account
+Use one task budget across suites, compiler pools and execution shards
+within an invocation. The parent grants slots to children before dispatch.
+On a shared host run separate contexts serially or divide the host budget
+explicitly. Store stage durations by case, configuration and host class in
+completed runs. Restore compact timing history in CI. Fall back to stable
+ordering when history is absent or incompatible. Account
 for nested compiler work, memory-heavy jobs and exclusive resources such as
 Wine. Batch short cases and start historically expensive work early. Preserve
 affinity for stateful steps. Distinguish the random ordering seed from each
@@ -412,20 +487,20 @@ worker counts.
 
 Run general PR cases at `-O0` and `-O2`, plus explicitly targeted levels.
 Run all four levels on main. Keep the existing level-specific symbol and
-region checks. This halves the general four-level case count on PRs. Measure
-elapsed time separately. The trade-off is later detection of bugs confined
-to the omitted configurations.
+region checks and mandatory pass-corpus levels. Measure the actual savings
+by host against S0 since `CI_FULL` already narrows some PR jobs. Keep the
+four-level local validation rule for codegen changes. A main-only failure
+goes to the change author for reproduction and repair or revert. Add the
+triggering level to that regression's required PR rows.
 
-Share discovery and mapped inputs first. Profile before sharing frontend
-state. `src/driver/predef.cpp` changes `__OPTIMIZE__` and `__NO_INLINE__`
-at `-O0`. The same file can denote different programs. A reuse key must
-cover effective preprocessing and semantic options, target, language,
-headers and dependencies. Fall back to independent compilation on unknown
-inputs. Freeze shared analysis and give every lowering fresh mutable state.
-Compare diagnostics, objects and execution against independent jobs on main.
-Include a canary whose source changes under `#ifdef __OPTIMIZE__`.
+Share discovery and mapped inputs only. Defer frontend reuse until profiles
+justify a separate design. The two general PR levels can preprocess different
+programs. `src/driver/predef.cpp` changes `__OPTIMIZE__` and `__NO_INLINE__`
+at O0 and defines `__OPTIMIZE_SIZE__` for size optimization. A future pilot
+must exercise all three macros, prove immutable analysis across job-region
+resets and check output against independent compilations.
 
-## S5 — Coverage of changed compiler lines
+## S5 — Inputs for a follow-up coverage proposal
 
 Measure the compiler implementation itself. VIR instruction-form coverage
 and pass counters remain separate reports. Instrumenting only the programs
@@ -439,19 +514,19 @@ Callbacks alone do not describe all unexecuted source lines. Choose the
 implementation after measuring mapping fidelity, portability and overhead.
 Keep merging, reporting and gating in vtest without external report commands.
 
-Collect hit bitmaps by default in validation builds. Merge workers by build
-ID, then combine source locations across compatible jobs at the same revision.
-Keep performance benchmarks uninstrumented. Record missing shards, crashes
-and unmapped regions as incomplete. Never treat missing data as full coverage.
+Record build ID, instrumented targets, worker completeness, cache use and
+base, head and tested tree IDs. For a tested merge, compute its diff against
+its base parent in tested-tree coordinates. For a head build use the merge
+base to head. Test a base change that moves a function and inserts unrelated
+lines. Only PR contributions should count.
 
-Intersect executable source lines with added or modified lines relative to
-the PR merge base. List uncovered locations and the responsible build targets.
-Establish attribution for macros, templates, generated files and platform-only
-code with small known-answer tests. Report first. Enable a required gate only
-after comparing the maps with those fixtures, measuring overhead and agreeing
-on exclusions. The proposed gate requires every changed executable compiler
-line to be exercised or have a reviewed exception. Incomplete required data
-blocks the gate. A global percentage cannot compensate for a missed change.
+The follow-up should target always-on validation coverage and an uninstrumented
+benchmark build. Bypass result caches for required execution, preserve partial
+counters on crashes and flag missing data. Qualify backend support per host,
+including macros, templates, generated files and platform-only code. Report
+changed executable lines before selecting a threshold or enabling a gate.
+Document reviewed exceptions for unreachable defensive paths. Avoid blanket
+exemptions for failure handlers.
 
 ## S6 — Migration and acceptance
 
@@ -471,7 +546,23 @@ blocks the gate. A global percentage cannot compensate for a missed change.
    Remove each registration only after parity. Remove the last CTest bridge
    when every supported job has passed this comparison.
 
-Open implementation choices are the fixture annotation grammar, the portable
+For S0 and S6 classify each non-suite job explicitly.
+
+| Existing job | Destination |
+|---|---|
+| Standalone binaries, `virtest --equiv-dump`, fuzz regressions | Native process cases with expected exits and output |
+| Shell, stdin and FIFO driver tests | Native setup and process steps with bounded teardown |
+| Compile-fail and mutant builds | Build probes that check the intended failure diagnostic |
+| Package setup, corpus downloads and build targets | Explicit CI prerequisites with recorded outcomes |
+| Remaining Python harnesses | Port assertions to native cases before removing the old job |
+| CTest fixtures and resource locks | Ordered dependencies and scheduler leases, including Wine |
+
+Update `AGENTS.md`, `PLAN-tests.md` and developer commands at cutover.
+Document the loss of CTest-based IDE discovery and provide machine-readable
+collection and exact-ID commands. Keep interactive review and the TUI out
+of S1. Consider pass bisection and input reduction once reruns are reliable.
+
+Open implementation choices are the portable
 crash-capture mechanism per host, archive size and retention limits, and the
 coverage mapping backend. Record measurements and resolutions under the
 corresponding stage as work lands.
