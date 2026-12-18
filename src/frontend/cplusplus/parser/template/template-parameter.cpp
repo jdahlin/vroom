@@ -161,6 +161,7 @@ NodeIndex Parser::template_parameter()
     /* [temp.res]/5: a parameter-declaration of a (non-type)
        template-parameter assumes a qualified-id names a type */
     FlagSet implicit(parameters_implicit_typename, true);
+    FlagSet after_default(parameter_declared_after_default, true);
     /* [class.mem]/6: only a function's default argument is a
        complete-class context, not a template-argument's: it ends at '>',
        which the first pass over a member-specification would not stop at */

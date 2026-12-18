@@ -1145,6 +1145,8 @@ class Parser
         split_active = base.split_active;
         split_rest = base.split_rest;
         parameters_implicit_typename = base.parameters_implicit_typename;
+        parameter_declared_after_default =
+            base.parameter_declared_after_default;
         type_id_only = base.type_id_only;
         template_scope = base.template_scope;
         explicit_declaration = base.explicit_declaration;
@@ -1854,6 +1856,9 @@ class Parser
        requirement-parameter-list, of a non-type template-parameter), and
        the type-id parsed now is in a type-id-only context */
     bool parameters_implicit_typename = false;
+    /* [basic.scope.pdecl]/9: the next parameter-declaration is a non-type
+       template-parameter, declared after its default argument */
+    bool parameter_declared_after_default = false;
     bool type_id_only = false;
     /* the scope a template-declaration's declaration declares its name in
        (or none); a declaration there declares a template */

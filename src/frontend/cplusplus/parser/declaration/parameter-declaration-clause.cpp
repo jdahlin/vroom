@@ -206,6 +206,8 @@ NodeIndex Parser::parameter_declaration()
 {
     bool explicit_object = explicit_object_ok;
     explicit_object_ok = false;
+    const bool declared_after_default = parameter_declared_after_default;
+    parameter_declared_after_default = false;
     size_t mark = begin_node();
     TokenIndex first = position;
     {
@@ -251,7 +253,7 @@ NodeIndex Parser::parameter_declaration()
     declarator(DeclaratorForm::Either, facts);
     if (failed())
         return 0;
-    if (facts.name && !facts.qualified_id)
+    if (!declared_after_default && facts.name != 0 && !facts.qualified_id)
         names.declare_in(names.current(), facts.name, NameKind::Other);
     if (accept(PreprocessingOpOrPunc::Equal)) {
         /* [temp.res]/5: not in a default argument */
@@ -279,6 +281,8 @@ NodeIndex Parser::parameter_declaration()
         if (failed())
             return 0;
     }
+    if (declared_after_default && facts.name != 0 && !facts.qualified_id)
+        names.declare_in(names.current(), facts.name, NameKind::Other);
     return finish_node(SyntaxKind::ParameterDeclaration, mark, first);
 }
 
