@@ -112,6 +112,10 @@ class Test
         const char
             *flag); /* one more flag of a native test (a computed list) */
     Test &settings_from_source();
+    Test &native_hosted(); /* compiled for the system's headers and libc */
+    Test &native_companion(
+        const char *
+            path); /* one more source of the program (by name, in the source's directory) */
     /* a raw compile (the whole v++ command line after argv[0], source last) built by the suite, and the runtime linked in:
        for the suites whose flags are not the shared native ones (`vcc`) */
     Test &compile_with_runtime(const Array<char *> &argv);
@@ -166,6 +170,8 @@ class Test
         const char *error_contains = nullptr; /* Probe::error_contains */
     };
     struct Recipe {
+        bool hosted = false;
+        Array<char *> companions;
         Array<char *> raw_compile;
         bool has_raw = false;
         const char *cwd = nullptr;

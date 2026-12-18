@@ -140,6 +140,18 @@ Test &Test::compile_with_runtime(const Array<char *> &argv)
     return *this;
 }
 
+Test &Test::native_hosted()
+{
+    recipe_.hosted = true;
+    return *this;
+}
+
+Test &Test::native_companion(const char *path)
+{
+    recipe_.companions.add() = text_dup(path);
+    return *this;
+}
+
 Test &Test::settings_from_source()
 {
     recipe_.settings = true;
@@ -558,7 +570,8 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                                       instance.id, source, flags, r.plain_ok);
             else
                 made = &native_case_add(host, o, out, suite, instance.id,
-                                        r.source, flags, false, r.plain_ok);
+                                        source, flags, r.hosted, r.plain_ok,
+                                        &r.companions);
             if (!made)
                 continue;
             if (r.settings) {
