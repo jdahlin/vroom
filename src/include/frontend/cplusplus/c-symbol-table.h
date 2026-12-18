@@ -26,7 +26,9 @@ class CSymbolTable : public CTypeTable
                  int default_visibility)
         : CTypeTable(semantics, token_stream, unit, target),
           constants(semantics, vtable_layout, PP_IS_X86_64(target),
-                    token_stream.files.behavior.microsoft_abi),
+                    token_stream.files.behavior.microsoft_abi,
+                    token_stream.files.behavior.edition <
+                        StandardEdition::Cplusplus11),
           visibility(semantics, inlines_hidden, default_visibility)
     {
     }

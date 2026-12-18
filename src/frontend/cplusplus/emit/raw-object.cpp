@@ -752,6 +752,15 @@ ConstantData::Verdict ConstantData::built(QualifiedType object,
                                           SemanticIndex definition,
                                           EntityIndex variable, RawObject &out)
 {
+    /* [impl.clang] before C++11 there is no constexpr: the implicitly
+       declared constructor of a class that needs one (a virtual function)
+       is code */
+    if (before_cxx11 &&
+        analysis.type_table[object.unqualified()].kind ==
+            Type::Kind::ClassType &&
+        !analysis.trivial_default_constructor(analysis.class_of(
+            analysis.type_table[object.unqualified()].entity)))
+        return Verdict::RunTime;
     const bool outer_asked = evaluator.asked_constant_evaluated();
     evaluator.asked_constant_evaluated() = false;
     const bool outer_mode = manifest;

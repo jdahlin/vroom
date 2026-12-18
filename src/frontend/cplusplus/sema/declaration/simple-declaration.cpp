@@ -1424,7 +1424,9 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
             Constness c = Constness::Unknown;
             /* [class.default.ctor]/4: a constructor of a class with
                virtual bases is not constexpr */
-            if (!entity_table[record.value()].details().virtual_base_count)
+            /* [impl.clang] and before C++11 no constructor is constexpr */
+            if (!entity_table[record.value()].details().virtual_base_count &&
+                tokens.files.behavior.edition >= StandardEdition::Cplusplus11)
                 c = evaluate_variable(object, value.node,
                                       semantics[value.node].at, data, e);
             /* each element's value, an array's elements alike */

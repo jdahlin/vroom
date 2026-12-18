@@ -10155,7 +10155,9 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
         !call_operator && !e.nonstatic_member && !e.implicit &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
     bool implicit_constexpr =
-        call_operator || invoker || (e.implicit && e.definition);
+        call_operator || invoker ||
+        (e.implicit && e.definition &&
+         tokens.files.behavior.edition >= StandardEdition::Cplusplus11);
     if (!state.potential && entity_table[f].details().invalid_body) {
         invalid_specialization_called = true;
         return CONST_NOT_CONSTANT_RULE;
@@ -10176,6 +10178,11 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
            one that calls what is not constexpr is no constant expression
            itself, the same answer; one with no definition (not analysed)
            is not known */
+        /* [impl.clang] before C++11 there is no constexpr: no implicitly
+           declared special member is one */
+        if (e.implicit &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus11)
+            return CONST_NOT_CONSTANT_RULE;
         if (e.implicit)
             return CONST_UNKNOWN;
         /* [class.compare.default]/3: a defaulted comparison of a class
