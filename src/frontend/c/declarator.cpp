@@ -63,6 +63,8 @@ static bool declarator_parameter_list_parse(cc::Context *c,
         voidat =
             0; /* the '('; a 'void' that is not alone (clang: after the list) */
 
+    uint32_t prefer = 0;
+
     cc::id_list_init(&ptys);
     cc::id_list_init(&psyms);
     cc::scope_open(c);
@@ -146,6 +148,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     cc::tok(c)
                         ->loc; /* an unnamed parameter: where its name would be (clang) */
             cc::attribute_list_parse(c, &d.at);
+            prefer += d.at.enable_if + ds.at.enable_if;
             t = cc::declarator_apply(c, ds.ty, first, nops);
             c->ndops = first;
             {
@@ -277,6 +280,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             c, voidat,
             "'void' must be the first and only parameter if specified");
     cc::scope_close_prototype(c);
+    c->param_prefer = prefer;
     bool ok = cc::token_is(c, lex::LexTokenRightParen);
 
     cc::token_expect_match(c, lex::LexTokenRightParen, open);

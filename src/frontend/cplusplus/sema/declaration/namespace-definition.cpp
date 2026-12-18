@@ -439,7 +439,7 @@ void SemanticAnalysis::declaration_seq_in(SyntaxRef container)
 /* [namespace.std]/1: "the namespace std" of the global namespace */
 bool sema::Scope::std_namespace() const
 {
-    if (global() || !namespace_scope() || !parent().global())
+    if (is_global() || !namespace_scope() || !parent().is_global())
         return false;
     const SemanticAnalysis &analysis = current_analysis();
     return analysis.named(analysis.declared_of(id), "std");

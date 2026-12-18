@@ -117,7 +117,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
         return not_supported_because(at, "conv.mem",
                                      "a member pointer conversion to another "
                                      "member type or incomplete class");
-    if (!base_subobjects(class_of(d), declared_or_none(b)))
+    const sema::Class derived_class = class_of(d), base_class = class_of(b);
+    if (!base_subobjects(derived_class, declared_or_none(b)))
         return ill_formed(at,
                           "a pointer to member of B converts to a pointer to "
                           "member of D, where D is a complete class derived "
@@ -127,8 +128,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
        ([class.member.lookup]), or virtual ([class.mi]) base class of D, or
        a base class of a virtual base class of D, a program that
        necessitates this conversion is ill-formed." */
-    if (base_subobjects(class_of(d), declared_or_none(b)) != 1 ||
-        !nonvirtual_subobjects(class_of(d), class_of(b)))
+    if (base_subobjects(derived_class, declared_or_none(b)) != 1 ||
+        !nonvirtual_subobjects(derived_class, base_class))
         return ill_formed(at,
                           "if B is an ambiguous or virtual base class of D, "
                           "or a base class of a virtual base class of D, a "
@@ -136,7 +137,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
                           "ill-formed",
                           "conv.mem");
     AnalysisResult r = member_pointer_along_path(
-        at.first_token(), class_of(d), class_of(b), via, false, true, m);
+        at.first_token(), derived_class, base_class, via, false, true, m);
     if (r == AnalysisResult::WellFormed)
         member_pointer_qualification(m, to);
     return r;

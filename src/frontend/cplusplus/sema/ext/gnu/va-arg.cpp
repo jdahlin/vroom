@@ -48,7 +48,7 @@ AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
         if (!require_complete(t))
             return not_supported_because(n, "expr.call",
                                          "va_arg of an incomplete class");
-        const sema::Class record_class = class_of(record.entity);
+        const sema::Class record_class = class_of(t);
         kept = class_trivially_copyable(record_class) &&
                passable_through_ellipsis(record_class);
         return AnalysisResult::WellFormed;

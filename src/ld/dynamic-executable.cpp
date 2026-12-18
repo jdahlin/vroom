@@ -809,6 +809,20 @@ VPRIV void dyn_after_scan(ld::Context *ctx)
                     ctx->dyn.xexport[g] = 1;
             }
     }
+    /* --dynamic-list: the definitions its names (globs) match */
+    for (uint32_t v = ctx->script.dynamic_list_first;
+         v < ctx->script.version_nodes.n; v++)
+        for (auto entry : ctx->symbols.order) {
+            uint32_t g = entry;
+
+            if (ctx->symbols.globals[g].state != ld::LdSymbolStateObject)
+                continue;
+            for (const char *glob : ctx->script.version_nodes.v[v].globs)
+                if (ld::glob_match(glob, ld::global_name(ctx, g))) {
+                    ctx->dyn.xexport[g] = 1;
+                    break;
+                }
+        }
     /* .dynsym: imported (undefined), then the hashed definitions by .gnu.hash bucket */
     ctx->dyn.xdsyms.n = 0;
     uint32_t nund = 0;

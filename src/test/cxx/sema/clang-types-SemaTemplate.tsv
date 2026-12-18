@@ -1226,12 +1226,14 @@ D	10:8	void (int)
 D	12:8	void ()
 E	13:9-13:11	prvalue	void (*)(int)
 E	13:10-13:11	lvalue	void (int)
+E	62:5-62:6	prvalue	int	1
 E	129:8-129:9	prvalue	int	0
 @	SemaTemplate/ctad.cpp	-std=c++20
 D	10:8	void (int)
 D	12:8	void ()
 E	13:9-13:11	prvalue	void (*)(int)
 E	13:10-13:11	lvalue	void (int)
+E	62:5-62:6	prvalue	int	1
 E	129:8-129:9	prvalue	int	0
 @	SemaTemplate/current-instantiation.cpp	-std=gnu++17
 E	173:29-173:33	-
@@ -5562,6 +5564,8 @@ D	174:17	const int
 E	102:17-102:18	lvalue	const int
 E	102:17-102:23	prvalue	bool	1
 E	102:22-102:23	prvalue	int	2
+E	169:14-169:24	prvalue	void
+E	169:22-169:23	prvalue	int	0
 E	174:21-174:22	prvalue	int	1
 @	SemaTemplate/temp_arg_template.cpp	-std=c++17
 D	106:6	void ()
@@ -5571,6 +5575,8 @@ D	174:17	const int
 E	102:17-102:18	lvalue	const int
 E	102:17-102:23	prvalue	bool	1
 E	102:22-102:23	prvalue	int	2
+E	169:14-169:24	prvalue	void
+E	169:22-169:23	prvalue	int	0
 E	174:21-174:22	prvalue	int	1
 @	SemaTemplate/temp_arg_template_p0522.cpp	-std=c++20
 D	136:7	int

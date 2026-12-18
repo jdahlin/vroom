@@ -287,7 +287,7 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(sema::Class c,
                                                             SyntaxRef at)
 {
     require_complete(c);
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls || !cls->complete())
         return AnalysisResult::WellFormed;
     if (entity_table[c].bytewise_assignment &&
@@ -365,7 +365,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
 AnalysisResult
 SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n, sema::Function f)
 {
-    const Optional<sema::Class> cls = as_class(f.enclosing());
+    const Optional<sema::Class> cls = f.enclosing().as_class();
     if (!cls || (!copy_assignment_operator(f, cls.value()) &&
                  !move_assignment_operator(f, cls.value())))
         return not_supported_because(

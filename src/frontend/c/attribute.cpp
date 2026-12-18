@@ -47,6 +47,8 @@ enum {
     CcAttributeNocf,
     CcAttributeError,
     CcAttributeOverloadable,
+    CcAttributeEnableIf,
+    CcAttributePassObjectSize,
     CcAttributeNoinstr,
     CcAttributeTlsModel,
     CcAttributeExtVector,
@@ -121,6 +123,8 @@ static constexpr auto attribute_names =
          {cc::CcAttributeNocf, "nocf_check"},
          {cc::CcAttributeError, "error"},
          {cc::CcAttributeOverloadable, "overloadable"},
+         {cc::CcAttributeEnableIf, "enable_if"},
+         {cc::CcAttributePassObjectSize, "pass_object_size"},
          {cc::CcAttributeTlsModel, "tls_model"},
          {cc::CcAttributeExtVector, "ext_vector_type"},
          {cc::CcAttributeTarget, "target"},
@@ -1014,6 +1018,13 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeOverloadable:
                 a->overloadable = 1;
                 break;
+            case cc::
+                CcAttributePassObjectSize: /* as enable_if for ranking: glibc's fortify wrappers have precedence */
+            case cc::
+                CcAttributeEnableIf: /* its arguments are skipped below; only the count ranks overloads */
+                if (a->enable_if < 255)
+                    a->enable_if++;
+                break;
             case cc::CcAttributeGnuInline:
                 a->gnu_inline = 1;
                 break;
@@ -1171,6 +1182,8 @@ CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
         to->fmt = from->fmt;
     if (from->fmtarg)
         to->fmtarg = from->fmtarg;
+    to->enable_if =
+        static_cast<uint8_t>(std::min(255, to->enable_if + from->enable_if));
     if (from->counted_by)
         to->counted_by = from->counted_by;
     if (from->visibility)

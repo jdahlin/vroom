@@ -29,8 +29,7 @@ bool nontrivial_object(QualifiedType t)
     if (passed_indirectly(t))
         return true;
     EntityIndex k;
-    return class_type_of(analysis, t, &k) &&
-           !analysis.trivial_class(analysis.class_of(k));
+    return class_type_of(analysis, t, &k) && !analysis.class_of(k).trivial();
 }
 
 bool result_in_memory(QualifiedType t)
@@ -89,7 +88,7 @@ bool indirect_parameter(EntityIndex e)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
-    return x.kind == Entity::Kind::Variable && x.enclosing &&
+    return x.kind == Entity::Kind::Variable && !x.enclosing.is_global() &&
            analysis.entity_table[x.enclosing].kind ==
                Entity::Kind::BlockScope &&
            analysis.entity_table[x.enclosing].parameter_scope &&

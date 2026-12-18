@@ -54,8 +54,7 @@ SemanticAnalysis::destructor_of(sema::Class c) const
 inline bool SemanticAnalysis::destructor_inaccessible(sema::Class c) const
 {
     return destructor_of(c) &&
-           !accessible(declared_of(index_of(destructor_of(c))),
-                       class_or_none(c));
+           !accessible(declared_of(index_of(destructor_of(c))), c);
 }
 inline sema::DeclaredDeclaration
 SemanticAnalysis::declaration_of(sema::Declared d)

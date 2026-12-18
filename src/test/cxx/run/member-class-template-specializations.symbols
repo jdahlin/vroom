@@ -1,0 +1,6 @@
+_ZN5OuterIclJsEE4ImplIclJEEC2Ev weak comdat
+_ZN5OuterIclJsEE4ImplIclJEED2Ev weak comdat
+_ZNK5OuterIclJEE4ImplIPiS2_JEE5valueEv weak comdat
+_ZNK5OuterIclJEE4ImplIciJEE5valueEv weak comdat
+_ZNK5OuterIclJsEE4ImplIclJEE5valueEv weak comdat
+main global

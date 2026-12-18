@@ -163,9 +163,10 @@ bool ItaniumMangler::prefix(EntityIndex scope)
         return true;
     /* a local class: the function scope (local_name_scope) came before the
        <nested-name>, whose prefix starts at the class */
-    bool local = is_class && c.enclosing && !is_class_entity(c.enclosing) &&
+    bool local = is_class && !c.enclosing.is_global() &&
+                 !is_class_entity(c.enclosing) &&
                  table[c.enclosing].kind != Entity::Kind::NamespaceEntity;
-    if (c.enclosing && !local && !prefix(c.enclosing))
+    if (!c.enclosing.is_global() && !local && !prefix(c.enclosing))
         return false;
     if (!unqualified_name(scope))
         return false;
@@ -216,7 +217,7 @@ bool ItaniumMangler::in_unnamed_namespace(EntityIndex e) const
  */
 bool ItaniumMangler::unscoped_name(EntityIndex e)
 {
-    if (analysis.entity_table[e].enclosing)
+    if (!analysis.entity_table[e].enclosing.is_global())
         enc.write(Terminal::StStdPrefix);
     return unqualified_name(e);
 }
@@ -458,7 +459,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
         return true;
     }
     bool namespace_scope =
-        x.enclosing == 0 ||
+        x.enclosing.is_global() ||
         table[x.enclosing].kind == Entity::Kind::NamespaceEntity;
     /* [impl.clang]: L for a name declared with internal linkage, not for
        a specialization whose internal linkage is its arguments' */
@@ -528,7 +529,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
             return true;
         }
     }
-    if (unnamed && x.enclosing && is_class_entity(x.enclosing)) {
+    if (unnamed && !x.enclosing.is_global() && is_class_entity(x.enclosing)) {
         /* [abi:mangling.named]: an unnamed class of a class (clang's
            _ZN1OUt0_C2Ev): Ut, the number of the unnamed classes and
            enumerations of the class before it, less one, and _ */
@@ -548,7 +549,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
     }
     /* [impl.clang]: one of namespace scope with no name for linkage
        purposes is unique to the translation unit too */
-    if (unnamed && (!x.enclosing ||
+    if (unnamed && (x.enclosing.is_global() ||
                     table[x.enclosing].kind == Entity::Kind::NamespaceEntity))
         return translation_unit_number(e);
     /* [dcl.typedef]/9: an unnamed class's name for linkage purposes */

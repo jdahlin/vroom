@@ -206,6 +206,7 @@ struct Context {
     uint32_t cfi_instruction_count, cfi_instruction_capacity;
     as::FrameDescription *frame_descriptions;
     uint32_t frame_description_count, frame_description_capacity;
+    int cfi_debug_frame_selected; /* .cfi_sections named .debug_frame */
     int in_frame_description,
         cfi_eh_frame_selected; /* inside .cfi_startproc; .cfi_sections without .eh_frame: 1 */
     struct {

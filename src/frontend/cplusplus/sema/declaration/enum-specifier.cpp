@@ -367,7 +367,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        implicit instantiation is defined where it is needed */
     if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
         index_of(scope) == scope_of(defining_class) &&
-        implicitly_instantiated_class(class_of(index_of(scope)))) {
+        implicitly_instantiated_class(scope->to_class())) {
         DeferredMemberEnum d;
         d.enumeration = enumeration.index();
         d.scope = current_scope;
@@ -707,11 +707,11 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
            instantiation the member's failure is not the instantiation's
            yet: left refused) */
         bool complete_scope =
-            !q.entity.global() &&
+            !q.entity.is_global() &&
             (is_namespace(declared_or_none(q.entity)) ||
              (entity_table[q.entity].kind == Entity::Kind::ClassType &&
               entity_table[q.entity].defined &&
-              !class_defined_with_errors(class_of(q.entity))));
+              !class_defined_with_errors(q.entity.to_class())));
         if (!found.ambiguous && !found.unknown && !found.entity &&
             !found.unknown_entity && complete_scope && !instantiation_depth &&
             !unparsed_may_declare_in(tokens.identifier(t), q.entity))

@@ -66,6 +66,7 @@ struct Options {
     const char *output_path;
     const char *script;
     VVEC(const char *) version_scripts; /* --version-script, in order */
+    VVEC(const char *) dynamic_lists;   /* --dynamic-list, in order */
     const char *soname;
     const char *rpath; /* -rpath, ':'-separated: DT_RUNPATH */
     bool old_dtags;    /* --disable-new-dtags: DT_RPATH instead */
@@ -645,6 +646,7 @@ struct Script {
     bool has_phdrs;
     VVEC(ld::VersionNode) version_nodes;
     VVEC(const char *) version_locals;
+    uint32_t dynamic_list_first; /* version nodes from here: --dynamic-list's */
     uint32_t version_definition_count; /* named nodes */
     VVEC(uint32_t)
     referenced_symbols; /* names referenced by expressions, in parse order (lld referencedSymbols) */
@@ -845,6 +847,7 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx);
 /* script-statements.c */
 VPRIV uint32_t output_section_find(ld::Context *ctx, const char *name);
 VPRIV void version_script_parse(ld::Context *ctx, const char *text, size_t len);
+VPRIV void dynamic_list_parse(ld::Context *ctx, const char *text, size_t len);
 VPRIV void script_parse(ld::Context *ctx, const char *text, size_t len);
 /* glob-match.c */
 VPRIV bool glob_match(const char *p, const char *s);

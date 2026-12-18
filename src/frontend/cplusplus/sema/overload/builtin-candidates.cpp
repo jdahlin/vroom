@@ -151,7 +151,7 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
     }
     OwnedArray<sema::Function> functions;
     OwnedArray<EntityIndex> templates;
-    if (!visible_conversion_functions(class_of(t.entity), functions, templates))
+    if (!visible_conversion_functions(class_of(m.type), functions, templates))
         return not_supported_because(n, "over.built",
                                      "a built-in operator on a class whose "
                                      "conversion functions are unknown");

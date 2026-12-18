@@ -27,7 +27,7 @@ void SemanticAnalysis::warn_static_storage(EntityIndex e,
     const Entity &x = entity_table[e];
     if (x.c11_thread_local || x.cxx_thread_local || x.instantiation ||
         !x.first_declaration ||
-        (x.enclosing && entity_table[x.enclosing].instantiation))
+        (!x.enclosing.is_global() && entity_table[x.enclosing].instantiation))
         return;
     bool in_block = declared_of(e).enclosing_function() != 0;
     DiagnosticId id = DiagnosticId::SemaExitTimeDestructor;

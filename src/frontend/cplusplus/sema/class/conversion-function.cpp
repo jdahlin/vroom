@@ -279,7 +279,7 @@ SemanticAnalysis::conversion_function_declared_by(sema::Class c,
  */
 bool SemanticAnalysis::conversion_ignores_value_category(sema::Class c) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     for (sema::Base base : cls->bases())
@@ -293,7 +293,7 @@ bool SemanticAnalysis::conversion_ignores_value_category(sema::Class c) const
 
 bool SemanticAnalysis::base_has_conversion_functions(sema::Class c) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     for (sema::Class base : cls->base_classes())
@@ -480,7 +480,7 @@ QualifiedType SemanticAnalysis::qualification_deduced_argument(QualifiedType p,
         at.kind == Type::Kind::PointerToMember && at.entity &&
         type_table[pt.operand.unqualified()].non_throwing &&
         type_table[at.operand.unqualified()].kind == Type::Kind::Function) {
-        const sema::Class in = class_of(at.entity);
+        const sema::Class in = class_of(a);
         const QualifiedType function = with_non_throwing(at.operand, true);
         return QualifiedType::make(type_table.pointer_to_member(in, function),
                                    a.cv());
@@ -724,7 +724,7 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
         return true;
     Optional<sema::Function> d =
         function_or_none(entity_table[x.entity].details().destructor);
-    return !d || (accessible(d.value(), class_or_none(x.entity)) &&
+    return !d || (accessible(d.value(), class_or_none(t)) &&
                   !entity_table[d.value()].deleted);
 }
 
@@ -777,10 +777,8 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
        through using-declarations is not known to be right) */
     /* ([over.ics.rank]/3-/4 compared both standard conversion sequences
        of each pair of candidates, compare_conversions) */
-    if (ambiguous &&
-        !repeated_base_class(
-            class_of(type_table[m.type.unqualified()].entity)) &&
-        !templated_class(class_of(type_table[m.type.unqualified()].entity)))
+    if (ambiguous && !repeated_base_class(class_of(m.type)) &&
+        !templated_class(class_of(m.type)))
         return ill_formed(at, "an ambiguous conversion function",
                           "over.match.conv");
     if (ambiguous)
@@ -804,7 +802,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
 {
     sema::Scope c = scope_at(type_table[m.type.unqualified()].entity);
     const QualifiedType to = conversion_function_result(f).type;
-    VTRY(allowed, member_access_allowed(at.first_token(), f, class_or_none(c)));
+    VTRY(allowed, member_access_allowed(at.first_token(), f, c.as_class()));
     TokenIndex t = at.first_token();
     VTRY(r, deleted_use(t, f));
     VTRY_SET(r, need_specialization_definition(at, f));
@@ -867,8 +865,8 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
             OwnedArray<sema::Function> functions;
             OwnedArray<EntityIndex> templates;
             OwnedArray<TemplateRef> group;
-            bool all =
-                visible_conversion_functions(class_of(c), functions, templates);
+            bool all = visible_conversion_functions(c.to_class(), functions,
+                                                    templates);
             for (EntityIndex held : templates)
                 function_template_overloads(declared_or_none(held), group);
             if (!all || group.size() > 1)
@@ -892,7 +890,7 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
     /* [over.match.funcs]/4-5, [class.conv.fct]/4: a function of a base class
        takes the object's base class subobject (the implied object argument's
        derived-to-base conversion) */
-    const sema::Class owner = class_of(x.enclosing);
+    const sema::Class owner = x.enclosing.to_class();
     if (owner != c) {
         QualifiedType base_type =
             QualifiedType::make(owner.type().unqualified(), m.type.cv());
@@ -904,21 +902,20 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
         bool introduced = false;
         for (const UsingAccess &u : using_accesses) {
             bool twice = false;
-            if (u.member == f &&
-                (u.c == c ||
-                 static_cast<bool>(base_step(class_or_none(c), u.c, twice))))
+            if (u.member == f && (u.c == c || static_cast<bool>(base_step(
+                                                  c.as_class(), u.c, twice))))
                 introduced = true;
         }
         bool repeated = false;
         const sema::Class owner_class = owner;
-        base_step(class_or_none(c), owner_class, repeated);
+        base_step(c.as_class(), owner_class, repeated);
         if (introduced && !repeated &&
-            nonvirtual_subobjects(class_of(c), owner_class)) {
-            VTRY_SET(r, pointer_along_path(t, class_of(c), owner_class,
+            nonvirtual_subobjects(c.to_class(), owner_class)) {
+            VTRY_SET(r, pointer_along_path(t, c.to_class(), owner_class,
                                            to_pointer, false, false, address));
         } else {
-            VTRY_SET(r, pointer_to_base(t, class_of(c), owner_class, to_pointer,
-                                        address));
+            VTRY_SET(r, pointer_to_base(t, c.to_class(), owner_class,
+                                        to_pointer, address));
         }
     }
     ExpressionMeaning callee;

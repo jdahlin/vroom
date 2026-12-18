@@ -161,6 +161,8 @@ struct Context {
     uint16_t cnd;
     uint32_t in_proto;
     uint32_t
+        param_prefer; /* the last parameter list's pass_object_size and enable_if count: its function's overload preference */
+    uint32_t
         nconv; /* conversion errors (clang's DefaultError warnings): later checks still run */
     uint32_t
         constexpr_init; /* symbol being initialized as a C23 constant object, 0 otherwise */

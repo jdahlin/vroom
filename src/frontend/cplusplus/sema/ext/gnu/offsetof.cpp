@@ -42,8 +42,8 @@ bool SemanticAnalysis::offsetof_member(sema::Class c, uint32_t name,
         const Entity &b = entity_table[base_index];
         const struct Type &t = type_table[base_index.type().unqualified()];
         if (base_index.is_virtual() || t.kind != Type::Kind::ClassType ||
-            !offsetof_member(class_of(t.entity), name, at + b.details().offset,
-                             found, offset))
+            !offsetof_member(class_of(base_index.type()), name,
+                             at + b.details().offset, found, offset))
             return false;
     }
     return true;
@@ -140,8 +140,9 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
             if (named.entity && !named.ambiguous && !named.unknown &&
                 entity_table[named.entity].kind == Entity::Kind::Variable &&
                 entity_table[named.entity].nonstatic_member &&
-                virtual_base_of(class_of(record.entity),
-                                class_of(entity_table[named.entity].enclosing)))
+                virtual_base_of(
+                    class_of(record.entity),
+                    entity_table[named.entity].enclosing.to_class()))
                 return ill_formed(n, "offsetof of a field of a virtual base",
                                   "ext.gnu");
             return not_supported_because(

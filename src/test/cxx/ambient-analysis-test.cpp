@@ -78,14 +78,14 @@ void test_nested_and_threads(const Unit &a, const Unit &b, sema::Class cls)
     /* 1. Nested binding: A -> B -> restored A */
     sema::AnalysisBoundary::with(a.analysis, [&]() {
         VCHECK(cls.complete());
-        VCHECK(cls.size() == 4);
+        VCHECK(cls.byte_size() == 4);
         VCHECK(!cls.dynamic());
         sema::AnalysisBoundary::with(b.analysis, [&]() {
             VCHECK(cls.complete());
-            VCHECK(cls.size() == 24);
+            VCHECK(cls.byte_size() == 24);
             VCHECK(cls.dynamic());
         });
-        VCHECK(cls.size() == 4);
+        VCHECK(cls.byte_size() == 4);
         VCHECK(!cls.dynamic());
     });
     VCHECK(cplusplus_analysis_binding_save() == nullptr);
@@ -94,12 +94,12 @@ void test_nested_and_threads(const Unit &a, const Unit &b, sema::Class cls)
     std::atomic<int> phase{0};
     port::OwnedThread worker([&]() {
         sema::AnalysisBoundary::with(b.analysis, [&]() {
-            VCHECK(cls.size() == 24);
+            VCHECK(cls.byte_size() == 24);
             VCHECK(cls.dynamic());
             phase.store(1, std::memory_order_release);
             while (phase.load(std::memory_order_acquire) < 2) {
             }
-            VCHECK(cls.size() == 24);
+            VCHECK(cls.byte_size() == 24);
             VCHECK(cls.dynamic());
         });
         VCHECK(cplusplus_analysis_binding_save() == nullptr);
@@ -107,10 +107,10 @@ void test_nested_and_threads(const Unit &a, const Unit &b, sema::Class cls)
     sema::AnalysisBoundary::with(a.analysis, [&]() {
         while (phase.load(std::memory_order_acquire) < 1) {
         }
-        VCHECK(cls.size() == 4);
+        VCHECK(cls.byte_size() == 4);
         VCHECK(!cls.dynamic());
         phase.store(2, std::memory_order_release);
-        VCHECK(cls.size() == 4);
+        VCHECK(cls.byte_size() == 4);
         VCHECK(!cls.dynamic());
     });
     worker.join();
@@ -152,7 +152,7 @@ void test_longjmp_recovery(const Unit &a, const Unit &b, sema::Class cls)
         common::job_jb = &jb;
         common::job_fail_fd = -1;
         sema::AnalysisBoundary::with(a.analysis, [&]() {
-            VCHECK(cls.size() == 4);
+            VCHECK(cls.byte_size() == 4);
             common::job_fail("forced S2 recovery test");
         });
     }
@@ -161,7 +161,7 @@ void test_longjmp_recovery(const Unit &a, const Unit &b, sema::Class cls)
 
     /* Next valid job on the same thread succeeds cleanly. */
     sema::AnalysisBoundary::with(b.analysis, [&]() {
-        VCHECK(cls.size() == 24);
+        VCHECK(cls.byte_size() == 24);
         VCHECK(cls.dynamic());
     });
     VCHECK(cplusplus_analysis_binding_save() == nullptr);
@@ -238,7 +238,7 @@ void test_prefix_copy_on_write()
                 all.size() - prefix_nodes.size());
             child.analysis.end_translation_unit();
             VCHECK(prefix_s.complete());
-            VCHECK(prefix_s.size() == expected_size);
+            VCHECK(prefix_s.byte_size() == expected_size);
         });
         pp::pp_close(child_ctx);
     };

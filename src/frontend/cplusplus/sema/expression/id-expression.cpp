@@ -784,14 +784,14 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                               "of a class",
                               "class.conv.fct");
         return qualified_conversion_function(n, conversion,
-                                             class_of(scope.entity), m);
+                                             scope.entity.to_class(), m);
     } else {
         return ill_formed(n,
                           "a qualified-id ending in neither an "
                           "identifier nor an operator name",
                           "expr.prim.id.qual");
     }
-    EntityIndex c = scope.entity;
+    const sema::Scope c = scope.entity;
     if (auto enumeration = as_enumeration(c)) {
         /* an unscoped enumeration's enumerators are bound in it as well as
            in its enclosing scope (enum_specifier) */
@@ -820,11 +820,11 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         if (is_namespace(declared_or_none(c)))
             return named_entity(t, declared_of(overload_target_choice), m);
         return class_member_value(n, t, declared_of(overload_target_choice),
-                                  class_of(c), m);
+                                  c.to_class(), m);
     }
     if (!is_namespace(declared_or_none(c)) &&
         name == operator_name(PreprocessingOpOrPunc::Equal)) {
-        VTRY(declared, named_assignment_operators(class_of(c), n));
+        VTRY(declared, named_assignment_operators(c.to_class(), n));
     }
     LookupResult found = lookup_qualified(scope_at(c), name, LookupFilter::Any);
     if (!is_namespace(declared_or_none(c)) &&
@@ -926,7 +926,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         /* [namespace.qual]/3: "if S(X, m) is the empty set, the program is
            ill-formed"; a name not found may be one a declaration analysis
            has no rules for declares */
-        if (!e && !c && builtin_spelled(name))
+        if (!e && c.is_global() && builtin_spelled(name))
             /* [lex.name]/3: a name spelled __builtin_ is the
                implementation's, declared at global namespace scope as
                [impl.clang] clang does, so ::__builtin_copysignl names it */
@@ -959,8 +959,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (entity_table[e].kind == Entity::Kind::Enumerator) {
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
            has its access in the naming class */
-        VTRY(allowed,
-             member_access_allowed(t, declared_of(e), class_or_none(c)));
+        VTRY(allowed, member_access_allowed(t, declared_of(e), c.as_class()));
         m = ExpressionMeaning();
         return enumerator_value(t, enumerator_of(e), m);
     }
@@ -976,7 +975,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         return not_supported_because(
             n, "over.over",
             "a qualified overloaded function name without a call");
-    return class_member_value(n, t, declared_of(e), class_of(c), m);
+    return class_member_value(n, t, declared_of(e), c.to_class(), m);
 }
 
 /*
@@ -1068,7 +1067,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
     Optional<sema::Declared> e;
     VTRY(specialized, member_template_specialization(n, id, t, group, e));
     return class_member_value(n, t, declared_of(index_of(e)),
-                              class_of(scope.entity), m);
+                              scope.entity.to_class(), m);
 }
 
 /*
@@ -1293,9 +1292,8 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
             "a qualified-id naming neither a function nor a variable");
     /* [class.access]/4, as named_entity */
     if (!overload_set_called(t, e)) {
-        VTRY(allowed,
-             member_access_allowed(
-                 t, e, class_or_none(scope_of(using_naming_class(t)))));
+        VTRY(allowed, member_access_allowed(
+                          t, e, (scope_of(using_naming_class(t))).as_class()));
     }
     /* [class.access.base]/5.3: a protected member named in class N is
        accessible "in a member or friend of class N, or in a member of a
@@ -1305,10 +1303,9 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         /* (call_function's, and the using-declaration's access above) */
     } else if (x.access == Access::Public) {
         VTRY(inherited, member_access_allowed(t, e, naming));
-    } else if (x.access == Access::Protected && x.enclosing &&
+    } else if (x.access == Access::Protected && !x.enclosing.is_global() &&
                entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
-               !accessible_named_in(class_of(naming), class_of(x.enclosing),
-                                    x.access)) {
+               !accessible_named_in(naming, x.enclosing.to_class(), x.access)) {
         VTRY(denied, access_error(t,
                                   "a protected member named in a class is "
                                   "accessible only in a member or friend of "

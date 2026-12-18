@@ -111,8 +111,10 @@ struct Attrs { /* the attributes of one declaration */
     uint8_t pure; /* 1: pure, 2: const (-Wunused-value) */
     uint8_t
         unavail; /* unavailable("msg"): depr/deprmsg say where and why, uses are errors */
-    uint8_t fmtarg;   /* format_arg(i) */
-    uint16_t prio;    /* constructor(N)/destructor(N), 0: none (65535) */
+    uint8_t fmtarg; /* format_arg(i) */
+    uint8_t
+        enable_if; /* how many enable_if(...) attributes: clang prefers the overload with more (glibc's fortify) */
+    uint16_t prio; /* constructor(N)/destructor(N), 0: none (65535) */
     uint8_t tlsmodel; /* tls_model(): VCC_TLS_*, 0: none */
     uint32_t
         debug_name; /* string index: C++'s source identifier, for -g (0: none) */

@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                 return AnalysisResult::WellFormed;
             }
         }
-        if (scope.entity.global())
+        if (scope.entity.is_global())
             return not_supported_because(
                 n, "temp.res",
                 "a typename-specifier whose nested-name-specifier names no "

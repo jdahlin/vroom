@@ -1170,6 +1170,7 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
         a->frame_description_count = a->frame_description_capacity = 0;
     a->in_frame_description = 0;
     a->cfi_eh_frame_selected = 0;
+    a->cfi_debug_frame_selected = 0;
     a->symver_count = a->symver_capacity = 0;
     a->addrsig_symbol_count = a->addrsig_symbol_capacity = 0;
     a->dwarf_file_count = a->dwarf_file_capacity = a->dwarf_directory_count =

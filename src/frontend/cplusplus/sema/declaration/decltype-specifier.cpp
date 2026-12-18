@@ -410,7 +410,7 @@ void SemanticAnalysis::collect_written_calls(SyntaxElement x, uint32_t element,
             path.names.back().is(SyntaxKind::SimpleTemplateId) &&
             nested_name_specifier(id.qualifier()).into(scope) ==
                 AnalysisResult::WellFormed &&
-            !scope.entity.global())
+            !scope.entity.is_global())
             member = lookup_qualified(scope.entity,
                                       tokens.identifier(id.name().token()),
                                       LookupFilter::Any);
@@ -532,7 +532,7 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
         size_t unsupported_before = unsupported.size();
         AnalysisResult r = nested_name_specifier(qualifier, false).into(scope);
         unsupported.resize(unsupported_before);
-        if (r != AnalysisResult::WellFormed || scope.entity.global())
+        if (r != AnalysisResult::WellFormed || scope.entity.is_global())
             return {};
         named = lookup_qualified(scope.entity, tokens.identifier(name.token()),
                                  LookupFilter::Any);

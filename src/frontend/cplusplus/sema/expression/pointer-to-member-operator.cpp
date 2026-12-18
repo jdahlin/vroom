@@ -33,7 +33,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         if (arrow && fundamental_of(right.type) == FundamentalType::None &&
             !is_pointer(right.type) && other.kind != Type::Kind::Function &&
             !(other.kind == Type::Kind::ClassType &&
-              !has_conversion_functions(class_of(other.entity))))
+              !has_conversion_functions(class_of(right.type))))
             return not_supported_because(
                 n, "expr.mptr.oper",
                 ".* or ->* with a right operand that is not a member pointer");
@@ -97,12 +97,12 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         address_of_glvalue(at, object);
     }
     QualifiedType pointee = type_table[object.type.unqualified()].operand;
-    const sema::Class u = class_of(type_table[pointee.unqualified()].entity);
+    const sema::Class u = class_of(pointee);
     require_complete(declared_or_none(t));
     require_complete(u);
     /* (the member pointer's own class, complete or not, needs no
        conversion: CWG1340) */
-    if (u != t && (!entity_table[t].details().size || !u.size()))
+    if (u != t && (!entity_table[t].details().size || !u.complete()))
         return not_supported_because(
             n, "expr.mptr.oper",
             ".* or ->* through a base class where a class is incomplete");

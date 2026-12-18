@@ -44,7 +44,7 @@ AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
     if (t.kind == Type::Kind::ClassType) {
         require_complete(declared_or_none(t.entity));
         aggregate = entity_table[t.entity].defined &&
-                    is_aggregate(class_of(t.entity)) &&
+                    is_aggregate(class_of(to)) &&
                     !entity_table[t.entity].details().destructor;
     }
     if (!vector && !scalar && !aggregate)

@@ -127,7 +127,7 @@ SemanticAnalysis::member_class_definition(const TemplateMemberDefinition &o,
        last record of the chain) */
     if (o.outer_record &&
         member_class_of_member_template(o.definition, 0, name))
-        return class_or_none(specialization);
+        return specialization;
     SyntaxRef only = sole_decl_specifier(o.definition);
     if (!out_of_class_class_member(only, name))
         return {};
@@ -655,6 +655,13 @@ bool SemanticAnalysis::member_name_pair(uint64_t key, bool insert)
         member_name_pairs_used++;
     }
     return false;
+}
+
+static bool token_is_ellipsis(const Token &t)
+{
+    return t.kind == TokenKind::OperatorOrPunctuator &&
+           preprocessing_op_or_punc_primary(t.op_or_punc) ==
+               PreprocessingOpOrPunc::Ellipsis;
 }
 
 bool SemanticAnalysis::member_writes_name(SyntaxElement member, uint32_t name)
@@ -1248,6 +1255,38 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             bool writes = member_writes_name(member, wanted);
             if (!writes)
                 continue;
+            /* [temp.spec.partial]: a partial specialization of the member
+               (template<class T> struct Y<T*>) declares no new template */
+            bool specialization = false, declares = false;
+            for (TokenIndex t = member.first_token() + 1;
+                 t + 1 < member.end_token(); t++) {
+                if (tokens[t].kind == TokenKind::Identifier &&
+                    tokens.identifier(t) == wanted &&
+                    (syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Class ||
+                     syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Struct ||
+                     syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Union))
+                    declares = true;
+                if (tokens[t].kind == TokenKind::Identifier &&
+                    tokens.identifier(t) == wanted &&
+                    tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
+                    preprocessing_op_or_punc_primary(
+                        tokens[t + 1].op_or_punc) ==
+                        PreprocessingOpOrPunc::Less &&
+                    (syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Class ||
+                     syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Struct ||
+                     syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Union))
+                    specialization = true;
+            }
+            /* (a data member or a function mentioning the template's name
+               declares no class) */
+            if (specialization || !declares)
+                continue;
             if (declared || !member.is(SyntaxKind::TemplateDeclaration) ||
                 member.size() != 2 ||
                 !first_element(member.elements()).is(SyntaxKind::TemplateHead))
@@ -1282,6 +1321,10 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             std::array<SyntaxRef, 2> both = {a, b};
             for (size_t k = 0; k < 2; k++) {
                 TokenIndex f = both[k].first_token();
+                /* (a pack: typename... Args, the ellipsis before the name) */
+                if (both[k].end_token() - f > 1 &&
+                    token_is_ellipsis(tokens[f + 1]))
+                    f++;
                 if (both[k].end_token() - f == 1)
                     continue;
                 if (tokens[f + 1].kind != TokenKind::Identifier)
@@ -1348,11 +1391,11 @@ Optional<sema::Class> SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
     unsupported.resize(u);
     if (r != AnalysisResult::WellFormed || scope.dependent || scope.global)
         return {};
-    if (scope.entity.global() ||
+    if (scope.entity.is_global() ||
         entity_table[scope.entity].kind != Entity::Kind::ClassType ||
         !entity_table[scope.entity].details().size)
         return {};
-    return class_or_none(scope.entity);
+    return scope.entity.as_class();
 }
 
 /*
@@ -1386,7 +1429,7 @@ SemanticAnalysis::defined_special_member(sema::Class specialization,
     if (d && (declared_by(declared_of(d), o.definition) ||
               declared_by(declared_of(d), o.declaration)))
         return function_or_none(d);
-    for (sema::Function k : constructors_of(class_of(specialization)))
+    for (sema::Function k : constructors_of(specialization))
         if (declared_by(declared_of(k), o.definition) ||
             declared_by(declared_of(k), o.declaration))
             return function_or_none(k);
@@ -1775,8 +1818,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                 return member_definition_unsupported(o.declaration, recorded,
                                                      refusals_before);
         }
-        defined = index_of(
-            defined_special_member(class_of(index_of(owner)), o, name));
+        defined = index_of(defined_special_member(owner->to_class(), o, name));
         if (!defined) {
             uint32_t lookup_id = member_definition_lookup_id(o, name);
             /* (the overload this definition is the member's) */

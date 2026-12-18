@@ -267,10 +267,9 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
         n++;
         member_of[n] = EntityIndex{};
         if (members) {
-            const sema::Class cx =
-                class_of(type_table[px.unqualified()].entity);
+            const sema::Class cx = class_of(px);
             EntityIndex cy = type_table[py.unqualified()].entity;
-            bool complete = cx.size() && entity_table[cy].details().size;
+            bool complete = cx.complete() && entity_table[cy].details().size;
             if (cx == cy ||
                 (complete && base_subobjects(cx, declared_or_none(cy))))
                 member_of[n] = cx;
@@ -339,7 +338,7 @@ bool SemanticAnalysis::known_bases(sema::Class c) const
     const Entity &x = entity_table[c];
     if (x.kind != Entity::Kind::ClassType)
         return false;
-    return c.size() || (!c.defined() && !c.instantiated());
+    return c.complete() || (!c.defined() && !c.instantiated());
 }
 
 AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
@@ -390,12 +389,11 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                     at, "expr.type",
                     "member pointers to different or array member types");
             combined = true;
-        } else if (base_subobjects(class_of(x.entity),
+        } else if (base_subobjects(class_of(a.type),
                                    declared_or_none(y.entity)) ||
                    x.entity == y.entity)
             composite = a.type;
-        else if (base_subobjects(class_of(y.entity),
-                                 declared_or_none(x.entity)))
+        else if (base_subobjects(class_of(b.type), declared_or_none(x.entity)))
             composite = b.type;
         else if (entity_table[x.entity].details().size &&
                  entity_table[y.entity].details().size)
@@ -447,8 +445,8 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                reference-related to C1, the cv-combined type of T2 and T1 or
                the cv-combined type of T1 and T2, respectively": the base
                class's */
-            const sema::Class cx = class_of(type_table[x.unqualified()].entity);
-            const sema::Class cy = class_of(type_table[y.unqualified()].entity);
+            const sema::Class cx = class_of(x);
+            const sema::Class cy = class_of(y);
             bool ambiguous = false;
             QualifiedType base = x;
             if (base_step(cx, cy, ambiguous))
@@ -959,7 +957,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
             entity_table[it.entity].kind == Entity::Kind::ClassType &&
             entity_table[it.entity].defined &&
             entity_table[it.entity].details().size &&
-            !has_conversion_functions(class_of(it.entity)))
+            !has_conversion_functions(class_of(integer.type)))
             return ill_formed(n, rule, "expr.add");
         if (fundamental_of(integer.type) == FundamentalType::None)
             return not_supported_because(
@@ -1157,12 +1155,12 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     bool ambiguous = false;
     bool to_is_base =
         source_class && target_class &&
-        static_cast<bool>(base_step(class_or_none(source.entity),
-                                    class_of(target.entity), ambiguous));
+        static_cast<bool>(
+            base_step(class_or_none(from.type), class_of(to.type), ambiguous));
     bool from_is_base =
         source_class && target_class &&
-        static_cast<bool>(base_step(class_or_none(target.entity),
-                                    class_of(source.entity), ambiguous));
+        static_cast<bool>(
+            base_step(class_or_none(to.type), class_of(from.type), ambiguous));
     bool cv_included = !from.type.cv().without(to.type.cv());
     if (ambiguous)
         return not_supported_because(
@@ -1171,7 +1169,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     /* /4.1, /4.2: to the glvalue of a compatible type that a conversion
        function yields, the reference binds directly */
     if (to.category != ValueCategory::Prvalue && source_class && !to_is_base &&
-        has_conversion_functions(class_of(source.entity))) {
+        has_conversion_functions(class_of(from.type))) {
         TypeIndex reference = type_table.lvalue_reference_to(to.type);
         if (to.category == ValueCategory::Xvalue)
             reference = type_table.rvalue_reference_to(to.type);
@@ -1206,9 +1204,8 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
                     return AnalysisResult::WellFormed;
                 if (target_class &&
                     converted.type.unqualified() != to.type.unqualified())
-                    VTRY_SET(r,
-                             to_base(n.first_token(), class_of(target.entity),
-                                     converted, true, true));
+                    VTRY_SET(r, to_base(n.first_token(), class_of(to.type),
+                                        converted, true, true));
                 return glvalue_as(n, converted, to.type);
             }
         }
@@ -1222,8 +1219,8 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
         if (!apply)
             return AnalysisResult::WellFormed;
         converted = from;
-        VTRY(r, to_base(n.first_token(), class_of(target.entity), converted,
-                        true, true));
+        VTRY(r, to_base(n.first_token(), class_of(to.type), converted, true,
+                        true));
         converted.type =
             QualifiedType::make(converted.type.unqualified(), to.type.cv());
         return AnalysisResult::WellFormed;
