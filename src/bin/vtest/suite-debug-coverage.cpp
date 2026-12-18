@@ -7,6 +7,7 @@
  * once it is described).  Raise a floor when vcc gets better.
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
@@ -146,6 +147,7 @@ void collect_debug_coverage(const Host &h, const Options &o, Collected *out)
     char *directory = text_format("%s/src/test/debug-coverage", h.source_root);
     char **names = nullptr;
     int n = directory_names(directory, ".c", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
         size_t length = 0;
@@ -164,24 +166,16 @@ void collect_debug_coverage(const Host &h, const Options &o, Collected *out)
                     const char *target = "x86_64-linux-gnu";
                     if (!strcmp(arch, "aarch64"))
                         target = "aarch64-linux-gnu";
-                    Case &c = case_add(out, "debug-coverage",
-                                       text_format("%s %s", names[i], arch),
-                                       path, o, true);
-                    c.cwd = directory;
-                    for (char *q = c.id; *q; q++)
-                        if (*q == '.' || *q == ' ')
-                            *q = '_';
-                    Array<char *> argv;
-                    argv.add() = text_dup("v++");
-                    argv.add() = text_format("--target=%s", target);
-                    for (const char *a : {"-g", "-O2", "-w", "-c"})
-                        argv.add() = text_dup(a);
-                    argv.add() = text_dup(names[i]);
-                    argv.add() = text_dup("-o");
-                    argv.add() = text_dup("@OBJECT@");
-                    Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
-                    p.verify = coverage_verify;
-                    p.render_argument = text_dup(colon + 2);
+                    collector.test(text_format("%s %s", names[i], arch))
+                        .source(path)
+                        .directory(directory)
+                        .probe(
+                            {.argv = {"v++", text_format("--target=%s", target),
+                                      "-g", "-O2", "-w", "-c", names[i], "-o",
+                                      "@OBJECT@"},
+                             .expectation = "",
+                             .render_argument = text_dup(colon + 2),
+                             .verify = coverage_verify});
                 }
             }
             if (!end)
@@ -189,6 +183,7 @@ void collect_debug_coverage(const Host &h, const Options &o, Collected *out)
             line = end + 1;
         }
     }
+    collector_cases("debug-coverage", collector, h, o, out);
 }
 
 Suite debug_coverage_suite = {.name = "debug-coverage",
