@@ -21,7 +21,7 @@ inline uint32_t Declared::name() const
 inline Scope Declared::enclosing() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    return analysis.scope_at(analysis.entity_table[id].enclosing);
+    return analysis.entity_table[id].enclosing;
 }
 inline QualifiedType Declared::type() const
 {

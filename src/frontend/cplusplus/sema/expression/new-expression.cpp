@@ -265,8 +265,8 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
     OwnedArray<sema::Function> set;
     bool in_class = false;
     EntityIndex templates;
-    VTRY(r, allocation_functions(n, kind, class_or_none(scope), set, in_class,
-                                 true, templates));
+    VTRY(r, allocation_functions(n, kind, scope.as_class(), set, in_class, true,
+                                 templates));
     TypeIndex wanted = entity_table[allocation].type.unqualified();
     auto matches = [&](QualifiedType t) {
         const struct Type &f = type_table[t.unqualified()];
@@ -579,20 +579,19 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             /* (a class whose default constructor is trivial: default-
                initialized, its elements are left as they are, [dcl.init]/7) */
             if (ik == Type::Kind::ClassType)
-                bounded_scalar = trivial_default_constructor(
-                    class_of(type_table[inner.unqualified()].entity));
+                bounded_scalar = trivial_default_constructor(class_of(inner));
         }
         if (!bounded_scalar)
             return not_supported_because(
                 n, "expr.new", "a new whose allocated type is still an array");
     }
-    EntityIndex c = {};
+    Optional<sema::Class> c;
     if (allocated.kind == Type::Kind::ClassType) {
-        c = allocated.entity;
-        if (entity_table[c].kind != Entity::Kind::ClassType)
+        if (entity_table[allocated.entity].kind != Entity::Kind::ClassType)
             return not_supported_because(
                 n, "class.pre",
                 "a new of a class type whose entity is not a class");
+        c = class_of(allocated.entity);
     }
     uint64_t size = size_of_type(type);
     if (!size && !no_bytes_type(type))
@@ -663,15 +662,15 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         }
         /* the class's operator delete[], [impl.clang] as clang looks it up,
            ::new or not */
-        VTRY_SET(r, array_cookie(n, class_or_none(c), type, false, cookie));
+        VTRY_SET(r, array_cookie(n, c, type, false, cookie));
         if (value_initialized && c) {
             /* [class.free]: an ambiguous operator delete[] of the class is
                found here too (the lookup refuses it) */
             OwnedArray<sema::Function> deallocations;
             bool in_class_delete = false;
-            VTRY_SET(r, allocation_functions(n, AllocationFunction::DeleteArray,
-                                             class_or_none(c), deallocations,
-                                             in_class_delete));
+            VTRY_SET(r,
+                     allocation_functions(n, AllocationFunction::DeleteArray, c,
+                                          deallocations, in_class_delete));
         }
     }
     /* [expr.new]/(array of class type): the destructor is potentially
@@ -680,7 +679,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        destructors) [impl.clang] */
     if (array && c &&
         tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-        destructor_deleted(class_of(c)))
+        destructor_deleted(*c))
         return ill_formed(n,
                           "a program that refers to a deleted function "
                           "implicitly or explicitly is ill-formed: the "
@@ -688,8 +687,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                           "class.dtor");
     bool elements = value_initialized || listed_array ||
                     (array && c &&
-                     (entity_table[c].details().first_constructor ||
-                      destroys(class_of(c)) || cookie));
+                     (entity_table[*c].details().first_constructor ||
+                      destroys(*c) || cookie));
     if (array && bound) {
         /* [expr.new]/9: "If the expression in a noptr-new-declarator is
            present, it is implicitly converted to std::size_t." */
@@ -812,12 +811,12 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         kind = AllocationFunction::NewArray;
     OwnedArray<sema::Function> set;
     bool in_class = false;
-    sema::Scope scope = scope_at(c);
+    sema::Scope scope = scope_of(c);
     if (global)
         scope = global_scope();
     EntityIndex templates = 0;
-    VTRY_SET(r, allocation_functions(n, kind, class_or_none(scope), set,
-                                     in_class, false, templates));
+    VTRY_SET(r, allocation_functions(n, kind, scope.as_class(), set, in_class,
+                                     false, templates));
     OwnedArray<OverloadCandidate> candidates;
     OwnedArray<uint32_t> first_arguments;
     OwnedArray<TemplateArgument> all;
@@ -896,8 +895,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
              unavailable_use(n.first_token(), declared_of(index_of(function))));
     /* [expr.new]/24: "... access and ambiguity control are done" */
     VTRY_SET(r, member_access_allowed(n.first_token(),
-                                      declared_of(index_of(function)),
-                                      class_or_none(c)));
+                                      declared_of(index_of(function)), c));
     if (candidates[chosen].template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated */
@@ -924,9 +922,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 free_kind = AllocationFunction::DeleteArray;
             OwnedArray<sema::Function> deallocations;
             bool in_class_delete = false;
-            VTRY_SET(r, allocation_functions(n, free_kind, class_or_none(c),
-                                             deallocations, in_class_delete,
-                                             true));
+            VTRY_SET(r, allocation_functions(n, free_kind, c, deallocations,
+                                             in_class_delete, true));
             /* with an unsized usual deallocation function in the class, the
                (void*, std::size_t) one is the placement form (clang) */
             bool unsized_usual = false;
@@ -1034,16 +1031,15 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            performed."  /7: "If a program calls for the
            default-initialization of an object of a const-qualified type
            T, T shall be a const-default-constructible class type" */
-        if (c && entity_table[c].kind == Entity::Kind::ClassType &&
-            (entity_table[c].details().first_constructor ||
-             default_constructor_deleted(class_of(c)))) {
+        if (c && (entity_table[*c].details().first_constructor ||
+                  default_constructor_deleted(*c))) {
             r = construct(n, type, none, object.node, value);
         } else {
             /* (an array is const as its elements are, new const T[n][2]) */
             QualifiedType element = type;
             element = element_type(element);
             if (element.cv().has(cv_const) &&
-                !(c && const_default_constructible(class_of(c))))
+                !(c && const_default_constructible(*c)))
                 return ill_formed(n,
                                   "the default-initialization of an object "
                                   "of a const-qualified type needs a "
@@ -1075,17 +1071,17 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         bool listed = braced && c && list.size() == 1 && written.size() == 1 &&
                       written[0].is(SyntaxKind::BracedInitList) &&
                       written[0].end_token() > written[0].first_token() + 2 &&
-                      is_aggregate(class_of(c)) && !value_initialized;
+                      is_aggregate(*c) && !value_initialized;
         if (listed) {
             VTRY_SET(r, list_initialization(written[0], type, false, value));
         } else if (braced &&
                    (!c ||
-                    (!entity_table[c].details().first_constructor &&
-                     !entity_table[c].details().constructor_templates) ||
-                    is_aggregate(class_of(c)) ||
+                    (!entity_table[*c].details().first_constructor &&
+                     !entity_table[*c].details().constructor_templates) ||
+                    is_aggregate(*c) ||
                     (list.size() == 1 &&
                      written[0].end_token() <= written[0].first_token() + 2 &&
-                     may_be_default_constructible(class_of(c)))))
+                     may_be_default_constructible(*c))))
             return not_supported_because(
                 n, "over.match.list",
                 "a braced-init-list argument of a new-initializer that is "
@@ -1096,7 +1092,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             /* [dcl.init]/11: "An object whose initializer is an empty set
                of parentheses, i.e., (), shall be value-initialized."; /8:
                (8.3) "Otherwise, the object is zero-initialized." */
-            if (c && entity_table[c].kind == Entity::Kind::ClassType) {
+            if (c) {
                 VTRY_SET(r, construct(n, type, none, object.node, value));
                 const SemanticNode &initialization = semantics[value.node];
                 if (initialization.kind != SemanticNode::Kind::Construct &&
@@ -1115,8 +1111,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             /* (a class whose constructors are templates only, as one
                whose implicit copy constructor is not declared:
                libc++'s __shared_ptr_emplace) */
-            if (c && (entity_table[c].details().first_constructor ||
-                      entity_table[c].details().constructor_templates))
+            if (c && (entity_table[*c].details().first_constructor ||
+                      entity_table[*c].details().constructor_templates))
                 r = construct(n, type, list, object.node, value, false,
                               written);
             else if (list.size() == 1)
@@ -1125,7 +1121,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             else if (c &&
                      tokens.files.behavior.edition >=
                          StandardEdition::Cplusplus20 &&
-                     is_aggregate(class_of(c)))
+                     is_aggregate(*c))
                 r = parenthesized_aggregate_initialization(n, type, list,
                                                            value);
             else if (c)
@@ -1228,17 +1224,16 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            error of the new-expression, clang's too */
         /* (before C++11 clang requires the destructor's operator delete
            here: reported) */
-        r = usual_deallocation(n, class_or_none(c), how, deallocation, sized);
+        r = usual_deallocation(n, c, how, deallocation, sized);
         if (r != AnalysisResult::WellFormed)
             return r;
         if (!deallocation &&
             tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return AnalysisResult::WellFormed;
         if (deallocation)
-            VTRY_SET(r,
-                     member_access_allowed(n.first_token(),
-                                           declared_of(index_of(deallocation)),
-                                           class_or_none(c)));
+            VTRY_SET(r, member_access_allowed(
+                            n.first_token(),
+                            declared_of(index_of(deallocation)), c));
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
         if (array && deallocation && entity_table[deallocation].deleted)

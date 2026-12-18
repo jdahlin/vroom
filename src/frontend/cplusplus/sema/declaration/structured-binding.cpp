@@ -264,7 +264,7 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
     found = declared_or_none(class_member_lookup(
-        class_of(index_of(c)),
+        c->to_class(),
         tokens.files.identifiers.intern(member, strlen(member)) + 1,
         ambiguous));
     if (ambiguous)
@@ -350,7 +350,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
                                                   ExpressionMeaning &m)
 {
     uint32_t name = tokens.files.identifiers.intern("get", 3) + 1;
-    const sema::Class c = class_of(type_table[type.unqualified()].entity);
+    const sema::Class c = class_of(type);
     bool ambiguous = false;
     EntityIndex member = class_member_lookup(c, name, ambiguous);
     /* a member template ([temp.mem]): not analysed */
@@ -470,7 +470,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
 /* /5: the number of non-static data members of class c and its bases */
 uint32_t SemanticAnalysis::binding_member_count(sema::Class c) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return 0;
     uint32_t count = 0;
@@ -494,7 +494,7 @@ SemanticAnalysis::binding_members_class(SyntaxRef n, sema::Class c,
                                         Optional<sema::Declared> &holder)
 {
     require_complete(c);
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls || !cls->complete() || cls->has_virtual_bases())
         return not_supported_because(
             n, "dcl.struct.bind",

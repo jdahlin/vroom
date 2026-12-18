@@ -101,7 +101,7 @@ void SemanticAnalysis::abandon(sema::Class c)
 
 bool SemanticAnalysis::is_local_class(sema::Declared c) const
 {
-    for (sema::Scope s = declaring_scope(c); !s.global(); s = s.parent())
+    for (sema::Scope s = declaring_scope(c); !s.is_global(); s = s.parent())
         if (!s.namespace_scope() &&
             entity_table[s].kind != Entity::Kind::ClassType)
             return true;
@@ -276,7 +276,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
             n, "class.union.anon",
             "an anonymous union with a storage class, specifier, cv-qualifier "
             "or attribute, or not of class type");
-    const sema::Class u = class_of(record.entity);
+    const sema::Class u = class_of(s.type);
     const Entity &x = entity_table[u];
     /* (one of size 0, a union of only a [ext:gnu_zero_length_array]
        flexible array member, is laid out: its alignment is known) */
@@ -285,7 +285,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
-    if (in_block && (!u.is_union() || !trivial_class(u)))
+    if (in_block && (!u.is_union() || !u.trivial()))
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
@@ -342,7 +342,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     e.declare_access(access);
     entity_table.add_declaration(e, n);
     /* (a class analysed since added its members after c's) */
-    make_members_contiguous(class_of(c));
+    make_members_contiguous(c.to_class());
     class_members.append(e);
     entity_table[c].member_count++;
     entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
@@ -352,7 +352,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     if (entity_table[c].union_ && variant_initialized(field_of(e)))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
-        for (sema::Field member : members_of(class_of(c)))
+        for (sema::Field member : members_of(c.to_class()))
             if (member != e && variant_initialized(field_of(member)))
                 return ill_formed(n, "initializing multiple members of union",
                                   "class.union");
@@ -714,7 +714,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 entity_table[entity_table[y].enclosing].kind ==
                     Entity::Kind::ClassType &&
                 !entity_table[entity_table[y].enclosing].instantiation)
-                q.entity = scope_at(entity_table[y].enclosing);
+                q.entity = entity_table[y].enclosing;
             bool declared = y &&
                             entity_table[y].kind == Entity::Kind::ClassType &&
                             entity_table[y].enclosing == q.entity;
@@ -733,7 +733,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             /* (X itself may be a nested class: X::Y::Z, a
                specialization's where a template's member is being defined
                for it) */
-            sema::Scope around = scope_at(entity_table[q.entity].enclosing);
+            sema::Scope around = entity_table[q.entity].enclosing;
             while (!around.namespace_scope() &&
                    entity_table[around].kind == Entity::Kind::ClassType &&
                    (!entity_table[around].instantiation || instantiation_depth))
@@ -1141,7 +1141,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (key == StandardKeyword::Class)
         access = Access::Private;
     Access outer_access = declaration_access;
-    defining_class = class_or_none(cls);
+    defining_class = cls;
     /* [temp.spec]/6: a member-specification is checked */
     FlagSet checked(explicit_declaration_names, false);
     /* the enclosing class's analysis goes on after this one: its state
@@ -1164,7 +1164,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         /* (not for a template's member class: [temp.dep]'s bases are not
            looked into here) */
         bool templated = specialization != 0;
-        for (sema::Scope k = cls.enclosing(); !k.global() && !templated;
+        for (sema::Scope k = cls.enclosing(); !k.is_global() && !templated;
              k = k.parent())
             templated = entity_table[k].instantiation != 0;
         if (head_qualifier && !templated)
@@ -1390,7 +1390,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (result == AnalysisResult::WellFormed && !awaiting.empty()) {
         /* [temp.inst]/3: the specialization is complete: the member classes
            that need it so are defined now, in its scope */
-        defining_class = class_or_none(cls);
+        defining_class = cls;
         for (const AwaitingMemberClass &w : awaiting) {
             OwnedArray<SyntaxRef> nested_declaration_bodies;
             declaration_access = w.access;
@@ -1507,7 +1507,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (body.function_definition().function_body().defaulted() ||
                 in_main_file(body.first_token()))
                 return false;
-            for (sema::Scope e = cls; !e.global(); e = e.parent())
+            for (sema::Scope e = cls; !e.is_global(); e = e.parent())
                 if (entity_table[e].kind == Entity::Kind::Function)
                     return false;
             ordinary = true;
@@ -2299,7 +2299,7 @@ sema::Class SemanticAnalysis::declare_class(sema::Scope scope, uint32_t name,
  */
 bool SemanticAnalysis::is_aggregate(sema::Class c) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     const Entity &x = entity_table[c];
@@ -2357,14 +2357,15 @@ Optional<sema::Class> SemanticAnalysis::current_class() const
        non-static class members into class member access expressions using
        (*this), the compound-statement is considered in the context of the
        lambda-expression." */
-    EntityIndex f = index_of(function_state.function), in_class = 0;
+    EntityIndex f = index_of(function_state.function);
+    Optional<sema::Class> in_class;
     for (size_t i = lambdas.size(); i-- > 0;)
         if (lambdas[i].call == f) {
             f = index_of(lambdas[i].enclosing_function);
-            in_class = index_of(lambdas[i].enclosing_class);
+            in_class = lambdas[i].enclosing_class;
         }
     if (!f)
-        return class_or_none(in_class);
+        return in_class;
     EntityIndex c = entity_table[f].enclosing;
     /* an enclosing lambda no longer on the stack (a generic lambda's body
        instantiated after its enclosing lambda's): its closure type is
@@ -2381,7 +2382,7 @@ Optional<sema::Class> SemanticAnalysis::current_class() const
                !is_namespace(declared_or_none(g)))
             g = entity_table[g].enclosing;
         if (!g || entity_table[g].kind != Entity::Kind::Function)
-            return class_or_none(in_class);
+            return in_class;
         c = entity_table[g].enclosing;
     }
     if (c && entity_table[c].kind == Entity::Kind::ClassType)
@@ -2421,7 +2422,7 @@ bool SemanticAnalysis::accessible(sema::Declared member,
          entity_table[naming].instantiation) ||
         (object_class && object_class->instantiated()))
         argument_named = true;
-    for (sema::Scope k = scope_of(current_class()); !k.global();
+    for (sema::Scope k = scope_of(current_class()); !k.is_global();
          k = k.parent()) {
         const Entity &c = entity_table[k];
         if (c.kind != Entity::Kind::ClassType)
@@ -2503,8 +2504,8 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
         if (!object_class || !x.nonstatic_member || special_member_of_base ||
             object_class->index() == member_class)
             return true;
-        return static_cast<bool>(base_step(class_or_none(object_class->index()),
-                                           class_of(member_class), ambiguous));
+        return static_cast<bool>(
+            base_step(object_class, class_of(member_class), ambiguous));
     };
     /* [class.friend]/2, [class.access]/6: the template-head of a friend
        class template belongs to the befriended entity */
@@ -2600,12 +2601,11 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
         bool ambiguous = false;
         if (r.member != member || !object_class ||
             (object_class->index() != r.c &&
-             !base_step(class_or_none(object_class->index()), r.c, ambiguous)))
+             !base_step(object_class, r.c, ambiguous)))
             continue;
         const Optional<sema::Class> here = current_class();
         if (r.access == Access::Public ||
-            (here && (here->index() == r.c ||
-                      base_step(class_or_none(here->index()), r.c, ambiguous))))
+            (here && (here->index() == r.c || base_step(here, r.c, ambiguous))))
             return true;
     }
     return false;
@@ -2642,8 +2642,7 @@ bool SemanticAnalysis::accessible_named_in(sema::Class naming,
     if (naming == declared)
         return false;
     for (sema::Base base_index : naming.bases()) {
-        const sema::Class of =
-            class_of(type_table[base_index.type().unqualified()].entity);
+        const sema::Class of = class_of(base_index.type());
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;
@@ -2666,8 +2665,7 @@ Access SemanticAnalysis::access_as_member_of(sema::Class naming,
         return access;
     Access best = Access::Inaccessible;
     for (sema::Base base_index : naming.bases()) {
-        const sema::Class of =
-            class_of(type_table[base_index.type().unqualified()].entity);
+        const sema::Class of = class_of(base_index.type());
         bool ambiguous = false;
         if (of != declared && !base_step(of, declared, ambiguous))
             continue;
@@ -2739,23 +2737,22 @@ bool SemanticAnalysis::accessible_through(
         object_class->index() == x.enclosing ||
         entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
         !object_class->declared() ||
-        !base_step(class_or_none(object_class->index()), class_of(x.enclosing),
-                   ambiguous))
+        !base_step(object_class, x.enclosing.to_class(), ambiguous))
         return true;
     Access by_using = Access::Public;
     if (entity_table.bound_by_using_access(object_class->index(), x.name,
                                            by_using))
         return true;
-    Access as = access_as_member_of(object_class.value(), class_of(x.enclosing),
-                                    x.access, x.name);
+    Access as = access_as_member_of(object_class.value(),
+                                    x.enclosing.to_class(), x.access, x.name);
     if (as == Access::Public)
         return true;
-    if (!accessible_named_in(object_class.value(), class_of(x.enclosing),
+    if (!accessible_named_in(object_class.value(), x.enclosing.to_class(),
                              x.access))
         return false;
     if (as != Access::Protected || !x.nonstatic_member ||
         in_friend_of(object_class.value()) ||
-        friend_of_using_class(object_class.value(), class_of(x.enclosing),
+        friend_of_using_class(object_class.value(), x.enclosing.to_class(),
                               x.name))
         return true;
     for (sema::Scope start : access_start_scopes(false))
@@ -2763,8 +2760,7 @@ bool SemanticAnalysis::accessible_through(
              here = here.parent())
             if (entity_table[here].kind == Entity::Kind::ClassType &&
                 ((object_class && here == object_class->index()) ||
-                 base_step(class_or_none(object_class->index()), class_of(here),
-                           ambiguous)))
+                 base_step(object_class, here.to_class(), ambiguous)))
                 return true;
     return false;
 }
@@ -2806,7 +2802,7 @@ bool SemanticAnalysis::accessible_at_here(sema::Class naming,
                 return true;
             bool ambiguous = false;
             if (access == Access::Protected &&
-                base_step(class_or_none(here), naming, ambiguous))
+                base_step(here.as_class(), naming, ambiguous))
                 return true;
         }
     return false;
@@ -2985,7 +2981,7 @@ bool SemanticAnalysis::constraint_unsatisfied_now(sema::Function f)
     if (!clause)
         return false;
     SyntaxElement constraint = clause.requires_clause().clause().constraint();
-    const sema::Class c = class_of(f.enclosing());
+    const sema::Class c = (f.enclosing()).to_class();
     ScopedValue<sema::Scope> scope(current_scope, c);
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     declarator_this =
@@ -3040,7 +3036,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                 SyntaxKind::MemberDeclaration) &&
         abbreviated_function(node)) {
         sema::Scope top = c.enclosing();
-        while (!top.global() &&
+        while (!top.is_global() &&
                entity_table[top].kind == Entity::Kind::ClassType)
             top = top.parent();
         if (top.namespace_scope())
@@ -3302,8 +3298,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
 /* [temp.pre]/8: class c is a specialization's or a member of one */
 bool SemanticAnalysis::templated_class(sema::Class c) const
 {
-    for (Optional<sema::Class> at = as_class(c); at;
-         at = as_class(at->enclosing()))
+    for (Optional<sema::Class> at = c.if_declared(); at;
+         at = at->enclosing().as_class())
         if (at->instantiated())
             return true;
     return false;
@@ -3860,7 +3856,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
     OwnedArray<ParameterMeaning> parameters;
     for (const ParameterMeaning &p : function_parameters)
         parameters.append(p);
-    if (!m.has_id || !m.qualifier.global())
+    if (!m.has_id || !m.qualifier.is_global())
         return not_supported_because(
             declaration, "class.mem",
             "a member declarator with no name or a qualified name");
@@ -3871,7 +3867,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         return not_supported_because(declaration, "dcl.align",
                                      "a member alignment above 2^28");
     if (m.gnu_flags.has(GnuFlag::MsProperty) && m.has_id &&
-        m.qualifier.global() && !s.typedef_ && !s.static_ && !s.extern_ &&
+        m.qualifier.is_global() && !s.typedef_ && !s.static_ && !s.extern_ &&
         !s.inline_)
         return held_property(declaration, c, m.id);
     /* [ext:gnu_asm_labels] a member's: not yet */
@@ -4299,7 +4295,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         if (function.name() && named(declared_of(e), "current") &&
             named(c, "source_location")) {
             sema::Scope around = c.enclosing();
-            while (!around.global() && entity_table[around].inline_)
+            while (!around.is_global() && entity_table[around].inline_)
                 around = around.parent();
             if (around.std_namespace())
                 entity_table[function].immediate = false;
@@ -4448,8 +4444,8 @@ AnalysisResult SemanticAnalysis::member_declarator(
            deferred, or an out-of-class member class definition of a class
            template specialization) */
         if (record.kind == Type::Kind::ClassType) {
-            if (!define_deferred_member_class(class_of(record.entity), true))
-                complete_member_class(class_of(record.entity));
+            if (!define_deferred_member_class(class_of(type), true))
+                complete_member_class(class_of(type));
         }
         uint64_t size = size_of_type(type);
         if (record.kind == Type::Kind::ClassType && !size &&

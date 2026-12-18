@@ -283,17 +283,16 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             bool ambiguous = false;
             if (!entity_table[t.entity].details().size)
                 return of_form(Sequence::Form::Unknown);
-            if (!base_step(class_or_none(t.entity), class_of(f.entity),
-                           ambiguous))
+            if (!base_step(class_or_none(to), class_of(from), ambiguous))
                 return of_form(Sequence::Form::Bad);
             OwnedArray<sema::Field> steps;
             if (ambiguous ||
-                !nonvirtual_path(class_of(t.entity), class_of(f.entity), steps))
+                !nonvirtual_path(class_of(to), class_of(from), steps))
                 return of_form(Sequence::Form::Unknown);
             /* [over.ics.rank]/4.4.3 and /4.4.6 order these as /4.4.4
                and /4.4.5 order D* to B*: the derived class first */
-            s.base_from = t.entity;
-            s.base_to = f.entity;
+            s.base_from = class_of(t.entity);
+            s.base_to = class_of(f.entity);
             return s;
         }
         return of_form(Sequence::Form::Unknown);
@@ -358,7 +357,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         s.qualification_after =
             static_cast<bool>(target_pointee.cv().without(pointee.cv()));
         if (fp.kind == Type::Kind::ClassType)
-            s.base_from = fp.entity;
+            s.base_from = class_of(fp.entity);
         return s;
     }
     /* [conv.ptr]/3: "A prvalue of type "pointer to cv D", where D is a
@@ -371,12 +370,12 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         bool ambiguous = false;
         require_complete(declared_or_none(fp.entity));
         if (!entity_table[fp.entity].details().size || !cv_kept ||
-            !base_step(class_or_none(fp.entity), class_of(tp.entity),
+            !base_step(class_or_none(pointee), class_of(target_pointee),
                        ambiguous))
             return of_form(Sequence::Form::Bad);
         s.ambiguous_base = ambiguous;
-        s.base_from = fp.entity;
-        s.base_to = tp.entity;
+        s.base_from = class_of(fp.entity);
+        s.base_to = class_of(tp.entity);
         return s;
     }
     /* [diff.lex]/3: a string literal to char*, wchar_t* and so on (the
@@ -457,7 +456,7 @@ AnalysisResult SemanticAnalysis::converting_specializations(
                              entity_table[from.entity].details().size) ||
                             (from.kind == Type::Kind::Fundamental &&
                              a.evaluation == Constness::NotConstant)) &&
-                           to.size();
+                           to.byte_size();
     const RefusedConversion asked = {.to = to,
                                      .from = a.type,
                                      .category = a.category,
@@ -485,14 +484,13 @@ SemanticAnalysis::ConversionSequence
 SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
                                  bool user_defined)
 {
-    const struct Type t = type_table[to.unqualified()];
-    const Optional<sema::Class> c1_class = as_class(t.entity);
+    const Optional<sema::Class> c1_class = as_class(to);
     if (!c1_class)
         return of_form(Sequence::Form::Unknown);
     const sema::Class c1 = c1_class.value();
     const struct Type y = type_table[a.type.unqualified()];
     if (y.kind == Type::Kind::ClassType) {
-        const Optional<sema::Class> c2_class = as_class(y.entity);
+        const Optional<sema::Class> c2_class = as_class(a.type);
         if (!c2_class)
             return of_form(Sequence::Form::Unknown);
         const sema::Class c2 = c2_class.value();
@@ -502,7 +500,7 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
             return s;
         bool ambiguous = false;
         require_complete(c2);
-        if (c2.size() && base_step(c2, c1, ambiguous)) {
+        if (c2.complete() && base_step(c2, c1, ambiguous)) {
             /* /6: the sequence all the same; ill-formed once selected */
             s.ambiguous_base = ambiguous;
             s.identity = false;
@@ -593,8 +591,8 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
                 s.ambiguous_base = ambiguous;
                 s.identity = false;
                 s.rank = 2;
-                s.base_from = c2;
-                s.base_to = c1;
+                s.base_from = class_of(c2);
+                s.base_to = class_of(c1);
             }
         } else {
             /* /5.1.2, /5.3.2, /5.4.1: only a user-defined conversion binds */
@@ -819,8 +817,8 @@ SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
     if (c != owner) {
         s.identity = false;
         s.rank = 2;
-        s.base_from = c;
-        s.base_to = owner;
+        s.base_from = class_of(c);
+        s.base_to = class_of(owner);
     }
     return s;
 }

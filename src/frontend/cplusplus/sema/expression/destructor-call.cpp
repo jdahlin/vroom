@@ -327,9 +327,9 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             if (nominated.scalar) {
                 qualifier = nominated.scalar;
                 scope = nominated.entity;
-                in_scope = !scope.global() || nominated.global;
+                in_scope = !scope.is_global() || nominated.global;
             } else {
-                if (nominated.entity.global() ||
+                if (nominated.entity.is_global() ||
                     entity_table[nominated.entity].kind !=
                         Entity::Kind::ClassType)
                     return not_supported_because(

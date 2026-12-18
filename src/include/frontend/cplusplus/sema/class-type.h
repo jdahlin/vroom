@@ -168,9 +168,11 @@ class Class : public Declared
     Optional<const DynamicClass &> dynamic_record() const;
     /* false for one given up after an error */
     bool declared() const;
+    /* this class, none for one given up after an error */
+    Optional<Class> if_declared() const;
     /* [class.mem]/6: defined, with its size known */
     bool complete() const;
-    uint64_t size() const;
+    uint64_t byte_size() const;
     bool is_union() const;
     /* [abi:definitions] dynamic class: it has a virtual function or a
        virtual base, so a virtual table pointer */
@@ -182,6 +184,15 @@ class Class : public Declared
     bool destructor_is_deleted() const;
     bool destructor_is_user_provided() const;
     bool aggregate() const;
+    /* a constructor entity or a constructor template */
+    bool has_constructors() const;
+    /* default-initializing an object of it calls no constructor: its
+       default constructor is trivial and can be used anywhere */
+    bool constructs_nothing() const;
+    /* [class.temporary]/3: a copy or move constructor not deleted, each of
+       those trivial, and a trivial destructor: an object of it is passed as
+       its bytes and destroyed by nothing */
+    bool trivial() const;
     /* none while it has none declared, implicitly or not */
     Optional<Function> destructor() const;
     Constructors constructors() const;

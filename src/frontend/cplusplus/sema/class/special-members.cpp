@@ -96,9 +96,9 @@ bool SemanticAnalysis::ignored_by_overload_resolution(sema::Function f) const
 {
     const Entity &x = entity_table[f];
     return x.implicit && x.deleted &&
-           (is_special_member(class_of(x.enclosing), f,
+           (is_special_member(x.enclosing.to_class(), f,
                               ImplicitMember::MoveConstructor) ||
-            is_special_member(class_of(x.enclosing), f,
+            is_special_member(x.enclosing.to_class(), f,
                               ImplicitMember::MoveAssignment));
 }
 

@@ -612,7 +612,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
        scope */
     if (r == AnalysisResult::WellFormed &&
         type_table[t.unqualified()].kind == Type::Kind::ClassType) {
-        const sema::Class c = class_of(type_table[t.unqualified()].entity);
+        const sema::Class c = class_of(t);
         if (c.is_lambda() && c.index().index() >= entities_before) {
             Optional<sema::Scope> fn = optional_scope(saved_scope);
             while (fn &&
@@ -622,7 +622,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                clang mangles S<int>::$_0: no function) */
             EntityIndex owner = entity_table[ft.entity].enclosing;
             if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
-                entity_table[c].enclosing = owner;
+                entity_table[c].enclosing = scope_at(owner);
             else if (fn)
                 entity_table[c].enclosing = saved_scope;
         }

@@ -272,7 +272,7 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
     QualifiedType category, OwnedArray<SemanticIndex> &statements,
     bool constant, bool equality_compatible, SemanticIndex &block)
 {
-    const sema::Class c = class_of(type_table[category.unqualified()].entity);
+    const sema::Class c = class_of(category);
     const char *name = "equivalent";
     if (comparison_category(category) == 1)
         name = "equal";
@@ -356,14 +356,14 @@ int SemanticAnalysis::comparison_category(QualifiedType t)
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return 0;
-    const sema::Class c = class_of(k.entity);
+    const sema::Class c = class_of(t);
     sema::Scope scope = c.enclosing();
     uint32_t std_name = tokens.files.identifiers.intern("std", 3) + 1;
     /* in namespace std, perhaps in an inline namespace of it */
-    while (!scope.global() && is_namespace(declared_or_none(scope)) &&
+    while (!scope.is_global() && is_namespace(declared_or_none(scope)) &&
            scope.name() && scope.name() != std_name)
         scope = scope.parent();
-    if (scope.global() || !scope.namespace_scope())
+    if (scope.is_global() || !scope.namespace_scope())
         return 0;
     uint32_t n = c.name();
     if (n == tokens.files.identifiers.intern("strong_ordering", 15) + 1)
@@ -603,8 +603,8 @@ bool SemanticAnalysis::defaulted_member_equality(sema::Class c, SyntaxElement d,
     function_parameters.clear();
     AnalysisResult r = declarator(current_declaration, d, type, m);
     in_member_declarator = false;
-    if (r != AnalysisResult::WellFormed || !m.has_id || !m.qualifier.global() ||
-        !m.operator_function || m.aligned ||
+    if (r != AnalysisResult::WellFormed || !m.has_id ||
+        !m.qualifier.is_global() || !m.operator_function || m.aligned ||
         (m.implemented != PreprocessingOpOrPunc::EqualEqual &&
          m.implemented != PreprocessingOpOrPunc::ExclamationEqual &&
          m.implemented != PreprocessingOpOrPunc::Spaceship) ||
@@ -645,7 +645,7 @@ SemanticAnalysis::defaulted_comparison_class(sema::Function f)
         e.name != operator_name(PreprocessingOpOrPunc::Spaceship))
         return {};
     if (entity_table[e.enclosing].kind == Entity::Kind::ClassType)
-        return class_or_none(e.enclosing);
+        return e.enclosing.as_class();
     auto parameters = type_table.parameters(e.type.unqualified());
     if (parameters.size() != 2)
         return {};

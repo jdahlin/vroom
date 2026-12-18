@@ -56,8 +56,7 @@ bool SemanticAnalysis::parameter_destructor_unusable(
 {
     if (type_table[parameter.unqualified()].kind != Type::Kind::ClassType)
         return false;
-    const sema::Class sub =
-        class_of(type_table[parameter.unqualified()].entity);
+    const sema::Class sub = class_of(parameter);
     if (entity_table[sub].kind != Entity::Kind::ClassType)
         return false;
     return temporary_destructor_unusable(sub);
@@ -106,34 +105,30 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
         if (from_pt.cv().without(to_pt.cv()))
             return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                               "expr.dynamic.cast");
-        EntityIndex src = type_table[from_pt.unqualified()].entity;
-        require_complete(declared_or_none(src));
+        const sema::Class src = class_of(from_pt);
+        require_complete(src);
         /* [expr.dynamic.cast]/1: a pointer to a complete class (one never
            defined and of no template) */
-        if (!entity_table[src].defined &&
-            entity_table[src].kind == Entity::Kind::ClassType &&
-            !templated_class(class_of(src)) &&
-            !depends_on_template_parameter(entity_table[src].type))
+        if (!src.defined() && src.declared() && !templated_class(src) &&
+            !depends_on_template_parameter(src.type()))
             return ill_formed(n, "a dynamic_cast of an incomplete class",
                               "expr.dynamic.cast");
-        if (!entity_table[src].defined)
+        if (!src.defined())
             return not_supported_because(
                 n, "expr.dynamic.cast",
                 "a dynamic_cast involving an incomplete class");
         if (!to_void) {
-            EntityIndex dst = type_table[to_pt.unqualified()].entity;
-            require_complete(declared_or_none(dst));
-            if (!entity_table[dst].defined)
+            const sema::Class dst = class_of(to_pt);
+            require_complete(dst);
+            if (!dst.defined())
                 return not_supported_because(
                     n, "expr.dynamic.cast",
                     "a dynamic_cast involving an incomplete class");
             bool ambiguous = false;
-            if (src == dst ||
-                base_step(class_or_none(src), class_of(dst), ambiguous))
+            if (src == dst || base_step(src, dst, ambiguous))
                 return explicit_conversion(n, to, m, CastKind::Static);
         }
-        Optional<sema::Class> source = as_class(src);
-        if (!source || !source->polymorphic())
+        if (!src.declared() || !src.polymorphic())
             return ill_formed(
                 n, "the operand of a runtime dynamic_cast shall be polymorphic",
                 "expr.dynamic.cast");
@@ -196,18 +191,16 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     if (m.type.cv().without(referenced.cv()))
         return ill_formed(n, "dynamic_cast cannot cast away qualifiers",
                           "expr.dynamic.cast");
-    const EntityIndex src = type_table[m.type.unqualified()].entity;
-    EntityIndex dst = type_table[referenced.unqualified()].entity;
-    require_complete(declared_or_none(src));
-    require_complete(declared_or_none(dst));
-    if (!entity_table[src].defined || !entity_table[dst].defined)
+    const sema::Class src = class_of(m.type), dst = class_of(referenced);
+    require_complete(src);
+    require_complete(dst);
+    if (!src.defined() || !dst.defined())
         return ill_formed(n, "a dynamic_cast to or from an incomplete class",
                           "expr.dynamic.cast");
     bool ambiguous = false;
-    if (src == dst || base_step(class_or_none(src), class_of(dst), ambiguous))
+    if (src == dst || base_step(src, dst, ambiguous))
         return explicit_conversion(n, to, m, CastKind::Static);
-    Optional<sema::Class> source = as_class(src);
-    if (!source || !source->polymorphic())
+    if (!src.declared() || !src.polymorphic())
         return ill_formed(
             n, "the operand of a runtime dynamic_cast shall be polymorphic",
             "expr.dynamic.cast");
@@ -663,7 +656,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             closures.keep(n.index());
             AnalysisResult r = deduced_class(n, ct, deduced);
             if (r == AnalysisResult::WellFormed)
-                r = class_conversion(n, class_of(index_of(deduced)), m);
+                r = class_conversion(n, deduced->to_class(), m);
             return r;
         }
     }
@@ -1862,7 +1855,7 @@ SyntaxElement SemanticAnalysis::address_of_overload_set(SyntaxElement e)
         size_t errors = diagnostics.error_count;
         if (nested_name_specifier(first_element(named.elements()))
                     .into(scope) == AnalysisResult::WellFormed &&
-            !scope.entity.global() && diagnostics.error_count == errors)
+            !scope.entity.is_global() && diagnostics.error_count == errors)
             x = lookup_qualified(
                 scope.entity,
                 tokens.identifier(last_element(named.elements()).token()),
@@ -2083,8 +2076,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                called ([class.static.mfct]/2) */
             bool related =
                 from && (index_of(named_in) == from->index() ||
-                         base_step(class_or_none(from->index()),
-                                   class_of(index_of(named_in)), ambiguous));
+                         base_step(from, named_in->to_class(), ambiguous));
             if (ambiguous)
                 return not_supported_because(
                     n, "temp.mem",
@@ -2105,9 +2097,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             /* [class.access.base]/5: named in the class the callee's
                nested-name-specifier names (a using-declaration there
                gave the member its access) */
-            return member_template_call(
-                n, declared_of(index_of(held)), implied, arguments, early,
-                as_written, written_at, m, class_or_none(qualified_in));
+            return member_template_call(n, declared_of(index_of(held)), implied,
+                                        arguments, early, as_written,
+                                        written_at, m, qualified_in.as_class());
         }
         adl_template_found = false;
         {
@@ -2497,7 +2489,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             as_written = written;
         return member_template_call(n, declared_of(held), object, arguments,
                                     early, as_written, written_at, m,
-                                    class_or_none(through));
+                                    through.as_class());
     }
     if (r != AnalysisResult::WellFormed)
         return r;
@@ -2642,11 +2634,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         /* [over.call.func]/3: an unqualified call in a member function:
            the implied object argument is (*this) */
         const Optional<sema::Class> from = current_class();
-        const sema::Class in = class_of(entity_table[set[0]].enclosing);
+        const sema::Class in = entity_table[set[0]].enclosing.to_class();
         bool ambiguous = false;
-        if (from &&
-            (in == from->index() ||
-             base_step(class_or_none(from->index()), in, ambiguous)) &&
+        if (from && (in == from->index() || base_step(from, in, ambiguous)) &&
             !ambiguous) {
             ExpressionMeaning self;
             VTRY_SET(r, this_pointer(semantics[f.node].at, self));
@@ -2903,7 +2893,7 @@ AnalysisResult SemanticAnalysis::member_callee(
         if (tokens.identifier(name) ==
             operator_name(PreprocessingOpOrPunc::Equal)) {
             VTRY(declared,
-                 named_assignment_operators(class_of(scope.entity), callee));
+                 named_assignment_operators(scope.entity.to_class(), callee));
         }
         x = lookup_qualified(scope.entity, tokens.identifier(name),
                              LookupFilter::Any);
@@ -4144,7 +4134,7 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
     if (pointer.kind != Type::Kind::Pointer)
         return AnalysisResult::WellFormed;
     EntityIndex from = type_table[pointer.operand.unqualified()].entity;
-    sema::Scope to = scope_at(entity_table[member].enclosing);
+    sema::Scope to = entity_table[member].enclosing;
     if (!from || !is_class_entity(from) || from == to || !is_class_entity(to))
         return AnalysisResult::WellFormed;
     ExpressionMeaning m;
@@ -4156,7 +4146,7 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
         type_table.pointer_to(QualifiedType::make(
             entity_table[to].type.unqualified(), pointer.operand.cv())),
         cv_none);
-    VTRY(r, pointer_to_base(at, class_of(from), class_of(to), type, m));
+    VTRY(r, pointer_to_base(at, class_of(from), to.to_class(), type, m));
     object = m.node;
     return AnalysisResult::WellFormed;
 }
@@ -4429,7 +4419,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     if (called && !entity_table[called].constexpr_ &&
         !(entity_table[called].virtual_ &&
           tokens.files.behavior.edition >= StandardEdition::Cplusplus20) &&
-        !(entity_table[called].enclosing &&
+        !(!entity_table[called].enclosing.is_global() &&
           entity_table[entity_table[called].enclosing].details().lambda) &&
         !(entity_table[called].details().gnu_builtin_row &&
           gnu_builtin_at(entity_table[called].details().gnu_builtin_row).fold !=
@@ -4591,7 +4581,7 @@ SemanticAnalysis::ellipsis_argument(SyntaxRef n, ExpressionMeaning &e,
            (C++03's non-POD one above covers it) */
         if (!builtin_call && !deferred_comparison &&
             argument_type.kind == Type::Kind::ClassType &&
-            !class_trivially_copyable(class_of(argument_type.entity))) {
+            !class_trivially_copyable(class_of(e.type))) {
             if (tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
                 VTRY(r, extension_used(DiagnosticId::SemaNonTrivialVarargs,
                                        n.first_token(), ""));
@@ -4609,8 +4599,7 @@ SemanticAnalysis::ellipsis_argument(SyntaxRef n, ExpressionMeaning &e,
             argument_type.entity && !instantiation_depth && !substituting) {
             bool any = false, usable = false;
             OwnedArray<sema::Function> constructors;
-            const sema::Class argument_type_class =
-                class_of(argument_type.entity);
+            const sema::Class argument_type_class = class_of(e.type);
             every_constructor(argument_type_class, constructors);
             for (sema::Function k : constructors)
                 if (copy_or_move_constructor(argument_type_class,
@@ -4628,8 +4617,8 @@ SemanticAnalysis::ellipsis_argument(SyntaxRef n, ExpressionMeaning &e,
         }
         if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||
-            !class_trivially_copyable(class_of(argument_type.entity)) ||
-            !passable_through_ellipsis(class_of(argument_type.entity)))
+            !class_trivially_copyable(class_of(e.type)) ||
+            !passable_through_ellipsis(class_of(e.type)))
             return not_supported_because(
                 n, "expr.call", "an ellipsis argument of an unhandled type");
         return AnalysisResult::WellFormed;
@@ -4769,7 +4758,7 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
     /* an earlier default member initializer made it immediate */
     if (!function_state.function && owner && entity_table[owner].immediate)
         return AnalysisResult::WellFormed;
-    if (owner && entity_table[owner].enclosing &&
+    if (owner && !entity_table[owner].enclosing.is_global() &&
         entity_table[entity_table[owner].enclosing].details().lambda &&
         !entity_table[owner].immediate) {
         entity_table[owner].immediate = true;

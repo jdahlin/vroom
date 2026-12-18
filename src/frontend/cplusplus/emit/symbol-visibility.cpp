@@ -163,8 +163,9 @@ Optional<SymbolVisibility> VisibilityRules::of_entity(EntityIndex e) const
         /* -fvisibility-inlines-hidden: an inline function is hidden; a
            member function whatever its class says, one at namespace
            scope unless its namespace has a visibility attribute */
-        bool member = x.enclosing && analysis.entity_table[x.enclosing].kind ==
-                                         Entity::Kind::ClassType;
+        bool member =
+            !x.enclosing.is_global() &&
+            analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType;
         /* [impl.clang]: a member of an explicitly instantiated class
            specialization whose class has a visibility attribute (the
            template's or the instantiation's) keeps it, inline or not */

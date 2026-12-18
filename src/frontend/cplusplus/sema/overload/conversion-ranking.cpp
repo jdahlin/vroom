@@ -257,10 +257,10 @@ int SemanticAnalysis::compare_standard_conversions(
             return 1;
         if (a.base_to && b.base_to && a.base_to != b.base_to) {
             bool ambiguous = false;
-            bool a_derived = static_cast<bool>(base_step(
-                class_or_none(a.base_to), class_of(b.base_to), ambiguous));
-            bool b_derived = static_cast<bool>(base_step(
-                class_or_none(b.base_to), class_of(a.base_to), ambiguous));
+            bool a_derived =
+                static_cast<bool>(base_step(a.base_to, *b.base_to, ambiguous));
+            bool b_derived =
+                static_cast<bool>(base_step(b.base_to, *a.base_to, ambiguous));
             return prefer(a_derived, b_derived);
         }
     }
@@ -271,10 +271,10 @@ int SemanticAnalysis::compare_standard_conversions(
     if (a.base_to && a.base_to == b.base_to && a.base_from && b.base_from &&
         a.base_from != b.base_from) {
         bool ambiguous = false;
-        bool a_derived = static_cast<bool>(base_step(
-            class_or_none(a.base_from), class_of(b.base_from), ambiguous));
-        bool b_derived = static_cast<bool>(base_step(
-            class_or_none(b.base_from), class_of(a.base_from), ambiguous));
+        bool a_derived =
+            static_cast<bool>(base_step(a.base_from, *b.base_from, ambiguous));
+        bool b_derived =
+            static_cast<bool>(base_step(b.base_from, *a.base_from, ambiguous));
         return prefer(b_derived, a_derived);
     }
     return 0;

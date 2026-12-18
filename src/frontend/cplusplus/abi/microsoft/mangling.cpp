@@ -448,7 +448,7 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
     const char *name = "";
     if (x.name)
         name = pp.files.identifiers.spelling(x.name - 1, &length);
-    bool main = !x.enclosing && x.kind == Entity::Kind::Function &&
+    bool main = x.enclosing.is_global() && x.kind == Entity::Kind::Function &&
                 length == 4 && !memcmp(name, "main", 4);
     if (x.c_language_linkage || main) {
         common::buffer_append(out, name, length);
@@ -456,8 +456,9 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
     }
     if (x.linkage_of_name != Entity::Linkage::External)
         return false;
-    bool member = x.enclosing && analysis.entity_table[x.enclosing].kind ==
-                                     Entity::Kind::ClassType;
+    bool member =
+        !x.enclosing.is_global() &&
+        analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType;
     for (EntityIndex scope = x.enclosing; scope;
          scope = analysis.entity_table[scope].enclosing) {
         const Entity &s = analysis.entity_table[scope];

@@ -169,8 +169,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     AnalysisResult r = AnalysisResult::WellFormed;
     if (member) {
         bool ambiguous = false;
-        const sema::Class c =
-            class_of(type_table[range.type.unqualified()].entity);
+        const sema::Class c = class_of(range.type);
         EntityIndex e = class_member_lookup(c, name, ambiguous);
         if (ambiguous || entity_table[e].kind != Entity::Kind::Function)
             /* a member template, a data member, a type */
@@ -467,9 +466,10 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                ([basic.lookup.classref]), and if both find at least one
                declaration, begin-expr and end-expr are range.begin() and
                range.end(), respectively;" */
-            const sema::Class c = class_of(record.entity);
+            const sema::Class c = class_of(range.type);
             require_complete(c);
-            if (entity_table[c].kind != Entity::Kind::ClassType || !c.size())
+            if (entity_table[c].kind != Entity::Kind::ClassType ||
+                !c.complete())
                 return not_supported_because(
                     n, "stmt.ranged",
                     "a range of an incomplete or unanalysed class");

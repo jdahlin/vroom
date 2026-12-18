@@ -25,7 +25,7 @@ EntityIndex next_enclosing_function(const Entities &table, EntityIndex f)
     EntityIndex k = table[f].enclosing;
     if (!k || table[k].kind != Entity::Kind::ClassType)
         return 0;
-    while (table[k].enclosing &&
+    while (!table[k].enclosing.is_global() &&
            table[table[k].enclosing].kind == Entity::Kind::ClassType)
         k = table[k].enclosing;
     return enclosing_function(table, k);
@@ -138,8 +138,8 @@ bool ItaniumMangler::local_name_scope(EntityIndex function)
     const Entity &f = analysis.entity_table[function];
     size_t length = 0;
     const char *identifier = spelling(f.name, &length);
-    bool is_main =
-        !f.enclosing && length == 4 && !memcmp(identifier, "main", 4);
+    bool is_main = f.enclosing.is_global() && length == 4 &&
+                   !memcmp(identifier, "main", 4);
 
     enc.write(Terminal::ZLocalName);
     /* [impl.clang] a constructor or destructor as a context is the
@@ -189,7 +189,8 @@ bool ItaniumMangler::local_name(EntityIndex e, EntityIndex function)
             EntityIndex other{i - 1};
             if (function < other &&
                 table[other].kind == Entity::Kind::Variable &&
-                !table[other].automatic && table[other].enclosing &&
+                !table[other].automatic &&
+                !table[other].enclosing.is_global() &&
                 table[table[other].enclosing].kind ==
                     Entity::Kind::BlockScope &&
                 enclosing_function(table, other) == function)

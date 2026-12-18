@@ -488,7 +488,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
         type_table.parameters(callee.unqualified());
     auto destroyed_class = [&](QualifiedType t) {
         const struct Type &k = type_table[t.unqualified()];
-        return k.kind == Type::Kind::ClassType && destroys(class_of(k.entity));
+        return k.kind == Type::Kind::ClassType && destroys(class_of(t));
     };
     for (uint32_t i = 0; i < x.parameter_count; i++) {
         if (!musttail_similar(mine[i], theirs[i]))
@@ -714,7 +714,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                                                         ExpressionMeaning &m,
                                                         bool ambiguity_is_error)
 {
-    const sema::Class cls = class_of(type_table[m.type.unqualified()].entity);
+    const sema::Class cls = class_of(m.type);
     require_complete(cls);
     /* [expr.const]: a class not complete has no conversion function */
     if (!cls.defined() && !cls.instantiated() &&

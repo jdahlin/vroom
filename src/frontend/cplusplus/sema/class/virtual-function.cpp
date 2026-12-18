@@ -79,7 +79,7 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
     sema::Class c, sema::Function e) const
 {
     CheckedSpan<const QualifiedType> p = signature(e).parameters();
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     bool unrelated = false;
@@ -100,7 +100,7 @@ bool SemanticAnalysis::base_step_accessible(sema::Field step)
 {
     sema::Scope c = scope_at(step.enclosing());
     return step.access() == Access::Public || scope_of(current_class()) == c ||
-           in_friend_of(class_of(c));
+           in_friend_of(c.to_class());
 }
 
 /*
@@ -159,8 +159,7 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
     if (!entity_table[dt.entity].details().size &&
         !entity_table[dt.entity].defined)
         return false;
-    Optional<sema::Class> derived = as_class(dt.entity),
-                          base = as_class(bt.entity);
+    Optional<sema::Class> derived = as_class(dc), base = as_class(bc);
     OwnedArray<sema::Field> steps;
     if (!derived || !base ||
         !single_nonvirtual_path(derived.value(), base.value()) ||
@@ -190,7 +189,7 @@ Optional<sema::Class> SemanticAnalysis::returned_class(sema::Function f) const
     const struct Type &k = type_table[r.operand.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return {};
-    return class_or_none(k.entity);
+    return class_or_none(r.operand);
 }
 
 /* the offset in class c, laid out, of its base class base, reached by
@@ -641,7 +640,7 @@ Optional<sema::Field> SemanticAnalysis::primary_base_choice(sema::Class c) const
     for (sema::Base specifier : c.bases()) {
         if (entity_table[specifier].virtual_base)
             continue;
-        Optional<sema::Class> base = as_class(base_class_of(specifier));
+        Optional<sema::Class> base = base_class_of(specifier).if_declared();
         if (base && base->dynamic())
             return field_of(specifier);
     }
@@ -655,7 +654,7 @@ bool SemanticAnalysis::primary_chain_has(sema::Class k, sema::Class v) const
         Optional<const DynamicClass &> d = dynamic_of(at->index());
         if (!d || !d->primary_base)
             return false;
-        at = as_class(base_class_of(d->primary_base));
+        at = base_class_of(d->primary_base).if_declared();
         if (d->primary_is_virtual && at && at.value() == v)
             return true;
     }
@@ -729,7 +728,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     /* the virtual bases allocated with the primary base chain */
     Optional<sema::Class> primary_class;
     if (primary)
-        primary_class = as_class(base_class_of(primary.value()));
+        primary_class = base_class_of(primary.value()).if_declared();
     auto allocated_with_primary = [&](sema::Class v) {
         return primary_class &&
                ((primary_virtual && primary_class.value() == v) ||
@@ -924,8 +923,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                 optional_scope(vtable_returns[d.first_slot + use]);
             Optional<bool> unchanged = true;
             if (returned && expected)
-                unchanged = returned_at_start(
-                    returned.value(), class_of(index_of(expected)), c, primary);
+                unchanged = returned_at_start(returned.value(),
+                                              expected->to_class(), c, primary);
             if (!unchanged)
                 return not_supported_because(
                     v.declaration, "class.virtual",
@@ -1293,9 +1292,8 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
                class: nothing to adjust) */
             if (!returned || scope_of(returned) == expected)
                 continue;
-            vtable_return_adjustments[slot] =
-                static_cast<int64_t>(base_path_offset(
-                    returned.value(), class_of(index_of(expected))));
+            vtable_return_adjustments[slot] = static_cast<int64_t>(
+                base_path_offset(returned.value(), expected->to_class()));
         }
     }
 }

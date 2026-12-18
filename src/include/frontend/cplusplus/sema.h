@@ -996,6 +996,13 @@ class EntityDetailsPointer
     Optional<EntityDetails &> details;
 };
 
+} // namespace cplusplus
+
+#include "frontend/cplusplus/sema/scope-type.h"
+
+namespace cplusplus
+{
+
 struct Entity {
     /* [basic.link]/2 */
     enum class Linkage : uint8_t {
@@ -1063,7 +1070,7 @@ struct Entity {
     uint32_t name = 0;
     /* the entity whose scope the name is declared in (a namespace, a
        class, a function); 0 at global namespace scope */
-    EntityIndex enclosing = 0;
+    sema::Scope enclosing;
     QualifiedType type;
     /* the declaration that held the name (declaration() sets it), 0 if
        not known: a refusal of a use of the name gives it
@@ -3099,6 +3106,12 @@ class SemanticAnalysis
     Optional<sema::Class> as_class(EntityIndex e) const;
     /* e, which is known to be a class (checked) */
     sema::Class class_of(EntityIndex e) const;
+    sema::Class class_of(sema::Class) const = delete;
+    sema::Class class_of(sema::Scope) const = delete;
+    Optional<sema::Class> as_class(sema::Class) const = delete;
+    Optional<sema::Class> as_class(sema::Scope) const = delete;
+    Optional<sema::Class> class_or_none(sema::Class) const = delete;
+    Optional<sema::Class> class_or_none(sema::Scope) const = delete;
     /* the other handles (sema/function.h, variable.h, ...) */
     /* the index a handle holds, 0 for none: for callers not yet typed */
     template <class Handle>
@@ -3228,7 +3241,7 @@ class SemanticAnalysis
     /* the scope e is declared in */
     sema::Scope declaring_scope(EntityIndex e) const
     {
-        return scope_at(entity_table[e].enclosing);
+        return entity_table[e].enclosing;
     }
     /* the function type of e, a function */
     sema::FunctionType signature(EntityIndex e) const
@@ -3249,6 +3262,11 @@ class SemanticAnalysis
     sema::Scope scope_of(Optional<sema::Class> c) const;
     /* the class t is the type of, complete or not */
     Optional<sema::Class> as_class(QualifiedType t) const;
+    /* the class t is the type of, known to be one (also one given up
+       after an error) */
+    sema::Class class_of(QualifiedType t) const;
+    /* class_or_none of the entity of type t: none when it has none */
+    Optional<sema::Class> class_or_none(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */
     Optional<sema::Enum> as_enumeration(EntityIndex e) const;
     /* the enumeration t is the type of, complete or not */
@@ -3463,8 +3481,6 @@ class SemanticAnalysis
     /* class c declares a constructor template not deleted on its first
        declaration (a user-declared constructor, [impl.clang]) */
     bool has_user_constructor_template(sema::Class c) const;
-    /* class c has a constructor entity or a constructor template */
-    bool has_constructors(sema::Class c) const;
     /* whether entity e has a name and it is spelled text */
     bool named(sema::Declared e, const char *text) const;
     /* class x's non-static data members, in declaration order
@@ -3513,9 +3529,6 @@ class SemanticAnalysis
     {
         return x.is_token() && syntax_parser.keyword_of(tokens[x.token()]) == k;
     }
-    /* whether a class is trivially copyable and has a trivial destructor:
-       its objects are copied as their bytes, passed in registers */
-    bool trivial_class(sema::Class c) const;
     /* [abi:calls]: whether class c is passed and returned as C's struct,
        not "non-trivial for the purposes of calls" (ext/clang/class-traits.cpp,
        with [impl.clang] trivial_abi) */
@@ -3591,7 +3604,6 @@ class SemanticAnalysis
     /* C++03 ([class.ctor]/5 there): the implicit default constructor
        would be trivial, whatever makes its definition ill-formed */
     bool trivial_default_constructor(sema::Class c) const;
-    bool constructs_nothing(sema::Class c) const;
     bool copies_bytes(sema::Class c) const;
     /* [expr.const]: the value of the integer, enumeration or bool expression
        n when its evaluation is a constant expression; false: it is not
@@ -11741,7 +11753,7 @@ class SemanticAnalysis
         QualifiedType target;
         /* a derived-to-base Conversion ([over.best.ics]/6, [conv.ptr]/3):
            its classes */
-        EntityIndex base_from = 0, base_to = 0;
+        Optional<sema::Class> base_from, base_to;
         /* a user-defined conversion sequence: the converting constructor
            ([over.ics.user]/1) */
         EntityIndex function = 0;

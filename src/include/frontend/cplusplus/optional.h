@@ -71,6 +71,10 @@ template <typename T> class Optional
         check_present(present);
         return stored;
     }
+    constexpr T operator*() const
+    {
+        return value();
+    }
     constexpr T value_or(T otherwise) const
     {
         if (present)
@@ -122,6 +126,10 @@ template <typename Tag> class Optional<TableIndex<Tag>>
         check_present(has_value());
         return stored;
     }
+    constexpr IndexType operator*() const
+    {
+        return value();
+    }
     constexpr IndexType value_or(IndexType otherwise) const
     {
         if (has_value())
@@ -162,6 +170,10 @@ class Optional<T>
     {
         check_present(has_value());
         return stored;
+    }
+    T operator*() const
+    {
+        return value();
     }
     T value_or(T otherwise) const
     {

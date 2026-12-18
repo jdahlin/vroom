@@ -146,8 +146,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     op != PreprocessingOpOrPunc::Arrow;
     for (const ExpressionMeaning &e : operands)
         if (builtins && class_operand(e))
-            builtins = converts_to_non_class(
-                class_of(type_table[e.type.unqualified()].entity), logical);
+            builtins = converts_to_non_class(class_of(e.type), logical);
     /* [over.match.oper], Table 15: a=b, a[b] and (by [over.call.object]) a(b)
        have member candidates alone: a of class type */
     bool member_only = op == PreprocessingOpOrPunc::Equal ||
@@ -218,7 +217,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 members_looked_up = false;
         }
         if (members_looked_up) {
-            const sema::Class c = class_of(t1.entity);
+            const sema::Class c = class_of(operand(0).type);
             /* ([temp.inst]/1: a specialization whose implicit
                instantiation this declaration found ill-formed) */
             InstantiationRef made = entity_table[c].instantiation;
@@ -831,7 +830,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            class that assigns its bytes (class_assignment), of the base
            class subobject where a using-declaration named a base's */
         if (x.enclosing != object_class)
-            VTRY_SET(r, to_base(at, class_of(x.enclosing), operands[0], false,
+            VTRY_SET(r, to_base(at, x.enclosing.to_class(), operands[0], false,
                                 true));
         return AnalysisResult::WellFormed;
     }
@@ -853,7 +852,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         bool by_using = x.nonstatic_member && x.enclosing != object_class &&
                         entity_table.bound_by_using(object_class, x.name);
         if (by_using)
-            VTRY_SET(r, to_base(at, class_of(x.enclosing), e, false, true));
+            VTRY_SET(r, to_base(at, x.enclosing.to_class(), e, false, true));
         ExpressionMeaning address;
         address.type =
             QualifiedType::make(type_table.pointer_to(e.type), cv_none);
@@ -870,7 +869,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 QualifiedType::make(type_table.pointer_to(base), cv_none);
             VTRY_SET(r,
                      pointer_to_base(at, class_of(object_class),
-                                     class_of(x.enclosing), pointer, address));
+                                     x.enclosing.to_class(), pointer, address));
         }
         object = address.node;
         member = index_of(f);
@@ -1064,7 +1063,7 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
             return true;
         scope = scope_at(o->entity);
     } else {
-        while (!scope.global() && !scope.namespace_scope())
+        while (!scope.is_global() && !scope.namespace_scope())
             scope = scope.parent();
     }
     EntityIndex g = entity_table.find(

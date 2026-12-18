@@ -35,7 +35,7 @@ inline bool Variable::static_member() const
 inline bool Variable::parameter() const
 {
     Scope s = enclosing();
-    return !s.global() && current_analysis().entity_table[s].parameter_scope;
+    return !s.is_global() && current_analysis().entity_table[s].parameter_scope;
 }
 inline void VariableDeclaration::declare_nonstatic_member() const
 {

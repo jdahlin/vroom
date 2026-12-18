@@ -123,7 +123,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
        too: refused when a scope around it has the name) */
     bool microsoft_outer = false;
     if (tokens.files.behavior.microsoft_extensions)
-        for (sema::Scope outer = declaring_scope(space); !outer.global();
+        for (sema::Scope outer = declaring_scope(space); !outer.is_global();
              outer = outer.parent())
             if (entity_table.find(outer, name))
                 microsoft_outer = true;
@@ -177,7 +177,7 @@ SemanticAnalysis::friend_member_template(sema::Class c, TemplateDeclaration n,
     VTRY_VALUE(ns,
                nested_name_specifier(first_element(elaborated.elements(1))));
     Optional<sema::Declared> prior = {};
-    if (!ns.entity.global() && !ns.dependent && elaborated.size() == 3 &&
+    if (!ns.entity.is_global() && !ns.dependent && elaborated.size() == 3 &&
         first_element(elaborated.elements(2)).is_identifier() &&
         entity_table[ns.entity].kind == Entity::Kind::ClassType)
         prior = declared_or_none(entity_table.find(
@@ -786,7 +786,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                 if (!in_namespace &&
                     entity_table[target].kind == Entity::Kind::ClassType &&
                     entity_table[target].details().lambda)
-                    return closure_member_friend(n, c, class_of(target));
+                    return closure_member_friend(n, c, target.to_class());
                 uint32_t number = 0, first = 0;
                 sema::Scope scope;
                 VTRY(tr, template_parameter_scope(n, parameters, target, 0,

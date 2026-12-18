@@ -174,8 +174,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
         op == PreprocessingOpOrPunc::Equal &&
         type_table[record.operand.unqualified()].kind ==
             Type::Kind::ClassType) {
-        const sema::Class c =
-            class_of(type_table[record.operand.unqualified()].entity);
+        const sema::Class c = class_of(record.operand);
         if (entity_table[c].kind == Entity::Kind::ClassType) {
             require_complete(c);
             if (class_trivially_copyable(c)) {
@@ -346,7 +345,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
             "an assignment to a class type whose entity is not a class");
     const sema::Class c = c_class.value();
     require_complete(c);
-    if (!c.size())
+    if (!c.complete())
         return ill_formed(n,
                           "if the left operand is of class type, the class "
                           "shall be complete",

@@ -127,7 +127,7 @@ SemanticAnalysis::member_class_definition(const TemplateMemberDefinition &o,
        last record of the chain) */
     if (o.outer_record &&
         member_class_of_member_template(o.definition, 0, name))
-        return class_or_none(specialization);
+        return specialization;
     SyntaxRef only = sole_decl_specifier(o.definition);
     if (!out_of_class_class_member(only, name))
         return {};
@@ -1391,11 +1391,11 @@ Optional<sema::Class> SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
     unsupported.resize(u);
     if (r != AnalysisResult::WellFormed || scope.dependent || scope.global)
         return {};
-    if (scope.entity.global() ||
+    if (scope.entity.is_global() ||
         entity_table[scope.entity].kind != Entity::Kind::ClassType ||
         !entity_table[scope.entity].details().size)
         return {};
-    return class_or_none(scope.entity);
+    return scope.entity.as_class();
 }
 
 /*
@@ -1429,7 +1429,7 @@ SemanticAnalysis::defined_special_member(sema::Class specialization,
     if (d && (declared_by(declared_of(d), o.definition) ||
               declared_by(declared_of(d), o.declaration)))
         return function_or_none(d);
-    for (sema::Function k : constructors_of(class_of(specialization)))
+    for (sema::Function k : constructors_of(specialization))
         if (declared_by(declared_of(k), o.definition) ||
             declared_by(declared_of(k), o.declaration))
             return function_or_none(k);
@@ -1818,8 +1818,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                 return member_definition_unsupported(o.declaration, recorded,
                                                      refusals_before);
         }
-        defined = index_of(
-            defined_special_member(class_of(index_of(owner)), o, name));
+        defined = index_of(defined_special_member(owner->to_class(), o, name));
         if (!defined) {
             uint32_t lookup_id = member_definition_lookup_id(o, name);
             /* (the overload this definition is the member's) */

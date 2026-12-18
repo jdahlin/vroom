@@ -5,7 +5,7 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_SCOPE_TYPE_H
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_SCOPE_TYPE_H
 
-#include "frontend/cplusplus/sema/declared-type.h"
+#include "frontend/cplusplus/sema/node-type.h"
 
 namespace cplusplus
 {
@@ -45,7 +45,7 @@ class Scope : public Node
     {
         return a.id == b.id;
     }
-    bool global() const
+    bool is_global() const
     {
         return !id;
     }
@@ -57,6 +57,10 @@ class Scope : public Node
     bool namespace_scope() const;
     /* [basic.scope.class] */
     bool class_scope() const;
+    /* the class it is, known to be one (also one given up after an error) */
+    Class to_class() const;
+    /* the class it is, none for a namespace */
+    Optional<Class> as_class() const;
     /* this namespace scope, or the innermost namespace enclosing it */
     Scope innermost_namespace() const;
     /* [namespace.def]/7: this scope, or where it is an inline namespace the
@@ -85,6 +89,7 @@ class Scope : public Node
   private:
     friend class cplusplus::SemanticAnalysis;
     friend class Declared;
+    friend class cplusplus::Entities;
     friend class Namespace;
     friend class Class;
 };

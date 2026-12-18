@@ -513,7 +513,7 @@ bool SemanticAnalysis::aggregate_value_stored(sema::Class c,
             n.type.unqualified() != c.type().unqualified())
             return false;
     }
-    return trivial_class(c);
+    return c.trivial();
 }
 
 /*
@@ -561,8 +561,8 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
         const struct Type &of = type_table[item.type.unqualified()];
         if (of.kind != Type::Kind::ClassType && of.kind != Type::Kind::Array)
             continue;
-        if (of.kind == Type::Kind::ClassType &&
-            trivial_class(class_of(of.entity)))
+        if (const Optional<sema::Class> c = as_class(item.type);
+            c && c->trivial())
             continue;
         /* [dcl.init]/6.3: a zero-initialized array of scalars or trivial
            classes (int field[33] of a {}) */
@@ -572,7 +572,7 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
             while (e->kind == Type::Kind::Array)
                 e = &type_table[e->operand.unqualified()];
             if (e->kind != Type::Kind::ClassType ||
-                trivial_class(class_of(e->entity)))
+                class_of(e->entity).trivial())
                 continue;
         }
         /* [dcl.init]/17.6.1, [class.copy.elision]/1: a prvalue of the
@@ -610,10 +610,9 @@ SemanticAnalysis::default_array_initialization(TokenIndex at, sema::Field m,
         bound *= inner.bound;
         et = inner.operand;
     }
-    const struct Type &er = type_table[et.unqualified()];
-    if (er.kind != Type::Kind::ClassType ||
-        !has_constructors(class_of(er.entity)) ||
-        constructs_nothing(class_of(er.entity)))
+    const Optional<sema::Class> element = as_class(et);
+    if (!element || !element->has_constructors() ||
+        element->constructs_nothing())
         return AnalysisResult::WellFormed;
     /* (the bound and element read before subobject and the pointer type
        add types, which may move record) */
@@ -702,8 +701,8 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
             VTRY(r, anonymous_member_initializers(at, class_of(inner),
                                                   designated, made));
         } else if (record.kind == Type::Kind::ClassType &&
-                   has_constructors(class_of(record.entity)) &&
-                   !constructs_nothing(class_of(record.entity)) &&
+                   class_of(record.entity).has_constructors() &&
+                   !class_of(record.entity).constructs_nothing() &&
                    !anonymous.is_union()) {
             /* [class.base.init]/9.3: default-initialized, constructed in
                place as an ordinary member is (clang's unnamed struct) */
@@ -742,8 +741,8 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
     const struct Type record = type_table[type.unqualified()];
     SyntaxRef init = entity_table[e].details().default_initializer;
     /* before the analysis, which may move the tables */
-    bool constructed = record.kind == Type::Kind::ClassType &&
-                       has_constructors(class_of(record.entity));
+    const Optional<sema::Class> record_class = as_class(type);
+    const bool constructed = record_class && record_class->has_constructors();
     ExpressionMeaning object;
     VTRY(r, subobject(at, e, object));
     InitializedValue value;
@@ -769,7 +768,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
     {
         ScopedValue<TokenIndex> horizon(
             lookup_horizon,
-            member_initializer_horizon(class_of(e.enclosing())));
+            member_initializer_horizon((e.enclosing()).to_class()));
         ScopedValue member(initialized_member, e);
         ScopedValue own_access(unrelated_access_context, false);
         r = initializer(init, type, value);
@@ -811,8 +810,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
     /* [dcl.init]/8.2: value-initialization by a trivial default
        constructor zero-initializes the member itself, also one that
        cannot be copied (std::atomic<int> a{}) */
-    if (constructed &&
-        !aggregate_value_stored(class_of(record.entity), value.node) &&
+    if (constructed && !aggregate_value_stored(*record_class, value.node) &&
         semantics[value.node].kind == SemanticNode::Kind::Zero &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
         entity_table.set(entity_table[e], &EntityDetails::initializer_throws,
@@ -820,22 +818,19 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
         statement = subobject_store(object, type, at, value.node, true);
         return AnalysisResult::WellFormed;
     }
-    if (constructed &&
-        !aggregate_value_stored(class_of(record.entity), value.node) &&
+    if (constructed && !aggregate_value_stored(*record_class, value.node) &&
         semantics[value.node].kind == SemanticNode::Kind::Call &&
         semantics[value.node].category == ValueCategory::Prvalue &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
         statement = subobject_store(object, type, at, value.node, true);
         return AnalysisResult::WellFormed;
     }
-    if (constructed &&
-        !aggregate_value_stored(class_of(record.entity), value.node) &&
+    if (constructed && !aggregate_value_stored(*record_class, value.node) &&
         aggregate_built_in_place(value.node)) {
         statement = subobject_store(object, type, at, value.node, true);
         return AnalysisResult::WellFormed;
     }
-    if (constructed &&
-        !aggregate_value_stored(class_of(record.entity), value.node) &&
+    if (constructed && !aggregate_value_stored(*record_class, value.node) &&
         (semantics[value.node].kind != SemanticNode::Kind::Construct ||
          semantics[value.node].as<SemanticNode::Kind::Construct>().object()))
         /* [dcl.init]/17.6.1: a prvalue of the class, or no constructor
@@ -858,8 +853,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
                              EntityDetails::InitializerException::MayThrow);
     }
     unsupported.resize(unsupported_before);
-    if (constructed &&
-        !aggregate_value_stored(class_of(record.entity), value.node)) {
+    if (constructed && !aggregate_value_stored(*record_class, value.node)) {
         /* [class.base.init]/9.1: the member's constructor, called on the
            member itself (the object of the construct node: 0 until now,
            as for a declared variable) */
@@ -1119,7 +1113,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         if (p.default_argument)
             has_defaults = true;
     }
-    if (!m.has_id || !m.qualifier.global() || m.aligned ||
+    if (!m.has_id || !m.qualifier.is_global() || m.aligned ||
         (m.gnu_flags & (GnuFlag::Packed | GnuFlag::Used)))
         return not_supported_because(
             declaration, "class.ctor",
@@ -1444,7 +1438,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
     in_member_declarator = false;
     if (r != AnalysisResult::WellFormed)
         return r;
-    if (!m.has_id || !m.qualifier.global() || function_qualified() ||
+    if (!m.has_id || !m.qualifier.is_global() || function_qualified() ||
         m.aligned || m.gnu_flags)
         return not_supported_because(
             n, "dcl.fct.def.default",
@@ -1648,13 +1642,13 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(sema::Class c,
        function shall match the implicit declaration's: a cv-qualified
        copy assignment differs */
     if (m.has_id && m.operator_function &&
-        m.implemented == PreprocessingOpOrPunc::Equal && m.qualifier.global() &&
-        function_cv)
+        m.implemented == PreprocessingOpOrPunc::Equal &&
+        m.qualifier.is_global() && function_cv)
         return ill_formed(n,
                           "an explicitly defaulted copy assignment operator "
                           "shall not be cv-qualified",
                           "dcl.fct.def.default");
-    if (!m.has_id || !m.qualifier.global() || function_cv || m.aligned ||
+    if (!m.has_id || !m.qualifier.is_global() || function_cv || m.aligned ||
         !m.operator_function || m.implemented != PreprocessingOpOrPunc::Equal)
         return not_supported_because(
             n, "dcl.fct.def.default",
@@ -2040,10 +2034,10 @@ AnalysisResult SemanticAnalysis::construct(
                 bool ambiguous = false;
                 if (o.kind == Type::Kind::ClassType &&
                     (o.entity == from ||
-                     base_step(class_or_none(o.entity), class_of(from),
+                     base_step(class_or_none(p.operand), class_of(from),
                                ambiguous)) &&
                     (o.entity == c ||
-                     base_step(c, class_of(o.entity), ambiguous)))
+                     base_step(c, class_of(p.operand), ambiguous)))
                     continue;
             }
         }
@@ -2164,7 +2158,7 @@ AnalysisResult SemanticAnalysis::construct(
         object_class = {};
     VTRY(allowed,
          member_access_allowed(at.first_token(), declared_of(index_of(chosen)),
-                               class_or_none(object_class)));
+                               object_class.as_class()));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
     if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
         ((arguments.empty() && cxx03_default_used(cls)) ||
@@ -2613,6 +2607,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         base = alias.entity;
                 }
                 named_base = base;
+                const Optional<sema::Class> base_class = as_class(base);
                 if (base)
                     for (sema::Base b : c.bases())
                         if (b.cls() == base)
@@ -2621,8 +2616,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                    ambiguous because it designates both a direct non-virtual
                    base class and an inherited virtual base class, the
                    mem-initializer is ill-formed." */
-                if (e && !entity_table[e].virtual_base &&
-                    virtual_base_of(c, class_of(base)))
+                if (e && !entity_table[e].virtual_base && base_class &&
+                    virtual_base_of(c, *base_class))
                     return ill_formed_at_token(
                         id,
                         "if a mem-initializer-id is ambiguous because it "
@@ -2631,13 +2626,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         "mem-initializer is ill-formed",
                         "class.base.init");
                 /* [class.base.init]/2: "a direct or virtual base" */
-                if (!e && base &&
-                    entity_table[base].kind == Entity::Kind::ClassType)
-                    e = index_of(virtual_base_of(c, class_of(base)));
-                if (!e && base &&
-                    entity_table[base].kind == Entity::Kind::ClassType) {
+                if (!e && base_class)
+                    e = index_of(virtual_base_of(c, *base_class));
+                if (!e && base_class) {
                     bool ambiguous = false;
-                    if (base_step(c, class_of(base), ambiguous))
+                    if (base_step(c, *base_class, ambiguous))
                         return ill_formed_at_token(
                             id,
                             "a mem-initializer-id shall name a direct or "
@@ -2789,14 +2782,14 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         "class.base.init");
             }
             if (record.kind == Type::Kind::ClassType &&
-                has_constructors(class_of(record.entity))) {
+                class_of(type).has_constructors()) {
                 /* [class.base.init]/7: direct-initialization: a constructor */
                 OwnedArray<ExpressionMeaning> arguments;
                 OwnedArray<SyntaxElement> listed_arguments;
                 SyntaxElement braced = written.braced_list();
                 if (!braced && written.list &&
                     written.list.is(SyntaxKind::BracedInitList)) {
-                    bool use_list = is_aggregate(class_of(record.entity));
+                    bool use_list = is_aggregate(class_of(type));
                     /* (a constructor template may take the list too) */
                     if (!use_list && !entity_table[record.entity]
                                           .details()
@@ -2805,8 +2798,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                            non-copy/move constructor initializes via its
                            implicit copy/move constructor from {a, b} */
                         use_list = true;
-                        for (EntityIndex cf :
-                             constructors_of(class_of(record.entity))) {
+                        for (EntityIndex cf : constructors_of(class_of(type))) {
                             if (entity_table[cf].implicit)
                                 continue;
                             uint32_t np = signature(cf).parameter_count();
@@ -2866,7 +2858,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                     }
                     /* [dcl.init.list]/3.4: store the value of an aggregate
                        member. A base's tail padding can hold derived members. */
-                    const sema::Class record_class = class_of(record.entity);
+                    const sema::Class record_class = class_of(type);
                     bool stored =
                         aggregate_value_stored(record_class, listed.node);
                     /* (an aggregate base's bytes are stored whole where
@@ -3057,17 +3049,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         source.type.unqualified() != type.unqualified() &&
                         type_table[source.type.unqualified()].kind ==
                             Type::Kind::ClassType &&
-                        derived_from(
-                            class_of(
-                                type_table[source.type.unqualified()].entity),
-                            class_of(record.entity)))
-                        VTRY_SET(read,
-                                 to_base(first_token(init),
-                                         class_of(record.entity), source));
+                        derived_from(class_of(source.type), class_of(type)))
+                        VTRY_SET(read, to_base(first_token(init),
+                                               class_of(type), source));
                     const Entity &base = entity_table[record.entity];
                     if (record.kind != Type::Kind::ClassType ||
                         source.type.unqualified() != type.unqualified() ||
-                        !copies_bytes(class_of(record.entity)) ||
+                        !copies_bytes(class_of(type)) ||
                         base.details().data_size != base.object_size())
                         return not_supported_because(
                             item, "class.base.init",
@@ -3201,12 +3189,12 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             !(user_provided &&
               entity_table[record.entity].details().anonymous_object ==
                   subobjects[i]) &&
-            default_constructor_deleted(class_of(record.entity))) {
+            default_constructor_deleted(class_of(declared))) {
             /* its default constructor is deleted ([class.default.ctor]/2),
                the deleted function called ([dcl.fct.def.delete]/2); C++03
                has none: [impl.clang] the subobject's class is ill-formed
                instead */
-            if (cxx03_default_used(class_of(record.entity)))
+            if (cxx03_default_used(class_of(declared)))
                 continue;
             return ill_formed(current_declaration,
                               "a subobject's default constructor, which is "
@@ -3220,7 +3208,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         if (record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].details().anonymous_object ==
                 subobjects[i] &&
-            has_constructors(class_of(record.entity))) {
+            class_of(declared).has_constructors()) {
             /* [class.union.anon]/1: an anonymous union's members belong to
                the class: its default member initializers run here.
                Before C++20 a constexpr constructor must initialize one
@@ -3251,15 +3239,15 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                             "a constexpr constructor that leaves an anonymous "
                             "union uninitialized before C++20");
                 }
-            VTRY(r, anonymous_member_initializers(at, class_of(record.entity),
+            VTRY(r, anonymous_member_initializers(at, class_of(declared),
                                                   designated, initialized[i]));
             continue;
         }
         /* [class.default.ctor]/3: default-initialized through a trivial
            X() = default, it is left as it is */
-        if (record.kind != Type::Kind::ClassType ||
-            !has_constructors(class_of(record.entity)) ||
-            constructs_nothing(class_of(record.entity)))
+        const Optional<sema::Class> member_class = as_class(declared);
+        if (!member_class || !member_class->has_constructors() ||
+            member_class->constructs_nothing())
             continue;
         ExpressionMeaning object;
         VTRY(r, subobject(at, field_of(subobjects[i]), object));
@@ -3337,7 +3325,7 @@ AnalysisResult SemanticAnalysis::subobject(TokenIndex at, sema::Field e,
 void SemanticAnalysis::construction_order(sema::Class c,
                                           OwnedArray<sema::Field> &order) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return;
     /* [class.base.init]/13.1: "First, and only for the constructor of the
@@ -3472,7 +3460,7 @@ void SemanticAnalysis::subobject_classes(sema::Class c,
                                          OwnedArray<sema::Class> &out,
                                          bool with_empty_arrays) const
 {
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return;
     for (sema::Class base : cls->virtual_base_classes())
@@ -3491,8 +3479,8 @@ void SemanticAnalysis::subobject_classes(sema::Class c,
         }
         if (empty && !with_empty_arrays)
             continue;
-        if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
-            out.append(class_of(type_table[t.unqualified()].entity));
+        if (const Optional<sema::Class> element = as_class(t))
+            out.append(*element);
     }
 }
 
@@ -3538,7 +3526,7 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(sema::Class c,
                 return false;
         return true;
     }
-    Optional<sema::Class> cls = as_class(c);
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     for (sema::Field field : cls->data_members())
@@ -3635,7 +3623,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(sema::Class c,
         const struct Type &r = type_table[t.unqualified()];
         /* (a zero-length array has no element to destroy: clang accepts
            it, [impl.clang]) */
-        if (r.kind == Type::Kind::ClassType && destroys(class_of(r.entity)) &&
+        if (r.kind == Type::Kind::ClassType && destroys(class_of(t)) &&
             flexible)
             return ill_formed(n,
                               "a flexible array member of a type with "
@@ -4113,7 +4101,7 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
         from.node =
             expression_node(SemanticNode::Kind::Entity, from, at, p.index());
         if (kind.kind == Type::Kind::ClassType &&
-            !trivial_class(class_of(kind.entity))) {
+            !class_of(declared).trivial()) {
             from.node = semantics.with(
                 from.node, [&](SemanticNode &changed) { changed.op = 1; });
             nodes.append(from.node);
@@ -4441,7 +4429,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
         QualifiedType et;
         if (flattened_array(type, elements, et) &&
             type_table[et.unqualified()].kind == Type::Kind::ClassType &&
-            !copies_bytes(class_of(type_table[et.unqualified()].entity))) {
+            !copies_bytes(class_of(et))) {
             QualifiedType from_et =
                 QualifiedType::make(et.unqualified(), et.cv() | from.type.cv());
             /* [class.copy.ctor]/14: "if the member is an array, each
@@ -4475,7 +4463,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
             continue;
         }
         if (record.kind == Type::Kind::ClassType &&
-            !copies_bytes(class_of(record.entity))) {
+            !copies_bytes(class_of(type))) {
             OwnedArray<ExpressionMeaning> arguments;
             arguments.append(from);
             InitializedValue value;
@@ -4530,8 +4518,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(sema::Class c, SyntaxRef n,
         }
         if (record.kind == Type::Kind::ClassType &&
             entity_table[e].field == UINT32_MAX &&
-            (!entity_table[e].virtual_base ||
-             empty_class(class_of(record.entity))))
+            (!entity_table[e].virtual_base || empty_class(class_of(type))))
             /* an empty base: no bytes */
             continue;
         VTRY_SET(r, operand_value(n, from));
@@ -4663,7 +4650,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
         /* [dcl.fct.def.default]/1: out-of-class = default for a constructor
            or destructor (e.g. X::X() = default; X::~X() = default;) */
         EntityIndex f = last_declared;
-        const sema::Class c = class_of(entity_table[f].enclosing);
+        const sema::Class c = entity_table[f].enclosing.to_class();
         /* [dcl.fct.def.default]/2: of the implicit declaration's type */
         if (signature(f).variadic())
             return ill_formed(definition,
@@ -4700,7 +4687,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            destructors for its class subobjects. A trivial destructor
            has no entity. */
         OwnedArray<sema::Class> subobjects;
-        subobject_classes(class_of(f.enclosing), subobjects);
+        subobject_classes(f.enclosing.to_class(), subobjects);
         for (sema::Class sub : subobjects) {
             Optional<sema::Function> dtor = sub.destructor();
             if (!dtor || entity_table[dtor.value()].constexpr_)
@@ -4741,7 +4728,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            exception, the object's destructor is invoked": the class's own
            destructor is potentially invoked, not its subobjects'
            ([class.base.init]/12) */
-        const sema::Class owner = class_of(g.enclosing);
+        const sema::Class owner = g.enclosing.to_class();
         if (destructor_deleted(owner))
             return worse(result,
                          ill_formed(definition,
@@ -4762,7 +4749,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            type is potentially invoked ([class.dtor])": one that is deleted
            makes the definition ill-formed ([dcl.fct.def.delete]/2) */
         OwnedArray<sema::Class> subobjects;
-        const sema::Class g_class = class_of(g.enclosing);
+        const sema::Class g_class = g.enclosing.to_class();
         subobject_classes(g_class, subobjects, false);
         for (sema::Class sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
@@ -4856,8 +4843,8 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         if (p.default_argument)
             added_defaults = true;
     VTRY_SET(r, refuse_unapplied_attributes(n, m));
-    EntityIndex c = m.qualifier;
-    if (!c || !m.has_id || m.aligned ||
+    const sema::Scope c = m.qualifier;
+    if (c.is_global() || !m.has_id || m.aligned ||
         (m.gnu_flags & (GnuFlag::Packed | GnuFlag::Used)))
         return not_supported_because(
             n, "dcl.fct.def.general",
@@ -4899,7 +4886,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
            and cv-qualifiers (its cv-qualifier-seq is const here, unlike a
            constructor's or destructor's) */
         e = overload_of_type(
-            declared_or_none(own_conversion_functions(class_of(c))), type,
+            declared_or_none(own_conversion_functions(c.to_class())), type,
             function_cv, function_ref);
     } else if (tokens.identifier(m.id) != entity_table[c].name) {
         /* [class.ctor]/1, [class.dtor]/1: a constructor's declarator-id
@@ -4930,7 +4917,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         /* [temp.inst]/15: a specialization's declaration whose
            noexcept-specifier is not instantiated yet (C++17 puts it in the
            type) is the one whose definition has the other */
-        for (sema::Function k : constructors_of(class_of(c))) {
+        for (sema::Function k : constructors_of(c.to_class())) {
             bool pending_spec =
                 entity_table[k].exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown &&
@@ -4950,7 +4937,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
                                resolved_exceptions(m.exceptions, type, {}),
                                constexpr_specified, inline_specified));
     if (added_defaults && !conversion && !m.destructor) {
-        VTRY_SET(r, added_special_defaults(n, class_of(c), function_of(e)));
+        VTRY_SET(r, added_special_defaults(n, c.to_class(), function_of(e)));
     }
     return special_member_body(n, body);
 }
@@ -5028,14 +5015,14 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, sema::Class c,
 {
     QualifiedType type = c.type();
     require_complete(c);
-    if (!c.size() && !c.defined() && substituting)
+    if (!c.complete() && !c.defined() && substituting)
         /* /1: "the specified type shall not be an incomplete type" but
            void (a substitution failure: requires { std::tuple_size<T>(); }) */
         return ill_formed(n, "a type conversion to an incomplete class",
                           "expr.type.conv");
     /* ([temp.inst]/1: a specialization whose implicit instantiation this
        declaration found ill-formed, reported there) */
-    if (!c.size()) {
+    if (!c.complete()) {
         InstantiationRef made = entity_table[c].instantiation;
         if (made && instantiations[made].class_ill_formed &&
             instantiations[made].failed_in == current_declaration)
@@ -5095,7 +5082,7 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
 {
     QualifiedType type = c.type();
     require_complete(c);
-    if (!c.size())
+    if (!c.complete())
         return not_supported_because(
             n, "expr.type.conv",
             "a direct initialization of a class with no size");

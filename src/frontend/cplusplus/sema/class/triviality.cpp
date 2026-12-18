@@ -24,15 +24,16 @@ bool SemanticAnalysis::trivial_default_constructor(sema::Class c) const
     return trivially_declared(c, ImplicitMember::DefaultConstructor);
 }
 
-/* whether default-initializing an object of class c calls no constructor:
-   its default constructor is trivial and can be used anywhere */
-bool SemanticAnalysis::constructs_nothing(sema::Class c) const
+bool sema::Class::constructs_nothing() const
 {
+    const SemanticAnalysis &analysis = current_analysis();
     OwnedArray<sema::Function> members;
-    special_members(c, ImplicitMember::DefaultConstructor, members);
-    return trivial_member(c, ImplicitMember::DefaultConstructor) &&
+    analysis.special_members(
+        *this, SemanticAnalysis::ImplicitMember::DefaultConstructor, members);
+    return analysis.trivial_member(
+               *this, SemanticAnalysis::ImplicitMember::DefaultConstructor) &&
            (members.empty() ||
-            entity_table[members[0]].access == Access::Public);
+            analysis.entity_table[members[0]].access == Access::Public);
 }
 
 /* [class.copy.ctor]/11: whether each copy and move constructor of class c is
@@ -78,7 +79,7 @@ bool SemanticAnalysis::elided_destructor(sema::Function d) const
     if (!x.constexpr_ || x.deleted || x.virtual_ ||
         x.special != Entity::SpecialMember::Destructor)
         return false;
-    sema::Class cls = class_of(x.enclosing);
+    sema::Class cls = x.enclosing.to_class();
     if (cls.base_classes().begin() != cls.base_classes().end())
         return false;
     for (sema::Field field : cls.data_members()) {
@@ -86,7 +87,7 @@ bool SemanticAnalysis::elided_destructor(sema::Function d) const
         while (type_table[t.unqualified()].kind == Type::Kind::Array)
             t = type_table[t.unqualified()].operand;
         if (type_table[t.unqualified()].kind == Type::Kind::ClassType &&
-            destroys(class_of(type_table[t.unqualified()].entity)))
+            destroys(class_of(t)))
             return false;
     }
     for (DeclarationIndex k = x.first_declaration; k;
@@ -109,20 +110,20 @@ bool SemanticAnalysis::elided_destructor(sema::Function d) const
     return false;
 }
 
-/* [class.temporary]/3: a class with a copy or move constructor that is not
-   deleted, each of those trivial, and a trivial destructor: an object of it
-   is passed as its bytes and destroyed by nothing */
-bool SemanticAnalysis::trivial_class(sema::Class c) const
+bool sema::Class::trivial() const
 {
+    const SemanticAnalysis &analysis = current_analysis();
     OwnedArray<sema::Function> members;
-    special_members(c, ImplicitMember::CopyConstructor, members);
-    special_members(c, ImplicitMember::MoveConstructor, members);
-    bool available = entity_table[c].bytewise_construction, trivial = true;
+    analysis.special_members(
+        *this, SemanticAnalysis::ImplicitMember::CopyConstructor, members);
+    analysis.special_members(
+        *this, SemanticAnalysis::ImplicitMember::MoveConstructor, members);
+    bool available = entity().bytewise_construction, all_trivial = true;
     for (sema::Function f : members) {
         available |= !f.deleted();
-        trivial &= f.deleted() || entity_table[f].trivial;
+        all_trivial &= f.deleted() || analysis.entity_table[f].trivial;
     }
-    return available && trivial && !destroys(c);
+    return available && all_trivial && !analysis.destroys(*this);
 }
 
 /*

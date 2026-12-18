@@ -96,7 +96,7 @@ EntityIndex Entities::find_c_linkage(uint32_t name, Entity::Kind kind) const
         EntityIndex at = c_linkage[i - 1];
         const Entity &e = entries[at];
         if (at.index() < count && e.kind == kind &&
-            (!e.enclosing ||
+            (e.enclosing.is_global() ||
              entries[e.enclosing].kind == Entity::Kind::NamespaceEntity) &&
             (!found || at < found))
             found = at;
@@ -184,7 +184,7 @@ EntityIndex Entities::make(Entity::Kind kind, uint32_t name,
     Entity e;
     e.kind = kind;
     e.name = name;
-    e.enclosing = enclosing;
+    e.enclosing = sema::Scope(sema::indexed, enclosing);
     records.append(e);
     return EntityIndex{(records.size() - 1)};
 }
@@ -222,7 +222,7 @@ void Entities::add_declaration(EntityIndex e, SyntaxRef node)
     else
         record.first_declaration = index;
     record.last_declaration = index;
-    if (!record.enclosing ||
+    if (record.enclosing.is_global() ||
         records[record.enclosing].kind != Entity::Kind::ClassType)
         visible_changes++;
 }

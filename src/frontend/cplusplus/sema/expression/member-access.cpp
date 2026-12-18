@@ -51,9 +51,8 @@ bool SemanticAnalysis::this_outside_local_class() const
     if (pointee.kind != Type::Kind::ClassType ||
         pointee.entity == scope_of(defining_class))
         return false;
-    for (sema::Scope s =
-             scope_at(entity_table[scope_of(defining_class)].enclosing);
-         !s.global(); s = s.parent()) {
+    for (sema::Scope s = entity_table[scope_of(defining_class)].enclosing;
+         !s.is_global(); s = s.parent()) {
         if (entity_table[s].kind == Entity::Kind::Function)
             return entity_table[s].enclosing == pointee.entity;
         if (s == pointee.entity)
@@ -164,7 +163,7 @@ bool SemanticAnalysis::trivial_zero_initialized(sema::Class c)
             continue;
         const struct Type &t = type_table[m.type.unqualified()];
         if (t.kind == Type::Kind::ClassType &&
-            !trivial_zero_initialized(class_of(t.entity)))
+            !trivial_zero_initialized(class_of(m.type)))
             return false;
     }
     return true;
@@ -258,7 +257,7 @@ SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
            subobject (accessible() above already checked access to the member
            through object_class, including public using-declarations of private
            base members, [class.access.base]/5) */
-        VTRY(r, to_base(at, class_of(x.enclosing), m, false, true));
+        VTRY(r, to_base(at, x.enclosing.to_class(), m, false, true));
     }
     if (x.kind == Entity::Kind::Variable && x.nonstatic_member) {
         /* [expr.ref]/6.2: "If E2 is a non-static data member and the type
@@ -473,7 +472,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
     bool ambiguous = false;
     /* [class.union.anon]/1: a member of an anonymous union is one of the
        class whose member its unnamed object is */
-    EntityIndex member_of = entity_table[e].enclosing;
+    sema::Class member_of = entity_table[e].enclosing.to_class();
     while (entity_table[member_of].details().anonymous_object) {
         EntityIndex object = entity_table[member_of].details().anonymous_object;
         if (!entity_table[object].nonstatic_member) {
@@ -486,14 +485,13 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
             m = variable;
             return AnalysisResult::WellFormed;
         }
-        member_of = entity_table[object].enclosing;
+        member_of = entity_table[object].enclosing.to_class();
     }
     Optional<sema::Class> cls = current_class();
     if (!cls)
         cls = defining_class;
     bool of_current = cls && (member_of == cls->index() ||
-                              base_step(class_or_none(cls->index()),
-                                        class_of(member_of), ambiguous));
+                              base_step(cls, member_of, ambiguous));
     ExpressionMeaning object;
     /* (a local class's member declaration has no this: [expr.prim.this]/3) */
     if ((!has_this_object() || !of_current || this_outside_local_class()) &&
@@ -568,7 +566,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
         if (function_state.this_entity && !of_current && !unevaluated &&
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member && cls && !cls->is_lambda() &&
-            lexically_enclosed_in(cls.value(), class_of(member_of)))
+            lexically_enclosed_in(cls.value(), member_of))
             return ill_formed_at_token(
                 at,
                 "a non-static data member can be used only as part of a "
@@ -594,7 +592,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member &&
             ((cls->index() == member_of && !instantiation_depth) ||
-             derived_from(cls.value(), class_of(member_of))))
+             derived_from(cls.value(), member_of)))
             return ill_formed_at_token(
                 at, "invalid use of a member in a static member function",
                 "expr.prim.id");
@@ -607,8 +605,8 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
             entity_table[e].nonstatic_member &&
             !entity_table[e].details().next_overload && cls &&
             !cls->is_lambda() &&
-            lexically_enclosed_in(cls.value(), class_of(member_of)) &&
-            !derived_from(cls.value(), class_of(member_of)))
+            lexically_enclosed_in(cls.value(), member_of) &&
+            !derived_from(cls.value(), member_of))
             return ill_formed_at_token(
                 at,
                 "a non-static member function of an enclosing class called "
@@ -690,16 +688,15 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
         bool member_ambiguous = false;
         if (base_step(
                 class_or_none(type_table[object.type.unqualified()].entity),
-                class_of(index_of(naming)), through_ambiguous) &&
+                naming->to_class(), through_ambiguous) &&
             !through_ambiguous &&
-            base_step(naming, class_of(member_of), member_ambiguous) &&
+            base_step(naming, member_of, member_ambiguous) &&
             !member_ambiguous) {
             /* ([class.protected]/1: access is checked against the class
                of *this) */
             written_class = type_table[object.type.unqualified()].entity;
             ScopedValue<bool> to_naming(implicit_member_object, true);
-            VTRY_SET(r, to_base(at, class_of(index_of(naming)), object, false,
-                                true));
+            VTRY_SET(r, to_base(at, naming->to_class(), object, false, true));
         }
     }
     /* [class.member.lookup]/6: a non-static data member found in several
@@ -712,7 +709,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
         bool several = false;
         (void)base_step(
             class_or_none(type_table[object.type.unqualified()].entity),
-            class_of(member_of), several);
+            member_of, several);
         if (several)
             return ill_formed_at_token(
                 at,
@@ -848,7 +845,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     SyntaxElement op = access.first, member = access.second;
     bool arrow = op.is(PreprocessingOpOrPunc::Arrow);
     TokenIndex name = 0;
-    EntityIndex qual_class = {};
+    Optional<sema::Scope> qual_class;
     SyntaxElement qualifier;
     bool conversion_id = false;
     QualifiedType conversion_target;
@@ -955,7 +952,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         VTRY(qr,
              nested_name_specifier(qualifier, false, false, optional_scope(c))
                  .into(qscope));
-        if (!qscope.global && !qscope.dependent && !qscope.entity.global() &&
+        if (!qscope.global && !qscope.dependent && !qscope.entity.is_global() &&
             entity_table[qscope.entity].kind == Entity::Kind::Enumeration) {
             /* [expr.ref]/6.2, [dcl.enum]/10: E1.Enum::e names the
                enumerator e, E1 evaluated first (TLI.ReciprocalEstimate::
@@ -975,14 +972,14 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         if (!qscope.dependent &&
             entity_table[c].kind == Entity::Kind::ClassType &&
             (qscope.global ||
-             (!qscope.entity.global() && entity_table[qscope.entity].kind ==
-                                             Entity::Kind::NamespaceEntity)))
+             (!qscope.entity.is_global() && entity_table[qscope.entity].kind ==
+                                                Entity::Kind::NamespaceEntity)))
             return ill_formed(n,
                               "a qualified member name of a namespace names "
                               "no member of the object's class",
                               "expr.ref");
         require_complete(declared_or_none(qscope.entity));
-        if (qscope.global || qscope.dependent || qscope.entity.global() ||
+        if (qscope.global || qscope.dependent || qscope.entity.is_global() ||
             entity_table[qscope.entity].kind != Entity::Kind::ClassType ||
             !entity_table[qscope.entity].details().size)
             return not_supported_because(n, "expr.ref",
@@ -1048,8 +1045,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                           "expr.ref");
     if (conversion_id) {
         EntityIndex written_class;
-        if (qual_class && qual_class != c) {
-            VTRY(br, to_base(member.first_token(), class_of(qual_class), m,
+        if (qual_class && qual_class->index() != c) {
+            VTRY(br, to_base(member.first_token(), qual_class->to_class(), m,
                              true, true));
         }
         if (qual_class)
@@ -1092,18 +1089,17 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     }
     Optional<sema::Scope> lookup_class = optional_scope(c);
     if (qual_class) {
-        if (qual_class != c) {
-            VTRY(br, to_base(name, class_of(qual_class), m, true, true));
+        if (qual_class->index() != c) {
+            VTRY(br, to_base(name, qual_class->to_class(), m, true, true));
         }
-        lookup_class = optional_scope(qual_class);
+        lookup_class = qual_class;
     }
     if (tokens.identifier(name) ==
         operator_name(PreprocessingOpOrPunc::Equal)) {
-        VTRY_SET(
-            r, named_assignment_operators(class_of(index_of(lookup_class)), n));
+        VTRY_SET(r, named_assignment_operators(lookup_class->to_class(), n));
     }
     bool ambiguous = false;
-    const sema::Class lookup_class_class = class_of(index_of(lookup_class));
+    const sema::Class lookup_class_class = lookup_class->to_class();
     EntityIndex e = class_member_lookup(lookup_class_class,
                                         tokens.identifier(name), ambiguous);
     if (ambiguous &&
@@ -1199,7 +1195,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
 bool SemanticAnalysis::lexically_enclosed_in(sema::Class inner,
                                              sema::Class outer) const
 {
-    for (sema::Scope c = inner.enclosing(); !c.global(); c = c.parent())
+    for (sema::Scope c = inner.enclosing(); !c.is_global(); c = c.parent())
         if (c == outer)
             return true;
     return false;
@@ -1470,7 +1466,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
     for (const MsPropertyAccessors &a : ms_properties)
         if (a.property == property)
             accessors = a;
-    const sema::Class c = class_of(entity_table[property].enclosing);
+    const sema::Class c = entity_table[property].enclosing.to_class();
     /* (the token after it: there is one, the end of the file's) */
     bool written = is_operator(tokens[end], PreprocessingOpOrPunc::Equal);
     uint32_t accessor = accessors.get;

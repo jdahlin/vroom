@@ -63,7 +63,7 @@ bool SemanticAnalysis::initializer_list_element(QualifiedType t,
 {
     if (!list_initializer_list(t))
         return false;
-    const sema::Class c = class_of(type_table[t.unqualified()].entity);
+    const sema::Class c = class_of(t);
     if (!c.instantiated())
         return false;
     const InstantiationRecord &inst =
@@ -180,7 +180,7 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
     QualifiedType element = target;
     if (t.kind == Type::Kind::ClassType) {
         if (!initializer_list_element(target, element))
-            return !overrides_element(list, class_of(t.entity));
+            return !overrides_element(list, class_of(target));
     } else if (t.kind == Type::Kind::Array) {
         element = t.operand;
     } else {
@@ -318,7 +318,7 @@ bool SemanticAnalysis::list_is_identity(SyntaxElement list,
         return false;
     bool ambiguous = false;
     return t.entity == x ||
-           base_step(class_or_none(t.entity), class_of(x), ambiguous);
+           base_step(class_or_none(e.type), class_of(x), ambiguous);
 }
 
 /*
@@ -730,8 +730,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                          .entity]
                             .details()
                             .size &&
-                        !is_aggregate(class_of(
-                            type_table[list_target.unqualified()].entity))) {
+                        !is_aggregate(class_of(list_target))) {
                         /* [over.ics.list]/2 (C++20): "If the initializer
                            list is a designated-initializer-list, a
                            conversion is only possible if the parameter has
@@ -804,8 +803,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                 tr.kind == Type::Kind::LvalueReference ||
                                 tr.kind == Type::Kind::RvalueReference;
                             bool bound_to_element = false;
-                            const sema::Class to_class = class_of(
-                                type_table[list_target.unqualified()].entity);
+                            const sema::Class to_class = class_of(list_target);
                             if (list_is_identity(written_arguments.value()[k],
                                                  to_class)) {
                                 /* [over.ics.list]/2: "the one required to
@@ -998,8 +996,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
                 return false;
             return entity_table[k].special ==
                        Entity::SpecialMember::Constructor &&
-                   copy_or_move_constructor(class_of(entity_table[k].enclosing),
-                                            function_of(k));
+                   copy_or_move_constructor(
+                       entity_table[k].enclosing.to_class(), function_of(k));
         };
         if (writing1 != writing2 && !cxx03 && !converting_copy(f1) &&
             !converting_copy(f2))
@@ -1169,8 +1167,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
               entity_table[x.function].enclosing ==
                   entity_table[y.function].enclosing) ||
              (y.template_index &&
-              derived_from(class_of(entity_table[x.function].enclosing),
-                           class_of(entity_table[y.function].enclosing))))) {
+              derived_from(entity_table[x.function].enclosing.to_class(),
+                           entity_table[y.function].enclosing.to_class())))) {
             CheckedSpan<const QualifiedType> p1 =
                 signature(x.function).parameters();
             CheckedSpan<const QualifiedType> p2 =
@@ -1268,7 +1266,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                 continue;
             /* an implicit member has no declaration: its class's */
             TokenIndex declared = declaring_token(declared_of(c.function));
-            if (!declared && entity_table[c.function].enclosing)
+            if (!declared && !entity_table[c.function].enclosing.is_global())
                 declared = declaring_token(
                     declared_of(entity_table[c.function].enclosing));
             SourceLocation here = tokens.location(declared);

@@ -46,7 +46,7 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
                           .is(SyntaxKind::DeclSpecifierSeq);
     bool constructor =
         member_of && declares_special_member(
-                         class_of(index_of(member_of)),
+                         member_of->to_class(),
                          first_element(definition.elements(lead + specifiers)));
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
@@ -294,7 +294,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     /* an operator function template (libc++'s byte& operator<<=(byte&,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
-    if (!m.has_id || !m.qualifier.global() ||
+    if (!m.has_id || !m.qualifier.is_global() ||
         (m.allocation != AllocationFunction::None && outer) ||
         function_qualified() ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
