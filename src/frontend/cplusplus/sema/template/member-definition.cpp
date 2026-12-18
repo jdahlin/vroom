@@ -657,6 +657,13 @@ bool SemanticAnalysis::member_name_pair(uint64_t key, bool insert)
     return false;
 }
 
+static bool token_is_ellipsis(const Token &t)
+{
+    return t.kind == TokenKind::OperatorOrPunctuator &&
+           preprocessing_op_or_punc_primary(t.op_or_punc) ==
+               PreprocessingOpOrPunc::Ellipsis;
+}
+
 bool SemanticAnalysis::member_writes_name(SyntaxElement member, uint32_t name)
 {
     /* OPTIMIZATION: a member asked about a third time is indexed */
@@ -1248,6 +1255,38 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             bool writes = member_writes_name(member, wanted);
             if (!writes)
                 continue;
+            /* [temp.spec.partial]: a partial specialization of the member
+               (template<class T> struct Y<T*>) declares no new template */
+            bool specialization = false, declares = false;
+            for (TokenIndex t = member.first_token() + 1;
+                 t + 1 < member.end_token(); t++) {
+                if (tokens[t].kind == TokenKind::Identifier &&
+                    tokens.identifier(t) == wanted &&
+                    (syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Class ||
+                     syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Struct ||
+                     syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Union))
+                    declares = true;
+                if (tokens[t].kind == TokenKind::Identifier &&
+                    tokens.identifier(t) == wanted &&
+                    tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
+                    preprocessing_op_or_punc_primary(
+                        tokens[t + 1].op_or_punc) ==
+                        PreprocessingOpOrPunc::Less &&
+                    (syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Class ||
+                     syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Struct ||
+                     syntax_parser.keyword_of(tokens[t - 1]) ==
+                         StandardKeyword::Union))
+                    specialization = true;
+            }
+            /* (a data member or a function mentioning the template's name
+               declares no class) */
+            if (specialization || !declares)
+                continue;
             if (declared || !member.is(SyntaxKind::TemplateDeclaration) ||
                 member.size() != 2 ||
                 !first_element(member.elements()).is(SyntaxKind::TemplateHead))
@@ -1282,6 +1321,10 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             std::array<SyntaxRef, 2> both = {a, b};
             for (size_t k = 0; k < 2; k++) {
                 TokenIndex f = both[k].first_token();
+                /* (a pack: typename... Args, the ellipsis before the name) */
+                if (both[k].end_token() - f > 1 &&
+                    token_is_ellipsis(tokens[f + 1]))
+                    f++;
                 if (both[k].end_token() - f == 1)
                     continue;
                 if (tokens[f + 1].kind != TokenKind::Identifier)
