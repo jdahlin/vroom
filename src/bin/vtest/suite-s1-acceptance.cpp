@@ -450,11 +450,11 @@ char *judge_selection(Context *c)
             return text_format("collect %s: %s", row.arguments,
                                text_or_empty(text));
     }
-    shell(text_format(
-        "cd '%s' && '%s' suite probe-outcomes -d '%s/selection-build' -k "
-        "pass-1 -k fail-2 --case-timeout 300 "
-        "> '%s' 2>&1",
-        c->host->source_root, self, c->host->source_root, list));
+    shell(text_format("cd '%s' && '%s' suite probe-outcomes -d "
+                      "'%s/build/vtest-s1-acceptance/selection-build' -k "
+                      "pass-1 -k fail-2 --case-timeout 300 "
+                      "> '%s' 2>&1",
+                      c->host->source_root, self, c->host->source_root, list));
     size_t length = 0;
     char *text = file_text(list, &length);
     if (!text || !strstr(text, "1 passed, 1 failed"))
