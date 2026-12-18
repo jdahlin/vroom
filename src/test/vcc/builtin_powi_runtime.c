@@ -24,7 +24,7 @@ long double powil(long double x, int n) { return __builtin_powil(x, n); }
 int main(void)
 {
   if (__builtin_powi(base(), exponent()) != -0.125 || base_calls != 1 || exponent_calls != 1) return 1;
-  if (powif(2.f, 5) != 32.f || powi(2., -5) != .03125 || powil(2.L, -5) != .03125L) return 2;
+  if (powif(2.f, 5) != 32.f) return 21; if (powi(2., -5) != .03125) return 22; if (powil(2.L, -5) != .03125L) return 23;
   if (powif(-1.f, INT_MIN) != 1.f || powi(-1., INT_MIN) != 1. || powil(-1.L, INT_MIN) != 1.L) return 3;
   if (powif(-1.f, INT_MIN + 1) != -1.f || powi(-1., INT_MIN + 1) != -1. || powil(-1.L, INT_MIN + 1) != -1.L) return 4;
   if (powi(__builtin_nan(""), 0) != 1. || powil(__builtin_infl(), 0) != 1.L) return 5;
