@@ -49948,9 +49948,14 @@ D	13:5	int ()
 D	15:5	int ()
 D	17:5	int (int)
 D	20:5	int
+D	21:5	int
+D	22:5	int
 D	23:5	int
 D	25:5	int
 E	20:9-20:18	prvalue	int
+E	21:7-21:16	prvalue	int
+E	22:7-22:14	prvalue	int
+E	22:9-22:10	-
 E	25:9-25:16	prvalue	int
 E	25:11-25:12	-
 E	70:46-70:47	-
