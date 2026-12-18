@@ -4770,7 +4770,7 @@ class SemanticAnalysis
                                          sema::Class closure);
     /* [class.local]: the block scope around class c, 0 if it is not a
        local class or nested in one */
-    EntityIndex local_scope_of(sema::Class c) const;
+    Optional<sema::Scope> local_scope_of(sema::Class c) const;
     /* the last function of the set from first on, of those of the class or
        namespace of, if given (a base's follow a class's own); 0 is the
        global namespace, so any_scope is none */
@@ -4784,7 +4784,7 @@ class SemanticAnalysis
     constructor_with_parameters(sema::Class c, QualifiedType type) const;
     /* the non-template function with type's parameters of the name that
        function templates hold ([temp.over]/1), 0 if none */
-    EntityIndex
+    Optional<sema::Function>
     function_beside_template(sema::Declared name_declared, QualifiedType type,
                              Optional<sema::Scope> scope_scope = {}) const;
     EntityIndex linked_function(Optional<sema::Function> first,
@@ -4945,8 +4945,8 @@ class SemanticAnalysis
                                uint32_t name) const;
     /* a function of block_declared whose name and parameter-type-list
        are these, in namespace scope, 0 if none */
-    EntityIndex declared_unbound(sema::Scope scope, uint32_t name,
-                                 QualifiedType type) const;
+    Optional<sema::Function> declared_unbound(sema::Scope scope, uint32_t name,
+                                              QualifiedType type) const;
     /* [basic.scope.hiding]/2: the class or enumeration of the scope that
        the variable or function declare() declares now hides, 0 if none */
     EntityIndex declaration_hides = 0;

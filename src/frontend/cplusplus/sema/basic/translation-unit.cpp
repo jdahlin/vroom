@@ -490,8 +490,8 @@ AnalysisResult SemanticAnalysis::declare(
         if (kind == Entity::Kind::Function && holder &&
             entity_table[holder].kind == Entity::Kind::None &&
             entity_table[holder].held_by_template) {
-            beside_template =
-                function_beside_template(declared_of(holder), type, scope);
+            beside_template = index_of(
+                function_beside_template(declared_of(holder), type, scope));
             if (!beside_template &&
                 function_beside_template(declared_of(holder), type))
                 return ill_formed_at_token(
@@ -1114,12 +1114,13 @@ AnalysisResult SemanticAnalysis::declare(
                 "a function beside an unusable function template of its name");
         held_name = prior;
         prior = 0;
-        prior = function_beside_template(declared_of(held_name), type);
+        prior =
+            index_of(function_beside_template(declared_of(held_name), type));
         if (!prior && !qualified) {
             /* [namespace.memdef]/3: a function a friend declaration
                declared first, its name not bound: it is now one of the
                non-template functions of the name */
-            prior = declared_unbound(scope, name, type);
+            prior = index_of(declared_unbound(scope, name, type));
             if (prior) {
                 TemplateNameFunction x;
                 x.name = held_name;
@@ -1145,7 +1146,7 @@ AnalysisResult SemanticAnalysis::declare(
             /* [namespace.memdef]/3, [class.friend]/6: the definition (or
                redeclaration) in the namespace is of the function the friend
                declaration declared there; it now joins the name's set */
-            EntityIndex u = declared_unbound(scope, name, type);
+            EntityIndex u = index_of(declared_unbound(scope, name, type));
             if (u) {
                 if (entity_table[prior].named_by_using ||
                     entity_table[u].details().next_overload)
@@ -1639,7 +1640,7 @@ EntityIndex SemanticAnalysis::linked_function(Optional<sema::Function> first,
             same_signature(function_of(f), type) &&
             entity_table[f].gnu_flags.has(GnuFlag::EnableIf) == enable_if)
             return f;
-    return declared_unbound(space, name, type);
+    return index_of(declared_unbound(space, name, type));
 }
 
 /* declaration declares entity, named at id (0: no name to claim) */
