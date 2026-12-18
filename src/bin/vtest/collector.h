@@ -123,6 +123,9 @@ class Test
     Test &settings_from_source();
     /* one more native compile of the case (its own flags, the shared ones and the vflags first, then PATH): a program of two files */
     Test &native_source(const Array<char *> &flags, const char *path);
+    /* the suite finishes the case itself (its compiles, runtime, symbols ...): FN is called with the Case made for the test and
+       CONTEXT; for the suites whose recipe is code (`cxx-run`, `eh`, `cxx-abi`) */
+    Test &finish(void (*fn)(Case &c, void *context), void *context);
     Test &native_hosted();
     Test &native_strict();
     /* the shared flags without the lenient diagnostics options (code that must compile cleanly) */ /* compiled for the system's headers and libc */
@@ -194,6 +197,8 @@ class Test
         const char *path = nullptr;
     };
     struct Recipe {
+        void (*finish)(Case &c, void *context) = nullptr;
+        void *finish_context = nullptr;
         Array<ExtraSource> extras;
         bool strict = false;
         bool hosted = false;

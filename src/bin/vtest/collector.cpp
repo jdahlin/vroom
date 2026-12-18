@@ -158,6 +158,13 @@ Test &Test::native_source(const Array<char *> &flags, const char *path)
     return *this;
 }
 
+Test &Test::finish(void (*fn)(Case &c, void *context), void *context)
+{
+    recipe_.finish = fn;
+    recipe_.finish_context = context;
+    return *this;
+}
+
 Test &Test::native_strict()
 {
     recipe_.strict = true;
@@ -619,6 +626,9 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                     expectation_read(r.expectation, &made->expect);
                 made->expect_path = text_dup(r.expectation);
             }
+        } else if (r.finish) {
+            made = &case_add(out, suite, instance.id, source, o);
+            r.finish(*made, r.finish_context);
         } else {
             made = &case_add(out, suite, instance.id, source, o, true, true);
             if (r.expectation)

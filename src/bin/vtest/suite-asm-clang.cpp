@@ -7,6 +7,7 @@
 // `--bless` writes the new one in the commit that moved it.  The refusals are the list of what inline asm
 // still lacks: `grep -h refused src/test/asm-clang/*.expect | sort | uniq -c`.
 #include "collect.h"
+#include "collector.h"
 #include "port/fd.h"
 #include <algorithm>
 #include <array>
@@ -170,6 +171,7 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
     char *root = text_format("%s/testsuites/llvm/clang/test", work);
     char *expectations = text_format("%s/src/test/asm-clang", h.source_root);
     bool any = false;
+    Collector collector;
     for (const char *dir : std::array<const char *, 8>{
              "CodeGen", "CodeGen/X86", "CodeGen/AArch64", "CodeGenCXX", "Sema",
              "SemaCXX", "C", "Parser"}) {
@@ -217,9 +219,10 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                         contains_word(run, "-x hip") ||
                         contains_word(run, "-x cl") ||
                         contains_word(run, "-cl-std")) {
-                        case_drop(out, name,
-                                  "a Microsoft, Objective-C, GPU or option "
-                                  "this suite does not build");
+                        collector.drop(
+                            text_format("%s: a Microsoft, Objective-C, GPU or "
+                                        "option this suite does not build",
+                                        name));
                         continue;
                     }
                 }
@@ -236,8 +239,8 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                             other_arch = true;
                 }
                 if (other_arch) {
-                    case_drop(out, name,
-                              "a target other than x86-64 or arm64 Linux");
+                    collector.drop(text_format(
+                        "%s: a target other than x86-64 or arm64 Linux", name));
                     continue;
                 }
                 const bool x86 = !strncmp(triple, "x86_64", 6);
@@ -247,59 +250,53 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                     strstr(triple, "darwin") || strstr(triple, "apple") ||
                     strstr(triple, "msvc") || strstr(triple, "android") ||
                     strstr(triple, "gnux32")) {
-                    case_drop(out, name,
-                              "a target other than x86-64 or arm64 Linux");
+                    collector.drop(text_format(
+                        "%s: a target other than x86-64 or arm64 Linux", name));
                     continue;
                 }
                 const bool cxx = !strcmp(suffix, ".cpp");
-                Case &c =
-                    case_add(out, "asm-clang", name, path, o, true, false);
-                for (char *q = c.id; *q; q++)
-                    if (*q == '/' || *q == '.')
+                char *stem = text_format("%s-%s", dir, names[i]);
+                for (char *q = stem; *q; q++)
+                    if (*q == '/')
                         *q = '_';
-                c.cwd = directory;
-                Array<char *> argv;
-                argv.add() = text_dup("v++");
+                Test &test =
+                    collector.test(name).source(path).directory(directory);
+                test.probe({.argv = {},
+                            .format = ProbeFormat::Rendered,
+                            .expectation =
+                                text_format("%s/%s.expect", expectations, stem),
+                            .render_argument = path,
+                            .verify_reads_streams = true,
+                            .render = asm_clang_render});
+                test.probe_argument("v++");
                 if (arm)
-                    argv.add() = text_dup("--target=aarch64-linux-gnu");
+                    test.probe_argument("--target=aarch64-linux-gnu");
                 else
-                    argv.add() = text_dup("--target=x86_64-linux-gnu");
-                argv.add() = text_dup("-nostdinc");
-                argv.add() = text_dup("-x");
-                argv.add() = text_dup(choose_text(cxx, "c++", "c"));
+                    test.probe_argument("--target=x86_64-linux-gnu");
+                test.probe_argument("-nostdinc");
+                test.probe_argument("-x");
+                test.probe_argument(choose_text(cxx, "c++", "c"));
                 if (run) {
                     if (const char *s = strstr(run, "-std=")) {
                         size_t k = 0;
                         while (s[k] && s[k] != ' ' && s[k] != '\t')
                             k++;
-                        argv.add() =
-                            text_format("%.*s", static_cast<int>(k), s);
+                        test.probe_argument(
+                            text_format("%.*s", static_cast<int>(k), s));
                     }
                 }
-                for (const char *a : std::array<const char *, 4>{
-                         "-fno-color-diagnostics", "-w", "-S", "-o"})
-                    argv.add() = text_dup(a);
-                argv.add() = text_dup(port::NULL_DEVICE);
-                argv.add() = text_dup(names[i]);
-                char *stem = text_format("%s-%s", dir, names[i]);
-                for (char *q = stem; *q; q++)
-                    if (*q == '/')
-                        *q = '_';
-                char *expect = text_format("%s/%s.expect", expectations, stem);
-                Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
-                p.format = ProbeFormat::Rendered;
-                p.render = asm_clang_render;
-                p.render_argument = path;
-                p.verify_reads_streams = true;
-                p.expect_path = expect;
+                for (const char *a : {"-fno-color-diagnostics", "-w", "-S",
+                                      "-o", port::NULL_DEVICE})
+                    test.probe_argument(a);
+                test.probe_argument(names[i]);
                 any = true;
             }
         }
     }
     if (!any)
-        case_drop(out, "asm-clang",
-                  "no work/testsuites/llvm: src/scripts/fetch-testsuites.sh "
-                  "llvm");
+        collector.drop("asm-clang: no work/testsuites/llvm: "
+                       "src/scripts/fetch-testsuites.sh llvm");
+    collector_cases("asm-clang", collector, h, o, out);
 }
 
 Suite asm_clang_suite = {.name = "asm-clang",
