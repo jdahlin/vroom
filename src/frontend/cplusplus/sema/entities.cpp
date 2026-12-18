@@ -15,6 +15,13 @@
 namespace cplusplus
 {
 
+static_assert(sizeof(sema::Class) == 4);
+static_assert(sizeof(sema::Declared) == 4);
+static_assert(sizeof(Optional<sema::Class>) == 4);
+static_assert(sizeof(Optional<sema::Declared>) == 4);
+static_assert(sizeof(sema::Base) == 4);
+static_assert(sizeof(sema::Scope) == 4);
+
 Entities::Entities()
 {
     records.append(Entity());
