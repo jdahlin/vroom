@@ -234,14 +234,16 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
         ScopedValue<unsigned> recording_substitution(
             default_argument_substituting, substituting);
         size_t needs_before = default_argument_needed.size();
-        AnalysisResult r = with_value(default_argument_function, f, [&] {
-            /* (a function declarator analysed meanwhile, in a partial
+        AnalysisResult r = with_value(
+            default_argument_function, Optional<sema::Function>(function_of(f)),
+            [&] {
+                /* (a function declarator analysed meanwhile, in a partial
                specialization the conversion matches, makes the parameters
                its own: the last declarator to finish is the function's) */
-            FunctionParameterGuard guard(*this, false);
-            return initialize_from(p.declaration, p.default_argument, type,
-                                   InitForm::Copy, value);
-        });
+                FunctionParameterGuard guard(*this, false);
+                return initialize_from(p.declaration, p.default_argument, type,
+                                       InitForm::Copy, value);
+            });
         if (r != AnalysisResult::WellFormed)
             return r;
         /* an argument that made no node (__builtin_source_location(), whose

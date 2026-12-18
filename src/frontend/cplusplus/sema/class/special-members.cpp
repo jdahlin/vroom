@@ -147,14 +147,14 @@ SemanticAnalysis::user_declared_member(sema::Class c, ImplicitMember kind) const
 {
     OwnedArray<sema::Function> members;
     declared_special_members(c, kind, members);
-    EntityIndex found;
+    Optional<sema::Function> found;
     /* (one whose constraints are not satisfied is declared too) */
     for (sema::Function f : members)
         if ((!entity_table[f].implicit || entity_table[f].defaulted) &&
-            (!found || (entity_table[found].constraint_unsatisfied &&
+            (!found || (entity_table[found.value()].constraint_unsatisfied &&
                         !entity_table[f].constraint_unsatisfied)))
             found = f;
-    return function_or_none(found);
+    return found;
 }
 
 /* whether class c declares a copy assignment operator neither defaulted nor
@@ -384,7 +384,8 @@ SemanticAnalysis::SpecialMemberChoice SemanticAnalysis::choose_special_member(
     ScopedValue<Optional<sema::Class>> in_class(defining_class, c);
     ScopedValue<sema::Scope> scope(current_scope, c.scope(*this));
     ScopedValue<Optional<sema::Scope>> names(access_class, c.scope(*this));
-    ScopedValue<EntityIndex> argument(default_argument_function, {});
+    ScopedValue<Optional<sema::Function>> argument(default_argument_function,
+                                                   {});
     ScopedValue<bool> outside_body(function_state.active, false);
     ScopedValue<bool> of_base(special_member_of_base, subobject.base_subobject);
     ScopedValue<bool> base(constructing_base, subobject.base_subobject);

@@ -5436,7 +5436,7 @@ class SemanticAnalysis
     unsigned default_drains = 0;
     /* the function whose default argument is analysed: a lambda in it
        belongs to the function ([abi:closure-types]) */
-    EntityIndex default_argument_function = 0;
+    Optional<sema::Function> default_argument_function;
     /* the entities made before the default argument was analysed are
        below this */
     EntityIndex default_argument_entities_from;

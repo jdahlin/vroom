@@ -2543,7 +2543,8 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
     /* (a default argument is checked in its function's declaration:
        [class.access]/8, a friend function's has the friend's access) */
     EntityIndex starts[5] = {0, scope_of(defining_class), 0,
-                             index_of(access_class), default_argument_function};
+                             index_of(access_class),
+                             index_of(default_argument_function)};
     if (function_state.active)
         starts[0] = index_of(function_state.function);
     if (!current_scope.namespace_scope(*this))
