@@ -1877,10 +1877,17 @@ int main(int argc, char **argv)
     }
     /* `vtest` alone, or `vtest -j 4 -O 1 ...` (options first), is `vtest all ...`: collect and run, as pytest does */
     bool bare = argc == 1;
-    if (argc > 1 && argv[1][0] == '-' && strcmp(argv[1], "--run") &&
-        strcmp(argv[1], "--list-runs") && strcmp(argv[1], "-h") &&
-        strcmp(argv[1], "--help"))
-        bare = true;
+    if (argc > 1) {
+        /* only the options of `vtest all`/`vtest suite` start a bare run: anything else is the usage text */
+        static constexpr std::array<const char *, 12> options = {
+            "-j",      "-O",       "-v",        "-k",         "-x", "--failed",
+            "--order", "--vflags", "--program", "--compiler", "-q", "--bless"};
+        for (const char *option : options)
+            if (!strcmp(argv[1], option))
+                bare = true;
+        if (!strncmp(argv[1], "--progress=", 11))
+            bare = true;
+    }
     if (bare) {
         char **all_argv = static_cast<char **>(
             calloc(static_cast<size_t>(argc) + 2, sizeof(char *)));
@@ -1927,6 +1934,11 @@ int main(int argc, char **argv)
             out_directory = argv[++i];
         else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             nthr = atoi(argv[++i]);
+        else if (
+            !strcmp(
+                argv[i],
+                "--break-crash")) /* the test of `vtest suite --break build-crash`: this process dies of a signal */
+            raise(SIGSEGV);
         else if (!strcmp(argv[i], "--pie"))
             link_pie = true;
         else if (!strcmp(argv[i], "--msvc"))

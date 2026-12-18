@@ -21,6 +21,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sys/utsname.h>
+#include <unistd.h>
+#endif
 
 namespace vtest_suite
 {
@@ -492,6 +496,47 @@ constexpr std::array darwin_suite_gaps = std::to_array<DarwinGap>({
          "T-darwin-vtest: the depfile text differs from clang's on this host"},
 });
 
+namespace
+{
+
+/* the number before WORD (" passed", " failed", ...) in the last line of TEXT that has " passed,"; 0 when there is none */
+int count_in_summary(const char *text, const char *word)
+{
+    const char *line = nullptr;
+    for (const char *p = text; (p = strstr(p, " passed,")); p++)
+        line = p;
+    if (!line)
+        return 0;
+    const char *start = line;
+    while (start > text && start[-1] != '\n')
+        start--;
+    std::array<char, 64> key = {};
+    snprintf(key.data(), key.size(), " %s", word);
+    const char *at = strstr(start, key.data());
+    const char *end = strchr(start, '\n');
+    if (!at || (end && at > end))
+        return 0;
+    const char *digits = at;
+    while (digits > start && digits[-1] >= '0' && digits[-1] <= '9')
+        digits--;
+    return atoi(digits);
+}
+
+void rule(const char *title, char fill)
+{
+    int width = 80;
+    int length = static_cast<int>(strlen(title));
+    int left = (width - length - 2) / 2;
+    for (int i = 0; i < left; i++)
+        putchar(fill);
+    printf(" %s ", title);
+    for (int i = left + length + 2; i < width; i++)
+        putchar(fill);
+    putchar('\n');
+}
+
+} // namespace
+
 int all_main(int argc, char **argv)
 {
     std::array<char, 4096> self = {};
@@ -545,10 +590,40 @@ int all_main(int argc, char **argv)
                   return strcmp(a.name, b.name) < 0;
               });
     int passed = 0, skipped = 0, failed = 0, next = 0, running_slots = 0;
+    int done_suites = 0;
+    int cases_passed = 0, cases_failed = 0, cases_xfail = 0, cases_dropped = 0;
+    Array<const char *> skips;
     Array<int> active;
     Array<int> active_jobs;
     Array<const char *> failures;
     double t0 = port::clock_seconds();
+    rule("vtest session starts", '=');
+    {
+        port::TaskCpus cpus = port::task_cpus_probe();
+        char *model = host_cpu_model();
+        std::array<char, 256> directory = {};
+        if (!getcwd(directory.data(), directory.size()))
+            directory[0] = 0;
+        std::array<char, 128> system = {};
+#ifndef _WIN32
+        utsname names = {};
+        if (uname(&names) == 0)
+            snprintf(system.data(), system.size(), "%s %s", names.sysname,
+                     names.machine);
+#endif
+        printf("platform %s, %s, %d CPUs granted\n", system.data(), model,
+               cpus.granted);
+        printf("rootdir: %s\n", directory.data());
+        printf("run: %d suites at a time, order %s", slots,
+               choose_text(order == Options::Order::Lpt, "slowest first",
+                           "by name"));
+        for (int i = 0; i < passed_on.n; i++)
+            printf(" %s", passed_on[i]);
+        printf("\n");
+        printf("collecting ... collected %d suites\n", suites.n);
+        printf("running ...\n");
+        fflush(stdout);
+    }
     while (next < suites.n || active.n) {
         while (next < suites.n && running_slots < slots) {
             AllSuite &a = suites[next];
@@ -633,27 +708,45 @@ int all_main(int argc, char **argv)
             } else if (needs) {
                 verdict = "skip";
                 skipped++;
+                skips.add() = a.name;
             } else {
                 passed++;
+            }
+            if (text && length) {
+                cases_passed += count_in_summary(text, "passed");
+                cases_failed += count_in_summary(text, "failed");
+                cases_xfail += count_in_summary(text, "xfail");
+                cases_dropped += count_in_summary(text, "dropped");
             }
             if (FILE *f = fopen(text_format("build/vtest-all/%s.time", a.name),
                                 "w")) {
                 fprintf(f, "%.2f\n", t);
                 fclose(f);
             }
-            printf("%-4s %-24s %5.1fs  %.100s\n", verdict, a.name, t, last);
-            fflush(stdout);
+            /* one character a suite, as pytest's dots, wrapped with the share done: details come at the end */
+            char mark = 'F';
+            if (verdict[0] == 'p')
+                mark = '.';
+            else if (verdict[0] == 's')
+                mark = 's';
+            fputc(mark, stderr);
+            done_suites++;
+            if (done_suites % 60 == 0 || done_suites == suites.n)
+                fprintf(stderr, " [%3d%%]\n", done_suites * 100 / suites.n);
+            fflush(stderr);
             running_slots -= active_jobs[k];
             active[k] = active[--active.n];
             active_jobs[k] = active_jobs[--active_jobs.n];
             k--;
         }
     }
-    printf("\n%d passed, %d skipped, %d failed (%.0f s, %d at a time)\n",
-           passed, skipped, failed, port::clock_seconds() - t0, slots);
+    double elapsed = port::clock_seconds() - t0;
+    if (failures.n) {
+        printf("\n");
+        rule("FAILURES", '=');
+    }
     for (int i = 0; i < failures.n; i++) {
-        printf("  failed: %s  (build/vtest-all/%s.txt)\n", failures[i],
-               failures[i]);
+        rule(failures[i], '_');
         /* the end of its log, so a CI run shows why without the artifact */
         size_t length = 0;
         char *text = file_text(
@@ -669,9 +762,28 @@ int all_main(int argc, char **argv)
             }
             printf("%s\n", from);
         } else {
-            printf("    (the log is empty: the suite was killed or hung)\n");
+            printf("(the log is empty: the suite was killed or hung)\n");
         }
+        printf("log: build/vtest-all/%s.txt\n", failures[i]);
     }
+    if (failures.n || skips.n) {
+        printf("\n");
+        rule("short test summary", '=');
+        for (int i = 0; i < failures.n; i++)
+            printf("FAILED  %s\n", failures[i]);
+        for (int i = 0; i < skips.n; i++)
+            printf("SKIPPED %s\n", skips[i]);
+    }
+    printf("\n");
+    char *tally = text_format("%d passed", passed);
+    if (failed)
+        tally = text_format("%d failed, %s", failed, tally);
+    if (skipped)
+        tally = text_format("%s, %d skipped", tally, skipped);
+    tally = text_format("%s in %.2fs", tally, elapsed);
+    rule(tally, '=');
+    printf("%d suites; cases: %d passed, %d failed, %d xfail, %d dropped\n",
+           suites.n, cases_passed, cases_failed, cases_xfail, cases_dropped);
     return failed != 0;
 }
 
@@ -1029,9 +1141,9 @@ int suite_main(int argc, char **argv)
     if (o.break_how && !strcmp(o.break_how, "build-crash")) {
         /* the test of the next block: the build process dies of a signal (--break build-crash) */
         build_args.n = 0;
-        build_args.add() = text_dup("/bin/sh");
-        build_args.add() = text_dup("-c");
-        build_args.add() = text_dup("kill -SEGV $$");
+        build_args.add() = text_dup("vtest");
+        build_args.add() = text_dup("build");
+        build_args.add() = text_dup("--break-crash");
         build_args.add() = nullptr;
     }
     int rc = build_stage(o, build_args, manifest, cases.n, out_dir);

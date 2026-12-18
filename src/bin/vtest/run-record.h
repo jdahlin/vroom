@@ -14,6 +14,9 @@
 namespace vtest_suite
 {
 
+/* the CPU model of this host ("" where unknown) */
+char *host_cpu_model();
+
 struct RunRecord {
     FILE *file = nullptr;
     int sequence = 0;

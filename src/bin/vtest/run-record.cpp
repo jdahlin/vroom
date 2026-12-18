@@ -144,6 +144,20 @@ char *cpuinfo_value(const char *text, const char *key)
     return text_dup("");
 }
 
+} // namespace
+
+char *host_cpu_model()
+{
+    size_t length = 0;
+    char *cpuinfo = file_text("/proc/cpuinfo", &length);
+    if (!cpuinfo)
+        return text_dup("");
+    return cpuinfo_value(cpuinfo, "model name");
+}
+
+namespace
+{
+
 /* the machine the run was made on, one record: what a failure that shows in CI only is compared against (CPU model
    and flags, whether it is emulated, the kernel, this process's own x87 and SSE control state at the start) */
 void host_record(RunRecord *r)
@@ -370,29 +384,33 @@ char progress_symbol(const char *outcome)
     return '?';
 }
 
+/* progress goes to stderr, flushed with each character, so that it shows live (stdout keeps the summary and the failure
+   blocks, and is flushed first so that the two stay in order on a terminal) */
 void progress_report(const char *id, const char *outcome, double milliseconds,
                      const char *detail)
 {
     if (progress_mode == ProgressMode::Quiet || progress_suspended.load())
         return;
+    fflush(stdout);
     if (progress_mode == ProgressMode::Dots) {
         char symbol = progress_symbol(outcome);
-        putchar(symbol);
+        fputc(symbol, stderr);
         progress_column++;
         /* a failure's block follows at once: it starts on a line of its own */
         if (progress_column >= 80 || strchr("FECTX", symbol)) {
-            putchar('\n');
+            fputc('\n', stderr);
             progress_column = 0;
         }
-        fflush(stdout);
+        fflush(stderr);
         return;
     }
-    printf("%-11s %s", outcome, id);
+    fprintf(stderr, "%-11s %s", outcome, id);
     if (milliseconds > 0)
-        printf("  %.1f ms", milliseconds);
+        fprintf(stderr, "  %.1f ms", milliseconds);
     if (detail && *detail)
-        printf("  (%s)", detail);
-    putchar('\n');
+        fprintf(stderr, "  (%s)", detail);
+    fputc('\n', stderr);
+    fflush(stderr);
 }
 
 } // namespace
@@ -412,8 +430,10 @@ bool progress_configure(const char *mode, bool verbose)
 
 void progress_finish()
 {
-    if (progress_mode == ProgressMode::Dots && progress_column > 0)
-        putchar('\n');
+    if (progress_mode == ProgressMode::Dots && progress_column > 0) {
+        fputc('\n', stderr);
+        fflush(stderr);
+    }
     progress_column = 0;
 }
 
