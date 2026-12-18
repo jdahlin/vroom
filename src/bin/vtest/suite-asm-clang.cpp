@@ -109,7 +109,11 @@ char *asm_clang_render(const char *base, const char *path)
     size_t n = 0;
     char *source = file_text(path, &n);
     bool clang_rejects = false;
-    if (source) {
+    const bool gcc = strstr(path, "/gcc/testsuite/") != nullptr;
+    if (gcc && source) {
+        /* GCC's tests: a dg-error says the compiler rejects the file */
+        clang_rejects = strstr(source, "dg-error") != nullptr;
+    } else if (source) {
         /* the prefixes -verify=A,B selects (plain -verify: "expected"), and `not` before the command */
         char *run = run_line(source);
         const char *verify = nullptr;
@@ -164,9 +168,9 @@ char *asm_clang_render(const char *base, const char *path)
         verdict = "we-accept";
     else if (!clang_rejects && status)
         verdict = "we-reject";
-    char *text = text_format("clang: %s\nvcc: %s\nverdict: %s\n",
-                             choose_text(clang_rejects, "reject", "accept"),
-                             vcc, verdict);
+    char *text = text_format(
+        "%s: %s\nvcc: %s\nverdict: %s\n", choose_text(gcc, "gcc", "clang"),
+        choose_text(clang_rejects, "reject", "accept"), vcc, verdict);
     if (refused)
         text = text_format("%srefused: %s\n", text, detail);
     else if (status && detail)
@@ -323,6 +327,78 @@ void collect_asm_clang(const Host &h, const Options &o, Collected *out)
                 p.render_argument = path;
                 p.verify_reads_streams = true;
                 p.expect_path = expect;
+                any = true;
+            }
+        }
+    }
+    /* GCC's tests with an asm statement (work/testsuites/gcc, fetch-testsuites.sh gcc): the files that only
+       compile, with the dg-options that select code kept (a dg-error means GCC rejects the file) */
+    char *gcc_root = text_format("%s/testsuites/gcc/gcc/testsuite", work);
+    for (const char *dir : std::array<const char *, 3>{"gcc.dg", "c-c++-common",
+                                                       "gcc.target/aarch64"}) {
+        char *directory = text_format("%s/%s", gcc_root, dir);
+        for (const char *suffix : {".c", ".cpp"}) {
+            char **names = nullptr;
+            int n = directory_names(directory, suffix, &names);
+            for (int i = 0; i < n; i++) {
+                char *path = text_format("%s/%s", directory, names[i]);
+                size_t length = 0;
+                char *source = file_text(path, &length);
+                if (!source || !has_gnu_asm(source))
+                    continue;
+                char *name = text_format("gcc/%s/%s", dir, names[i]);
+                const bool arm = !strncmp(dir, "gcc.target/aarch64", 18);
+                if (strstr(source, "dg-do run") ||
+                    strstr(source, "dg-require-effective-target") ||
+                    strstr(source, "dg-skip-if") ||
+                    strstr(source, "dg-do assemble") ||
+                    strstr(source, "dg-do link") ||
+                    strstr(source, "dg-lto-options") ||
+                    (!arm && strstr(source, "{ target ") &&
+                     !strstr(source, "x86_64") && !strstr(source, "i?86"))) {
+                    case_drop(out, name,
+                              "runs, needs a target feature, or is for another "
+                              "target");
+                    continue;
+                }
+                Case &c =
+                    case_add(out, "asm-clang", name, path, o, true, false);
+                for (char *q = c.id; *q; q++)
+                    if (*q == '/' || *q == '.')
+                        *q = '_';
+                c.cwd = directory;
+                Array<char *> argv;
+                argv.add() = text_dup("v++");
+                argv.add() =
+                    text_dup(choose_text(arm, "--target=aarch64-linux-gnu",
+                                         "--target=x86_64-linux-gnu"));
+                argv.add() = text_dup("-nostdinc");
+                argv.add() = text_dup("-x");
+                argv.add() =
+                    text_dup(choose_text(!strcmp(suffix, ".cpp"), "c++", "c"));
+                Array<char *> given_flags;
+                dg_flags_add(source, &given_flags);
+                for (int k = 0; k < given_flags.n; k++) {
+                    const char *f = given_flags[k];
+                    if (!strncmp(f, "-D", 2) || !strncmp(f, "-std=", 5) ||
+                        !strcmp(f, "-fexceptions") || !strcmp(f, "-fno-pic"))
+                        argv.add() = text_dup(f);
+                }
+                for (const char *a : std::array<const char *, 4>{
+                         "-fno-color-diagnostics", "-w", "-S", "-o"})
+                    argv.add() = text_dup(a);
+                argv.add() = text_dup(port::NULL_DEVICE);
+                argv.add() = text_dup(names[i]);
+                char *stem = text_format("gcc-%s-%s", dir, names[i]);
+                for (char *q = stem; *q; q++)
+                    if (*q == '/')
+                        *q = '_';
+                Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
+                p.format = ProbeFormat::Rendered;
+                p.render = asm_clang_render;
+                p.render_argument = path;
+                p.verify_reads_streams = true;
+                p.expect_path = text_format("%s/%s.expect", expectations, stem);
                 any = true;
             }
         }

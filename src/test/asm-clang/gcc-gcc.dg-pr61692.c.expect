@@ -1,0 +1,4 @@
+gcc: reject
+vcc: refused
+verdict: refused
+refused: cannot compile function 'Labels_and_Inputs': VIR: inline asm: out of general registers

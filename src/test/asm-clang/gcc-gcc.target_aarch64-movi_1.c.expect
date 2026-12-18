@@ -1,0 +1,4 @@
+gcc: accept
+vcc: reject
+verdict: we-reject
+error: unknown register name 'h8' in asm

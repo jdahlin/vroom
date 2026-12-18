@@ -1,0 +1,4 @@
+gcc: accept
+vcc: reject
+verdict: we-reject
+error: this lvalue is not supported by the shared code generator yet

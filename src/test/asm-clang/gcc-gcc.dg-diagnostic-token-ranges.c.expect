@@ -1,0 +1,4 @@
+gcc: reject
+vcc: reject
+verdict: agree
+error: use of undeclared identifier 'name'

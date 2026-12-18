@@ -1,0 +1,4 @@
+gcc: accept
+vcc: reject
+verdict: we-reject
+error: 'stdint.h' file not found

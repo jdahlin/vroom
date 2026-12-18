@@ -1,0 +1,4 @@
+gcc: reject
+vcc: refused
+verdict: refused
+refused: cannot compile function 'foo': VIR: inline asm: a register two operands or a clobber fix
