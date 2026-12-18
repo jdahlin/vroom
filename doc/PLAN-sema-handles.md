@@ -135,7 +135,28 @@ helper's signature, held names stay raw); translation-unit.cpp 48 -> 48.
   (`all_past_horizon`, `note_visibility`, the late-declaration scan, ADL's
   hidden-friend visibility) walks a chain that can hold a held template name
   or a non-function, so none has a head and links that are all functions.
-- Not done: B5 (translation-unit.cpp: unit-local reads, typed prior
-  declarations through declare/linked_function/redeclares, block-scope walks),
-  B6 (syntax-audit fixtures, cxx-spec/unsupported/mangle suites, OpenTTD
-  instruction/RSS comparison), B0's classification table.
+- B1 test added: `basic.stc.dynamic-user-allocation-function` (a user
+  operator new declared before the implicit one, defined after the first use).
+- B5, what was typed: `linked_function` and the using-declaration conflict
+  check iterate `sema::Function`; `multiversioned_functions` holds
+  `Function`, `unit_local_touched` holds `Declared` (the memo's index keys
+  and the outermost `UnitLocalQuery` reset are unchanged).  Left raw, with
+  the reason: `block_declared` (friends and other non-functions share it),
+  `unit_local_uncached`'s enclosing walk (calls the raw helpers
+  `enclosing_function` and `visible_local_class`), the contiguous scan from
+  `record.entity + 1` for unnamed member classes (kept as the SEP says),
+  and `overloads_of` chains (mixed).  `declare`'s prior-declaration typing
+  and `declare_in_block_with_linkage`/`declare_local` are not done.
+- B6: syntax-audit has the check `vcc-entity-index-loop-over-typed-range`
+  (scoped to sema/basic; 0 findings there, 38 in the rest of sema/, the
+  follow-up) with a selftest fixture, `vtest check syntax-audit --selftest`
+  (the typed-range loop is reported, a mixed chain is not; the EntityIndex
+  alias is matched).  Suites at the last code commit: cxx-sema 4954,
+  diag 406, cxx-prefix 3089, cxx-run -O0 3073 / -O2 3085, cxx-spec 590,
+  cxx-unsupported 19, cxx-mangle 15, cxx-mangle-unit 45, cplusplus-check
+  clean; nothing blessed.  There is no "ambient isolation" test in this tree.
+  Objects: 308 -O0/-O2 compiles of every 20th cxx/run test, byte-identical
+  to #1449's (the 2 differing are one file both builds refuse without its
+  per-test flags).  openttd.cpp -fsyntax-only (libc++, one pinned CPU, three
+  alternating pairs): 12.936e9 instructions at #1449, 12.928e9 here
+  (-0.06%), peak RSS 363 MB both, wall time within noise (0.97-1.98 s).
