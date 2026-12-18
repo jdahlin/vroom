@@ -229,8 +229,16 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
         table[x.enclosing].kind == Entity::Kind::BlockScope &&
         (!table[x.enclosing].enclosing ||
          table[table[x.enclosing].enclosing].kind ==
-             Entity::Kind::NamespaceEntity))
-        return unqualified_name(c);
+             Entity::Kind::NamespaceEntity)) {
+        EntityIndex space = table[x.enclosing].enclosing;
+        if (!space || is_std(space))
+            return unqualified_name(c);
+        enc.write(Terminal::NNestedName);
+        if (!prefix(space) || !unqualified_name(c))
+            return false;
+        enc.write(Terminal::EEnd);
+        return true;
+    }
     if (local) {
         /* [abi:mangling-scope]: a local class, or one nested in it */
         if (!local_name_scope(local))
