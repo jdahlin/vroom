@@ -105,6 +105,7 @@ struct WalkTemporarySlot {
 };
 
 struct WalkState {
+    int const_object_probe_depth; /* walk_const_object_read_t asking whether a read folds: nested once at most */
     int64_t frame_offset; /* bytes of locals below the frame base so far */
     uint32_t frame_alignment;
     /* Temporary slots: one handed out inside a statement is dead when the
