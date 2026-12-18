@@ -1,0 +1,4 @@
+_ZN1RIiE5ClearEv weak comdat
+_ZN1RIiE6AssignIPiEEvT_S3_ weak comdat
+_ZN1RIiEC2Ev weak comdat
+main global

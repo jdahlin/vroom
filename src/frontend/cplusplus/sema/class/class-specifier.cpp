@@ -2940,6 +2940,7 @@ SemanticAnalysis::member_declaration(sema::Class c, MemberDeclaration m,
             return member_typedef(c, a, alias.value(), access);
         },
         [&](TemplateDeclaration t) {
+            ScopedValue outer(in_member_declaration, true);
             return member_template_declaration(c, t, access);
         },
         [&](ExplicitSpecialization s) {

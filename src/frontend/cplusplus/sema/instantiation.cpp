@@ -85,6 +85,12 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
         /* the declaration: the declarator, where its types are the
            arguments' */
         auto d_syntax = ft.declarator;
+        /* (a member template's attributes: clang::reinitializes is without
+           effect there) */
+        ScopedValue member_attributes(
+            in_member_declaration,
+            !is_namespace(
+                declared_or_none(entity_table[template_entity].enclosing)));
         uint32_t d_skip = leading_gnu_attributes(ft.declarator);
         sema::Scope saved_scope = current_scope;
         Qualifiers saved_cv = function_cv;
