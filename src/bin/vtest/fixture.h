@@ -19,16 +19,18 @@
  * A fixture is declared after the ones it needs, so the order of its slots is the order of setup and nothing is looked
  * up by name while a case runs: a reference is a slot index, setup and teardown are direct calls through the template
  * (no function pointer is cast).  FixtureSuite: set up once, before the first selected case that needs it, by the
- * process that runs the suite (forked workers inherit the value), torn down after the last case; FixtureCase: set up
+ * process that runs the suite (forked workers inherit the value); a setup that runs the compiler does it in a
+ * process of its own (suite-interrupt.cpp), because workers forked from a process that has compiled crash, torn down after the last case; FixtureCase: set up
  * before each case that needs it and torn down after it, last first.  A setup returns null or the reason it failed: the
- * cases that need it are ERROR with "fixture NAME: reason" and the reason is printed once.  The value is zeroed memory of
- * a trivially constructible T; resources are the setup's and the teardown's.
+ * cases that need it are ERROR with "fixture NAME: reason" and the reason is printed once.  The value is a default-constructed
+ * T with no destructor; resources are the setup's and the teardown's.
  */
 #ifndef VCC_BIN_VTEST_FIXTURE_H
 #define VCC_BIN_VTEST_FIXTURE_H
 
 #include "suite.h"
 #include <initializer_list>
+#include <new>
 #include <stdlib.h>
 #include <type_traits>
 
@@ -60,9 +62,10 @@ class FixtureSet
     FixtureRef<T> add(const char *name, unsigned scope,
                       std::initializer_list<FixtureAny> needs = {})
     {
-        static_assert(std::is_trivially_default_constructible_v<T> &&
+        static_assert(std::is_default_constructible_v<T> &&
                           std::is_trivially_destructible_v<T>,
-                      "a fixture's value is zeroed memory");
+                      "a fixture's value is default constructed in its slot "
+                      "and has no destructor to run");
         Slot &s = slots_.add();
         s.name = name;
         s.scope = scope;
@@ -97,7 +100,7 @@ class FixtureSet
     template <class T, auto Setup>
     static const char *setup_thunk(FixtureFrame &frame, void *value)
     {
-        return Setup(frame, *static_cast<T *>(value));
+        return Setup(frame, *new (value) T());
     }
     template <class T, auto Teardown> static void teardown_thunk(void *value)
     {

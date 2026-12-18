@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <host/posix.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace vtest_suite
 {
@@ -19,12 +21,19 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixtures (fixture.h): where the programs are made, and the entry stub every program links */
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
 };
 
-Context context;
+struct Stub {
+    char *object;
+};
+
+Host suite_host; /* (the suite's host: the setup of `workspace` reads it) */
+FixtureRef<Context> workspace;
+FixtureRef<Stub> stub;
 
 const char *const base_flags = "--target=x86_64-linux-gnu";
 
@@ -63,16 +72,12 @@ char *write_file(const Context *c, const char *name, const char *text)
 }
 
 /* compile SOURCE (-S then assemble, or -c) and link with the stubs; the program must exit 0 */
-char *build_and_run(const Context *c, const char *tag, Array<char *> *flags,
-                    const char *source, bool via_assembly, char **assembly,
-                    const char *thunk)
+char *build_and_run(const Context *c, const char *entry_o, const char *tag,
+                    Array<char *> *flags, const char *source, bool via_assembly,
+                    char **assembly, const char *thunk)
 {
-    char *entry_o = text_format("%s/%s-entry.o", c->work, tag);
-    char *entry = text_format("%s/src/test/interrupt/entry.S", c->root);
     Array<char *> none;
-    char *why = vxx(c, &none, "-c", entry, entry_o, nullptr);
-    if (why)
-        return why;
+    char *why = nullptr;
     char *obj = text_format("%s/%s.o", c->work, tag);
     if (via_assembly) {
         char *s = text_format("%s/%s.s", c->work, tag);
@@ -85,7 +90,7 @@ char *build_and_run(const Context *c, const char *tag, Array<char *> *flags,
         return why;
     Array<char *> objects;
     objects.add() = obj;
-    objects.add() = entry_o;
+    objects.add() = text_dup(entry_o);
     if (thunk) {
         char *t = write_file(c, text_format("%s-thunk.S", tag),
                              ".text\n.globl __x86_return_thunk\n"
@@ -146,9 +151,48 @@ const char *uintr_source =
     "push $41; jmp handler\");\n"
     "    return 1;\n}\n";
 
-char *judge(void *ctx, const Instance &instance)
+const char *workspace_up(FixtureFrame &, Context &c)
 {
-    auto *c = static_cast<Context *>(ctx);
+    c.host = suite_host;
+    c.root = text_dup(suite_host.source_root);
+    c.work = text_format("%s/build/vtest-interrupt", suite_host.source_root);
+    mkdir(text_format("%s/build", suite_host.source_root), 0777);
+    mkdir(c.work, 0777);
+    return nullptr;
+}
+
+/* the entry stub, compiled once: every program links it */
+const char *stub_up(FixtureFrame &frame, Stub &s)
+{
+    const Context &c = frame.get(workspace);
+    s.object = text_format("%s/entry.o", c.work);
+    char *entry = text_format("%s/src/test/interrupt/entry.S", c.root);
+    Array<char *> none;
+    /* in a process of its own: the workers are forked from this one, and a compiler that has already run here is not a
+       clean start for them */
+    pid_t child = fork();
+    if (child < 0)
+        return "fork failed";
+    if (child == 0) {
+        char *why = vxx(&c, &none, "-c", entry, s.object, nullptr);
+        if (why)
+            fprintf(stderr, "%s\n", why);
+        _exit(why != nullptr);
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    if (!WIFEXITED(status) || WEXITSTATUS(status))
+        return "the entry stub did not compile (the compiler's message is "
+               "above)";
+    return nullptr;
+}
+
+char *judge(void *, const Instance &instance)
+{
+    const Context *c = &instance.get(workspace);
+    const char *entry_o = "";
+    if (strcmp(instance.test, "invalid") && strcmp(instance.test, "uintr"))
+        entry_o = instance.get(stub).object;
     int index = instance.index;
     const char *test = instance.test;
     char *tag = text_format("t%d", index);
@@ -162,7 +206,7 @@ char *judge(void *ctx, const Instance &instance)
             flags.add() = flag("-mgeneral-regs-only");
             flags.add() = flag("-DGREGS");
         }
-        return build_and_run(c, tag, &flags, ret,
+        return build_and_run(c, entry_o, tag, &flags, ret,
                              !strcmp(instance.value("mode"), "s"), nullptr,
                              nullptr);
     }
@@ -180,7 +224,8 @@ char *judge(void *ctx, const Instance &instance)
         char *src = write_file(c, text_format("local-fp%d.c", index), text);
         flags.add() = flag(instance.value("flag"));
         flags.add() = flag("-O2");
-        return build_and_run(c, tag, &flags, src, false, nullptr, nullptr);
+        return build_and_run(c, entry_o, tag, &flags, src, false, nullptr,
+                             nullptr);
     }
     if (!strcmp(test, "hardened")) {
         const std::array<const char *, 5> h = {
@@ -189,7 +234,7 @@ char *judge(void *ctx, const Instance &instance)
         for (const char *f : h)
             flags.add() = flag(f);
         flags.add() = flag("-fstack-protector-all");
-        char *why = build_and_run(c, tag, &flags, ret,
+        char *why = build_and_run(c, entry_o, tag, &flags, ret,
                                   !strcmp(instance.value("mode"), "s"),
                                   &assembly, "thunk");
         if (!why && assembly &&
@@ -258,23 +303,27 @@ int run_suite(const Host &h, const Options &o)
         fprintf(stderr, "interrupt: needs x86-64 Linux with glibc\n");
         return 0;
     }
-    context.host = h;
-    context.root = text_dup(h.source_root);
-    context.work = text_format("%s/build/vtest-interrupt", h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    mkdir(context.work, 0777);
+    suite_host = h;
     Collector collector;
+    FixtureSet &fixtures = collector.fixtures();
+    workspace = fixtures.add<Context, workspace_up>("workspace", FixtureSuite);
+    stub = fixtures.add<Stub, stub_up>("stub", FixtureSuite, {workspace});
     collector.test("return")
         .parametrize("level", {"O0", "O1", "O2"})
         .parametrize("state", {"fp", "gregs"})
-        .parametrize("mode", {"s", "c"});
+        .parametrize("mode", {"s", "c"})
+        .uses({stub});
     collector.test("local-fp")
-        .parametrize("flag", {"-mno-sse2", "-mgeneral-regs-only"});
-    collector.test("hardened").parametrize("mode", {"s", "c"});
-    collector.test("invalid").parametrize("declaration",
-                                          {"0", "1", "2", "3", "4", "5"});
-    collector.test("uintr").parametrize("variant", {"plain", "local"});
-    return collector_run("interrupt", collector, judge, &context, o, true);
+        .parametrize("flag", {"-mno-sse2", "-mgeneral-regs-only"})
+        .uses({stub});
+    collector.test("hardened").parametrize("mode", {"s", "c"}).uses({stub});
+    collector.test("invalid")
+        .parametrize("declaration", {"0", "1", "2", "3", "4", "5"})
+        .uses({workspace});
+    collector.test("uintr")
+        .parametrize("variant", {"plain", "local"})
+        .uses({workspace});
+    return collector_run("interrupt", collector, judge, nullptr, o, true);
 }
 
 Suite interrupt_suite = {
