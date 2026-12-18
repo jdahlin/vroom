@@ -1472,12 +1472,13 @@ AnalysisResult SemanticAnalysis::template_argument_for(
            SameType<void (U::*)(unsigned), &U::setHash>: the argument is
            checked against it once an instantiation gives both,
            [temp.arg.nontype]/2; a pointer to member of a parameter's
-           class, &Derived<T>::initiate against void (Base::*)(): its
-           value is known once T is) */
+           class, &Derived<T>::initiate against void (Base::*)(), or &U::f
+           against a pointer to function: its value is known once T is) */
         if (!is_integral(to) &&
             type_table[to.unqualified()].kind != Type::Kind::Enumeration &&
             type_table[to.unqualified()].kind != Type::Kind::ClassType &&
             type_table[to.unqualified()].kind != Type::Kind::PointerToMember &&
+            type_table[to.unqualified()].kind != Type::Kind::Pointer &&
             !depends_on_template_parameter(to))
             return not_supported_because(
                 at, "temp.dep.constexpr",
