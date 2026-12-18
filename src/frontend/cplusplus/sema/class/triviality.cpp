@@ -67,7 +67,7 @@ bool SemanticAnalysis::destroys(sema::Class c) const
 }
 
 /*
- * [ext:clang_codegen] (clang's code generation, not the standard's): a
+ * [impl.clang] (clang's code generation, not the standard's): a
  * constexpr destructor whose body is empty, of a class with no base and no
  * member that is destroyed, is no code: clang emits neither the function
  * nor a call of it, nor a global's registration with __cxa_atexit.

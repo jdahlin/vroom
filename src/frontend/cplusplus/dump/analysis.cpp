@@ -216,7 +216,7 @@ static void dump_declaration_claims(const SyntaxTree &tree, TokenStream &tokens,
         for (TokenIndex t = node.first_token; t < node.end_token; t++)
             if (tokens.expansion(t))
                 from_macro = true;
-        /* [ext:ms_pointer_size] __ptr32, __ptr64, __sptr and __uptr are type
+        /* [impl.clang] __ptr32, __ptr64, __sptr and __uptr are type
            sugar for clang, whose canonical type of `int *const __ptr64` has
            lost the const and of a __ptr32 pointer is `__sptr __ptr32 int *`;
            the types here have no such attributes */

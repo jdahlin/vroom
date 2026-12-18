@@ -49308,13 +49308,19 @@ E	25:15-25:45	prvalue	bool	?
 E	25:34-25:38	lvalue	int
 E	26:15-26:48	prvalue	bool	?
 E	26:34-26:38	lvalue	double
+E	38:10-38:11	prvalue	int	0
+E	38:13-38:14	prvalue	int	0
 E	55:9-55:10	prvalue	int	1
 E	56:15-56:47	prvalue	bool	?
 E	56:34-56:37	lvalue	double
 E	134:5-134:6	prvalue	int	2
+E	149:11-149:12	prvalue	int	1
 E	167:3-167:9	prvalue	<bound member function type>
 E	167:3-167:11	prvalue	void
+E	185:9-185:12	prvalue	double	f0x1.0000000000000p+0
+E	185:14-185:17	prvalue	double	f0x1.0000000000000p+1
 E	202:12-202:13	-
+E	203:11-203:14	lvalue	double[3]
 E	218:9-218:10	prvalue	int	0
 E	234:9-234:10	prvalue	int	0
 E	235:8-235:9	lvalue	int
@@ -49329,9 +49335,13 @@ E	253:15-253:52	prvalue	bool	?
 E	253:34-253:45	xvalue	int
 E	253:39-253:42	prvalue	double	f0x1.0000000000000p+0
 E	286:10-286:11	prvalue	int	1
+E	319:9-319:10	lvalue	<dependent type>	?
+E	329:10-329:17	prvalue	<string literal initializing an array>
 E	358:7-358:10	prvalue	double	f0x1.0000000000000p+0
 E	361:15-361:46	prvalue	bool	?
 E	361:34-361:39	lvalue	int
+E	441:14-441:15	prvalue	int	0
+E	441:17-441:18	prvalue	int	1
 E	492:7-492:10	prvalue	int	100
 E	493:15-493:47	prvalue	bool	?
 E	533:9-533:11	prvalue	int	42
