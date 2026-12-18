@@ -144,6 +144,48 @@ VPRIV void input_section_write(void *arg, size_t j)
                 nd++;
             }
         }
+        for (uint32_t k = 0; k < ctx->output.got_tls.n; k++) {
+            const ld::TlsGotEntry e = ctx->output.got_tls.v[k];
+            uint64_t at =
+                8 * (static_cast<uint64_t>(ctx->output.got_symbols.n) +
+                     ctx->output.got_locals.n + 2 * k);
+            uint64_t offset = 0;
+            uint32_t dynsym = 0;
+            bool symbolic = false;
+
+            ld::u64_store(dst + at, 0);
+            if (e.global != LD_NONE) {
+                symbolic = ld::tls_pair_is_symbolic(ctx, e.global);
+                dynsym = ctx->symbols.globals[e.global].dynamic_index;
+                if (!symbolic)
+                    offset = ld::global_symbol_address(ctx, e.global) -
+                             ctx->layout.tls_start;
+            } else if (!e.module) {
+                const ld::Object *o = ctx->inputs.objects.v[e.object_index];
+                const ld::ElfSymbol *y = &o->symbols[e.symbol_index];
+
+                offset = ld::input_section_address(
+                             ctx, o->first_input_section + y->st_shndx,
+                             y->st_value) -
+                         ctx->layout.tls_start;
+            }
+            if (!symbolic)
+                dynsym = 0;
+            dyn[nd].r_offset = ld::input_section_address(ctx, si, at);
+            dyn[nd].r_info = static_cast<uint64_t>(dynsym) << 32 |
+                             ld::dyn_reloc_type(ctx, ld::DynRelocKind::DtpMod);
+            dyn[nd++].r_addend = 0;
+            if (symbolic) {
+                dyn[nd].r_offset = ld::input_section_address(ctx, si, at + 8);
+                dyn[nd].r_info =
+                    static_cast<uint64_t>(dynsym) << 32 |
+                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::DtpOff);
+                dyn[nd++].r_addend = 0;
+                ld::u64_store(dst + at + 8, 0);
+            } else {
+                ld::u64_store(dst + at + 8, offset);
+            }
+        }
         break;
     }
     case ld::LdSectionKindBuildId:

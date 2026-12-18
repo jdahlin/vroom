@@ -193,6 +193,27 @@ void native_run(const char *image, const char *out, NativeResult *r)
         r->output = text_dup("");
 }
 
+char *native_link_shared(const Host &h, const char *directory,
+                         const char *image, char **objects, int object_count)
+{
+    Array<char *> a;
+    char *log = text_format("%s.link", image);
+    a.add() = text_dup("vlink");
+    a.add() = text_dup("-shared");
+    a.add() = text_dup("-o");
+    a.add() = text_dup(image);
+    for (int i = 0; i < object_count; i++)
+        a.add() = objects[i];
+    a.add() = h.libc;
+    a.add() = text_dup(h.dynamic_linker); /* __tls_get_addr is the loader's */
+    a.add() = nullptr;
+    if (link_run(a, directory, log))
+        return nullptr;
+    size_t n = 0;
+    char *text = file_text(log, &n);
+    return text_format("link failed: %.400s", text_or_empty(text));
+}
+
 NativeResult native_link_and_run(const Host &h, const char *directory,
                                  const char *name, char **objects,
                                  int object_count, char **extra,
