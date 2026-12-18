@@ -44,6 +44,8 @@ add_test(NAME driver-preprocess-cxx-paste-status COMMAND ${OUT}/v++ -x c++ -std=
 set_tests_properties(driver-preprocess-cxx-paste-status PROPERTIES LABELS fast)
 add_test(NAME pp-cxx-token COMMAND ${OUT}/pp-cxx-token-test)
 set_tests_properties(pp-cxx-token PROPERTIES LABELS "x86;fast")
+add_test(NAME ambient-analysis COMMAND ${OUT}/ambient-analysis-test)
+set_tests_properties(ambient-analysis PROPERTIES LABELS "x86;fast")
 # the C++ front end's skipping of false groups
 add_test(NAME driver-preprocess-cxx-skip COMMAND ${OUT}/v++ -x c++ -std=c++20 -E -P ${SRC}/test/driver/preprocess-cxx-skip.cpp)
 set_tests_properties(driver-preprocess-cxx-skip PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION

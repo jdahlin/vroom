@@ -936,8 +936,7 @@ static bool class_layout(EntityIndex index, MicrosoftLayout &out,
 }
 } // namespace
 
-bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex index,
-                            MicrosoftLayout &out)
+bool microsoft_class_layout(EntityIndex index, MicrosoftLayout &out)
 {
     out.members.clear();
     out.size = 0;
@@ -949,8 +948,7 @@ bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     out.alignment = 1;
     return false;
 }
-bool microsoft_member_pointer_layout(const SemanticAnalysis &analysis,
-                                     QualifiedType t, uint64_t &size,
+bool microsoft_member_pointer_layout(QualifiedType t, uint64_t &size,
                                      uint32_t &alignment)
 {
     SizeAlign layout;
@@ -966,9 +964,10 @@ bool microsoft_member_pointer_layout(const SemanticAnalysis &analysis,
 const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,
                                          EntityIndex index)
 {
+    VCHECK(&analysis == &sema::current_analysis());
     MicrosoftLayout layout;
     Entity &record = analysis.entity_table[index];
-    if (!microsoft_class_layout(analysis, index, layout)) {
+    if (!microsoft_class_layout(index, layout)) {
         analysis.entity_table.set(record, &EntityDetails::size, 0);
         return "impl.msvc.layout";
     }

@@ -3788,17 +3788,16 @@ AnalysisResult SemanticAnalysis::implicit_constructors(sema::Class c,
         else if (is_special_member(c, declared_of(f),
                                    ImplicitMember::MoveConstructor))
             kind = ImplicitMember::MoveConstructor;
-        const bool judges =
-            !entity_table[f].constraint_unsatisfied &&
-            is_special_member(c, declared_of(f), kind) &&
-            /* ([ext:clang_type_traits] X(...) = delete, or one with default
-               arguments, is never trivial) */
-            (f.implicit() || (function_of(f).deleted_as_declared() &&
-                              !function_of(f).trailing_default_arguments() &&
-                              !signature(f).variadic()));
+        const bool judges = !entity_table[f].constraint_unsatisfied &&
+                            is_special_member(c, f, kind) &&
+                            /* ([ext:clang_type_traits] X(...) = delete, or one
+                               with default arguments, is never trivial) */
+                            (f.implicit() || (f.deleted_as_declared() &&
+                                              !f.trailing_default_arguments() &&
+                                              !signature(f).variadic()));
         if (judges)
-            judge_member(c, function_of(f), kind);
-        yield_if_ignored(function_of(f), declared);
+            judge_member(c, f, kind);
+        yield_if_ignored(f, declared);
         const Entity &made = entity_table[f];
         const bool from_const =
             judges && kind == ImplicitMember::CopyConstructor &&

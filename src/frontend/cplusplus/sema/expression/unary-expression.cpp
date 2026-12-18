@@ -126,7 +126,7 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
             /* [msvc.layout.memptr] by the class's inheritance model */
             uint64_t size = 0;
             uint32_t alignment = 1;
-            if (microsoft_member_pointer_layout(*this, t, size, alignment))
+            if (microsoft_member_pointer_layout(t, size, alignment))
                 return size;
         }
         if (type_table[record.operand.unqualified()].kind ==
@@ -266,7 +266,7 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
         if (tokens.files.behavior.microsoft_abi) {
             uint64_t size = 0;
             uint32_t alignment = 1;
-            if (microsoft_member_pointer_layout(*this, t, size, alignment))
+            if (microsoft_member_pointer_layout(t, size, alignment))
                 return alignment;
         }
         /* (ptrdiff_t's, and the pair's: its members') */
