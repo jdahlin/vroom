@@ -760,6 +760,13 @@ by a test in src/test/cxx/run or the cxx-sema suite when fixed.
   *Validate:* the script's count; `cxx-run.py`; the libc++ header sweep.
 
 ### Preprocessor and lexer (`pp.c`, `frontend/lex/lex.c`)
+
+- C preprocessor, found moving C++ onto it (2026-12-18): `-Wcomment`'s
+  "multi-line // comment" (a `//` comment ending in a backslash) is not
+  diagnosed, and a use of a name `#pragma GCC poison` named is not an error
+  ("attempt to use a poisoned identifier"; only "poisoning existing macro" is
+  warned).  The old C++ preprocessor did both.  Validated by clang's
+  Lexer/ and Preprocessor/ poison tests through `bench/vcc-verify.py`.
 - [ ] **Output modes**: `-CC` (comments in macro definitions and arguments,
   `//` as `/* */`) and `-traditional-cpp` are rejected with an error.
   *Validate:* `src/scripts/vcc-diff.py text` (bytes, not tokens) for `-E` with and

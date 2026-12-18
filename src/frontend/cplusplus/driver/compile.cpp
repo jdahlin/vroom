@@ -761,27 +761,6 @@ static void compile_main_text(const CplusplusCompileOptions *o,
     options.main_length = o->text_length;
 }
 
-/* Pass: raw lexing (for -fcxx-dump=tokens). */
-static int pass_lex(const CplusplusCompileOptions *o, const cc::Options *co,
-                    ImplementationDefinedBehavior &behavior,
-                    DiagnosticConsumer &diagnostics, OwnedBuffer &out,
-                    OwnedBuffer &messages)
-{
-    OwnedBuffer storage;
-    SourceFiles where(behavior, diagnostics);
-    if (o->directory)
-        where.directory = o->directory;
-    if (!dump_raw_tokens(where.on_disk(o->path, storage), behavior, diagnostics,
-                         out.get(), messages.get())) {
-        dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);
-        return 1;
-    }
-    if (!compile_write(co->outfd, out) || !compile_write(o->errfd, messages) ||
-        diagnostics.error_count)
-        return 1;
-    return 0;
-}
-
 /* Pass: configure preprocessor options (predefines, search path, prefix). */
 static void pass_preprocess_configure(const CplusplusCompileOptions *o,
                                       pp::Context *p, const char *prefix,
@@ -844,12 +823,6 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     OwnedObject<DiagnosticConsumer> diagnostics_object(settings);
     DiagnosticConsumer &diagnostics = *diagnostics_object;
     DumpPhase phase = request.phase();
-    if (phase == DumpPhase::Lexing) {
-        if (pass_lex(o, co, behavior, diagnostics, out, messages))
-            status = 1;
-        return status;
-    }
-
     if (*prefix && phase != DumpPhase::None) {
         dprintf(o->errfd, "vcc: error: -fcxx-prefix= takes no -fcxx-dump=\n");
         return 1;
@@ -868,21 +841,16 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
 
     OwnedObject<Preprocessor> pp_object(files, options);
     Preprocessor &pp = *pp_object;
-    bool c_preprocessor =
-        cplusplus_reads_c_preprocessor(o->arguments, o->argument_count);
-    if (!c_preprocessor && !pp.start(o->path)) {
-        dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);
-        return 1;
-    }
-    if (phase == DumpPhase::Preprocessing)
-        dump_preprocessing(request, files, pp, diagnostics, out.get());
-    else {
+    if (phase == DumpPhase::Preprocessing) {
+        OwnedObject<TokenStream> tokens_object(pp);
+        (*tokens_object).read_c_preprocessor(*p);
+        dump_preprocessed(*tokens_object, out.get());
+    } else {
         Optional<cc::Context &> lowered;
         {
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;
-            if (c_preprocessor)
-                tokens.read_c_preprocessor(*p);
+            tokens.read_c_preprocessor(*p);
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());
@@ -925,40 +893,6 @@ bool cplusplus_prefix_checked(const char *const *arguments, int count)
     for (int i = 0; i < count; i++)
         checked |= !strcmp(arguments[i], "-fcxx-prefix-checked");
     return checked;
-}
-
-bool cplusplus_reads_c_preprocessor(const char *const *arguments, int count)
-{
-    /* phases 3 and 4 as dumps are this front end's own preprocessor's */
-    for (int i = 0; i < count; i++) {
-        if (strncmp(arguments[i], "-fcxx-dump=", 11) != 0)
-            continue;
-        const char *list = arguments[i] + 11;
-
-        while (*list) {
-            size_t length = strcspn(list, ",");
-            struct {
-                const char *name;
-                bool own_preprocessor;
-            } known[] = {
-#define X(id, name, phase, what)                                               \
-    {name,                                                                     \
-     cplusplus::DumpPhase::phase == cplusplus::DumpPhase::Lexing ||            \
-         cplusplus::DumpPhase::phase == cplusplus::DumpPhase::Preprocessing},
-                CPLUSPLUS_DUMPS(X)
-#undef X
-            };
-
-            for (const auto &k : known)
-                if (k.own_preprocessor && strlen(k.name) == length &&
-                    !memcmp(k.name, list, length))
-                    return false;
-            list += length;
-            if (*list == ',')
-                list++;
-        }
-    }
-    return true;
 }
 
 int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
@@ -1084,14 +1018,7 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
          common::vspan(o->embed_directories, o->embed_directory_count))
         (*built->options).embed_directories.append(embed_directory);
     /* the C preprocessor has been given P to read (driver/job.cpp) */
-    bool c_preprocessor =
-        cplusplus_reads_c_preprocessor(o->arguments, o->argument_count);
-    if (c_preprocessor)
-        (*built->tokens).read_c_preprocessor(*p);
-    else if (!(*built->pp).start(o->path)) {
-        destroy(built);
-        return {};
-    }
+    (*built->tokens).read_c_preprocessor(*p);
     (*built->parse).prefix_declarations(&*built->prefix_nodes);
     void *storage = cplusplus::heap_malloc(sizeof(cplusplus::SemanticAnalysis));
     if (!storage) {
@@ -1116,8 +1043,7 @@ cplusplus_prefix_build(const struct CplusplusCompileOptions *o, pp::Context *p,
     (*built->analysis).entity_table.freeze_details(true);
     /* a prefix that advances __COUNTER__ would start each member further on
        than its own includes do */
-    if ((*built->diagnostics).error_count || (*built->pp).counter ||
-        (c_preprocessor && pp::counter_value(p))) {
+    if ((*built->diagnostics).error_count || pp::counter_value(p)) {
         destroy(built);
         return {};
     }
@@ -1194,8 +1120,7 @@ int cplusplus_compile_with_prefix(const struct CplusplusPrefix *prefix,
         OwnedObject<TokenStream> tokens_object(pp);
         TokenStream &tokens = *tokens_object;
         tokens.share_from(*prefix->tokens);
-        if (prefix->context &&
-            cplusplus_reads_c_preprocessor(o->arguments, o->argument_count)) {
+        if (prefix->context) {
             pp::prefix_share(p, prefix->context);
             tokens.share_c_preprocessor(*p);
             if (files.behavior.prefix_checked)

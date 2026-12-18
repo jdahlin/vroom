@@ -118,6 +118,13 @@ class TokenStream
        set by the parser before the first token is made */
     OwnedArray<bool> revertible_keywords;
 
+    /* the next token of the C preprocessor, its pragmas acted on, as it
+       comes (-fcxx-dump=preprocessed) */
+    pp::CxxToken next_preprocessing_token()
+    {
+        return read_c();
+    }
+
   private:
     StableArray<Token, TokenIndex> tokens;
     /* the tokens at which source_files::layout_pragma changed, and what it

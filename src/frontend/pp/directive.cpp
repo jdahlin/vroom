@@ -301,6 +301,42 @@ static uint32_t pragma_macro_name_read(const char *s, size_t n)
     }
 }
 
+static bool poison_word_char(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_' || c == '$';
+}
+
+/* #pragma GCC poison NAME...: a name that is a macro now is warned about (the
+   use of a poisoned name is not diagnosed here) */
+static void pragma_poison_warn(pp::Context *p, const char *text, const char *s,
+                               const char *e, uint32_t sloc, uint32_t loc)
+{
+    while (s < e) {
+        if (!poison_word_char(*s) || (*s >= '0' && *s <= '9')) {
+            s++;
+            continue;
+        }
+        const char *const w = s;
+
+        while (s < e && poison_word_char(*s))
+            s++;
+        auto n = static_cast<size_t>(s - w);
+        auto *b = VALLOCA(char, n + 17);
+
+        memcpy(b, w, n);
+        memset(b + n, 0, 17);
+        if (pp::macro_read(p, common::intern_copy(b, n)).macro()) {
+            PP_HEADER_CACHE_REGION_REJECT(p); /* (a replay would not warn) */
+            uint32_t at = loc;
+
+            if (sloc)
+                at = sloc + static_cast<uint32_t>(w - text);
+            PP_WARN(p, at, "poisoning existing macro");
+        }
+    }
+}
+
 static bool pragma_word_match(const char **s, const char *e, const char *w)
 {
     const char *q = *s;
@@ -452,8 +488,13 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
         }
         r = q;
         if (pp::pragma_word_match(&r, e, "GCC") &&
-            (pp::pragma_word_match(&r, e, "poison") ||
-             pp::pragma_word_match(&r, e, "dependency")))
+            pp::pragma_word_match(&r, e, "poison")) {
+            pp::pragma_poison_warn(p, s, r, e, sloc, loc);
+            return 0;
+        }
+        r = q;
+        if (pp::pragma_word_match(&r, e, "GCC") &&
+            pp::pragma_word_match(&r, e, "dependency"))
             return 0;
         r = q;
         /* clang's macro pragmas: run by its preprocessor (only diagnostics, not modelled) and not
