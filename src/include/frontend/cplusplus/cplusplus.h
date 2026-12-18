@@ -744,9 +744,15 @@ class Lexer
     Token convert_string_literals(const PreprocessingToken *pieces,
                                   size_t count);
 
+    /* ... into out, a default token */
+    void convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
+                      IdentifierTable &table);
+
   private:
     Token convert_from(const PreprocessingToken &pp,
                        const SpellingSource &source);
+    void convert_from_into(Token &out, const PreprocessingToken &pp,
+                           const SpellingSource &source);
     Token concatenate(const SpellingSource &source, size_t count);
     void spelled(const SpellingSource &source, size_t k,
                  common::Buffer *out) const;
@@ -997,6 +1003,10 @@ class SourceFiles
     Token convert(const pp::CxxToken *pieces, size_t count)
     {
         return conversion.lex.convert(pieces, count, identifiers);
+    }
+    void convert_into(Token &out, const pp::CxxToken *pieces, size_t count)
+    {
+        conversion.lex.convert_into(out, pieces, count, identifiers);
     }
     const Lexer &phase7() const
     {
