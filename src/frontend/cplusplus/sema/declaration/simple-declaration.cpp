@@ -383,7 +383,7 @@ AnalysisResult SemanticAnalysis::alias_declaration(AliasDeclaration n)
         has_variable_bound(alias.type)) {
         VTRY_SET(r,
                  variable_length_declaration(n, alias.type, true, false, true));
-        block_variables.append(index_of(declared));
+        block_variables.append(declared.value());
         JumpPoint point;
         point.scope = current_scope;
         point.at = alias.name;
@@ -2368,7 +2368,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         declared_in_scope == current_scope &&
         !is_namespace(
             declared_or_none(entity_table[declared_entity].enclosing)))
-        block_variables.append(index_of(declared_entity));
+        block_variables.append(declared_entity.value());
     /* [class.dtor]/16, [dcl.fct.def.delete]/2: "the destructor is
        potentially invoked" for an object defined here: a deleted one is
        ill-formed (as clang) [impl.clang] */

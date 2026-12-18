@@ -1223,7 +1223,7 @@ AnalysisResult SemanticAnalysis::declare(
             e.kind == Entity::Kind::Function) {
             /* [dcl.fct.default]/4: a friend declaration that specifies a
                default argument is the function's only declaration */
-            for (EntityIndex f : friend_default_functions)
+            for (sema::Function f : friend_default_functions)
                 if (f == prior)
                     static_cast<void>(recovered_error_at(
                         id,

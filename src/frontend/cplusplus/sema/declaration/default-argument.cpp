@@ -136,7 +136,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
     if (analysing_member_defaults) {
         member = entity_table[x.enclosing].kind == Entity::Kind::ClassType;
         /* (or a friend's, which waits for the befriending class's }) */
-        for (EntityIndex friend_function : friend_default_functions)
+        for (sema::Function friend_function : friend_default_functions)
             if (friend_function == f)
                 member = true;
     }

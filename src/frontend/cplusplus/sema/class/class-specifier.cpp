@@ -1459,9 +1459,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        instantiation, [temp.inst]/17's 1024 levels must fit 8 MB) */
     OwnedObject<FunctionContext> enclosing_function(std::move(function_state));
     function_state = FunctionContext();
-    OwnedArray<EntityIndex> enclosing_block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-    block_variables = OwnedArray<EntityIndex>();
+    OwnedArray<sema::Declared> enclosing_block_variables =
+        static_cast<OwnedArray<sema::Declared> &&>(block_variables);
+    block_variables = OwnedArray<sema::Declared>();
     sema::Scope enclosing_scope = current_scope;
     result = worse(result, member_default_arguments(cls));
     {
@@ -1739,7 +1739,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     current_declaration = outer_declaration;
     function_state = std::move(*enclosing_function);
     block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(enclosing_block_variables);
+        static_cast<OwnedArray<sema::Declared> &&>(enclosing_block_variables);
     current_scope = enclosing_scope;
     class_kept_ill_formed =
         bodies_only_ill_formed && result == AnalysisResult::IllFormed;

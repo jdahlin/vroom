@@ -1074,7 +1074,7 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
         befriended = declared_unbound(scope_at(space), name, type);
     /* (or an earlier friend declaration gave default arguments) */
     bool defaulted_before = false;
-    for (EntityIndex f : friend_default_functions)
+    for (sema::Function f : friend_default_functions)
         if (befriended && f == befriended.value())
             defaulted_before = true;
     if (befriended && (default_argument || defaulted_before))

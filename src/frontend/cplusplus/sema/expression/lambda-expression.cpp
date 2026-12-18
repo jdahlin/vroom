@@ -814,8 +814,8 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     saved.function = std::move(function_state);
     function_state = FunctionContext();
     saved.block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(block_variables);
-    block_variables = OwnedArray<EntityIndex>();
+        static_cast<OwnedArray<sema::Declared> &&>(block_variables);
+    block_variables = OwnedArray<sema::Declared>();
     saved.scope = current_scope;
     saved.last_declared = last_declared;
     saved.declaration = current_declaration;
@@ -859,7 +859,7 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     restore_function_declarator(std::move(saved.declarator));
     function_state = std::move(saved.function);
     block_variables =
-        static_cast<OwnedArray<EntityIndex> &&>(saved.block_variables);
+        static_cast<OwnedArray<sema::Declared> &&>(saved.block_variables);
     current_scope = scope_at(saved.scope);
     last_declared = saved.last_declared;
     current_declaration = saved.declaration;

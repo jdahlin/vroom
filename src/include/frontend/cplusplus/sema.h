@@ -3868,7 +3868,7 @@ class SemanticAnalysis
     OwnedArray<SyntaxRef> dropped_members;
     /* functions first declared by a friend definition with default
        arguments: no other declaration may follow ([dcl.fct.default]/4) */
-    OwnedArray<EntityIndex> friend_default_functions;
+    OwnedArray<sema::Function> friend_default_functions;
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
        recorded on the declaration being analysed (declaration() judges it
        ill-formed, its entities declared): the analysis goes on, well-formed */
@@ -8790,7 +8790,7 @@ class SemanticAnalysis
     }
     struct LambdaEnclosingState {
         FunctionContext function;
-        OwnedArray<EntityIndex> block_variables;
+        OwnedArray<sema::Declared> block_variables;
         FunctionDeclarator declarator;
         EntityIndex scope = 0, last_declared = 0, deducing_variable = 0;
         SyntaxRef declaration = 0;
@@ -10982,25 +10982,26 @@ class SemanticAnalysis
     struct FunctionScope {
         SemanticAnalysis &self;
         FunctionContext enclosing_function;
-        OwnedArray<EntityIndex> enclosing_block_variables;
+        OwnedArray<sema::Declared> enclosing_block_variables;
         EntityIndex enclosing_scope;
         SyntaxRef enclosing_declaration;
         explicit FunctionScope(SemanticAnalysis &s)
             : self(s), enclosing_function(std::move(s.function_state)),
               enclosing_block_variables(
-                  static_cast<OwnedArray<EntityIndex> &&>(s.block_variables)),
+                  static_cast<OwnedArray<sema::Declared> &&>(
+                      s.block_variables)),
               enclosing_scope(s.current_scope),
               enclosing_declaration(s.current_declaration)
         {
             s.function_state = FunctionContext();
-            s.block_variables = OwnedArray<EntityIndex>();
+            s.block_variables = OwnedArray<sema::Declared>();
         }
         FunctionScope(const FunctionScope &) = delete;
         FunctionScope &operator=(const FunctionScope &) = delete;
         ~FunctionScope()
         {
             self.function_state = std::move(enclosing_function);
-            self.block_variables = static_cast<OwnedArray<EntityIndex> &&>(
+            self.block_variables = static_cast<OwnedArray<sema::Declared> &&>(
                 enclosing_block_variables);
             self.current_scope = self.scope_at(enclosing_scope);
             self.current_declaration = enclosing_declaration;
@@ -11027,7 +11028,7 @@ class SemanticAnalysis
     AnalysisResult return_statement(SyntaxRef n, SemanticIndex &operand);
     /* the variables declared at block scope, in order, until the
        declaration statement that declares them takes them */
-    OwnedArray<EntityIndex> block_variables;
+    OwnedArray<sema::Declared> block_variables;
     /* the declaration statement of block_variables[first ..] */
     SemanticIndex declaration_statements(size_t first, TokenIndex at);
     SyntaxRef node_of(SyntaxElement c) const;
