@@ -711,6 +711,11 @@ bool ItaniumMangler::operator_name(const Entity &x)
     default:
         break;
     }
+    /* [abi:mangling-operator] aw, co_await */
+    if (analysis.is_co_await_name(x.name)) {
+        enc.write(ItaniumOperator::AwCoAwait);
+        return true;
+    }
     /* the operator of the function's operand count, else the one row of
        its token (++, ->, (), [] whatever their count) */
     const struct Type &function = analysis.type_table[x.type.unqualified()];

@@ -3848,6 +3848,11 @@ class SemanticAnalysis
     /* the explicit instantiation of the class a member function is of */
     EntityDetails::InstantiationKind
     class_explicitly_instantiated(const Entity &x) const;
+    /* [over.oper]/1: name is operator co_await's */
+    bool is_co_await_name(uint32_t name) const
+    {
+        return name == operator_identifier(" co_await", 9);
+    }
     /* [temp.expl.spec]: the class is an explicit specialization */
     bool is_explicit_specialization(sema::Class c) const
     {

@@ -276,6 +276,10 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
         return declared;
     }
     const Entity &x = entity_table[f];
+    /* [expr.await]/3: operator co_await has the operand's count of any
+       member (none) or non-member (one) function: no further rule here */
+    if (is_co_await_name(x.name))
+        return AnalysisResult::WellFormed;
     PreprocessingOpOrPunc op = x.details().implemented;
     const struct Type &function = type_table[x.type.unqualified()];
     CheckedSpan<const QualifiedType> parameters =
