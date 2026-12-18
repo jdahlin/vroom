@@ -20,7 +20,7 @@ class SemanticAnalysis;
 namespace cplusplus::sema
 {
 
-extern thread_local const SemanticAnalysis *active_analysis;
+extern constinit thread_local const SemanticAnalysis *active_analysis;
 
 VNORETURN VCOLD void missing_active_analysis();
 

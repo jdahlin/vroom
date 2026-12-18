@@ -105,10 +105,15 @@ class Base
     }
     /* its class; a dependent base names none to ask for */
     Class cls(const SemanticAnalysis &analysis) const;
+    Class cls() const;
     bool is_virtual(const SemanticAnalysis &analysis) const;
+    bool is_virtual() const;
     bool dependent(const SemanticAnalysis &analysis) const;
+    bool dependent() const;
     Access access(const SemanticAnalysis &analysis) const;
+    Access access() const;
     QualifiedType type(const SemanticAnalysis &analysis) const;
+    QualifiedType type() const;
 
   private:
     const Entity &entity(const SemanticAnalysis &analysis) const;
@@ -167,14 +172,20 @@ class Class : public Declared
     bool declared(const SemanticAnalysis &analysis) const;
     /* [class.mem]/6: defined, with its size known */
     bool complete(const SemanticAnalysis &analysis) const;
+    bool complete() const;
     uint64_t size(const SemanticAnalysis &analysis) const;
+    uint64_t size() const;
     bool is_union(const SemanticAnalysis &analysis) const;
+    bool is_union() const;
     /* [abi:definitions] dynamic class: it has a virtual function or a
        virtual base, so a virtual table pointer */
     bool dynamic(const SemanticAnalysis &analysis) const;
+    bool dynamic() const;
     bool has_virtual_bases(const SemanticAnalysis &analysis) const;
+    bool has_virtual_bases() const;
     /* the class of an anonymous union or struct */
     bool is_anonymous(const SemanticAnalysis &analysis) const;
+    bool is_anonymous() const;
     /* [class.dtor]: its declared destructor */
     bool destructor_is_deleted(const SemanticAnalysis &analysis) const;
     bool destructor_is_user_provided(const SemanticAnalysis &analysis) const;

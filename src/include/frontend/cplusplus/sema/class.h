@@ -14,24 +14,49 @@ namespace cplusplus::sema
 
 inline bool Class::complete(const SemanticAnalysis &analysis) const
 {
+    VCHECK(&analysis == &current_analysis());
     return size(analysis) != 0;
+}
+inline bool Class::complete() const
+{
+    return complete(current_analysis());
 }
 inline uint64_t Class::size(const SemanticAnalysis &analysis) const
 {
+    VCHECK(&analysis == &current_analysis());
     return entity(analysis).details().size;
+}
+inline uint64_t Class::size() const
+{
+    return size(current_analysis());
 }
 inline bool Class::is_union(const SemanticAnalysis &analysis) const
 {
+    VCHECK(&analysis == &current_analysis());
     return entity(analysis).union_;
+}
+inline bool Class::is_union() const
+{
+    return is_union(current_analysis());
 }
 inline bool Class::dynamic(const SemanticAnalysis &analysis) const
 {
+    VCHECK(&analysis == &current_analysis());
     return entity(analysis).details().dynamic;
+}
+inline bool Class::dynamic() const
+{
+    return dynamic(current_analysis());
 }
 inline bool Class::is_anonymous(const SemanticAnalysis &analysis) const
 {
+    VCHECK(&analysis == &current_analysis());
     return static_cast<bool>(
         analysis.entity_table[id].details().anonymous_object);
+}
+inline bool Class::is_anonymous() const
+{
+    return is_anonymous(current_analysis());
 }
 
 inline bool Class::destructor_is_deleted(const SemanticAnalysis &analysis) const
@@ -49,7 +74,12 @@ Class::destructor_is_user_provided(const SemanticAnalysis &analysis) const
 
 inline bool Class::has_virtual_bases(const SemanticAnalysis &analysis) const
 {
+    VCHECK(&analysis == &current_analysis());
     return entity(analysis).details().virtual_base_count != 0;
+}
+inline bool Class::has_virtual_bases() const
+{
+    return has_virtual_bases(current_analysis());
 }
 inline bool Class::aggregate(const SemanticAnalysis &analysis) const
 {
@@ -75,27 +105,49 @@ inline Constructors Class::constructors(const SemanticAnalysis &analysis) const
 }
 inline const Entity &Base::entity(const SemanticAnalysis &analysis) const
 {
+    VCHECK(&analysis == &current_analysis());
     return analysis.entity_table[id];
 }
 inline Class Base::cls(const SemanticAnalysis &analysis) const
 {
+    VCHECK(&analysis == &current_analysis());
     return analysis.base_class_of(id);
+}
+inline Class Base::cls() const
+{
+    return cls(current_analysis());
 }
 inline bool Base::is_virtual(const SemanticAnalysis &analysis) const
 {
     return entity(analysis).virtual_base;
 }
+inline bool Base::is_virtual() const
+{
+    return is_virtual(current_analysis());
+}
 inline bool Base::dependent(const SemanticAnalysis &analysis) const
 {
     return entity(analysis).dependent_base;
+}
+inline bool Base::dependent() const
+{
+    return dependent(current_analysis());
 }
 inline Access Base::access(const SemanticAnalysis &analysis) const
 {
     return entity(analysis).access;
 }
+inline Access Base::access() const
+{
+    return access(current_analysis());
+}
 inline QualifiedType Base::type(const SemanticAnalysis &analysis) const
 {
     return entity(analysis).type;
+}
+inline QualifiedType Base::type() const
+{
+    return type(current_analysis());
 }
 inline Base BaseSteps::value(const Source &s, Position p)
 {
@@ -107,11 +159,13 @@ inline Base VirtualBaseSteps::value(const Source &s, Position p)
 }
 inline Bases Class::bases(const SemanticAnalysis &analysis) const
 {
+    VCHECK(&analysis == &current_analysis());
     const EntityDetails &d = entity(analysis).details();
     return {analysis, d.first_base, d.first_base + d.base_count};
 }
 inline VirtualBases Class::virtual_bases(const SemanticAnalysis &analysis) const
 {
+    VCHECK(&analysis == &current_analysis());
     const EntityDetails &d = entity(analysis).details();
     return {analysis, d.first_virtual_base,
             d.first_virtual_base + d.virtual_base_count};
