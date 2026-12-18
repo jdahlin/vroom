@@ -800,6 +800,25 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     }
                 if (present)
                     continue;
+                /* [namespace.udecl]/14: a member function template of the
+                   class hides the base's with the same name,
+                   parameter-type-list, qualifiers and template-head */
+                if (class_base_template_using)
+                    for (const FunctionTemplate &own : function_templates)
+                        if (own.name == prior && !own.unusable &&
+                            entity_table[own.entity].enclosing == scope &&
+                            entity_table[own.entity].same_qualifiers(
+                                entity_table[imported.entity]) &&
+                            equivalent_template(
+                                own, imported.declaration,
+                                imported.first_parameter,
+                                imported.parameter_count,
+                                entity_table[imported.entity].type)) {
+                            present = true;
+                            break;
+                        }
+                if (present)
+                    continue;
                 FunctionTemplate copy = imported;
                 copy.name = prior;
                 copy.unusable = poisoned;
