@@ -19,15 +19,33 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: clang's tests, the expectations checked in and the scratch directory */
 struct MangleClangContext {
     char *root = nullptr;
     char *expectations = nullptr;
     char *sources = nullptr;
     char *scratch = nullptr;
-    CheckCases cases = {};
 };
 
-MangleClangContext clang_mangle;
+Host suite_host;
+Options suite_options;
+FixtureRef<MangleClangContext> workspace;
+
+const char *workspace_up(FixtureFrame &, MangleClangContext &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    c.expectations =
+        text_format("%s/src/test/cxx/mangle-clang", suite_host.source_root);
+    c.sources = text_format("%s/work/testsuites/llvm/clang/test/CodeGenCXX",
+                            suite_host.source_root);
+    char *scratch = text_format("%s/build", suite_host.source_root);
+    if (suite_options.out_directory)
+        scratch = text_dup(suite_options.out_directory);
+    c.scratch = text_format("%s/cxx-mangle", scratch);
+    if (!port::tree_make(c.scratch))
+        return "cannot make the scratch directory";
+    return nullptr;
+}
 
 /* the sorted `_Z` names of the object, '\n' after each */
 char *mangled_names(const char *object)
@@ -60,9 +78,11 @@ char *mangled_names(const char *object)
     return text;
 }
 
-char *judge_clang_mangle(void *, int index)
+char *judge_clang_mangle(void *, const Instance &instance)
 {
-    const char *name = clang_mangle.cases.names.v[index];
+    const MangleClangContext &clang_mangle = instance.get(workspace);
+    const char *name = instance.test;
+    int index = instance.index;
     char *expect_path =
         text_format("%s/%s.expect", clang_mangle.expectations, name);
     size_t length = 0;
@@ -121,34 +141,30 @@ char *judge_clang_mangle(void *, int index)
 
 int run_clang_mangle(const Host &h, const Options &o)
 {
-    clang_mangle.root = text_dup(h.source_root);
-    clang_mangle.expectations =
-        text_format("%s/src/test/cxx/mangle-clang", h.source_root);
-    clang_mangle.sources = text_format(
-        "%s/work/testsuites/llvm/clang/test/CodeGenCXX", h.source_root);
+    suite_host = h;
+    suite_options = o;
+    char *sources = text_format("%s/work/testsuites/llvm/clang/test/CodeGenCXX",
+                                h.source_root);
     struct stat st = {};
-    if (stat(clang_mangle.sources, &st)) {
+    if (stat(sources, &st)) {
         fprintf(stderr, "no %s: src/scripts/fetch-testsuites.sh llvm\n",
-                clang_mangle.sources);
+                sources);
         return 1;
     }
-    char *scratch = text_format("%s/build", h.source_root);
-    if (o.out_directory)
-        scratch = text_dup(o.out_directory);
-    clang_mangle.scratch = text_format("%s/cxx-mangle", scratch);
-    if (!port::tree_make(clang_mangle.scratch))
-        return 1;
+    Collector collector;
+    workspace = collector.fixtures().add<MangleClangContext, workspace_up>(
+        "workspace", FixtureSuite);
+    char *expectations =
+        text_format("%s/src/test/cxx/mangle-clang", h.source_root);
     Array<char *> files;
     const std::array<const char *, 1> suffixes = {".expect"};
-    files_below(clang_mangle.expectations, suffixes.data(), 1, &files);
-    for (int i = 0; i < files.n; i++) {
-        files.v[i][strlen(files.v[i]) - 7] = 0;
-        clang_mangle.cases.names.add() = files.v[i];
+    files_below(expectations, suffixes.data(), 1, &files);
+    for (char *file : files) {
+        file[strlen(file) - 7] = 0;
+        collector.test(file).uses({workspace});
     }
-    clang_mangle.cases.suite = "cxx-mangle";
-    clang_mangle.cases.judge = judge_clang_mangle;
-    clang_mangle.cases.forked = true;
-    return collector_run_cases(&clang_mangle.cases, o);
+    return collector_run("cxx-mangle", collector, judge_clang_mangle, nullptr,
+                         o, true);
 }
 
 Suite clang_mangle_suite = {

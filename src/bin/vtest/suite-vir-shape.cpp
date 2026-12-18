@@ -379,13 +379,20 @@ char *judge_target(const ShapeSuite *s, const char *source, const char *target,
     return nullptr;
 }
 
-ShapeSuite shape_context;
-CheckCases shape_cases;
+Host suite_host;
+FixtureRef<ShapeSuite> workspace;
 
-char *judge_shape(void *context, int index)
+const char *workspace_up(FixtureFrame &, ShapeSuite &s)
 {
-    auto *s = static_cast<ShapeSuite *>(context);
-    const char *name = shape_cases.names[index];
+    s.root = text_dup(suite_host.source_root);
+    s.directory = text_format("%s/src/test/vir-shape", suite_host.source_root);
+    return nullptr;
+}
+
+char *judge_shape(void *, const Instance &instance)
+{
+    const ShapeSuite *s = &instance.get(workspace);
+    const char *name = instance.test;
     char *source = text_format("%s/%s", s->directory, name);
     size_t length = 0;
     char *text = file_text(source, &length);
@@ -412,20 +419,25 @@ char *judge_shape(void *context, int index)
 
 int run_shape(const Host &h, const Options &o)
 {
-    shape_cases.suite = "vir-shape";
-    shape_context.root = text_dup(h.source_root);
-    shape_context.directory =
-        text_format("%s/src/test/vir-shape", h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<ShapeSuite, workspace_up>(
+        "workspace", FixtureSuite);
+    char *directory = text_format("%s/src/test/vir-shape", h.source_root);
     const std::array<const char *, 2> suffixes = {".c", ".cpp"};
-    files_below(shape_context.directory, suffixes.data(), 2,
-                &shape_cases.names);
-    if (!h.intrinsics_include) /* (the intrinsics headers are clang's, not ours) */
-        cases_drop_needing(&shape_cases, shape_context.directory,
-                           "mmintrin.h>");
-    shape_cases.judge = judge_shape;
-    shape_cases.context = &shape_context;
-    shape_cases.forked = true;
-    return collector_run_cases(&shape_cases, o);
+    Array<char *> files;
+    files_below(directory, suffixes.data(), 2, &files);
+    for (char *file : files) {
+        size_t length = 0;
+        char *text = file_text(text_format("%s/%s", directory, file), &length);
+        /* (the intrinsics headers are clang's, not ours) */
+        if (!h.intrinsics_include && text && strstr(text, "mmintrin.h>"))
+            collector.drop(
+                text_format("%s: needs mmintrin.h>, not on this host", file));
+        else
+            collector.test(file).uses({workspace});
+    }
+    return collector_run("vir-shape", collector, judge_shape, nullptr, o, true);
 }
 
 Suite shape_suite = {
