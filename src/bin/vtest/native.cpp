@@ -120,7 +120,10 @@ bool link_run(Array<char *> &a, const char *directory, const char *log)
         }
     }
     /* VTEST_LINKER=ld.lld: the same line by another linker, as the checked-in outputs were taken */
-    if (const char *other = getenv("VTEST_LINKER")) {
+    const char *debug_linker = getenv("VTEST_LINKER");
+    if (!debug_linker)
+        debug_linker = "ld.bfd"; /* DEBUG: the system linker (to be reverted) */
+    if (const char *other = debug_linker) {
         char *found = tool_path(other);
         if (found)
             a.v[0] = found;
