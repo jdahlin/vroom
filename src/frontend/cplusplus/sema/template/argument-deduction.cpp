@@ -474,6 +474,15 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     return false;
                 /* partial ordering deduces from a dependent A as from any
                    other ([temp.deduct.partial]/8) */
+                if (dependent && !ordering && matching_partial &&
+                    declaring_member_head) {
+                    /* a member defined outside its partial specialization
+                       (template <class... B> int lit<bytes<B...>>::d): the
+                       pack B is deduced as itself */
+                    if (!deduce_pack_argument(x, y, deduced, set))
+                        return false;
+                    continue;
+                }
                 if (dependent && !ordering) {
                     /* the two declarations' pack expansions of the
                        parameter at the same position (Ts... and Us...) */
