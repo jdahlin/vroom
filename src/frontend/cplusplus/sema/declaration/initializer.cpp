@@ -2584,7 +2584,7 @@ bool SemanticAnalysis::initializer_names_nothing(SyntaxRef init) const
 void SemanticAnalysis::aggregate_class_elements(
     sema::Class c, OwnedArray<AggregateClassElement> &out) const
 {
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return;
     for (sema::Field k : cls->direct_subobjects()) {

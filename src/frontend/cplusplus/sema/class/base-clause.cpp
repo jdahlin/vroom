@@ -390,7 +390,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
     OwnedArray<EntityIndex> direct;
     for (sema::Base b : c.bases()) {
         const sema::Class of = b.cls();
-        Optional<sema::Class> bx = of;
+        Optional<sema::Class> bx = of.if_declared();
         if (!bx)
             continue;
         for (sema::Base v : bx->virtual_bases()) {
@@ -453,7 +453,7 @@ void SemanticAnalysis::virtual_bases_in_graph_order(
     sema::Class c, OwnedArray<sema::Class> &out) const
 {
     for (sema::Base b : c.bases()) {
-        Optional<sema::Class> of = base_class_of(b);
+        Optional<sema::Class> of = base_class_of(b).if_declared();
         if (!of)
             continue;
         if (entity_table[b].virtual_base) {
@@ -475,7 +475,7 @@ uint32_t SemanticAnalysis::nonvirtual_subobjects(sema::Class c,
     for (sema::Base b : c.bases()) {
         if (entity_table[b].virtual_base)
             continue;
-        Optional<sema::Class> of = base_class_of(b);
+        Optional<sema::Class> of = base_class_of(b).if_declared();
         if (!of)
             continue;
         if (of.value() == base)
@@ -501,7 +501,7 @@ uint32_t
 SemanticAnalysis::base_subobjects(sema::Class c,
                                   Optional<sema::Declared> base_declared) const
 {
-    Optional<sema::Class> derived = c, of;
+    Optional<sema::Class> derived = c.if_declared(), of;
     if (base_declared)
         of = as_class(index_of(base_declared));
     if (!derived || !of)
@@ -623,12 +623,12 @@ Optional<sema::Field> SemanticAnalysis::base_step(Optional<sema::Class> c,
                                                   sema::Class base,
                                                   bool &ambiguous) const
 {
-    Optional<sema::Class> derived = c, to = base;
+    Optional<sema::Class> derived = c, to = base.if_declared();
     if (!derived || !to)
         return {};
     Optional<sema::Field> found;
     for (sema::Base b : derived->bases()) {
-        Optional<sema::Class> of = base_class_of(b);
+        Optional<sema::Class> of = base_class_of(b).if_declared();
         if (of && (of.value() == to.value() ||
                    base_subobjects(of.value(), to.value()))) {
             found = field_of(b);
@@ -1087,7 +1087,8 @@ AnalysisResult SemanticAnalysis::base_subobject_of(TokenIndex at, sema::Field e,
     const sema::Scope c = scope_at(type_table[m.type.unqualified()].entity);
     /* (the class's own virtual base, which its constructors and implicit
        members initialize and destroy whatever the path's access) */
-    Optional<sema::Class> derived = c.as_class(), base = base_class_of(e);
+    Optional<sema::Class> derived = c.as_class(),
+                          base = base_class_of(e).if_declared();
     if (!derived || !base)
         return not_supported_because(
             current_declaration, "class.derived",
@@ -1430,7 +1431,7 @@ Optional<sema::Field> SemanticAnalysis::nonvirtual_step(sema::Class c,
     for (sema::Base b : c.bases()) {
         if (entity_table[b].virtual_base)
             continue;
-        Optional<sema::Class> of = base_class_of(b);
+        Optional<sema::Class> of = base_class_of(b).if_declared();
         if (of &&
             (of.value() == base || nonvirtual_subobjects(of.value(), base)))
             return field_of(b);
@@ -1481,7 +1482,7 @@ bool SemanticAnalysis::virtual_base_accessible(sema::Class c,
             const sema::Class of = b.cls();
             if (of == v.index() && b.is_virtual())
                 return true;
-            Optional<sema::Class> below = of;
+            Optional<sema::Class> below = of.if_declared();
             if (below && below.value() != v &&
                 virtual_base_of(below.value(), v) &&
                 self(self, below.value(), friend_of_derived || inside))
@@ -1498,7 +1499,7 @@ bool SemanticAnalysis::public_path_to(sema::Class c, sema::Class v) const
     for (sema::Base b : c.bases()) {
         if (b.access() != Access::Public)
             continue;
-        Optional<sema::Class> of = base_class_of(b);
+        Optional<sema::Class> of = base_class_of(b).if_declared();
         if (!of)
             continue;
         if (of.value() == v && entity_table[b].virtual_base)

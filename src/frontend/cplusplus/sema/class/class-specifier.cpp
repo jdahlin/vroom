@@ -2299,7 +2299,7 @@ sema::Class SemanticAnalysis::declare_class(sema::Scope scope, uint32_t name,
  */
 bool SemanticAnalysis::is_aggregate(sema::Class c) const
 {
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     const Entity &x = entity_table[c];
@@ -3298,7 +3298,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
 /* [temp.pre]/8: class c is a specialization's or a member of one */
 bool SemanticAnalysis::templated_class(sema::Class c) const
 {
-    for (Optional<sema::Class> at = c; at; at = at->enclosing().as_class())
+    for (Optional<sema::Class> at = c.if_declared(); at;
+         at = at->enclosing().as_class())
         if (at->instantiated())
             return true;
     return false;

@@ -168,6 +168,8 @@ class Class : public Declared
     Optional<const DynamicClass &> dynamic_record() const;
     /* false for one given up after an error */
     bool declared() const;
+    /* this class, none for one given up after an error */
+    Optional<Class> if_declared() const;
     /* [class.mem]/6: defined, with its size known */
     bool complete() const;
     uint64_t byte_size() const;

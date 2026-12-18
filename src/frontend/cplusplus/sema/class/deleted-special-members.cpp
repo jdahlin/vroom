@@ -57,7 +57,7 @@ bool SemanticAnalysis::destructor_deleted_in(
     sema::Class c, OwnedArray<sema::Class> &seen) const
 {
     /* (a class given up after an error is none) */
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     /* (only a class with virtual bases is met again: one of them is a

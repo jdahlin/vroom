@@ -287,7 +287,7 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(sema::Class c,
                                                             SyntaxRef at)
 {
     require_complete(c);
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls || !cls->complete())
         return AnalysisResult::WellFormed;
     if (entity_table[c].bytewise_assignment &&

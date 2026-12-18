@@ -19,7 +19,7 @@ namespace cplusplus
 
 bool SemanticAnalysis::empty_class(sema::Class c) const
 {
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     return !cls || cls->empty();
 }
 
@@ -28,7 +28,7 @@ bool SemanticAnalysis::empty_class(sema::Class c) const
 bool SemanticAnalysis::copy_reads_nothing(sema::Class c,
                                           bool empty_unions) const
 {
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls || (cls->is_union() && !empty_unions) || cls->dynamic() ||
         cls->has_virtual_bases())
         return false;
@@ -754,7 +754,7 @@ void SemanticAnalysis::layout_member_types(sema::Class c,
    and no base class of a type in M(S).  false: not analysed */
 bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
 {
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     answer = false;
     if (!cls)
         return false;
@@ -925,7 +925,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
 {
     answer = false;
     require_complete(c);
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls || !cls->complete())
         return false;
     if (cls->is_union())
@@ -1083,7 +1083,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
     unique = false;
     extent = 0;
     require_complete(c);
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls || !cls->complete())
         return false;
     /* (check_copyable false: as clang's __is_trivially_equality_comparable
@@ -1200,7 +1200,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
 void SemanticAnalysis::member_declaring_fields(
     sema::Class c, OwnedArray<EntityIndex> &out) const
 {
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return;
     for (sema::Field field : cls->data_members())

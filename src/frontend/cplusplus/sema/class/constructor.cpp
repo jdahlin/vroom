@@ -3325,7 +3325,7 @@ AnalysisResult SemanticAnalysis::subobject(TokenIndex at, sema::Field e,
 void SemanticAnalysis::construction_order(sema::Class c,
                                           OwnedArray<sema::Field> &order) const
 {
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return;
     /* [class.base.init]/13.1: "First, and only for the constructor of the
@@ -3460,7 +3460,7 @@ void SemanticAnalysis::subobject_classes(sema::Class c,
                                          OwnedArray<sema::Class> &out,
                                          bool with_empty_arrays) const
 {
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return;
     for (sema::Class base : cls->virtual_base_classes())
@@ -3526,7 +3526,7 @@ bool SemanticAnalysis::subobject_destructor_inaccessible(sema::Class c,
                 return false;
         return true;
     }
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     for (sema::Field field : cls->data_members())

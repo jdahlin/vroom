@@ -279,7 +279,7 @@ SemanticAnalysis::conversion_function_declared_by(sema::Class c,
  */
 bool SemanticAnalysis::conversion_ignores_value_category(sema::Class c) const
 {
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     for (sema::Base base : cls->bases())
@@ -293,7 +293,7 @@ bool SemanticAnalysis::conversion_ignores_value_category(sema::Class c) const
 
 bool SemanticAnalysis::base_has_conversion_functions(sema::Class c) const
 {
-    Optional<sema::Class> cls = c;
+    Optional<sema::Class> cls = c.if_declared();
     if (!cls)
         return false;
     for (sema::Class base : cls->base_classes())
