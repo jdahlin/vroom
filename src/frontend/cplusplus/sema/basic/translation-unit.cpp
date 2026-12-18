@@ -1735,7 +1735,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 declaration, "basic.types",
                 "a block extern variable of type void");
     }
-    EntityIndex target = {};
+    Optional<sema::Declared> target;
     EntityIndex here = entity_table.find(block, name);
     /* [namespace.udecl]/14's "declare the same function": the function of
        the innermost enclosing namespace that the block's using-declaration
@@ -1747,7 +1747,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         entity_table[here].enclosing == space &&
         !entity_table[here].details().next_overload &&
         same_signature(function_of(here), type)) {
-        target = here;
+        target = declared_or_none(here);
     } else if (here) {
         const Entity &x = entity_table[here];
         if (x.kind == Entity::Kind::None ||
@@ -1800,15 +1800,15 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                scope's functions: [basic.scope.block]/2.  [basic.link]/6:
                one of the namespace's that the block's overloads hide is
                still what a declaration of its signature would redeclare */
-            target = index_of(visible.entity);
+            target = visible.entity;
             if (kind == Entity::Kind::Function) {
-                target =
+                target = declared_or_none(
                     linked_function(function_or_none(index_of(visible.entity)),
-                                    space, name, type, enable_if);
+                                    space, name, type, enable_if));
                 if (!target)
-                    target = linked_function(
+                    target = declared_or_none(linked_function(
                         function_or_none(entity_table.find(space, name)), space,
-                        name, type, enable_if);
+                        name, type, enable_if));
             }
             overloading = !target;
         } else if (visible.found_in == space && has_linkage &&
@@ -1855,12 +1855,12 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                     entity_table[e].kind == Entity::Kind::Function)
                     functions = true;
                 else
-                    target = e;
+                    target = declared_or_none(e);
             }
         if (!target && functions) {
             /* (a function of another signature is an overload) */
-            target = linked_function(function_or_none(member), space, name,
-                                     type, enable_if);
+            target = declared_or_none(linked_function(
+                function_or_none(member), space, name, type, enable_if));
             overloading = !target;
         }
         /* the variable the block declares is the namespace's, declared
@@ -1869,7 +1869,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             kind == Entity::Kind::Variable &&
             entity_table[member].kind == Entity::Kind::Variable &&
             entity_table[member].enclosing == space)
-            target = member;
+            target = declared_or_none(member);
         if (!target && !overloading && member)
             /* hidden by an outer namespace's name found first? not so:
                lookup would have found it */
@@ -1884,14 +1884,14 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
        has in this scope only (block_types) */
     bool rebound = false;
     if (target) {
-        VTRY(same_entity, redeclares(declaration, id, declared_of(target), kind,
+        VTRY(same_entity, redeclares(declaration, id, target.value(), kind,
                                      type, exceptions, s.constexpr_));
-        rebound =
-            kind == Entity::Kind::Variable && entity_table[target].type != type;
+        rebound = kind == Entity::Kind::Variable &&
+                  entity_table[target.value()].type != type;
     }
     if (!target) {
-        target = entity_table.make(kind, name, space);
-        Entity &made = entity_table[target];
+        target = declared_or_none(entity_table.make(kind, name, space));
+        Entity &made = entity_table[target.value()];
         made.type = type;
         if (kind == Entity::Kind::Function && s.constexpr_) {
             made.constexpr_ = true;
@@ -1907,8 +1907,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         /* [dcl.link]/5 */
         if (c_language && !(kind == Entity::Kind::Function &&
                             s.gnu_flags.has(GnuFlag::Overloadable)))
-            entity_table.give_c_linkage(target);
-        block_declared.append(target);
+            entity_table.give_c_linkage(target.value());
+        block_declared.append(index_of(target));
     }
     if (s.inline_)
         return ill_formed_at_token(id,
@@ -1916,9 +1916,9 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                                    "a block scope declaration",
                                    "dcl.inline");
     if (rebound) {
-        VTRY(r, block_array_type(id, block, variable_of(target), type));
+        VTRY(r, block_array_type(id, block, variable_of(target.value()), type));
     }
-    entity_table.add_declaration(target, declaration);
+    entity_table.add_declaration(target.value(), declaration);
     if (kind == Entity::Kind::Function) {
         UsingHiddenType b;
         b.scope = block;
@@ -1929,15 +1929,14 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         /* another function of the name this block declared: it follows
            them in the block's overload set */
         sema::Function last = last_overload(function_or_none(here));
-        if (last != target)
+        if (last != index_of(target))
             entity_table.set(entity_table[last], &EntityDetails::next_overload,
-                             target);
+                             index_of(target));
     } else {
-        entity_table.bind(block, name, target);
+        entity_table.bind(block, name, index_of(target));
     }
-    declared_entity = declared_or_none(target);
-    declare_name(declaration, declared_of(target), id, type,
-                 declarations_claimable);
+    declared_entity = target;
+    declare_name(declaration, target.value(), id, type, declarations_claimable);
     return AnalysisResult::WellFormed;
 }
 
