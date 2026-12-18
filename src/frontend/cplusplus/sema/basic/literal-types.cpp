@@ -97,11 +97,11 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
             return Constness::Unknown;
         bool declared = false;
         for (sema::Function ctor : y->constructors()) {
-            if (ctor.implicit(*this))
+            if (ctor.implicit())
                 continue;
             declared = true;
             if (!type_table[ctor.type().unqualified()].parameter_count) {
-                if (ctor.constexpr_function(*this))
+                if (ctor.constexpr_function())
                     return Constness::Constant;
                 return Constness::NotConstant;
             }
@@ -175,11 +175,10 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
            [class.copy.ctor]/12), which analysis does not check */
         Constness constructor = Constness::Unknown;
         for (sema::Function ctor : cls->constructors())
-            if (!ctor.implicit(*this))
+            if (!ctor.implicit())
                 constructor = Constness::NotConstant;
         for (sema::Function ctor : cls->constructors())
-            if (ctor.constexpr_function(*this) &&
-                !copy_or_move_constructor(c, ctor))
+            if (ctor.constexpr_function() && !copy_or_move_constructor(c, ctor))
                 constructor = Constness::Constant;
         /* no constructor declared: the implicit default constructor,
            constexpr when it would satisfy a constexpr constructor's
@@ -192,7 +191,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
         bool declared =
             x.details().constructor_templates || x.inherits_constructors;
         for (sema::Function ctor : cls->constructors())
-            if (!ctor.implicit(*this))
+            if (!ctor.implicit())
                 declared = true;
         if (!declared && constructor != Constness::Constant)
             constructor = implicit_default_constexpr(c);
@@ -201,7 +200,7 @@ Constness SemanticAnalysis::literal_class(sema::Class c) const
            constexpr when it would satisfy [dcl.constexpr]'s rules, which
            analysis does not check: not decided */
         for (sema::Function ctor : cls->constructors())
-            if (declared && ctor.implicit(*this) &&
+            if (declared && ctor.implicit() &&
                 !copy_or_move_constructor(c, ctor) &&
                 constructor == Constness::NotConstant)
                 constructor = Constness::Unknown;

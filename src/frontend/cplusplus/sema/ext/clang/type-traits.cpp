@@ -546,8 +546,8 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
             EntityIndex c = type_table[t.unqualified()].entity;
             EntityIndex d = entity_table[c].details().destructor;
             answer = !d || entity_table[d].implicit ||
-                     function_of(d).defaulted_as_declared(*this) ||
-                     function_of(d).deleted_as_declared(*this);
+                     function_of(d).defaulted_as_declared() ||
+                     function_of(d).deleted_as_declared();
             break;
         }
         if (!destructor)

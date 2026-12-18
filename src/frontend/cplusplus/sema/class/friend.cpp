@@ -1857,8 +1857,9 @@ bool SemanticAnalysis::defined_again_by_friend(sema::Function f, SyntaxRef n,
     return false;
 }
 
-bool sema::Function::defined_by_friend(const SemanticAnalysis &analysis) const
+bool sema::Function::defined_by_friend() const
 {
+    const SemanticAnalysis &analysis = current_analysis();
     analysis.friends_by_function.update(
         analysis.friend_definitions,
         [](const SemanticAnalysis::FriendDefinition &d) {

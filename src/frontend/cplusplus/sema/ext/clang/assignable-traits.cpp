@@ -197,8 +197,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                followed for a class that cannot be */
             if (!u_reference)
                 for (sema::Function ctor : uc.constructors())
-                    if (ctor.deleted(*this) &&
-                        copy_or_move_constructor(uc, ctor))
+                    if (ctor.deleted() && copy_or_move_constructor(uc, ctor))
                         return not_supported_because(
                             n, "dcl.init.ref",
                             "a reference-temporary trait of a class with a "

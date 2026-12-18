@@ -518,8 +518,9 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
  * ::operator new(std::size_t, void *) (or the array form's), declared in
  * the global namespace; clang's isReservedGlobalPlacementOperator.
  */
-bool sema::Function::reserved_placement(const SemanticAnalysis &analysis) const
+bool sema::Function::reserved_placement() const
 {
+    const SemanticAnalysis &analysis = current_analysis();
     const Entity &x = analysis.entity_table[id];
     if (x.enclosing || x.kind != Entity::Kind::Function)
         return false;

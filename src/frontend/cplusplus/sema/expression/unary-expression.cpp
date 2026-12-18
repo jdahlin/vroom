@@ -633,7 +633,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
            the body never constant, which is not judged */
         bool in_constexpr =
             function_state.active && function_state.function &&
-            function_state.function.value().constexpr_function(*this);
+            function_state.function.value().constexpr_function();
         if (!substituting && operand_class &&
             entity_table[operand_class].member_ill_formed) {
             if (in_constexpr)
@@ -1473,7 +1473,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         "noexcept of a constructor with no specification "
                         "written, before C++N");
                 } else if (!function_of(built.constructor())
-                                .non_throwing_as_declared(*this)) {
+                                .non_throwing_as_declared()) {
                     throwing = true;
                     break;
                 }

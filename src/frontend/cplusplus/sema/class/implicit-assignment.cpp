@@ -66,8 +66,9 @@ bool SemanticAnalysis::move_assignment_operator(sema::Declared f,
 /* whether member function f is deleted: by its flag, which a member
    function's body sets once analysed (a specialization's after the class
    that uses it), or by a declaration whose function-body is = delete */
-bool sema::Function::deleted_as_declared(const SemanticAnalysis &analysis) const
+bool sema::Function::deleted_as_declared() const
 {
+    const SemanticAnalysis &analysis = current_analysis();
     if (analysis.entity_table[id].deleted)
         return true;
     for (uint32_t d = analysis.entity_table[id].first_declaration; d;
@@ -256,8 +257,7 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
     for (EntityIndex f = entity_table.find(c, name);
          f && entity_table[f].enclosing == c;
          f = entity_table[f].details().next_overload) {
-        if (!entity_table[f].implicit &&
-            !function_of(f).deleted_as_declared(*this))
+        if (!entity_table[f].implicit && !function_of(f).deleted_as_declared())
             continue;
         ImplicitMember kind = ImplicitMember::CopyAssignment;
         if (move_assignment_operator(declared_of(f), c))

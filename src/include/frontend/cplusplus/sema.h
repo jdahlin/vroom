@@ -5787,7 +5787,7 @@ class SemanticAnalysis
     bool in_constexpr_function() const
     {
         return index_of(function_state.function) &&
-               function_state.function.value().constexpr_function(*this);
+               function_state.function.value().constexpr_function();
     }
     bool immediate_function_context() const
     {

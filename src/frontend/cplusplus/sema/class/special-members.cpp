@@ -42,12 +42,12 @@ bool SemanticAnalysis::is_special_member(sema::Class c, sema::Declared f,
     case ImplicitMember::DefaultConstructor:
         return !entity_table[f].details().inherited_constructor &&
                signature(f).parameter_count() ==
-                   function_of(f).trailing_default_arguments(*this);
+                   function_of(f).trailing_default_arguments();
     case ImplicitMember::CopyConstructor:
     case ImplicitMember::MoveConstructor:
         return !entity_table[f].details().inherited_constructor &&
                copy_or_move_constructor(c, function_of(f)) &&
-               function_of(f).first_parameter_rvalue_reference(*this) ==
+               function_of(f).first_parameter_rvalue_reference() ==
                    (kind == ImplicitMember::MoveConstructor);
     case ImplicitMember::Destructor:
         break;
@@ -166,7 +166,7 @@ bool SemanticAnalysis::user_provided_copy_assignment(sema::Class c) const
     bool provided = false;
     for (sema::Function f : operators)
         if (!entity_table[f].implicit)
-            provided |= !function_of(f).deleted_as_declared(*this);
+            provided |= !function_of(f).deleted_as_declared();
     return provided;
 }
 

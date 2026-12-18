@@ -661,7 +661,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
            to non-static member function without an object argument") */
         bool all_deleted = entity_table[e].kind == Entity::Kind::Function;
         for (EntityIndex o : overloads_of(e))
-            if (!as_function(o) || !function_of(o).deleted_as_declared(*this))
+            if (!as_function(o) || !function_of(o).deleted_as_declared())
                 all_deleted = false;
         if (unevaluated && all_deleted) {
             m.type = entity_table[e].type;

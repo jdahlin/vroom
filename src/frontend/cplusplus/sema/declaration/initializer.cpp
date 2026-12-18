@@ -2098,8 +2098,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     /* [dcl.init.list]/3.6: "Otherwise, if T is a specialization of
        std::initializer_list<E>, the object is constructed as described
        below" */
-    if (named(c, "initializer_list") &&
-        c.enclosing().std_namespace()) {
+    if (named(c, "initializer_list") && c.enclosing().std_namespace()) {
         if (!c.instantiated())
             return not_supported_because(
                 list, "dcl.init.list",
@@ -2287,7 +2286,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
             entity_table[ctor].details().default_arguments <
                 f.parameter_count - 1)
             continue;
-        QualifiedType first = ctor.signature(*this).parameters()[0];
+        QualifiedType first = ctor.signature().parameters()[0];
         const struct Type &p = type_table[first.unqualified()];
         if (p.kind == Type::Kind::LvalueReference ||
             p.kind == Type::Kind::RvalueReference)
@@ -2842,7 +2841,7 @@ AnalysisResult SemanticAnalysis::empty_base_element(
     if (omitted &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
         for (sema::Function ctor : base.constructors())
-            if (ctor.deleted(*this) &&
+            if (ctor.deleted() &&
                 !type_table[ctor.type().unqualified()].parameter_count)
                 return ill_formed_at_token(list.end_token() - 1,
                                            "call to deleted constructor of an "

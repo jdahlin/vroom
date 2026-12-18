@@ -86,8 +86,8 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
     bool unrelated = false;
     for (QualifiedType parameter : p) {
         Optional<sema::Class> of = as_class(referenced_type(parameter));
-        unrelated = of && of.value() != cls.value() &&
-                    !cls->derives_from(of.value());
+        unrelated =
+            of && of.value() != cls.value() && !cls->derives_from(of.value());
         if (unrelated)
             break;
     }
@@ -323,7 +323,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                     declaration, "class.virtual",
                     "a covariant return whose class has an overridden "
                     "function's twice");
-            if (function_of(g).deleted_as_declared(*this))
+            if (function_of(g).deleted_as_declared())
                 overrides_deleted = true;
             else
                 overrides_live = true;
@@ -345,7 +345,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
     if ((entity_table[e].operator_function &&
          entity_table[e].details().implemented ==
              PreprocessingOpOrPunc::EqualEqual &&
-         function_of(e).defaulted_as_declared(*this)) ||
+         function_of(e).defaulted_as_declared()) ||
         c.is_union())
         /* a defaulted virtual operator==, which a defaulted operator<=>
            declares again ([class.compare.default]/4), [class.union]/2's "A
@@ -557,7 +557,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
            definition.  Likewise, a function that does not have a deleted
            definition shall not override a function with a deleted
            definition."  ([impl.clang] the class is complete all the same) */
-        bool own_deleted = function_of(e).deleted_as_declared(*this);
+        bool own_deleted = function_of(e).deleted_as_declared();
         if (declaration.is(SyntaxKind::FunctionDefinition) &&
             declaration.function_definition().function_body().deleted())
             own_deleted = true;
@@ -814,7 +814,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         /* (a user-provided destructor's subobject destructions are checked
            where it is defined, [class.dtor]/13) */
         if (own && !entity_table[own.value()].implicit &&
-            !own.value().defaulted_as_declared(*this))
+            !own.value().defaulted_as_declared())
             continue;
         if (own && !entity_table[own.value()].implicit)
             return not_supported_because(
@@ -1052,8 +1052,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     if (pd)
         secondary(index_of(primary), {}, *pd, 1);
     for (sema::Base base : c.bases()) {
-        if ((primary && field_of(base) == primary.value()) ||
-            base.is_virtual())
+        if ((primary && field_of(base) == primary.value()) || base.is_virtual())
             continue;
         Optional<const DynamicClass &> bd = dynamic_of(base.cls());
         if (bd)

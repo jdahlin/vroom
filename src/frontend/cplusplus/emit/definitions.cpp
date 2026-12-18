@@ -1695,7 +1695,7 @@ bool CEmitter::translation_unit()
     for (const SemanticAnalysis::DefinitionRecord &d : analysis.definitions) {
         const Entity &x = analysis.entity_table[d.entity];
         const Optional<sema::Function> made = analysis.as_function(d.entity);
-        bool friend_ = made && made->defined_by_friend(analysis);
+        bool friend_ = made && made->defined_by_friend();
         if (!x.defined && !friend_)
             continue;
         if (x.kind != Entity::Kind::Function ||

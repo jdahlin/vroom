@@ -46,9 +46,9 @@ bool SemanticAnalysis::copy_reads_nothing(sema::Class c,
 
 /* whether member function f is declared = default in its class
    ([dcl.fct.def.default]/5: not user-provided on its first declaration) */
-bool sema::Function::defaulted_as_declared(
-    const SemanticAnalysis &analysis) const
+bool sema::Function::defaulted_as_declared() const
 {
+    const SemanticAnalysis &analysis = current_analysis();
     uint32_t d = analysis.entity_table[id].first_declaration;
     if (!d)
         return false;
@@ -80,7 +80,7 @@ bool SemanticAnalysis::trivial_or_deleted_destructor(sema::Class c) const
     Optional<sema::Function> d = c.destructor();
     if (d && (entity_table[d.value()].virtual_ ||
               (!entity_table[d.value()].implicit &&
-               !d.value().deleted_as_declared(*this))))
+               !d.value().deleted_as_declared())))
         return false;
     OwnedArray<sema::Class> classes;
     subobject_classes(c, classes);
@@ -278,7 +278,7 @@ bool SemanticAnalysis::gnu_member_trait(int which, sema::Class c, bool &answer)
             !x.trivial)
             throws |= implicit_constructor_throws(function_of(f), known);
         else if (!x.trivial)
-            throws |= !function_of(f).non_throwing_as_declared(*this) ||
+            throws |= !function_of(f).non_throwing_as_declared() ||
                       /* (clang's HasNoThrowConstructor asks for no
                          parameters) */
                       (kind == ImplicitMember::DefaultConstructor &&
@@ -316,7 +316,7 @@ bool SemanticAnalysis::pod_before_cxx11(sema::Class c, bool &answer)
     answer = false;
     const Entity &x = entity_table[c];
     for (sema::Function ctor : c.constructors())
-        if (!ctor.implicit(*this))
+        if (!ctor.implicit())
             return true;
     for (sema::Field member : members_of(x)) {
         const Entity &m = entity_table[member];
@@ -942,7 +942,7 @@ bool SemanticAnalysis::defaulted_equality_subobjects(sema::Class c,
     if (!selected_equality(c, chosen))
         return false;
     if (!chosen || entity_table[chosen].kind != Entity::Kind::Function ||
-        function_of(index_of(chosen)).deleted_as_declared(*this))
+        function_of(index_of(chosen)).deleted_as_declared())
         return true;
     bool defaulted = false;
     for (uint32_t d = entity_table[chosen].first_declaration; d;
@@ -1448,7 +1448,7 @@ bool SemanticAnalysis::trivial_for_calls(sema::Class c) const
     if (cls.dynamic())
         return false;
     for (sema::Function ctor : cls.constructors())
-        if (!ctor.implicit(*this) && !ctor.deleted(*this) &&
+        if (!ctor.implicit() && !ctor.deleted() &&
             copy_or_move_constructor(c, ctor))
             return false;
     Optional<sema::Function> destructor = cls.destructor();
@@ -1727,12 +1727,10 @@ bool SemanticAnalysis::relocatable_type(QualifiedType t, bool cpp26,
         known = class_trivially_copyable(cls.value());
         return known;
     }
-    if (cls->destructor() &&
-        !entity_table[cls->destructor()].implicit)
+    if (cls->destructor() && !entity_table[cls->destructor()].implicit)
         return false;
     for (sema::Function ctor : cls->constructors())
-        if (!ctor.implicit(*this) &&
-            copy_or_move_constructor(cls.value(), ctor))
+        if (!ctor.implicit() && copy_or_move_constructor(cls.value(), ctor))
             return false;
     /* (a constructor template changes nothing: the class has no
        user-declared copy or move constructor, so its implicit move
