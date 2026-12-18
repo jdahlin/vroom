@@ -132,6 +132,14 @@ Test &Test::native_flag(const char *flag)
     return *this;
 }
 
+Test &Test::compile_with_runtime(const Array<char *> &argv)
+{
+    recipe_.has_raw = true;
+    for (char *a : argv)
+        recipe_.raw_compile.add() = a;
+    return *this;
+}
+
 Test &Test::settings_from_source()
 {
     recipe_.settings = true;
@@ -531,7 +539,17 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                 instance.test,
                 "has no source: a recipe test names its main source");
         Case *made = nullptr;
-        if (r.native) {
+        if (r.has_raw) {
+            made = &case_add(out, suite, instance.id, source, o);
+            compile_add(made, r.raw_compile.v, r.raw_compile.n);
+            runtime_source_add(host, made);
+            if (r.settings) {
+                size_t length = 0;
+                char *text = file_text(source, &length);
+                case_settings_read(made, text);
+                free(text);
+            }
+        } else if (r.native) {
             Array<char *> flags;
             for (const char *f : r.native_flags)
                 flags.add() = axis_substitute(f, instance);

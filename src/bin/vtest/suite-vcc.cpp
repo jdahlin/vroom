@@ -12,6 +12,7 @@
  *   vcc-requires: R...     cpu=x86_64, cpu-has=avx2|avx512f|avx512bw|avx512dq|avx512vl|avx512vnni|f16c (the host CPU's feature: the .expect is of a run that took every gated half), os=linux, tool=NAME, el1 (never met), hosted (the system's libc headers, not rt/include)
  */
 #include "collect.h"
+#include "collector.h"
 #include "host-cpu.h"
 #include <array>
 #include <stdio.h>
@@ -61,6 +62,7 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
     char *dir = text_format("%s/src/test/vcc", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, ".c", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 2] = 0;
@@ -104,10 +106,9 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
             why = "needs the x86 intrinsics headers";
         }
         if (!keep) {
-            case_drop(out, stem, why);
+            collector.drop(text_format("%s: %s", stem, why));
             continue;
         }
-        Case &c = case_add(out, "vcc", stem, path, o);
         Array<char *> flags;
         c_native_flags(h, o, &flags, hosted);
         if (needs_system_intrinsics) {
@@ -130,24 +131,27 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
         for (int k = 0; k < o.vflags.n; k++)
             flags.add() = text_dup(o.vflags.v[k]);
         flags.add() = text_dup(path);
-        compile_add(&c, flags.v, flags.n);
-        runtime_source_add(h, &c);
-        c.xfail = directive_text(source, "vcc-xfail");
-        if (!c.xfail &&
+        Test &test = collector.test(stem)
+                         .source(path)
+                         .compile_with_runtime(flags)
+                         .settings_from_source();
+        char *xfail = directive_text(source, "vcc-xfail");
+        if (!xfail &&
             !strcmp(h.os,
                     "darwin")) /* a gap of the arm64-apple-macos target only */
-            c.xfail = directive_text(source, "vcc-xfail-darwin");
-        if (c.xfail) { /* vcc-xfail-levels: 123: the known failure is at those -O levels only */
+            xfail = directive_text(source, "vcc-xfail-darwin");
+        if (xfail) { /* vcc-xfail-levels: 123: the known failure is at those -O levels only */
             if (char *levels = directive_text(source, "vcc-xfail-levels")) {
                 if (!strchr(levels, o.level[strlen(o.level) - 1]))
-                    c.xfail = nullptr;
+                    xfail = nullptr;
                 free(levels);
             }
         }
-        case_settings_read(&c, source);
+        if (xfail)
+            test.xfail(xfail);
         free(source);
-        free(path);
     }
+    collector_cases("vcc", collector, h, o, out);
     free(dir);
 }
 

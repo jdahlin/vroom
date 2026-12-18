@@ -112,6 +112,9 @@ class Test
         const char
             *flag); /* one more flag of a native test (a computed list) */
     Test &settings_from_source();
+    /* a raw compile (the whole v++ command line after argv[0], source last) built by the suite, and the runtime linked in:
+       for the suites whose flags are not the shared native ones (`vcc`) */
+    Test &compile_with_runtime(const Array<char *> &argv);
     Test &directory(
         const char *
             path); /* the case runs in this directory (default: the source's) */
@@ -163,6 +166,8 @@ class Test
         const char *error_contains = nullptr; /* Probe::error_contains */
     };
     struct Recipe {
+        Array<char *> raw_compile;
+        bool has_raw = false;
         const char *cwd = nullptr;
         bool native = false, plain_ok = false, settings = false;
         Array<const char *> native_flags;
