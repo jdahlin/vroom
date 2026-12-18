@@ -729,9 +729,9 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     TypeIndex to = {};
     unsigned types = 0, integral_functions = 0;
     for (sema::Function f : functions) {
-        if (entity_table[f].explicit_)
+        if (f.explicit_function())
             continue;
-        QualifiedType result = conversion_function_result(function_of(f)).type;
+        QualifiedType result = conversion_function_result(f).type;
         const struct Type &r = type_table[result.unqualified()];
         if (r.kind == Type::Kind::LvalueReference ||
             r.kind == Type::Kind::RvalueReference)
