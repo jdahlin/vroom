@@ -14122,6 +14122,23 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
         return b->inline_assembly(statement, words.data(), words.size(),
                                   vir::Type::I64);
     }
+    /* __builtin_setjmp and __builtin_longjmp (whose second argument is 1) */
+    if (name == "setjmp" && call_node.arguments_count() == 1) {
+        handled = true;
+        Value buffer = value(a.semantics.nodes(call_node.arguments_first())[0]);
+        if (!buffer)
+            return {};
+        return b->set_jump(buffer);
+    }
+    if (name == "longjmp" && call_node.arguments_count() == 2) {
+        handled = true;
+        NodeList items = a.semantics.nodes(call_node.arguments_first());
+        Value buffer = value(items[0]);
+        if (!buffer || !value(items[1]))
+            return {};
+        b->long_jump(buffer);
+        return constant(Scalar::I32, 0);
+    }
     if (name == "clear_padding" && call_node.arguments_count() == 1) {
         handled = true;
         return clear_padding(n);

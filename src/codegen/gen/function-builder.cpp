@@ -644,6 +644,17 @@ Value FunctionBuilder::stack_save()
     return emit<vir::Op::Stacksave>(0);
 }
 
+Value FunctionBuilder::set_jump(Value buffer)
+{
+    return emit<vir::Op::Setjmp>(0, buffer);
+}
+
+void FunctionBuilder::long_jump(Value buffer)
+{
+    emit<vir::Op::Longjmp>(0, buffer);
+    terminated = true;
+}
+
 void FunctionBuilder::stack_restore(Value saved)
 {
     emit<vir::Op::Stackrestore>(0, saved);

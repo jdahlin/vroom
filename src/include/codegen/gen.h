@@ -358,6 +358,10 @@ class FunctionBuilder
        (SPEC-vir.md alloca) */
     Value stack_allocate(Value bytes);
     Value stack_save();
+    /* __builtin_setjmp and __builtin_longjmp of a five-word buffer: the
+       first returns twice, the second ends the block */
+    Value set_jump(Value buffer);
+    void long_jump(Value buffer);
     void stack_restore(Value saved);
     /* SPEC-vir.md 8.6: the asm statement the back end knows as statement,
        words its descriptor list (the output count, the input count, the
