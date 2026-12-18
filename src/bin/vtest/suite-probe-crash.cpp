@@ -4,6 +4,7 @@
  * faulting case is CRASH, its peer in flight ERROR with the same incident, the queued case NOT-RUN, the run ends incomplete.
  */
 #include "check.h"
+#include "collector.h"
 #include <atomic>
 #include <signal.h>
 #include <time.h>
@@ -48,7 +49,7 @@ int run_suite(const Host &, const Options &o)
     cases.names.add() = "faults";
     cases.names.add() = "queued";
     cases.judge = judge;
-    return check_run(&cases, o);
+    return collector_run_cases(&cases, o);
 }
 
 Suite crash_suite = {

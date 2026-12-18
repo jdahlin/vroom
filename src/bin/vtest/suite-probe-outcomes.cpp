@@ -3,6 +3,7 @@
  * a fault, an abort, an exit status).  Not run by `vtest`: the s1-acceptance suite runs it as a child.
  */
 #include "check.h"
+#include "collector.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,7 +58,7 @@ int run_suite(const Host &h, const Options &o)
     cases.suite = "probe-outcomes";
     cases.judge = judge;
     cases.forked = true;
-    return check_run(&cases, o);
+    return collector_run_cases(&cases, o);
 }
 
 Suite probe_suite = {.name = "probe-outcomes",

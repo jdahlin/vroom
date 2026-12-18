@@ -4,6 +4,7 @@
  * of its own and both pass: the recorded worker of each case is what tells the two apart.
  */
 #include "check.h"
+#include "collector.h"
 
 namespace vtest_suite
 {
@@ -32,7 +33,7 @@ int run_suite(const Host &, const Options &o)
     cases.names.add() = "leak-read";
     cases.judge = judge;
     cases.forked = true;
-    return check_run(&cases, o);
+    return collector_run_cases(&cases, o);
 }
 
 Suite leak_suite = {

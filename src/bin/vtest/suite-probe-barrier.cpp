@@ -4,6 +4,7 @@
  * worker's case is CRASH, its held peer is still judged (PASS) in its own process, the queued case runs on a fresh worker.
  */
 #include "check.h"
+#include "collector.h"
 #include <atomic>
 #include <signal.h>
 #include <stdio.h>
@@ -54,7 +55,7 @@ int run_suite(const Host &, const Options &o)
     cases.names.add() = "queued-pass";
     cases.judge = judge;
     cases.forked = true;
-    return check_run(&cases, o);
+    return collector_run_cases(&cases, o);
 }
 
 Suite barrier_suite = {

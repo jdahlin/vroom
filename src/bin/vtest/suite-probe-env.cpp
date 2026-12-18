@@ -4,6 +4,7 @@
  * steps of named runs and contaminates the parent's environment; `vtest` leaves the suite out.
  */
 #include "check.h"
+#include "collector.h"
 #include <stdlib.h>
 
 namespace vtest_suite
@@ -30,7 +31,7 @@ int run_suite(const Host &, const Options &o)
     cases.names.add() = "expect-unset";
     cases.names.add() = "expect-set";
     cases.judge = judge;
-    return check_run(&cases, o);
+    return collector_run_cases(&cases, o);
 }
 
 Suite env_suite = {.name = "probe-env",
