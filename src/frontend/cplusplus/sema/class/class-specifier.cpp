@@ -2357,14 +2357,15 @@ Optional<sema::Class> SemanticAnalysis::current_class() const
        non-static class members into class member access expressions using
        (*this), the compound-statement is considered in the context of the
        lambda-expression." */
-    EntityIndex f = index_of(function_state.function), in_class = 0;
+    EntityIndex f = index_of(function_state.function);
+    Optional<sema::Class> in_class;
     for (size_t i = lambdas.size(); i-- > 0;)
         if (lambdas[i].call == f) {
             f = index_of(lambdas[i].enclosing_function);
-            in_class = index_of(lambdas[i].enclosing_class);
+            in_class = lambdas[i].enclosing_class;
         }
     if (!f)
-        return class_or_none(in_class);
+        return in_class;
     EntityIndex c = entity_table[f].enclosing;
     /* an enclosing lambda no longer on the stack (a generic lambda's body
        instantiated after its enclosing lambda's): its closure type is
@@ -2381,7 +2382,7 @@ Optional<sema::Class> SemanticAnalysis::current_class() const
                !is_namespace(declared_or_none(g)))
             g = entity_table[g].enclosing;
         if (!g || entity_table[g].kind != Entity::Kind::Function)
-            return class_or_none(in_class);
+            return in_class;
         c = entity_table[g].enclosing;
     }
     if (c && entity_table[c].kind == Entity::Kind::ClassType)

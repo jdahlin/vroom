@@ -3049,15 +3049,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         source.type.unqualified() != type.unqualified() &&
                         type_table[source.type.unqualified()].kind ==
                             Type::Kind::ClassType &&
-                        derived_from(class_of(source.type),
-                                     class_of(record.entity)))
-                        VTRY_SET(read,
-                                 to_base(first_token(init),
-                                         class_of(record.entity), source));
+                        derived_from(class_of(source.type), class_of(type)))
+                        VTRY_SET(read, to_base(first_token(init),
+                                               class_of(type), source));
                     const Entity &base = entity_table[record.entity];
                     if (record.kind != Type::Kind::ClassType ||
                         source.type.unqualified() != type.unqualified() ||
-                        !copies_bytes(class_of(record.entity)) ||
+                        !copies_bytes(class_of(type)) ||
                         base.details().data_size != base.object_size())
                         return not_supported_because(
                             item, "class.base.init",
