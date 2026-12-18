@@ -4860,7 +4860,6 @@ bool SemanticAnalysis::designate_static_part(
     if (!w.static_part && !w.mutable_temporary &&
         !(w.entity && !entity_table[w.entity].automatic &&
           !entity_table[w.entity].constexpr_ &&
-          w.entity != state.initialized_variable &&
           !entity_table[w.entity].nonstatic_member))
         return false;
     for (size_t i = 0; i < state.objects.size(); i++)
