@@ -1,4 +1,4 @@
-/* diag-flags: -Wall */
+//% flags -Wall
 #define bool _Bool
 #define false 0
 void g(int *);

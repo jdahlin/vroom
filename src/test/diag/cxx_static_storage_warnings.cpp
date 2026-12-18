@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -c -Wglobal-constructors -Wexit-time-destructors */
+//% flags -c -Wglobal-constructors -Wexit-time-destructors
 /* [impl.clang] clang's -Wglobal-constructors and -Wexit-time-destructors (the lowering knows
    which initializations are code): a global constructor, a global destructor, an exit-time
    destructor, also of a block static; not for a constant initializer, a template's variable */

@@ -1,4 +1,4 @@
-/* diag-flags: -std=c++98 */
+//% flags -std=c++98
 /* diag-differs: clang names the member and which special member is
    non-trivial; vcc reports the union or anonymous struct once */
 // [class.union] before C++11: a member of a union, or [impl.clang] of an

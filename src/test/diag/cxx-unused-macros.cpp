@@ -1,4 +1,4 @@
-/* diag-flags: -Wunused-macros */
+//% flags -Wunused-macros
 #define UNUSED 1
 #define BY_IFDEF 1
 #define BY_DEFINED 1

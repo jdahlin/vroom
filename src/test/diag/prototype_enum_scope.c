@@ -1,4 +1,4 @@
-/* diag-flags: -Wno-visibility */
+//% flags -Wno-visibility
 enum { A = 1 };
 char (*f(enum { A = 2, B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T } *p,
          int (*a)[A], double (*b)[sizeof **a]))[A] {

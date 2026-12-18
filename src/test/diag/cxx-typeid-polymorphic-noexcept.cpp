@@ -1,4 +1,4 @@
-/* diag-flags: -x c++ -std=c++17 */
+//% flags -x c++ -std=c++17
 /* diag-differs: vcc cites [dcl.pre] */
 namespace std { class type_info; }
 struct B { virtual void f() {} };

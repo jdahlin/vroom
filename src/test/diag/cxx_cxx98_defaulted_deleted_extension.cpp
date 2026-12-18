@@ -1,4 +1,4 @@
-/* diag-flags: -std=c++98 -pedantic-errors */
+//% flags -std=c++98 -pedantic-errors
 /* [ext:clang_later_edition_features] = default and = delete before C++11:
    -Wc++11-extensions at the keyword (errors under -pedantic-errors), the
    function defined all the same; [dcl.fct.def.default]/3: a destructor

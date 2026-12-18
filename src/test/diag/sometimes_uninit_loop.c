@@ -1,4 +1,4 @@
-/* diag-flags: -Wall */
+//% flags -Wall
 int g(int);
 int v1(int c) { int y; while (c) { y = 1; c = g(c); } return y; }
 int v2(int c) { int y; for (int i = 0; i < c; i++) y = i; return y; }

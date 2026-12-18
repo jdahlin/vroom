@@ -1,4 +1,4 @@
-/* diag-flags: -std=c23 */
+//% flags -std=c23
 int a = '\x100';
 int b = u8'\x100';
 unsigned c = u'\x10000';

@@ -1,4 +1,4 @@
-/* diag-flags: -std=c23 -Wno-conversion -Wno-constant-conversion */
+//% flags -std=c23 -Wno-conversion -Wno-constant-conversion
 /* diag-differs: vcc points at the declared object for definition constraints and at the whole string for character conversion, rather than clang's initializer/end-of-string location. Definition errors are preserved, and malformed initializer recovery must not leak constexpr conversion rules into the next ordinary declaration. */
 /* Constants must be representable before implicit conversion; an explicit cast
    deliberately performs a conversion and is permitted. */

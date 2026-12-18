@@ -1,4 +1,4 @@
-/* diag-flags: -std=c++98 */
+//% flags -std=c++98
 /* diag-differs: clang names the type and says the call will abort */
 // [expr.call] of C++03: a non-POD class object passed through the
 // ellipsis has undefined behaviour; clang's -Wnon-pod-varargs is an error

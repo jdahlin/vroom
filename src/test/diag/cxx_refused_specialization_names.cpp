@@ -1,5 +1,5 @@
 /* diag-mode: -c */
-/* diag-flags: --target=x86_64-linux-gnu -std=c++20 */
+//% flags --target=x86_64-linux-gnu -std=c++20
 /* [temp.expl.spec]: an explicit specialization declares no name its
    declaration only uses (u32): one the analysis refuses (_Complex in its
    body) leaves them known, so the error after it is the one reported. */

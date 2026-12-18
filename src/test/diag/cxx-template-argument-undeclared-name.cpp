@@ -1,4 +1,4 @@
-/* diag-flags: -x c++ -std=c++11 */
+//% flags -x c++ -std=c++11
 /* diag-differs: vcc's wording; clang says use of undeclared identifier */
 // A name only a dependent base could supply is not found at an
 // instantiation either: the error is the template definition's, so the

@@ -1,4 +1,4 @@
-/* diag-flags: -std=c23 -ferror-limit=0 */
+//% flags -std=c23 -ferror-limit=0
 /* diag-differs: vcc describes incompatible representations without Clang's C++ trivially-copyable terminology for complete/size constraints; constexpr failures point at the object being declared. Vcc also folds constexpr bit-field and _BitInt destinations that Clang23 explicitly reports as not yet supported. */
 /* These accepted constraints also lock in the actual interpreted values. */
 struct Fields { unsigned a:3,b:5; };

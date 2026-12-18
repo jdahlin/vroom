@@ -1,6 +1,6 @@
 /* a register variable or clobber that names a register x86-64 does not have
    (clang's isValidGCCRegisterName) */
-/* diag-flags: --target=x86_64-linux-gnu */
+//% flags --target=x86_64-linux-gnu
 long f(long a)
 {
     register long x __asm__("x0") = a;
