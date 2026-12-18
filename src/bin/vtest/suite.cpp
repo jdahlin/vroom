@@ -7,6 +7,7 @@
  * the expectation files).  No other compiler is run.
  */
 #include "collect.h"
+#include "option.h"
 #include "run-record.h"
 #include "port/clock.h"
 #include "port/task.h"
@@ -893,7 +894,7 @@ int all_main(int argc, char **argv)
             char *end = text + length;
             int lines = 0;
             char *from = end;
-            while (from > text && lines < 12) {
+            while (from > text && lines < option_int("report.tail-lines")) {
                 from--;
                 if (*from == '\n' && from + 1 < end)
                     lines++;
@@ -1039,7 +1040,9 @@ int suite_main(int argc, char **argv)
                 return 2;
             }
             o.program = mode;
-        } else if (!strcmp(argv[i], "--coverage") && i + 1 < argc)
+        } else if (!strcmp(argv[i], "--set") && i + 1 < argc)
+            i++; /* (validated and kept by options_apply in main) */
+        else if (!strcmp(argv[i], "--coverage") && i + 1 < argc)
             o.coverage = argv[++i];
         else if (!strcmp(argv[i], "--replay") && i + 1 < argc)
             o.replay = argv[++i];

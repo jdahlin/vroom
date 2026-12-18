@@ -1,4 +1,5 @@
 #include "cli.h"
+#include "option.h"
 #include "suite.h"
 #include <algorithm>
 #include <array>
@@ -36,14 +37,14 @@ constexpr std::array<Retired, 13> retired = {{
 }};
 
 /* options that take the next argument as their value: it is never a suite name */
-constexpr std::array<const char *, 19> value_options = {
+constexpr std::array<const char *, 20> value_options = {
     "-j",          "-n",         "-O",
     "-k",          "--vflags",   "--order",
     "--program",   "--compiler", "--record",
     "--junit",     "-d",         "--cpu-mask",
     "--cpu-claim", "--break",    "--msvc-root",
     "--timeout",   "--coverage", "--case-timeout",
-    "--progress"};
+    "--progress",  "--set"};
 
 /* tools: the option names the part and takes its operand; the rest of the line is the part's */
 struct Tool {
@@ -173,6 +174,8 @@ void usage_print(FILE *out)
         "  --junit FILE  --record DIR  --bless  --keep  --isolate  --timeout "
         "MS  -d OUTDIR\n"
         "\n"
+        "  --set KEY=VALUE     a registered option (below)\n"
+        "\n"
         "tools\n"
         "  --check NAME|all    the source checks             --gen NAME "
         "[--check]   the generators\n"
@@ -186,7 +189,9 @@ void usage_print(FILE *out)
     for (const Suite *s = suite_first(); s; s = s->next)
         if (!s->probe)
             fprintf(out, " %s", s->name);
-    fputs("\n", out);
+    fputs("\noptions (--set KEY=VALUE):\n", out);
+    for (const OptionSpec *o = option_first(); o; o = o->next)
+        fprintf(out, "  %-24s %s (default %s)\n", o->key, o->about, o->initial);
 }
 
 char **vector_make(int capacity)

@@ -52,6 +52,7 @@
 #include "source-check.h"
 #include "suite.h"
 #include "cli.h"
+#include "option.h"
 #include "fpu-state.h"
 #include "named-run.h"
 #include "run-record.h"
@@ -1832,6 +1833,8 @@ int main(int argc, char **argv)
             return exit_code;
         argc = translated_argc;
         argv = translated;
+        if (!vtest_suite::options_apply(argc, argv))
+            return 4;
     }
     /* keep RSS bounded across all vtest modes (build, snapshot, check): trim scratch
        and zeroed job regions past 512 KB between compiles */
