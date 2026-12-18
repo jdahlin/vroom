@@ -6,6 +6,7 @@
  * the same both ways, silently (the stop must not change what its headers declare).
  */
 #include "collect.h"
+#include "collector.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,32 +31,29 @@ void flags_from_directive(const char *source, Array<char *> *flags)
     }
 }
 
-Probe &pair_add(Case *c, const Array<char *> &flags, const char *path,
-                const char *prefix)
+/* the two compiles of a case: -include PREFIX and -fcxx-prefix=PREFIX, whose objects must be the same */
+void pair_add(Test &test, const Array<char *> &flags, const char *path,
+              const char *prefix, unsigned extra_checks)
 {
-    Array<char *> first;
-    Array<char *> second;
-    for (int i = 0; i < flags.n; i++) {
-        first.add() = flags.v[i];
-        second.add() = flags.v[i];
+    test.probe(
+        {.argv = {},
+         .expectation = "",
+         .checks = check_same_as_alternative | extra_checks,
+         .compare_as_elf =
+             true}); /* (x86-64's constant-pool labels are numbered by symbol index) */
+    for (char *f : flags) {
+        test.probe_argument(f);
+        test.alternative_argument(f);
     }
-    first.add() = text_dup("-include");
-    first.add() = text_dup(prefix);
-    second.add() = text_format("-fcxx-prefix=%s", prefix);
-    for (Array<char *> *list : {&first, &second}) {
-        list->add() = text_dup("-c");
-        list->add() = text_dup(path);
-        list->add() = text_dup("-o");
+    test.probe_argument("-include");
+    test.probe_argument(prefix);
+    test.alternative_argument(text_format("-fcxx-prefix=%s", prefix));
+    for (const char *a : {"-c", path, "-o"}) {
+        test.probe_argument(a);
+        test.alternative_argument(a);
     }
-    first.add() = text_dup("@OBJECT@");
-    second.add() = text_dup("@ALT_OBJECT@");
-    Probe &p = probe_add(c, first.v, first.n, nullptr);
-    p.alternative.argv = second.v;
-    p.alternative.argc = second.n;
-    p.checks = check_same_as_alternative;
-    p.compare_as_elf =
-        true; /* (x86-64's constant-pool labels are numbered by symbol index: .LCPI88_0 or .LCPI4_0) */
-    return p;
+    test.probe_argument("@OBJECT@");
+    test.alternative_argument("@ALT_OBJECT@");
 }
 
 void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
@@ -65,6 +63,7 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         text_format("%s/src/test/cxx/prefix/system-headers.h", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, ".cpp", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", dir, names[i]);
         size_t length = 0;
@@ -74,8 +73,8 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         bool hosted = false;
         for (int k = 0; k < own.n; k++)
             hosted |= !strcmp(own[k], "-fexceptions");
-        Case &c = case_add(out, "cxx-prefix", names[i], path, o, true, false);
-        c.cwd = text_dup(h.source_root);
+        Test &test =
+            collector.test(names[i]).source(path).directory(h.source_root);
         Array<char *> flags;
         flags.add() = text_dup("v++");
         Array<char *> common;
@@ -85,7 +84,7 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         flags.add() = text_dup("-O1");
         for (int k = 0; k < own.n; k++)
             flags.add() = own[k];
-        pair_add(&c, flags, path, prefix);
+        pair_add(test, flags, path, prefix, 0);
         free(source);
     }
     char *cases = text_format("%s/src/test/cxx/prefix", h.source_root);
@@ -94,17 +93,18 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         char *path = text_format("%s/%s", cases, names[i]);
         char *header = text_dup(path);
         strcpy(header + strlen(header) - 3, "h");
-        Case &c = case_add(out, "cxx-prefix", names[i], path, o, true, false);
-        c.cwd = text_dup(h.source_root);
-        c.id = text_format("cxx-prefix__case-%s", names[i]);
+        Test &test = collector.test(text_format("case-%s", names[i]))
+                         .source(path)
+                         .directory(h.source_root);
         Array<char *> flags;
         flags.add() = text_dup("v++");
         Array<char *> common;
         cxx_run_flags(h, o, false, &common);
         for (int k = 0; k < common.n; k++)
             flags.add() = common[k];
-        pair_add(&c, flags, path, header).checks |= check_exit_matches_errors;
+        pair_add(test, flags, path, header, check_exit_matches_errors);
     }
+    collector_cases("cxx-prefix", collector, h, o, out);
 }
 
 Suite cxx_prefix_suite = {

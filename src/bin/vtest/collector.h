@@ -91,6 +91,8 @@ class Test
         bool link =
             false; /* argv is vlink's (or vobjcopy's, vnm's) command line, run in process */
         const char *error_contains = nullptr; /* Probe::error_contains */
+        bool compare_as_elf =
+            false; /* check_same_as_alternative: equal as elf_canonical_text says */
     };
     /* an argument "{AXIS}" in a probe's argv is the instance's value of AXIS (a flag set per target, per level) */
     Test &source(
@@ -101,6 +103,9 @@ class Test
     Test &probe(
         const ProbeSpec &
             spec); /* a compile run in process whose output is compared with the expectation */
+    Test &alternative_argument(
+        const char *
+            argument); /* one argument of the last probe's alternative command line (check_same_as_alternative) */
     Test &probe_argument(
         const char *
             argument); /* one more argument on the last probe's command line (a computed argv) */
@@ -172,6 +177,9 @@ class Test
         bool link =
             false; /* argv is vlink's (or vobjcopy's, vnm's) command line, run in process */
         const char *error_contains = nullptr; /* Probe::error_contains */
+        bool compare_as_elf =
+            false; /* check_same_as_alternative: equal as elf_canonical_text says */
+        Array<const char *> alternative;
     };
     struct ExtraSource {
         Array<char *> flags;

@@ -106,8 +106,15 @@ Test &Test::probe(const ProbeSpec &spec)
     p.skip_if_fails = spec.skip_if_fails;
     p.verify = spec.verify;
     p.section = spec.section;
+    p.compare_as_elf = spec.compare_as_elf;
     p.link = spec.link;
     p.error_contains = spec.error_contains;
+    return *this;
+}
+
+Test &Test::alternative_argument(const char *argument)
+{
+    recipe_.probes[recipe_.probes.n - 1].alternative.add() = text_dup(argument);
     return *this;
 }
 
@@ -639,6 +646,16 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             if (spec.section)
                 p.section = axis_substitute(spec.section, instance);
             p.link = spec.link;
+            p.compare_as_elf = spec.compare_as_elf;
+            if (spec.alternative.n) {
+                char **alt = static_cast<char **>(
+                    calloc(static_cast<size_t>(spec.alternative.n) + 1,
+                           sizeof(char *)));
+                for (int k = 0; k < spec.alternative.n; k++)
+                    alt[k] = axis_substitute(spec.alternative[k], instance);
+                p.alternative.argv = alt;
+                p.alternative.argc = spec.alternative.n;
+            }
             if (spec.error_contains)
                 p.error_contains = text_dup(spec.error_contains);
             p.format = spec.format;
