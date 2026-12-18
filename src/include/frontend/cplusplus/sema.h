@@ -8896,6 +8896,11 @@ class SemanticAnalysis
            instantiated, waits (pending_definitions) or is being
            analysed */
         EntityIndex scope = 0;
+        /* ... and the declaration's own: where the definition renamed the
+           template parameters ([temp.local]/1), a name of the definition
+           (a member template's T beside the class's T) is not one the
+           declaration's text sees; 0 where scope serves both */
+        EntityIndex declaration_scope = 0;
         bool defined = false, pending = false, defining = false;
         /* (its definition waited after a use: [expr.const]/18's
            escalation found then is too late for the uses before) */

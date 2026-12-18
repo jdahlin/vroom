@@ -1155,6 +1155,15 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
                 bind_template_argument(scope_at(record.scope),
                                        declared_of(old_p), arguments[i]);
         }
+        /* the declaration's text sees its own names alone */
+        record.declaration_scope = new_block_scope(scope);
+        for (uint32_t i = 0; i < count; i++)
+            bind_template_argument(
+                scope_at(record.declaration_scope),
+                declared_of(
+                    template_parameter_entities[ft.declarator_first_parameter -
+                                                1 + i]),
+                arguments[i]);
     }
     if (ft.outer_instantiation) {
         const InstantiationRecord &ox =

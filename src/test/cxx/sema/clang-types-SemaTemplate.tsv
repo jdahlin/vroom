@@ -1991,6 +1991,9 @@ E	232:18-232:21	prvalue	int
 E	278:15-278:39	prvalue	int	1
 E	278:15-278:55	prvalue	bool	1
 E	278:43-278:55	prvalue	unsigned long	1
+E	279:15-279:39	prvalue	int	4
+E	279:15-279:54	prvalue	bool	1
+E	279:43-279:54	prvalue	unsigned long	4
 E	280:15-280:43	prvalue	int	1
 E	280:15-280:59	prvalue	bool	1
 E	280:47-280:59	prvalue	unsigned long	1
@@ -2090,6 +2093,9 @@ E	232:18-232:21	prvalue	int
 E	278:15-278:39	prvalue	int	1
 E	278:15-278:55	prvalue	bool	1
 E	278:43-278:55	prvalue	unsigned long	1
+E	279:15-279:39	prvalue	int	4
+E	279:15-279:54	prvalue	bool	1
+E	279:43-279:54	prvalue	unsigned long	4
 E	280:15-280:43	prvalue	int	1
 E	280:15-280:59	prvalue	bool	1
 E	280:47-280:59	prvalue	unsigned long	1
