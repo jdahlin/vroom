@@ -2112,7 +2112,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                 "an initializer_list with no element type argument");
         QualifiedType elem = template_arguments[inst.first_argument].type;
         OwnedArray<EntityIndex> fields;
-        for (sema::Field m : members_of(c)) {
+        for (sema::Field m : c.members()) {
             if (entity_table[m].kind == Entity::Kind::Variable &&
                 entity_table[m].nonstatic_member)
                 fields.append(m);
@@ -3101,7 +3101,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
            closure type with the constructors' */
         EntityIndex initialized = {};
         if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
-            for (sema::Field k : members_of(owner->to_class())) {
+            for (sema::Field k : owner->to_class().members()) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)
                     initialized = k;

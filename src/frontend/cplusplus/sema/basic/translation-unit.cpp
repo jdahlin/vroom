@@ -385,7 +385,7 @@ bool SemanticAnalysis::const_default_constructible(sema::Class c) const
     }
     if (c.is_union() && x.member_count)
         return false;
-    for (sema::Field member_index : members_of(x)) {
+    for (sema::Field member_index : c.members()) {
         const Entity &m = member_index.entity();
         /* an unnamed bit-field is not a member ([class.bit]/2) */
         if (m.bit_field && !m.name)

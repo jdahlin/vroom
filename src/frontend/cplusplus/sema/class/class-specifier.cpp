@@ -352,7 +352,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     if (entity_table[c].union_ && variant_initialized(field_of(e)))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
-        for (sema::Field member : members_of(c.to_class()))
+        for (sema::Field member : c.to_class().members())
             if (member != e && variant_initialized(field_of(member)))
                 return ill_formed(n, "initializing multiple members of union",
                                   "class.union");

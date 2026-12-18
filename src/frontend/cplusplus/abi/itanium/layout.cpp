@@ -195,7 +195,7 @@ class ClassLayout
                                 OwnedArray<PrimaryClaim> &claims,
                                 OwnedArray<sema::Class> &visited) const;
     const char *finalization();
-    bool zero_size_members_only(const Entity &x) const;
+    bool zero_size_members_only() const;
 
   private:
     SemanticAnalysis &analysis;
@@ -258,7 +258,7 @@ class ClassLayout
             if (has_empty_subobject(class_of_component(b).value(), false))
                 return true;
         }
-        for (sema::Field member : analysis.members_of(x)) {
+        for (sema::Field member : of.members()) {
             const Entity &m = table[member];
             Optional<sema::Class> inner = class_of_component(m);
             if (!inner || m.base_subobject)
@@ -336,7 +336,7 @@ bool ClassLayout::each_subobject(sema::Class of, uint64_t at, bool complete,
                             at + b.details().offset, false, f))
             return false;
     }
-    for (sema::Field member_index : analysis.members_of(x)) {
+    for (sema::Field member_index : of.members()) {
         const Entity &m = table[member_index];
         Optional<sema::Class> found = class_of_component(m);
         if (!found || m.base_subobject ||
@@ -717,7 +717,7 @@ const char *ClassLayout::allocation_of_members()
         if (rule[0])
             return rule;
     }
-    for (sema::Field member : analysis.members_of(x)) {
+    for (sema::Field member : c.members()) {
         Entity &m = table[member];
         if (m.base_subobject)
             continue;
@@ -935,13 +935,14 @@ const char *ClassLayout::virtual_base_allocation()
  * size for a POD for the purpose of layout ([abi:pod]), whose tail
  * padding is not reused.
  */
-bool ClassLayout::zero_size_members_only(const Entity &x) const
+bool ClassLayout::zero_size_members_only() const
 {
+    const Entity &x = table[c];
     if (x.details().dynamic || x.details().base_count ||
         x.details().virtual_base_count)
         return false;
     bool any = false;
-    for (sema::Field member : analysis.members_of(x)) {
+    for (sema::Field member : c.members()) {
         const Entity &m = table[member];
         if (m.bit_field && !m.details().bit_width)
             continue;
@@ -962,7 +963,7 @@ const char *ClassLayout::finalization()
        zero elements or of unknown bound (flexible), or classes of such,
        with no base class or virtual table pointer, takes no bytes
        (clang's and GCC's) */
-    x.no_bytes = !x.details().size && zero_size_members_only(x);
+    x.no_bytes = !x.details().size && zero_size_members_only();
     if (!x.details().size)
         table.set(x, &EntityDetails::size, alignment);
     table.set(x, &EntityDetails::data_size, data_size());

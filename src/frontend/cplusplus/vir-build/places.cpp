@@ -253,7 +253,8 @@ void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
                             uint64_t &bytes) const
 {
     const Entity &f = a.entity_table[m];
-    const Entity &c = a.entity_table[f.enclosing];
+    const sema::Class cls = f.enclosing.to_class();
+    const Entity &c = a.entity_table[cls];
     uint64_t at = f.details().bit_offset;
     uint64_t end = at + f.details().bit_width;
     if (r.target == vir::Target::A64Linux && !c.details().dynamic) {
@@ -261,7 +262,7 @@ void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
         uint64_t first = at / (size * 8) * size;
         bool fits =
             end <= (first + size) * 8 && first + size <= a.size_of_type(c.type);
-        for (sema::Field other : a.members_of(c)) {
+        for (sema::Field other : cls.members()) {
             const Entity &o = a.entity_table[other];
             if (!o.bit_field && o.details().offset < first + size &&
                 o.details().offset + a.size_of_type(o.type) > first)
@@ -288,7 +289,7 @@ void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
     }
     uint64_t low = 0, high = 0;
     bool found = false;
-    for (sema::Field other : a.members_of(c)) {
+    for (sema::Field other : cls.members()) {
         const Entity &o = a.entity_table[other];
         if (!o.bit_field || !o.details().bit_width) {
             if (found)
