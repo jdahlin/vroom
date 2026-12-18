@@ -50,6 +50,7 @@
 #endif
 #include "source-check.h"
 #include "suite.h"
+#include "fpu-state.h"
 #include <host/posix.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -680,6 +681,7 @@ char *address_at(const Image *img, uint64_t address)
 }
 
 sigjmp_buf test_exit;
+vtest_fpu::State fpu_inherited; /* (static: read after the jump) */
 volatile sig_atomic_t test_running;
 volatile int test_exit_code;
 
@@ -1030,10 +1032,11 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
     return true;
 }
 
-[[noreturn]] void signal_handler(int sig)
+[[noreturn]] void signal_handler(int sig, siginfo_t *info, void *context)
 {
     if (!test_running)
         _exit(128 + sig);
+    vtest_fpu::incident_save(sig, info, context);
     siglongjmp(test_exit, 1000 + sig);
 }
 
@@ -1043,10 +1046,10 @@ void signals_install()
     stack_t ss = {
         .ss_sp = stack.data(), .ss_flags = 0, .ss_size = stack.size()};
     sigaltstack(&ss, nullptr);
-    /* sa_handler is a macro in glibc, so no designator */
+    /* sa_sigaction is a macro in glibc, so no designator */
     struct sigaction sa = {};
-    sa.sa_handler = signal_handler;
-    sa.sa_flags = SA_ONSTACK | SA_NODEFER;
+    sa.sa_sigaction = signal_handler;
+    sa.sa_flags = SA_ONSTACK | SA_NODEFER | SA_SIGINFO;
     sigemptyset(&sa.sa_mask);
     const std::array<int, 8> signals = {SIGSEGV, SIGBUS,  SIGFPE,  SIGILL,
                                         SIGABRT, SIGALRM, SIGTRAP, SIGPIPE};
@@ -1166,6 +1169,9 @@ void test_run(Test *t)
     if (!jumped) {
         test_running = 1;
         exit_handler_count = 0;
+        /* a test starts in the state exec would give it, not in the one the test before it left */
+        fpu_inherited = vtest_fpu::read();
+        vtest_fpu::reset();
         current_fini = img.fini_array;
         current_fini_count = img.fini_count;
         if (img.eh_frame) {
@@ -1180,10 +1186,18 @@ void test_run(Test *t)
         int code = img.main_function(argc, argv.data(), environ);
         test_end(code);
     }
+    vtest_fpu::State fpu_left = vtest_fpu::read();
     itimerval stop = {.it_interval = {}, .it_value = {}};
     setitimer(ITIMER_REAL, &stop,
               nullptr); /* before the flag: a late alarm must still unwind */
     test_running = 0;
+    if (vtest_fpu::dirty(fpu_inherited))
+        vtest_fpu::print(saved2, t->id, "inherited (reset before the run)",
+                         fpu_inherited);
+    if (vtest_fpu::dirty(fpu_left))
+        vtest_fpu::print(saved2, t->id, "left behind", fpu_left);
+    if (jumped > 1000 && jumped != 1000 + SIGALRM)
+        vtest_fpu::incident_print(saved2, t->id);
     if (img.eh_frame) {
         registered.first.remove(img.eh_frame);
         if (registered.second.remove)
