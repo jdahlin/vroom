@@ -141,9 +141,11 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     const bool logical = op == PreprocessingOpOrPunc::Exclamation ||
                          op == PreprocessingOpOrPunc::AmpersandAmpersand ||
                          op == PreprocessingOpOrPunc::BarBar;
+    /* (co_await has no built-in candidates: [expr.await]/3.3) */
     bool builtins = !call && op != PreprocessingOpOrPunc::Equal &&
                     op != PreprocessingOpOrPunc::Comma &&
-                    op != PreprocessingOpOrPunc::Arrow;
+                    op != PreprocessingOpOrPunc::Arrow &&
+                    op != co_await_operator;
     for (const ExpressionMeaning &e : operands)
         if (builtins && class_operand(e))
             builtins = converts_to_non_class(class_of(e.type), logical);

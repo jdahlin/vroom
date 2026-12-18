@@ -179,14 +179,14 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
                 type_table.lvalue_reference_to(self), cv_none);
         arguments.append(object);
     }
-    for (QualifiedType p : signature(f.value()).parameters()) {
+    for (QualifiedType p : function_state.parameter_types) {
         TemplateArgument a;
         a.type = p;
         arguments.append(a);
     }
+    /* in an instantiation the promise type is the template arguments' */
     if (entity_table[f].instantiation)
-        return not_supported_because(n, "dcl.fct.def.coroutine",
-                                     "a coroutine in a template");
+        argument_named = true;
     for (const TemplateArgument &a : arguments)
         if (depends_on_template_parameter(a.type))
             return not_supported_because(n, "dcl.fct.def.coroutine",
@@ -257,18 +257,17 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
     if (!promise_class->complete())
         return ill_formed(n, "the promise type shall be a complete type",
                           "dcl.fct.def.coroutine");
-    /* /9-/12: the allocation and deallocation functions are looked up in
-       the promise type first (not analysed) */
-    for (uint32_t name : std::array{
-             allocation_function_name(AllocationFunction::New),
-             allocation_function_name(AllocationFunction::Delete),
-             name_of(tokens, "get_return_object_on_allocation_failure")}) {
+    /* /10: get_return_object_on_allocation_failure (not analysed) */
+    {
         bool several = false;
-        if (class_member_lookup(promise_class.value(), name, several) ||
+        if (class_member_lookup(
+                promise_class.value(),
+                name_of(tokens, "get_return_object_on_allocation_failure"),
+                several) ||
             several)
             return not_supported_because(
                 n, "dcl.fct.def.coroutine",
-                "a promise type with its own allocation functions");
+                "a promise type with get_return_object_on_allocation_failure");
     }
     /* [expr.await]/3: h, a std::coroutine_handle<P> */
     TemplateRef handle_template = 0;
@@ -287,6 +286,60 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
         return not_supported_because(n, "expr.await",
                                      "a std::coroutine_handle<P> that is no "
                                      "class");
+    /* [impl.clang] the handle is made by coroutine_handle<P>::from_address
+       ("std::coroutine_handle must have a member named 'from_address'") */
+    {
+        bool several = false;
+        if (!class_member_lookup(class_of(index_of(handle)),
+                                 name_of(tokens, "from_address"), several))
+            return ill_formed(n,
+                              "std::coroutine_handle must have a member "
+                              "named from_address",
+                              "impl.clang");
+    }
+    /* /13: "a copy is created for each coroutine parameter": of type cv T
+       (no reference), direct-initialized from an xvalue of the parameter
+       (stand-in variables of the parameters' types) */
+    OwnedArray<ExpressionMeaning> lvalues;
+    for (QualifiedType pt : function_state.parameter_types) {
+        ExpressionMeaning parameter;
+        VTRY(named_parameter,
+             named_entity(at, make_automatic_variable(current_scope, 0, pt),
+                          parameter, false));
+        lvalues.append(parameter);
+        if (!class_of_operand(pt))
+            continue;
+        ExpressionMeaning moved = parameter;
+        moved.category = ValueCategory::Xvalue;
+        InitializedValue copy;
+        VTRY(copied, class_initialization(n, moved, pt, true, copy));
+    }
+    /* /5: the promise constructed from the lvalues p1 ... pn when a
+       constructor is viable for them, else value-initialized (*this
+       before them for a non-static member: not analysed) */
+    {
+        ExpressionMeaning constructed;
+        bool by_parameters = false;
+        if (!lvalues.empty() && !x.nonstatic_member) {
+            DiagnosticsSuppressed hush(diagnostics);
+            by_parameters = class_direct_initialization(
+                                n, promise_class.value(), lvalues,
+                                constructed) == AnalysisResult::WellFormed;
+        }
+        if (!lvalues.empty() && x.nonstatic_member)
+            return not_supported_because(
+                n, "dcl.fct.def.coroutine",
+                "the promise of a non-static member function coroutine "
+                "with parameters");
+        OwnedArray<ExpressionMeaning> none;
+        if (!by_parameters) {
+            VTRY(value_initialized,
+                 class_direct_initialization(n, promise_class.value(), none,
+                                             constructed));
+        }
+    }
+    VTRY(allocated,
+         coroutine_allocation(n, at, promise_class.value(), lvalues));
     function_state.coroutine = true;
     entity_table[f].coroutine = true;
     function_state.promise = make_automatic_variable(
@@ -334,6 +387,118 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
                                      "promise.unhandled_exception() in its "
                                      "handler",
                                      "dcl.fct.def.coroutine", handled_call));
+    }
+    return AnalysisResult::WellFormed;
+}
+
+/*
+ * the promise class c's own member function name called with the
+ * arguments (found false: c has none of that name; ok false: the call is
+ * ill-formed, reported unless quiet)
+ */
+AnalysisResult
+SemanticAnalysis::promise_static_call(SyntaxRef n, sema::Class c, uint32_t name,
+                                      OwnedArray<ExpressionMeaning> &arguments,
+                                      bool quiet, bool &found, bool &ok)
+{
+    found = false;
+    ok = false;
+    bool several = false;
+    EntityIndex member = class_member_lookup(c, name, several);
+    if (several)
+        return not_supported_because(n, "dcl.fct.def.coroutine",
+                                     "an ambiguous allocation function of a "
+                                     "promise type");
+    if (!member)
+        return AnalysisResult::WellFormed;
+    found = true;
+    if (member_function_template_of(member) ||
+        entity_table[member].kind != Entity::Kind::Function)
+        return not_supported_because(n, "dcl.fct.def.coroutine",
+                                     "a promise type's allocation function "
+                                     "template");
+    OwnedArray<sema::Function> set;
+    overload_set(function_or_none(member), set);
+    OwnedArray<SyntaxElement> syntax;
+    for (size_t k = 0; k < arguments.size(); k++)
+        syntax.append(SyntaxElement());
+    ExpressionMeaning callee, call;
+    AnalysisResult r = AnalysisResult::WellFormed;
+    if (quiet) {
+        DiagnosticsSuppressed hush(diagnostics);
+        r = resolve_call(n, syntax, arguments, set, {}, callee);
+        if (r == AnalysisResult::WellFormed)
+            r = call_with(n, callee, callee.type, {}, {}, syntax, arguments,
+                          call);
+    } else {
+        r = resolve_call(n, syntax, arguments, set, {}, callee);
+        if (r == AnalysisResult::WellFormed)
+            r = call_with(n, callee, callee.type, {}, {}, syntax, arguments,
+                          call);
+    }
+    if (r == AnalysisResult::Unsupported)
+        return r;
+    ok = r == AnalysisResult::WellFormed;
+    return AnalysisResult::WellFormed;
+}
+
+/*
+ * [dcl.fct.def.coroutine]/9: the promise's own operator new, called with
+ * the size and the lvalues p1 ... pn, else with the size alone; /12: its
+ * own operator delete, with the pointer and the size, else the pointer
+ * alone.  (A global allocation function always serves.)
+ */
+AnalysisResult SemanticAnalysis::coroutine_allocation(
+    SyntaxRef n, TokenIndex at, sema::Class c,
+    const OwnedArray<ExpressionMeaning> &parameters)
+{
+    ExpressionMeaning size = integer_constant(size_fundamental_type(), 1, at);
+    OwnedArray<ExpressionMeaning> arguments;
+    arguments.append(size);
+    for (const ExpressionMeaning &p : parameters)
+        arguments.append(p);
+    bool found = false, ok = false;
+    const uint32_t allocate = allocation_function_name(AllocationFunction::New);
+    VTRY(with_parameters,
+         promise_static_call(n, c, allocate, arguments, true, found, ok));
+    if (found && !ok) {
+        OwnedArray<ExpressionMeaning> alone;
+        alone.append(size);
+        VTRY(sized,
+             promise_static_call(n, c, allocate, alone, true, found, ok));
+        if (!ok)
+            return ill_formed(n,
+                              "the allocation function looked up in the "
+                              "promise type is not usable with the "
+                              "coroutine's parameters or the size alone",
+                              "dcl.fct.def.coroutine");
+    }
+    ExpressionMeaning pointer;
+    pointer.type = QualifiedType::make(
+        type_table.pointer_to(QualifiedType::make(
+            type_table.fundamental(FundamentalType::Void), cv_none)),
+        cv_none);
+    pointer.category = ValueCategory::Prvalue;
+    pointer.evaluation = Constness::NotConstant;
+    pointer.node = expression_node(SemanticNode::Kind::Allocated, pointer, at);
+    const uint32_t release =
+        allocation_function_name(AllocationFunction::Delete);
+    OwnedArray<ExpressionMeaning> sized;
+    sized.append(pointer);
+    sized.append(size);
+    VTRY(sized_release,
+         promise_static_call(n, c, release, sized, true, found, ok));
+    if (found && !ok) {
+        OwnedArray<ExpressionMeaning> alone;
+        alone.append(pointer);
+        VTRY(released,
+             promise_static_call(n, c, release, alone, true, found, ok));
+        if (!ok)
+            return ill_formed(n,
+                              "the deallocation function looked up in the "
+                              "promise type is no usual deallocation "
+                              "function",
+                              "dcl.fct.def.coroutine");
     }
     return AnalysisResult::WellFormed;
 }
@@ -393,11 +558,21 @@ AnalysisResult SemanticAnalysis::await_of(SyntaxRef n, TokenIndex at,
         if (found)
             a = transformed;
     }
-    /* o: an operator co_await for a (not analysed) */
-    if (operator_co_await_declared())
-        return not_supported_because(n, "expr.await",
-                                     "an await-expression where an operator "
-                                     "co_await is declared");
+    /* o: "determined by enumerating the applicable operator co_await
+       functions for an argument a ([over.match.oper]), and choosing the
+       best one through overload resolution"; no viable one: a */
+    {
+        OwnedArray<SyntaxElement> syntax;
+        syntax.append(SyntaxElement());
+        OwnedArray<ExpressionMeaning> operands;
+        operands.append(a);
+        bool handled = false;
+        ExpressionMeaning o;
+        VTRY(chosen, overloaded_operator(n, at, co_await_operator, false,
+                                         syntax, operands, handled, o));
+        if (handled)
+            a = o;
+    }
     if (!class_of_operand(a.type))
         return ill_formed(n,
                           "the awaiter e.await_ready(), e.await_suspend(h) and "
@@ -487,25 +662,6 @@ Optional<bool> SemanticAnalysis::call_may_throw(SemanticIndex node) const
            !type_table[x.type.unqualified()].non_throwing;
 }
 
-/* whether a declaration before this one declares an operator co_await,
-   which await_of does not look for */
-bool SemanticAnalysis::operator_co_await_declared()
-{
-    for (; co_await_operators_scanned < declarations.size();
-         co_await_operators_scanned++) {
-        SyntaxRef d = declarations[co_await_operators_scanned].node;
-        for (TokenIndex t = d.first_token(); t + 1 < d.end_token(); t++)
-            if (tokens[t].kind == TokenKind::Keyword &&
-                syntax_parser.keyword_of(tokens[t]) ==
-                    StandardKeyword::Operator &&
-                tokens[t + 1].kind == TokenKind::Keyword &&
-                syntax_parser.keyword_of(tokens[t + 1]) ==
-                    StandardKeyword::CoAwait)
-                co_await_operators = true;
-    }
-    return co_await_operators;
-}
-
 /* [expr.await]: co_await cast-expression */
 AnalysisResult SemanticAnalysis::await_expression(SyntaxElement e,
                                                   ExpressionMeaning &m)
@@ -582,8 +738,23 @@ AnalysisResult SemanticAnalysis::coroutine_return(SyntaxRef n,
             return not_supported_because(n, "stmt.return.coroutine",
                                          "a co_return of a braced-init-list");
         ExpressionMeaning operand;
-        VTRY(r, expression(operand_syntax, operand));
-        if (fundamental_of(operand.type) != FundamentalType::Void) {
+        /* an operand that named a template argument (type-dependent in the
+           template) and is void: clang calls return_value for some
+           (ctx.f(v)) and return_void for others (f(p, t)) */
+        bool named_before = argument_named;
+        argument_named = false;
+        AnalysisResult r = expression(operand_syntax, operand);
+        bool dependent = argument_named &&
+                         entity_table[function_state.function].instantiation;
+        argument_named = argument_named || named_before;
+        VTRY(analysed, r);
+        bool void_operand =
+            fundamental_of(operand.type) == FundamentalType::Void;
+        if (dependent && void_operand)
+            return not_supported_because(
+                n, "stmt.return.coroutine",
+                "a co_return of a dependent operand that is void");
+        if (!void_operand) {
             member = "return_value";
             arguments.append(operand);
         }
