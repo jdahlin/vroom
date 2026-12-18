@@ -197,7 +197,7 @@ AnalysisResult SemanticAnalysis::member_bit_field(sema::Class c,
                 declaration, "class.mem",
                 "a bit-field with the name of an earlier member");
     }
-    EntityIndex e = make_data_member(c, name, type);
+    sema::Field e = make_data_member(c, name, type);
     entity_table[e].bit_field = true;
     if (hides)
         entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);

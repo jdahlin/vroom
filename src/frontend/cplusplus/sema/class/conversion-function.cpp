@@ -722,16 +722,14 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
    followed */
 bool SemanticAnalysis::repeated_base_class(sema::Class c) const
 {
-    OwnedArray<EntityIndex> seen, work;
+    OwnedArray<sema::Class> seen, work;
     work.append(c);
     while (!work.empty()) {
-        const EntityIndex k = work.back();
+        const sema::Class k = work.back();
         work.resize(work.size() - 1);
-        if (entity_table[k].kind != Entity::Kind::ClassType)
-            return true;
-        for (EntityIndex base_index : bases_of(entity_table[k])) {
-            const sema::Class b = class_of(base_class_of(base_index));
-            for (EntityIndex x : seen)
+        for (sema::Base base : k.bases(*this)) {
+            const sema::Class b = base.cls(*this);
+            for (sema::Class x : seen)
                 if (x == b)
                     return true;
             seen.append(b);

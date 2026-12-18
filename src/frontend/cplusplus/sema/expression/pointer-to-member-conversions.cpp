@@ -174,9 +174,9 @@ AnalysisResult SemanticAnalysis::member_pointer_along_path(
     bool to_base, bool access, ExpressionMeaning &m)
 {
     uint64_t offset = 0;
-    OwnedArray<EntityIndex> steps;
+    OwnedArray<sema::Field> steps;
     VTRY(r, accessible_path(at, derived, base, access, "conv.mem", steps));
-    for (EntityIndex step : steps)
+    for (sema::Field step : steps)
         offset += entity_table[step].details().offset;
     m.type = QualifiedType::make(type.unqualified(), cv_none);
     if (m.evaluation == Constness::Constant)

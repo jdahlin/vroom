@@ -422,7 +422,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(sema::Class c,
         sf, f, returns,
         QualifiedType::make(type_table.pointer_to(self), cv_none));
     QualifiedType parameter = signature(f).parameters()[0];
-    EntityIndex source = synthesized_variable(sf, parameter, true);
+    sema::Variable source = synthesized_variable(sf, parameter, true);
     /* ([impl.clang] before C++11 the subobjects are copied, as
        choose_special_member has it) */
     bool move = type_table[parameter.unqualified()].kind ==

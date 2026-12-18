@@ -3355,7 +3355,8 @@ class SemanticAnalysis
     uint32_t base_subobjects(sema::Class c,
                              Optional<sema::Declared> base_declared) const;
     /* the direct non-virtual base of c on a non-virtual path to base */
-    EntityIndex nonvirtual_step(sema::Class c, sema::Class base) const;
+    Optional<sema::Field> nonvirtual_step(sema::Class c,
+                                          sema::Class base) const;
     /* the dynamic classes (entity::dynamic) and their virtual tables'
        functions (dynamic_class::first_slot) */
     OwnedArray<DynamicClass> dynamic_classes;
@@ -8230,11 +8231,11 @@ class SemanticAnalysis
     bool covariant_override(TypeIndex base_function, TypeIndex function);
     bool base_step_accessible(sema::Field step);
     bool nonvirtual_path(sema::Class c, sema::Class base,
-                         OwnedArray<EntityIndex> &steps) const;
+                         OwnedArray<sema::Field> &steps) const;
     AnalysisResult accessible_path(TokenIndex at, sema::Class derived,
                                    sema::Class base, bool access,
                                    const char *label,
-                                   OwnedArray<EntityIndex> &steps);
+                                   OwnedArray<sema::Field> &steps);
     /* [expr.cast]/4: whether class c has one base subobject base, on a
        non-virtual path */
     bool single_nonvirtual_path(sema::Class c, sema::Class base) const;
@@ -8326,8 +8327,8 @@ class SemanticAnalysis
     AnalysisResult implicit_special_members(sema::Class c, SyntaxRef n);
     /* c's implicitly-declared kind; a copy's source is X& when nonconst,
        else const X& */
-    EntityIndex declare_implicit(sema::Class c, ImplicitMember kind,
-                                 bool nonconst = false);
+    sema::Function declare_implicit(sema::Class c, ImplicitMember kind,
+                                    bool nonconst = false);
     void append_constructor(sema::Class c, sema::Function f, bool uncalled);
     bool user_declares_constructor(sema::Class c) const;
     bool inherits_trivial_default(sema::Class c) const;

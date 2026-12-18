@@ -1038,7 +1038,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             VTRY(r, to_virtual_base(at, derived, v.value(), m, check_access));
             continue;
         }
-        step = nonvirtual_step(derived, to);
+        step = nonvirtual_step(derived, to).value();
         if (check_access && entity_table[step].access != Access::Public &&
             scope_of(access_enclosing_class()) != c && !in_friend_of(derived)) {
             const Optional<sema::Class> cur = access_enclosing_class();
@@ -1339,7 +1339,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
     TokenIndex at, sema::Class derived, sema::Class base, QualifiedType type,
     bool to_derived, bool access, ExpressionMeaning &m)
 {
-    OwnedArray<EntityIndex> steps;
+    OwnedArray<sema::Field> steps;
     VTRY(r, accessible_path(at, derived, base, access, "conv.ptr", steps));
     /* the steps at a nonzero offset in the order the pointer passes
        them */
@@ -1359,7 +1359,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
         m.type = type;
         if (to_derived && m.evaluation == Constness::Constant)
             m.evaluation = Constness::Unknown;
-        converted(m, kind, field_or_none(steps[0]));
+        converted(m, kind, steps[0]);
         return AnalysisResult::WellFormed;
     }
     for (size_t k = 0; k < shifts.size(); k++) {
@@ -1378,7 +1378,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
         }
         if (to_derived && m.evaluation == Constness::Constant)
             m.evaluation = Constness::Unknown;
-        converted(m, kind, field_or_none(steps[shifts[k]]));
+        converted(m, kind, steps[shifts[k]]);
     }
     return AnalysisResult::WellFormed;
 }
@@ -1390,16 +1390,15 @@ AnalysisResult SemanticAnalysis::accessible_path(TokenIndex at,
                                                  sema::Class derived,
                                                  sema::Class base, bool access,
                                                  const char *label,
-                                                 OwnedArray<EntityIndex> &steps)
+                                                 OwnedArray<sema::Field> &steps)
 {
     if (!nonvirtual_path(derived, base, steps))
         return not_supported_because(
             current_declaration, label,
             "a path to a base for which no non-virtual route is found");
     for (size_t i = 0; access && i < steps.size(); i++) {
-        VTRY(r,
-             base_pointer_access(at, class_of(entity_table[steps[i]].enclosing),
-                                 field_of(steps[i])));
+        VTRY(r, base_pointer_access(
+                    at, class_of(entity_table[steps[i]].enclosing), steps[i]));
     }
     return AnalysisResult::WellFormed;
 }
@@ -1408,14 +1407,14 @@ AnalysisResult SemanticAnalysis::accessible_path(TokenIndex at,
    the base of the class before it, outermost first; false if base is not
    a non-virtual base of c */
 bool SemanticAnalysis::nonvirtual_path(sema::Class c, sema::Class base,
-                                       OwnedArray<EntityIndex> &steps) const
+                                       OwnedArray<sema::Field> &steps) const
 {
     while (c != base) {
-        EntityIndex step = nonvirtual_step(c, base);
+        Optional<sema::Field> step = nonvirtual_step(c, base);
         if (!step)
             return false;
-        steps.append(step);
-        c = class_of(base_class_of(step));
+        steps.append(step.value());
+        c = class_of(base_class_of(step.value()));
     }
     return true;
 }
@@ -1430,8 +1429,8 @@ bool SemanticAnalysis::single_nonvirtual_path(sema::Class c,
 
 /* the direct non-virtual base of c through which a non-virtual path leads
    to base */
-EntityIndex SemanticAnalysis::nonvirtual_step(sema::Class c,
-                                              sema::Class base) const
+Optional<sema::Field> SemanticAnalysis::nonvirtual_step(sema::Class c,
+                                                        sema::Class base) const
 {
     for (sema::Base b : c.bases(*this)) {
         if (entity_table[b].virtual_base)
@@ -1439,7 +1438,7 @@ EntityIndex SemanticAnalysis::nonvirtual_step(sema::Class c,
         Optional<sema::Class> of = as_class(base_class_of(b));
         if (of &&
             (of.value() == base || nonvirtual_subobjects(of.value(), base)))
-            return b;
+            return field_of(b);
     }
     return {};
 }

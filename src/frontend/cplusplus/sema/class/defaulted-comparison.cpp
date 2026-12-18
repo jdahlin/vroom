@@ -239,7 +239,7 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
     if (potential_constant(compared.node) == Constness::NotConstant)
         constant = false;
     /* the variable c of type R, initialized by the comparison */
-    EntityIndex v = make_automatic_variable(current_scope, 0, category);
+    sema::Variable v = make_automatic_variable(current_scope, 0, category);
     VTRY_VALUE(initial, initialize_with(current_declaration, compared, category,
                                         InitForm::Copy));
     entity_table[v].definition = initial.node;

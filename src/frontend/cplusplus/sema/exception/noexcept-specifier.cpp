@@ -239,7 +239,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
            instantiated where it is needed; one that fails here (CWG1330's
            noexcept(U::value) of B<int>) is no error of the class: it stays
            unknown, quietly */
-        bool specialization = static_cast<bool>(c.instantiated(*this));
+        bool specialization = c.instantiated(*this);
         size_t unsupported_before = unsupported.size();
         SubstitutionMark mark = mark_substitution();
         AnalysisResult r = AnalysisResult::WellFormed;
@@ -814,18 +814,18 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
         /* (through a virtual base: not judged) */
         sema::Class from = class_of(derived), to = class_of(base);
         if (!single_nonvirtual_path(from, to)) {
-            OwnedArray<EntityIndex> any;
+            OwnedArray<sema::Field> any;
             if (!nonvirtual_path(from, to, any))
                 result = -1;
             continue;
         }
-        OwnedArray<EntityIndex> steps;
+        OwnedArray<sema::Field> steps;
         if (!nonvirtual_path(from, to, steps)) {
             result = -1;
             continue;
         }
         bool public_ = true;
-        for (EntityIndex step : steps)
+        for (sema::Field step : steps)
             if (entity_table[step].access != Access::Public)
                 public_ = false;
         if (public_)

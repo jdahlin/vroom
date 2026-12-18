@@ -4648,7 +4648,7 @@ AnalysisResult SemanticAnalysis::member_typedef(sema::Class c,
         }
         hides = prior;
     }
-    EntityIndex e = make_typedef_name(c, name, type);
+    sema::Typedef e = make_typedef_name(c, name, type);
     if (hides)
         entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
     entity_table[e].access = access;

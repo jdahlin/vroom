@@ -1495,7 +1495,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                                          "again, with parameters or explicit");
         /* (a trivial one is found to be when the class is complete,
            implicit_special_members) */
-        EntityIndex e = declare_implicit(c, ImplicitMember::Destructor);
+        sema::Function e = declare_implicit(c, ImplicitMember::Destructor);
         Entity &made = entity_table[e];
         made.access = access;
         made.defaulted = true;
@@ -1563,7 +1563,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
             same_signature(function_of(k), type))
             return ill_formed(n, "a member shall not be declared twice",
                               "class.mem");
-    EntityIndex e = declare_implicit(c, kind, nonconst);
+    sema::Function e = declare_implicit(c, kind, nonconst);
     Entity &made = entity_table[e];
     made.defaulted = true;
     made.access = access;
@@ -1719,7 +1719,7 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(sema::Class c,
             return ill_formed(n, "a member shall not be declared twice",
                               "class.mem");
     }
-    EntityIndex e = declare_assignment(c, kind, source_cv);
+    sema::Function e = declare_assignment(c, kind, source_cv);
     Entity &made = entity_table[e];
     made.type = type;
     made.member_ref = function_ref;
@@ -3721,7 +3721,8 @@ void SemanticAnalysis::declare_implicit_constructors(sema::Class c)
     const bool moves =
         declares_implicit_move(c, ImplicitMember::MoveConstructor);
     if (!user_declares_constructor(c) || inherits_trivial_default(c)) {
-        EntityIndex f = declare_implicit(c, ImplicitMember::DefaultConstructor);
+        sema::Function f =
+            declare_implicit(c, ImplicitMember::DefaultConstructor);
         entity_table[f].deleted = entity_table[c].closure_assignment_deleted;
         entity_table[f].trivial = true;
     }
@@ -3731,7 +3732,7 @@ void SemanticAnalysis::declare_implicit_constructors(sema::Class c)
            constructed subobject of a class type M (or array thereof) has a
            copy constructor whose first parameter is of type const M& or
            const volatile M&"; otherwise X::X(X&) */
-        EntityIndex f = declare_implicit(
+        sema::Function f = declare_implicit(
             c, ImplicitMember::CopyConstructor,
             !subobjects_copy_from_const(c, ImplicitMember::CopyConstructor));
         entity_table[f].deleted =
@@ -3739,7 +3740,7 @@ void SemanticAnalysis::declare_implicit_constructors(sema::Class c)
         entity_table[f].trivial = true;
     }
     if (moves) {
-        EntityIndex f = declare_implicit(c, ImplicitMember::MoveConstructor);
+        sema::Function f = declare_implicit(c, ImplicitMember::MoveConstructor);
         entity_table[f].trivial = true;
     }
 }
@@ -4151,9 +4152,9 @@ void SemanticAnalysis::append_constructor(sema::Class c, sema::Function f,
 /* an implicitly-declared constructor (a copy one of a non-const source when
    nonconst) or destructor of class c, public and inline.  A constructor is
    not called until it is judged (implicit_constructors) */
-EntityIndex SemanticAnalysis::declare_implicit(sema::Class c,
-                                               ImplicitMember kind,
-                                               bool nonconst)
+sema::Function SemanticAnalysis::declare_implicit(sema::Class c,
+                                                  ImplicitMember kind,
+                                                  bool nonconst)
 {
     QualifiedType v = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
@@ -4368,14 +4369,14 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
 AnalysisResult SemanticAnalysis::implicit_definitions(sema::Class c,
                                                       SyntaxRef n)
 {
-    OwnedArray<EntityIndex> implicit;
+    OwnedArray<sema::Function> implicit;
     for (sema::Function ctor : c.constructors(*this))
         if (ctor.implicit(*this) && !ctor.deleted(*this))
             implicit.append(ctor);
     if (Optional<sema::Function> dtor = c.destructor(*this))
         if (entity_table[dtor.value()].implicit)
             implicit.append(dtor.value());
-    for (EntityIndex f : implicit) {
+    for (sema::Function f : implicit) {
         ScopedValue deferred(needs_deferred_by);
         if (!entity_table[f].member_definition_needed)
             needs_deferred_by = f;

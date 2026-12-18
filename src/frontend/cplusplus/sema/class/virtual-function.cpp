@@ -162,13 +162,13 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
         return false;
     Optional<sema::Class> derived = as_class(dt.entity),
                           base = as_class(bt.entity);
-    OwnedArray<EntityIndex> steps;
+    OwnedArray<sema::Field> steps;
     if (!derived || !base ||
         !single_nonvirtual_path(derived.value(), base.value()) ||
         !nonvirtual_path(derived.value(), base.value(), steps))
         return false;
     bool accessible = true;
-    for (EntityIndex step : steps) {
+    for (sema::Field step : steps) {
         /* "unambiguous and accessible": a private or protected base is not
            analysed */
         accessible = accessible && base_step_accessible(field_of(step));
@@ -201,7 +201,7 @@ uint64_t SemanticAnalysis::base_path_offset(sema::Class c,
 {
     uint64_t at = 0;
     while (c != base) {
-        EntityIndex step = nonvirtual_step(c, base);
+        sema::Field step = nonvirtual_step(c, base).value();
         at += entity_table[step].details().offset;
         c = class_of(base_class_of(step));
     }
@@ -461,12 +461,12 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
                 if (bp.kind == dp.kind && bp.kind == Type::Kind::Pointer) {
                     Optional<sema::Class> bc = as_class(bp.operand),
                                           dc = as_class(dp.operand);
-                    OwnedArray<EntityIndex> steps;
+                    OwnedArray<sema::Field> steps;
                     if (bc && dc && bc.value() != dc.value() &&
                         single_nonvirtual_path(dc.value(), bc.value()) &&
                         nonvirtual_path(dc.value(), bc.value(), steps)) {
                         bool accessible = true;
-                        for (EntityIndex step : steps)
+                        for (sema::Field step : steps)
                             accessible = accessible &&
                                          base_step_accessible(field_of(step));
                         if (!accessible)
@@ -775,8 +775,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         if (virtual_destructor) {
             Optional<sema::Function> e = written;
             if (!e)
-                e = function_of(
-                    declare_implicit(c, ImplicitMember::Destructor));
+                e = declare_implicit(c, ImplicitMember::Destructor);
             entity_table[e.value()].virtual_ = true;
             DeclaredVirtual v;
             v.c = c;

@@ -4936,7 +4936,7 @@ Constness SemanticAnalysis::downcast_static_base(
     Optional<sema::Class> dynamic = as_class(var_type), to = as_class(target);
     if (!dynamic || !to)
         return CONST_UNKNOWN;
-    OwnedArray<EntityIndex> steps;
+    OwnedArray<sema::Field> steps;
     if (!nonvirtual_path(dynamic.value(), to.value(), steps)) {
         if (base_subobjects(dynamic.value(), to.value()))
             return CONST_UNKNOWN;
@@ -9468,21 +9468,21 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                     held->derives_from(*this, expected.value()))
                     through = held.value();
             }
-        OwnedArray<EntityIndex> steps, rest;
+        OwnedArray<sema::Field> steps, rest;
         if (!nonvirtual_path(got.value(), through, steps) ||
             !nonvirtual_path(through, expected.value(), rest))
             return CONST_UNKNOWN;
-        for (EntityIndex step : rest)
+        for (sema::Field step : rest)
             steps.append(step);
         /* (a covariant reference is carried as an address) */
         QualifiedType pointer = x.type;
         if (!steps.empty() && !is_pointer(pointer))
             pointer =
                 QualifiedType::make(type_table.pointer_to(x.type), cv_none);
-        for (EntityIndex step : steps) {
+        for (sema::Field step : steps) {
             ConstantValue base;
-            c = convert_base_pointer(state, true, field_of(step), result, base,
-                                     pointer, x.at);
+            c = convert_base_pointer(state, true, step, result, base, pointer,
+                                     x.at);
             if (c != Constness::Constant)
                 return c;
             result = base;
@@ -11634,12 +11634,12 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
             derived = target;
             base = owner;
         }
-        OwnedArray<EntityIndex> steps;
+        OwnedArray<sema::Field> steps;
         if (accessible_path(at, class_of(derived), class_of(base), false,
                             "conv.mem", steps) != AnalysisResult::WellFormed)
             return {};
         uint64_t offset = 0;
-        for (EntityIndex step : steps)
+        for (sema::Field step : steps)
             offset += entity_table[step].details().offset;
         ExpressionMeaning written = m;
         written.type =
