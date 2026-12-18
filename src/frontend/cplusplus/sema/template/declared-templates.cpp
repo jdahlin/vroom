@@ -69,9 +69,18 @@ SemanticAnalysis::explicit_specialization_nominated(TemplateDeclaration t,
                 return {};
     }
     Optional<sema::Class> c = plain_class_nominated(nested);
-    if (!c || !is_explicit_specialization(c.value()))
+    if (!c)
         return {};
-    return c;
+    /* the specialization itself, or a member class of one
+       (channel<void>::read_op) */
+    sema::Scope around = scope_at(c.value());
+    while (!around.namespace_scope() &&
+           entity_table[around].kind == Entity::Kind::ClassType) {
+        if (is_explicit_specialization(around.to_class()))
+            return c;
+        around = around.parent();
+    }
+    return {};
 }
 
 /*
