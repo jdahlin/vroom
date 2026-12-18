@@ -86,7 +86,7 @@ uint32_t CEmitter::typeinfo(TypeIndex t, TokenIndex at)
     if (!abi().typeinfo(t, 0, name.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     TypeinfoPlan plan;
-    plan_typeinfo(t, typeinfo_in_runtime(t), rtti, typeinfo_internal(t),
+    plan_typeinfo(t, typeinfo_in_runtime(t), typeinfo_internal(t),
                   r.kind == Type::Kind::ClassType &&
                       analysis.dynamic_of(r.entity) &&
                       tables_elsewhere(r.entity),

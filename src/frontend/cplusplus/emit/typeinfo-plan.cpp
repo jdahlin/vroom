@@ -53,8 +53,8 @@ uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
 }
 } // namespace
 
-void plan_typeinfo(TypeIndex t, bool runtime, bool rtti, bool internal,
-                   bool elsewhere, TypeinfoPlan &out)
+void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
+                   TypeinfoPlan &out)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     using Entry = TypeinfoPlan::Entry;
@@ -135,10 +135,6 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool rtti, bool internal,
     if (runtime) {
         out.storage = Storage::Declared;
         out.define = false;
-    } else if (!rtti) {
-        out.refused = true;
-        out.refusal = "a std::type_info object with -fno-rtti";
-        return;
     } else if (internal) {
         out.storage = Storage::Internal;
     } else if (d && elsewhere) {
