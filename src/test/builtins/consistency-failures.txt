@@ -156,9 +156,6 @@ not-compiled __builtin_ctanl c++/arm64/O2 # C++ code generation does not handle 
 not-compiled __builtin_ctanl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_ctanl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_ctanl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
-not-compiled __builtin_elementwise_fma c++/arm64/O0 # C++ code generation does not handle a type-generic vector builtin yet
-not-compiled __builtin_elementwise_fma c++/arm64/O1 # C++ code generation does not handle a type-generic vector builtin yet
-not-compiled __builtin_elementwise_fma c++/arm64/O2 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_fma c++/x86_64/O0 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
 not-compiled __builtin_elementwise_fma c++/x86_64/O1 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
 not-compiled __builtin_elementwise_fma c++/x86_64/O2 # '__builtin_elementwise_fma/16f4/3' needs target feature fma

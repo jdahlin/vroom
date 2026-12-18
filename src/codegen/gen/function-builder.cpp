@@ -988,6 +988,11 @@ Value FunctionBuilder::negate(Value a)
     return emit_of<vir::Op::Neg, vir::Op::Fneg>(o, a.type, 0, a);
 }
 
+Value FunctionBuilder::fused_multiply_add(Value a, Value b, Value c)
+{
+    return emit<vir::Op::Fma>(a.type, 0, a, b, c);
+}
+
 Value FunctionBuilder::square_root(Value a)
 {
     return emit<vir::Op::Fsqrt>(a.type, 0, a);
