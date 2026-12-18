@@ -1,0 +1,4 @@
+clang: reject
+vcc: refused
+verdict: refused
+refused: cannot compile function 'g': VIR: inline asm: an output in no register or memory
