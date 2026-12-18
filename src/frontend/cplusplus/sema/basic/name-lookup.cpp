@@ -1159,6 +1159,9 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                     } else if (a.kind ==
                                TemplateArgument::KindT::TemplateName) {
                         EntityIndex named = entity_index_in(a.value);
+                        /* (T::template TT, dependent: names no entity yet) */
+                        if (!named)
+                            continue;
                         EntityIndex in = declared_of(named).entity().enclosing;
                         if (in && declared_of(in).entity().kind ==
                                       Entity::Kind::ClassType)

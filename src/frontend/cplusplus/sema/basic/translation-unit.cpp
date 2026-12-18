@@ -146,6 +146,10 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
         if (a.template_entity)
             return false;
         EntityIndex named = entity_index_in(a.value);
+        /* (T::template TT, dependent: no entity is named until the
+           specialization) */
+        if (!named)
+            return false;
         return declared_of(named).entity().linkage_of_name ==
                    Entity::Linkage::Internal ||
                unit_local(declared_of(named));
