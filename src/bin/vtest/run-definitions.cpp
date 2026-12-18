@@ -47,6 +47,33 @@ NamedRun vcc_levels = {.name = "vcc",
                        .step_count = vcc_steps.size()};
 NamedRunRegistration vcc_registration(&vcc_levels);
 
+/* the CI `checks` policy over the code generators: VIR's verifier and the allocation check at -O3 */
+const std::array<RunStep, 6> verify_steps = {
+    {{.name = "vcc",
+      .suite = "vcc",
+      .arguments = {"-O", "3", "--vflags", "-fvir-verify -fvir-check"}},
+     {.name = "gcc",
+      .suite = "gcc",
+      .arguments = {"-O", "3", "--vflags", "-fvir-verify -fvir-check"}},
+     {.name = "tcc",
+      .suite = "tcc",
+      .arguments = {"-O", "3", "--vflags", "-fvir-verify -fvir-check"}},
+     {.name = "inline",
+      .suite = "inline",
+      .arguments = {"-O", "3", "--vflags", "-fvir-verify -fvir-check"}},
+     {.name = "alias",
+      .suite = "alias",
+      .arguments = {"-O", "3", "--vflags", "-fvir-verify -fvir-check"}},
+     {.name = "cxx-run",
+      .suite = "cxx-run",
+      .arguments = {"-O", "3", "--vflags", "-fvir-verify -fvir-check"}}}};
+NamedRun verify_run = {.name = "verify",
+                       .about = "the code generators at -O3 with VIR's "
+                                "verifier and allocation check (--verify-each)",
+                       .steps = verify_steps.data(),
+                       .step_count = verify_steps.size()};
+NamedRunRegistration verify_registration(&verify_run);
+
 /* children of s1-acceptance: a step with the switch present and one without, in both orders */
 const std::array<RunStep, 2> env_ab = {
     {{.name = "unset",

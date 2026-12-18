@@ -255,6 +255,10 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
         }
         if (!strcmp(a, "--collect-only") || !strcmp(a, "--co")) {
             collect_only = true;
+        } else if (!strcmp(a, "--verify-each")) {
+            /* the checks policy: VIR's verifier and the allocation check around every pass (CI's `checks` job) */
+            rest[rest_count++] = const_cast<char *>("--vflags");
+            rest[rest_count++] = const_cast<char *>("-fvir-verify -fvir-check");
         } else if (!strcmp(a, "--lf")) {
             rest[rest_count++] = const_cast<char *>("--failed");
         } else if (!strcmp(a, "-n") && i + 1 < argc) {
