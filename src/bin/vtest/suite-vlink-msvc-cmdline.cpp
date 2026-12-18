@@ -90,10 +90,12 @@ struct Fixture {
     char *main_obj = nullptr, *undef_obj = nullptr, *use_lib = nullptr,
          *dirlib = nullptr;
     char *libs = nullptr;
-    CheckCases cases;
 };
 
-Fixture fx;
+Fixture
+    fx; /* set up by the `workspace` fixture, in the supervising process (the judges below read it in their forks) */
+Options suite_options;
+FixtureRef<Fixture> workspace;
 
 struct Result {
     int status = 0;
@@ -523,9 +525,10 @@ constexpr std::array<NamedCase, 30> named = {{
     {.name = "vtest-build-msvc", .run = case_vtest_build, .needs_lld = false},
 }};
 
-char *judge_cmdline(void *, int index)
+char *judge_cmdline(void *, const Instance &instance)
 {
-    const char *name = fx.cases.names.v[index];
+    instance.get(workspace);
+    const char *name = instance.test;
     for (const NamedCase &c : named)
         if (!strcmp(c.name, name))
             return c.run(name);
@@ -551,29 +554,22 @@ char *assemble(const char *name, const char *text)
     return object;
 }
 
-int run_cmdline(const Host &h, const Options &o)
+const char *workspace_up(FixtureFrame &, Fixture &)
 {
-    fx.cases.suite = "vlink-msvc-cmdline";
-    char *clang = tool_path("clang");
     char *ar = tool_path("llvm-ar");
-    if (!clang || !ar) {
-        fx.cases.skipped.add() = text_dup("all: needs clang and llvm-ar");
-        return collector_run_cases(&fx.cases, o);
-    }
     fx.lld_link = tool_path("lld-link");
     std::array<char, 4096> self{};
     ssize_t n = port::process_executable(self.data(), self.size());
     if (n <= 0)
-        return 1;
+        return "cannot find this vtest";
     char *slash = strrchr(self.data(), '/');
     *slash = 0;
     fx.vlink = text_format("%s/vlink", self.data());
     fx.vtest = text_format("%s/vtest", self.data());
-    fx.dir = text_format("%s/vlink-msvc-cmdline", o.out_directory);
-    (void)h;
+    fx.dir = text_format("%s/vlink-msvc-cmdline", suite_options.out_directory);
     if (!port::tree_remove(fx.dir) ||
         !port::tree_make(text_format("%s/libs", fx.dir)))
-        return 1;
+        return "cannot make the work directory";
     fx.libs = text_format("%s/libs", fx.dir);
     fx.main_obj = assemble(
         "main.obj",
@@ -599,19 +595,31 @@ int run_cmdline(const Host &h, const Options &o)
         !fx.dirlib ||
         system(text_format("'%s' crs '%s/mylib.Lib' '%s'", ar, fx.libs,
                            lib_source))) {
-        fprintf(stderr,
-                "vlink-msvc-cmdline: clang could not assemble the objects\n");
-        return 1;
+        return "clang could not assemble the objects";
     }
+    return nullptr;
+}
+
+int run_cmdline(const Host &, const Options &o)
+{
+    suite_options = o;
+    Collector collector;
+    workspace = collector.fixtures().add<Fixture, workspace_up>("workspace",
+                                                                FixtureSuite);
+    if (!tool_path("clang") || !tool_path("llvm-ar")) {
+        collector.drop("all: needs clang and llvm-ar");
+        return collector_run("vlink-msvc-cmdline", collector, judge_cmdline,
+                             nullptr, o, false);
+    }
+    bool have_lld = tool_path("lld-link") != nullptr;
     for (const NamedCase &c : named) {
-        if (c.needs_lld && !fx.lld_link) {
-            fx.cases.skipped.add() = text_format("%s: needs lld-link", c.name);
-            continue;
-        }
-        fx.cases.names.add() = text_dup(c.name);
+        if (c.needs_lld && !have_lld)
+            collector.drop(text_format("%s: needs lld-link", c.name));
+        else
+            collector.test(c.name).uses({workspace});
     }
-    fx.cases.judge = judge_cmdline;
-    return collector_run_cases(&fx.cases, o);
+    return collector_run("vlink-msvc-cmdline", collector, judge_cmdline,
+                         nullptr, o, false);
 }
 
 Suite cmdline_suite = {.name = "vlink-msvc-cmdline",
