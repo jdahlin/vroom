@@ -2202,7 +2202,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     uint32_t given = 0;
     NodeList items;
     uint32_t count = 0;
-    EntityIndex c_entity = {};
+    Optional<sema::Class> c_class;
     if (lanes) {
         /* [ext:gnu_vector_size] the lanes as an array's elements */
         if (record.bound > constant_full_expression_limit)
@@ -2220,10 +2220,10 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         if (flexible)
             count = 0;
     } else {
-        c_entity = scope_of(evaluated_class(t));
-        if (!c_entity)
+        c_class = evaluated_class(t);
+        if (!c_class)
             return CONST_UNKNOWN;
-        const Entity &c = entity_table[c_entity];
+        const Entity &c = entity_table[*c_class];
         count = c.member_count;
         /* [dcl.init]/6: to zero-initialize an object of class type is to
            zero-initialize each non-static data member and each base class
@@ -2234,13 +2234,13 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
            which is not this */
         if (zero && init != zero_fill &&
             ((c.details().first_constructor &&
-              !class_of(c_entity).constructs_nothing()) ||
-             has_default_member_initializer(class_of(c_entity))))
+              !c_class->constructs_nothing()) ||
+             has_default_member_initializer(*c_class)))
             return CONST_UNKNOWN;
     }
     if (init && !zero) {
         SemanticNode::Kind k = semantics[init].kind;
-        if (k == SemanticNode::Kind::Construct && c_entity &&
+        if (k == SemanticNode::Kind::Construct && c_class &&
             !semantics[init].as<SemanticNode::Kind::Construct>().object()) {
             /* the object is made first, its members indeterminate (zero
                when the construct says so, [dcl.init]/8.2), then the
@@ -2256,7 +2256,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         }
         /* [dcl.init]/7: each element of an array of class type is
            default-initialized, by the one construct node */
-        if (k == SemanticNode::Kind::Construct && !c_entity &&
+        if (k == SemanticNode::Kind::Construct && !c_class &&
             !semantics[init].as<SemanticNode::Kind::Construct>().object() &&
             record.kind == Type::Kind::Array) {
             auto first = state.elements.size();
@@ -2278,7 +2278,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             }
             return Constness::Constant;
         }
-        if (k == SemanticNode::Kind::StringLiteral && !c_entity) {
+        if (k == SemanticNode::Kind::StringLiteral && !c_class) {
             /* [dcl.init.string]/1: "An array of ordinary character type
                ... may be initialized by an ordinary string-literal":
                "successive characters of the string-literal initialize the
@@ -2324,7 +2324,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         if (k != SemanticNode::Kind::InitializerList) {
             /* a copy of a class object ([class.copy.ctor]/14) or a value
                a call returned */
-            if (!c_entity)
+            if (!c_class)
                 return CONST_UNKNOWN;
             ConstantValue v;
             Constness c = evaluate_node(state, init, v);
@@ -2332,8 +2332,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
                 return c;
             if (!is_object_value(v)) {
                 if (semantics[init].kind == SemanticNode::Kind::Entity &&
-                    c_entity && !empty_class(class_of(c_entity)) &&
-                    !state.potential) {
+                    c_class && !empty_class(*c_class) && !state.potential) {
                     const Entity &ie = entity_table[semantics[init].entity_a()];
                     if (ie.kind == Entity::Kind::Variable && !ie.constexpr_)
                         return CONST_NOT_CONSTANT_NOTE(
@@ -2353,23 +2352,22 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     }
     /* [dcl.init.aggr]/4: the elements the list covers: an unnamed
        bit-field has no initializer and is zero */
-    if (c_entity && entity_table[c_entity].union_)
+    if (c_class && entity_table[*c_class].union_)
         return evaluate_union_initialization(state, init, zero, given, items,
-                                             read_only, place,
-                                             class_or_none(c_entity));
+                                             read_only, place, c_class);
     uint32_t listed = count;
-    if (c_entity) {
+    if (c_class) {
         listed = 0;
-        const Entity &x = entity_table[c_entity];
+        const Entity &x = entity_table[*c_class];
         for (sema::Field member : members_of(x))
             if (initializer_member(field_of(member)))
                 listed++;
     }
     /* a list that has an item for each member, the unnamed bit-fields
        too (a constructor's, one per member in order) */
-    bool all_members = c_entity && init && listed != count && given == count;
+    bool all_members = c_class && init && listed != count && given == count;
     if (!all_members &&
-        (given > listed || (c_entity && init && !zero && given != listed)))
+        (given > listed || (c_class && init && !zero && given != listed)))
         return CONST_UNKNOWN;
     /* an object made again at its place (a constructor's initialization of
        a member the object's own allocation made) keeps the elements it
@@ -2378,10 +2376,10 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     const ConstantValue held = place_value(state, place);
     auto first = state.elements.size();
     ConstantValue::Kind shape = ConstantValue::Kind::Array;
-    if (c_entity)
+    if (c_class)
         shape = ConstantValue::Kind::ClassObject;
     if (held.kind == shape && held.count == count &&
-        (!c_entity || held.designator == c_entity) &&
+        (!c_class || held.designator == index_of(c_class)) &&
         held.first + count <= state.elements.size()) {
         first = held.first;
         /* (a member that is itself a class keeps its elements for its own
@@ -2408,9 +2406,9 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     }
     ConstantValue v;
     v.kind = ConstantValue::Kind::Array;
-    if (c_entity) {
+    if (c_class) {
         v.kind = ConstantValue::Kind::ClassObject;
-        v.designator = c_entity;
+        v.designator = *c_class;
     }
     v.first = first;
     v.count = count;
@@ -2419,9 +2417,9 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     for (uint32_t i = 0; i < count; i++) {
         SemanticIndex element = {};
         bool listed_member = true;
-        if (c_entity)
+        if (c_class)
             listed_member = initializer_member(field_of(
-                class_members[entity_table[c_entity].first_member + i]));
+                class_members[entity_table[*c_class].first_member + i]));
         if (all_members)
             element = items[i];
         else if (!listed_member)
@@ -2433,12 +2431,12 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         if (init == zero_fill)
             element = zero_fill;
         QualifiedType et = record.operand;
-        if (c_entity) {
-            const Entity &x = entity_table[c_entity];
+        if (c_class) {
+            const Entity &x = entity_table[*c_class];
             et = entity_table[class_members[x.first_member + i]].type;
         }
         Constness c{};
-        if (c_entity && element != zero_initializer && element != zero_fill &&
+        if (c_class && element != zero_initializer && element != zero_fill &&
             semantics[element].kind ==
                 SemanticNode::Kind::DefaultMemberInitializer) {
             /* [dcl.init.aggr]/5.1, [class.mem]/6: the default member
@@ -2477,9 +2475,9 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             return c;
         /* [class.bit]/1: a bit-field initialized holds the value modulo
            2^width as one assigned does */
-        if (c_entity) {
+        if (c_class) {
             EntityIndex member =
-                class_members[entity_table[c_entity].first_member + i];
+                class_members[entity_table[*c_class].first_member + i];
             if (entity_table[member].bit_field)
                 place_value(state, element_place | (first + i)) =
                     bit_field_member_stored(

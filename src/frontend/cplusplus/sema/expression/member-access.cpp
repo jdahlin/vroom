@@ -472,7 +472,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
     bool ambiguous = false;
     /* [class.union.anon]/1: a member of an anonymous union is one of the
        class whose member its unnamed object is */
-    EntityIndex member_of = entity_table[e].enclosing;
+    sema::Class member_of = entity_table[e].enclosing.to_class();
     while (entity_table[member_of].details().anonymous_object) {
         EntityIndex object = entity_table[member_of].details().anonymous_object;
         if (!entity_table[object].nonstatic_member) {
@@ -485,13 +485,13 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
             m = variable;
             return AnalysisResult::WellFormed;
         }
-        member_of = entity_table[object].enclosing;
+        member_of = entity_table[object].enclosing.to_class();
     }
     Optional<sema::Class> cls = current_class();
     if (!cls)
         cls = defining_class;
     bool of_current = cls && (member_of == cls->index() ||
-                              base_step(cls, class_of(member_of), ambiguous));
+                              base_step(cls, member_of, ambiguous));
     ExpressionMeaning object;
     /* (a local class's member declaration has no this: [expr.prim.this]/3) */
     if ((!has_this_object() || !of_current || this_outside_local_class()) &&
@@ -566,7 +566,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
         if (function_state.this_entity && !of_current && !unevaluated &&
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member && cls && !cls->is_lambda() &&
-            lexically_enclosed_in(cls.value(), class_of(member_of)))
+            lexically_enclosed_in(cls.value(), member_of))
             return ill_formed_at_token(
                 at,
                 "a non-static data member can be used only as part of a "
@@ -592,7 +592,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member &&
             ((cls->index() == member_of && !instantiation_depth) ||
-             derived_from(cls.value(), class_of(member_of))))
+             derived_from(cls.value(), member_of)))
             return ill_formed_at_token(
                 at, "invalid use of a member in a static member function",
                 "expr.prim.id");
@@ -605,8 +605,8 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
             entity_table[e].nonstatic_member &&
             !entity_table[e].details().next_overload && cls &&
             !cls->is_lambda() &&
-            lexically_enclosed_in(cls.value(), class_of(member_of)) &&
-            !derived_from(cls.value(), class_of(member_of)))
+            lexically_enclosed_in(cls.value(), member_of) &&
+            !derived_from(cls.value(), member_of))
             return ill_formed_at_token(
                 at,
                 "a non-static member function of an enclosing class called "
@@ -690,7 +690,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
                 class_or_none(type_table[object.type.unqualified()].entity),
                 naming->to_class(), through_ambiguous) &&
             !through_ambiguous &&
-            base_step(naming, class_of(member_of), member_ambiguous) &&
+            base_step(naming, member_of, member_ambiguous) &&
             !member_ambiguous) {
             /* ([class.protected]/1: access is checked against the class
                of *this) */
@@ -709,7 +709,7 @@ SemanticAnalysis::implicit_member_access(TokenIndex at, sema::FieldOrFunction e,
         bool several = false;
         (void)base_step(
             class_or_none(type_table[object.type.unqualified()].entity),
-            class_of(member_of), several);
+            member_of, several);
         if (several)
             return ill_formed_at_token(
                 at,

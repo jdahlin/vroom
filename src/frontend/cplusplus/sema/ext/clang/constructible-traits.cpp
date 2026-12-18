@@ -232,23 +232,21 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         return not_supported_because(
             n, "dcl.init",
             "a constructibility trait of a class that has no size");
-    EntityIndex c = {};
     if (cls) {
-        c = cls->index();
         /* [meta.unary.prop]/1: a member class deferred while an argument
            of its specialization is being defined (CRTP: llvm's
            PostOrderTraversalBase<D>::StackEntry in a SmallVector) is
            defined here */
-        complete_for_trait(class_of(c));
+        complete_for_trait(*cls);
         /* [temp.inst]/2: one that waits for the class being defined is
            required complete here (libc++'s allocator of a container's
            element) */
-        uint32_t record = entity_table[c].instantiation.number();
+        uint32_t record = entity_table[*cls].instantiation.number();
         if (record && !cls->defined() && !cls->complete() &&
             !instantiations[InstantiationRef::from_number(record)].defining &&
             instantiations[InstantiationRef::from_number(record)]
-                    .specialization == c) {
-            Optional<sema::Declared> done = declared_or_none(c);
+                    .specialization == *cls) {
+            Optional<sema::Declared> done = declared_or_none(*cls);
             VTRY(defined, define_class_outside(n, record - 1, done));
         }
         if (!cls->complete())
@@ -256,17 +254,17 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
                 n, "dcl.init",
                 "a constructibility trait of a class that has no size");
         bool throws = false;
-        if (!class_destructible(class_of(c), throws))
+        if (!class_destructible(*cls, throws))
             return AnalysisResult::WellFormed;
         /* [impl.clang] the variable's destruction counts too */
         if ((throws && nothrow) ||
-            (asked == ConstructionTrait::Trivial && destroys(class_of(c))))
+            (asked == ConstructionTrait::Trivial && destroys(*cls)))
             return AnalysisResult::WellFormed;
         /* [class.mem]/6: a default member initializer is a complete-class
            context of the outermost enclosing class: while that class is
            being defined, the nested class cannot be default-constructed
            (clang: it is not constructible yet) */
-        if (!count && default_initializer_pending(class_of(c)))
+        if (!count && default_initializer_pending(*cls))
             return AnalysisResult::WellFormed;
         /* [dcl.init]/17.6.2.2: an aggregate is initialized from a
            parenthesized list since C++20 only (P0960R3), where nothing
@@ -314,8 +312,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         r = with_value(unrelated_access_context, true, [&]() {
             return try_unevaluated(
                 [&]() {
-                    return class_direct_initialization(n, class_of(c),
-                                                       arguments, m);
+                    return class_direct_initialization(n, *cls, arguments, m);
                 },
                 ok);
         });

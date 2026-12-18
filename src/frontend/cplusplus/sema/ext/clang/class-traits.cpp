@@ -1256,11 +1256,10 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     }
     if (x.kind != Type::Kind::ClassType || y.kind != Type::Kind::ClassType)
         return false;
-    EntityIndex c = x.entity, d = y.entity;
-    require_complete(declared_or_none(c));
-    require_complete(declared_or_none(d));
-    Optional<sema::Class> p = as_class(c);
-    Optional<sema::Class> q = as_class(d);
+    require_complete(declared_or_none(x.entity));
+    require_complete(declared_or_none(y.entity));
+    Optional<sema::Class> p = as_class(x.entity);
+    Optional<sema::Class> q = as_class(y.entity);
     if (!p || !q || !p->complete() || !q->complete()) {
         known = false;
         return false;
@@ -1268,8 +1267,8 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
     if (p->is_union() != q->is_union())
         return false;
     bool layout_p = false, layout_q = false;
-    if (!standard_layout_class(class_of(c), layout_p) ||
-        !standard_layout_class(class_of(d), layout_q)) {
+    if (!standard_layout_class(*p, layout_p) ||
+        !standard_layout_class(*q, layout_q)) {
         known = false;
         return false;
     }
@@ -1284,8 +1283,8 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
        (clang: an empty base, or members a base declares, as the class's
        own) */
     OwnedArray<EntityIndex> first, second;
-    member_declaring_fields(class_of(c), first);
-    member_declaring_fields(class_of(d), second);
+    member_declaring_fields(*p, first);
+    member_declaring_fields(*q, second);
     if (first.size() != second.size())
         return false;
     /* [class.mem]/26 for unions: each member matched with a distinct
