@@ -2337,8 +2337,15 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                 bool own_pattern = false;
                 if (!expansion_count(first, end, times, own_pattern) ||
                     own_pattern) {
-                    if (!own_pattern || a.is_token() || pack >= count ||
-                        arguments.size() < pack)
+                    /* [temp.variadic]/7: a dependent expansion may cover
+                       the parameters before the pack too (a deduction
+                       guide's D<all_t<Vs>...> for D<F, Vs...>): clang
+                       accepts it; they stay unset, and the element stands
+                       for the expansion until the guide is used */
+                    if (own_pattern && !a.is_token() && pack < count)
+                        while (arguments.size() < pack)
+                            arguments.append(TemplateArgument());
+                    if (!own_pattern || a.is_token() || pack >= count)
                         return ill_formed(
                             id,
                             "a template argument pack expansion that cannot be "
