@@ -5012,6 +5012,7 @@ SemanticAnalysis::implicit_member_equality(sema::Class c, sema::Function fn)
                                 entity_table[fn].member_ref);
     eq.define_implicitly();
     entity_table[eq].constexpr_ = fn.constexpr_function();
+    entity_table[eq].constexpr_implicit = entity_table[fn].constexpr_implicit;
     eq.declare_operator(PreprocessingOpOrPunc::EqualEqual);
     eq.declare_exceptions(entity_table[fn].exceptions);
     return function_or_none(eq);

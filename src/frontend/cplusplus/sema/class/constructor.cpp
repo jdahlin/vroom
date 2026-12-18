@@ -1627,6 +1627,15 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(sema::Class c,
         }
         return member_declarator(c, n, d, s, access, true);
     }
+    /* (one with an explicit object parameter is checked elsewhere) */
+    if (m.has_id && m.operator_function && !function_explicit_object &&
+        comparison_operator_name(operator_name(m.implemented))) {
+        const char *misfit =
+            defaulted_comparison_misfit(c, operator_name(m.implemented), type,
+                                        true, function_cv, function_ref);
+        if (*misfit)
+            return ill_formed(n, misfit, "class.compare.default");
+    }
     if (m.has_id && m.operator_function &&
         m.implemented != PreprocessingOpOrPunc::Equal)
         return not_supported_because(

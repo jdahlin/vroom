@@ -1194,6 +1194,10 @@ struct Entity {
     /* ... one declared = default on its first declaration: implicit, and
        user-declared but not user-provided ([dcl.fct.def.default]/5) */
     bool defaulted : 1 = false;
+    /* a defaulted comparison not declared constexpr: constexpr_ is whether
+       it is constexpr-compatible ([dcl.fct.def.default]/3), which a
+       redeclaration need not repeat */
+    bool constexpr_implicit : 1 = false;
     /* [class.base.init]/6: a constructor defined as a delegating
        constructor (its definition's sole mem-initializer names its class) */
     bool delegating : 1 = false;
@@ -4919,6 +4923,11 @@ class SemanticAnalysis
                                      QualifiedType type);
     bool defaulted_member_equality(sema::Class c, SyntaxElement d,
                                    const Specified &s);
+    bool comparison_operator_name(uint32_t name);
+    bool relational_operator_name(uint32_t name);
+    const char *defaulted_comparison_misfit(sema::Class c, uint32_t name,
+                                            QualifiedType type, bool member,
+                                            Qualifiers cv, RefQualifier ref);
     Optional<sema::Class> defaulted_comparison;
     /* the instantiations made before the explicit specialization being
        declared */
@@ -4926,9 +4935,9 @@ class SemanticAnalysis
     bool cannot_throw_comparison(sema::Class c);
     bool declared_constexpr = false;
     AnalysisResult constexpr_compatible(SyntaxRef n, bool compatible);
-    AnalysisResult defaulted_inequality(TokenIndex at,
-                                        const OwnedArray<uint32_t> &parameters,
-                                        bool of_class, SemanticIndex &block);
+    AnalysisResult defaulted_secondary(TokenIndex at,
+                                       const OwnedArray<uint32_t> &parameters,
+                                       bool of_class, SemanticIndex &block);
     AnalysisResult
     compare_subobjects(TokenIndex at, QualifiedType type, ExpressionMeaning x,
                        ExpressionMeaning y, ExpressionMeaning &all, bool &any,
@@ -4947,6 +4956,7 @@ class SemanticAnalysis
     /* whether the && chain of comparisons node calls a function that is not
        constexpr ([dcl.fct.def.default]/3's constexpr-compatible) */
     bool calls_non_constexpr(SemanticIndex node) const;
+    bool may_throw_comparison(SemanticIndex node) const;
     AnalysisResult defaulted_equality(TokenIndex at,
                                       const OwnedArray<uint32_t> &parameters,
                                       SemanticIndex &block);

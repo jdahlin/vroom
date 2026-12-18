@@ -1699,6 +1699,11 @@ AnalysisResult SemanticAnalysis::constexpr_redeclaration(TokenIndex id,
                                                          sema::Function prior,
                                                          bool specified)
 {
+    /* [dcl.fct.def.default]/3: a defaulted comparison is implicitly
+       constexpr when it is constexpr-compatible: a redeclaration may leave
+       constexpr out, and may say it only of one that is */
+    if (prior.entity().constexpr_implicit && !specified)
+        return AnalysisResult::WellFormed;
     if (prior.entity().constexpr_ != specified)
         return ill_formed_at_token(id,
                                    "all declarations of a constexpr function "

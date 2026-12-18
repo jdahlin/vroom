@@ -967,6 +967,13 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
     }
     uint32_t name = tokens.identifier(m.id);
     if (defines && explicit_body(tail[count - 1], StandardKeyword::Default) &&
+        comparison_operator_name(name)) {
+        const char *misfit = defaulted_comparison_misfit(
+            c, name, type, false, cv_none, RefQualifier::None);
+        if (*misfit)
+            return ill_formed(n, misfit, "class.compare.default");
+    }
+    if (defines && explicit_body(tail[count - 1], StandardKeyword::Default) &&
         !defaulted_equality_declared(c, name, type))
         return not_supported_because(
             n, "class.compare.default",
@@ -1017,6 +1024,18 @@ AnalysisResult SemanticAnalysis::friend_function(sema::Class c, SyntaxRef n,
                                        "target of a using-declaration",
                                        "namespace.udecl");
     }
+    /* [class.compare.default]/1 (CWG2547): "A definition of a comparison
+       operator as defaulted that appears in a class shall be the first
+       declaration of that function" */
+    if (defines && explicit_body(tail[count - 1], StandardKeyword::Default) &&
+        comparison_operator_name(name) && prior &&
+        entity_table[prior].kind == Entity::Kind::Function &&
+        overload_with_parameters(declared_of(prior), type))
+        return ill_formed_at_token(m.id,
+                                   "a definition of a comparison operator as "
+                                   "defaulted that appears in a class shall "
+                                   "be the first declaration of that function",
+                                   "class.compare.default");
     /* [namespace.udecl]/14 (/10 in C++98): a function's declaration in
        the namespace whose name a using-declaration binds to a variable,
        enumerator or class there conflicts with it (clang's "cannot befriend
@@ -1950,6 +1969,7 @@ SemanticAnalysis::declare_friend_equality(sema::Class c, SyntaxRef definition,
     eq.declare_type(eq_type);
     eq.define_implicitly();
     made.constexpr_ = f.constexpr_function();
+    made.constexpr_implicit = entity_table[f].constexpr_implicit;
     eq.declare_operator(PreprocessingOpOrPunc::EqualEqual);
     eq.declare_exceptions(entity_table[f].exceptions);
     eq.declare_linkage(Entity::Linkage::External);

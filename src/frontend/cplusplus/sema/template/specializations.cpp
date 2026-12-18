@@ -2618,6 +2618,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
     uint32_t prior = find_instantiation(template_name_or_none(t),
                                         arguments.data(), arguments.size());
     TypeIndex type = 0;
+    size_t failed_uses_before = failed_instantiation_uses.size();
     r = template_type(id, qualifier.value_or(global_scope()),
                       qualifier.has_value(), type);
     /* (the specialization's instantiation was ill-formed: [impl.clang]
@@ -2651,7 +2652,14 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
         specializations_instantiated.append(k);
         return AnalysisResult::WellFormed;
     }
-    return explicitly_instantiate_class(n, c, extern_, prior, visibility);
+    r = explicitly_instantiate_class(n, c, extern_, prior, visibility);
+    /* [temp.explicit]/10: the explicit instantiation defines the class: a
+       definition whose instantiation broke a rule (reported in it, at this
+       use) makes this declaration ill-formed */
+    if (r == AnalysisResult::WellFormed &&
+        failed_instantiation_uses.size() > failed_uses_before)
+        return AnalysisResult::IllFormed;
+    return r;
 }
 
 /* [temp.explicit]/10: an explicit instantiation definition of class c
