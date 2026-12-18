@@ -584,7 +584,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 if (m.conversion_function) {
                     match = overload_of_type(
                         declared_or_none(
-                            own_conversion_functions(class_of(m.qualifier))),
+                            own_conversion_functions(m.qualifier.to_class())),
                         type, cv, ref);
                 } else {
                     /* [over.oper]/1: an operator function is entered under
@@ -599,7 +599,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         entity_table.find(m.qualifier, lookup_id));
                     if (e && entity_table[e].kind == Entity::Kind::Function &&
                         !entity_table[e].details().next_overload)
-                        define_waiting_members(class_of(m.qualifier), m.id,
+                        define_waiting_members(m.qualifier.to_class(), m.id,
                                                false, operator_id);
                     match = overload_of_type(e, type, cv, ref);
                     match = most_constrained_of_type(e, function_or_none(match),
@@ -612,16 +612,16 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     /* the template's definitions of the constructors,
                        waiting with the class: made now, so the one
                        specialized here is replaced */
-                    define_waiting_members(class_of(m.qualifier), m.id, true);
+                    define_waiting_members(m.qualifier.to_class(), m.id, true);
                     if (m.destructor) {
-                        match = index_of(destructor_of(class_of(m.qualifier)));
+                        match = index_of(destructor_of(m.qualifier.to_class()));
                         if (match && !same_signature(function_of(match), type))
                             return ill_formed(
                                 n, "a destructor shall have no parameters",
                                 "class.dtor");
                     } else {
                         match = index_of(constructor_with_parameters(
-                            class_of(m.qualifier), type));
+                            m.qualifier.to_class(), type));
                     }
                 }
                 if (match) {
@@ -2853,7 +2853,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
     apply_instantiation_visibility(c, visibility);
     if (!extern_) {
         explicit_instantiation_record(c, n);
-        explicitly_instantiated_data_members(n, class_of(c));
+        explicitly_instantiated_data_members(n, c);
     }
     return AnalysisResult::WellFormed;
 }
@@ -3085,7 +3085,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
         uint32_t operator_id = 0;
         if (m.operator_function)
             operator_id = operator_name(m.implemented);
-        define_waiting_members(class_of(m.qualifier), m.id, true, operator_id);
+        define_waiting_members(m.qualifier.to_class(), m.id, true, operator_id);
     }
     if (variable) {
         /* an explicit instantiation declaration: the member is defined
@@ -3108,7 +3108,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
         /* (explicitly specialized: no effect, [temp.explicit]/7; none
            written yet: the end of the unit judges it) */
         EntityIndex pattern =
-            sole_member_pattern(declared_of(f), class_of(m.qualifier), m.id);
+            sole_member_pattern(declared_of(f), m.qualifier.to_class(), m.id);
         if (explicitly_instantiated(declared_of(f)) ==
             EntityDetails::InstantiationKind::Specialization)
             return AnalysisResult::WellFormed;
@@ -3138,7 +3138,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
         explicitly_instantiated(declared_of(f)) !=
             EntityDetails::InstantiationKind::Specialization) {
         EntityIndex pattern =
-            sole_member_pattern(declared_of(f), class_of(m.qualifier), m.id);
+            sole_member_pattern(declared_of(f), m.qualifier.to_class(), m.id);
         if (pattern &&
             !member_definition_written(m.id, template_name_of(pattern)))
             undefined_explicit_members.append(
@@ -3331,7 +3331,7 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
         name = operator_name(m.implemented);
     f = entity_table.find(m.qualifier, name);
     if (m.conversion_function)
-        f = own_conversion_functions(class_of(m.qualifier));
+        f = own_conversion_functions(m.qualifier.to_class());
     if (variable) {
         if (f && entity_table[f].kind == Entity::Kind::Variable &&
             entity_table[f].type == type)

@@ -2387,7 +2387,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             /* (looked up in the class, [basic.lookup.qual]/3) */
             ScopedValue<sema::Scope> in_class(current_scope, m.qualifier);
             VTRY_SET(r, destructor_template_id(destructor_id,
-                                               class_of(m.qualifier)));
+                                               m.qualifier.to_class()));
         }
         has_head = true;
         if (template_name || operator_template) {

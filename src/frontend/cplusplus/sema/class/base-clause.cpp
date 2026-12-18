@@ -1005,7 +1005,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
             entity_table[base].kind == Entity::Kind::ClassType &&
             entity_table[c].defined && entity_table[c].details().size &&
             base.defined() && base.complete() &&
-            !base_subobjects(class_of(c), base))
+            !base_subobjects(c.to_class(), base))
             return ill_formed_at_token(at,
                                        "the member named is a member of "
                                        "neither the class nor a base of it",
@@ -1026,7 +1026,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, sema::Class base,
                 "necessitates the conversion is ill-formed",
                 "class.member.lookup");
         /* (base_step found one: both are classes) */
-        const sema::Class cls = class_of(c);
+        const sema::Class cls = c.to_class();
         sema::Class derived = cls, to = base;
         if (!nonvirtual_subobjects(derived, to)) {
             /* through a virtual base: the virtual base base is, or the one

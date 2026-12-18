@@ -2759,8 +2759,7 @@ SemanticAnalysis::converted_member_class(Optional<sema::Class> target,
     uint32_t below = base_subobjects(class_of(index_of(target)), member_class);
     if (below > 1)
         return CONST_UNKNOWN;
-    if (below ||
-        base_subobjects(class_of(member_class), class_of(index_of(target))))
+    if (below || base_subobjects(member_class, class_of(index_of(target))))
         return Constness::Constant;
     return CONST_NOT_CONSTANT_RULE;
 }
@@ -2893,7 +2892,7 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         state.objects[place].entity) {
         out = place;
         return complete_object_has_member(
-            entity_table[state.objects[place].entity].type, class_of(target));
+            entity_table[state.objects[place].entity].type, target.to_class());
     }
     /* (a base subobject of such a variable: the member is in the complete
        object, [expr.mptr.oper]/4's dynamic type) */
@@ -2953,15 +2952,15 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
                                 declared_or_none(target)) == 1);
     };
     if (unique(place) &&
-        subobject_of_class(state, place, class_of(target), out))
+        subobject_of_class(state, place, target.to_class(), out))
         return Constness::Constant;
-    if (unique(place) && empty_class(class_of(target))) {
+    if (unique(place) && empty_class(target.to_class())) {
         out = place;
         return Constness::Constant;
     }
     uint32_t whole = most_derived_place(state, place, true);
     if (whole != place && unique(whole) &&
-        subobject_of_class(state, whole, class_of(target), out))
+        subobject_of_class(state, whole, target.to_class(), out))
         return Constness::Constant;
     if (whole != place &&
         place_value(state, whole).kind == ConstantValue::Kind::ClassObject &&
@@ -5007,8 +5006,7 @@ Constness SemanticAnalysis::base_subobject_place(
     /* [intro.object]/9: an empty base at its object's address, the object
        of a member call that reads none of it (Traits().LanesPerKey()) */
     /* (base is the base class subobject's entity: its class is asked) */
-    if (state.member_call_object &&
-        empty_class(class_of(base_class_of(base)))) {
+    if (state.member_call_object && empty_class(base_class_of(base))) {
         out = place;
         return Constness::Constant;
     }
@@ -5019,7 +5017,7 @@ Constness SemanticAnalysis::base_subobject_place(
         const ConstantValue &whole = place_value(state, place);
         if (whole.kind == ConstantValue::Kind::ClassObject &&
             whole.designator && empty_class(class_of(whole.designator)) &&
-            empty_class(class_of(base_class_of(base)))) {
+            empty_class(base_class_of(base))) {
             out = place;
             return Constness::Constant;
         }
@@ -5085,8 +5083,7 @@ Constness SemanticAnalysis::base_subobject_place(
     const ConstantValue &whole = place_value(state, place);
     if (whole.kind == ConstantValue::Kind::ClassObject &&
         whole.designator == entity_table[base].enclosing &&
-        !entity_table[base].virtual_base &&
-        empty_class(class_of(base_class_of(base)))) {
+        !entity_table[base].virtual_base && empty_class(base_class_of(base))) {
         out = place;
         return Constness::Constant;
     }
@@ -5136,7 +5133,7 @@ Constness SemanticAnalysis::derived_object_place(
         const ConstantValue &held = place_value(state, place);
         if (held.kind == ConstantValue::Kind::ClassObject && held.designator &&
             held.designator == entity_table[base].enclosing &&
-            empty_class(class_of(base_class_of(base)))) {
+            empty_class(base_class_of(base))) {
             out = place;
             return Constness::Constant;
         }
@@ -10995,7 +10992,7 @@ SemanticAnalysis::ordering_values(sema::Class category)
         return *known;
     OrderingCategory record;
     record.category = category;
-    record.known = ordering_values_evaluated(class_of(category), record.values);
+    record.known = ordering_values_evaluated(category, record.values);
     ordering_categories.append(record);
     return ordering_categories[ordering_categories.size() - 1];
 }

@@ -3106,6 +3106,8 @@ class SemanticAnalysis
     Optional<sema::Class> as_class(EntityIndex e) const;
     /* e, which is known to be a class (checked) */
     sema::Class class_of(EntityIndex e) const;
+    sema::Class class_of(sema::Class) const = delete;
+    sema::Class class_of(sema::Scope) const = delete;
     /* the other handles (sema/function.h, variable.h, ...) */
     /* the index a handle holds, 0 for none: for callers not yet typed */
     template <class Handle>

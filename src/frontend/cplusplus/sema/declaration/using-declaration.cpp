@@ -744,13 +744,13 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         } else if (prior != held && class_base_template_using &&
                    entity_table[prior].kind == Entity::Kind::Function &&
                    entity_table[prior].enclosing == scope &&
-                   no_own_member_templates(class_of(scope),
+                   no_own_member_templates(scope.to_class(),
                                            function_of(prior))) {
             /* [namespace.udecl]/14: the base's member function templates
                beside the class's own functions of the name, which keep
                it (as one declared after the using-declaration,
                introduce_member_templates) */
-            introduce_member_templates(class_of(scope), function_of(prior),
+            introduce_member_templates(scope.to_class(), function_of(prior),
                                        declared_of(held));
         } else if (prior != held) {
             bool poisoned = false;
@@ -1093,7 +1093,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                      templates);
                     if (entity_table[e].details().member_templates)
                         introduce_member_templates(
-                            class_of(c), function_of(head),
+                            c, function_of(head),
                             declared_of(
                                 entity_table[e].details().member_templates));
                     entity_table.bind(c, name, head, true, declaration_access);
@@ -1127,7 +1127,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                              e);
             if (entity_table[e].details().member_templates)
                 introduce_member_templates(
-                    class_of(c), function_of(own),
+                    c, function_of(own),
                     declared_of(entity_table[e].details().member_templates));
             used(t, e);
             return AnalysisResult::WellFormed;

@@ -221,7 +221,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||
                 (in != from->index() && !base_step(class_or_none(from->index()),
-                                                   class_of(in), ambiguous)) ||
+                                                   in.to_class(), ambiguous)) ||
                 ambiguous)
                 continue;
             ExpressionMeaning self;

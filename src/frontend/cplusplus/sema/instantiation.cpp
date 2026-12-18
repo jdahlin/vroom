@@ -1141,7 +1141,7 @@ void SemanticAnalysis::complete_instantiation(sema::Class c)
            so: the argument's definition ends first.  An argument that is
            merely incomplete does not hold it back, [temp.inst]/2: V8's
            OffHeapCompressedObjectSlot<V8HeapCompressionScheme>) */
-        if (argument_being_defined(class_of(c)))
+        if (argument_being_defined(c))
             return;
         OwnedArray<TemplateArgument> again;
         for (const auto &argument : template_arguments.run(
@@ -1238,7 +1238,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
     if (at == deferred_member_classes.size())
         return false;
     const DeferredMemberClass d = deferred_member_classes[at];
-    const sema::Class outer = class_of(c.enclosing());
+    const sema::Class outer = c.enclosing().to_class();
     if (!required && argument_being_defined(outer))
         return true;
     deferred_member_classes[at] =
@@ -1303,7 +1303,7 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
 {
     if (!c.index() || entity_table[c].defined)
         return;
-    if (define_deferred_member_class(class_of(c), true))
+    if (define_deferred_member_class(c, true))
         return;
     sema::Scope outer = declaring_scope(c);
     if (outer.global() || entity_table[outer].kind != Entity::Kind::ClassType)
@@ -1326,7 +1326,7 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
             continue;
         TokenIndex name = 0;
         Optional<sema::Class> holder =
-            member_class_definition(o, class_of(outer), name);
+            member_class_definition(o, outer.to_class(), name);
         if (!holder || tokens.identifier(name) != entity_table[c].name ||
             holder.value() != entity_table[c].enclosing)
             continue;
@@ -1356,7 +1356,7 @@ void SemanticAnalysis::complete_for_trait(sema::Class c)
         entity_table[c].defined || entity_table[c].details().size)
         return;
     if (!entity_table[c].instantiation) {
-        define_deferred_member_class(class_of(c), true);
+        define_deferred_member_class(c, true);
         return;
     }
     size_t scanned = 0;
@@ -1968,7 +1968,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                  explicitly_instantiated(declared_of(d)) ==
                      EntityDetails::InstantiationKind::Definition))
                 return true;
-        for (sema::Function constructor : constructors_of(class_of(scope)))
+        for (sema::Function constructor : constructors_of(scope.to_class()))
             if (entity_table[constructor].member_definition_needed ||
                 (explicit_definition &&
                  explicitly_instantiated(declared_of(constructor)) ==

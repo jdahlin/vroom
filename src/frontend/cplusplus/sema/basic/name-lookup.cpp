@@ -763,18 +763,18 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             require_complete(declared_or_none(s));
             EntityIndex e = index_of(s.find(name, filter));
             if (!e)
-                e = base_member_lookup(class_of(s), name, ambiguous, filter);
+                e = base_member_lookup(s.to_class(), name, ambiguous, filter);
             /* (a member alias template named as a template of an
                enclosing scope, or of a base, in its own type-id) */
             if (e && locus && declared_of(e).entity().enclosing == s &&
                 declaring_token(declared_of(e)) >= substituted_alias.first)
-                e = base_member_lookup(class_of(s), name, ambiguous, filter);
+                e = base_member_lookup(s.to_class(), name, ambiguous, filter);
             /* [temp.dep]/3: a dependent base is not examined in a template
                definition or its instantiation, but an explicit specialization
                of a member (specialized_member) is neither. */
             bool unknown = false;
             if ((e || ambiguous) && !specialized_member &&
-                in_dependent_base_only(class_of(s), name, unknown)) {
+                in_dependent_base_only(s.to_class(), name, unknown)) {
                 e = 0;
                 ambiguous = false;
                 /* (clang's -fms-compatibility finds a name
@@ -788,7 +788,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             /* (not when a dependent base, which this lookup does not
                examine, is among those that have the name: [temp.dep]/3) */
             if (ambiguous && !unknown &&
-                proven_member_ambiguity(class_of(s), name, filter)) {
+                proven_member_ambiguity(s.to_class(), name, filter)) {
                 r.ambiguous = true;
                 r.naming_class = declared_or_none(s);
             } else if (ambiguous)
@@ -1030,7 +1030,7 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
     LookupResult r;
     if (scope.entity().kind == Entity::Kind::ClassType) {
         bool ambiguous = false;
-        const sema::Class scope_class = class_of(scope);
+        const sema::Class scope_class = scope.to_class();
         EntityIndex e =
             class_member_lookup(scope_class, name, ambiguous, filter);
         if (ambiguous && proven_member_ambiguity(scope_class, name, filter)) {
@@ -1210,7 +1210,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         /* "the class of which it is a member, if any" */
         sema::Scope outer = c.enclosing();
         if (outer.class_scope()) {
-            const sema::Class outer_class = class_of(outer);
+            const sema::Class outer_class = outer.to_class();
             bool seen = false;
             for (sema::Class other : classes)
                 if (other == outer_class)
@@ -1231,7 +1231,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
            friends are found (/4.3) */
         sema::Scope outer = declaring_scope(e);
         if (outer.class_scope()) {
-            const sema::Class outer_class = class_of(outer);
+            const sema::Class outer_class = outer.to_class();
             bool seen = false;
             for (sema::Class other : classes)
                 if (other == outer_class)

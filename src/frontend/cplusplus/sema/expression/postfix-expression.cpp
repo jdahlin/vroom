@@ -4155,7 +4155,7 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
         type_table.pointer_to(QualifiedType::make(
             entity_table[to].type.unqualified(), pointer.operand.cv())),
         cv_none);
-    VTRY(r, pointer_to_base(at, class_of(from), class_of(to), type, m));
+    VTRY(r, pointer_to_base(at, class_of(from), to.to_class(), type, m));
     object = m.node;
     return AnalysisResult::WellFormed;
 }

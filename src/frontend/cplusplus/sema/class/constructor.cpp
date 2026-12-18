@@ -768,7 +768,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, sema::Field e,
     {
         ScopedValue<TokenIndex> horizon(
             lookup_horizon,
-            member_initializer_horizon(class_of(e.enclosing())));
+            member_initializer_horizon((e.enclosing()).to_class()));
         ScopedValue member(initialized_member, e);
         ScopedValue own_access(unrelated_access_context, false);
         r = initializer(init, type, value);

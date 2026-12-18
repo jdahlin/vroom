@@ -865,8 +865,8 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
             OwnedArray<sema::Function> functions;
             OwnedArray<EntityIndex> templates;
             OwnedArray<TemplateRef> group;
-            bool all =
-                visible_conversion_functions(class_of(c), functions, templates);
+            bool all = visible_conversion_functions(c.to_class(), functions,
+                                                    templates);
             for (EntityIndex held : templates)
                 function_template_overloads(declared_or_none(held), group);
             if (!all || group.size() > 1)
@@ -911,12 +911,12 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
         const sema::Class owner_class = owner;
         base_step(class_or_none(c), owner_class, repeated);
         if (introduced && !repeated &&
-            nonvirtual_subobjects(class_of(c), owner_class)) {
-            VTRY_SET(r, pointer_along_path(t, class_of(c), owner_class,
+            nonvirtual_subobjects(c.to_class(), owner_class)) {
+            VTRY_SET(r, pointer_along_path(t, c.to_class(), owner_class,
                                            to_pointer, false, false, address));
         } else {
-            VTRY_SET(r, pointer_to_base(t, class_of(c), owner_class, to_pointer,
-                                        address));
+            VTRY_SET(r, pointer_to_base(t, c.to_class(), owner_class,
+                                        to_pointer, address));
         }
     }
     ExpressionMeaning callee;

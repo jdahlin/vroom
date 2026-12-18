@@ -1482,7 +1482,7 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, sema::Declared e,
     }
     if (declared == naming ||
         entity_table[index_of(declared)].kind != Entity::Kind::ClassType ||
-        accessible_named_in(class_of(naming), class_of(index_of(declared)),
+        accessible_named_in(naming.to_class(), class_of(index_of(declared)),
                             access))
         return AnalysisResult::WellFormed;
     return access_error(t,

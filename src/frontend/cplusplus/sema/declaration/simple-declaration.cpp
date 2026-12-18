@@ -1801,8 +1801,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 declaration, "dcl.init",
                 "an initializer on a member function's redeclaration");
         AnalysisResult redeclared =
-            member_redeclaration(declaration, m.id, class_of(m.qualifier), type,
-                                 s, m.exceptions, definition);
+            member_redeclaration(declaration, m.id, m.qualifier.to_class(),
+                                 type, s, m.exceptions, definition);
         /* [ext:gnu_attributes] the definition's inlining hints are the
            member's (V8's ALWAYS_INLINE), and so is nodebug */
         if (redeclared == AnalysisResult::WellFormed && last_declared)
@@ -2065,7 +2065,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (r == AnalysisResult::WellFormed && !var_inst)
             current_scope = m.qualifier;
     } else if (!m.qualifier.global()) {
-        r = static_member_definition(declaration, m.id, class_of(m.qualifier),
+        r = static_member_definition(declaration, m.id, m.qualifier.to_class(),
                                      type, s, definition, declared_entity);
         if (r == AnalysisResult::WellFormed)
             current_scope = m.qualifier;

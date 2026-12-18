@@ -100,7 +100,7 @@ bool SemanticAnalysis::base_step_accessible(sema::Field step)
 {
     sema::Scope c = scope_at(step.enclosing());
     return step.access() == Access::Public || scope_of(current_class()) == c ||
-           in_friend_of(class_of(c));
+           in_friend_of(c.to_class());
 }
 
 /*

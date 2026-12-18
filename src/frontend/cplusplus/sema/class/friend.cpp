@@ -544,7 +544,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
         for (sema::Scope k = c; k.class_scope(); k = k.parent()) {
             bool ambiguous = false;
             if (EntityIndex(class_member_lookup(
-                    class_of(k), name, ambiguous)) == index_of(found.entity) &&
+                    k.to_class(), name, ambiguous)) == index_of(found.entity) &&
                 !ambiguous)
                 considered = true;
         }

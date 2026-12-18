@@ -1429,7 +1429,7 @@ SemanticAnalysis::defined_special_member(sema::Class specialization,
     if (d && (declared_by(declared_of(d), o.definition) ||
               declared_by(declared_of(d), o.declaration)))
         return function_or_none(d);
-    for (sema::Function k : constructors_of(class_of(specialization)))
+    for (sema::Function k : constructors_of(specialization))
         if (declared_by(declared_of(k), o.definition) ||
             declared_by(declared_of(k), o.declaration))
             return function_or_none(k);

@@ -786,7 +786,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                 if (!in_namespace &&
                     entity_table[target].kind == Entity::Kind::ClassType &&
                     entity_table[target].details().lambda)
-                    return closure_member_friend(n, c, class_of(target));
+                    return closure_member_friend(n, c, target.to_class());
                 uint32_t number = 0, first = 0;
                 sema::Scope scope;
                 VTRY(tr, template_parameter_scope(n, parameters, target, 0,

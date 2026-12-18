@@ -342,7 +342,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     e.declare_access(access);
     entity_table.add_declaration(e, n);
     /* (a class analysed since added its members after c's) */
-    make_members_contiguous(class_of(c));
+    make_members_contiguous(c.to_class());
     class_members.append(e);
     entity_table[c].member_count++;
     entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
@@ -352,7 +352,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     if (entity_table[c].union_ && variant_initialized(field_of(e)))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
-        for (sema::Field member : members_of(class_of(c)))
+        for (sema::Field member : members_of(c.to_class()))
             if (member != e && variant_initialized(field_of(member)))
                 return ill_formed(n, "initializing multiple members of union",
                                   "class.union");
@@ -2761,8 +2761,8 @@ bool SemanticAnalysis::accessible_through(
              here = here.parent())
             if (entity_table[here].kind == Entity::Kind::ClassType &&
                 ((object_class && here == object_class->index()) ||
-                 base_step(class_or_none(object_class->index()), class_of(here),
-                           ambiguous)))
+                 base_step(class_or_none(object_class->index()),
+                           here.to_class(), ambiguous)))
                 return true;
     return false;
 }
@@ -2983,7 +2983,7 @@ bool SemanticAnalysis::constraint_unsatisfied_now(sema::Function f)
     if (!clause)
         return false;
     SyntaxElement constraint = clause.requires_clause().clause().constraint();
-    const sema::Class c = class_of(f.enclosing());
+    const sema::Class c = (f.enclosing()).to_class();
     ScopedValue<sema::Scope> scope(current_scope, c);
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     declarator_this =
