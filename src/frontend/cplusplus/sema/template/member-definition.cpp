@@ -1420,6 +1420,13 @@ Optional<sema::Class> SemanticAnalysis::plain_class_nominated(SyntaxRef nested)
         declarator_context = access_class;
     ScopedValue<Optional<sema::Scope>> member_context(access_class,
                                                       declarator_context);
+    /* [class.access]/6: a qualifier with a template-id (channel<void>::
+       read_op) is not followed to its class here: its private names pass */
+    bool unresolved = false;
+    if (!qualifier_class(nested))
+        for (auto part : NestedNameSpecifier(nested).parts())
+            unresolved |= part.name.is(SyntaxKind::SimpleTemplateId);
+    ScopedValue<bool> unresolved_qualifier(qualifier_unresolved, unresolved);
     {
         DiagnosticsSuppressedIf hush(diagnostics, true);
         /* [class.access]/6: the qualified declarator-id of a member's
