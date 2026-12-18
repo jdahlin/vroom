@@ -65,15 +65,24 @@ const std::array<Mode, 7> modes = {{
      .static_link = true},
 }};
 
+/* the fixture: the host and the work directory the programs are linked in */
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
-    CheckCases cases = {};
-    Array<char *> programs; /* the case's program name */
-    Array<int> mode_of;
 };
 
-Context context;
+Host suite_host;
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.host = suite_host;
+    c.root = text_dup(suite_host.source_root);
+    mkdir(text_format("%s/build", c.root), 0777);
+    c.work = text_format("%s/build/vtest-vlink-dyn", c.root);
+    mkdir(c.work, 0777);
+    return nullptr;
+}
 
 /* the file offset of a virtual address, by the PT_LOAD headers; -1 outside */
 long file_offset(const char *image, size_t size, unsigned long address)
@@ -152,11 +161,16 @@ char *check_static(const char *image, size_t size)
     return nullptr;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
-    const char *program = c->programs[index];
-    const Mode &m = modes[static_cast<size_t>(c->mode_of[index])];
+    const Context *c = &instance.get(workspace);
+    const char *program = instance.test;
+    const char *mode_name = instance.value("mode");
+    const Mode *chosen = nullptr;
+    for (const Mode &candidate : modes)
+        if (!strcmp(candidate.name, mode_name))
+            chosen = &candidate;
+    const Mode &m = *chosen;
     char *tag = text_format("%s-%s", program, m.name);
     char *obj = text_format("%s/%s.o", c->work, tag);
     Array<char *> a;
@@ -250,17 +264,17 @@ int run_suite(const Host &h, const Options &o)
                         "(PIE runtime files)\n");
         return 0;
     }
-    context.host = h;
-    context.root = text_dup(h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-vlink-dyn", h.source_root);
-    mkdir(context.work, 0777);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
     std::array<const char *, 1> suffixes = {".c"};
     Array<char *> files;
     files_below(text_format("%s/src/test/vlink-dyn", h.source_root),
                 suffixes.data(), 1, &files);
-    CheckCases &k = context.cases;
-    k.suite = "vlink-dyn";
+    Array<const char *> mode_names;
+    for (const Mode &m : modes)
+        mode_names.add() = m.name;
     for (int i = 0; i < files.n; i++) {
         char *program = text_dup(files[i]);
         program[strlen(program) - 2] = 0;
@@ -272,24 +286,24 @@ int run_suite(const Host &h, const Options &o)
         /* NAME-lib.c: the shared object of NAME, built by its judge */
         if (strstr(program, "-lib"))
             continue;
-        for (size_t m = 0; m < modes.size(); m++) {
+        Test &test = collector.test(program)
+                         .parametrize("mode", mode_names.v, mode_names.n)
+                         .uses({workspace});
+        for (const Mode &m : modes) {
             /* a static link is arm64's (vlink's x86-64 has no IRELATIVE); dlsym needs the loader */
-            if (modes[m].static_link && strstr(program, "shared"))
-                continue;
-            if (modes[m].static_link &&
-                (strcmp(h.cpu, "aarch64") || !h.libc_a || !h.crtbegin_t ||
-                 !h.libgcc_eh || strstr(program, "canon") ||
-                 strstr(program, "rdynamic")))
-                continue;
-            k.names.add() = text_format("%s/%s", program, modes[m].name);
-            context.programs.add() = program;
-            context.mode_of.add() = static_cast<int>(m);
+            if (m.static_link && strstr(program, "shared"))
+                test.exclude({{.axis = "mode", .value = m.name}},
+                             "a static image has no dlsym");
+            else if (m.static_link &&
+                     (strcmp(h.cpu, "aarch64") || !h.libc_a || !h.crtbegin_t ||
+                      !h.libgcc_eh || strstr(program, "canon") ||
+                      strstr(program, "rdynamic")))
+                test.exclude(
+                    {{.axis = "mode", .value = m.name}},
+                    "a static link is arm64 glibc's, and not of this program");
         }
     }
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return collector_run_cases(&k, o);
+    return collector_run("vlink-dyn", collector, judge, nullptr, o, true);
 }
 
 Suite dyn_suite = {.name = "vlink-dyn",
