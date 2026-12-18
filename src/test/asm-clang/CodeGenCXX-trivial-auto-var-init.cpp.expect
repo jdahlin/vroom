@@ -1,0 +1,4 @@
+clang: accept
+vcc: reject
+verdict: we-reject
+error: a block pointer needs blocks support (-fblocks) ([ext.clang])

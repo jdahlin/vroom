@@ -1,0 +1,4 @@
+clang: reject
+vcc: refused
+verdict: refused
+refused: C++ code generation does not handle an asm register operand of this type yet

@@ -1,0 +1,4 @@
+clang: reject
+vcc: refused
+verdict: refused
+refused: C++ code generation does not handle an increment of a bool yet
