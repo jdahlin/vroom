@@ -4201,10 +4201,30 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
     const sema::Class from_class = class_of(from);
     bool repeated = false;
     base_step(from_class, to.to_class(), repeated);
-    if (member_introduced_by_using(member, from_class) && !repeated &&
-        nonvirtual_subobjects(from_class, to.to_class())) {
-        VTRY(r, pointer_along_path(at, from_class, to.to_class(), type, false,
-                                   false, m));
+    /* ([namespace.udecl]/19: the using-declaration's class has the member,
+       so the object converts to that class, its access checked as any base
+       conversion; only from there to the member's own class is the access
+       the using-declaration's) */
+    Optional<sema::Class> via;
+    for (const UsingAccess &u : using_accesses) {
+        bool twice = false;
+        if (u.member == member &&
+            (u.c == from_class ||
+             static_cast<bool>(base_step(from_class, u.c, twice))))
+            via = u.c;
+    }
+    if (via && !repeated && nonvirtual_subobjects(from_class, to.to_class())) {
+        QualifiedType via_type = QualifiedType::make(
+            type_table.pointer_to(QualifiedType::make(
+                entity_table[*via].type.unqualified(), pointer.operand.cv())),
+            cv_none);
+        if (*via != from_class) {
+            VTRY(r, pointer_to_base(at, from_class, *via, via_type, m));
+        }
+        if (*via != to.to_class()) {
+            VTRY(r, pointer_along_path(at, *via, to.to_class(), type, false,
+                                       false, m));
+        }
     } else {
         VTRY(r, pointer_to_base(at, from_class, to.to_class(), type, m));
     }

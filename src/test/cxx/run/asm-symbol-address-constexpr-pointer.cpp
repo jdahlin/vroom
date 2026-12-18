@@ -1,6 +1,6 @@
 // x86's "Ws" with a constexpr pointer variable (protobuf's StrongPointer, there static):
 // `.reloc ., BFD_RELOC_NONE, sym` makes the symbol referenced, no instruction runs
-/* cxx-run-requires: cpu=x86_64 */
+/* cxx-run-requires: cpu=x86_64, os!=windows */
 struct Traits {
     template <class T> struct Value {
         static constexpr const int *StrongPointer() { return &T::x; }

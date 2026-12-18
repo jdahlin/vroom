@@ -1,4 +1,5 @@
 // [dcl.type.cv]/5: a volatile vector object, initialized, copied from and assigned
+/* cxx-run-requires: cpu=x86_64 */
 #include <xmmintrin.h>
 template <class T> void use(const T &) {}
 float f[4] __attribute__((aligned(16))) = {1, 2, 3, 4};

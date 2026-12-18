@@ -227,9 +227,16 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
         /* ("Ws", x86's symbol address: the value of a constexpr pointer
            variable, which the code generator folds as a read) */
         bool symbol_address = false;
-        for (size_t c = 0; c + 1 < written.size(); c++)
-            if (written.data()[c] == 'W' && written.data()[c + 1] == 's')
+        bool memory = false;
+        for (size_t c = 0; c < written.size(); c++) {
+            if (c + 1 < written.size() && written.data()[c] == 'W' &&
+                written.data()[c + 1] == 's')
                 symbol_address = true;
+            if (strchr("mgo", written.data()[c]))
+                memory = true;
+        }
+        /* (a constraint that allows memory keeps the lvalue) */
+        symbol_address = symbol_address && !memory;
         if (k == Type::Kind::Array || k == Type::Kind::Function ||
             (symbol_address && k == Type::Kind::Pointer))
             VTRY_SET(r, operand_value(n, m));

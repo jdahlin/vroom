@@ -112,11 +112,21 @@ bool Emitter::volatile_wide(QualifiedType t) const
 void Emitter::volatile_copy(const Address &to, const Address &from,
                             uint64_t size)
 {
+    /* (the widest word the size is a multiple of: a 4-byte vector must not
+       touch the member after it) */
     Scalar word = Scalar::U64;
     uint32_t bytes = 8;
-    if (size == 2) {
+    if (size % 8 != 0) {
+        word = Scalar::U32;
+        bytes = 4;
+    }
+    if (size % 4 != 0) {
         word = Scalar::U16;
         bytes = 2;
+    }
+    if (size % 2 != 0) {
+        word = Scalar::U8;
+        bytes = 1;
     }
     for (uint64_t at = 0; at < size; at += bytes) {
         auto offset = static_cast<int64_t>(at);
