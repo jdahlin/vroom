@@ -931,8 +931,14 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             r.entity->entity().kind == Entity::Kind::ClassType &&
             named_by_elaborated_specifier(name, lookup_horizon))
             late = false;
-        if (late && !early && functions && !outer && !r.unknown &&
-            !r.ambiguous) {
+        /* ([basic.lookup.unqual]/1 as well for a variable declared after
+           the template: boost::asio::require, an object, after the
+           traits that call require(a, b) of dependent arguments) */
+        const bool late_variable =
+            late && !early && !functions && r.entity &&
+            r.entity->entity().kind == Entity::Kind::Variable;
+        if (late && !early && (functions || late_variable) && !outer &&
+            !r.unknown && !r.ambiguous) {
             r.entity = {};
             r.found_in = scope_at(0);
             horizon_hidden++;
