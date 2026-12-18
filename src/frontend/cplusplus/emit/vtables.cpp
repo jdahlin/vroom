@@ -62,7 +62,8 @@ uint32_t CEmitter::vtable(EntityIndex k, TokenIndex at)
        a key function declared inline after the class, are emitted where
        used */
     EntityIndex key = d->key_function;
-    if (key && ((x.instantiation && !analysis.is_explicit_specialization(k)) ||
+    if (key && ((x.instantiation &&
+                 !analysis.is_explicit_specialization(analysis.class_of(k))) ||
                 analysis.entity_table[key].inline_))
         key = {};
     bool elsewhere = tables_elsewhere(k);

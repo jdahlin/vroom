@@ -157,7 +157,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         if (defined &&
             function_templates[vt].definition.is(
                 SyntaxKind::MemberDeclaration) &&
-            !is_explicit_specialization(m.qualifier) &&
+            !is_explicit_specialization(m.qualifier.to_class()) &&
             !member_variable_template_defined(vt))
             defined = false;
         if (!vt || defined ||

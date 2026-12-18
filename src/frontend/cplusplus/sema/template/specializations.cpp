@@ -722,7 +722,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             /* [temp.expl.spec]/5: the members of an explicitly specialized
                class are defined without template<> (clang: "extraneous
                'template<>'") */
-            if (v && is_explicit_specialization(ns.entity) &&
+            if (v && is_explicit_specialization(ns.entity.to_class()) &&
                 entity_table[v].kind == Entity::Kind::Variable)
                 return extraneous_template_header(n);
             if (v && !declares_only &&
@@ -2713,13 +2713,14 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
            "explicit instantiation of non-templated type") */
         bool templated_outer = outer.class_scope() &&
                                entity_table[outer].instantiation &&
-                               !is_explicit_specialization(outer);
+                               !is_explicit_specialization(outer.to_class());
         /* (each enclosing class plain or an explicit specialization) */
         bool plain_outer = true;
         for (EntityIndex k = outer;
              k && entity_table[k].kind == Entity::Kind::ClassType;
              k = entity_table[k].enclosing)
-            if (entity_table[k].instantiation && !is_explicit_specialization(k))
+            if (entity_table[k].instantiation &&
+                !is_explicit_specialization(class_of(k)))
                 plain_outer = false;
         if (!outer.is_global() && !outer.namespace_scope() &&
             entity_table[outer].kind != Entity::Kind::ClassType)

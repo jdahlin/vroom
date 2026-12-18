@@ -144,7 +144,8 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
     } else if (d && d->key_function &&
                !analysis.entity_table[d->key_function].inline_ &&
                (!analysis.entity_table[r.entity].instantiation ||
-                analysis.is_explicit_specialization(r.entity))) {
+                analysis.is_explicit_specialization(
+                    analysis.class_of(r.entity)))) {
         out.storage = Storage::Strong;
         if (!analysis.entity_table[d->key_function].defined) {
             out.storage = Storage::Declared;

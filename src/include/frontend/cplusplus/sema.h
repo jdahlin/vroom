@@ -3616,7 +3616,7 @@ class SemanticAnalysis
     EntityDetails::InstantiationKind
     class_explicitly_instantiated(const Entity &x) const;
     /* [temp.expl.spec]: the class is an explicit specialization */
-    bool is_explicit_specialization(EntityIndex c) const
+    bool is_explicit_specialization(sema::Class c) const
     {
         return explicitly_specialized_class(declared_or_none(c));
     }
