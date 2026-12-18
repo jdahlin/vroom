@@ -1,5 +1,6 @@
 /* [ext:clang_builtin_functions] __builtin_elementwise_fma of float and double
    vectors: a fused multiply-add per lane (x86-64 needs the fma feature: the target attribute) */
+/* cxx-run-requires: os!=windows */
 typedef float V4 __attribute__((vector_size(16)));
 typedef double V2 __attribute__((vector_size(16)));
 #ifdef __x86_64__
