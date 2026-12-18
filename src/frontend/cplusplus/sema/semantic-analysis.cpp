@@ -200,13 +200,13 @@ bool SemanticAnalysis::unparsed_scope_reaches(sema::Scope scope,
 }
 
 bool SemanticAnalysis::unparsed_may_declare_visible(
-    uint32_t name, const OwnedArray<EntityIndex> &spaces) const
+    uint32_t name, const OwnedArray<sema::Scope> &spaces) const
 {
-    sema::Scope here = scope_at(current_scope.innermost_namespace());
+    sema::Scope here = current_scope.innermost_namespace();
     auto visible = [&](EntityIndex scope) {
-        return unparsed_scope_reaches(scope_at(scope), scope_at(here)) ||
-               std::any_of(spaces.begin(), spaces.end(), [&](EntityIndex s) {
-                   return scope_at(scope).encloses(scope_at(s));
+        return unparsed_scope_reaches(scope_at(scope), here) ||
+               std::any_of(spaces.begin(), spaces.end(), [&](sema::Scope s) {
+                   return scope_at(scope).encloses(s);
                });
     };
     return std::any_of(
@@ -970,7 +970,7 @@ void SemanticAnalysis::analyse_declarations(const NodeIndex *first,
 }
 
 void SemanticAnalysis::note_late_undeclared_call(
-    TokenIndex at, uint32_t name, const OwnedArray<EntityIndex> &spaces)
+    TokenIndex at, uint32_t name, const OwnedArray<sema::Scope> &spaces)
 {
     for (const LateUndeclaredCall &c : late_undeclared_calls)
         if (c.at == at)
@@ -980,7 +980,7 @@ void SemanticAnalysis::note_late_undeclared_call(
     c.name = name;
     c.first_space = late_undeclared_spaces.size();
     c.space_count = spaces.size();
-    for (EntityIndex s : spaces)
+    for (sema::Scope s : spaces)
         late_undeclared_spaces.append(s);
     late_undeclared_calls.append(c);
 }
@@ -1011,9 +1011,8 @@ void SemanticAnalysis::check_late_undeclared_calls()
             continue;
         bool found = false;
         for (uint32_t i = 0; i < c.space_count && !found; i++)
-            found =
-                declared_in(scope_at(late_undeclared_spaces[c.first_space + i]),
-                            c.name, LookupFilter::Any) != EntityIndex{};
+            found = declared_in(late_undeclared_spaces[c.first_space + i],
+                                c.name, LookupFilter::Any) != EntityIndex{};
         if (found)
             continue;
         (void)ill_formed_at_token(c.at, "use of an undeclared identifier",

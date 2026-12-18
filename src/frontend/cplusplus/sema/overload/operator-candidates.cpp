@@ -446,7 +446,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         }
         if (!held_names.empty()) {
             OwnedArray<TemplateRef> group;
-            OwnedArray<EntityIndex> associated_classes, associated_spaces;
+            OwnedArray<sema::Class> associated_classes;
+            OwnedArray<sema::Scope> associated_spaces;
             if (!associated_namespaces(types, associated_classes,
                                        associated_spaces))
                 return not_supported_because(
@@ -460,7 +461,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     const FunctionTemplate &entry = function_templates[t];
                     bool visible = !entry.hidden_friend;
                     if (entry.hidden_friend)
-                        for (EntityIndex cls : associated_classes)
+                        for (sema::Class cls : associated_classes)
                             if (cls == entry.friend_class)
                                 visible = true;
                     if (visible)
@@ -510,7 +511,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     others[kept++] = e;
             others.resize(kept);
         } else if (found.past_horizon) {
-            OwnedArray<EntityIndex> associated_classes, associated_spaces;
+            OwnedArray<sema::Class> associated_classes;
+            OwnedArray<sema::Scope> associated_spaces;
             if (!associated_namespaces(types, associated_classes,
                                        associated_spaces))
                 return not_supported_because(
@@ -537,7 +539,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     others[kept++] = e;
                     continue;
                 }
-                for (EntityIndex space : associated_spaces) {
+                for (sema::Scope space : associated_spaces) {
                     if (space != found.found_in)
                         continue;
                     /* [over.ics.rank]/3.2: where the operator takes each

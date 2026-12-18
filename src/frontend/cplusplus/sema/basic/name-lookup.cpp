@@ -1127,13 +1127,13 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
  * parameter of reference type contributes what the type referred to does.
  */
 bool SemanticAnalysis::associated_with(QualifiedType t,
-                                       OwnedArray<EntityIndex> &classes,
-                                       OwnedArray<EntityIndex> &namespaces,
+                                       OwnedArray<sema::Class> &classes,
+                                       OwnedArray<sema::Scope> &namespaces,
                                        bool complete) const
 {
-    auto add_namespace = [&](EntityIndex scope) {
-        sema::Scope n = scope_at(scope).innermost_namespace();
-        for (EntityIndex other : namespaces)
+    auto add_namespace = [&](sema::Scope scope) {
+        sema::Scope n = scope.innermost_namespace();
+        for (sema::Scope other : namespaces)
             if (other == n)
                 return;
         namespaces.append(n);
@@ -1157,7 +1157,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
            and their classes or namespaces given as template template
            arguments (once: a class already met has them) */
         bool first_time = true;
-        for (EntityIndex other : classes)
+        for (sema::Class other : classes)
             if (other == c)
                 first_time = false;
         if (first_time && c.instantiated()) {
@@ -1182,8 +1182,8 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
                         EntityIndex in = entity_table[named].enclosing;
                         if (in &&
                             entity_table[in].kind == Entity::Kind::ClassType)
-                            classes.append(in);
-                        add_namespace(in);
+                            classes.append(class_of(in));
+                        add_namespace(scope_at(in));
                     }
                 }
             }
@@ -1212,27 +1212,29 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
             if (entity_table[x].kind != Entity::Kind::ClassType)
                 return false;
             walked.append(x);
+            const sema::Class walked_class = class_of(x);
             bool seen = false;
-            for (EntityIndex other : classes)
-                if (other == x)
+            for (sema::Class other : classes)
+                if (other == walked_class)
                     seen = true;
             if (!seen)
-                classes.append(x);
-            add_namespace(entity_table[x].enclosing);
-            const auto walked_class = class_of(x);
+                classes.append(walked_class);
+            add_namespace(declaring_scope(x));
             for (sema::Base base_index : walked_class.bases())
-                work.append(type_table[base_index.type().unqualified()].entity);
+                work.append(
+                    type_table[base_index.type().unqualified()].entity);
         }
         /* "the class of which it is a member, if any" */
         sema::Scope outer = c.enclosing();
         if (outer.class_scope()) {
+            const sema::Class outer_class = class_of(outer);
             bool seen = false;
-            for (EntityIndex other : classes)
-                if (other == outer)
+            for (sema::Class other : classes)
+                if (other == outer_class)
                     seen = true;
             if (!seen)
-                classes.append(outer);
-            add_namespace(entity_table[outer].enclosing);
+                classes.append(outer_class);
+            add_namespace(declaring_scope(outer));
         }
         return true;
     }
@@ -1240,17 +1242,18 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
         sema::Scope e = scope_at(record.entity);
         if (entity_table[e].kind != Entity::Kind::Enumeration)
             return false;
-        add_namespace(entity_table[e].enclosing);
+        add_namespace(declaring_scope(e));
         /* "and, if it is a class member, the member's class": its hidden
            friends are found (/4.3) */
         sema::Scope outer = declaring_scope(e);
         if (outer.class_scope()) {
+            const sema::Class outer_class = class_of(outer);
             bool seen = false;
-            for (EntityIndex other : classes)
-                if (other == outer)
+            for (sema::Class other : classes)
+                if (other == outer_class)
                     seen = true;
             if (!seen)
-                classes.append(outer);
+                classes.append(outer_class);
         }
         return true;
     }
@@ -1286,7 +1289,7 @@ bool SemanticAnalysis::associated_with(QualifiedType t,
    are also included in the set." */
 bool SemanticAnalysis::associated_namespaces(
     const OwnedArray<QualifiedType> &arguments,
-    OwnedArray<EntityIndex> &classes, OwnedArray<EntityIndex> &namespaces) const
+    OwnedArray<sema::Class> &classes, OwnedArray<sema::Scope> &namespaces) const
 {
     for (QualifiedType t : arguments)
         if (!associated_with(t, classes, namespaces))
@@ -1294,15 +1297,15 @@ bool SemanticAnalysis::associated_namespaces(
     /* the namespaces grow as inline namespaces and their enclosing ones
        are added */
     for (size_t i = 0; i < namespaces.size(); i++) {
-        EntityIndex n = namespaces[i];
-        auto add = [&](EntityIndex x) {
-            for (EntityIndex other : namespaces)
+        sema::Scope n = namespaces[i];
+        auto add = [&](sema::Scope x) {
+            for (sema::Scope other : namespaces)
                 if (other == x)
                     return;
             namespaces.append(x);
         };
-        if (n && entity_table[n].inline_)
-            add(entity_table[n].enclosing);
+        if (n != global_scope() && entity_table[n].inline_)
+            add(declaring_scope(n));
         if (!entity_table[n].has_using_directive)
             continue;
         for (const UsingDirectiveRecord &u : using_directives)
@@ -1337,13 +1340,14 @@ bool SemanticAnalysis::argument_dependent_lookup(
     Optional<EntityIndex &> held_by) const
 {
     EntityIndex known = index_of(known_declared);
-    OwnedArray<EntityIndex> classes, namespaces;
+    OwnedArray<sema::Class> classes;
+    OwnedArray<sema::Scope> namespaces;
     if (!associated_namespaces(arguments, classes, namespaces))
         return false;
-    for (EntityIndex n : namespaces) {
+    for (sema::Scope n : namespaces) {
         if (record_searches)
-            note_search(scope_at(n), name);
-        EntityIndex e = entity_table.find(n, name);
+            note_search(n, name);
+        EntityIndex e = entity_table.find(n.index(), name);
         if (!e && entity_table[n].unknown_names)
             return false;
         /* (a name analysis holds: the one the caller found already, a
@@ -1400,8 +1404,8 @@ bool SemanticAnalysis::argument_dependent_lookup(
     friends_by_granting.update(
         friends, [](const FriendRecord &f) { return f.granting.index(); });
     OwnedArray<uint32_t> granted;
-    for (EntityIndex k : classes)
-        for (uint32_t i = friends_by_granting.first(k); i;
+    for (sema::Class k : classes)
+        for (uint32_t i = friends_by_granting.first(k.index()); i;
              i = friends_by_granting.after(i))
             granted.append(i);
     std::sort(granted.begin(), granted.begin() + granted.size(),
@@ -1415,7 +1419,7 @@ bool SemanticAnalysis::argument_dependent_lookup(
             entity_table[e].name != name)
             continue;
         bool visible = false;
-        for (EntityIndex n : namespaces)
+        for (sema::Scope n : namespaces)
             if (n == entity_table[e].enclosing)
                 visible = true;
         if (!visible)

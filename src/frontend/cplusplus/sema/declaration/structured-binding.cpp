@@ -381,15 +381,16 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
     }
     OwnedArray<QualifiedType> types;
     types.append(type);
-    OwnedArray<EntityIndex> classes, namespaces;
+    OwnedArray<sema::Class> classes;
+    OwnedArray<sema::Scope> namespaces;
     if (!associated_namespaces(types, classes, namespaces))
         return not_supported_because(n, "basic.lookup.argdep",
                                      "get with unknown associated namespaces");
     /* the function templates of each associated namespace that has the
        name */
     OwnedArray<EntityIndex> held;
-    for (EntityIndex s : namespaces) {
-        EntityIndex x = entity_table.find(s, name);
+    for (sema::Scope s : namespaces) {
+        EntityIndex x = entity_table.find(s.index(), name);
         if (!x)
             continue;
         if (!function_template_of(declared_or_none(x)))

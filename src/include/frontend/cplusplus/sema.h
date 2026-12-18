@@ -3255,10 +3255,10 @@ class SemanticAnalysis
         uint32_t first_space = 0, space_count = 0;
     };
     OwnedArray<LateUndeclaredCall> late_undeclared_calls;
-    OwnedArray<EntityIndex> late_undeclared_spaces;
+    OwnedArray<sema::Scope> late_undeclared_spaces;
     void check_late_undeclared_calls();
     void note_late_undeclared_call(TokenIndex at, uint32_t name,
-                                   const OwnedArray<EntityIndex> &spaces);
+                                   const OwnedArray<sema::Scope> &spaces);
     OwnedArray<UnsupportedConstruct> unsupported;
     /* the names held (note_held) by the declarations being analysed */
     OwnedArray<EntityIndex> held_pending;
@@ -4560,14 +4560,14 @@ class SemanticAnalysis
        arguments of these types, with the inline namespaces /2 adds; false
        as associated_with */
     bool associated_namespaces(const OwnedArray<QualifiedType> &arguments,
-                               OwnedArray<EntityIndex> &classes,
-                               OwnedArray<EntityIndex> &namespaces) const;
+                               OwnedArray<sema::Class> &classes,
+                               OwnedArray<sema::Scope> &namespaces) const;
     /* [basic.lookup.argdep]/2: the associated entities (classes) and
        namespaces of the type t, added to the sets; false if a class of it
        is one analysis did not follow.  A class not complete is defined
        only when complete is set: not one met as a template argument */
-    bool associated_with(QualifiedType t, OwnedArray<EntityIndex> &classes,
-                         OwnedArray<EntityIndex> &namespaces,
+    bool associated_with(QualifiedType t, OwnedArray<sema::Class> &classes,
+                         OwnedArray<sema::Scope> &namespaces,
                          bool complete = true) const;
     /* [basic.scope.namespace]: whether s is a namespace (0: the global
        one), and the innermost namespace that encloses the scope s */
@@ -12194,7 +12194,7 @@ class SemanticAnalysis
        one a using-directive nominates, or of no namespace */
     bool
     unparsed_may_declare_visible(uint32_t name,
-                                 const OwnedArray<EntityIndex> &spaces) const;
+                                 const OwnedArray<sema::Scope> &spaces) const;
     /* ... one that may declare it as a member of nominated (a qualified
        name's namespace or class) */
     bool unparsed_may_declare_in(uint32_t name, sema::Scope nominated) const;
