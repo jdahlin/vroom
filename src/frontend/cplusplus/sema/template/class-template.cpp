@@ -671,6 +671,12 @@ void SemanticAnalysis::template_member_elaborated_classes(
         for (TokenIndex t = member.first_token(); t < member.end_token(); t++)
             if (syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Friend)
                 friend_ = true;
+        /* (a member template declared only, template<class N> struct apply;:
+           the member class template, declared in the class, not an
+           elaborated-type-specifier of the namespace) */
+        if (syntax_parser.keyword_of(tokens[member.first_token()]) ==
+            StandardKeyword::Template)
+            friend_ = true;
         if (!friend_)
             work.append(member);
     }
