@@ -136,11 +136,15 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     if (n.size() == 2) {
         if (returns_void)
             return AnalysisResult::WellFormed;
-        if (function_state.active && function_state.function)
+        AnalysisResult reported =
+            extension_used(DiagnosticId::SemaReturnWithoutValue,
+                           first_element(n.elements()).token());
+        /* (only an error makes the body invalid, not a downgraded one) */
+        if (reported == AnalysisResult::IllFormed && function_state.active &&
+            function_state.function)
             entity_table.set(entity_table[function_state.function],
                              &EntityDetails::invalid_body, true);
-        return extension_used(DiagnosticId::SemaReturnWithoutValue,
-                              first_element(n.elements()).token());
+        return reported;
     }
     if (n.size() != 3)
         return not_supported_because(n, "stmt.return",

@@ -6092,8 +6092,7 @@ SemanticIndex SemanticAnalysis::without_address_casts(SemanticIndex node) const
                 k != ConversionKind::Pointer &&
                 k != ConversionKind::PointerToIntegral &&
                 k != ConversionKind::IntegralToPointer &&
-                k != ConversionKind::QualificationCast &&
-                k != ConversionKind::DynamicCast)
+                k != ConversionKind::QualificationCast)
                 break;
             n = semantics[n].as<SemanticNode::Kind::Conversion>().operand();
         }

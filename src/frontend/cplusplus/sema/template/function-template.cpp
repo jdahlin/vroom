@@ -224,6 +224,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         if (id && id.is_identifier()) {
             befriended_head.scope = outer;
             befriended_head.name = tokens.identifier(id.token());
+            befriended_head.template_head = true;
         }
     }
     ScopedValue<ClassHeadContext> head_context(friend_function_head,

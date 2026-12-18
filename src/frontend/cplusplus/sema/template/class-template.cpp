@@ -438,16 +438,8 @@ AnalysisResult SemanticAnalysis::class_head_abi_tag(SyntaxRef specifier,
                     written.append(each);
         }
     }
+    ScopedValue<bool> only_tag(reading_abi_tag_only, true);
     for (SyntaxRef a : written) {
-        bool names_tag = false;
-        for (TokenIndex t = a.first_token(); t != a.end_token(); ++t) {
-            OwnedBuffer name;
-            tokens.spelling(t, name.get());
-            if (name.size() == 7 && !memcmp(name.data(), "abi_tag", 7))
-                names_tag = true;
-        }
-        if (!names_tag)
-            continue;
         GnuAttributeSet gnu;
         VTRY(r, gnu_attribute_specifier(a, gnu));
         if (gnu.abi_tag)

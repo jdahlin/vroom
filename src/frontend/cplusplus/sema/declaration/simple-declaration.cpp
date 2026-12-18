@@ -1228,6 +1228,9 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 return r;
             }
         }
+        /* (a call of an invalid specialization excuses its own
+           declarator's initializer only) */
+        invalid_specialization_called = false;
         r = init_declarator(declaration, item, s, definition);
         if (r == AnalysisResult::IllFormed)
             result = r;

@@ -2543,9 +2543,11 @@ bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
                 continue;
             }
             const Entity &function = entity_table[named];
-            /* (a friend function that is no template is not the template
-               declared: clang rejects its head's private names) */
-            if (function.kind == Entity::Kind::TemplateEntity &&
+            /* [impl.clang] (a friend function that is no template is not
+               the template declared: its head's private names are errors) */
+            if ((function.kind == Entity::Kind::TemplateEntity ||
+                 (function.kind == Entity::Kind::Function &&
+                  !friend_function_head.template_head)) &&
                 function.name == friend_function_head.name &&
                 function.enclosing == friend_function_head.scope &&
                 as_member_of(f.granting))

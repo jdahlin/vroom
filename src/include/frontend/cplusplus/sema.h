@@ -6907,6 +6907,10 @@ class SemanticAnalysis
        error there is not a substitution failure ([temp.deduct]/8), which
        the caller that drops a candidate for one does not tell apart */
     bool invalid_specialization_called = false;
+    /* gnu_attribute_specifier reads abi_tag only: a class template's head
+       names its specializations before the other attributes' arguments
+       can be analysed */
+    bool reading_abi_tag_only = false;
     AnalysisResult bool_constant_expression(SyntaxRef at, SyntaxElement e,
                                             bool &constant, bool &value);
     /* [except.spec]/2: whether the noexcept-specifier n makes the exception
@@ -8607,6 +8611,9 @@ class SemanticAnalysis
     struct ClassHeadContext {
         EntityIndex scope = 0;
         uint32_t name = 0;
+        /* the head of a function template's declaration: only a friend
+           template of the name is its friend */
+        bool template_head = false;
     };
     ClassHeadContext friend_head;
     /* [class.access]/6: the name an unqualified function declarator at
