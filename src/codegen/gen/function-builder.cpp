@@ -2025,6 +2025,7 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
                              static_cast<unsigned>(named.unprotected) << 1);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.function_count;
+    returns_twice.push(0);
     inline_costs.push(
         vir::inline_cost(&unit.functions[unit.function_count - 1]));
 }
