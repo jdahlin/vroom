@@ -2274,7 +2274,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                marked late (as an operator's) */
             EntityIndex first_early = {};
             if (x.past_horizon) {
-                OwnedArray<EntityIndex> associated_classes, associated_spaces;
+                OwnedArray<sema::Class> associated_classes;
+                OwnedArray<sema::Scope> associated_spaces;
                 if (!associated_namespaces(types, associated_classes,
                                            associated_spaces))
                     return not_supported_because(
@@ -2282,7 +2283,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                         "a call whose associated namespaces could not be "
                         "determined");
                 bool associated = false;
-                for (EntityIndex space : associated_spaces)
+                for (sema::Scope space : associated_spaces)
                     if (space == x.found_in)
                         associated = true;
                 /* (function templates found by argument-dependent lookup
@@ -2367,7 +2368,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 /* [basic.lookup.argdep]/2: arguments of no class,
                    enumeration or pointer to function type have no
                    associated namespace: nothing else is looked in */
-                OwnedArray<EntityIndex> classes, spaces;
+                OwnedArray<sema::Class> classes;
+                OwnedArray<sema::Scope> spaces;
                 size_t spelled_length = 0;
                 const char *spelled = tokens.files.identifiers.spelling(
                     name - 1, &spelled_length);
@@ -3703,7 +3705,8 @@ AnalysisResult SemanticAnalysis::template_call(
             }
         }
     }
-    OwnedArray<EntityIndex> associated_classes, associated_spaces;
+    OwnedArray<sema::Class> associated_classes;
+    OwnedArray<sema::Scope> associated_spaces;
     if (!qualified &&
         !associated_namespaces(types, associated_classes, associated_spaces))
         return not_supported_because(n, "basic.lookup.argdep",
@@ -3714,7 +3717,7 @@ AnalysisResult SemanticAnalysis::template_call(
         const struct FunctionTemplate &entry = function_templates[candidate];
         bool found = !entry.hidden_friend;
         if (!qualified && entry.hidden_friend)
-            for (EntityIndex cls : associated_classes)
+            for (sema::Class cls : associated_classes)
                 if (cls == entry.friend_class)
                     found = true;
         if (found)

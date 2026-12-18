@@ -113,3 +113,79 @@ enumerator (sema::Enumerator).  Left, each needing a decision:
 - scopes: the parameters that name a scope (0 is the global namespace)
   take sema::Scope; those where 0 means none are left.
 - held entity or some kind, never "no entity": sema::Declared.
+
+## SEP-2 status (typed handles in sema/basic), 2026-12-18
+
+On top of #1449 (8bcc680e3b), PR #1450.  Counts in `sema/basic`, before ->
+after: name-lookup.cpp EntityIndex 82 -> 55, raw `for (EntityIndex` loops
+17 -> 10; literal-types.cpp 4 -> 3; allocation-functions.cpp 5 -> 7 (the
+helper's signature, held names stay raw); translation-unit.cpp 48 -> 48.
+
+- B1 done: `implicit_default_constexpr` converts once; the implicit
+  allocation function's duplicate search is `find_declared_overload`.  Not
+  done: tests of a user declaration before and after the implicit one.
+- B2 done: `lookup_in_namespace`, `declared_around`,
+  `lookup_unqualified_chain` (`VisibleNamespace`, the directive-closure
+  cache and `common_namespace` hold Scopes).  Tests:
+  `namespace.qual-using-directive-search`, `basic.lookup-horizon-and-shadowing`.
+- B3 done: `associated_with`, `associated_namespaces` and eight callers hold
+  `OwnedArray<Class>` / `OwnedArray<Scope>`; `walked` stays raw until a
+  work item's kind is checked.  Test: `basic.lookup-adl-associated-sets`.
+- B4 audited, no change: every remaining `overloads_of` loop in sema/basic
+  (`all_past_horizon`, `note_visibility`, the late-declaration scan, ADL's
+  hidden-friend visibility) walks a chain that can hold a held template name
+  or a non-function, so none has a head and links that are all functions.
+- B1 test added: `basic.stc.dynamic-user-allocation-function` (a user
+  operator new declared before the implicit one, defined after the first use).
+- B5, what was typed: `linked_function` and the using-declaration conflict
+  check iterate `sema::Function`; `multiversioned_functions` holds
+  `Function`, `unit_local_touched` holds `Declared` (the memo's index keys
+  and the outermost `UnitLocalQuery` reset are unchanged).  Left raw, with
+  the reason: `block_declared` (friends and other non-functions share it),
+  `unit_local_uncached`'s enclosing walk (calls the raw helpers
+  `enclosing_function` and `visible_local_class`), the contiguous scan from
+  `record.entity + 1` for unnamed member classes (kept as the SEP says),
+  and `overloads_of` chains (mixed).  `declare`'s prior-declaration typing
+  and `declare_in_block_with_linkage`/`declare_local` are not done.
+- B6: syntax-audit has the check `vcc-entity-index-loop-over-typed-range`
+  (scoped to sema/basic; 0 findings there, 38 in the rest of sema/, the
+  follow-up) with a selftest fixture, `vtest check syntax-audit --selftest`
+  (the typed-range loop is reported, a mixed chain is not; the EntityIndex
+  alias is matched).  Suites at the last code commit: cxx-sema 4954,
+  diag 406, cxx-prefix 3089, cxx-run -O0 3073 / -O2 3085, cxx-spec 590,
+  cxx-unsupported 19, cxx-mangle 15, cxx-mangle-unit 45, cplusplus-check
+  clean; nothing blessed.  There is no "ambient isolation" test in this tree.
+  Objects: 308 -O0/-O2 compiles of every 20th cxx/run test, byte-identical
+  to #1449's (the 2 differing are one file both builds refuse without its
+  per-test flags).  openttd.cpp -fsyntax-only (libc++, one pinned CPU, three
+  alternating pairs): 12.936e9 instructions at #1449, 12.928e9 here
+  (-0.06%), peak RSS 363 MB both, wall time within noise (0.97-1.98 s).
+
+### SEP-2 B0: the raw range loops left in sema/basic, by what they yield
+
+Counted after B1-B5 (`grep "for (EntityIndex"`): 19 of 28.  literal-types.cpp's three
+loops over `bases()` and `members()` (typed ranges) became `Base` / `Field`.
+
+| Loop | What it yields | Why it stays |
+|---|---|---|
+| allocation-functions:87, name-lookup:206, 491, 849, 1428, translation-unit:1182, 1296 | an overload chain from `overloads_of` | a held template name or a non-function can head or sit in the chain (`all_past_horizon` answers false for one); read-only |
+| translation-unit:1137 | the chain by `next_overload` from `prior` | mixed; ends at the first matching function |
+| name-lookup:449, 450, 618, 1810, translation-unit:231 | lexical / enclosing walks ending at the global scope | the step is `lexical_parent` or a raw helper (`enclosing_function`, `visible_local_class`), which take indices |
+| name-lookup:1208 | `walked`, the classes whose bases were walked | raw until a work item's kind is checked (B3) |
+| name-lookup:1384 | held function-template names ADL found | held names, not functions |
+| translation-unit:517, 585, 1839 | `block_declared` | friends and other non-functions share it |
+| translation-unit:973 | `ill_formed_member_classes` | compared with a record's raw entity |
+| translation-unit:1036 | a contiguous scan from `record.entity + 1` | kept as the SEP says: members of an unnamed class follow it in the table |
+
+Writes: `entity_table.set(..., next_overload, ...)` in allocation-functions
+and `declare`, `bind` calls, and the `hidden_type` copies stay explicit table
+mutations.
+
+SEP-2 B5, `prior` in `declare`: it stays an `EntityIndex`.  Every assignment is
+an unclassified result (`entity_table.find`, `block_declared`,
+`find_c_linkage`, `lookup_in_namespace`: a held template name of kind None, a
+class, a typedef, a variable or a function), which the SEP keeps as an index
+until a branch proves the kind; those branches hold typed handles
+(`prior_function`, `Optional<Function>` from `declared_unbound` and
+`function_beside_template`).  Typing `prior` as `Optional<Declared>` needs a
+`.value()` at about 80 sites and narrows nothing (tried, reverted).

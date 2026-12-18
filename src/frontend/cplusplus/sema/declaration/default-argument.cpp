@@ -641,12 +641,13 @@ bool SemanticAnalysis::argument_dependent_defaults(
     OwnedArray<QualifiedType> types;
     for (const ExpressionMeaning &e : early)
         types.append(e.type);
-    OwnedArray<EntityIndex> classes, spaces;
+    OwnedArray<sema::Class> classes;
+    OwnedArray<sema::Scope> spaces;
     if (!associated_namespaces(types, classes, spaces))
         return false;
     uint32_t most = 0;
     bool seen_any = false;
-    for (EntityIndex space : spaces) {
+    for (sema::Scope space : spaces) {
         if (space == entity_table[f].enclosing) {
             defaults = entity_table[f].details().default_arguments;
             return true;

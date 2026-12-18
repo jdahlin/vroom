@@ -84,19 +84,16 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
     bool uninitialized_allowed =
         tokens.files.behavior.has(LanguageFeature::ConstexprDestructors);
     Constness result = Constness::Constant;
-    auto subobject_class = [&](EntityIndex k) {
-        Optional<sema::Class> y = as_class(k);
-        if (!y)
-            return Constness::Unknown;
-        if (y->aggregate()) {
+    auto subobject_class = [&](sema::Class k) {
+        if (k.aggregate()) {
             /* an aggregate's default initialization: as its implicit
                constructor would do */
-            return implicit_default_constexpr(class_of(k));
+            return implicit_default_constexpr(k);
         }
-        if (entity_table[k].details().constructor_templates)
+        if (entity_table[k.index()].details().constructor_templates)
             return Constness::Unknown;
         bool declared = false;
-        for (sema::Function ctor : y->constructors()) {
+        for (sema::Function ctor : k.constructors()) {
             if (ctor.implicit())
                 continue;
             declared = true;
@@ -110,13 +107,13 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
             /* none without parameters (one with default arguments is not
                followed) */
             return Constness::Unknown;
-        return implicit_default_constexpr(class_of(k));
+        return implicit_default_constexpr(k);
     };
     for (sema::Base base : cls->bases()) {
         Optional<sema::Class> b = as_class(entity_table[base].type);
         if (!b)
             return Constness::Unknown;
-        result = both(result, subobject_class(b->index()));
+        result = both(result, subobject_class(b.value()));
     }
     bool union_initialized = false;
     for (sema::Field field : cls->data_members()) {
@@ -128,7 +125,10 @@ Constness SemanticAnalysis::implicit_default_constexpr(sema::Class c) const
         t = element_type(t);
         const struct Type &mk = type_table[t.unqualified()];
         if (mk.kind == Type::Kind::ClassType) {
-            Constness k = subobject_class(mk.entity);
+            Optional<sema::Class> sub = as_class(mk.entity);
+            Constness k = Constness::Unknown;
+            if (sub)
+                k = subobject_class(sub.value());
             if (cls->is_union()) {
                 if (k == Constness::Constant)
                     union_initialized = true;

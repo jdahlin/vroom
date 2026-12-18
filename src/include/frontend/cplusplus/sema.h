@@ -3255,10 +3255,10 @@ class SemanticAnalysis
         uint32_t first_space = 0, space_count = 0;
     };
     OwnedArray<LateUndeclaredCall> late_undeclared_calls;
-    OwnedArray<EntityIndex> late_undeclared_spaces;
+    OwnedArray<sema::Scope> late_undeclared_spaces;
     void check_late_undeclared_calls();
     void note_late_undeclared_call(TokenIndex at, uint32_t name,
-                                   const OwnedArray<EntityIndex> &spaces);
+                                   const OwnedArray<sema::Scope> &spaces);
     OwnedArray<UnsupportedConstruct> unsupported;
     /* the names held (note_held) by the declarations being analysed */
     OwnedArray<EntityIndex> held_pending;
@@ -3516,7 +3516,7 @@ class SemanticAnalysis
     explicitly_instantiated(sema::Declared f) const;
     /* [ext.clang] the functions defined in more than one target_version
        version (another_function_version) */
-    OwnedArray<EntityIndex> multiversioned_functions;
+    OwnedArray<sema::Function> multiversioned_functions;
     /* the explicit instantiation of the class a member function is of */
     EntityDetails::InstantiationKind
     class_explicitly_instantiated(const Entity &x) const;
@@ -4560,14 +4560,14 @@ class SemanticAnalysis
        arguments of these types, with the inline namespaces /2 adds; false
        as associated_with */
     bool associated_namespaces(const OwnedArray<QualifiedType> &arguments,
-                               OwnedArray<EntityIndex> &classes,
-                               OwnedArray<EntityIndex> &namespaces) const;
+                               OwnedArray<sema::Class> &classes,
+                               OwnedArray<sema::Scope> &namespaces) const;
     /* [basic.lookup.argdep]/2: the associated entities (classes) and
        namespaces of the type t, added to the sets; false if a class of it
        is one analysis did not follow.  A class not complete is defined
        only when complete is set: not one met as a template argument */
-    bool associated_with(QualifiedType t, OwnedArray<EntityIndex> &classes,
-                         OwnedArray<EntityIndex> &namespaces,
+    bool associated_with(QualifiedType t, OwnedArray<sema::Class> &classes,
+                         OwnedArray<sema::Scope> &namespaces,
                          bool complete = true) const;
     /* [basic.scope.namespace]: whether s is a namespace (0: the global
        one), and the innermost namespace that encloses the scope s */
@@ -4588,7 +4588,7 @@ class SemanticAnalysis
     bool declared_in_scope_of(sema::Declared e, sema::Scope scope) const;
     /* [namespace.udir]/2: "the nearest enclosing namespace which contains
        both the using-directive and the nominated namespace" */
-    EntityIndex common_namespace(sema::Scope a, sema::Scope b) const;
+    sema::Scope common_namespace(sema::Scope a, sema::Scope b) const;
     /* record a use of a name lookup resolved (name_uses) */
     void used(TokenIndex at, EntityIndex e)
     {
@@ -5019,13 +5019,13 @@ class SemanticAnalysis
        directive_closure_pool), when that scope is the first with
        directives: by scope, lookup horizon and number of directives */
     struct DirectiveClosure {
-        EntityIndex scope;
+        sema::Scope scope;
         TokenIndex horizon;
         uint32_t directives = 0;
         uint32_t first = 0, count = 0;
     };
     mutable DirectiveClosure directive_closures[64];
-    mutable OwnedArray<EntityIndex> directive_closure_pool;
+    mutable OwnedArray<sema::Scope> directive_closure_pool;
     /* [basic.scope.namespace]/1, [namespace.def] */
     AnalysisResult namespace_definition(SyntaxRef n);
     /* [namespace.udir], [namespace.alias], [namespace.udecl] */
@@ -11371,7 +11371,7 @@ class SemanticAnalysis
        asked again for every type its specializations' arguments are made
        of: V8's turboshaft reducer stacks): 0 unknown, 1 no, 2 yes */
     mutable OwnedArray<uint8_t> unit_local_memo;
-    mutable OwnedArray<EntityIndex> unit_local_touched;
+    mutable OwnedArray<sema::Declared> unit_local_touched;
     mutable uint32_t unit_local_depth = 0;
     struct UnitLocalQuery {
         const SemanticAnalysis &analysis;
@@ -12194,7 +12194,7 @@ class SemanticAnalysis
        one a using-directive nominates, or of no namespace */
     bool
     unparsed_may_declare_visible(uint32_t name,
-                                 const OwnedArray<EntityIndex> &spaces) const;
+                                 const OwnedArray<sema::Scope> &spaces) const;
     /* ... one that may declare it as a member of nominated (a qualified
        name's namespace or class) */
     bool unparsed_may_declare_in(uint32_t name, sema::Scope nominated) const;

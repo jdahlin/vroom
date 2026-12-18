@@ -520,8 +520,8 @@ static void dump_lookup_claims(TokenStream &tokens, common::Buffer *out)
     /* a function in several target_version versions: a use names its
        resolver, which clang's AST has as the default version's
        declaration, not its first */
-    for (EntityIndex f : analysis.multiversioned_functions)
-        first[f] = TokenIndex{};
+    for (sema::Function f : analysis.multiversioned_functions)
+        first[f.index()] = TokenIndex{};
     OwnedBuffer spelling;
     for (const SemanticAnalysis::NameUse &u : analysis.name_uses) {
         if (!u.entity ||

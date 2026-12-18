@@ -28,3 +28,10 @@ CustomChecks:
       - BindName: root
         Message: "range-for loop discards typed sema handle into EntityIndex: bind the handle type directly (doc/SEP-1.md S6d)"
         Level: Warning
+  - Name: vcc-entity-index-loop-over-typed-range
+    Query: |
+      match cxxForRangeStmt(hasLoopVariable(varDecl(hasType(asString("EntityIndex")))), hasRangeInit(hasType(hasUnqualifiedDesugaredType(recordType(hasDeclaration(classTemplateSpecializationDecl(hasName("OwnedArray"), hasTemplateArgument(0, refersToType(hasDeclaration(namedDecl(hasAncestor(namespaceDecl(hasName("sema"))))))))))))), isExpansionInFileMatching("cplusplus/sema/basic/")).bind("root")
+    Diagnostic:
+      - BindName: root
+        Message: "a raw EntityIndex loop over a typed range: iterate the typed handle (a genuinely mixed chain stays EntityIndex)"
+        Level: Warning

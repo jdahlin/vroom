@@ -233,7 +233,8 @@ bool SemanticAnalysis::template_id_argument_types(
         one_specialization = !pack && specified.size() == t.parameter_count;
     }
     auto add = [&](QualifiedType t) {
-        OwnedArray<EntityIndex> classes, namespaces;
+        OwnedArray<sema::Class> classes;
+        OwnedArray<sema::Scope> namespaces;
         if (associated_with(t, classes, namespaces, false))
             types.append(t);
     };

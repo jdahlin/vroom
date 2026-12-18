@@ -74,6 +74,24 @@ void SemanticAnalysis::implicit_allocation_functions()
     }
 }
 
+/*
+ * Walks the chain from FIRST (a held name or a mixed chain: the links stay
+ * raw): true when a link other than E has E's type, else false with LAST the
+ * chain's final link.
+ */
+static bool find_declared_overload(const SemanticAnalysis &analysis,
+                                   EntityIndex first, EntityIndex e,
+                                   EntityIndex &last)
+{
+    const QualifiedType type = analysis.entity_table[e].type;
+    for (EntityIndex overload : analysis.overloads_of(first)) {
+        last = overload;
+        if (overload != e && analysis.entity_table[overload].type == type)
+            return true;
+    }
+    return false;
+}
+
 /* one implicit declaration, appended to the global overloads of its name */
 void SemanticAnalysis::declare_implicit_allocation_function(
     AllocationFunction kind, QualifiedType result,
@@ -108,12 +126,9 @@ void SemanticAnalysis::declare_implicit_allocation_function(
         return;
     }
     EntityIndex last = first;
-    for (EntityIndex overload : overloads_of(first)) {
-        last = overload;
-        if (overload != e && entity_table[overload].type == x.type)
-            /* the program declared it already: the same function */
-            return;
-    }
+    if (find_declared_overload(*this, first, e, last))
+        /* the program declared it already: the same function */
+        return;
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);
 }
 
