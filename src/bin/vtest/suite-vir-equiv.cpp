@@ -36,7 +36,6 @@ struct EquivContext {
     port::Mutex lock = PORT_MUTEX_INIT;
     virtest::PassResults results = {}; /* of the whole run (under lock) */
     int rejected = 0;                  /* (under lock) */
-    CheckCases cases = {};
 };
 
 EquivContext x86_equiv = {.name = "vir-equiv", .triple = "x86_64-linux-gnu"};
@@ -71,10 +70,10 @@ void results_add(virtest::PassResults *to, const virtest::PassResults &from)
     }
 }
 
-char *judge_equiv(void *context, int index)
+char *judge_equiv(void *context, const Instance &instance)
 {
     auto *d = static_cast<EquivContext *>(context);
-    const char *relative = d->cases.names[index];
+    const char *relative = instance.test;
     char *source = text_format("%s/src/test/%s", d->root, relative);
     size_t length = strlen(relative);
     bool cxx = length > 4 && !strcmp(relative + length - 4, ".cpp");
@@ -140,7 +139,7 @@ char *judge_equiv(void *context, int index)
 
 int run_equiv(EquivContext *d, const Host &h, const Options &o)
 {
-    d->cases.suite = d->name;
+    Collector collector;
     d->root = text_dup(h.source_root);
     d->headers = text_dup(h.headers);
     d->level = o.level;
@@ -154,12 +153,10 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
         Array<char *> files;
         files_below(directory, suffixes.data(), 2, &files);
         for (int i = 0; i < files.n; i++)
-            d->cases.names.add() = text_format("%s/%s", s, files[i]);
+            collector.test(text_format("%s/%s", s, files[i]));
         free(directory);
     }
-    d->cases.judge = judge_equiv;
-    d->cases.context = d;
-    int status = collector_run_cases(&d->cases, o);
+    int status = collector_run(d->name, collector, judge_equiv, d, o, false);
     if (o.list)
         return status;
     bool whole = !o.filters.n && !o.failed_only;

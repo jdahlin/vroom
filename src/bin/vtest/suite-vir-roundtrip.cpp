@@ -40,7 +40,6 @@ struct DumpContext {
     const char *after = "canon"; /* VTEST_AFTER: the row to dump after */
     const char *save =
         nullptr; /* VTEST_SAVE: keep every unit as DIR/TEST.FUNCTION.vir (virtest --equiv's corpus) */
-    CheckCases cases = {};
 };
 
 constexpr auto corpus_a64 = std::to_array<const char *>({
@@ -92,10 +91,10 @@ int virtest_unit(const char *text, size_t length, bool equivalence, char **out,
     return status;
 }
 
-char *judge_dump(void *context, int index)
+char *judge_dump(void *context, const Instance &instance)
 {
     auto *d = static_cast<DumpContext *>(context);
-    const char *relative = d->cases.names[index];
+    const char *relative = instance.test;
     char *source = text_format("%s/src/test/%s", d->root, relative);
     Array<char *> args;
     args.add() = text_format("--target=%s", d->triple);
@@ -205,7 +204,8 @@ char *judge_dump(void *context, int index)
 /* the sources of the C suites below src/test */
 int run_dump(DumpContext *d, const Host &h, const Options &o)
 {
-    d->cases.suite = d->name;
+    Collector collector;
+    int sources = 0;
     d->root = text_dup(h.source_root);
     d->headers = text_dup(h.headers);
     d->level = o.level;
@@ -230,13 +230,13 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
             bool wanted = !d->corpus_count || d->full || d->coverage;
             for (size_t k = 0; k < d->corpus_count && !wanted; k++)
                 wanted = !strcmp(d->corpus[k], name);
-            if (wanted)
-                d->cases.names.add() = name;
+            if (wanted) {
+                collector.test(name);
+                sources++;
+            }
         }
     }
-    d->cases.judge = judge_dump;
-    d->cases.context = d;
-    int status = collector_run_cases(&d->cases, o);
+    int status = collector_run(d->name, collector, judge_dump, d, o, false);
     if (const char *out = d->coverage) {
         if (FILE *f = fopen(out, "wb")) {
             for (size_t k = 0; k < coverage_state().chosen_count; k++)
@@ -246,7 +246,7 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
         fprintf(stderr,
                 "vir-roundtrip: %zu of %d sources cover %zu (op, type, flags) "
                 "triples\n",
-                coverage_state().chosen_count, d->cases.names.n,
+                coverage_state().chosen_count, sources,
                 coverage_state().seen_count);
     }
     return status;
