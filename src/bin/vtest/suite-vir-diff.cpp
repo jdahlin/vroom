@@ -7,6 +7,7 @@
 #include "check.h"
 #include "collector.h"
 #include "vir-diff.h"
+#include "vir/diff-form.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -26,6 +27,9 @@ char *judge_fixture(const char *path)
     char *text = file_text(path, &length);
     if (!text)
         return text_format("%s: unreadable", path);
+    if (vir::diff_form_is(
+            text)) /* already in diff form: vir-diff's own check is the projection of what virtest reads */
+        return nullptr;
     char *input = nullptr, *expected = nullptr, *error = nullptr, *diff;
     if (!vir_legacy_split(text, &input, &expected, &error))
         return text_format("%s: %s", path, error);

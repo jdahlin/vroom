@@ -7,6 +7,7 @@
  * that rule id.  virtest itself prints the unit, parses it again and prints it a second time: print-parse-print
  * identical (SPEC 11.1).  The case `selftest` is virtest --selftest, the builder API.
  */
+#include "vir/diff-form.h"
 #include "../virtest/virtest.h"
 #include "check.h"
 #include "collector.h"
@@ -137,7 +138,11 @@ char *judge_unit(const VirCases *v, const char *rel)
     char *text = file_text(path, &length);
     if (!text)
         return text_format("cannot read %s", path);
+    bool diff_form = false;
+    text = vir::diff_form_expand(text, &length, &diff_form);
     const char *want = expected_text(text, length);
+    if (v->bless && diff_form)
+        return text_dup("in diff form: edit the + lines");
     if (v->bless) {
         if (chdir(v->directory))
             return text_dup("cannot enter the test directory");
