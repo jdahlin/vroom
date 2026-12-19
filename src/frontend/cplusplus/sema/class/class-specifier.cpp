@@ -289,7 +289,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
-    for (auto f = u.index() + 1; f.index() < entity_table.size(); f++) {
+    for (sema::Declared f : declared_after(u)) {
         const Entity &member = entity_table[f];
         if (member.enclosing == u && member.kind == Entity::Kind::Variable &&
             !member.nonstatic_member)

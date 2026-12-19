@@ -1358,8 +1358,7 @@ bool SemanticAnalysis::invented_pack(SyntaxRef seq) const
 bool SemanticAnalysis::invented_parameter_type(SyntaxRef seq,
                                                QualifiedType &type) const
 {
-    Optional<sema::Declared> e =
-        declared_or_none(lookup(invented_parameter_name(seq)));
+    Optional<sema::Declared> e = lookup(invented_parameter_name(seq));
     if (!e || entity_table[e.value()].kind != Entity::Kind::TypedefName)
         return false;
     type = entity_table[e.value()].type;

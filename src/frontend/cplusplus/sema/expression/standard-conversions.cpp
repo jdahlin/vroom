@@ -366,6 +366,22 @@ SemanticAnalysis::as_enumeration(EntityIndex e) const
 }
 
 Optional<sema::Enumeration>
+SemanticAnalysis::as_enumeration(sema::Declared d) const
+{
+    if (d.entity().kind != Entity::Kind::Enumeration)
+        return none_value;
+    return sema::Enumeration(sema::indexed, d);
+}
+
+Optional<sema::Enumeration>
+SemanticAnalysis::as_enumeration(Optional<sema::Declared> d) const
+{
+    if (!d)
+        return none_value;
+    return as_enumeration(d.value());
+}
+
+Optional<sema::Enumeration>
 SemanticAnalysis::as_enumeration(QualifiedType t) const
 {
     const struct Type &record = type_table[t.unqualified()];

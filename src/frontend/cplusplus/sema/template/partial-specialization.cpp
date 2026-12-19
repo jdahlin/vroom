@@ -652,8 +652,7 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
                 fixed = fundamental_of(base.type);
             }
         }
-        const EnumProperties &was =
-            as_enumeration(index_of(member))->properties();
+        const EnumProperties &was = as_enumeration(member)->properties();
         if ((was.kind == EnumKind::Scoped) != scoped || !was.fixed_underlying ||
             was.underlying != fixed) {
             result = ill_formed_at_token(id,

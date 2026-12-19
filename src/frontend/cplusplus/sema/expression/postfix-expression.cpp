@@ -259,7 +259,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     } else {
         ExpressionMeaning e;
         SubstitutionMark before = mark_substitution();
-        size_t entities_before = entity_table.size();
+        const EntityMark entities_before = entity_mark();
         unevaluated++;
         unevaluated_operator++;
         AnalysisResult r = AnalysisResult::WellFormed;
@@ -288,7 +288,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                analysed again, which would double per level: its node
                says what noexcept asks) */
             if (outermost) {
-                if (entity_table.size() != entities_before ||
+                if (entities_created_after(entities_before) ||
                     !undo_substitution(before))
                     return not_supported_because(
                         n, "expr.typeid",

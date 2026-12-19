@@ -230,7 +230,7 @@ inline bool Enumerator::is_same_constant_as(Declared other) const
 
 inline Optional<Enumeration> Declared::as_enumeration() const
 {
-    return current_analysis().as_enumeration(id);
+    return current_analysis().as_enumeration(*this);
 }
 
 inline Optional<Enumerator> Declared::as_enumerator() const
