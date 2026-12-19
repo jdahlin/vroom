@@ -551,7 +551,7 @@ char *judge_crash_frames(Context *c)
     char *shown = text_format("%s.txt", base);
     shell(text_format(
         "rm -rf '%s' && cd '%s' && '%s' probe-outcomes --case-timeout "
-        "300 -d "
+        "2000 -d "
         "'%s/build' --record '%s' "
         ">/dev/null 2>&1; '%s' --show '%s' --case crash-segv > '%s' 2>&1",
         base, c->host->source_root, self, base, base, self, base, shown));

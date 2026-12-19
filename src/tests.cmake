@@ -268,9 +268,12 @@ if(vtest_dep)
   vtest_suite(c2y-cache "x86;vtest;fast" c2y-cache -d ${OUT}/vtest-out/c2y-cache)
   # the caches choose their mode once per process: replay is a named run (bin/vtest/run-definitions.cpp), whose step
   # starts without the inherited switches and with its own
-  add_test(NAME c2y-cache-replay COMMAND ${OUT}/vtest --run cache-replay -j ${JOBS} --record ${OUT}/test-results/c2y-cache-replay
-           WORKING_DIRECTORY "${SRC}/..")
-  set_tests_properties(c2y-cache-replay PROPERTIES LABELS "x86;vtest;fast" TIMEOUT 1800 PROCESSORS ${JOBS})
+  # (a named run starts a process per step: the supervisor is not built for Windows)
+  if(NOT MSVC)
+    add_test(NAME c2y-cache-replay COMMAND ${OUT}/vtest --run cache-replay -j ${JOBS} --record ${OUT}/test-results/c2y-cache-replay
+             WORKING_DIRECTORY "${SRC}/..")
+    set_tests_properties(c2y-cache-replay PROPERTIES LABELS "x86;vtest;fast" TIMEOUT 1800 PROCESSORS ${JOBS})
+  endif()
   vtest_suite(vlink-bad "x86;vtest;fast" vlink-bad -d ${OUT}/vtest-out/vlink-bad)
   vtest_suite(vlink-pe-bad "x86;vtest;fast" vlink-pe-bad -d ${OUT}/vtest-out/vlink-pe-bad)
   vtest_suite(embed-search "x86;vtest;fast" embed-search -d ${OUT}/vtest-out/embed-search)
