@@ -35,7 +35,7 @@ struct ViewRow {
     const char *fields;
 };
 
-constexpr std::array<ViewRow, 76> views = {{
+constexpr std::array<ViewRow, 77> views = {{
     {.kind = "Constant", .fields = "constant:value"},
     {.kind = "StringLiteral", .fields = ""},
     {.kind = "Entity", .fields = "entity:&a forwarded:?op"},
@@ -134,6 +134,7 @@ constexpr std::array<ViewRow, 76> views = {{
     {.kind = "TryStatement", .fields = "block:a handlers:list"},
     {.kind = "Handler", .fields = "declaration:a block:c caught:type"},
     {.kind = "AssumeStatement", .fields = "condition:a"},
+    {.kind = "CoroutineReturn", .fields = "expression:a"},
     {.kind = "NullStatement", .fields = ""},
     {.kind = "ConditionDeclaration", .fields = "declaration:a condition:b"},
     {.kind = "FunctionBody",

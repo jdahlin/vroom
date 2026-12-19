@@ -589,8 +589,25 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                       "function may be inaccessible"));
         }
     }
+    /* [dcl.fct.def.coroutine]/5: a coroutine's parameter copies and the
+       promise's constructor arguments name every parameter, an unnamed
+       one too */
+    if (entity_table[f].coroutine && result == AnalysisResult::WellFormed) {
+        TypeIndex ft = entity_table[f].type.unqualified();
+        size_t declared = type_table[ft].parameter_count;
+        size_t implicit = parameter_entities.size() - declared;
+        for (size_t i = 0; i < declared; i++)
+            if (!parameter_entities[implicit + i]) {
+                /* (a copy: the table may move) */
+                QualifiedType t = type_table.parameters(ft)[i];
+                EntityIndex e = make_automatic_variable(parameters, 0, t);
+                parameter_entities[implicit + i] = e.index();
+            }
+    }
     if (entity_table[f].coroutine && result == AnalysisResult::WellFormed)
-        result = worse(result, coroutine_parts(definition, f));
+        result = worse(result, coroutine_parts(definition, f,
+                                               {parameter_entities.data(),
+                                                parameter_entities.size()}));
     /* the function's semantic tree: its outermost block and parameters */
     SemanticIndex body =
         statement_node(SemanticNode::Kind::FunctionBody, first_token(compound),

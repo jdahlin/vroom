@@ -172,12 +172,13 @@ AnalysisResult SemanticAnalysis::await_awaiter(SyntaxRef n, TokenIndex at,
     SemanticIndex declaration = {};
     ExpressionMeaning variable;
     ExpressionMeaning source = awaiter;
-    VTRY_SET(r, exposition_variable(
-                    n, at, source,
-                    QualifiedType::make(
-                        type_table.rvalue_reference_to(placeholder_type(false)),
-                        cv_none),
-                    false, declaration, variable));
+    /* (a prvalue: the awaiter itself; any other: a reference to it) */
+    QualifiedType variable_type = placeholder_type(false);
+    if (awaiter.category != ValueCategory::Prvalue)
+        variable_type = QualifiedType::make(
+            type_table.rvalue_reference_to(placeholder_type(false)), cv_none);
+    VTRY_SET(r, exposition_variable(n, at, source, variable_type, false,
+                                    declaration, variable));
     auto intern = [&](const char *name) {
         return tokens.files.identifiers.intern(name, strlen(name)) + 1;
     };
@@ -227,7 +228,9 @@ AnalysisResult SemanticAnalysis::await_awaiter(SyntaxRef n, TokenIndex at,
  * ([stmt.return.coroutine]/3) p.return_void() if it has it.  Whether the body
  * ends without one is not told: return_void is made when the promise has it.
  */
-AnalysisResult SemanticAnalysis::coroutine_parts(SyntaxRef n, EntityIndex f)
+AnalysisResult
+SemanticAnalysis::coroutine_parts(SyntaxRef n, EntityIndex f,
+                                  CheckedSpan<const uint32_t> parameters)
 {
     CoroutineRecord record;
     record.function = f;
@@ -235,6 +238,69 @@ AnalysisResult SemanticAnalysis::coroutine_parts(SyntaxRef n, EntityIndex f)
     VTRY(r, coroutine_promise(n, promise));
     record.promise = promise.type;
     TokenIndex at = n.first_token();
+    /* the promise object: a variable of the frame, default-initialized
+       ([dcl.fct.def.coroutine]/5: a constructor taking the parameters is
+       not tried yet) */
+    {
+        const sema::Variable v =
+            make_automatic_variable(current_scope, 0, promise.type);
+        bool constructed = false;
+        /* /5: "If a viable constructor is found" taking the parameters as
+           lvalues, it is used, otherwise the default constructor */
+        bool with_parameters = false;
+        if (!parameters.empty()) {
+            OwnedArray<ExpressionMeaning> arguments;
+            bool named = true;
+            const uint32_t declared_count =
+                type_table[entity_table[f].type.unqualified()].parameter_count;
+            const uint32_t implicit = parameters.size() - declared_count;
+            if (implicit) {
+                /* [dcl.fct.def.coroutine]/4: *this first */
+                ExpressionMeaning self;
+                AnalysisResult th = this_object(at, self);
+                if (th != AnalysisResult::WellFormed)
+                    named = false;
+                else
+                    arguments.append(self);
+            }
+            for (uint32_t index = implicit; index < parameters.size() && named;
+                 index++) {
+                uint32_t p = parameters[index];
+                ExpressionMeaning one;
+                AnalysisResult got = AnalysisResult::IllFormed;
+                if (p)
+                    got = named_entity(at, declared_of(EntityIndex(p)), one,
+                                       false);
+                if (!p || got != AnalysisResult::WellFormed) {
+                    named = false;
+                    break;
+                }
+                arguments.append(one);
+            }
+            if (named) {
+                InitializedValue value;
+                VTRY(tried, try_substitution(
+                                [&]() {
+                                    AnalysisResult cr = construct(
+                                        n, promise.type, arguments, {}, value);
+                                    return cr;
+                                },
+                                with_parameters));
+                if (with_parameters) {
+                    entity_table[v].definition = value.node;
+                    constructed = true;
+                }
+            }
+        }
+        if (!with_parameters) {
+            VTRY_SET(r, default_initialize_variable(n, v, promise.type, false,
+                                                    constructed));
+        }
+        record.promise_variable = v.index();
+        record.promise_declaration =
+            statement_node(SemanticNode::Kind::DeclarationStatement, at,
+                           v.index(), entity_table[v].definition);
+    }
     auto intern = [&](const char *name) {
         return tokens.files.identifiers.intern(name, strlen(name)) + 1;
     };

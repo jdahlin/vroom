@@ -3656,9 +3656,14 @@ class SemanticAnalysis
         QualifiedType promise;
         SemanticIndex get_return_object, initial_suspend, final_suspend;
         SemanticIndex unhandled_exception, return_void;
+        /* the promise: a variable of the function (default-initialized) and
+           its declaration statement, kept in the coroutine's frame */
+        EntityIndex promise_variable;
+        SemanticIndex promise_declaration;
     };
     OwnedArray<CoroutineRecord> coroutine_records;
-    AnalysisResult coroutine_parts(SyntaxRef n, EntityIndex f);
+    AnalysisResult coroutine_parts(SyntaxRef n, EntityIndex f,
+                                   CheckedSpan<const uint32_t> parameters);
     /* the static data members a constexpr declaration at namespace scope
        defines or redeclares ([depr.static.constexpr]/1): emitted weak,
        whether used or not */

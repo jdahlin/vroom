@@ -280,6 +280,10 @@ SEMANTIC_KIND(Handler, "handler")
    bool; not evaluated by code, a false value in a constant evaluation is
    not constant (dcl.attr.assume/2) */
 SEMANTIC_KIND(AssumeStatement, "assume_statement")
+/* [stmt.return.coroutine]/2: expression: the promise's return_void() or
+   return_value(e) call; then the scope's variables are destroyed and the
+   coroutine goes to its final suspend point */
+SEMANTIC_KIND(CoroutineReturn, "coroutine_return")
 /* ; */
 SEMANTIC_KIND(NullStatement, "null_statement")
 /* a condition that declares: a: the declaration_statement, b: its

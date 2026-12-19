@@ -47,8 +47,7 @@ SemanticAnalysis::coroutine_return_statement(CoroutineReturnStatement n,
         uint32_t name = tokens.files.identifiers.intern("return_void", 11) + 1;
         VTRY_SET(r, range_call(n, at, promise, name, true, call));
     }
-    built = statement_node(SemanticNode::Kind::ExpressionStatement, at,
-                           call.node, 0, 1);
+    built = statement_node(SemanticNode::Kind::CoroutineReturn, at, call.node);
     return AnalysisResult::WellFormed;
 }
 

@@ -558,6 +558,11 @@ struct TreeChecker {
             child(n, node.as<SemanticNode::Kind::Await>().resume(),
                   TreeSort::Expression, false, "resume");
             break;
+        case SemanticNode::Kind::CoroutineReturn:
+            child(n,
+                  node.as<SemanticNode::Kind::CoroutineReturn>().expression(),
+                  TreeSort::Expression, false, "expression");
+            break;
         case SemanticNode::Kind::CoroutineHandle:
         case SemanticNode::Kind::CoroutinePromise:
         case SemanticNode::Kind::ExceptionObject:
