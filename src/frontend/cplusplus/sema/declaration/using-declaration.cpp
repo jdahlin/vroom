@@ -1336,19 +1336,37 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     /* [basic.scope.hiding]/2: a variable or function a using-declaration
        names hides the class or enumeration the name has in the block: kept
        for the lookups that ignore non-type names */
-    if (!scope.namespace_scope() &&
-        entity_table[scope].kind != Entity::Kind::ClassType &&
-        (prior_kind == Entity::Kind::ClassType ||
+    if ((prior_kind == Entity::Kind::ClassType ||
          prior_kind == Entity::Kind::Enumeration) &&
-        (kind == Entity::Kind::Variable || kind == Entity::Kind::Function) &&
+        (kind == Entity::Kind::Variable || kind == Entity::Kind::Function ||
+         kind == Entity::Kind::Enumerator) &&
         !entity_table[e].details().hidden_type &&
-        entity_table.bound_by_using(scope, name)) {
+        (entity_table.bound_by_using(scope, name) ||
+         entity_table[prior].enclosing == scope)) {
         UsingHiddenType h;
         h.scope = scope;
         h.name = name;
         h.hidden = declared_of(prior);
         using_hidden_types.append(h);
         entity_table.bind(scope, name, e, true);
+        used(t, e);
+        return AnalysisResult::WellFormed;
+    }
+    /* [basic.scope.hiding]/2: the class or enumeration a using-declaration
+       names is hidden by the variable, function or enumerator the scope has
+       already (clang accepts either order) */
+    if ((kind == Entity::Kind::ClassType ||
+         kind == Entity::Kind::Enumeration) &&
+        (prior_kind == Entity::Kind::Variable ||
+         prior_kind == Entity::Kind::Function ||
+         prior_kind == Entity::Kind::Enumerator) &&
+        !entity_table[prior].details().hidden_type &&
+        !using_hidden_type_of(scope, name)) {
+        if (entity_table[prior].enclosing == scope)
+            entity_table.set(entity_table[prior], &EntityDetails::hidden_type,
+                             e);
+        else
+            hide_type_by_using(scope, name, declared_of(e));
         used(t, e);
         return AnalysisResult::WellFormed;
     }

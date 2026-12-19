@@ -9655,6 +9655,14 @@ class SemanticAnalysis
         uint32_t name = 0;
     };
     OwnedArray<UsingHiddenType> using_hidden_types;
+    /* [basic.scope.hiding]/2: the class or enumeration declared after the
+       using-declaration's hider of its name in scope */
+    void hide_type_by_using(sema::Scope scope, uint32_t name,
+                            sema::Declared hidden)
+    {
+        using_hidden_types.append(
+            {.scope = scope, .hidden = hidden, .name = name});
+    }
     /* the using-declarations of class scopes that name an enumerator or, as a
        using-enum-declaration, an enumeration: a declaration's identity is
        not the names it introduced (using_declared_once) */

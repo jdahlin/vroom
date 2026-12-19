@@ -286,7 +286,11 @@ inline void EnumerationDeclaration::declare_in(Scope scope, SyntaxRef node,
                                                Optional<Declared> hider) const
 {
     add_declaration(node);
-    if (hider)
+    if (hider && scope.bound_by_using(name()))
+        /* the hider is a using-declaration's, shared with its own scope:
+           the scope's binding keeps what it hides */
+        writer->hide_type_by_using(scope, name(), *this);
+    else if (hider)
         writer->declaration_of(hider.value()).declare_hidden_type(*this);
     else if (name())
         bind_in(scope);

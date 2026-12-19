@@ -579,6 +579,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        base-clause ([class.pre]/1's grammar: class-head: class-key
        attribute-specifier-seq_opt base-clause_opt) */
     bool unnamed = head_count == 1 || head_children[1].base_clause();
+    /* a using-declaration's variable, function or enumerator hides the class */
+    bool using_hider = false;
     /* class-head-name: nested-name-specifier_opt class-name */
     TokenIndex head_name = 0;
     SyntaxRef head_qualifier = 0;
@@ -985,6 +987,17 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         id = head_name;
         name = tokens.identifier(id);
         c = entity_table.find(scope, name);
+        /* [basic.scope.hiding]/2: a variable, function or enumerator a
+           using-declaration brought into the scope hides the class defined
+           here (in either order, clang): the class is the one the name
+           hides, if there is one already */
+        if (c && entity_table.bound_by_using(scope, name) &&
+            (entity_table[c].kind == Entity::Kind::Variable ||
+             entity_table[c].kind == Entity::Kind::Function ||
+             entity_table[c].kind == Entity::Kind::Enumerator)) {
+            using_hider = true;
+            c = index_of(using_hidden_type_of(scope, name));
+        }
         /* a name a using-declaration brought into the scope: the class
            defined would conflict with it or, as a Microsoft extension,
            define the class it names */
@@ -1108,6 +1121,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         if (hider)
             entity_table.set(entity_table[hider], &EntityDetails::hidden_type,
                              c);
+        else if (using_hider)
+            using_hidden_types.append(
+                {.scope = scope, .hidden = declared_of(c), .name = name});
         else
             entity_table.bind(scope, name, c);
     }

@@ -65,6 +65,13 @@ inline PriorDeclaration Scope::prior_declaration(uint32_t name) const
     if (held->hides_type_name()) {
         found.hider = held->declaration();
         found.type_name = held->hidden_type();
+    } else if (held->introduced_by_using() &&
+               held->declaration().hides_type_name()) {
+        /* a variable, function or enumerator a using-declaration brought
+           here hides the class or enumeration declared next
+           ([basic.scope.hiding]/2) */
+        found.hider = held->declaration();
+        found.type_name = {};
     }
     return found;
 }
