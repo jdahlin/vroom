@@ -1841,7 +1841,10 @@ SemanticAnalysis::member_definition_lookup_id(const TemplateMemberDefinition &o,
     if (name &&
         syntax_parser.keyword_of(tokens[name]) == StandardKeyword::Operator &&
         name + 1 < o.definition.end_token() &&
-        tokens[name + 1].kind == TokenKind::OperatorOrPunctuator) {
+        (tokens[name + 1].kind == TokenKind::OperatorOrPunctuator ||
+         (tokens[name + 1].kind == TokenKind::Keyword &&
+          syntax_parser.keyword_of(tokens[name + 1]) ==
+              StandardKeyword::CoAwait))) {
         op = name;
     } else if (name) {
         /* (a conversion function is entered under the keyword's name) */
@@ -1853,6 +1856,12 @@ SemanticAnalysis::member_definition_lookup_id(const TemplateMemberDefinition &o,
                 StandardKeyword::Operator)
             op = nested.end_token();
     }
+    /* [over.oper]/1, [expr.await]: operator co_await, named by the keyword
+       (operator_function_id) */
+    if (op && op + 1 < o.definition.end_token() &&
+        tokens[op + 1].kind == TokenKind::Keyword &&
+        syntax_parser.keyword_of(tokens[op + 1]) == StandardKeyword::CoAwait)
+        return operator_identifier(" co_await", 9);
     if (!op || op + 1 >= o.definition.end_token() ||
         tokens[op + 1].kind != TokenKind::OperatorOrPunctuator)
         return 0;
