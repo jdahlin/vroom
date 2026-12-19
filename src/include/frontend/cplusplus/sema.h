@@ -4708,11 +4708,15 @@ class SemanticAnalysis
        both the using-directive and the nominated namespace" */
     sema::Scope common_namespace(sema::Scope a, sema::Scope b) const;
     /* record a use of a name lookup resolved (name_uses) */
-    void used(TokenIndex at, EntityIndex e)
+    void used(TokenIndex at, std::same_as<EntityIndex> auto e)
+    {
+        used(at, declared_or_none(e));
+    }
+    void used(TokenIndex at, Optional<sema::Declared> e)
     {
         NameUse u;
         u.at = at;
-        u.entity = declared_or_none(e);
+        u.entity = e;
         u.declaration = current_declaration;
         note_use_of(at);
         name_uses.append(u);

@@ -671,7 +671,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 "a using of a template name already bound otherwise");
         if (!prior)
             entity_table.bind(current_scope, name, index_of(held), true);
-        used(t, index_of(held));
+        used(t, held);
         return AnalysisResult::WellFormed;
     }
     /* [namespace.udecl]/1, /3: a base's member class or alias template
@@ -708,7 +708,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 using_accesses.append({.member = held.value(),
                                        .c = defining_class.value(),
                                        .access = declaration_access});
-            used(t, index_of(held));
+            used(t, held);
             return AnalysisResult::WellFormed;
         }
     }
@@ -839,7 +839,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                         {.name = prior, .function = imported.function});
             }
         }
-        used(t, index_of(held));
+        used(t, held);
         return AnalysisResult::WellFormed;
     }
     if (found.unknown && is_namespace(declared_or_none(q.entity)) &&

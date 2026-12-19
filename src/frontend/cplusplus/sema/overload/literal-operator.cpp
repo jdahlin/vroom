@@ -463,7 +463,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     AnalysisResult r = call_function(
         current_declaration, t, function_of(index_of(chosen)), arguments, m);
     if (r == AnalysisResult::WellFormed)
-        used(t, index_of(chosen));
+        used(t, chosen);
     return r;
 }
 
