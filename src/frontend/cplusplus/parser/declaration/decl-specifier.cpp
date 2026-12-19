@@ -798,6 +798,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                             expression or declarator-id, so the type-name,
                             N::T x;, whose lookup is analysis's) */
                          (length > 1 && at_identifier(length)) ||
+                         /* (or a cv-qualifier: N::T const x;, which no
+                            expression has either) */
+                         (length > 1 &&
+                          (at(StandardKeyword::Const, length) ||
+                           at(StandardKeyword::Volatile, length)) &&
+                          (facts.type_specifier_seq ||
+                           at_identifier(length + 1))) ||
                          (facts.count > 0 && length > 1 &&
                           (facts.type_specifier_seq ||
                            !at(PreprocessingOpOrPunc::LeftParenthesis,
