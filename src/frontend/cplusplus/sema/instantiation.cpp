@@ -557,7 +557,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
             "function or variable instantiations nested 1024 deep or more, "
             "or the stack nearly exhausted");
     EntityIndex template_entity =
-        instantiations.at_index(index).template_entity;
+        index_of(instantiations.at_index(index).template_entity);
     const FunctionTemplate ft =
         function_templates[entity_table[template_entity].template_record];
     size_t unsupported_before = unsupported.size();
@@ -988,7 +988,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
     ClassMatchingScope matching_scope(class_matchings, class_template,
                                       {arguments, count});
     InstantiationRecord record;
-    record.template_entity = ft.entity;
+    record.template_entity = declared_or_none(ft.entity);
     /* [temp.class.spec.match]: the definition instantiated, the
        primary's or a specialization's */
     uint32_t pattern = 0;
@@ -1283,7 +1283,8 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
             instantiations.at_index(outer_index);
         for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
             const TemplateMemberDefinition o = template_member_definitions[m];
-            if (index_of(o.template_entity) != outer_rec.template_entity ||
+            if (index_of(o.template_entity) !=
+                    index_of(outer_rec.template_entity) ||
                 o.pattern != outer_rec.pattern || !o.inner || o.member_class ||
                 o.definition.is(SyntaxKind::SimpleDeclaration))
                 continue;
@@ -1331,7 +1332,7 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
         return;
     for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
         const TemplateMemberDefinition o = template_member_definitions[m];
-        if (index_of(o.template_entity) != record.template_entity ||
+        if (index_of(o.template_entity) != index_of(record.template_entity) ||
             o.pattern != record.pattern)
             continue;
         TokenIndex name = 0;
@@ -1434,7 +1435,7 @@ AnalysisResult SemanticAnalysis::choose_pattern(SyntaxRef at, uint32_t index)
 {
     const InstantiationRecord x = instantiations.at_index(index);
     TemplateRef class_template =
-        class_template_of(declared_or_none(x.template_entity));
+        class_template_of(declared_or_none(index_of(x.template_entity)));
     OwnedArray<TemplateArgument> arguments;
     for (const auto &argument :
          template_arguments.run(x.first_argument, x.argument_count))
@@ -1517,7 +1518,7 @@ SemanticAnalysis::define_class_instantiation(SyntaxRef at, uint32_t index,
         entity_table[c].kind == Entity::Kind::ClassType)
         for (uint32_t m = 0; m < template_member_definitions.size(); m++)
             if (index_of(template_member_definitions[m].template_entity) ==
-                    record.template_entity &&
+                    index_of(record.template_entity) &&
                 template_member_definitions[m].pattern == record.pattern)
                 /* the outcome is kept on the member and its refusals */
                 (void)defer_or_define_member(m, index);
@@ -2386,7 +2387,8 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             uint32_t index = pending_definitions[next_definition];
             if (!instantiations.at_index(index).pending)
                 continue;
-            EntityIndex t = instantiations.at_index(index).template_entity;
+            EntityIndex t =
+                index_of(instantiations.at_index(index).template_entity);
             const FunctionTemplate ft =
                 function_templates[entities[t].template_record];
             if (!at_end && !instantiable_early(ft.declaration))
@@ -2721,7 +2723,7 @@ bool SemanticAnalysis::specialization_template_name(
         return false;
     named = declared_or_none(entity_index_in(a.value));
     if (a.template_entity) {
-        named = declared_or_none(a.template_entity);
+        named = declared_or_none(index_of(a.template_entity));
         parameter = static_cast<uint32_t>(a.value) + 1;
     }
     return true;

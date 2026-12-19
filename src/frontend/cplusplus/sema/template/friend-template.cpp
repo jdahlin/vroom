@@ -427,7 +427,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
     auto added = (member_friends.size() - 1);
     for (uint32_t i = 0; i < instantiations.size(); i++) {
         EntityIndex s = instantiations.at_index(i).specialization;
-        if (instantiations.at_index(i).template_entity ==
+        if (index_of(instantiations.at_index(i).template_entity) ==
                 index_of(f.template_entity) &&
             s && entity_table[s].kind == Entity::Kind::ClassType &&
             entity_table[s].defined)
@@ -447,8 +447,8 @@ void SemanticAnalysis::member_friends_of(sema::Class s, bool complete)
     uint32_t i = entity_table[s].instantiation.number();
     if (!i || member_friends.empty())
         return;
-    EntityIndex t =
-        instantiations[InstantiationRef::from_number(i)].template_entity;
+    EntityIndex t = index_of(
+        instantiations[InstantiationRef::from_number(i)].template_entity);
     for (uint32_t k = 0; k < member_friends.size(); k++)
         if (index_of(member_friends[k].template_entity) == t &&
             member_friends[k].member.is(SyntaxKind::ElaboratedTypeSpecifier) !=
@@ -628,8 +628,8 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
         if (!i || entity_table[k].kind != Entity::Kind::ClassType)
             continue;
         /* the primary template's record: its parameters' names */
-        EntityIndex te =
-            instantiations[InstantiationRef::from_number(i)].template_entity;
+        EntityIndex te = index_of(
+            instantiations[InstantiationRef::from_number(i)].template_entity);
         for (uint32_t r = template_record(template_name_or_none(te)).number();
              r; r = templates_by_entity.after(r)) {
             const FunctionTemplate &t =

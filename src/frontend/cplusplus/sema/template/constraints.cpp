@@ -1542,7 +1542,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                      static_cast<uint64_t>(a.type.cv().raw()) << 8);
         words.append(a.type.unqualified().index());
         words.append(a.value);
-        words.append(a.template_entity.index());
+        words.append(index_of(a.template_entity).index());
         words.append(a.count);
     }
     uint32_t key = common::hash_bytes(object_bytes(words.data()),

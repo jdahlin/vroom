@@ -364,7 +364,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
         } else {
             a.kind = TemplateArgument::KindT::Value;
             a.type = entity_table[pe].type;
-            a.template_entity = index_of(pe);
+            a.template_entity = declared_or_none(index_of(pe));
             a.value = i;
         }
         own_arguments.append(a);

@@ -1472,7 +1472,7 @@ void SemanticAnalysis::record_renamed_parameters(
         if (d.definition == o.definition && d.member_of == x.specialization)
             return;
     const sema::ScopeDeclaration scope =
-        new_block_scope(declaring_scope(x.template_entity));
+        new_block_scope(declaring_scope(index_of(x.template_entity)));
     auto parameters =
         template_parameter_entities.run(o.first_parameter, of.parameter_count);
     auto arguments = template_arguments.run(first, of.parameter_count);
@@ -2076,7 +2076,7 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
          k; k = instantiations_of_templates().after(k)) {
         const InstantiationRecord &y =
             instantiations[InstantiationRef::from_number(k)];
-        if (y.template_entity != index_of(m.template_entity) ||
+        if (index_of(y.template_entity) != index_of(m.template_entity) ||
             y.pattern != m.pattern || !y.specialization || y.defining ||
             entity_table[y.specialization].kind != Entity::Kind::ClassType ||
             !entity_table[y.specialization].defined)
@@ -2132,7 +2132,7 @@ void SemanticAnalysis::bind_renamed_parameters(const FunctionTemplate &f,
 {
     for (uint32_t k = 0; k < instantiations.size(); k++) {
         const InstantiationRecord &x = instantiations.at_index(k);
-        if (x.template_entity != f.entity ||
+        if (index_of(x.template_entity) != f.entity ||
             x.argument_count != f.parameter_count || !x.scope)
             continue;
         for (uint32_t i = 0; i < x.argument_count; i++)
@@ -2364,8 +2364,8 @@ bool SemanticAnalysis::member_template_specialized(TemplateRef t) const
     EntityIndex e = function_templates[t].entity;
     for (uint32_t k = instantiations_of_templates().first(e); k;
          k = instantiations_of_templates().after(k))
-        if (instantiations[InstantiationRef::from_number(k)].template_entity ==
-            e)
+        if (index_of(instantiations[InstantiationRef::from_number(k)]
+                         .template_entity) == e)
             return true;
     return false;
 }

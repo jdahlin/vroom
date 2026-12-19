@@ -1091,8 +1091,9 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
         if (g.implicit_guide) {
             if (k->kind == Type::Kind::Dependent) {
                 uint32_t i = entity_table[k->entity].instantiation.number();
-                if (!i || instantiations[InstantiationRef::from_number(i)]
-                                  .template_entity != primary)
+                if (!i ||
+                    index_of(instantiations[InstantiationRef::from_number(i)]
+                                 .template_entity) != primary)
                     continue;
                 /* a constructor template naming the template with another
                    parameter than the class's first leaves that one
@@ -1122,8 +1123,8 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
             uint32_t i = entity_table[k->entity].instantiation.number();
             if (i) {
                 EntityIndex other =
-                    instantiations[InstantiationRef::from_number(i)]
-                        .template_entity;
+                    index_of(instantiations[InstantiationRef::from_number(i)]
+                                 .template_entity);
                 /* (the argument's class and its bases, by a worklist) */
                 bool among = false;
                 OwnedArray<EntityIndex> work;
@@ -1134,7 +1135,8 @@ bool SemanticAnalysis::copy_candidate_wins(TemplateRef ct,
                     const sema::Class w = class_of(work[next]);
                     const Entity &wc = entity_table[w];
                     if (wc.instantiation &&
-                        instantiations[wc.instantiation].template_entity ==
+                        index_of(
+                            instantiations[wc.instantiation].template_entity) ==
                             other)
                         among = true;
                     for (sema::Base base : w.bases()) {

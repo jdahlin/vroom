@@ -495,7 +495,8 @@ AnalysisResult SemanticAnalysis::declare_variable_rules(
                implicitly instantiated when an object of it is defined */
             uint32_t k =
                 declared_of(record.entity).entity().instantiation.index();
-            EntityIndex t = instantiations.at_index(k).template_entity;
+            EntityIndex t =
+                index_of(instantiations.at_index(k).template_entity);
             TemplateRef ct = declared_of(t).entity().template_record;
             if (ct && !instantiations.at_index(k).defining) {
                 Optional<sema::Declared> done = declared_or_none(record.entity);

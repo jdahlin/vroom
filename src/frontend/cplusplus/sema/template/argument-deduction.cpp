@@ -536,8 +536,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     entity_table[y.template_entity].kind ==
                         Entity::Kind::DependentValue &&
                     distinct_dependent_structures(
-                        declared_of(x.template_entity),
-                        declared_of(y.template_entity)))
+                        declared_of(index_of(x.template_entity)),
+                        declared_of(index_of(y.template_entity))))
                     return false;
                 continue;
             }
@@ -678,11 +678,11 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 return false;
             if (set[i]) {
                 if (deduced[i].kind != TemplateArgument::KindT::Value ||
-                    deduced[i].template_entity != ar.entity)
+                    index_of(deduced[i].template_entity) != ar.entity)
                     return false;
             } else {
                 deduced[i].kind = TemplateArgument::KindT::Value;
-                deduced[i].template_entity = ar.entity;
+                deduced[i].template_entity = declared_or_none(ar.entity);
                 set[i] = true;
             }
         } else if (pr.entity && ar.entity && exact) {
@@ -923,7 +923,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     element.kind = TemplateArgument::KindT::Pack;
                     element.count = UINT32_MAX;
                     element.value = entity_table[ae].value;
-                    element.template_entity = ae;
+                    element.template_entity = declared_or_none(ae);
                 } else {
                     element.type = ap[i];
                 }
