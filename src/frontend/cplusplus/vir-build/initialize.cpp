@@ -475,7 +475,7 @@ bool Emitter::bind_aggregate_this(const SemanticNode &n)
     if (!aggregate_object)
         return refuse("a default member initializer with no aggregate object");
     Local self;
-    self.entity = a.declared_or_none(n.entity_b());
+    self.entity = n.declared_or_none_b();
     self.place = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
     b->store(self.place, aggregate_object);
     locals.append(self);
@@ -710,7 +710,7 @@ bool Emitter::constant_table_pointer(const Address &x, sema::Class k,
 bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
 {
     auto construct_node = n.as<SemanticNode::Kind::Construct>();
-    EntityIndex ctor = n.entity_b();
+    sema::Function ctor = n.function_b();
     const Entity &f = a.entity_table[ctor];
     /* [expr.const]/13: its object is a value, no call is made */
     if (f.immediate)
@@ -767,9 +767,9 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
         return refuse("a zero-initialized base with virtual bases");
     SymbolIndex symbol;
     if (vtt.id)
-        symbol = r.unit.base_symbol_of(a.function_of(ctor));
+        symbol = r.unit.base_symbol_of(ctor);
     else
-        symbol = r.unit.special_symbol_of(a.function_of(ctor));
+        symbol = r.unit.special_symbol_of(ctor);
     if (!symbol)
         return refuse("a constructor without a symbol");
     pending_structor = true;

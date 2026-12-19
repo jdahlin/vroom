@@ -78,7 +78,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         return call_symbol(callee, function_type,
                            record(function_type).non_throwing, {}, items, into);
     }
-    EntityIndex e = node(named).entity_a();
+    sema::Declared e = node(named).declared_a();
     const Entity &f = a.entity_table[e];
     if (f.kind != Entity::Kind::Function || f.immediate) {
         /* [expr.const]/13: an immediate invocation is its value */
@@ -114,7 +114,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         Name called = {.text = called_name.data(),
                        .length = called_name.size()};
         if (called == "_setjmp" || called == "setjmp") {
-            SymbolIndex setjmp_symbol = r.unit.symbol_of(a.declared_of(e));
+            SymbolIndex setjmp_symbol = r.unit.symbol_of(e);
             if (call_node.arguments_count() != 1 || !setjmp_symbol)
                 return refused("a setjmp of another form");
             NodeList passed = a.semantics.nodes(call_node.arguments_first());
@@ -367,7 +367,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         }
     }
     if (!symbol)
-        symbol = r.unit.symbol_of(a.declared_of(e));
+        symbol = r.unit.symbol_of(e);
     if (!symbol)
         return refused("a callee without a symbol");
     /* [expr.call]/7: the object argument and the arguments are

@@ -796,8 +796,8 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
             /* the binary128 bits the evaluator found, as x87's or
                binary128's own words */
             store_quad(x, w,
-                       a.wide_variable_value(a.variable_of(
-                           node(conversion_node.operand()).entity_a())));
+                       a.wide_variable_value(
+                           node(conversion_node.operand()).variable_a()));
             return true;
         }
         if (v.wide_value) {

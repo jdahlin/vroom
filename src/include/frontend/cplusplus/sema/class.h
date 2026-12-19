@@ -264,6 +264,30 @@ inline sema::Function SemanticNode::function_b() const
 {
     return sema::current_analysis().function_of(entity_b());
 }
+inline sema::Class SemanticNode::class_a() const
+{
+    return sema::current_analysis().class_of(entity_a());
+}
+inline sema::Class SemanticNode::class_b() const
+{
+    return sema::current_analysis().class_of(entity_b());
+}
+inline sema::Field SemanticNode::field_a() const
+{
+    return sema::current_analysis().field_of(entity_a());
+}
+inline sema::Field SemanticNode::field_b() const
+{
+    return sema::current_analysis().field_of(entity_b());
+}
+inline Optional<sema::Field> SemanticNode::field_or_none_a() const
+{
+    return sema::current_analysis().field_or_none(entity_a());
+}
+inline Optional<sema::Field> SemanticNode::field_or_none_b() const
+{
+    return sema::current_analysis().field_or_none(entity_b());
+}
 inline Optional<sema::Declared> SemanticNode::declared_or_none_a() const
 {
     return sema::current_analysis().declared_or_none(entity_a());
