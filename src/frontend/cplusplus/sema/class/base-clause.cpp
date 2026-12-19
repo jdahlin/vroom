@@ -54,9 +54,10 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
           first_element(name.elements()).is(SyntaxKind::NestedNameSpecifier) &&
           first_element(name.elements(1)).is(StandardKeyword::Template) &&
           first_element(name.elements(2)).is(SyntaxKind::SimpleTemplateId)))) {
-        TypeIndex t = 0;
-        Qualifiers cv = cv_none;
-        VTRY(r, qualified_type_name(name, t, cv));
+        const Analysed<QualifiedType> named = qualified_type_name(name);
+        if (named.result() != AnalysisResult::WellFormed)
+            return named.result();
+        TypeIndex t = named.value().unqualified();
         id = last_element(name.elements()).first_token();
         if (type_table[t].kind != Type::Kind::ClassType)
             return not_supported_because(
@@ -887,7 +888,10 @@ SemanticAnalysis::dominant_member(sema::Class c, uint32_t name, bool &proven,
             have_type = true;
         } else
             types_only = false;
-        if (designated || (d.kind == Entity::Kind::None && !own_template) ||
+        /* [class.member.lookup]/3: an imported enumerator designates one
+           declaration. Its identity is already the one stored in e. */
+        if ((designated && !e.as_enumerator()) ||
+            (d.kind == Entity::Kind::None && !own_template) ||
             d.kind == Entity::Kind::TypedefName ||
             (d.kind == Entity::Kind::ClassType && d.instantiation))
             unsure = true;

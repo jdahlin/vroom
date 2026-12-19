@@ -317,6 +317,9 @@ bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
         return false;
     out.at = at;
     if (found.unknown) {
+        /* Lookup can be inconclusive without a held declaration. */
+        if (!found.unknown_entity)
+            return false;
         if (!function_template_of(found.unknown_entity) &&
             !member_function_template_of(found.unknown_entity.value()))
             return false;

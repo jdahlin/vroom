@@ -985,9 +985,9 @@ AnalysisResult SemanticAnalysis::bound_member_call(
            access to the member through it was checked above (a public
            using-declaration of a private base's member template,
            googletest's FlatTuple::Get) */
-        Access using_access = Access::Public;
-        bool by_using = entity_table.bound_by_using_access(
-            index_of(named_in), x.name, using_access);
+        /* [namespace.udecl]/1: whether a using-declaration introduced the
+           name in the class */
+        bool by_using = sema::Scope(named_in.value()).bound_by_using(x.name);
         /* the using-declaration may be in a class between the object's and
            the member's (a public one of ilist's private simple_ilist, from
            a class derived from ilist): the object converts to that class
@@ -996,8 +996,8 @@ AnalysisResult SemanticAnalysis::bound_member_call(
         pending_classes.append(named_in.value());
         for (size_t k = 0; k < pending_classes.size() && !by_using; k++) {
             if (pending_classes[k] != named_in.value())
-                by_using = entity_table.bound_by_using_access(
-                    pending_classes[k], x.name, using_access);
+                by_using =
+                    sema::Scope(pending_classes[k]).bound_by_using(x.name);
             for (sema::Base b : pending_classes[k].bases()) {
                 if (by_using)
                     break;

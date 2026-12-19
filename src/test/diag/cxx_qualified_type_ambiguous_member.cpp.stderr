@@ -1,0 +1,4 @@
+cxx_qualified_type_ambiguous_member.cpp:7:4: error: a name whose member name lookup finds different declarations in base class subobjects that do not hide each other is ambiguous, and the program is ill-formed ([class.member.lookup])
+    7 | C::T x;
+      |    ^
+1 error generated.

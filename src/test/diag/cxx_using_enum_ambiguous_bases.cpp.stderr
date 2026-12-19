@@ -1,0 +1,7 @@
+cxx_using_enum_ambiguous_bases.cpp:14:14: error: a name whose member name lookup finds different declarations in base class subobjects that do not hide each other is ambiguous, and the program is ill-formed ([class.member.lookup])
+   14 | auto x = AB::a;
+      |              ^
+cxx_using_enum_ambiguous_bases.cpp:15:14: error: a name whose member name lookup finds different declarations in base class subobjects that do not hide each other is ambiguous, and the program is ill-formed ([class.member.lookup])
+   15 | auto y = BA::a;
+      |              ^
+2 errors generated.
