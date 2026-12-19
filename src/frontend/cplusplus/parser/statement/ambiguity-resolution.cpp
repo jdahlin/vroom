@@ -159,6 +159,9 @@ bool Parser::call_of_undeclared_name(unsigned ahead)
             befriended = befriended || declared == name;
         if (!befriended)
             return false;
+        /* ([class.friend]/11: a friend function's name is no type, so
+           the statement is a call whatever its arguments, sfr(&y);) */
+        return true;
     }
     for (unsigned i = ahead + 2;; i += 2) {
         unsigned length = 0;
