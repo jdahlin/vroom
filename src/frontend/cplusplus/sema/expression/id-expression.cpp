@@ -221,7 +221,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
        ..., a declaration (or set of declarations) for that name shall be
        in scope at the point where the name appears in the template
        definition": only a variable declared after the template has it */
-    if (!e && found.unknown && found.declared_late && !callee)
+    if (!e && found.declared_late && !callee)
         return ill_formed_at_token(t,
                                    "a name that does not depend on a "
                                    "template-parameter shall be declared "

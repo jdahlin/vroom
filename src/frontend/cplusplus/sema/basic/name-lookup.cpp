@@ -942,6 +942,8 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             r.entity = {};
             r.found_in = scope_at(0);
             horizon_hidden++;
+            /* (a variable named without a call is an error: [temp.res]/10) */
+            r.declared_late = late_variable;
         } else if (late) {
             if (early && functions && collected_names && !r.unknown &&
                 !r.ambiguous)

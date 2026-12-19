@@ -38,7 +38,7 @@ struct arena {
 struct task {
     struct promise_type {
         template <class State, class... Rest>
-        void *operator new(unsigned long size, State &st, Rest &&...)
+        void *operator new(decltype(sizeof(0)) size, State &st, Rest &&...)
         {
             st.allocations++;
             return st.bytes;
@@ -67,8 +67,8 @@ task run(arena &a, int) { co_return; }
 int frees_made;
 struct counted {
     struct promise_type {
-        void *operator new(unsigned long size) { return ::operator new(size); }
-        void operator delete(void *p, unsigned long) noexcept
+        void *operator new(decltype(sizeof(0)) size) { return ::operator new(size); }
+        void operator delete(void *p, decltype(sizeof(0))) noexcept
         {
             frees_made++;
             ::operator delete(p);
