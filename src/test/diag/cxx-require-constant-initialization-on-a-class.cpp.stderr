@@ -1,0 +1,4 @@
+cxx-require-constant-initialization-on-a-class.cpp:1:1: error: require_constant_initialization only applies to variables with static or thread storage duration ([ext.gnu])
+    1 | struct __attribute__((require_constant_initialization)) S {};
+      | ^
+1 error generated.

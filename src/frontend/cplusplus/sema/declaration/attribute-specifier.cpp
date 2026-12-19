@@ -666,8 +666,21 @@ bool SemanticAnalysis::class_head_attributes_without_effect(
 {
     if (c.is_token() || has_visibility_attribute(c))
         return false;
-    if (c.is(SyntaxKind::GnuAttributeSpecifier))
+    if (c.is(SyntaxKind::GnuAttributeSpecifier)) {
+        /* clang's error on a class: it applies to global variables alone */
+        for (TokenIndex t = c.first_token(); t < c.end_token(); t++) {
+            if (tokens[t].kind != TokenKind::Identifier)
+                continue;
+            OwnedBuffer spelling;
+            tokens.spelling(t, spelling.get());
+            const char *name = {};
+            size_t length = 0;
+            attribute_name(spelling, &name, &length);
+            if (name_is(name, length, "require_constant_initialization"))
+                return false;
+        }
         return gnu_attributes_without_effect(c);
+    }
     if (c.is(SyntaxKind::AttributeSpecifier))
         return attributes_without_effect(c);
     if (!c.is(SyntaxKind::AttributeSpecifierSeq))

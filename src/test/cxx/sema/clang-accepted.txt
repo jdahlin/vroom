@@ -4819,7 +4819,6 @@ src/test/cxx/sema/gram/expr.const-bit-cast-indeterminate.cpp:3 -std=c++20
 src/test/cxx/sema/gram/expr.const-non-void-pointer-cast.cpp:2 -std=c++14
 src/test/cxx/sema/gram/expr.const-null-member-ptr-and-freed.cpp:4 -std=c++20
 src/test/cxx/sema/gram/expr.const-placement-void-ptr.cpp:4 -std=c++20
-src/test/cxx/sema/gram/ext.gnu-require-constant-initialization-subjects.cpp:9 -std=c++98
 src/test/cxx/sema/gram/namespace.udecl-access-declaration-dependent.cpp:15 -std=c++98
 src/test/cxx/sema/gram/temp.alias-specialized-or-elaborated-through-template-parameter.cpp:7 -std=c++98 -Wno-c++11-extensions
 src/test/cxx/sema/gram/temp.arg.template-narrowing-non-type-parameter.cpp:7 -std=c++98

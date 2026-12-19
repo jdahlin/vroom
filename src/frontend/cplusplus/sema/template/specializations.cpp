@@ -1457,8 +1457,10 @@ AnalysisResult SemanticAnalysis::variable_specialization(
        explicitly, without an initializer, redeclares it (no rules yet) */
     uint32_t prior = find_instantiation(template_name_or_none(ft.entity),
                                         arguments.data(), count);
-    bool initialized = inner.size() == 3 && DeclarationTail(inner, 0).second.is(
-                                                SyntaxKind::InitDeclarator);
+    uint32_t lead = attributes_without_effect_before(inner);
+    bool initialized =
+        inner.size() == 3 + lead &&
+        DeclarationTail(inner, lead).second.is(SyntaxKind::InitDeclarator);
     if (prior && count == ft.parameter_count &&
         instantiations[InstantiationRef::from_number(prior)]
             .explicit_specialization) {

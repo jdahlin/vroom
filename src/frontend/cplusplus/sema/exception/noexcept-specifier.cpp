@@ -676,6 +676,15 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
             }
         }
     }
+    /* a specification that names nothing (noexcept(true)) needs no argument
+       type, so it is not left unknown for one that is incomplete */
+    if (awaits_argument) {
+        bool names_something = false;
+        for (TokenIndex t = n.first_token(); t < n.end_token(); t++)
+            if (tokens[t].kind == TokenKind::Identifier)
+                names_something = true;
+        awaits_argument = names_something;
+    }
     if (friend_of_class ||
         (member && !names_dependent_entity(n.first_token(), n.end_token()) &&
          (awaits_argument || noexcept_needs_complete_class(n) ||
