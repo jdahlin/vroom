@@ -102,8 +102,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
             if (!function_templates[t].friend_declaration)
                 visible.append(t);
         out.templates = static_cast<OwnedArray<TemplateRef> &&>(visible);
-        inline_set_functions(declared_of(index_of(found.unknown_entity)),
-                             out.functions);
+        inline_set_functions(found.unknown_entity.value(), out.functions);
         if (found.entity)
             overload_set(function_or_none(index_of(found.entity)),
                          out.functions);
@@ -234,7 +233,7 @@ bool SemanticAnalysis::template_id_argument_types(
         const FunctionTemplate &t = function_templates[group[0]];
         bool pack = false;
         for (Optional<sema::Declared> p : template_parameters_of(t))
-            if (template_parameter_entity_is_pack(declared_of(index_of(p))))
+            if (template_parameter_entity_is_pack(p.value()))
                 pack = true;
         one_specialization = !pack && specified.size() == t.parameter_count;
     }
@@ -272,7 +271,7 @@ bool SemanticAnalysis::qualifier_chain_function_set(const TokenIndex *names,
             found = lookup_qualified(scope, name, LookupFilter::Any);
         if (!found.entity || found.ambiguous || found.unknown)
             return false;
-        scope = scope_at(named_scope(declared_of(index_of(found.entity))));
+        scope = scope_at(named_scope(found.entity.value()));
         if (!is_class_entity(scope) && !scope.namespace_scope())
             return false;
     }
@@ -303,8 +302,7 @@ bool SemanticAnalysis::qualified_function_set(TokenIndex qualifier,
     if (!scope.entity || scope.ambiguous || scope.unknown)
         return false;
     return scoped_function_set(
-        declared_or_none(named_scope(declared_of(index_of(scope.entity)))), at,
-        out);
+        declared_or_none(named_scope(scope.entity.value())), at, out);
 }
 
 bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
@@ -321,12 +319,10 @@ bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
     out.at = at;
     if (found.unknown) {
         if (!function_template_of(found.unknown_entity) &&
-            !member_function_template_of(
-                declared_of(index_of(found.unknown_entity))))
+            !member_function_template_of(found.unknown_entity.value()))
             return false;
         function_template_overloads(found.unknown_entity, out.templates);
-        inline_set_functions(declared_of(index_of(found.unknown_entity)),
-                             out.functions);
+        inline_set_functions(found.unknown_entity.value(), out.functions);
         if (found.entity)
             overload_set(function_or_none(index_of(found.entity)),
                          out.functions);

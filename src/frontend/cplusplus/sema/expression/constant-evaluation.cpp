@@ -9552,7 +9552,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        alignment */
     if (!x.as<SemanticNode::Kind::Call>().object() &&
         x.as<SemanticNode::Kind::Call>().arguments_count() >= 2 &&
-        named(declared_of(index_of(called)), "__builtin_assume_aligned")) {
+        named(called.value(), "__builtin_assume_aligned")) {
         auto call = x.as<SemanticNode::Kind::Call>();
         if (call.arguments_count() > 3)
             return CONST_NOT_CONSTANT_RULE;
@@ -9642,8 +9642,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     if (!x.as<SemanticNode::Kind::Call>().object() &&
         x.as<SemanticNode::Kind::Call>().arguments_count() == 3 &&
         entity_table[called].c_language_linkage &&
-        (named(declared_of(index_of(called)), "memmove") ||
-         named(declared_of(index_of(called)), "memcpy")))
+        (named(called.value(), "memmove") || named(called.value(), "memcpy")))
         return evaluate_memory_copy(state, x, v);
     /* [ext.clang] a C++ library builtin (std::move, std::addressof, ...)
        is evaluated as clang's builtin, without its definition: the result
@@ -9778,7 +9777,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     bool returned = false;
     ConstantValue result;
     Constness c = evaluate_invocation(
-        state, declared_of(index_of(function)), self,
+        state, function.value(), self,
         x.as<SemanticNode::Kind::Call>().arguments_first(),
         x.as<SemanticNode::Kind::Call>().arguments_count(), returned, result);
     if (c != Constness::Constant)

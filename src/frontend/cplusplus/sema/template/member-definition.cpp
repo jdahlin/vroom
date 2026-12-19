@@ -1987,8 +1987,7 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
                                              refusals_before);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(first, parameters.size())))
-        if (!argument_is_parameter(arguments[i],
-                                   declared_of(index_of(parameter))))
+        if (!argument_is_parameter(arguments[i], parameter.value()))
             return member_definition_unsupported(o.declaration, recorded,
                                                  refusals_before);
     if (parameter_names_after_declarator(o.definition, declarator_name + 1,
@@ -2443,7 +2442,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
             Optional<sema::Declared> pe =
                 template_parameter_entities[od.first_parameter + i];
             if (!entity_table.find(scope, entity_table[pe].name))
-                bind_template_argument(scope, declared_of(index_of(pe)),
+                bind_template_argument(scope, pe.value(),
                                        template_arguments[ofirst + i]);
         }
     }

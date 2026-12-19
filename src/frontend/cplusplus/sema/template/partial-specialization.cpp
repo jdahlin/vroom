@@ -386,8 +386,7 @@ bool SemanticAnalysis::primary_arguments(
         return false;
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(first, count)))
-        if (!argument_is_parameter(arguments[i],
-                                   declared_of(index_of(parameter))))
+        if (!argument_is_parameter(arguments[i], parameter.value()))
             return false;
     if (!template_head_constrained(n))
         return true;
@@ -834,7 +833,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     }
     /* ... nor an enclosing template's template template-parameter */
     if (!ct && !qualified_head && named &&
-        is_template_template_parameter(declared_of(index_of(named))))
+        is_template_template_parameter(named.value()))
         parameter_named = true;
     /* [temp.alias]/1, [temp.expl.spec]/1: an alias template has no
        specializations of its own (also the one an instantiation bound to
@@ -1650,7 +1649,7 @@ AnalysisResult SemanticAnalysis::matching_pattern(
            decide the non-deduced context ([temp.class.spec.match]/2). */
         for (uint32_t i = 0; i < s.parameter_count; i++) {
             Optional<sema::Declared> parameter = template_parameters_of(s)[i];
-            if (!template_template_parameter(declared_of(index_of(parameter))))
+            if (!template_template_parameter(parameter.value()))
                 continue;
             bool direct = false;
             for (const TemplateArgument &a :

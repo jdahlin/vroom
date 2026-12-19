@@ -251,7 +251,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             }
             f = ExpressionMeaning();
             overloaded_callee = at;
-            r = named_entity(at, declared_of(index_of(selected)), f, false);
+            r = named_entity(at, selected.value(), f, false);
             overloaded_callee = {};
             if (r != AnalysisResult::WellFormed)
                 return r;

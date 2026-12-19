@@ -166,8 +166,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
         LookupResult found =
             lookup_qualified(scope_at(index_of(c)), name, LookupFilter::Any);
         if (templates && found.unknown && !found.ambiguous && !found.entity &&
-            member_function_template_of(
-                declared_of(index_of(found.unknown_entity)))) {
+            member_function_template_of(found.unknown_entity.value())) {
             /* only member function templates of the name: [class.free]/1,
                candidates by deduction ([expr.new]/21) */
             templates.value() = index_of(found.unknown_entity);
@@ -224,7 +223,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
        deallocation's) has the functions alone */
     if (found.unknown && !found.ambiguous &&
         function_template_of(found.unknown_entity)) {
-        inline_set_functions(declared_of(index_of(found.unknown_entity)), set);
+        inline_set_functions(found.unknown_entity.value(), set);
         if (templates)
             templates.value() = index_of(found.unknown_entity);
         if (set.empty() && !templates)
@@ -892,11 +891,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         declared_or_none(candidates[chosen].function);
     /* [ext:gnu_attributes] an unavailable allocation function (clang:
        "'operator new[]' is unavailable") */
-    VTRY_SET(r,
-             unavailable_use(n.first_token(), declared_of(index_of(function))));
+    VTRY_SET(r, unavailable_use(n.first_token(), function.value()));
     /* [expr.new]/24: "... access and ambiguity control are done" */
-    VTRY_SET(r, member_access_allowed(n.first_token(),
-                                      declared_of(index_of(function)), c));
+    VTRY_SET(r, member_access_allowed(n.first_token(), function.value(), c));
     if (candidates[chosen].template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated */
@@ -1232,9 +1229,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return AnalysisResult::WellFormed;
         if (deallocation)
-            VTRY_SET(r, member_access_allowed(
-                            n.first_token(),
-                            declared_of(index_of(deallocation)), c));
+            VTRY_SET(r, member_access_allowed(n.first_token(),
+                                              deallocation.value(), c));
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
         if (array && deallocation && entity_table[deallocation].deleted)

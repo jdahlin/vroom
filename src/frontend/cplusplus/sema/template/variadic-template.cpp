@@ -221,7 +221,7 @@ bool SemanticAnalysis::template_argument_declaration(
     if (p.kind != Entity::Kind::TemplateEntity || !p.template_record ||
         a.kind != Entity::Kind::TemplateEntity || !a.template_record)
         return false;
-    uint32_t count = template_parameter_count(declared_of(index_of(parameter)));
+    uint32_t count = template_parameter_count(parameter.value());
     bool same = count == template_parameter_count(named);
     bool types_only = true;
     for (uint32_t k = 0; k < count; k++) {

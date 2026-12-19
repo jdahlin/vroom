@@ -1866,8 +1866,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             if (!scope.entity.is_global() &&
                 scope.entity.entity().kind == Entity::Kind::ClassType)
                 searched = scope.entity.to_class();
-            VTRY(allowed, member_access_allowed(
-                              t, declared_of(index_of(r.entity)), searched));
+            VTRY(allowed, member_access_allowed(t, r.entity.value(), searched));
         }
         VTRY(defined, define_member_enumeration(declared_of(e)));
         scope.entity = scope_at(e);

@@ -340,8 +340,7 @@ SemanticAnalysis::argument_scope(uint32_t first, uint32_t count,
                               forwarded[i]);
             continue;
         }
-        bind_template_argument(scope, declared_of(index_of(parameter)),
-                               arguments[i]);
+        bind_template_argument(scope, parameter.value(), arguments[i]);
     }
     if (shared) {
         /* (found again: binding the arguments may have grown the table) */

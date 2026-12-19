@@ -138,8 +138,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         }
         if (ue.kind == Entity::Kind::None && ue.argument_bound &&
             address_parameter_type(ue.type))
-            return address_parameter(
-                t, declared_of(index_of(found.unknown_entity)), m);
+            return address_parameter(t, found.unknown_entity.value(), m);
     }
     /* [temp.names]/1, [temp.variable]: a variable template's name is no
        expression without its template arguments (clang's "use of variable
@@ -276,7 +275,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         if (property) {
             VTRY(r, this_object(t, m));
             return property_use(SyntaxElement::from_token(t),
-                                declared_of(index_of(found.unknown_entity)), m);
+                                found.unknown_entity.value(), m);
         }
     }
     /* [basic.lookup.unqual], [expr.prim.id.unqual]/1: a __builtin_ name
@@ -927,8 +926,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         for (const MsPropertyAccessors &a : ms_properties)
             if (a.property == index_of(found.unknown_entity)) {
                 VTRY(r, this_object(n.first_token(), m));
-                return property_use(
-                    n, declared_of(index_of(found.unknown_entity)), m);
+                return property_use(n, found.unknown_entity.value(), m);
             }
     /* [temp.names]/1, [temp.variable]: a variable template's name is no
        expression without its template arguments (in a requirement or a
@@ -1065,8 +1063,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
     if (x.unknown && !x.entity && !x.ambiguous) {
         if (TemplateRef vt = variable_template_of(x.unknown_entity))
             return variable_template_id_of(id, vt, m);
-        if (member_function_template_of(
-                declared_of(index_of(x.unknown_entity))))
+        if (member_function_template_of(x.unknown_entity.value()))
             held = index_of(x.unknown_entity);
     } else if (x.entity && !x.ambiguous &&
                entity_table[x.entity].details().member_templates)
@@ -1091,8 +1088,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                           "class.qual");
     Optional<sema::Declared> e;
     VTRY(specialized, member_template_specialization(n, id, t, group, e));
-    return class_member_value(n, t, declared_of(index_of(e)),
-                              scope.entity.to_class(), m);
+    return class_member_value(n, t, e.value(), scope.entity.to_class(), m);
 }
 
 /*

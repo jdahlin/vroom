@@ -889,8 +889,7 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
                      function_templates[candidates[0].template_index].entity),
                  all.data() + first[0], all.size() - first[0], chosen));
         size_t uses_before = name_uses.size();
-        AnalysisResult named =
-            named_entity(name, declared_of(index_of(chosen)), m);
+        AnalysisResult named = named_entity(name, chosen.value(), m);
         name_uses.resize(uses_before);
         return named;
     }
@@ -898,7 +897,7 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
     VTRY(r, instantiate(n, template_name_of(function_templates[ft].entity),
                         specified.data(), specified.size(), e));
     size_t uses_before = name_uses.size();
-    AnalysisResult named = named_entity(name, declared_of(index_of(e)), m);
+    AnalysisResult named = named_entity(name, e.value(), m);
     name_uses.resize(uses_before);
     return named;
 }

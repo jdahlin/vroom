@@ -105,8 +105,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
         size_t mark = invalid_parameters.size();
         for (uint32_t i = 0; i < c.parameter_count; i++) {
             Optional<sema::Declared> p = template_parameters_of(c)[i];
-            bind_template_argument(scope, declared_of(index_of(p)),
-                                   arguments[i]);
+            bind_template_argument(scope, p.value(), arguments[i]);
             if (i < failed.size() && failed[i]) {
                 EntityIndex bound =
                     entity_table.find(scope, entity_table[p].name);
@@ -837,7 +836,7 @@ SemanticAnalysis::constraint_own_type_parameter(sema::TemplateName t,
         if (type_table[entity_table[pe].type.unqualified()].kind ==
                 Type::Kind::TemplateParameter &&
             entity_table[pe].value == position)
-            return declared_of(index_of(pe));
+            return pe.value();
     }
     return {};
 }
@@ -855,7 +854,7 @@ SemanticAnalysis::constraint_own_value_parameter(sema::TemplateName t,
         Optional<sema::Declared> pe = parameter;
         if (entity_table[pe].kind == Entity::Kind::None &&
             entity_table[pe].value == position)
-            return declared_of(index_of(pe));
+            return pe.value();
     }
     return {};
 }
@@ -1230,7 +1229,7 @@ SemanticAnalysis::constraint_parameter(sema::TemplateName t, TokenIndex i) const
                  template_parameters_of(f)) {
                 Optional<sema::Declared> pe = parameter;
                 if (entity_table[pe].name == name)
-                    return declared_of(index_of(pe));
+                    return pe.value();
             }
         } else if (s == t) {
             return {};
