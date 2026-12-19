@@ -11505,9 +11505,9 @@ class SemanticAnalysis
     }
     bool type_argument_expected(TokenIndex t) const;
     /* whether the name held by entity held denotes a variable template */
-    bool names_variable_template(EntityIndex held) const
+    bool names_variable_template(Optional<sema::Declared> held) const
     {
-        return variable_template_of(declared_or_none(held)) != 0;
+        return variable_template_of(held) != 0;
     }
     /* whether type t names a template parameter (is dependent) */
     bool type_depends_on_template_parameter(QualifiedType t) const
@@ -11516,14 +11516,14 @@ class SemanticAnalysis
     }
     /* whether the name held by entity held denotes a function template
        (a non-member's, as a callee's unresolved name is mangled) */
-    bool names_function_template(EntityIndex held) const
+    bool names_function_template(Optional<sema::Declared> held) const
     {
-        return static_cast<bool>(function_template_of(declared_or_none(held)));
+        return static_cast<bool>(function_template_of(held));
     }
     /* ... or a class's member template (Is<E>() written in the class) */
-    bool names_member_template(EntityIndex held) const
+    bool names_member_template(Optional<sema::Declared> held) const
     {
-        return static_cast<bool>(member_templates_of(declared_or_none(held)));
+        return static_cast<bool>(member_templates_of(held));
     }
     /* the number of template-parameters of template entity t */
     uint32_t template_parameter_count(EntityIndex t) const
@@ -11561,9 +11561,9 @@ class SemanticAnalysis
                                      sema::Declared p) const;
     /* whether template parameter entity p is a pack (the mangler's
        candidates of one position: a pack and a non-pack differ) */
-    bool template_parameter_pack(EntityIndex p) const
+    bool template_parameter_pack(sema::Declared p) const
     {
-        return template_parameter_entity_is_pack(declared_of(p));
+        return template_parameter_entity_is_pack(p);
     }
     /* [abi:mangle.template-arg] whether clang writes a template-param-decl
        before a template argument (named) whose template-parameter-list is

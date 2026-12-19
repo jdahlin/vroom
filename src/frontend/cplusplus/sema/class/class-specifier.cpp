@@ -1017,7 +1017,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
          /* (a function template's name: [temp.pre]/7 forbids only a
             class template beside it, cwg110) */
          (entity_table[c].kind == Entity::Kind::None &&
-          names_function_template(c)))) {
+          names_function_template(declared_or_none(c))))) {
         hider = c;
         c = entity_table[c].details().hidden_type;
     }

@@ -140,8 +140,10 @@ bool ItaniumMangler::same_candidate(QualifiedType a, QualifiedType b) const
                template that takes the closure) */
             return analysis.entity_table[x.entity].value ==
                        analysis.entity_table[y.entity].value &&
-                   analysis.template_parameter_pack(x.entity) ==
-                       analysis.template_parameter_pack(y.entity);
+                   analysis.template_parameter_pack(
+                       analysis.declared_of(x.entity)) ==
+                       analysis.template_parameter_pack(
+                           analysis.declared_of(y.entity));
         case Type::Kind::Pointer:
         case Type::Kind::LvalueReference:
         case Type::Kind::RvalueReference:

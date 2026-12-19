@@ -1307,7 +1307,7 @@ bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
     const struct Type &r = type_table[t.unqualified()];
     switch (r.kind) {
     case Type::Kind::TemplateParameter:
-        if (!template_parameter_pack(r.entity))
+        if (!template_parameter_pack(declared_of(r.entity)))
             return false;
         if (std::find(out.begin(), out.end(), r.entity) == out.end())
             out.append(r.entity);
@@ -1318,7 +1318,7 @@ bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
         return pack_pattern_parameters(r.operand, out, depth + 1);
     case Type::Kind::Array:
         if (r.entity) {
-            if (!template_parameter_pack(r.entity))
+            if (!template_parameter_pack(declared_of(r.entity)))
                 return false;
             if (std::find(out.begin(), out.end(), r.entity) == out.end())
                 out.append(r.entity);
@@ -1692,7 +1692,8 @@ AnalysisResult SemanticAnalysis::matching_pattern(
         for (uint32_t i = 0; i < s.parameter_count; i++) {
             if (set[i])
                 continue;
-            if (template_parameter_pack(index_of(template_parameters_of(s)[i])))
+            if (template_parameter_pack(
+                    declared_of(index_of(template_parameters_of(s)[i]))))
                 unset_pack = true;
             else
                 undeduced = true;
