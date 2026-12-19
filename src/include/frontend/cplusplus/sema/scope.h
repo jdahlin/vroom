@@ -31,14 +31,40 @@ inline Optional<Declared> Scope::bound(uint32_t name) const
     return current_analysis().declared_or_none(
         current_analysis().entity_table.find(index(), name));
 }
+inline Optional<NameBinding> Scope::binding(uint32_t name) const
+{
+    const Optional<Declared> held = bound(name);
+    if (!held)
+        return {};
+    const bool by_using = bound_by_using(name);
+    Access access = held->access();
+    if (by_using)
+        current_analysis().entity_table.bound_by_using_access(index(), name,
+                                                              access);
+    /* [basic.scope.hiding]/2: a hider declared here keeps the type name it
+       hides; one a using-declaration introduced has it recorded beside
+       (using_hidden_types) */
+    Optional<Declared> hidden = {};
+    bool hider = false;
+    if (held->enclosing() == *this && held->hides_type_name()) {
+        hider = true;
+        hidden = held->hidden_type();
+    } else {
+        hidden = current_analysis().using_hidden_type_of(*this, name);
+        hider = static_cast<bool>(hidden);
+    }
+    return NameBinding(*this, held.value(), hider, hidden, access, by_using);
+}
 inline PriorDeclaration Scope::prior_declaration(uint32_t name) const
 {
     PriorDeclaration found;
-    found.type_name = bound(name);
-    if (found.type_name && found.type_name->enclosing() == *this &&
-        found.type_name->hides_type_name()) {
-        found.hider = found.type_name;
-        found.type_name = found.hider->hidden_type();
+    const Optional<NameBinding> held = binding(name);
+    if (!held)
+        return found;
+    found.type_name = held->declaration();
+    if (held->hides_type_name()) {
+        found.hider = held->declaration();
+        found.type_name = held->hidden_type();
     }
     return found;
 }

@@ -225,6 +225,63 @@ template <typename Handle> class Declaring : public Handle
     SemanticAnalysis *writer{};
 };
 
+/* what a name is bound to in one scope: a declaration and its binding have
+   different properties.  The declaration is the entity the name refers to;
+   the binding says how: the class or enumeration name it hides there
+   ([basic.scope.hiding]/2), the access it has as a member of the scope
+   (of a using-declaration's synonym, that of the using-declaration,
+   [namespace.udecl]/19) and whether a using-declaration introduced it
+   ([namespace.udecl]/1) */
+class NameBinding
+{
+  public:
+    NameBinding() = default;
+    NameBinding(Scope in, Declared declaration, bool hider,
+                Optional<Declared> hidden, Access access, bool by_using)
+        : home(in), declared(declaration), hides(hider), hidden(hidden),
+          member_access(access), using_introduced(by_using)
+    {
+    }
+    /* the scope the name is bound in */
+    Scope scope() const
+    {
+        return home;
+    }
+    Declared declaration() const
+    {
+        return declared;
+    }
+    /* the declaration is a variable, data member, function or enumerator
+       that hides a class or enumeration name of the scope, if there is one
+       ([basic.scope.hiding]/2) */
+    bool hides_type_name() const
+    {
+        return hides;
+    }
+    /* the class or enumeration the name hides in the scope, declared there
+       or (when a using-declaration introduced the hider) beside it */
+    Optional<Declared> hidden_type() const
+    {
+        return hidden;
+    }
+    Access access() const
+    {
+        return member_access;
+    }
+    bool introduced_by_using() const
+    {
+        return using_introduced;
+    }
+
+  private:
+    Scope home;
+    Declared declared;
+    bool hides = false;
+    Optional<Declared> hidden;
+    Access member_access = Access::Public;
+    bool using_introduced = false;
+};
+
 /* what a name stands for in a scope as a type name ([basic.scope.hiding]/2):
    the class or enumeration declared with it, and the variable, data member,
    function or enumerator of the same region that hides it */

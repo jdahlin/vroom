@@ -411,6 +411,8 @@ class Types
 class SemanticAnalysis;
 struct EnumHeadMeaning;
 struct EnumeratorSyntax;
+struct EnumParts;
+struct DeclaredEnumeration;
 namespace sema
 {
 class Class;
@@ -5366,6 +5368,12 @@ class SemanticAnalysis
        scope as by a using-declaration (n: the declaration, at: its token) */
     AnalysisResult introduce_using(SyntaxRef n, sema::Scope scope,
                                    sema::Enumerator e, TokenIndex at);
+    /* [namespace.udecl]/9: the using-declaration at `at` is not one of the
+       class scope's own that already names the same thing: an enumerator
+       (by a using-declarator) or an enumeration (by a using-enum-declaration,
+       whose enumerators it introduces) */
+    AnalysisResult using_declared_once(sema::Scope scope, sema::Declared target,
+                                       bool whole_enumeration, TokenIndex at);
     /* [namespace.udecl]/1: the enumerator e a using-declarator at t names,
        introduced into the declaration's scope */
     AnalysisResult using_enumerator(UsingDeclarator n, TokenIndex t,
@@ -8345,7 +8353,8 @@ class SemanticAnalysis
     /* [dcl.enum]/1: the steps of an enum-specifier: its enum-head, the
        enumeration it declares and its enumerator-list */
     AnalysisResult enum_specifier_rules(SyntaxRef n, TypeIndex &type);
-    AnalysisResult enum_head(SyntaxRef n, EnumHeadMeaning &head);
+    AnalysisResult enum_head(SyntaxRef n, const EnumParts &parts,
+                             EnumHeadMeaning &head);
     /* [dcl.enum]/5: the underlying type of the enum-base, or the fixed one of
        a scoped enumeration */
     AnalysisResult enum_base(SyntaxRef n, EnumHeadMeaning &head);
@@ -8358,16 +8367,17 @@ class SemanticAnalysis
                                           const EnumHeadMeaning &head,
                                           sema::Declared taken);
     /* [dcl.enum]/3, /6: the enumeration the enum-head declares, a new one or
-       redeclared, and its type */
-    AnalysisResult declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head,
-                                       sema::Enumeration &enumeration,
-                                       bool &redeclared, TypeIndex &type);
+       redeclared */
+    Analysed<DeclaredEnumeration>
+    declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head);
     /* [temp.inst]/3: whether a scoped member enumeration's enumerator-list
        waits to be needed (DeferredMemberEnum) */
     bool defer_enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
                                sema::Enumeration enumeration, bool redeclared);
-    /* [dcl.enum]/1: the enumerator-list and its closing brace */
+    /* [dcl.enum]/1: the enumerator-list (the enumerator-definitions of the
+       syntax, without their commas) and its closing brace */
     AnalysisResult enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
+                                   const OwnedArray<SyntaxElement> &enumerators,
                                    sema::Enumeration enumeration);
     AnalysisResult enumerator_syntax(SyntaxRef n, SyntaxElement definition,
                                      EnumeratorSyntax &syntax);
@@ -8390,6 +8400,11 @@ class SemanticAnalysis
     AnalysisResult enumerator_value(TokenIndex t, sema::Enumerator e,
                                     ExpressionMeaning &m,
                                     Optional<sema::Class> through = {});
+    /* [namespace.udecl]/19: the class, c or one of its bases, whose scope a
+       using-declaration bound the name of the enumerator e in, and that
+       declaration's access there */
+    Optional<sema::NameBinding> using_binding_of(sema::Class c,
+                                                 sema::Enumerator e) const;
     /* [dcl.type.elab]: class-key identifier, the class's type */
     AnalysisResult elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                              TypeIndex &type);
@@ -9612,6 +9627,15 @@ class SemanticAnalysis
         uint32_t name = 0;
     };
     OwnedArray<UsingHiddenType> using_hidden_types;
+    /* the using-declarations of class scopes that name an enumerator or, as a
+       using-enum-declaration, an enumeration: a declaration's identity is
+       not the names it introduced (using_declared_once) */
+    struct UsingEnumeratorDeclaration {
+        sema::Scope scope;
+        sema::Declared target;
+        bool whole_enumeration = false;
+    };
+    OwnedArray<UsingEnumeratorDeclaration> using_enumerator_declarations;
     Optional<sema::Declared> using_hidden_type_of(sema::Scope scope,
                                                   uint32_t name) const;
     AnalysisResult using_function_conflict(TokenIndex id, sema::Declared prior,

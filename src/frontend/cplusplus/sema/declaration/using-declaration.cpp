@@ -377,6 +377,46 @@ bool SemanticAnalysis::no_own_member_templates(sema::Class c,
 }
 
 /*
+ * [namespace.udecl]/9: "A using-declaration is a declaration and can
+ * therefore be used repeatedly where (and only where) multiple declarations
+ * are allowed": not twice in a class.  A declaration is the same as another
+ * by what it names, not by the names it introduced: [impl.clang] clang takes
+ * a using-declarator of an enumerator and a using-enum-declaration of its
+ * enumeration for two declarations (the standard, [enum.udecl]/2, makes the
+ * second one using-declaration for each enumerator), and a using-enum-
+ * declaration repeated is one even when the enumeration has no enumerators.
+ */
+AnalysisResult SemanticAnalysis::using_declared_once(sema::Scope scope,
+                                                     sema::Declared target,
+                                                     bool whole_enumeration,
+                                                     TokenIndex at)
+{
+    if (!scope.class_scope())
+        return AnalysisResult::WellFormed;
+    for (const UsingEnumeratorDeclaration &u : using_enumerator_declarations) {
+        if (u.scope != scope || u.target != target ||
+            u.whole_enumeration != whole_enumeration)
+            continue;
+        if (whole_enumeration)
+            return ill_formed_at_token(at,
+                                       "a using-enum-declaration shall not be "
+                                       "repeated where multiple declarations "
+                                       "are not allowed, in a class",
+                                       "namespace.udecl");
+        return ill_formed_at_token(at,
+                                   "a using-declaration shall not be "
+                                   "repeated where multiple declarations "
+                                   "are not allowed, in a class",
+                                   "namespace.udecl");
+    }
+    using_enumerator_declarations.append(
+        {.scope = scope,
+         .target = target,
+         .whole_enumeration = whole_enumeration});
+    return AnalysisResult::WellFormed;
+}
+
+/*
  * [namespace.udecl]/1: a using-declarator naming the enumerator e "introduces
  * a set of declarations into the declarative region in which the
  * using-declaration appears", and [enum.udecl]/2 has a using-enum-declaration
@@ -397,15 +437,9 @@ AnalysisResult SemanticAnalysis::introduce_using(SyntaxRef n, sema::Scope scope,
                                                  TokenIndex at)
 {
     const Optional<sema::Declared> prior = scope.bound(e.name());
-    if (prior && e.is_same_constant_as(prior.value())) {
-        if (scope.class_scope() && scope.bound_by_using(e.name()))
-            return ill_formed_at_token(at,
-                                       "a using-declaration shall not be "
-                                       "repeated where multiple declarations "
-                                       "are not allowed, in a class",
-                                       "namespace.udecl");
+    /* (the name is already bound to this enumerator: nothing to introduce) */
+    if (prior && e.is_same_constant_as(prior.value()))
         return AnalysisResult::WellFormed;
-    }
     if (prior) {
         switch (prior->overlap_with_enumerator()) {
         case sema::NameOverlap::Conflict:
@@ -448,6 +482,7 @@ AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
     sema::Scope scope = current_scope;
     if (defining_class)
         scope = scope_of(defining_class);
+    VTRY(once, using_declared_once(scope, e, false, t));
     VTRY(introduced, introduce_using(n, scope, e, t));
     used(t, e);
     return AnalysisResult::WellFormed;

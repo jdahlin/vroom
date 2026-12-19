@@ -43,8 +43,21 @@ struct EnumHeadMeaning {
     FundamentalType fixed = FundamentalType::None;
     /* [ext:gnu_attributes] packed */
     bool packed = false;
-    /* the enumerator-definitions, without their commas */
-    OwnedArray<SyntaxElement> enumerators;
+};
+
+/* [dcl.enum]/3, /4: the enumeration an enum-head declares, and what the
+   declaration did */
+struct DeclaredEnumeration {
+    enum class Status : uint8_t {
+        /* nothing: a redeclaration that changes nothing (a GNU extension) */
+        Unchanged,
+        /* a new enumeration */
+        New,
+        /* one declared before, declared again */
+        Redeclared,
+    };
+    Status status = Status::Unchanged;
+    sema::Enumeration enumeration;
 };
 
 /* [dcl.enum]/2: an enumerator-definition: the enumerator's token and its
@@ -110,17 +123,21 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
 AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                                                       TypeIndex &type)
 {
+    const EnumParts parts = enum_parts_of(n);
     EnumHeadMeaning head;
-    VTRY(headed, enum_head(n, head));
+    VTRY(headed, enum_head(n, parts, head));
     VTRY(based, enum_base(n, head));
-    sema::Enumeration enumeration;
-    bool redeclared = false;
-    VTRY(declared, declare_enumeration(n, head, enumeration, redeclared, type));
+    VTRY_VALUE(declared, declare_enumeration(n, head));
+    if (declared.status == DeclaredEnumeration::Status::Unchanged)
+        return AnalysisResult::WellFormed;
+    type = declared.enumeration.type().unqualified();
     if (head.opaque)
         return AnalysisResult::WellFormed;
-    if (defer_enumerator_list(n, head, enumeration, redeclared))
+    const bool redeclared =
+        declared.status == DeclaredEnumeration::Status::Redeclared;
+    if (defer_enumerator_list(n, head, declared.enumeration, redeclared))
         return AnalysisResult::WellFormed;
-    return enumerator_list(n, head, enumeration);
+    return enumerator_list(n, head, parts.enumerators, declared.enumeration);
 }
 
 /*
@@ -129,9 +146,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
  * enum-head-name with or without a nested-name-specifier and attributes that
  * change nothing generated.
  */
-AnalysisResult SemanticAnalysis::enum_head(SyntaxRef n, EnumHeadMeaning &head)
+AnalysisResult SemanticAnalysis::enum_head(SyntaxRef n, const EnumParts &parts,
+                                           EnumHeadMeaning &head)
 {
-    const EnumParts parts = enum_parts_of(n);
     /* [dcl.enum]/3: "An opaque-enum-declaration is either a redeclaration
        of an enumeration in the current scope or a declaration of a new
        enumeration": its head and no enumerator-list */
@@ -155,8 +172,6 @@ AnalysisResult SemanticAnalysis::enum_head(SyntaxRef n, EnumHeadMeaning &head)
     if (!head.opaque && !parts.braced)
         return not_supported_because(
             n, "dcl.enum", "an enum-specifier with no enumerator braces");
-    for (SyntaxElement enumerator : parts.enumerators)
-        head.enumerators.append(enumerator);
     return AnalysisResult::WellFormed;
 }
 
@@ -336,15 +351,13 @@ SemanticAnalysis::make_enumeration(uint32_t name, sema::Scope scope,
 
 /*
  * [dcl.enum]/3, /4, /6: the enumeration of the enum-head: a new one or the
- * one this declares again.  Nothing is left to do for an opaque declaration
- * and for a redeclaration that changes nothing, which leave enumeration
- * unset or as it was declared before.
+ * one this declares again.  A redeclaration that changes nothing is
+ * Unchanged.
  */
-AnalysisResult
-SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head,
-                                      sema::Enumeration &enumeration,
-                                      bool &redeclared, TypeIndex &type)
+Analysed<DeclaredEnumeration>
+SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head)
 {
+    DeclaredEnumeration declared;
     sema::Scope home;
     VTRY(scoped_in, enum_declaration_scope(head, home));
     sema::PriorDeclaration prior;
@@ -355,13 +368,13 @@ SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head,
         previous = prior.type_name->as_enumeration();
     if (previous && (head.opaque || !previous->defined())) {
         if (is_gnu_opaque_redeclaration(head, previous.value()))
-            return AnalysisResult::WellFormed;
+            return declared;
         VTRY(checked, check_enumeration_redeclaration(head, previous.value()));
         declaring(previous.value()).redeclare();
-        type = previous->type().unqualified();
+        declared.enumeration = previous.value();
+        declared.status = DeclaredEnumeration::Status::Redeclared;
         if (head.opaque)
-            return AnalysisResult::WellFormed;
-        redeclared = true;
+            return declared;
     } else if (prior.type_name) {
         return enumeration_name_taken(n, head, prior.type_name.value());
     }
@@ -374,24 +387,25 @@ SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head,
        definition, the access specified at its redeclaration shall be the
        same as at its initial declaration." (a redeclaration elsewhere keeps
        the member's access) */
-    if (redeclared && defining_class && home == scope_of(defining_class) &&
+    if (declared.status == DeclaredEnumeration::Status::Redeclared &&
+        defining_class && home == scope_of(defining_class) &&
         previous->access() != declaration_access)
         return ill_formed_at_token(head.name_at,
                                    "the access of a member's redeclaration "
                                    "within its class shall be the same as at "
                                    "its initial declaration",
                                    "class.access.spec");
-    if (redeclared)
-        enumeration = previous.value();
-    else
-        enumeration = make_enumeration(head.name, home, prior.hider);
-    type = enumeration.type().unqualified();
+    if (declared.status != DeclaredEnumeration::Status::Redeclared) {
+        declared.enumeration = make_enumeration(head.name, home, prior.hider);
+        declared.status = DeclaredEnumeration::Status::New;
+    }
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
        ([basic.scope.pdecl]) to immediately after its enum-base (if any),
        at which point it becomes a complete type." */
-    declaring(enumeration).declare_head(head.scoped, head.is_fixed, head.fixed);
-    return AnalysisResult::WellFormed;
+    declaring(declared.enumeration)
+        .declare_head(head.scoped, head.is_fixed, head.fixed);
+    return declared;
 }
 
 /* [temp.inst]/3: a scoped member enumeration of a class template's implicit
@@ -552,9 +566,10 @@ SemanticAnalysis::enumerator_value(SyntaxRef n,
  * names an earlier enumerator unqualified; the enclosing scope again after
  * the list.
  */
-AnalysisResult SemanticAnalysis::enumerator_list(SyntaxRef n,
-                                                 const EnumHeadMeaning &head,
-                                                 sema::Enumeration enumeration)
+AnalysisResult
+SemanticAnalysis::enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
+                                  const OwnedArray<SyntaxElement> &enumerators,
+                                  sema::Enumeration enumeration)
 {
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier, each
        enumerator has the type of its enumeration", so a claim placed after
@@ -588,7 +603,7 @@ AnalysisResult SemanticAnalysis::enumerator_list(SyntaxRef n,
     FlagSet checked(explicit_declaration_names, false);
     sema::EnumerationDefinition definition =
         enumeration.begin_definition(*this);
-    for (SyntaxElement item : head.enumerators) {
+    for (SyntaxElement item : enumerators) {
         EnumeratorSyntax syntax;
         VTRY(parsed, enumerator_syntax(n, item, syntax));
         VTRY_VALUE(value, enumerator_value(n, definition, syntax));
