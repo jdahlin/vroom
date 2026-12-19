@@ -1320,10 +1320,6 @@ struct Entity {
        parameter ([dcl.fct]/6, C++23): not a non-static member in the
        sense of having a `this`; its object is its first argument */
     bool explicit_object : 1 = false;
-    /* [dcl.fct.def.coroutine]/1: the function's body has a co_await,
-       co_yield or co_return: a coroutine (set where its promise is
-       found, so only for a body analysed so far) */
-    bool coroutine : 1 = false;
     /* a closure's member for an object (no reference) captured by
        reference ([expr.prim.lambda.capture]/12): it designates that
        object, whose address is known whatever the standard */
@@ -3902,7 +3898,7 @@ class SemanticAnalysis
     /* [over.oper]/1: name is operator co_await's */
     bool is_co_await_name(uint32_t name) const
     {
-        return name == operator_identifier(" co_await", 9);
+        return name == operator_name(co_await_operator);
     }
     /* [temp.expl.spec]: the class is an explicit specialization */
     bool is_explicit_specialization(sema::Class c) const
@@ -5307,21 +5303,6 @@ class SemanticAnalysis
        constexpr ([dcl.fct.def.default]/3's constexpr-compatible) */
     bool calls_non_constexpr(SemanticIndex node) const;
     bool may_throw_comparison(SemanticIndex node) const;
-    /* [dcl.fct.def.coroutine] (declaration/coroutine-definition.cpp) */
-    Optional<sema::Class> class_of_operand(QualifiedType t);
-    AnalysisResult coroutine_member_call(SyntaxRef n, TokenIndex at,
-                                         const ExpressionMeaning &object,
-                                         const char *name,
-                                         OwnedArray<ExpressionMeaning> &early,
-                                         bool &found, ExpressionMeaning &m);
-    AnalysisResult required_member_call(SyntaxRef n, TokenIndex at,
-                                        const ExpressionMeaning &object,
-                                        const char *name,
-                                        OwnedArray<ExpressionMeaning> &early,
-                                        const char *rule, const char *subclause,
-                                        ExpressionMeaning &m);
-    AnalysisResult coroutine_start(SyntaxRef n, TokenIndex at);
-    AnalysisResult coroutine_finish(SyntaxRef definition);
     bool module_keyword_seen();
     bool module_keyword_scanned = false, module_interface_found = false;
     /* where the interface unit's module-declaration is, and the private
@@ -5331,24 +5312,6 @@ class SemanticAnalysis
     /* an export-declaration's declarations are analysed */
     bool exporting = false;
     AnalysisResult export_declaration(SyntaxRef d);
-    AnalysisResult promise_static_call(SyntaxRef n, sema::Class c,
-                                       uint32_t name,
-                                       OwnedArray<ExpressionMeaning> &arguments,
-                                       bool quiet, bool &found, bool &ok,
-                                       SemanticIndex &made);
-    bool nothrow_allocation_declared();
-    AnalysisResult
-    coroutine_allocation(SyntaxRef n, TokenIndex at, sema::Class c,
-                         const OwnedArray<ExpressionMeaning> &parameters,
-                         bool on_failure);
-    AnalysisResult promise_object(TokenIndex at, ExpressionMeaning &m);
-    AnalysisResult await_of(SyntaxRef n, TokenIndex at, ExpressionMeaning a,
-                            bool transform, ExpressionMeaning &m,
-                            bool final_point);
-    Optional<bool> call_may_throw(SemanticIndex node) const;
-    AnalysisResult await_expression(SyntaxElement e, ExpressionMeaning &m);
-    AnalysisResult yield_expression(SyntaxElement e, ExpressionMeaning &m);
-    AnalysisResult coroutine_return(SyntaxRef n, SemanticIndex &built);
     AnalysisResult defaulted_equality(TokenIndex at,
                                       const OwnedArray<uint32_t> &parameters,
                                       SemanticIndex &block);

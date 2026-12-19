@@ -1861,7 +1861,7 @@ SemanticAnalysis::member_definition_lookup_id(const TemplateMemberDefinition &o,
     if (op && op + 1 < o.definition.end_token() &&
         tokens[op + 1].kind == TokenKind::Keyword &&
         syntax_parser.keyword_of(tokens[op + 1]) == StandardKeyword::CoAwait)
-        return operator_identifier(" co_await", 9);
+        return operator_name(co_await_operator);
     if (!op || op + 1 >= o.definition.end_token() ||
         tokens[op + 1].kind != TokenKind::OperatorOrPunctuator)
         return 0;

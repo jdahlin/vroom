@@ -425,10 +425,6 @@ bool Emitter::build(vir::Function *f)
     const Entity &x = a.entity_table[r.function];
     if (x.kind != Entity::Kind::Function || !x.definition)
         return refuse("not a function definition");
-    /* [dcl.fct.def.coroutine]/5: the body a coroutine's is replaced by is
-       not built */
-    if (x.coroutine)
-        return refuse("a coroutine");
     const SemanticNode &body = node(x.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody)
         return refuse("a definition whose body is not a function body");
@@ -550,7 +546,7 @@ bool Emitter::build(vir::Function *f)
                     /* (the incoming object, or a copy of its pieces on the
                        stack: the body's copy is made in the frame) */
                     Local l;
-                    l.entity = entity_index_in(entities[i]);
+                    l.entity = a.declared_or_none(entity_index_in(entities[i]));
                     l.object = true;
                     l.reference = true;
                     l.referee = p.type;
@@ -571,18 +567,19 @@ bool Emitter::build(vir::Function *f)
                 }
                 Local l;
                 EntityIndex e = entity_index_in(entities[i]);
-                if (!add_local(e, a.entity_table[e].type, l))
+                if (!add_local(a.declared_or_none(e), a.entity_table[e].type,
+                               l))
                     return false;
                 b->store(l.place,
                          b->from_piece(pieces[first_piece[i]], p.scalar));
                 if (with_this && i == 0)
-                    this_entity = e;
+                    this_entity = a.declared_or_none(e);
             }
         }
         if (!coroutine_ramp_open())
             return false;
         locals.resize(coroutine_locals);
-        this_entity = EntityIndex();
+        this_entity = {};
     }
     for (uint32_t i = 0; i < count; i++) {
         const Argument &p = arguments[i];
@@ -625,7 +622,8 @@ bool Emitter::build(vir::Function *f)
                     describe(l);
                 b->frame_pause(false);
                 /* [dcl.fct.def.coroutine]/13: the body names the copy */
-                if (x.coroutine && !coroutine_copy_parameter(l.entity))
+                if (x.coroutine &&
+                    !coroutine_copy_parameter(a.index_of(l.entity)))
                     return false;
             } else if (x.coroutine) {
                 return refuse("a coroutine parameter of class type without a "

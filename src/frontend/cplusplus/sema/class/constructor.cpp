@@ -2813,8 +2813,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                        ([dcl.init]/8.2); a class that constructs nothing is
                        zeroed below */
                     SemanticIndex elements = {};
-                    VTRY(ra, default_array_initialization(id, field_of(e),
-                                                          elements, true));
+                    VTRY(ra, default_array_initialization(
+                                 id, field_of(e.value()), elements, true));
                     if (elements) {
                         set_slot(slot, id, elements);
                         continue;

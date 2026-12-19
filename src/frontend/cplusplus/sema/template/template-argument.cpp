@@ -436,12 +436,12 @@ SemanticAnalysis::dependent_value_entity(SyntaxElement written)
         for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
             if (tokens[t].kind != TokenKind::Identifier)
                 continue;
-            if (EntityIndex named =
+            if (Optional<sema::DependentEntity> named =
                     value_parameter_named(SyntaxElement::from_token(t)))
                 dependent_value_parameters.append(
                     {.value = e,
                      .token = t,
-                     .position = entity_table[named].value});
+                     .position = entity_table[named.value()].value});
         }
     }
     return e;

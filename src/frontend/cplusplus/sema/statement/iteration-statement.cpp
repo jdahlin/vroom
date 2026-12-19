@@ -179,8 +179,7 @@ AnalysisResult SemanticAnalysis::range_call(
         }
         const Optional<sema::Declared> e =
             class_member_lookup(c, name, ambiguous);
-        if (argument && !ambiguous && e &&
-            member_templates_of(e.value())) {
+        if (argument && !ambiguous && e && member_templates_of(e.value())) {
             /* ([expr.await]/3.2: p.await_transform(e) of member
                templates, a lone one or beside plain functions) */
             return member_template_call(n, e.value(), range, arguments, early,
@@ -198,17 +197,16 @@ AnalysisResult SemanticAnalysis::range_call(
         if (r != AnalysisResult::WellFormed)
             return r;
         if (f.node && semantics[f.node].kind == SemanticNode::Kind::Comma &&
-            entity_table[e].kind == Entity::Kind::Function &&
-            !entity_table[e].nonstatic_member) {
+            e.value().entity().kind == Entity::Kind::Function &&
+            !e.value().entity().nonstatic_member) {
             /* a static member function named through the object */
-            chosen = e;
-            overload_set(function_or_none(chosen), set);
+            chosen = as_function(e.value());
+            overload_set(chosen, set);
             if (set.size() > 1) {
                 VTRY_SET(r, resolve_call(n, arguments, early, set, object, f));
-                chosen = semantics[f.node].entity_b();
+                chosen = function_or_none(semantics[f.node].entity_b());
             }
-            return call_with(n, f, f.type, object, function_or_none(chosen),
-                             arguments, early, m);
+            return call_with(n, f, f.type, object, chosen, arguments, early, m);
         }
         if (!f.node ||
             semantics[f.node].kind != SemanticNode::Kind::BoundMemberFunction)

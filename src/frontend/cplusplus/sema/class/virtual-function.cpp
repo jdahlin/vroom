@@ -905,16 +905,15 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
            that final overrider, called through a virtual thunk */
         if (primary_virtual)
             for (sema::Class other : c.base_classes()) {
-                Optional<const DynamicClass &> od = dynamic_of(other.index());
+                Optional<const DynamicClass &> od = dynamic_of(other);
                 if (!od || other == b || !od->primary_is_virtual ||
                     base_class_of(od->primary_base) != b)
                     continue;
                 for (uint32_t k = 0; k < pd->slot_count; k++) {
-                    EntityIndex f = vtable_slots[od->first_slot + k];
+                    sema::Function f = vtable_slots[od->first_slot + k];
                     uint32_t s = d.first_slot + k;
                     if (f != vtable_slots[s] &&
-                        overrides_function(function_of(f),
-                                           function_of(vtable_slots[s]))) {
+                        overrides_function(f, vtable_slots[s])) {
                         vtable_slots[s] = f;
                         vtable_adjustments[s] = 0;
                     }

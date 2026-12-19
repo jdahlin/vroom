@@ -193,8 +193,7 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
                 (template_holder &&
                  entity_table[template_holder.value()]
                          .details()
-                         .member_templates !=
-                     x.details().member_templates))
+                         .member_templates != x.details().member_templates))
                 one_holder = false;
             template_holder = f;
             return one_holder;
@@ -299,8 +298,9 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
             first_templates =
                 entity_table[first_templates].details().using_shadow_of;
         if (own_count || !first_of_chain ||
-            first_templates !=
-                entity_table[template_holder.value()].details().member_templates)
+            first_templates != entity_table[template_holder.value()]
+                                   .details()
+                                   .member_templates)
             return not_supported_because(
                 n, "namespace.udecl",
                 "member function templates of a base after another function "
@@ -959,7 +959,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 /* (the templates one of the functions already held stay
                    the class's: a name shadowing that holder, which the new
                    templates join) */
-                EntityIndex base_holder = index_of(held.value());
+                EntityIndex base_holder = held.value().index();
                 for (sema::Function f : functions)
                     if (entity_table[f].details().member_templates) {
                         base_holder =
@@ -973,7 +973,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 entity_table.set(entity_table[head.value()],
                                  &EntityDetails::member_templates,
                                  templates.index());
-                if (base_holder != index_of(held.value()))
+                if (base_holder != held.value().index())
                     introduce_member_templates(scope.to_class(),
                                                function_of(head.value()),
                                                held.value());

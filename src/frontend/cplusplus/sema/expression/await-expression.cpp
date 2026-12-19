@@ -89,9 +89,9 @@ AnalysisResult SemanticAnalysis::coroutine_promise(SyntaxRef n,
         return not_supported_because(n, "dcl.fct.def.coroutine",
                                      "a coroutine_traits that is no class");
     bool ambiguous = false;
-    Optional<sema::Declared> named = declared_or_none(class_member_lookup(
+    Optional<sema::Declared> named = class_member_lookup(
         traits_class->to_class(),
-        tokens.files.identifiers.intern("promise_type", 12) + 1, ambiguous));
+        tokens.files.identifiers.intern("promise_type", 12) + 1, ambiguous);
     if (ambiguous || !named ||
         entity_table[named].kind != Entity::Kind::TypedefName)
         return not_supported_because(n, "dcl.fct.def.coroutine",
@@ -132,7 +132,7 @@ AnalysisResult SemanticAnalysis::await_expression(AwaitExpression n,
         bool ambiguous = false;
         uint32_t transform =
             tokens.files.identifiers.intern("await_transform", 15) + 1;
-        EntityIndex found =
+        Optional<sema::Declared> found =
             class_member_lookup(class_of(promise.type), transform, ambiguous);
         if (found && !ambiguous) {
             VTRY_SET(r, range_call(n, at, promise, transform, true, awaiter,
@@ -156,7 +156,7 @@ AnalysisResult SemanticAnalysis::await_awaiter(SyntaxRef n, TokenIndex at,
     {
         bool ambiguous = false;
         const sema::Class c = class_of(awaiter.type);
-        uint32_t co_await_name = operator_identifier(" co_await", 9);
+        uint32_t co_await_name = operator_name(co_await_operator);
         ExpressionMeaning source = awaiter;
         if (class_member_lookup(c, co_await_name, ambiguous) && !ambiguous) {
             VTRY_SET(r,
@@ -244,7 +244,7 @@ AnalysisResult SemanticAnalysis::coroutine_allocation(
     TokenIndex at = n.first_token();
     OwnedArray<sema::Function> set;
     bool in_class = false;
-    EntityIndex templates = 0;
+    Optional<sema::Declared> templates;
     VTRY(r, allocation_functions(n, AllocationFunction::New, c, set, in_class,
                                  true, templates));
     if (in_class) {
@@ -291,7 +291,7 @@ AnalysisResult SemanticAnalysis::coroutine_allocation(
             OwnedArray<OverloadCandidate> candidates;
             OwnedArray<uint32_t> first_arguments;
             OwnedArray<TemplateArgument> all;
-            for (EntityIndex g : set) {
+            for (sema::Function g : set) {
                 OverloadCandidate k;
                 k.function = g;
                 k.type = entity_table[g].type;
@@ -300,7 +300,7 @@ AnalysisResult SemanticAnalysis::coroutine_allocation(
             }
             if (templates)
                 VTRY_SET(r, member_template_candidates(
-                                n, declared_of(templates), false,
+                                n, templates.value(), false,
                                 {arguments.data(), arguments.size()},
                                 candidates, first_arguments, all));
             size_t chosen = 0;
@@ -309,8 +309,9 @@ AnalysisResult SemanticAnalysis::coroutine_allocation(
                                              arguments, chosen, none_viable));
             if (none_viable)
                 continue;
-            Optional<sema::Declared> function =
-                declared_or_none(candidates[chosen].function);
+            Optional<sema::Declared> function;
+            if (candidates[chosen].function)
+                function = candidates[chosen].function.value();
             if (candidates[chosen].template_index) {
                 const struct FunctionTemplate ft =
                     function_templates[candidates[chosen].template_index];
@@ -454,6 +455,13 @@ SemanticAnalysis::coroutine_parts(SyntaxRef n, EntityIndex f,
                                    ambiguous) &&
                !ambiguous;
     };
+    /* /6: "If both are found, the program is ill-formed" */
+    if (has("return_void") && has("return_value"))
+        return ill_formed(n,
+                          "return_void and return_value are looked up in the "
+                          "scope of the promise type: if both are found, the "
+                          "program is ill-formed",
+                          "dcl.fct.def.coroutine");
     ExpressionMeaning call;
     if (!has("get_return_object"))
         return not_supported_because(n, "dcl.fct.def.coroutine",

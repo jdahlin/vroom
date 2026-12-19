@@ -71,7 +71,7 @@ bool Emitter::coroutine_copy_parameter(EntityIndex e)
     uint32_t align = 1;
     bool object = false;
     Scalar s = Scalar::I64;
-    if (!local_footprint(e, t, size, align, object, s))
+    if (!local_footprint(a.declared_or_none(e), t, size, align, object, s))
         return false;
     Address copy = {.at = b->slot(size, align), .align = align};
     b->frame_pause(true);
@@ -82,7 +82,7 @@ bool Emitter::coroutine_copy_parameter(EntityIndex e)
     }
     b->frame_pause(false);
     for (size_t i = locals.size(); i-- > 0;)
-        if (locals[i].entity == e) {
+        if (locals[i].entity == a.declared_or_none(e)) {
             locals[i].object = true;
             locals[i].reference = false;
             locals[i].referee = t;
@@ -129,7 +129,7 @@ bool Emitter::coroutine_ramp_open()
         const SemanticNode &call_node = node(rec.allocation);
         auto call = call_node.as<SemanticNode::Kind::Call>();
         SymbolIndex symbol =
-            r.unit.symbol_of(EntityIndex(rec.allocation_function));
+            r.unit.symbol_of(a.declared_of(rec.allocation_function));
         if (!symbol)
             return refuse("a promise's operator new without a symbol");
         NodeList items = a.semantics.nodes(call.arguments_first());
@@ -456,10 +456,10 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
             continue;
         EntityIndex e = entity_index_in(items[i]);
         Local l;
-        if (!add_local(e, a.entity_table[e].type, l))
+        if (!add_local(a.declared_or_none(e), a.entity_table[e].type, l))
             return false;
         if (with_this && i == 0)
-            this_entity = e;
+            this_entity = a.declared_or_none(e);
     }
     if (this_entity)
         for (const Local &l : locals)
@@ -470,7 +470,8 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
     auto initial = node(rec.initial_suspend).as<SemanticNode::Kind::Await>();
     EntityIndex awaiter = node(initial.declaration()).entity_a();
     Local awaiter_local;
-    if (!add_local(awaiter, a.entity_table[awaiter].type, awaiter_local))
+    if (!add_local(a.declared_or_none(awaiter), a.entity_table[awaiter].type,
+                   awaiter_local))
         return false;
     uint64_t shared_end = (b->frame_bytes() + 7) / 8 * 8;
     Label dispatch = b->label();
@@ -624,16 +625,16 @@ bool Emitter::build_coroutine_destroy(vir::Function *f)
     uint64_t at = (FrameHeader + align - 1) / align * align;
     Value promise = b->offset(frame, static_cast<int64_t>(at));
     QualifiedType element;
-    EntityIndex destructor =
-        a.index_of(a.emitted_destructor(rec.promise, element));
-    if (destructor && !destroy(promise, destructor, {}))
+    Optional<sema::Function> destructor =
+        a.emitted_destructor(rec.promise, element);
+    if (destructor && !destroy(promise, destructor.value(), {}))
         return false;
     /* [dcl.fct.def.coroutine]/13: then the parameter copies, last first, found
        by the layout the ramp and the resume function made them in */
     {
         struct Copy {
             uint64_t at;
-            EntityIndex destructor;
+            sema::Function destructor;
         };
         OwnedArray<Copy> copies;
         uint64_t cursor = FrameHeader;
@@ -661,13 +662,14 @@ bool Emitter::build_coroutine_destroy(vir::Function *f)
             uint32_t alignment = 1;
             bool object = false;
             Scalar s = Scalar::I64;
-            if (!local_footprint(e, t, size, alignment, object, s))
+            if (!local_footprint(a.declared_or_none(e), t, size, alignment,
+                                 object, s))
                 return false;
             uint64_t placed = place(size, alignment);
             QualifiedType part;
-            EntityIndex d = a.index_of(a.emitted_destructor(t, part));
+            Optional<sema::Function> d = a.emitted_destructor(t, part);
             if (object && d && record(t).kind == Type::Kind::ClassType)
-                copies.append({.at = placed, .destructor = d});
+                copies.append({.at = placed, .destructor = d.value()});
         }
         for (uint32_t i = copies.size(); i-- > 0;)
             if (!destroy(b->offset(frame, static_cast<int64_t>(copies[i].at)),
@@ -694,7 +696,7 @@ bool Emitter::build_coroutine_destroy(vir::Function *f)
         /* [dcl.fct.def.coroutine]/12: the promise's operator delete, with
            the frame's size when it takes one */
         SymbolIndex symbol =
-            r.unit.symbol_of(EntityIndex(rec.deallocation_function));
+            r.unit.symbol_of(a.declared_of(rec.deallocation_function));
         if (!symbol)
             return refuse("a promise's operator delete without a symbol");
         Signature own;

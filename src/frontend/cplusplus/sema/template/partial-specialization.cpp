@@ -1345,9 +1345,9 @@ bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
                 template_arguments[made.first_argument + i];
             if (a.kind != TemplateArgument::KindT::Type)
                 return false;
-            OwnedArray<EntityIndex> names;
+            OwnedArray<sema::Declared> names;
             if (pack_pattern_parameters(a.type, names, depth + 1)) {
-                for (EntityIndex name : names)
+                for (sema::Declared name : names)
                     if (std::find(out.begin(), out.end(), name) == out.end())
                         out.append(name);
                 any = true;
@@ -1715,7 +1715,7 @@ AnalysisResult SemanticAnalysis::matching_pattern(
                         Type::Kind::Dependent &&
                     entity_table[type_table[a.type.unqualified()].entity]
                             .kind == Entity::Kind::DependentMember &&
-                    mentions_template_parameter(a.type, parameter))
+                    mentions_template_parameter(a.type, index_of(parameter)))
                     in_nondeduced = true;
             if (in_nondeduced && (partial_count > 1 || !direct))
                 matching_substituted = false;

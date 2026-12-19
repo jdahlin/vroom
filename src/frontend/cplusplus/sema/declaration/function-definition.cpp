@@ -873,8 +873,6 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                      "stmt.dcl"));
     }
     result = worse(result, check_indirect_gotos());
-    if (function_state.coroutine)
-        result = worse(result, coroutine_finish(definition));
     if (!function_state.label_addresses.empty())
         label_address_functions.append(function_state.function.value());
     current_scope = outer_scope;
