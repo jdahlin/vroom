@@ -1,7 +1,10 @@
 cxx_using_enum_conflicts.cpp:10:1: error: the target of a using-declaration conflicts with a declaration of the name in its scope ([basic.scope.declarative])
    10 | using enum E;
       | ^
+cxx_using_enum_conflicts.cpp:10:1: error: the target of a using-declaration conflicts with a declaration of the name in its scope ([basic.scope.declarative])
+   10 | using enum E;
+      | ^
 cxx_using_enum_conflicts.cpp:11:1: error: the target of a using-declaration conflicts with a declaration of the name in its scope ([basic.scope.declarative])
    11 | using enum F;
       | ^
-2 errors generated.
+3 errors generated.

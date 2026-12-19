@@ -603,13 +603,19 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
             using_declared_once(scope, enumeration, n.first_token());
         once != AnalysisResult::WellFormed)
         return once;
+    /* [enum.udecl]/2: each enumerator as by a using-declaration: one that
+       conflicts is an error of its own and the others are introduced all
+       the same (clang), whatever the order of the enumerator-list */
+    AnalysisResult result = AnalysisResult::WellFormed;
     for (sema::Enumerator enumerator : enumeration.enumerators()) {
-        if (const AnalysisResult introduced =
-                introduce_using(n, scope, enumerator, n.first_token());
-            introduced != AnalysisResult::WellFormed)
+        const AnalysisResult introduced =
+            introduce_using(n, scope, enumerator, n.first_token());
+        if (introduced == AnalysisResult::IllFormed)
+            result = introduced;
+        else if (introduced != AnalysisResult::WellFormed)
             return introduced;
     }
-    return AnalysisResult::WellFormed;
+    return result;
 }
 
 /*

@@ -356,6 +356,13 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   up as the parameter.  The definition-side check (dependent-using-enum.cpp)
   resolves it by lookup in the non-dependent bases already.  Validated by the
   program above in src/test/cxx/run.
+- [enum.udecl]/1: the definition check does not run for a member function
+  template defined outside its class (`struct S { template<class T> struct A{};
+  template<class T> int f(); }; template<class T> int S::f() { using enum A<T>; }`,
+  clang rejects: S::A is dependent), nor for a member of a class template
+  (`template<class T> int W<T>::f() { using enum T; }`); only namespace-scope
+  definitions are checked (CodeRabbit on #1478).  Validated by src/test/diag
+  with the lines.
 - [enum.udecl]/1: a member alias template of the template being defined
   (`template<class U> using A = U; using enum A<T>;`) is not judged at the
   definition (clang rejects it: the alias is T); the instantiation analyses it.

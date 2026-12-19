@@ -180,8 +180,9 @@ struct SemanticAnalysis::UsingEnumProbe {
         if (d.kind == Declaration::Kind::Type)
             return UsingEnumDependence::Yes;
         if (d.kind == Declaration::Kind::Typedef) {
-            if (++depth > 32)
+            if (depth >= 32)
                 return UsingEnumDependence::Unknown;
+            depth++;
             const UsingEnumDependence r = of(d.type, d.at);
             depth--;
             return r;
@@ -275,6 +276,56 @@ struct SemanticAnalysis::UsingEnumProbe {
         return UsingEnumDependence::Unknown;
     }
 
+    /* [basic.lookup.qual]/1: q::name<...> names the template in q's
+       scope, never one of the same name found unqualified.  Only a
+       namespace written as one identifier is resolved; the verdict of a
+       specialization of an alias template is then known only when its
+       arguments are not dependent ([temp.alias]/2) */
+    UsingEnumDependence qualified_template_id(SyntaxElement qualifier,
+                                              SyntaxRef id, Visible v)
+    {
+        const SyntaxElement template_name =
+            id.simple_template_id().template_name();
+        if (!template_name || !template_name.is_token() ||
+            qualifier.size() != 2)
+            return UsingEnumDependence::Unknown;
+        const SyntaxElement first = first_element(qualifier.elements(0));
+        if (!first.is_token() ||
+            analysis.tokens[first.token()].kind != TokenKind::Identifier)
+            return UsingEnumDependence::Unknown;
+        UsingEnumDependence arguments = UsingEnumDependence::No;
+        bool seen_name = false;
+        for (SyntaxElement c : id.elements()) {
+            if (!seen_name) {
+                seen_name = true;
+                continue;
+            }
+            arguments = either(arguments, of(c, v));
+        }
+        ScopedValue in_scope(analysis.current_scope, parameters);
+        const LookupResult scope = analysis.lookup_unqualified(
+            analysis.tokens.identifier(first.token()), LookupFilter::Any);
+        if (!scope.entity || scope.ambiguous || scope.unknown ||
+            analysis.entity_table[scope.entity].enclosing == parameters ||
+            analysis.entity_table[scope.entity].kind !=
+                Entity::Kind::NamespaceEntity)
+            return UsingEnumDependence::Unknown;
+        const LookupResult x = analysis.lookup_qualified(
+            analysis.scope_at(analysis.index_of(scope.entity)),
+            analysis.tokens.identifier(template_name.token()),
+            LookupFilter::Any);
+        if (!x.entity || x.ambiguous || x.unknown)
+            return UsingEnumDependence::Unknown;
+        if (analysis.alias_template_of(x.entity)) {
+            if (arguments == UsingEnumDependence::No)
+                return UsingEnumDependence::No;
+            return UsingEnumDependence::Unknown;
+        }
+        if (analysis.class_template_of(x.entity))
+            return arguments;
+        return UsingEnumDependence::Unknown;
+    }
+
     UsingEnumDependence nested(SyntaxElement qualifier, Visible v)
     {
         UsingEnumDependence r = UsingEnumDependence::No;
@@ -304,8 +355,25 @@ struct SemanticAnalysis::UsingEnumProbe {
             return UsingEnumDependence::Unknown;
         }
         UsingEnumDependence r = UsingEnumDependence::No;
-        for (SyntaxElement c : e.elements())
-            r = either(r, of(c, v));
+        SyntaxElement held;
+        for (SyntaxElement c : e.elements()) {
+            if (held && c.is(SyntaxKind::SimpleTemplateId)) {
+                r = either(
+                    r, either(nested(held, v),
+                              qualified_template_id(held, SyntaxRef(c), v)));
+                held = SyntaxElement();
+                continue;
+            }
+            if (held)
+                r = either(r, of(held, v));
+            held = SyntaxElement();
+            if (c.is(SyntaxKind::NestedNameSpecifier))
+                held = c;
+            else
+                r = either(r, of(c, v));
+        }
+        if (held)
+            r = either(r, of(held, v));
         return r;
     }
 };
@@ -344,14 +412,39 @@ void SemanticAnalysis::dependent_using_enum(SyntaxRef n, sema::Scope parameters,
              t < base_clause.end_token(); t++) {
             if (tokens[t].kind != TokenKind::Identifier ||
                 SyntaxElement::from_token(t - 1).is(
-                    PreprocessingOpOrPunc::ColonColon) ||
-                SyntaxElement::from_token(t + 1).is(
-                    PreprocessingOpOrPunc::Less) ||
-                SyntaxElement::from_token(t + 1).is(
                     PreprocessingOpOrPunc::ColonColon))
                 continue;
-            const LookupResult b =
-                lookup_unqualified(tokens.identifier(t), LookupFilter::Types);
+            /* a base-specifier is resolved as a unit: A::B::C names C in
+               B in A ([basic.lookup.qual]/1), not the identifiers apart */
+            TokenIndex last = t;
+            while (SyntaxElement::from_token(last + 1).is(
+                       PreprocessingOpOrPunc::ColonColon) &&
+                   tokens[last + 2].kind == TokenKind::Identifier)
+                last += 2;
+            if (SyntaxElement::from_token(last + 1).is(
+                    PreprocessingOpOrPunc::Less) ||
+                SyntaxElement::from_token(last + 1).is(
+                    PreprocessingOpOrPunc::ColonColon)) {
+                t = last;
+                continue;
+            }
+            LookupFilter filter = LookupFilter::Any;
+            if (last == t)
+                filter = LookupFilter::Types;
+            LookupResult b = lookup_unqualified(tokens.identifier(t), filter);
+            for (TokenIndex q = t + 2; q <= last && b.entity; q += 2) {
+                if (b.unknown || b.ambiguous ||
+                    entity_table[b.entity].enclosing == parameters ||
+                    (entity_table[b.entity].kind !=
+                         Entity::Kind::NamespaceEntity &&
+                     entity_table[b.entity].kind != Entity::Kind::ClassType)) {
+                    b = LookupResult();
+                    break;
+                }
+                b = lookup_qualified(scope_at(index_of(b.entity)),
+                                     tokens.identifier(q), LookupFilter::Any);
+            }
+            t = last;
             if (b.entity && !b.unknown && !b.ambiguous &&
                 entity_table[b.entity].enclosing != parameters &&
                 entity_table[b.entity].kind == Entity::Kind::ClassType &&
@@ -385,10 +478,8 @@ void SemanticAnalysis::dependent_using_enum(SyntaxRef n, sema::Scope parameters,
                                   .is(SyntaxKind::ElaboratedEnumSpecifier))
             continue;
         const SyntaxRef specifier = first_element(u.elements(1));
-        UsingEnumDependence dependence = UsingEnumDependence::No;
-        for (SyntaxElement part : specifier.elements())
-            dependence = probe.either(
-                dependence, probe.of(part, {.level = level, .before = child}));
+        const UsingEnumDependence dependence =
+            probe.of(specifier, {.level = level, .before = child});
         if (dependence != UsingEnumDependence::Yes)
             continue;
         const TokenIndex at = name_position(specifier);
