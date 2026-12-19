@@ -2821,10 +2821,7 @@ struct AnalysedExpression {
 /* [class.inhctor.init]/1: the initialization of a constructor inherited
    from class `base`'s constructor `constructor`: the base subobject by it,
    from the parameters `parameters` of the inheriting constructor */
-struct InheritedCall {
-    EntityIndex base = 0, constructor = 0;
-    const OwnedArray<EntityIndex> &parameters;
-};
+struct InheritedCall;
 
 /* [dcl.init.aggr]/3.1 and [ext:gnu_designated_initializers]: the designators
    of the clauses of a braced-init-list.  Clause i has the designators
@@ -8414,26 +8411,27 @@ class SemanticAnalysis
        ambiguous when found in more than one base */
     bool names_template_argument(sema::Class c, uint32_t name,
                                  sema::Declared e) const;
-    EntityIndex
+    Optional<sema::Declared>
     class_member_lookup(sema::Class c, uint32_t name, bool &ambiguous,
                         LookupFilter filter = LookupFilter::Any) const;
     /* the same without c's own declarations */
-    EntityIndex
+    Optional<sema::Declared>
     base_member_lookup(sema::Class c, uint32_t name, bool &ambiguous,
                        LookupFilter filter = LookupFilter::Any) const;
     bool proven_member_ambiguity(sema::Class c, uint32_t name,
                                  LookupFilter filter) const;
     AnalysisResult ambiguous_member_name(TokenIndex t);
     /* (base_member_lookup's merge of the direct bases' lookups) */
-    EntityIndex
+    Optional<sema::Declared>
     base_member_merge(sema::Class c, uint32_t name, bool &ambiguous,
                       LookupFilter filter = LookupFilter::Any) const;
     /* [class.member.lookup]/6.1: the one declaration of name in c's base
        class subobjects that no other subobject declaring it hides, 0 when
        there are more; proven when they are declarations of different
        entities analysis knows (else they may be one) */
-    EntityIndex dominant_member(sema::Class c, uint32_t name, bool &proven,
-                                LookupFilter filter = LookupFilter::Any) const;
+    Optional<sema::Declared>
+    dominant_member(sema::Class c, uint32_t name, bool &proven,
+                    LookupFilter filter = LookupFilter::Any) const;
     struct SubobjectNode {
         sema::Class of;
         uint32_t first_base = 0, base_count = 0; /* in the graph's edges */
@@ -8518,7 +8516,7 @@ class SemanticAnalysis
        member a mem-initializer designates gets that initialization in place
        of its default one */
     struct DesignatedInitialization {
-        EntityIndex member;
+        Optional<sema::Field> member;
         SemanticIndex statement;
     };
     AnalysisResult default_array_initialization(TokenIndex at, sema::Field m,

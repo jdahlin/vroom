@@ -440,12 +440,12 @@ AnalysisResult SemanticAnalysis::category_value(TokenIndex at,
 {
     const sema::Class c = class_of(source);
     bool ambiguous = false;
-    EntityIndex e =
+    EntityIndex e = index_of(
         class_member_lookup(c,
                             tokens.files.identifiers.intern(
                                 name, static_cast<uint32_t>(strlen(name))) +
                                 1,
-                            ambiguous);
+                            ambiguous));
     if (!e || ambiguous)
         return not_supported_because(
             current_declaration, "class.spaceship",

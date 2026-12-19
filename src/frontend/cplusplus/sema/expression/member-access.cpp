@@ -1098,8 +1098,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     }
     bool ambiguous = false;
     const sema::Class lookup_class_class = lookup_class->to_class();
-    EntityIndex e = class_member_lookup(lookup_class_class,
-                                        tokens.identifier(name), ambiguous);
+    EntityIndex e = index_of(class_member_lookup(
+        lookup_class_class, tokens.identifier(name), ambiguous));
     if (ambiguous &&
         proven_member_ambiguity(lookup_class_class, tokens.identifier(name),
                                 LookupFilter::Any))

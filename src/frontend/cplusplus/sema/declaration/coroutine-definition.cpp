@@ -59,8 +59,8 @@ AnalysisResult SemanticAnalysis::coroutine_member_call(
     if (!c->complete())
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
-    Optional<sema::Declared> member = declared_or_none(
-        class_member_lookup(c.value(), name_of(tokens, name), ambiguous));
+    Optional<sema::Declared> member =
+        class_member_lookup(c.value(), name_of(tokens, name), ambiguous);
     if (ambiguous)
         return not_supported_because(n, "class.member.lookup",
                                      "an ambiguous member of a promise or "
@@ -244,8 +244,8 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
     Optional<sema::Declared> promise_name;
     if (traits_class && traits_class->complete()) {
         bool ambiguous = false;
-        promise_name = declared_or_none(class_member_lookup(
-            traits_class.value(), name_of(tokens, "promise_type"), ambiguous));
+        promise_name = class_member_lookup(
+            traits_class.value(), name_of(tokens, "promise_type"), ambiguous);
         /* (two bases declaring different promise_types: the lookup is
            ill-formed) */
         if (ambiguous)
@@ -280,8 +280,8 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
         bool several = false;
         const uint32_t failure =
             name_of(tokens, "get_return_object_on_allocation_failure");
-        EntityIndex found =
-            class_member_lookup(promise_class.value(), failure, several);
+        EntityIndex found = index_of(
+            class_member_lookup(promise_class.value(), failure, several));
         if (several ||
             (found && (entity_table[found].kind != Entity::Kind::Function ||
                        entity_table[found].nonstatic_member)))
@@ -454,7 +454,7 @@ SemanticAnalysis::promise_static_call(SyntaxRef n, sema::Class c, uint32_t name,
     ok = false;
     made = {};
     bool several = false;
-    EntityIndex member = class_member_lookup(c, name, several);
+    EntityIndex member = index_of(class_member_lookup(c, name, several));
     if (several)
         return not_supported_because(n, "dcl.fct.def.coroutine",
                                      "an ambiguous allocation function of a "

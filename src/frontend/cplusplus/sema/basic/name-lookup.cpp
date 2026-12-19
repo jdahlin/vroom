@@ -799,12 +799,14 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             require_complete(declared_or_none(s));
             EntityIndex e = index_of(s.find(name, filter));
             if (!e)
-                e = base_member_lookup(s.to_class(), name, ambiguous, filter);
+                e = index_of(
+                    base_member_lookup(s.to_class(), name, ambiguous, filter));
             /* (a member alias template named as a template of an
                enclosing scope, or of a base, in its own type-id) */
             if (e && locus && declared_of(e).entity().enclosing == s &&
                 declaring_token(declared_of(e)) >= substituted_alias.first)
-                e = base_member_lookup(s.to_class(), name, ambiguous, filter);
+                e = index_of(
+                    base_member_lookup(s.to_class(), name, ambiguous, filter));
             /* [temp.dep]/3: a dependent base is not examined in a template
                definition or its instantiation, but an explicit specialization
                of a member (specialized_member) is neither. */
@@ -1068,7 +1070,7 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
         bool ambiguous = false;
         const sema::Class scope_class = scope.to_class();
         EntityIndex e =
-            class_member_lookup(scope_class, name, ambiguous, filter);
+            index_of(class_member_lookup(scope_class, name, ambiguous, filter));
         if (ambiguous && proven_member_ambiguity(scope_class, name, filter)) {
             r.ambiguous = true;
             r.naming_class = declared_or_none(scope);

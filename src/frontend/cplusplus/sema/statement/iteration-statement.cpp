@@ -170,7 +170,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     if (member) {
         bool ambiguous = false;
         const sema::Class c = class_of(range.type);
-        EntityIndex e = class_member_lookup(c, name, ambiguous);
+        EntityIndex e = index_of(class_member_lookup(c, name, ambiguous));
         if (ambiguous || entity_table[e].kind != Entity::Kind::Function)
             /* a member template, a data member, a type */
             return not_supported_because(
