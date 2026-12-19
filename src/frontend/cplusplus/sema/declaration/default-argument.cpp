@@ -182,7 +182,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
         const ParameterMeaning &p = function_parameters[i];
         if (p.id && !p.pack_name) {
             uint32_t name = tokens.identifier(p.id);
-            EntityIndex e = make_automatic_variable(param_scope, name, p.type);
+            auto e = make_automatic_variable(param_scope, name, p.type);
             entity_table.bind(param_scope, name, e);
         }
         if (!p.default_argument)

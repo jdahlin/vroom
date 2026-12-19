@@ -140,7 +140,7 @@ AnalysisResult SemanticAnalysis::exposition_variable(
     SyntaxRef n, TokenIndex at, ExpressionMeaning &m, QualifiedType type,
     bool named, SemanticIndex &declaration, ExpressionMeaning &variable)
 {
-    EntityIndex v = make_automatic_variable(current_scope, 0, QualifiedType());
+    auto v = make_automatic_variable(current_scope, 0, QualifiedType());
     InitializedValue value;
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
     VTRY(r, deduced_initialization(n, m, named, InitForm::Copy, variable_of(v),

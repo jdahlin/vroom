@@ -773,7 +773,7 @@ AnalysisResult SemanticAnalysis::find_prior_declaration(
         /* a function of a name a function template holds too (declared
            above, template_name_functions): the one with these parameters */
         EntityIndex beside_template = {};
-        EntityIndex holder = scope_at(scope).bound(name);
+        auto holder = scope_at(scope).bound(name);
         if (kind == Entity::Kind::Function && holder &&
             declared_of(holder).entity().kind == Entity::Kind::None &&
             declared_of(holder).entity().held_by_template) {
@@ -1812,7 +1812,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 "a block extern variable of type void");
     }
     Optional<sema::Declared> target;
-    EntityIndex here = scope_at(block).bound(name);
+    auto here = scope_at(block).bound(name);
     /* [namespace.udecl]/14's "declare the same function": the function of
        the innermost enclosing namespace that the block's using-declaration
        introduced, declared again with its parameters (cwg1's k: using
@@ -1919,7 +1919,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
            namespace declares it after the inline function whose body this
            is (libstdc++'s std::__terminate declaring std::terminate before
            <exception> does) */
-        EntityIndex member = scope_at(space).bound(name);
+        auto member = scope_at(space).bound(name);
         if (using_ignored)
             member = {};
         bool functions =
@@ -2158,12 +2158,12 @@ AnalysisResult SemanticAnalysis::declare_local(
     }
     EntityIndex conflicts = scope.entity().conflicts;
     if (conflicts) {
-        EntityIndex other = scope_at(conflicts).bound(name);
+        auto other = scope_at(conflicts).bound(name);
         /* [basic.scope.block]/2: "If a declaration that is not a name-independent declaration and that binds a
            name in the block scope S of a ... handler of a function-try-block potentially conflicts with a
            declaration whose target scope is the parent scope of S, the program is ill-formed": the
            outermost block of a handler whose scope conflicts with the parameters' */
-        EntityIndex outer = declared_of(conflicts).entity().conflicts;
+        auto outer = declared_of(conflicts).entity().conflicts;
         if (!other && outer && declared_of(outer).entity().parameter_scope &&
             !declared_of(conflicts).entity().parameter_scope) {
             other = scope_at(outer).bound(name);
