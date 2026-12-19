@@ -122,7 +122,7 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
     if (uint32_t call_inst = entity_table[call].instantiation.number()) {
         const InstantiationRecord orig =
             instantiations[InstantiationRef::from_number(call_inst)];
-        EntityIndex call_tmpl = index_of(orig.template_entity);
+        auto call_tmpl = orig.template_entity;
         QualifiedType pat_type = entity_table[call_tmpl].type;
 
         EntityIndex inv_tmpl =
