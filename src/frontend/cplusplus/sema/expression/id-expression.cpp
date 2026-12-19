@@ -451,7 +451,12 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
         used(t, e);
     if (entity_table[e].kind == Entity::Kind::Enumerator)
         return enumerator_value(t, enumerator_of(e), m, found_as);
-    if (contains_placeholder(entity_table[e].type)) {
+    /* ([dcl.spec.auto]/12: the callee of an overloaded call names one
+       function only when the overload chosen is known: that one's type is
+       deduced there) */
+    if (contains_placeholder(entity_table[e].type) &&
+        !(entity_table[e].kind == Entity::Kind::Function &&
+          entity_table[e].details().next_overload && t == overloaded_callee)) {
         VTRY(r, undeduced_use(t, function_or_variable_of(e)));
     }
     if (entity_table[e].kind == Entity::Kind::StructuredBinding)
