@@ -976,9 +976,18 @@ int suite_main(int argc, char **argv)
             progress_file_set(argv[++i]);
         else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             o.jobs = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "-k") && i + 1 < argc)
+        else if (!strcmp(argv[i], "-k") && i + 1 < argc) {
+            if (o.filters.n) {
+                fprintf(stderr, "vtest: one -k expression, as pytest's: "
+                                "-k 'a or b'\n");
+                return 4;
+            }
+            if (const char *why = select_error(argv[i + 1])) {
+                fprintf(stderr, "vtest: -k '%s': %s\n", argv[i + 1], why);
+                return 4;
+            }
             o.filters.add() = argv[++i];
-        else if (!strcmp(argv[i], "-O") && i + 1 < argc) {
+        } else if (!strcmp(argv[i], "-O") && i + 1 < argc) {
             const char *l = argv[++i];
             o.level = l;
             if (l[0] != '-')

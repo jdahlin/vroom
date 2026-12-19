@@ -350,6 +350,13 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
         }
     }
     if (node_text) {
+        for (int i = 0; i < rest_count; i++)
+            if (!strcmp(rest[i], "-k")) {
+                fprintf(stderr, "vtest: SUITE::TEXT and -k both select cases: "
+                                "write one expression\n");
+                *exit_code = 4;
+                return nullptr;
+            }
         result[n++] = const_cast<char *>("-k");
         result[n++] = const_cast<char *>(node_text);
     }

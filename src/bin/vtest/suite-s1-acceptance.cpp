@@ -392,8 +392,8 @@ char *judge_compiler_modes(Context *c)
         char *out = text_format("%s/compiler-%s", base, mode);
         shell(text_format("rm -rf '%s'", out));
         int status = shell(text_format(
-            "cd '%s' && '%s' vcc -k x87_start_state -k "
-            "vir_x87_long_double -d '%s' --compiler %s --record '%s/archive' "
+            "cd '%s' && '%s' vcc -k 'x87_start_state or "
+            "vir_x87_long_double' -d '%s' --compiler %s --record '%s/archive' "
             ">'%s.txt' 2>&1",
             c->host->source_root, self, out, mode, out, out));
         if (status != 0)
@@ -466,7 +466,7 @@ char *judge_selection(Context *c)
     static constexpr std::array<Row, 4> rows = {
         {{.arguments = "", .header = "probe-outcomes: 9 collected"},
          {.arguments = "-k fail", .header = "probe-outcomes: 2 collected"},
-         {.arguments = "-k pass-1 -k fail-2",
+         {.arguments = "-k 'pass-1 or fail-2'",
           .header = "probe-outcomes: 2 collected"},
          {.arguments = "-k nonesuch",
           .header = "probe-outcomes: 0 collected"}}};
@@ -482,13 +482,13 @@ char *judge_selection(Context *c)
     }
     shell(text_format("cd '%s' && '%s' probe-outcomes -d "
                       "'%s/build/vtest-s1-acceptance/selection-build' -k "
-                      "pass-1 -k fail-2 --case-timeout 2000 "
+                      "'pass-1 or fail-2' --case-timeout 2000 "
                       "> '%s' 2>&1",
                       c->host->source_root, self, c->host->source_root, list));
     size_t length = 0;
     char *text = file_text(list, &length);
     if (!text || !strstr(text, "1 passed, 1 failed"))
-        return text_format("suite -k pass-1 -k fail-2: %s",
+        return text_format("suite -k 'pass-1 or fail-2': %s",
                            text_or_empty(text));
     return nullptr;
 }

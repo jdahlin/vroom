@@ -722,8 +722,10 @@ vtest --failed --durations 20
 vtest --order random --seed 317456891
 ```
 
-Keep `-k` as repeated literal substring filters with OR semantics.
-Reserve `--select` for expressions. Map old IDs to new ones during migration,
+`-k` is pytest's: one expression of `and`, `or`, `not` and parentheses whose
+words are case-insensitive substrings of the case id (`-k 'overflow and not vector'`);
+a second `-k` is refused (`-k 'a or b'`), as is `SUITE::TEXT` together with `-k`.
+A plain word is the old literal filter. Map old IDs to new ones during migration,
 including skip and XFAIL tables, expectation paths and saved failures.
 Reject ambiguous mappings. Prefer flags and typed parameters over new
 environment switches. Migrate existing seed and count switches with aliases.
