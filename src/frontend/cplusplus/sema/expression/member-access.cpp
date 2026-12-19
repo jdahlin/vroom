@@ -377,6 +377,21 @@ AnalysisResult SemanticAnalysis::member_access(
                                        "cv-qualifier-seq is the same as or "
                                        "more cv-qualified than the object's",
                                        "class.this");
+        /* [over.match.funcs]/4-5: the implicit object parameter of a function
+           with a ref-qualifier is an lvalue reference (& : only a const one
+           takes an rvalue) or an rvalue reference (&& : no lvalue) */
+        if (!next_overload && !explicit_object && x.nonstatic_member) {
+            bool lvalue_object = m.category == ValueCategory::Lvalue;
+            if ((x.member_ref == RefQualifier::Lvalue && !lvalue_object &&
+                 (!x.member_cv.has(cv_const) ||
+                  x.member_cv.has(cv_volatile))) ||
+                (x.member_ref == RefQualifier::Rvalue && lvalue_object))
+                return ill_formed_at_token(
+                    at,
+                    "the object expression of a call of a member function "
+                    "with a ref-qualifier is of the other value category",
+                    "over.match.funcs");
+        }
         ExpressionMeaning address;
         address.type =
             QualifiedType::make(type_table.pointer_to(m.type), cv_none);
