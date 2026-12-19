@@ -171,7 +171,7 @@ bool ItaniumMangler::prefix(sema::Scope scope)
         return false;
     if (!unqualified_name(scope.declared()))
         return false;
-    if (is_class && !class_template_args(scope))
+    if (is_class && !class_template_args(scope.declared()))
         return false;
     if (is_class) {
         add_candidate(c.type);

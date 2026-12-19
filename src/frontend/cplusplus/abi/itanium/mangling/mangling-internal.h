@@ -535,7 +535,7 @@ class ItaniumMangler
         enc.write(Terminal::TTemplateParam);
         enc.ordinal_underscore(position);
     }
-    bool class_template_args(EntityIndex c);
+    bool class_template_args(sema::Declared c);
     /* (close false: the E left to the caller, which writes a
        requires-clause before it) */
     bool template_args(EntityIndex c, EntityIndex function = 0,
@@ -543,17 +543,17 @@ class ItaniumMangler
                        bool close = true);
     bool template_arg(EntityIndex c, uint32_t i, uint32_t element);
     bool template_arg_of(EntityIndex c, uint32_t i, uint32_t element);
-    bool template_template_arg(EntityIndex t, uint32_t parameter);
+    bool template_template_arg(sema::Declared t, uint32_t parameter);
     bool dependent_template_name_arg(TypeIndex member);
-    void template_template_param_decl(EntityIndex parameter);
+    void template_template_param_decl(sema::Declared parameter);
     bool own_pack_expansion(QualifiedType pattern);
-    bool constrained_parameter_decl(EntityIndex t, SyntaxRef q);
+    bool constrained_parameter_decl(sema::Declared t, SyntaxRef q);
     bool non_type_parameter_type(EntityIndex c, uint32_t i,
                                  QualifiedType declared);
-    bool dependent_value(EntityIndex d, bool argument);
+    bool dependent_value(sema::Declared d, bool argument);
     /* [abi:mangle.template-arg] a template parameter object's value, and
        the object's own name, _ZTA <template-arg> */
-    bool parameter_object_arg(EntityIndex object);
+    bool parameter_object_arg(sema::Declared object);
     bool parameter_object_value(QualifiedType type, SemanticIndex node);
     /* a subobject of a template parameter object's value (node 0: an empty
        base class) */
@@ -565,7 +565,7 @@ class ItaniumMangler
                                    uint32_t count,
                                    OwnedArray<ObjectElement> &elements);
     bool zero_object_value(SemanticIndex node) const;
-    bool template_parameter_object_name(EntityIndex object);
+    bool template_parameter_object_name(sema::Declared object);
 
     /* ---- expressions.cpp: what the four sources share ---- */
     bool expr_primary_external(sema::Declared e);

@@ -402,7 +402,7 @@ bool ItaniumMangler::closure_type_name(sema::Class c)
             if (pack)
                 enc.write(Terminal::TpPackParameterDecl);
             if (q) {
-                if (!constrained_parameter_decl(call, q))
+                if (!constrained_parameter_decl(analysis.declared_of(call), q))
                     return false;
             } else if (kind ==
                        SemanticAnalysis::TemplateParameterFormKind::Type) {
