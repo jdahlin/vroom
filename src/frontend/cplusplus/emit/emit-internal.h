@@ -432,7 +432,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the function whose definition a block-scope entity is in, 0 if none */
     EntityIndex enclosing_function(EntityIndex e) const
     {
-        return analysis.declared_of(e).enclosing_function();
+        return analysis.index_of(analysis.declared_of(e).enclosing_function());
     }
     /* [impl.clang] visibility (STV_*): what a visibility attribute of k,
        or of the nearest class (when classes) or namespace around it,

@@ -114,7 +114,7 @@ class Declared : public Node
     SyntaxRef declaration_node(DeclarationIndex declaration) const;
     /* the function whose definition a block-scope entity is declared in, 0
        for an entity not in a function */
-    EntityIndex enclosing_function() const;
+    Optional<Function> enclosing_function() const;
     /* [impl.clang] (clang's VisibleNoLinkage): whether a local class or
        closure type (or a class nested in one) is named in other translation
        units */
