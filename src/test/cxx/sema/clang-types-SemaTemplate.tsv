@@ -343,6 +343,7 @@ E	163:9-163:10	prvalue	int	1
 E	163:38-163:39	-
 E	163:41-163:42	-
 E	164:12-164:13	prvalue	int	0
+E	175:9-175:37	prvalue	void
 E	209:17-209:18	-
 E	223:19-223:38	prvalue	void
 E	223:31-223:37	lvalue	int (&(int, int))[2]

@@ -1328,6 +1328,35 @@ bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
                 out.append(declared_of(r.entity));
         }
         return pack_pattern_parameters(r.operand, out, depth + 1);
+    case Type::Kind::Dependent: {
+        /* a class template's specialization naming the pack in its
+           arguments (S<E>...): each element deduces the arguments of one
+           specialization */
+        if (!r.entity ||
+            entity_table[r.entity].kind !=
+                Entity::Kind::TemplateSpecialization ||
+            !entity_table[r.entity].instantiation)
+            return false;
+        const InstantiationRecord &made =
+            instantiations[entity_table[r.entity].instantiation];
+        bool any = false;
+        for (uint32_t i = 0; i < made.argument_count; i++) {
+            const TemplateArgument &a =
+                template_arguments[made.first_argument + i];
+            if (a.kind != TemplateArgument::KindT::Type)
+                return false;
+            OwnedArray<EntityIndex> names;
+            if (pack_pattern_parameters(a.type, names, depth + 1)) {
+                for (EntityIndex name : names)
+                    if (std::find(out.begin(), out.end(), name) == out.end())
+                        out.append(name);
+                any = true;
+            } else if (depends_on_template_parameter(a.type)) {
+                return false;
+            }
+        }
+        return any;
+    }
     default:
         return false;
     }
@@ -1515,6 +1544,19 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                             if (!one_set[slot])
                                 return false;
                             collected.append(one[slot]);
+                        }
+                        /* what else the element deduced (the template
+                           template parameter of S<E>...) is deduced for
+                           every element alike */
+                        for (size_t j = 0; j < d.size(); j++) {
+                            bool is_name = false;
+                            for (EntityIndex name : names)
+                                is_name =
+                                    is_name || entity_table[name].value == j;
+                            if (!is_name && one_set[j] && !set[j]) {
+                                d[j] = one[j];
+                                set[j] = true;
+                            }
                         }
                     }
                     for (size_t i = 0; i < names.size(); i++) {

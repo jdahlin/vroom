@@ -2206,8 +2206,10 @@ SemanticAnalysis::dependent_pack_element(SyntaxElement pattern)
             r = type_id(TypeId(pattern)).into(structured);
         }
         if (r == AnalysisResult::WellFormed && structured.unqualified() &&
-            type_table[structured.unqualified()].kind !=
-                Type::Kind::Dependent) {
+            (type_table[structured.unqualified()].kind !=
+                 Type::Kind::Dependent ||
+             entity_table[type_table[structured.unqualified()].entity].kind ==
+                 Entity::Kind::TemplateSpecialization)) {
             pack_pattern_types.append({.written = index_of(v.template_entity),
                                        .structured = structured});
         } else {
