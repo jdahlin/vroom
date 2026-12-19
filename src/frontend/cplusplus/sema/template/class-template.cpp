@@ -408,7 +408,7 @@ TokenIndex SemanticAnalysis::template_abi_tag(sema::Declared e) const
     const Entity &x = entity_table[e];
     if (x.kind != Entity::Kind::ClassType || !x.instantiation)
         return TokenIndex{};
-    EntityIndex t = index_of(instantiations[x.instantiation].template_entity);
+    auto t = instantiations[x.instantiation].template_entity;
     if (!t || !entity_table[t].template_record)
         return TokenIndex{};
     return function_templates[entity_table[t].template_record].abi_tag;
