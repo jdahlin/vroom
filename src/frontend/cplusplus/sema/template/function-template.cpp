@@ -212,7 +212,7 @@ AnalysisResult
 SemanticAnalysis::function_template_definition(SyntaxRef n,
                                                SyntaxRef definition)
 {
-    EntityIndex outer = current_scope;
+    sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     /* [temp.param]/14: a function template's pack may be followed by
        parameters that are deduced or have defaults */
@@ -295,7 +295,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
     if (!m.has_id || !m.qualifier.is_global() ||
-        (m.allocation != AllocationFunction::None && outer) ||
+        (m.allocation != AllocationFunction::None && !outer.is_global()) ||
         function_qualified() ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(

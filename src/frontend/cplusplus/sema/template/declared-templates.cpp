@@ -577,8 +577,9 @@ AnalysisResult SemanticAnalysis::template_head_parameters(
                                      "template-head and a declaration");
     /* a member alias template of a class of namespace scope
        (member_template_declaration) is the one member template here */
-    EntityIndex top = current_scope;
-    while (top && entity_table[top].kind == Entity::Kind::ClassType)
+    sema::Scope top = current_scope;
+    while (!top.is_global() &&
+           entity_table[top].kind == Entity::Kind::ClassType)
         top = entity_table[top].enclosing;
     bool member_alias =
         entity_table[current_scope].kind == Entity::Kind::ClassType &&
@@ -2446,7 +2447,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
    template_parameter_entities plus one; else 0 */
 uint32_t SemanticAnalysis::own_pack_parameter(uint32_t name) const
 {
-    for (EntityIndex s = current_scope;; s = entity_table[s].enclosing) {
+    for (sema::Scope s = current_scope;; s = s.parent()) {
         EntityIndex e = entity_table.find(s, name);
         if (e) {
             /* the last slot holding e that is a pack's */
@@ -2457,7 +2458,7 @@ uint32_t SemanticAnalysis::own_pack_parameter(uint32_t name) const
                     found = k;
             return found;
         }
-        if (!s)
+        if (s.is_global())
             return 0;
     }
 }

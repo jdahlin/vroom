@@ -9907,8 +9907,9 @@ void SemanticAnalysis::analyse_postponed_body(sema::Function f)
                      entity_table[of].instantiation;
     /* (a class's: a function of a namespace the class is in is no member
        of a class being defined) */
-    for (EntityIndex d = scope_of(defining_class);
-         d && !on_demand && is_class_entity(entity_table[f].enclosing);
+    for (sema::Scope d = scope_of(defining_class);
+         !d.is_global() && !on_demand &&
+         is_class_entity(entity_table[f].enclosing);
          d = entity_table[d].enclosing)
         if (d == entity_table[f].enclosing)
             return;
@@ -10025,8 +10026,8 @@ void SemanticAnalysis::analyse_postponed_body(sema::Function f)
             continue;
         }
         bool still_defining = false;
-        for (EntityIndex d = scope_of(defining_class); d && !on_demand;
-             d = entity_table[d].enclosing)
+        for (sema::Scope d = scope_of(defining_class);
+             !d.is_global() && !on_demand; d = entity_table[d].enclosing)
             if (d == b.c)
                 still_defining = true;
         if (still_defining)
@@ -10619,7 +10620,7 @@ Constness SemanticAnalysis::evaluate_invocation(
         if (!body && !state.potential && !entity_table[f].definition &&
             !entity_table[f].details().held_because[0] &&
             is_class_entity(entity_table[f].enclosing)) {
-            for (EntityIndex d = scope_of(defining_class); d;
+            for (sema::Scope d = scope_of(defining_class); !d.is_global();
                  d = entity_table[d].enclosing)
                 if (d == entity_table[f].enclosing)
                     return CONST_NOT_CONSTANT_NOTE(
@@ -10902,8 +10903,8 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                             ctor_class)
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::undefined_function);
-                    for (EntityIndex d = scope_of(defining_class); d;
-                         d = entity_table[d].enclosing)
+                    for (sema::Scope d = scope_of(defining_class);
+                         !d.is_global(); d = entity_table[d].enclosing)
                         if (d == ctor_class)
                             return CONST_NOT_CONSTANT_NOTE(
                                 rule_note::undefined_function);

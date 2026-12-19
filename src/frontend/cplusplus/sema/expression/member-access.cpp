@@ -1025,8 +1025,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         !entity_table[c].details().size && entity_table[c].defined &&
         in_declarator_with_this() && c == scope_of(function_state.this_class);
     bool in_definition = false;
-    for (EntityIndex d = scope_of(defining_class); d && !in_definition;
-         d = entity_table[d].enclosing)
+    for (sema::Scope d = scope_of(defining_class);
+         !d.is_global() && !in_definition; d = entity_table[d].enclosing)
         if (d == c)
             in_definition = true;
     if (!entity_table[c].details().size && entity_table[c].defined &&

@@ -958,7 +958,7 @@ AnalysisResult SemanticAnalysis::export_declaration(SyntaxRef d)
                           "an export-declaration shall not appear within "
                           "another export-declaration",
                           "module.interface");
-    for (EntityIndex s = current_scope; s; s = entity_table[s].enclosing)
+    for (sema::Scope s = current_scope; !s.is_global(); s = s.parent())
         if (is_namespace(declared_or_none(s)) && !entity_table[s].name)
             return ill_formed(d,
                               "an export-declaration shall not appear "
