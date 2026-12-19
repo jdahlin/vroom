@@ -394,7 +394,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            type has a cv-qualifier-seq cv and whose class is X is "pointer
            to cv X"."  An unnamed variable lowering makes the first
            parameter */
-        const EntityIndex c = entity_table[f].enclosing;
+        const sema::Scope c = scope_at(entity_table[f].enclosing);
         QualifiedType object =
             QualifiedType::make(entity_table[c].type.unqualified(),
                                 object_cv(entity_table[f].member_cv));
