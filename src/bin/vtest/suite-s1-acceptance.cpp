@@ -420,10 +420,11 @@ char *judge_compiler_modes(Context *c)
                 "--compiler %s: a private runtime object was left", mode);
     }
     /* a state leak between two ordered cases: gone when each case has a worker of its own */
-    int shared = shell(text_format("cd '%s' && '%s' probe-leak >/dev/null 2>&1",
-                                   c->host->source_root, self));
+    int shared =
+        shell(text_format("cd '%s' && '%s' probe-leak -j 1 >/dev/null 2>&1",
+                          c->host->source_root, self));
     int fresh = shell(text_format(
-        "cd '%s' && '%s' probe-leak --compiler process >/dev/null 2>&1",
+        "cd '%s' && '%s' probe-leak -j 1 --compiler process >/dev/null 2>&1",
         c->host->source_root, self));
     if (shared != 1 || fresh != 0)
         return text_format("probe-leak: shared worker exit %d (want 1), fresh "
