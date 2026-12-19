@@ -5705,6 +5705,7 @@ struct ElaboratedEnumSpecifier : SyntaxExtra<ElaboratedEnumSpecifier> {
     }
     static bool accepts(SyntaxKind k);
     NestedNameSpecifier nested_name_specifier() const;
+    SimpleTemplateId simple_template_id() const;
     SyntaxElement identifier() const;
 };
 
@@ -12527,6 +12528,11 @@ inline bool ElaboratedEnumSpecifier::accepts(SyntaxKind k)
 inline NestedNameSpecifier ElaboratedEnumSpecifier::nested_name_specifier() const
 {
     return first<NestedNameSpecifier>();
+}
+
+inline SimpleTemplateId ElaboratedEnumSpecifier::simple_template_id() const
+{
+    return first<SimpleTemplateId>();
 }
 
 inline SyntaxElement ElaboratedEnumSpecifier::identifier() const
@@ -20051,7 +20057,7 @@ static constexpr EnumArray<SyntaxKind, uint64_t[4]>
     {0x1fe00u, 0x0u, 0x40000090001c0000u, 0x67840000u}, /* defining_type_specifier_seq */
     {0x4000000u, 0x0u, 0x1000000000u, 0x60000000u}, /* simple_type_specifier */
     {0x4000000u, 0x0u, 0x40000010001c0000u, 0x60000000u}, /* elaborated_type_specifier */
-    {0x4040000u, 0x0u, 0x0u, 0x60000000u}, /* elaborated_enum_specifier */
+    {0x4040000u, 0x0u, 0x1000000000u, 0x60000000u}, /* elaborated_enum_specifier */
     {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x787b02c0u}, /* decltype_specifier */
     {0x4000u, 0x0u, 0x800000000u, 0x60000000u}, /* placeholder_type_specifier */
     {0x0u, 0x1400000000u, 0x0u, 0x60000000u}, /* class_specifier */

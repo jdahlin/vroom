@@ -4222,6 +4222,10 @@ class SemanticAnalysis
     void undeclared_operands(SyntaxRef body);
     void undeclared_mem_initializer_ids(SyntaxRef body);
     void atomic_function_qualifiers(SyntaxRef members);
+    /* [enum.udecl]/1: a using-enum-declaration in the template definition n
+       names none of its parameters (a dependent type) */
+    void dependent_using_enum(SyntaxRef n,
+                              const OwnedArray<uint32_t> &parameters);
     /* the tokens a template's definition reported an error at (those two
        functions): [impl.clang] not reported again by its instantiations */
     OwnedArray<TokenIndex> reported_definition_errors;
@@ -8433,6 +8437,10 @@ class SemanticAnalysis
     enumeration_previously_declared(NestedNameSpecifier nested_name_specifier,
                                     uint32_t identifier, TokenIndex at,
                                     sema::Scope &scope);
+    /* [enum.udecl]/1 (CWG2621): a using-enum-declaration's simple-template-id,
+       the type it names */
+    AnalysisResult enum_named_by_template_id(ElaboratedEnumSpecifier n,
+                                             TypeIndex &type);
     /* [dcl.type.elab]: enum identifier, the enumeration's type */
     AnalysisResult elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                              ElaboratedEnumUse use,

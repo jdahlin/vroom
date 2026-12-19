@@ -559,6 +559,15 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
         r != AnalysisResult::WellFormed)
         return r;
     const struct Type &t = type_table[type];
+    /* [enum.udecl]/1: the type shall be an enumeration (a simple-template-id
+       of an alias template names any type: CWG2621; clang's "is not an
+       enumerated type") */
+    if (t.kind != Type::Kind::Enumeration &&
+        !depends_on_template_parameter(QualifiedType::make(type, cv_none)))
+        return ill_formed(n,
+                          "the type a using-enum-declaration names shall be "
+                          "an enumeration",
+                          "enum.udecl");
     if (t.kind != Type::Kind::Enumeration || !t.entity)
         return not_supported_because(
             n, "enum.udecl",

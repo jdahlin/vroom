@@ -237,40 +237,6 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                                            parameters.size());
     /* the definition of a class template declared before
        (class_template_declaration): its record, defined now */
-    /* [enum.udecl]/1: "The elaborated-enum-specifier shall not name a
-       dependent type": an error of the template's definition, whatever
-       its arguments ([temp.res]/8), so diagnosed here; the members are
-       analysed per specialization.  A nested-name-specifier that begins
-       with one of the template's parameters names a dependent type
-       ([temp.dep.type]/9). */
-    if (specifier.is(SyntaxKind::ClassSpecifier))
-        for (auto member :
-             specifier.class_specifier().member_specification().elements()) {
-            if (!member.is(SyntaxKind::UsingEnumDeclaration) ||
-                member.size() != 3 ||
-                !first_element(member.elements(1))
-                     .is(SyntaxKind::ElaboratedEnumSpecifier))
-                continue;
-            SyntaxElement elaborated_enum_specifier =
-                first_element(member.elements(1));
-            SyntaxElement nested_name_specifier =
-                first_element(elaborated_enum_specifier.elements(1));
-            if (!nested_name_specifier.is(SyntaxKind::NestedNameSpecifier))
-                continue;
-            TokenIndex leading = nested_name_specifier.first_token();
-            if (tokens[leading].kind != TokenKind::Identifier)
-                continue;
-            uint32_t leading_name = tokens.identifier(leading);
-            for (auto &parameter :
-                 template_parameter_entities.run(first, parameters.size()))
-                if (entity_table[parameter].name == leading_name)
-                    return ill_formed_at_token(
-                        leading,
-                        "the elaborated-enum-specifier of a "
-                        "using-enum-declaration shall not name a dependent "
-                        "type",
-                        "enum.udecl");
-        }
     Optional<sema::Declared> prior = outer.bound(name);
     TemplateRef declared = class_template_of(prior);
     if (prior && declared &&

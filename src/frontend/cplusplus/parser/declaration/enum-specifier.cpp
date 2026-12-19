@@ -370,6 +370,13 @@ NodeIndex Parser::enumerator_list(bool scoped, ScopeIndex region)
  * enumeration as if by a using-declaration for each enumerator": they are
  * not types, and declared_names does not keep an enumeration's
  * enumerators, so nothing is declared.
+ *
+ * [ext:clang_later_edition_features] CWG2621 (clang 23 takes it in C++20):
+ *
+ *     elaborated-enum-specifier:
+ *         enum nested-name-specifier_opt simple-template-id
+ *
+ * an alias template's specialization that names an enumeration.
  */
 NodeIndex Parser::using_enum_declaration()
 {
@@ -385,14 +392,33 @@ NodeIndex Parser::using_enum_declaration()
                         "dcl.type.elab");
     ScopeIndex scope = 0;
     bool known = false;
-    nested_name_specifier(&scope, &known);
+    const NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
         return {};
     if (!at_identifier())
         return expected("an enum-name", "dcl.type.elab");
+    const uint32_t name = tokens.identifier(position);
+    const size_t name_mark = begin_node();
+    const TokenIndex name_first = position;
     add_token();
-    if (at(PreprocessingOpOrPunc::Less))
-        return beyond_this_step(); /* a simple-template-id: P7 */
+    if (at(PreprocessingOpOrPunc::Less)) {
+        /* [ext:clang_later_edition_features] a simple-template-id of an
+           alias template (see above); a name the parser cannot look up is a
+           later step's */
+        NameKind kind = NameKind::NotDeclared;
+        ScopeIndex region = 0;
+        bool dependent = false;
+        if (!qualifier)
+            kind = names.lookup_unqualified(name, region, dependent);
+        else if (known)
+            kind = lookup_qualified_or_specialization(scope, name, region,
+                                                      dependent);
+        if (kind != NameKind::TemplateName)
+            return beyond_this_step();
+        template_id_rest(name_mark, name_first, SyntaxKind::SimpleTemplateId);
+        if (failed())
+            return {};
+    }
     finish_node(SyntaxKind::ElaboratedEnumSpecifier, specifier_mark,
                 specifier_first);
     if (!accept(PreprocessingOpOrPunc::Semicolon))

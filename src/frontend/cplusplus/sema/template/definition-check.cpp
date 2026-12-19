@@ -699,6 +699,51 @@ bool SemanticAnalysis::names_current_instantiation(
  * non-dependent base's members hide the template-parameters' names), so
  * the rules that need to know every name of the class leave it out.
  */
+/*
+ * [enum.udecl]/1: "The elaborated-enum-specifier shall not name a dependent
+ * type": an error of the template's definition, whatever its arguments
+ * ([temp.res]/8; clang's "using-enum cannot name a dependent type"), so
+ * diagnosed with the definition, and not again by an instantiation.  A name
+ * that is a template parameter, in the nested-name-specifier or the
+ * template-argument-list of the simple-template-id or alone, names a
+ * dependent type ([temp.dep.type]/9); a name after :: is a member's, not
+ * the parameter.
+ */
+void SemanticAnalysis::dependent_using_enum(
+    SyntaxRef n, const OwnedArray<uint32_t> &parameters)
+{
+    OwnedArray<SyntaxRef> work;
+    work.append(n);
+    while (!work.empty()) {
+        const SyntaxRef at = work.back();
+        work.resize(work.size() - 1);
+        if (!at.is(SyntaxKind::UsingEnumDeclaration)) {
+            for (SyntaxElement c : at.elements())
+                if (!c.is_token())
+                    work.append(c);
+            continue;
+        }
+        for (TokenIndex t = at.first_token() + 2; t < at.end_token(); t++) {
+            if (tokens[t].kind != TokenKind::Identifier)
+                continue;
+            if (SyntaxElement::from_token(t - 1).is(
+                    PreprocessingOpOrPunc::ColonColon))
+                continue;
+            for (uint32_t parameter : parameters) {
+                if (parameter != tokens.identifier(t))
+                    continue;
+                (void)recovered_error_at(
+                    t,
+                    "the elaborated-enum-specifier of a using-enum-declaration "
+                    "shall not name a dependent type",
+                    "enum.udecl");
+                reported_definition_errors.append(t);
+                return;
+            }
+        }
+    }
+}
+
 void SemanticAnalysis::class_template_definition_checks(
     SyntaxRef n, SyntaxRef specifier, uint32_t name, sema::Scope outer_scope,
     uint32_t first, uint32_t count)
@@ -734,6 +779,7 @@ void SemanticAnalysis::class_template_definition_checks(
     if (!members)
         return;
     atomic_function_qualifiers(members);
+    dependent_using_enum(members, parameters);
     for (SyntaxElement m : members.elements()) {
         /* [impl.clang] a member whose syntax error the parser reported:
            the class template's error, as a class's (class_specifier) */
@@ -1206,6 +1252,12 @@ void SemanticAnalysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
         nontype_parameter_value_uses(body, value_parameters);
     template_template_argument_counts(body, first_parameter, count);
     generic_lambdas_before_cxx14(body);
+    OwnedArray<uint32_t> parameter_names;
+    for (uint32_t type_parameter : type_parameters)
+        parameter_names.append(type_parameter);
+    for (uint32_t value_parameter : value_parameters)
+        parameter_names.append(value_parameter);
+    dependent_using_enum(body, parameter_names);
     OwnedArray<uint32_t> objects;
     dependent_function_parameters(declarator, body, type_parameters, objects);
     if (!objects.empty() || !type_parameters.empty())

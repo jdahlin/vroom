@@ -719,6 +719,36 @@ SemanticAnalysis::enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
 }
 
 /*
+ * [enum.udecl]/1 as CWG2621 amends it (clang 23 implements it): a
+ * using-enum-declaration names the enumeration through a simple-template-id,
+ * nested-name-specifier_opt simple-template-id, an alias template's
+ * specialization (template<class T> using A = T; using enum A<E>;) or a
+ * member alias template's; [ext:clang_later_edition_features] "enum
+ * nested-name-specifier_opt simple-template-id".  The specialization is a
+ * type, which the caller requires to be an enumeration.
+ */
+AnalysisResult
+SemanticAnalysis::enum_named_by_template_id(ElaboratedEnumSpecifier n,
+                                            TypeIndex &type)
+{
+    sema::Scope scope;
+    bool qualified = false;
+    if (const NestedNameSpecifier qualifier = n.nested_name_specifier()) {
+        const auto q_analysed = nested_name_specifier(qualifier);
+        if (q_analysed.result() != AnalysisResult::WellFormed)
+            return q_analysed.result();
+        scope = q_analysed.value().entity;
+        qualified = true;
+        if (!scope.namespace_scope() && !scope.class_scope())
+            return not_supported_because(
+                n, "temp.names",
+                "a template-id qualified by neither namespace nor class");
+    }
+    Qualifiers cv = cv_none;
+    return template_type(n.simple_template_id(), scope, qualified, type, cv);
+}
+
+/*
  * [dcl.type.elab]:
  *
  *     elaborated-enum-specifier:
@@ -733,6 +763,8 @@ SemanticAnalysis::enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
 AnalysisResult SemanticAnalysis::elaborated_enum_specifier(
     ElaboratedEnumSpecifier n, ElaboratedEnumUse use, TypeIndex &type)
 {
+    if (n.simple_template_id())
+        return enum_named_by_template_id(n, type);
     Optional<sema::Declared> e = {};
     /* the parts an enum-head-name in a decl-specifier-seq, beside each
        other in a using-enum-declaration */

@@ -348,6 +348,10 @@ PRODUCTION(clang_deleted_function_message, "function-body", "= delete ( string-l
 /* C++23's [[assume]] (P1774R8): its argument is an expression, not a
    balanced-token-seq */
 PRODUCTION(clang_later_edition_features, "attribute-argument-clause", "( conditional-expression )")
+/* CWG2621: a using-enum-declaration names an enumeration through an alias
+   template's specialization */
+PRODUCTION(clang_later_edition_features, "elaborated-enum-specifier",
+           "enum nested-name-specifier_opt simple-template-id")
 
 #undef PRODUCTION
 #undef TERMINALS
