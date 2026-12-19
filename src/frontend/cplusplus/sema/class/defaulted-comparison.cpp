@@ -1161,8 +1161,8 @@ bool SemanticAnalysis::declares_three_way(QualifiedType t)
     uint32_t name = operator_name(PreprocessingOpOrPunc::Spaceship);
     if (entity_table.find(k.entity, name))
         return true;
-    for (EntityIndex s = entity_table[k.entity].enclosing; s;
-         s = entity_table[s].enclosing)
+    for (sema::Scope s = scope_at(entity_table[k.entity].enclosing);
+         !s.is_global(); s = s.parent())
         if (entity_table.find(s, name))
             return true;
     return static_cast<bool>(entity_table.find(0, name));
