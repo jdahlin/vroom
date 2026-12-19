@@ -376,7 +376,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
             continue;
         EntityIndex declared_in = entity_table[p.function].enclosing;
         if (p.complete_class)
-            declared_in = p.complete_class;
+            declared_in = index_of(p.complete_class);
         EntityIndex owner = declared_in;
         while (owner != c && owner &&
                entity_table[owner].kind == Entity::Kind::ClassType &&
@@ -481,7 +481,7 @@ void SemanticAnalysis::defer_default_arguments(
     Optional<sema::Class> complete_class)
 {
     PendingDefaultArguments p;
-    p.complete_class = index_of(complete_class);
+    p.complete_class = complete_class;
     p.function = function_of(f);
     p.declaration = declaration;
     p.first = member_default_parameters.size();

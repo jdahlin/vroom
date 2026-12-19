@@ -5622,7 +5622,7 @@ class SemanticAnalysis
         SyntaxRef declaration = 0;
         uint32_t first = 0, count = 0;
         /* (defer_default_arguments: a friend's) */
-        EntityIndex complete_class;
+        Optional<sema::Class> complete_class;
         /* a drain is analysing or has analysed it */
         bool claimed = false;
     };
