@@ -1584,7 +1584,15 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                how the nested-name-specifier is written (an instantiation
                analyses it again in the substituted class) */
             if (part.name.is(SyntaxKind::SimpleTemplateId)) {
-                scope.dependent = dependent_written_type(n);
+                /* (the qualifier before it, element 0, which the mangler
+                   writes as the prefix: Q::template X<A>::) */
+                OwnedArray<WrittenBinding> qualifier;
+                WrittenBinding b;
+                b.cast = SyntaxRef(n).index().index();
+                b.element = 0;
+                b.type = QualifiedType::make(scope.dependent, cv_none);
+                qualifier.append(b);
+                scope.dependent = dependent_written_type(n, false, qualifier);
                 break;
             }
             if (!part.name.is_identifier() || !part.scoped)

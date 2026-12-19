@@ -46,8 +46,13 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
     if (prefix.kind == Entity::Kind::TypeTransformation)
         return type(t);
     /* typename decltype(e)::name: the <decltype>, [abi:mangle.name] */
-    if (prefix.kind == Entity::Kind::DependentWritten)
+    if (prefix.kind == Entity::Kind::DependentWritten) {
+        auto written = SyntaxRef(NodeIndex(
+            static_cast<uint32_t>(analysis.entity_table[r.entity].value)));
+        if (written.is(SyntaxKind::NestedNameSpecifier))
+            return nested_name_of_written(t, written);
         return type(t);
+    }
     if (prefix.kind != Entity::Kind::TemplateSpecialization &&
         prefix.kind != Entity::Kind::DependentMember)
         return false;
@@ -798,6 +803,59 @@ bool ItaniumMangler::typename_head_of_written(SyntaxElement head)
         return true;
     }
     return false;
+}
+
+/* Q::template X<args>:: written as the qualifier of a dependent member,
+   typename Q::template X<A>::name: <Q's prefix> X I <args> E, the whole
+   its own candidate (clang's N St5decayIT_E4type6rebindIiE5otherE) */
+bool ItaniumMangler::nested_name_of_written(QualifiedType t, SyntaxRef n)
+{
+    if (substitution(t))
+        return true;
+    EntityIndex w = record(t).entity;
+    uint32_t wf = analysis.entity_table[w].first_member;
+    uint32_t wc = analysis.entity_table[w].member_count;
+    SyntaxElement id;
+    SyntaxElement previous;
+    for (SyntaxElement e : n.elements()) {
+        if (e.is(SyntaxKind::SimpleTemplateId))
+            id = e;
+        previous = e;
+    }
+    if (!id || !previous.is(PreprocessingOpOrPunc::ColonColon))
+        return false;
+    QualifiedType qualifier;
+    for (const auto &b : analysis.written_bindings.run(wf, wc))
+        if (b.cast == n.index().index() && b.element == 0)
+            qualifier = b.type;
+    SyntaxRef id_node = id;
+    TemplateId template_id = id_node;
+    SimpleTemplateIdTemplateId named =
+        template_id.simple_template_id().template_id();
+    if (!qualifier.unqualified() || !named.name().is_identifier() ||
+        !prefix_of_dependent_member(qualifier.unqualified()) ||
+        !source_name(analysis.token_identifier(named.name().token())))
+        return false;
+    OwnedArray<SyntaxElement> written;
+    template_arguments_written(template_id, written);
+    enc.write(Terminal::ITemplateArgs);
+    for (SyntaxElement a : written) {
+        if (!a.is(SyntaxKind::TypeId))
+            return false;
+        SyntaxRef a_node = a;
+        bool found = false;
+        for (const auto &b : analysis.written_bindings.run(wf, wc))
+            if (b.cast == a_node.index().index() && !found) {
+                found = type(b.type);
+                if (!found)
+                    return false;
+            }
+        if (!found)
+            return false;
+    }
+    enc.write(Terminal::EEnd);
+    add_candidate(t);
+    return true;
 }
 
 /* typename Q::template X<args>: N <Q's prefix> X I <args> E E */
