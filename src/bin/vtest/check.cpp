@@ -314,7 +314,7 @@ int check_run(CheckCases *cases, const Options &o)
         }
     }
     int failed = 0, not_run = 0, skipped = 0;
-    Array<char *> selected, failed_now;
+    Array<char *> selected, failed_now, passed_now, skipped_now;
     for (int i = 0; i < pool.picked.n; i++) {
         const char *why = pool.verdicts[i].why;
         record_verdict(&pool, &record, i);
@@ -323,11 +323,15 @@ int check_run(CheckCases *cases, const Options &o)
             continue;
         }
         selected.add() = cases->names[pool.picked[i]];
-        if (!why)
+        if (!why) {
+            passed_now.add() = cases->names[pool.picked[i]];
             continue;
-        if (!verdict_is_failure(why))
-            skipped++; /* UNSUPPORTED: a skip, as pytest's, not a failure */
-        else {
+        }
+        if (!verdict_is_failure(why)) {
+            skipped_now.add() = cases->names[pool.picked[i]];
+            skipped++;
+            /* UNSUPPORTED: a skip, as pytest's, not a failure */
+        } else {
             failed++;
             failed_now.add() = cases->names[pool.picked[i]];
         }
@@ -335,6 +339,20 @@ int check_run(CheckCases *cases, const Options &o)
             const char *label = marker_label(&why);
             printf("%s %s\n    %s\n", label, cases->names[pool.picked[i]], why);
         }
+    }
+    /* -r LETTERS: pytest's short summary (f failed, s skipped, p passed, a all but passed, A all) */
+    if (o.report) {
+        bool all = strchr(o.report, 'A') != nullptr;
+        bool others = strchr(o.report, 'a') != nullptr;
+        if (all || others || strchr(o.report, 'f'))
+            for (char *n : failed_now)
+                printf("FAILED %s\n", n);
+        if (all || others || strchr(o.report, 's'))
+            for (char *n : skipped_now)
+                printf("SKIPPED %s\n", n);
+        if (all || strchr(o.report, 'p'))
+            for (char *n : passed_now)
+                printf("PASSED %s\n", n);
     }
     if (o.durations >= 0) {
         Array<int> order;

@@ -682,7 +682,7 @@ char *judge_cli(Context *c)
     }
     /* review of the PR: a directory that selects many suites, the fail-fast of isolated mode, `--replay`'s operand, one
        archive directory per suite of a session */
-    static constexpr std::array<Row, 24> rows = {
+    static constexpr std::array<Row, 25> rows = {
         {{.arguments = "--list-runs", .expected = "verify "},
          {.arguments = "diag --verify-each --collect-only",
           .expected = "diag: "},
@@ -715,6 +715,8 @@ char *judge_cli(Context *c)
           .expected = "3 passed, 2 failed, 4 not run"},
          {.arguments = "probe-params --durations 1 -s",
           .expected = "slowest 1 durations"},
+         {.arguments = "probe-params -rfs",
+          .expected = "SKIPPED transition[kind=range,target=a64]"},
          {.arguments = "probe-params --durations 0",
           .expected = "slowest 4 durations"},
          {.arguments = "probe-params -m nonesuch; echo rc=$?",
