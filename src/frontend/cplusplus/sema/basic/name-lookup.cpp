@@ -65,11 +65,31 @@ sema::Scope SemanticAnalysis::common_namespace(sema::Scope a,
 VNOINLINE Optional<sema::Declared>
 SemanticAnalysis::using_hidden_type_of(sema::Scope scope, uint32_t name) const
 {
-    Optional<sema::Declared> hidden = {};
-    for (const UsingHiddenType &u : using_hidden_types)
-        if (u.scope == scope && u.name == name)
-            hidden = u.hidden;
-    return hidden;
+    const size_t at_scope = scope.index().index();
+    if (at_scope >= using_hidden_latest.size())
+        return {};
+    /* the latest of the name wins */
+    for (uint32_t i = using_hidden_latest[at_scope]; i;
+         i = using_hidden_types[i - 1].previous_in_scope)
+        if (using_hidden_types[i - 1].name == name)
+            return using_hidden_types[i - 1].hidden;
+    return {};
+}
+
+void SemanticAnalysis::hide_type_by_using(sema::Scope scope, uint32_t name,
+                                          sema::Declared hidden)
+{
+    const size_t at_scope = scope.index().index();
+    uint32_t latest = 0;
+    if (at_scope < using_hidden_latest.size())
+        latest = using_hidden_latest[at_scope];
+    using_hidden_types.append({.scope = scope,
+                               .hidden = hidden,
+                               .name = name,
+                               .previous_in_scope = latest});
+    if (using_hidden_latest.size() <= at_scope)
+        using_hidden_latest.resize_zeroed(at_scope + 1);
+    using_hidden_latest[at_scope] = using_hidden_types.size();
 }
 
 Optional<sema::Declared>

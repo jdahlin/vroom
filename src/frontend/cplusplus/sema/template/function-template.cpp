@@ -473,6 +473,17 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
        ([temp.over.link]/6: equivalent template-heads and function types),
        the first's record */
     Optional<sema::Declared> prior = scope_at(outer).bound(name);
+    /* [basic.scope.declarative]/4: "Given a set of declarations in a single
+       declarative region, each of which specifies the same unqualified name,
+       they shall all refer to the same entity, or all refer to functions and
+       function templates": a variable or an enumerator of the name is none
+       of them */
+    if (prior && (prior->as_enumerator() || as_variable(prior->index())))
+        return ill_formed(n,
+                          "a function template shall not be declared in a "
+                          "scope that declares the name of a variable or "
+                          "enumerator",
+                          "basic.scope.declarative");
     OwnedArray<TemplateRef> group;
     if (prior)
         function_template_overloads(prior, group);

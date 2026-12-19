@@ -222,8 +222,7 @@ inline bool Enumerator::is_same_constant_as(Declared other) const
 {
     if (other == *this)
         return true;
-    const Optional<Enumerator> held =
-        current_analysis().as_enumerator(other.index());
+    const Optional<Enumerator> held = other.as_enumerator();
     const Optional<Enumeration> mine = enumeration();
     return held && mine && held->enumeration() &&
            held->enumeration().value() == mine.value();

@@ -82,7 +82,8 @@ Enumeration::begin_definition(SemanticAnalysis &analysis) const
 
 EnumerationDefinition::EnumerationDefinition(SemanticAnalysis &context,
                                              Enumeration begun)
-    : analysis(context), enumeration(begun), declaration(context, begun.index())
+    : analysis(context), enumeration(begun),
+      declaration(context.declaring(begun))
 {
     const EnumProperties &head = enumeration.properties();
     if (head.fixed_underlying)

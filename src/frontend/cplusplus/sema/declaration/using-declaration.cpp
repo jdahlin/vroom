@@ -479,8 +479,7 @@ AnalysisResult SemanticAnalysis::introduce_using(SyntaxRef n, sema::Scope scope,
                     n, "namespace.udecl",
                     "a using of an enumerator that hides a name in its own "
                     "scope beside a class or enumeration of the name");
-            using_hidden_types.append(
-                {.scope = scope, .hidden = prior.value(), .name = e.name()});
+            hide_type_by_using(scope, e.name(), prior.value());
             break;
         case sema::NameOverlap::NotJudged:
             return not_supported_because(
@@ -495,12 +494,14 @@ AnalysisResult SemanticAnalysis::introduce_using(SyntaxRef n, sema::Scope scope,
 /*
  * [namespace.udecl]/3: "In a using-declaration used as a member-declaration,
  * each using-declarator shall either name an enumerator or have a
- * nested-name-specifier naming a base class of the class being defined", /8
- * (before C++20) "A using-declaration that names a class member shall be a
- * member-declaration" with no exception for an enumerator, and from C++20
- * [enum.udecl] and P1099R5: an enumerator is named through its enumeration
- * (and, in a class, "a base class's enumeration" is allowed earlier by
- * [impl.clang]: clang's C++20 extension warning).
+ * nested-name-specifier naming a base class of the class being defined", /7:
+ * "A using-declaration that names a class member other than an enumerator
+ * shall be a member-declaration" (before C++20, C++17's /8, with no exception
+ * for an enumerator), and from C++20 [enum.udecl] and P1099R5: an enumerator
+ * is named through its enumeration.  [ext:clang_later_edition_features]
+ * before C++20 a using-declaration at namespace or block scope names an
+ * enumerator of a scoped enumeration, and in a class one of a base's
+ * enumeration, with clang's warning.
  */
 SemanticAnalysis::EnumeratorUse
 SemanticAnalysis::enumerator_use(sema::Scope nominated)
@@ -1064,7 +1065,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             return using_enumerator(n, t, *enumerator);
         }
         case EnumeratorUse::ClassMemberOutsideClass:
-            /* [namespace.udecl]/8 (before C++20) */
+            /* [namespace.udecl]/7 (C++20; before it no exception for an
+               enumerator) */
             return ill_formed(n,
                               "a using-declaration at namespace or block "
                               "scope cannot refer to a class member",
@@ -1367,11 +1369,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         !e.hidden_type() &&
         (entity_table.bound_by_using(scope, name) ||
          entity_table[prior].enclosing == scope)) {
-        UsingHiddenType h;
-        h.scope = scope;
-        h.name = name;
-        h.hidden = declared_of(prior);
-        using_hidden_types.append(h);
+        hide_type_by_using(scope, name, prior);
         entity_table.bind_using(scope, name, e);
         used(t, e);
         return AnalysisResult::WellFormed;

@@ -1122,8 +1122,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             entity_table.set(entity_table[hider], &EntityDetails::hidden_type,
                              c);
         else if (using_hider)
-            using_hidden_types.append(
-                {.scope = scope, .hidden = declared_of(c), .name = name});
+            hide_type_by_using(scope, name, declared_of(c));
         else
             entity_table.bind(scope, name, c);
     }

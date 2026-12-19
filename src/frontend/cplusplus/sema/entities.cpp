@@ -552,6 +552,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
         base.late_specializations_by_entity);
     template_name_functions.clone_from(base.template_name_functions);
     using_hidden_types.clone_from(base.using_hidden_types);
+    using_hidden_latest.clone_from(base.using_hidden_latest);
     using_enumerator_declarations.clone_from(
         base.using_enumerator_declarations);
     using_enumerator_latest.clone_from(base.using_enumerator_latest);
