@@ -10331,7 +10331,7 @@ class SemanticAnalysis
                           uint32_t pack_element = 0);
     /* [temp.param]/4: a non-type parameter's dependent type
        (typename enable_if<B, int>::type) with the arguments before it */
-    EntityIndex dependent_value_entity(SyntaxElement written);
+    sema::DependentValue dependent_value_entity(SyntaxElement written);
     /* those with a structure (expression_structure, their name), chained by
        it */
     OwnedArray<sema::Declared> dependent_values;

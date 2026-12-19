@@ -361,7 +361,8 @@ SemanticAnalysis::argument_scope(uint32_t first, uint32_t count,
    expression as written, with the names an alias template's instantiation
    bound in it, a DependentWritten type the entity's type, which mangling
    spells; one entity for equivalent expressions */
-EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
+sema::DependentValue
+SemanticAnalysis::dependent_value_entity(SyntaxElement written)
 {
     while (SyntaxElement inner =
                written.parenthesized_or_this().parenthesized().expression())
@@ -370,13 +371,12 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
         /* an alias template's parameter bound to such an argument: that
            argument */
         if (written.is_identifier())
-            if (EntityIndex bound = index_of(
-                    lookup_unqualified(tokens.identifier(written.token()),
-                                       LookupFilter::Any)
-                        .entity);
-                bound &&
-                entity_table[bound].kind == Entity::Kind::DependentValue)
-                return bound;
+            if (Optional<sema::DependentValue> bound =
+                    as_dependent_value(index_of(
+                        lookup_unqualified(tokens.identifier(written.token()),
+                                           LookupFilter::Any)
+                            .entity)))
+                return bound.value();
         if (written.is_identifier())
             return new_dependent_value(0, global_scope());
     }
@@ -403,17 +403,18 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
     if (structure) {
         dependent_values_by_structure.update(
             dependent_values,
-            [&](EntityIndex e) { return entity_table[e].name & 0xffff; });
+            [&](sema::Declared e) { return entity_table[e].name & 0xffff; });
         for (uint32_t k =
                  dependent_values_by_structure.first(structure & 0xffff);
              k; k = dependent_values_by_structure.after(k)) {
-            EntityIndex d = dependent_values[k - 1];
+            const sema::DependentValue d =
+                dependent_value_of(dependent_values[k - 1].index());
             if (entity_table[d].name == structure &&
                 (of_value || entity_table[d].type == type))
                 return d;
         }
     }
-    EntityIndex e = new_dependent_value(0, global_scope());
+    const sema::DependentValue e = new_dependent_value(0, global_scope());
     entity_table[e].type = type;
     /* (a literal has no node a type could keep: its token) */
     if (written.is_token())
@@ -424,7 +425,7 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
         entity_table.set(entity_table[e], &EntityDetails::expression,
                          structure);
     entity_table[e].name = structure;
-    dependent_values.append(declared_of(e));
+    dependent_values.append(e);
     return e;
 }
 
@@ -1103,8 +1104,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                                   "temp.class.spec");
             out.kind = TemplateArgument::KindT::Value;
             out.type = to;
-            out.template_entity =
-                declared_or_none(dependent_value_entity(written));
+            out.template_entity = dependent_value_entity(written);
             out.value = UINT32_MAX;
             return AnalysisResult::WellFormed;
         }
@@ -1341,8 +1341,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 continue;
             out.kind = TemplateArgument::KindT::Value;
             out.type = to;
-            out.template_entity =
-                declared_or_none(dependent_value_entity(written));
+            out.template_entity = dependent_value_entity(written);
             out.value = UINT32_MAX;
             return AnalysisResult::WellFormed;
         }
@@ -1451,7 +1450,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         alias_argument_kept(written)) {
         out.kind = TemplateArgument::KindT::Value;
         out.type = to;
-        out.template_entity = declared_or_none(dependent_value_entity(written));
+        out.template_entity = dependent_value_entity(written);
         out.value = UINT32_MAX;
         return AnalysisResult::WellFormed;
     }
@@ -1477,7 +1476,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 "parameter");
         out.kind = TemplateArgument::KindT::Value;
         out.type = to;
-        out.template_entity = declared_or_none(dependent_value_entity(written));
+        out.template_entity = dependent_value_entity(written);
         out.value = UINT32_MAX;
         return AnalysisResult::WellFormed;
     }
@@ -1488,7 +1487,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if (!specialized_arguments && depends_on_template_parameter(to)) {
         out.kind = TemplateArgument::KindT::Value;
         out.type = to;
-        out.template_entity = declared_or_none(dependent_value_entity(written));
+        out.template_entity = dependent_value_entity(written);
         out.value = UINT32_MAX;
         return AnalysisResult::WellFormed;
     }
