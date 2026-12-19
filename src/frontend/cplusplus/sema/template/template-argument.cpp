@@ -328,7 +328,7 @@ SemanticAnalysis::argument_scope(uint32_t first, uint32_t count,
         if (uint32_t found = argument_scope_slots[argument_scope_slot(
                 hash, first_word, words)]) {
             argument_scope_keys.resize(first_word);
-            return scope_at(argument_scopes[found - 1].scope);
+            return argument_scopes[found - 1].scope.value();
         }
     }
     const sema::ScopeDeclaration scope = new_block_scope(scope_at(outer));
