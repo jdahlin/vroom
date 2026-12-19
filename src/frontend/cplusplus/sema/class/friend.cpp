@@ -117,8 +117,9 @@ bool SemanticAnalysis::friend_names(const FriendRecord &f,
         if (e == index_of(f.template_entity))
             return true;
         uint32_t i = entity_table[e].instantiation.number();
-        return i && instantiations[InstantiationRef::from_number(i)]
-                            .template_entity == index_of(f.template_entity);
+        return i &&
+               index_of(instantiations[InstantiationRef::from_number(i)]
+                            .template_entity) == index_of(f.template_entity);
     }
     if (f.befriended)
         return index_of(f.befriended) == e;

@@ -10442,7 +10442,8 @@ Constness SemanticAnalysis::evaluate_invocation(
         call_operator =
             (declared == f ||
              (e.instantiation &&
-              instantiations[e.instantiation].template_entity == declared)) &&
+              index_of(instantiations[e.instantiation].template_entity) ==
+                  declared)) &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
     }
     /* [expr.prim.lambda.closure]/7, /10: the function F whose address

@@ -46,7 +46,7 @@ inline EntityIndex Specialization::entity() const
 }
 inline EntityIndex Specialization::template_entity() const
 {
-    return analysis->instantiations[id].template_entity;
+    return analysis->index_of(analysis->instantiations[id].template_entity);
 }
 inline uint32_t Specialization::argument_count() const
 {

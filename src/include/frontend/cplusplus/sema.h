@@ -5099,8 +5099,8 @@ class SemanticAnalysis
         EntityIndex keys[2] = {e, 0};
         uint32_t i = entity_table[e].instantiation.number();
         if (i)
-            keys[1] = instantiations[InstantiationRef::from_number(i)]
-                          .template_entity;
+            keys[1] = index_of(instantiations[InstantiationRef::from_number(i)]
+                                   .template_entity);
         for (EntityIndex k : keys)
             if (k)
                 for (uint32_t r = friends_by_entity.first(k); r;
@@ -9109,7 +9109,7 @@ class SemanticAnalysis
         } kind = KindT::Type;
         QualifiedType type;
         uint64_t value = 0;
-        EntityIndex template_entity = 0;
+        Optional<sema::Declared> template_entity;
         uint32_t count = 0;
         bool operator==(const TemplateArgument &o) const
         {
@@ -9120,7 +9120,7 @@ class SemanticAnalysis
     struct InstantiationRecord {
         /* the key: the template and its arguments
            (template_arguments[first_argument .. + argument_count)) */
-        EntityIndex template_entity = 0;
+        Optional<sema::Declared> template_entity;
         uint32_t first_argument = 0, argument_count = 0;
         /* the specialization made ([temp.inst]) */
         EntityIndex specialization = 0;
@@ -9375,8 +9375,9 @@ class SemanticAnalysis
     const RecordChains &instantiations_of_templates() const
     {
         instantiations_by_template.update(
-            instantiations,
-            [](const InstantiationRecord &x) { return x.template_entity; });
+            instantiations, [](const InstantiationRecord &x) {
+                return index_of(x.template_entity);
+            });
         return instantiations_by_template;
     }
     /* the function type of an implicit guide specialization: the
@@ -11436,8 +11437,7 @@ class SemanticAnalysis
     {
         if (!e || !entity_table[e].instantiation)
             return {};
-        return declared_or_none(
-            instantiations[entity_table[e].instantiation].template_entity);
+        return instantiations[entity_table[e].instantiation].template_entity;
     }
     /* the function-definition of function template t (0: not defined) */
     SyntaxRef template_definition(sema::Declared t) const
@@ -11803,7 +11803,7 @@ class SemanticAnalysis
             specialization_template_argument(e, i, element);
         if (a.kind != TemplateArgument::KindT::Pack || a.count != UINT32_MAX)
             return {};
-        return a.template_entity;
+        return index_of(a.template_entity);
     }
     /* whether the argument is a value (non-type, integral): its
        magnitude, and whether it is negative; or, in a template's own
@@ -11838,7 +11838,8 @@ class SemanticAnalysis
     EntityIndex specialization_entity(sema::Declared e, uint32_t i,
                                       uint32_t element = 0) const
     {
-        return specialization_template_argument(e, i, element).template_entity;
+        return index_of(
+            specialization_template_argument(e, i, element).template_entity);
     }
     /* whether the function template t's template-parameter at i is a
        non-type one of a dependent type (template <class T, T v>): that

@@ -517,7 +517,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                                                     arguments);
                     return AnalysisResult::WellFormed;
                 }
-                whole = x.template_entity;
+                whole = index_of(x.template_entity);
             }
         forwarded.append(whole);
     }

@@ -1772,7 +1772,8 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             declared_of(e).entity().instantiation &&
             e != scope_of(defining_class) && !declared_of(e).entity().defined) {
             uint32_t k = declared_of(e).entity().instantiation.index();
-            EntityIndex t_ent = instantiations.at_index(k).template_entity;
+            EntityIndex t_ent =
+                index_of(instantiations.at_index(k).template_entity);
             TemplateRef ct = declared_of(t_ent).entity().template_record;
             if (ct && !instantiations.at_index(k).defining) {
                 Optional<sema::Declared> done = declared_or_none(e);

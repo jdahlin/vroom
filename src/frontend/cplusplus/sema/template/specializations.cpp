@@ -1094,7 +1094,8 @@ SemanticAnalysis::instantiation_bucket(Optional<sema::Declared> t_declared,
         mix(static_cast<uint64_t>(argument.type.bits) << 8 |
             static_cast<uint64_t>(argument.kind));
         mix(argument.value);
-        mix(static_cast<uint64_t>(argument.template_entity.index()) << 32 |
+        mix(static_cast<uint64_t>(index_of(argument.template_entity).index())
+                << 32 |
             argument.count);
     }
     return h >> 48;
@@ -1108,7 +1109,7 @@ uint32_t SemanticAnalysis::find_instantiation(
     instantiations_by_key.update(
         instantiations, [&](const InstantiationRecord &x) {
             return instantiation_bucket(
-                declared_or_none(x.template_entity),
+                declared_or_none(index_of(x.template_entity)),
                 template_arguments.data() + x.first_argument, x.argument_count);
         });
     for (uint32_t k = instantiations_by_key.first(
@@ -1116,7 +1117,7 @@ uint32_t SemanticAnalysis::find_instantiation(
          k; k = instantiations_by_key.after(k)) {
         const InstantiationRecord &x =
             instantiations[InstantiationRef::from_number(k)];
-        if (x.template_entity != t || x.argument_count != count)
+        if (index_of(x.template_entity) != t || x.argument_count != count)
             continue;
         bool same = true;
         for (uint32_t i = 0; i < x.argument_count && same; i++)
@@ -1133,7 +1134,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
                                        uint32_t count)
 {
     InstantiationRecord record;
-    record.template_entity = ft.entity;
+    record.template_entity = declared_or_none(ft.entity);
     record.first_argument = template_arguments.size();
     record.argument_count = count;
     for (const auto &argument : common::vspan(arguments, count))
@@ -2819,7 +2820,8 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
         return not_supported_because(n, "temp.explicit",
                                      "an explicit instantiation of a union");
     if (!member_class) {
-        EntityIndex t = instantiations[k.instantiation].template_entity;
+        EntityIndex t =
+            index_of(instantiations[k.instantiation].template_entity);
         const InstantiationRecord record = instantiations[k.instantiation];
         /* [temp.expl.spec]: an explicit specialization's class is no
            instantiation */
@@ -3439,7 +3441,7 @@ bool SemanticAnalysis::defined_by_class_pattern(sema::Declared e) const
         return false;
     const InstantiationRecord &record = instantiations[owner.instantiation];
     TemplateRef pattern =
-        template_record(template_name_of(record.template_entity));
+        template_record(template_name_of(index_of(record.template_entity)));
     if (record.pattern)
         pattern = TemplateRef::from_number(record.pattern);
     if (!pattern || !function_templates[pattern].definition)

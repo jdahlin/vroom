@@ -170,7 +170,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
                    for an argument that is no pack (InState<kFrom> through
                    an alias whose pack is expanded: the element stays
                    kFrom, not a constant of its position) */
-                elements.append(x.template_entity);
+                elements.append(index_of(x.template_entity));
                 continue;
             }
             if (x.kind == TemplateArgument::KindT::Value &&
@@ -187,7 +187,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
                 e = new_typedef(name, scope);
             } else if (x.kind == TemplateArgument::KindT::TemplateName &&
                        x.template_entity) {
-                elements.append(x.template_entity);
+                elements.append(index_of(x.template_entity));
                 continue;
             } else if (x.kind == TemplateArgument::KindT::TemplateName) {
                 /* [temp.arg.template]/1: the class or alias template's
@@ -200,7 +200,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
                        x.count == UINT32_MAX && x.template_entity) {
                 /* a partial specialization's own pack parameter bound to
                    itself during substitute_specialization */
-                entity_table.bind(scope, name, x.template_entity);
+                entity_table.bind(scope, name, index_of(x.template_entity));
                 return;
             } else {
                 /* (a value-dependent element: not made) */
@@ -223,7 +223,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
         return;
     if (a.template_entity) {
         /* a value-dependent argument: the parameter it names */
-        entity_table.bind(scope, name, a.template_entity);
+        entity_table.bind(scope, name, index_of(a.template_entity));
         return;
     }
     if (a.kind == TemplateArgument::KindT::TemplateName) {
@@ -316,7 +316,8 @@ SemanticAnalysis::argument_scope(uint32_t first, uint32_t count,
                                        << 32 |
                                    a.type.unqualified().index());
         argument_scope_keys.append(a.value);
-        argument_scope_keys.append(a.template_entity.index() | instead << 32);
+        argument_scope_keys.append(index_of(a.template_entity).index() |
+                                   instead << 32);
     }
     uint32_t words = argument_scope_keys.size() - first_word;
     uint32_t hash = common::hash_bytes(
@@ -1070,7 +1071,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                     entity_table[named].type == to) {
                     out.kind = TemplateArgument::KindT::Value;
                     out.type = to;
-                    out.template_entity = named;
+                    out.template_entity = declared_or_none(named);
                     out.value = entity_table[named].value;
                     return AnalysisResult::WellFormed;
                 }
@@ -1085,7 +1086,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                     entity_table[named].type.unqualified()) {
                     out.kind = TemplateArgument::KindT::Value;
                     out.type = entity_table[named].type;
-                    out.template_entity = named;
+                    out.template_entity = declared_or_none(named);
                     out.value = entity_table[named].value;
                     return AnalysisResult::WellFormed;
                 }
@@ -1102,7 +1103,8 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                                   "temp.class.spec");
             out.kind = TemplateArgument::KindT::Value;
             out.type = to;
-            out.template_entity = dependent_value_entity(written);
+            out.template_entity =
+                declared_or_none(dependent_value_entity(written));
             out.value = UINT32_MAX;
             return AnalysisResult::WellFormed;
         }
@@ -1284,7 +1286,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                    the deduced parameter's, [temp.deduct.type]/17) */
                 if (dependent_parameter_type && !matched_elsewhere)
                     out.type = entity_table[named].type;
-                out.template_entity = named;
+                out.template_entity = declared_or_none(named);
                 out.value = entity_table[named].value;
                 return AnalysisResult::WellFormed;
             }
@@ -1295,7 +1297,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         if (named && entity_table[named].kind == Entity::Kind::DependentValue) {
             out.kind = TemplateArgument::KindT::Value;
             out.type = to;
-            out.template_entity = named;
+            out.template_entity = declared_or_none(named);
             out.value = UINT32_MAX;
             return AnalysisResult::WellFormed;
         }
@@ -1339,7 +1341,8 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 continue;
             out.kind = TemplateArgument::KindT::Value;
             out.type = to;
-            out.template_entity = dependent_value_entity(written);
+            out.template_entity =
+                declared_or_none(dependent_value_entity(written));
             out.value = UINT32_MAX;
             return AnalysisResult::WellFormed;
         }
@@ -1450,7 +1453,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         alias_argument_kept(written)) {
         out.kind = TemplateArgument::KindT::Value;
         out.type = to;
-        out.template_entity = dependent_value_entity(written);
+        out.template_entity = declared_or_none(dependent_value_entity(written));
         out.value = UINT32_MAX;
         return AnalysisResult::WellFormed;
     }
@@ -1476,7 +1479,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 "parameter");
         out.kind = TemplateArgument::KindT::Value;
         out.type = to;
-        out.template_entity = dependent_value_entity(written);
+        out.template_entity = declared_or_none(dependent_value_entity(written));
         out.value = UINT32_MAX;
         return AnalysisResult::WellFormed;
     }
@@ -1487,7 +1490,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if (!specialized_arguments && depends_on_template_parameter(to)) {
         out.kind = TemplateArgument::KindT::Value;
         out.type = to;
-        out.template_entity = dependent_value_entity(written);
+        out.template_entity = declared_or_none(dependent_value_entity(written));
         out.value = UINT32_MAX;
         return AnalysisResult::WellFormed;
     }
@@ -2529,7 +2532,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
     }
     out.kind = TemplateArgument::KindT::TemplateName;
     if (given.is_parameter) {
-        out.template_entity = given.entity;
+        out.template_entity = declared_or_none(given.entity);
         out.value = entity_table[given.entity].value;
         return AnalysisResult::WellFormed;
     }

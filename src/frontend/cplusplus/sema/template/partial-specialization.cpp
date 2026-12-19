@@ -193,7 +193,8 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
         if (a.kind != TemplateArgument::KindT::Pack || a.count == UINT32_MAX)
             continue;
         for (uint32_t k = 0; k < a.count; k++) {
-            EntityIndex d = pack_arguments[a.value + k].template_entity;
+            EntityIndex d =
+                index_of(pack_arguments[a.value + k].template_entity);
             if (d && entity_table[d].details().expression)
                 return not_supported_because(
                     n, "temp.class.spec",
@@ -1050,7 +1051,8 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
          i2 = by_template.after(i2))
         if (const InstantiationRecord &r2 =
                 instantiations[InstantiationRef::from_number(i2)];
-            r2.template_entity == primary.entity && r2.specialization &&
+            index_of(r2.template_entity) == primary.entity &&
+            r2.specialization &&
             entity_table[r2.specialization].kind == Entity::Kind::ClassType &&
             (entity_table[r2.specialization].defined || r2.defining) &&
             !(r2.pattern &&
@@ -1476,8 +1478,8 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                 /* a pattern naming one pack through references, pointers
                    and cv (Tail&...): each remaining argument of y deduces
                    one element, as a function parameter pack's does */
-                const QualifiedType pattern =
-                    structured_pack_pattern(declared_of(e.template_entity));
+                const QualifiedType pattern = structured_pack_pattern(
+                    declared_of(index_of(e.template_entity)));
                 OwnedArray<EntityIndex> names;
                 bool usable = pattern.unqualified() &&
                               pack_pattern_parameters(pattern, names) &&
@@ -1533,7 +1535,7 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                 }
                 bool non_deduced = false;
                 for (EntityIndex w : non_deduced_pack_patterns)
-                    if (w == e.template_entity)
+                    if (w == index_of(e.template_entity))
                         non_deduced = true;
                 if (matching_partial || non_deduced) {
                     matched_nondeduced_pattern = true;
@@ -1655,7 +1657,7 @@ AnalysisResult SemanticAnalysis::matching_pattern(
             for (const TemplateArgument &a :
                  template_arguments.run(s.first_pattern, s.pattern_count)) {
                 if (a.kind == TemplateArgument::KindT::TemplateName &&
-                    a.template_entity == index_of(parameter))
+                    index_of(a.template_entity) == index_of(parameter))
                     direct = true;
             }
             if (partial_count > 1 || !direct)

@@ -1514,12 +1514,12 @@ bool SemanticAnalysis::argument_is_parameter(const TemplateArgument &a,
                                              sema::Declared pe_declared) const
 {
     EntityIndex pe = pe_declared;
-    return a.template_entity == pe ||
+    return index_of(a.template_entity) == pe ||
            (a.kind == TemplateArgument::KindT::Type && !a.template_entity &&
             a.type == entity_table[pe].type) ||
            (a.kind == TemplateArgument::KindT::Pack && a.count == 1 &&
             pack_arguments[a.value].count == UINT32_MAX &&
-            pack_arguments[a.value].template_entity == pe);
+            index_of(pack_arguments[a.value].template_entity) == pe);
 }
 
 /* whether a template argument, or a pack's element, is dependent */
@@ -1673,7 +1673,8 @@ bool SemanticAnalysis::depends_on_parameter_from(QualifiedType t,
         /* [temp.deduct.type]/8's TT<int>: the template-name TT is a
            template-parameter that participates in deduction, whatever
            its arguments are */
-        if (template_template_parameter(declared_of(x.template_entity)) &&
+        if (template_template_parameter(
+                declared_of(index_of(x.template_entity))) &&
             entity_table[x.template_entity].value >= from)
             return true;
         auto depends_on = [&](const TemplateArgument &a) {
@@ -1767,7 +1768,8 @@ bool SemanticAnalysis::argument_deduces_parameter_from(
             return false;
         Entity::Kind written = entity_table[a.template_entity].kind;
         if (written == Entity::Kind::DependentWritten)
-            return pack_pattern_deduces(declared_of(a.template_entity));
+            return pack_pattern_deduces(
+                declared_of(index_of(a.template_entity)));
         if (written == Entity::Kind::DependentValue)
             return false;
         return entity_table[a.template_entity].value >= from;
@@ -1860,13 +1862,14 @@ bool SemanticAnalysis::deduces_parameter_from(QualifiedType t,
             instantiations[entity_table[r.entity].instantiation];
         /* [temp.deduct.type]/8's TT<T>: the template template-parameter TT
            participates in deduction regardless of its arguments */
-        if (template_template_parameter(declared_of(x.template_entity)) &&
+        if (template_template_parameter(
+                declared_of(index_of(x.template_entity))) &&
             entity_table[x.template_entity].value >= from)
             return true;
         /* [temp.alias]/2, [temp.deduct.type]/5.1: an unexpanded alias
            template whose body uses typename or decltype is non-deduced */
-        if (TemplateRef alias =
-                template_record(template_name_or_none(x.template_entity))) {
+        if (TemplateRef alias = template_record(
+                template_name_or_none(index_of(x.template_entity)))) {
             const FunctionTemplate &f = function_templates[alias];
             if (f.is_alias && f.definition) {
                 for (TokenIndex tok = f.definition.first_token();
@@ -2100,13 +2103,14 @@ SemanticAnalysis::dependent_pack_element(SyntaxElement pattern)
     TemplateArgument v;
     v.kind = TemplateArgument::KindT::Pack;
     v.type = QualifiedType::make(dependent_written_type(pattern), cv_none);
-    v.template_entity = type_table[v.type.unqualified()].entity;
+    v.template_entity =
+        declared_or_none(type_table[v.type.unqualified()].entity);
     v.value = UINT32_MAX;
     v.count = UINT32_MAX;
     /* the pattern analysed as a type of its own, when it is one: the pack
        it names is then a template parameter in it */
     if (pattern.is(SyntaxKind::TypeId) &&
-        structured_pack_pattern(declared_of(v.template_entity)) ==
+        structured_pack_pattern(declared_of(index_of(v.template_entity))) ==
             QualifiedType{}) {
         size_t unsupported_before = unsupported.size();
         SubstitutionMark mark = mark_substitution();
@@ -2120,8 +2124,8 @@ SemanticAnalysis::dependent_pack_element(SyntaxElement pattern)
         if (r == AnalysisResult::WellFormed && structured.unqualified() &&
             type_table[structured.unqualified()].kind !=
                 Type::Kind::Dependent) {
-            pack_pattern_types.append(
-                {.written = v.template_entity, .structured = structured});
+            pack_pattern_types.append({.written = index_of(v.template_entity),
+                                       .structured = structured});
         } else {
             /* [temp.deduct.type]/5.1: a nested-name-specifier names no
                deducible parameter */
@@ -2131,7 +2135,7 @@ SemanticAnalysis::dependent_pack_element(SyntaxElement pattern)
                 entity_table[type_table[structured.unqualified()].entity]
                         .kind == Entity::Kind::DependentMember)
                 non_deduced_pack_patterns.append(
-                    declared_of(v.template_entity));
+                    declared_of(index_of(v.template_entity)));
             unsupported.resize(unsupported_before);
             (void)undo_substitution(mark);
         }
@@ -2270,8 +2274,9 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                         TemplateArgument v;
                         v.kind = TemplateArgument::KindT::Pack;
                         v.template_entity =
-                            index_of(template_parameter_entities[own - 1]);
-                        v.value = entity_table[v.template_entity].value;
+                            template_parameter_entities[own - 1];
+                        v.value =
+                            entity_table[index_of(v.template_entity)].value;
                         v.count = UINT32_MAX;
                         arguments.append(make_pack({&v, 1}));
                         return AnalysisResult::WellFormed;
@@ -2283,9 +2288,8 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                             "before the pack");
                     TemplateArgument v;
                     v.kind = TemplateArgument::KindT::Pack;
-                    v.template_entity =
-                        index_of(template_parameter_entities[own - 1]);
-                    v.value = entity_table[v.template_entity].value;
+                    v.template_entity = template_parameter_entities[own - 1];
+                    v.value = entity_table[index_of(v.template_entity)].value;
                     v.count = UINT32_MAX;
                     elements.append(v);
                     continue;
@@ -2311,7 +2315,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                     TemplateArgument v;
                     v.kind = TemplateArgument::KindT::Pack;
                     v.type = entity_table[bound_pattern].type;
-                    v.template_entity = bound_pattern;
+                    v.template_entity = declared_or_none(bound_pattern);
                     v.value = UINT32_MAX;
                     v.count = UINT32_MAX;
                     elements.append(v);
@@ -2597,7 +2601,7 @@ bool SemanticAnalysis::equivalent_template(const FunctionTemplate &f,
                 const TemplateArgument &el = pack_arguments[values[i].value];
                 if (el.kind != TemplateArgument::KindT::Pack ||
                     el.count != UINT32_MAX ||
-                    el.template_entity != index_of(pe))
+                    index_of(el.template_entity) != index_of(pe))
                     return false;
             }
         } else if ((f.friend_class || friend_allowed || !both_defined) &&
@@ -2607,7 +2611,7 @@ bool SemanticAnalysis::equivalent_template(const FunctionTemplate &f,
             /* a friend template's non-type parameter: the argument is the
                parameter itself, value-dependent (elsewhere the equivalence
                of such templates is not claimed) */
-            if (values[i].template_entity != index_of(pe))
+            if (index_of(values[i].template_entity) != index_of(pe))
                 return false;
         } else if (entity_table[pe].kind != Entity::Kind::TypedefName ||
                    !(values[i].type == entity_table[pe].type)) {

@@ -2586,8 +2586,9 @@ bool SemanticAnalysis::accessible_here(sema::Declared member,
         uint32_t i =
             entity_table[function_state.function].instantiation.number();
         if (i) {
-            EntityIndex t = instantiations[InstantiationRef::from_number(i)]
-                                .template_entity;
+            EntityIndex t =
+                index_of(instantiations[InstantiationRef::from_number(i)]
+                             .template_entity);
             for (const FunctionTemplate &f : function_templates)
                 if (f.entity == t && f.friend_class) {
                     for (EntityIndex here = index_of(f.friend_class);
