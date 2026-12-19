@@ -203,7 +203,7 @@ fixpoints without a budget (the same rule as `codegen/flow/`).
 
 "VIR 1.0" is the format and semantics as they look when V7 passes.
 
-V1 generator: vtest vir --seed=N --size=N` gives deterministic
+V1 generator: the stored `.vir` fixtures that `vtest vir` runs are deterministic
 integer programs with initialized stack slots and branches. 101 cases,
 including maximum size, are verified and written-read-written under ASan CI.
 This is a first part: floating point, calls, more control flow, `virrun` and

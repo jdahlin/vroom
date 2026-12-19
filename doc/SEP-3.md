@@ -48,15 +48,15 @@ XFAIL); `--record DIR` writing `run.jsonl` (header with command line, working
 directory and tool digest; case, result, incident and attach records; end last)
 and the reader's checks (contiguous sequence, one result per case, end record,
 attachment files); outcomes CRASH, ERROR and TIMEOUT with incident links;
-`xfail@STAGE` in skip tables; `vtest show [--failed|--case]`, `vtest rerun`,
-`vtest report --junit-xml`; archives of every `vtest_suite` uploaded by the x86
+`xfail@STAGE` in skip tables; `vtest --show DIR [--failed|--case]`, `vtest --rerun DIR`,
+`vtest --report DIR --junit-xml`; archives of every `vtest_suite` uploaded by the x86
 jobs; expected and actual bytes of an output mismatch kept as files.
 
 Also built: start records with the worker that took a case; a hard deadline for check cases in forked
 workers (`--case-timeout MS`, default 120 s: the worker is killed, the case is TIMEOUT, a fresh worker goes
 on); a recording policy for restricted inputs (`work/spec` bytes never enter the archive, an omission reason
-does); `vtest report --summary` (Markdown job summary and `::error` annotations, appended to
-`GITHUB_STEP_SUMMARY` by the x86 jobs); `vtest prune`; `vtest rerun --root DIR` for a moved checkout, and a
+does); `vtest --report --summary` (Markdown job summary and `::error` annotations, appended to
+`GITHUB_STEP_SUMMARY` by the x86 jobs); `vtest --prune`; `vtest --rerun --root DIR` for a moved checkout, and a
 refusal to rerun with another vtest build; the catalogue has pass, fail, SIGSEGV, abort, exit status and hang
 rows, a fail-fast run, a barrier run (two held cases, one faults, one queued) and a state-leak pair (fails in one
 worker, passes with `--isolate`).
@@ -71,12 +71,12 @@ Also built: a build process that dies ends the archive with one incident and eve
 (`ROOT/build/.../vtest`) before the path compiled into it, so a moved build reads the moved tests.  Checked by hand
 on 2026-12-18 (the "offline diagnosis and relocated rerun" gate, here for a local failing suite, not a CI job): a
 failing `vcc` case recorded with `--record`, the archive, the vtest binary and a checkout moved to another path, the
-original path rewritten in the archive, `vtest show --case` read it and `vtest rerun --root NEW` reproduced the
+original path rewritten in the archive, `vtest --show --case` read it and `vtest --rerun --root NEW` reproduced the
 failure (exit 1) from the moved tree.
 
 A test program that faults in the in-process loader leaves its machine state in the incident: signal, faulting address, pc, sp, flags, the general registers, the x87 control/status/tag words and stack, MXCSR and 512 bytes at sp (`ID.fault`, `suite-probe-fault`, `s1-acceptance` machine-state); `show --case` prints it.  x86-64 Linux only; a program run as a child process (native suites, qemu) is not covered yet.  The motivating case is the x87 failure that only shows in CI (the vcpkg/QEMU session).
 
-`vtest show --case ID` prints the incident's frames symbolized through `addr2line` when it is installed (raw `module+offset` otherwise).
+`vtest --show --case ID` prints the incident's frames symbolized through `addr2line` when it is installed (raw `module+offset` otherwise).
 
 Not built yet: sanitizer output; the blocked-setup catalogue
 case (it needs S2's fixtures); the CI comparison of `-j 1` against `-j 6` under two seeds over every suite (`s1-acceptance`
@@ -327,10 +327,10 @@ rerun produces richer output or passes. A recorded worker sequence helps
 reproduce state leaks but cannot reconstruct an arbitrary thread interleaving.
 
 ```text
-vtest show <archive>                       inspect without executing code
-vtest show <archive> --failed
-vtest rerun <archive> --case <id>          execute the recorded configuration
-vtest show <archive> --case <id>           print debugger command and symbol paths
+vtest --show <archive>                       inspect without executing code
+vtest --show <archive> --failed
+vtest --rerun <archive> --case <id>          execute the recorded configuration
+vtest --show <archive> --case <id>           print debugger command and symbol paths
 ```
 
 For a single-case rerun reserve exit 0 for success, 1 for the recorded

@@ -117,7 +117,7 @@ Result:
   extra as a block, a number as an extra list, an index without its type,
   a symbol as a template, an operand missing or one too many, a type for
   `icmp`, `emit_of` over opcodes with other operands), each compiled as it
-  is and with `-DWRONG`, which must fail (`vtest vir`).
+  is and with `-DWRONG`, which must fail (the CTest entries `vir-compile-fail-*`; `vtest vir` drops `compile-fail/*.cpp`).
 - Verified: `cxx-run.py -O 0123` 11088 passed, `cxx-c-suites.py` as main
   (the same 10 regressions against its passing list, which main has too),
   Stockfish -O2 node count = clang++'s, `vcc-ctests.py` -O0/-O2/-O3 with

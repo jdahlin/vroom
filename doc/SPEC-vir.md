@@ -1458,7 +1458,7 @@ not UB.  The interpreter's own tests are `test/vir/interpret/`. The tests of a p
 under `test/vir/bad/` must make `virtest` exit with status 1; a file named
 `bad/RULE-name.vir` (`RULE` a rule of section 12) must produce failures of
 exactly that rule. `vtest vir -j 6` runs them all; `--bless -k PATTERN`
-rewrites expectations; `vtest vir-mutate` (`VTEST_MUTANTS=N`) runs random mutants of the
+rewrites expectations (not a fixture in diff form: edit its `+` lines); `vtest vir-mutate` (`VTEST_MUTANTS=N`) runs random mutants of the
 units and requires that `virtest` never crashes.
 
 17.2 Required test sets before a step is done:

@@ -998,7 +998,7 @@ int run_diagids(Context &c)
     }
     if (static_cast<size_t>(regenerated.n) != length ||
         memcmp(regenerated.v, text, length)) {
-        c.print("src/diag/diagnostic-ids.inc is out of date: run vtest gen "
+        c.print("src/diag/diagnostic-ids.inc is out of date: run vtest --gen "
                 "diagids");
         bad++;
     }

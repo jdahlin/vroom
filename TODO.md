@@ -85,7 +85,7 @@ and need rechecking against VIR.
   handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
   (stdio's flush state is not only the FILE bytes).
 
-- [ ] **T-darwin-vtest vtest on macOS (arm64-apple-macos), native.**  `vtest all [-j N] [-O L]` runs every suite
+- [ ] **T-darwin-vtest vtest on macOS (arm64-apple-macos), native.**  `vtest [-j N] [-O L]` runs every suite
   the host can run (a child `vtest NAME` each, one line per suite, logs in `build/vtest-all/`; a suite that
   needs another host or a corpus is skipped); `ctest --preset macos` runs it.  Images are linked by vlink's Mach-O
   linker (`-lc`, no crt files; `libvcc.a` beside the tools is added by the linker itself, members only for symbols

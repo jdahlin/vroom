@@ -316,9 +316,9 @@ Run the typed sample probes and the execution tests separately.
 ```sh
 src/scripts/vcc-builtins.py --clang-vendored --sample-calls
 src/scripts/vcc-ctests.py -j 6 --suite vcc 'builtin-'
-vtest gcc -j 6 --suite vcc 'builtin-popcount-abi|builtin-x86-addcarry|x86_crc32|x86_sse_builtins'
-vtest cxx-run -j 6 gnu-builtin-constexpr-integers
-vtest cxx-run -j 6 shared-integer-builtins
+vtest vcc -j 6 -k builtin-popcount-abi -k builtin-x86-addcarry -k x86_crc32 -k x86_sse_builtins
+vtest cxx-run -j 6 -k gnu-builtin-constexpr-integers
+vtest cxx-run -j 6 -k shared-integer-builtins
 src/scripts/vcc-builtins.py --check-integer-arity
 ```
 

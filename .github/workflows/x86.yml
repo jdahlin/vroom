@@ -111,17 +111,18 @@ jobs:
       - name: job summary and annotations from the run archives
         if: always()
         run: |
-          for d in build/linux/src/test-results/*/; do
+          for d in build/linux/src*/test-results/*/; do
             [ -f "$d/run.jsonl" ] || continue
-            build/linux/src/vtest --report "$d" --summary build/summary.md || true
+            vt=$(dirname "$(dirname "$d")")/vtest
+            "$vt" --report "$d" --summary build/summary.md || true
             cat build/summary.md >> "$GITHUB_STEP_SUMMARY" || true
           done
-      # the run archives of vtest's suites (run.jsonl: `vtest show`, `vtest rerun`, `vtest report`), also after a red job
+      # the run archives of vtest's suites (run.jsonl: `vtest --show`, `vtest --rerun`, `vtest --report`), also after a red job
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ${{ matrix.name }}-results
-          path: build/linux/src/test-results/
+          path: build/linux/src*/test-results/
           if-no-files-found: ignore
 
   # formatting and linting in one job, on the changed files (pre-commit): clang-format, the
@@ -211,15 +212,16 @@ jobs:
       - name: job summary and annotations from the run archives
         if: always()
         run: |
-          for d in build/linux/src/test-results/*/; do
+          for d in build/linux/src*/test-results/*/; do
             [ -f "$d/run.jsonl" ] || continue
-            build/linux/src/vtest --report "$d" --summary build/summary.md || true
+            vt=$(dirname "$(dirname "$d")")/vtest
+            "$vt" --report "$d" --summary build/summary.md || true
             cat build/summary.md >> "$GITHUB_STEP_SUMMARY" || true
           done
-      # the run archives of vtest's suites (run.jsonl: `vtest show`, `vtest rerun`, `vtest report`), also after a red job
+      # the run archives of vtest's suites (run.jsonl: `vtest --show`, `vtest --rerun`, `vtest --report`), also after a red job
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ${{ matrix.name }}-results
-          path: build/linux/src/test-results/
+          path: build/linux/src*/test-results/
           if-no-files-found: ignore
