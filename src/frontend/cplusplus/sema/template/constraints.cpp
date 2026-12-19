@@ -1681,7 +1681,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
             continue;
         const struct FunctionTemplate head =
             function_templates[entity_table[tt].template_record];
-        uint32_t count = specialization_argument_count(r.entity);
+        uint32_t count = specialization_argument_count(declared_of(r.entity));
         for (uint32_t j = 0; j < head.parameter_count && j < count && satisfied;
              j++) {
             uint32_t at = head.first_parameter + j;
@@ -1690,7 +1690,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
                 !form.constraint || form.pack)
                 continue;
             const TemplateArgument &written =
-                specialization_template_argument(r.entity, j);
+                specialization_template_argument(declared_of(r.entity), j);
             if (written.kind != TemplateArgument::KindT::Type)
                 continue;
             const struct Type &w = type_table[written.type.unqualified()];

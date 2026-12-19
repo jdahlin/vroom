@@ -125,12 +125,15 @@ int VisibilityRules::arguments_visibility(EntityIndex k, uint32_t depth) const
     if (!analysis.entity_table[k].instantiation ||
         instantiation_visibility_decides(analysis, k))
         return v;
-    uint32_t count = analysis.specialization_argument_count(k);
+    uint32_t count =
+        analysis.specialization_argument_count(analysis.declared_of(k));
     for (uint32_t i = 0; i < count; i++)
-        if (analysis.specialization_argument_is_type(k, i))
+        if (analysis.specialization_argument_is_type(analysis.declared_of(k),
+                                                     i))
             v = more_restrictive(
-                v,
-                type_visibility(analysis.specialization_argument(k, i), depth));
+                v, type_visibility(analysis.specialization_argument(
+                                       analysis.declared_of(k), i),
+                                   depth));
     return v;
 }
 

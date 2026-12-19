@@ -1422,15 +1422,17 @@ bool SemanticAnalysis::written_types_correspond(
                 !entity_table[b.specialization].instantiation ||
                 specialized_template(a.specialization) !=
                     specialized_template(b.specialization) ||
-                specialization_argument_count(a.specialization) !=
-                    specialization_argument_count(b.specialization))
+                specialization_argument_count(declared_of(a.specialization)) !=
+                    specialization_argument_count(
+                        declared_of(b.specialization)))
                 return false;
-            for (uint32_t k = 0;
-                 k < specialization_argument_count(a.specialization); k++) {
-                const TemplateArgument &u =
-                    specialization_template_argument(a.specialization, k);
-                const TemplateArgument &w =
-                    specialization_template_argument(b.specialization, k);
+            for (uint32_t k = 0; k < specialization_argument_count(
+                                         declared_of(a.specialization));
+                 k++) {
+                const TemplateArgument &u = specialization_template_argument(
+                    declared_of(a.specialization), k);
+                const TemplateArgument &w = specialization_template_argument(
+                    declared_of(b.specialization), k);
                 if (u.kind == TemplateArgument::KindT::Type) {
                     if (!deduce_type(u.type, w.type, deduced, set, true))
                         return false;

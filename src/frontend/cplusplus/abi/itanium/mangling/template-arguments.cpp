@@ -71,7 +71,8 @@ bool ItaniumMangler::non_type_parameter_type(EntityIndex c, uint32_t i,
         return false;
     }
     refused = "";
-    return type(analysis.specialization_argument(c, i, 0));
+    return type(
+        analysis.specialization_argument(analysis.declared_of(c), i, 0));
 }
 
 /*
@@ -91,10 +92,12 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                                    bool close)
 {
     enc.write(Terminal::ITemplateArgs);
-    uint32_t count = analysis.specialization_argument_count(c);
+    uint32_t count =
+        analysis.specialization_argument_count(analysis.declared_of(c));
     common::keep_min(count, limit);
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t pack = analysis.specialization_pack(c, i);
+        uint32_t pack =
+            analysis.specialization_pack(analysis.declared_of(c), i);
         /* [impl.clang]: a function template's non-type parameter of a
            dependent type is mangled as "Tn", its type, then the argument
            (a later revision of [abi:mangle.template-arg] than the one
@@ -200,7 +203,8 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
             /* a template's own pack expanded (res<A...> in its own
                declaration): [abi:mangle.function-type]'s pack expansion of the
                parameter, <type> ::= Dp <type> */
-            if (EntityIndex own = analysis.specialization_own_pack(c, i, k)) {
+            if (EntityIndex own = analysis.specialization_own_pack(
+                    analysis.declared_of(c), i, k)) {
                 /* a non-type pack: the expansion of the parameter as an expression
                    (sp), in a template argument (X ... E) */
                 if (analysis.entity_table[own].kind == Entity::Kind::None) {
@@ -634,7 +638,8 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
                                      uint32_t element)
 {
     QualifiedType arg_type;
-    if (analysis.specialization_type_argument(c, i, arg_type, element))
+    if (analysis.specialization_type_argument(analysis.declared_of(c), i,
+                                              arg_type, element))
         return type(arg_type);
     uint64_t v = 0;
     bool negative = false;
@@ -665,8 +670,8 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
            expression, offset 0 left out) */
         QualifiedType object_type = analysis.entity_table[named].type;
         const struct Type &object = record(object_type);
-        QualifiedType argument_type =
-            analysis.specialization_argument(c, i, element);
+        QualifiedType argument_type = analysis.specialization_argument(
+            analysis.declared_of(c), i, element);
         const struct Type &parameter_type = record(argument_type);
         bool element_of =
             !reference && object.kind == Type::Kind::Array &&
@@ -712,11 +717,13 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
     if (analysis.specialization_dependent_value(analysis.declared_of(c), i,
                                                 element))
         return dependent_value(
-            analysis.declared_of(analysis.specialization_entity(c, i, element)),
+            analysis.declared_of(analysis.specialization_entity(
+                analysis.declared_of(c), i, element)),
             true);
     if (!analysis.specialization_value(analysis.declared_of(c), i, v, negative,
                                        parameter, element))
-        return type(analysis.specialization_argument(c, i, element));
+        return type(analysis.specialization_argument(analysis.declared_of(c), i,
+                                                     element));
     if (parameter) {
         /* [abi:mangle.template-arg]: a parameter's name, as an
            expression:
@@ -739,7 +746,8 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
         enc.write(Terminal::EEnd);
         return true;
     }
-    QualifiedType of = analysis.specialization_argument(c, i, element);
+    QualifiedType of =
+        analysis.specialization_argument(analysis.declared_of(c), i, element);
     if (record(of).kind == Type::Kind::PointerToMember && v) {
         /* [abi:mangle.template-arg] a pointer to member &C::m (its value
            the member, member_pointer_argument): the address of the
