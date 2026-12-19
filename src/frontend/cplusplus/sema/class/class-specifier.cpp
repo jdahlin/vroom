@@ -902,12 +902,14 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
           outer->index() == index_of(deferred_member_defining)) ||
          specializes_with_member_class(n, outer.value()))) {
         uint32_t member_name = tokens.identifier(head_name);
-        EntityIndex member = entity_table.find(outer->index(), member_name);
-        if (!member) {
-            member =
-                declare_class(scope_at(outer->index()), member_name, false);
-            entity_table[member].access = declaration_access;
+        Optional<sema::Declared> found = outer->scope().bound(member_name);
+        if (!found) {
+            sema::Class made =
+                declare_class(outer->scope(), member_name, false);
+            entity_table[made].access = declaration_access;
+            found = made;
         }
+        sema::Declared member = found.value();
         if (entity_table[member].kind == Entity::Kind::ClassType &&
             entity_table[member].enclosing == outer->index() &&
             !entity_table[member].defined) {
@@ -917,7 +919,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (gnu.abi_tag)
                 entity_table[member].abi_tag = gnu.abi_tag;
             deferred_member_classes.append(
-                DeferredMemberClass{.member = declared_of(member),
+                DeferredMemberClass{.member = member,
                                     .specifier = n,
                                     .declaration = current_declaration});
             type = entity_table[member].type.unqualified();

@@ -800,8 +800,7 @@ Optional<sema::Declared> SemanticAnalysis::constraint_alias_parameter(
        its members, using B = V;) */
     Optional<sema::Declared> e = {};
     if (members)
-        e = declared_or_none(
-            entity_table.find(index_of(members), tokens.identifier(i)));
+        e = members->scope().bound(tokens.identifier(i));
     if (!e)
         e = constraint_name(declaring_scope(t), i);
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
