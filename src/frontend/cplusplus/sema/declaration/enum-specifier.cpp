@@ -477,10 +477,9 @@ AnalysisResult SemanticAnalysis::enumerator_syntax(SyntaxRef n,
  * converted constant expression of it, which the definition checks), its
  * value and the type it has.
  */
-AnalysisResult SemanticAnalysis::enumerator_initializer(SyntaxRef n,
-                                                        SyntaxElement init,
-                                                        common::Int128 &value,
-                                                        FundamentalType &type)
+AnalysisResult SemanticAnalysis::enumerator_initializer(
+    SyntaxRef n, SyntaxElement init, common::Int128 &value,
+    FundamentalType &type, Optional<FundamentalType> fixed)
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     ExpressionMeaning m;
@@ -494,7 +493,22 @@ AnalysisResult SemanticAnalysis::enumerator_initializer(SyntaxRef n,
        constant expression of a fixed underlying type takes the same
        user-defined conversion) */
     if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
-        VTRY_SET(r, switch_class_condition(n, m));
+        /* [expr.const]/10: a converted constant expression of the fixed
+           underlying type is implicitly converted to it: the conversion
+           function [over.match.conv] chooses for that type, among all
+           of them */
+        bool converted = false;
+        if (fixed) {
+            VTRY(c, conversion_function_call(
+                        n, m,
+                        QualifiedType::make(type_table.fundamental(*fixed),
+                                            cv_none),
+                        false)
+                        .into(converted));
+        }
+        if (!converted) {
+            VTRY_SET(r, switch_class_condition(n, m));
+        }
     }
     /* [dcl.enum]/6: the enumeration is incomplete in its own enumerator-list
        unless its underlying type is fixed */
@@ -550,7 +564,8 @@ SemanticAnalysis::enumerator_value(SyntaxRef n,
     common::Int128 given = 0;
     FundamentalType given_type = FundamentalType::None;
     AnalysisResult evaluated =
-        enumerator_initializer(n, syntax.initializer, given, given_type);
+        enumerator_initializer(n, syntax.initializer, given, given_type,
+                               definition.fixed_underlying());
     if (evaluated == AnalysisResult::Unsupported)
         return definition.unknown_value();
     if (evaluated != AnalysisResult::WellFormed)

@@ -142,6 +142,13 @@ class EnumerationDefinition
     EnumerationDefinition(const EnumerationDefinition &) = delete;
     EnumerationDefinition &operator=(const EnumerationDefinition &) = delete;
     ~EnumerationDefinition();
+    /* [dcl.enum]/5: the fixed underlying type, if there is one */
+    Optional<FundamentalType> fixed_underlying() const
+    {
+        if (fixed)
+            return fixed_type;
+        return {};
+    }
     /* [dcl.enum]/2: the value of an enumerator-definition without an
        initializer: zero for the first, else the previous enumerator's plus
        one, in its type or, [dcl.enum]/5, one that holds it (the type of

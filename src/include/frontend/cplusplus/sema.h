@@ -8397,7 +8397,8 @@ class SemanticAnalysis
                                      EnumeratorSyntax &syntax);
     AnalysisResult enumerator_initializer(SyntaxRef n, SyntaxElement init,
                                           common::Int128 &value,
-                                          FundamentalType &type);
+                                          FundamentalType &type,
+                                          Optional<FundamentalType> fixed);
     Analysed<sema::EnumeratorValue>
     enumerator_value(SyntaxRef n, sema::EnumerationDefinition &definition,
                      const EnumeratorSyntax &syntax);
