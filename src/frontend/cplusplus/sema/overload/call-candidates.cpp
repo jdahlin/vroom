@@ -260,14 +260,14 @@ AnalysisResult SemanticAnalysis::resolve_call(
         implied_object = implied;
     VTRY(r, best_viable_function(n, candidates, implied_object, early, chosen,
                                  none_value, true, arguments));
-    EntityIndex c = set[chosen];
+    sema::Function c = set[chosen];
     /* -fcxx-prefix-checked */
-    note_chosen(declared_or_none(c));
+    note_chosen(c);
     /* [dcl.spec.auto]/12: the return type of the function chosen is
        deduced from its body: the candidates' were not */
     if (entity_table[c].kind == Entity::Kind::Function &&
         contains_placeholder(signature(c).result()))
-        deduce_member_body_now(function_of(c));
+        deduce_member_body_now(c);
     /* [class.mfct.non-static]/1: with
        no object and no this, a non-static member function chosen is
        called without an object */
