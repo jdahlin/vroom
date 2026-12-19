@@ -995,9 +995,9 @@ bool CEmitter::source_location(const SemanticNode &n, TokenIndex at,
 {
     CEmitter *l = this;
     TokenIndex outer_at = l->call_site_at;
-    EntityIndex outer_function = l->call_site_function;
+    Optional<sema::Declared> outer_function = l->call_site_function;
     l->call_site_at = at;
-    l->call_site_function = function;
+    l->call_site_function = analysis.declared_or_none(function);
     l->location_reference = 0;
     uint32_t made = l->source_location(n);
     l->call_site_at = outer_at;

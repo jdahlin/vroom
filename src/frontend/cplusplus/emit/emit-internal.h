@@ -523,7 +523,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     TokenIndex parameter_token(EntityIndex e, TokenIndex first,
                                TokenIndex end) const;
     TokenIndex call_site_at;
-    EntityIndex call_site_function;
+    Optional<sema::Declared> call_site_function;
     /* [impl.clang] one __builtin_source_location() object per content */
     struct EmittedSourceLocation {
         const char *file{};

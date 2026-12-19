@@ -7257,7 +7257,7 @@ class SemanticAnalysis
         /* a placement new's initialization of storage that held an object:
            its subobjects keep their places ([basic.life]/8) */
         bool reusing_storage = false;
-        EntityIndex call_site_function;
+        Optional<sema::Declared> call_site_function;
         /* [ext:clang_vla] clang's folding of a bound that is no constant
            expression: a null pointer converted to an integer is 0
            (fold_constant) */
