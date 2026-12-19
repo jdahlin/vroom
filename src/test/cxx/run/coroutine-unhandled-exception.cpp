@@ -32,6 +32,7 @@ int made, destroyed, steps;
    the promise's unhandled_exception, then the coroutine ends at its final
    suspend point (Boost.Cobalt's promise) */
 int handled, finished;
+bool rethrow_it;
 struct task {
     struct promise_type {
         task get_return_object()
@@ -48,6 +49,8 @@ struct task {
         void return_void() {}
         void unhandled_exception()
         {
+            if (rethrow_it)
+                throw;
             try {
                 throw;
             } catch (int v) {
@@ -66,6 +69,42 @@ struct later {
 };
 task before() { throw 5; co_return; }
 task escapes() { throw 9; co_return; }
+struct gen2 {
+    struct promise_type {
+        int seen = 0;
+        gen2 get_return_object()
+        {
+            return {std::coroutine_handle<promise_type>::from_promise(*this)};
+        }
+        std::suspend_always initial_suspend() noexcept { return {}; }
+        std::suspend_always final_suspend() noexcept { return {}; }
+        std::suspend_always yield_value(int v)
+        {
+            seen = v;
+            return {};
+        }
+        void return_value(int) {}
+        void unhandled_exception() { handled += 100; }
+    };
+    std::coroutine_handle<promise_type> h;
+};
+struct error {
+    const char *what;
+    error(const char *w) : what(w) {}
+    error(const error &o) : what(o.what) {}
+    ~error() {}
+};
+gen2 yields_then_throws()
+{
+    co_yield 42;
+    throw error("x");
+    co_return 0;
+}
+task escapes_later()
+{
+    co_await later{};
+    throw 9;
+}
 task after()
 {
     co_await later{};
@@ -82,10 +121,23 @@ int main()
     b.h.destroy();
     /* an exception unhandled_exception rethrows leaves the resumption */
     int escaped = 0;
+    rethrow_it = true;
     try {
         escapes();
     } catch (int v) {
         escaped = v;
     }
-    return !(handled == 21 && finished == 2 && done_a && done_b && escaped == 9);
+    task c = escapes_later();
+    try {
+        c.h.resume();
+    } catch (int v) {
+        escaped += v;
+    }
+    c.h.destroy();
+    gen2 g = yields_then_throws();
+    g.h.resume();
+    g.h.resume();
+    bool g_done = g.h.done();
+    g.h.destroy();
+    return !(handled == 112 && g_done && finished == 2 && done_a && done_b && escaped == 18);
 }
