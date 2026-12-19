@@ -193,8 +193,8 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
         if (a.kind != TemplateArgument::KindT::Pack || a.count == UINT32_MAX)
             continue;
         for (uint32_t k = 0; k < a.count; k++) {
-            EntityIndex d =
-                index_of(pack_arguments[a.value + k].template_entity);
+            Optional<sema::Declared> d =
+                pack_arguments[a.value + k].template_entity;
             if (d && entity_table[d].details().expression)
                 return not_supported_because(
                     n, "temp.class.spec",
@@ -432,13 +432,12 @@ bool SemanticAnalysis::primary_arguments(
 bool SemanticAnalysis::explicitly_specialized_class(
     Optional<sema::Declared> c_declared) const
 {
-    EntityIndex c = index_of(c_declared);
-    uint32_t record = entity_table[c].instantiation.number();
+    uint32_t record = entity_table[c_declared].instantiation.number();
     if (!record)
         return false;
     const InstantiationRecord &r =
         instantiations[InstantiationRef::from_number(record)];
-    return r.specialization == c && r.pattern &&
+    return r.specialization == index_of(c_declared) && r.pattern &&
            !function_templates[TemplateRef::from_number(r.pattern)]
                 .parameter_count;
 }
@@ -508,7 +507,7 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
         result = extraneous_template_header(n);
         return true;
     }
-    EntityIndex member = entity_table.find(ns.entity, tokens.identifier(id));
+    Optional<sema::Declared> member = ns.entity.bound(tokens.identifier(id));
     /* [temp.expl.spec]/7: a member class the enclosing specialization's
        instantiation has defined already (a use needed it complete) is
        specialized after that implicit instantiation */
@@ -547,7 +546,7 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
        (define_deferred_member_class); one only declared leaves the member
        incomplete until it is defined */
     for (size_t i = 0; i < deferred_member_classes.size(); i++) {
-        if (index_of(deferred_member_classes[i].member) != member)
+        if (deferred_member_classes[i].member != member)
             continue;
         deferred_member_classes[i] =
             deferred_member_classes[deferred_member_classes.size() - 1];
@@ -615,7 +614,7 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
         result = extraneous_template_header(n);
         return true;
     }
-    EntityIndex member = entity_table.find(ns.entity, tokens.identifier(id));
+    Optional<sema::Declared> member = ns.entity.bound(tokens.identifier(id));
     if (!member || entity_table[member].kind != Entity::Kind::Enumeration)
         return false;
     if (entity_table[member].defined) {
@@ -652,7 +651,8 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
                 fixed = fundamental_of(base.type);
             }
         }
-        const EnumProperties &was = as_enumeration(member)->properties();
+        const EnumProperties &was =
+            as_enumeration(index_of(member))->properties();
         if (was.scoped != scoped || !was.fixed_underlying ||
             was.underlying != fixed) {
             result = ill_formed_at_token(id,
@@ -662,14 +662,14 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
                                          "dcl.enum");
             return true;
         }
-        explicitly_specialized_enumerations.append(declared_of(member));
+        explicitly_specialized_enumerations.append(member.value());
         result = AnalysisResult::WellFormed;
         return true;
     }
     FlagSet exempt(explicit_declaration_names, true);
     result = simple_declaration(first_element(n.elements(3)));
     if (result == AnalysisResult::WellFormed)
-        explicitly_specialized_enumerations.append(declared_of(member));
+        explicitly_specialized_enumerations.append(member.value());
     return true;
 }
 
@@ -1300,7 +1300,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
 }
 
 bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
-                                               OwnedArray<EntityIndex> &out,
+                                               OwnedArray<sema::Declared> &out,
                                                uint32_t depth) const
 {
     if (depth > 8)
@@ -1310,8 +1310,9 @@ bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
     case Type::Kind::TemplateParameter:
         if (!template_parameter_pack(declared_of(r.entity)))
             return false;
-        if (std::find(out.begin(), out.end(), r.entity) == out.end())
-            out.append(r.entity);
+        if (std::find(out.begin(), out.end(), declared_of(r.entity)) ==
+            out.end())
+            out.append(declared_of(r.entity));
         return true;
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
@@ -1321,8 +1322,9 @@ bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
         if (r.entity) {
             if (!template_parameter_pack(declared_of(r.entity)))
                 return false;
-            if (std::find(out.begin(), out.end(), r.entity) == out.end())
-                out.append(r.entity);
+            if (std::find(out.begin(), out.end(), declared_of(r.entity)) ==
+                out.end())
+                out.append(declared_of(r.entity));
         }
         return pack_pattern_parameters(r.operand, out, depth + 1);
     default:
@@ -1480,11 +1482,11 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                    one element, as a function parameter pack's does */
                 const QualifiedType pattern = structured_pack_pattern(
                     declared_of(index_of(e.template_entity)));
-                OwnedArray<EntityIndex> names;
+                OwnedArray<sema::Declared> names;
                 bool usable = pattern.unqualified() &&
                               pack_pattern_parameters(pattern, names) &&
                               k <= y.count;
-                for (EntityIndex name : names)
+                for (sema::Declared name : names)
                     usable = usable && entity_table[name].value < d.size();
                 if (usable) {
                     /* (the deduced element of each pack, argument by
@@ -1501,13 +1503,13 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                             one.append(d[j]);
                             one_set.append(set[j]);
                         }
-                        for (EntityIndex name : names) {
+                        for (sema::Declared name : names) {
                             one[entity_table[name].value] = TemplateArgument{};
                             one_set[entity_table[name].value] = false;
                         }
                         if (!deduce_type(pattern, at.type, one, one_set, true))
                             return false;
-                        for (EntityIndex name : names) {
+                        for (sema::Declared name : names) {
                             const uint64_t slot = entity_table[name].value;
                             if (!one_set[slot])
                                 return false;
@@ -1534,7 +1536,7 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                     return true;
                 }
                 bool non_deduced = false;
-                for (EntityIndex w : non_deduced_pack_patterns)
+                for (sema::Declared w : non_deduced_pack_patterns)
                     if (w == index_of(e.template_entity))
                         non_deduced = true;
                 if (matching_partial || non_deduced) {

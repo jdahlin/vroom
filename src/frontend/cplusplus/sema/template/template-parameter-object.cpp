@@ -136,10 +136,9 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
         return not_supported_because(
             at, "temp.arg.nontype",
             "a class argument with a subobject value of an unhandled kind");
-    EntityIndex object = index_of(template_parameter_object(type, node));
     out.kind = TemplateArgument::KindT::Value;
     out.type = type;
-    out.value = object.index();
+    out.value = index_of(template_parameter_object(type, node)).index();
     return r;
 }
 
@@ -182,9 +181,9 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
             const sema::Class c = class_of(record.entity);
             for (auto [i, element] :
                  enumerate(state.elements.run(v.first, v.count))) {
-                EntityIndex member =
+                sema::Field member =
                     class_members[entity_table[c].first_member + i];
-                if (!initializer_member(field_of(member)))
+                if (!initializer_member(member))
                     continue;
                 QualifiedType member_type = entity_table[member].type;
                 SemanticIndex item =
@@ -331,9 +330,9 @@ bool SemanticAnalysis::names_internal_object(SemanticIndex node) const
     if (x.kind != SemanticNode::Kind::Entity &&
         x.kind != SemanticNode::Kind::MemberPointer)
         return false;
-    EntityIndex named = x.entity_a();
+    sema::Declared named = x.declared_a();
     return entity_table[named].linkage_of_name == Entity::Linkage::Internal ||
-           unit_local(declared_of(named));
+           unit_local(named);
 }
 
 /* whether the integer or enumeration type t is signed */

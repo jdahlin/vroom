@@ -26,11 +26,11 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
     uint32_t name = tokens.identifier(alias.identifier().token());
-    if (EntityIndex prior = entity_table.find(outer, name)) {
+    if (Optional<sema::Declared> prior = outer.bound(name)) {
         /* a redeclaration of the same tokens (libc++'s __swap_result_t in
            two headers), [ext.clang] as clang accepts it; [temp.alias] has no
            rule for one that differs */
-        TemplateRef same = alias_template_of(declared_or_none(prior));
+        TemplateRef same = alias_template_of(prior);
         /* [basic.scope.declarative]/4: not an alias template at all: a
            different kind of entity (dependent names excepted) */
         if (!same && !entity_table[prior].details().next_overload &&

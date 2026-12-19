@@ -918,12 +918,12 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     type_table[at.operand.unqualified()].kind ==
                         Type::Kind::TemplateParameter &&
                     !at.operand.cv()) {
-                    EntityIndex ae =
-                        type_table[at.operand.unqualified()].entity;
+                    sema::Declared ae = declared_of(
+                        type_table[at.operand.unqualified()].entity);
                     element.kind = TemplateArgument::KindT::Pack;
                     element.count = UINT32_MAX;
                     element.value = entity_table[ae].value;
-                    element.template_entity = declared_or_none(ae);
+                    element.template_entity = ae;
                 } else {
                     element.type = ap[i];
                 }

@@ -369,41 +369,39 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
         record.definition = definition;
     record.declarator = definition;
     record_written_parameter_names(record, function_parameters);
-    EntityIndex t = record.entity;
-    entity_table[t].type = type;
-    entity_table[t].defined = defines;
-    entity_table[t].linkage_of_name = c.linkage_of_name();
-    entity_table[t].nonstatic_member = !s.static_;
-    entity_table[t].explicit_object = explicit_object;
+    Entity &t = entity_table[record.entity];
+    t.type = type;
+    t.defined = defines;
+    t.linkage_of_name = c.linkage_of_name();
+    t.nonstatic_member = !s.static_;
+    t.explicit_object = explicit_object;
     if (explicit_object && defines) {
         VTRY(body, explicit_object_body(
                        n, c, last_element(definition.elements()), true, name));
     }
-    entity_table[t].member_cv = function_cv;
-    entity_table[t].member_ref = function_ref;
-    entity_table[t].access = access;
+    t.member_cv = function_cv;
+    t.member_ref = function_ref;
+    t.access = access;
     /* [class.mfct]/1: defined in its class, inline; (declared only, it is
        inline for its specializations' vague linkage alone) */
-    entity_table[t].inline_ = true;
-    entity_table[t].inline_for_linkage =
-        !defines && !s.inline_ && !s.constexpr_;
-    entity_table[t].constexpr_ = s.constexpr_;
-    entity_table[t].immediate = s.consteval_;
-    entity_table[t].operator_function = m.operator_function;
-    entity_table.set(entity_table[t], &EntityDetails::allocation, m.allocation);
-    entity_table[t].conversion_function = conversion;
-    entity_table.set(entity_table[t], &EntityDetails::implemented,
-                     m.implemented);
+    t.inline_ = true;
+    t.inline_for_linkage = !defines && !s.inline_ && !s.constexpr_;
+    t.constexpr_ = s.constexpr_;
+    t.immediate = s.consteval_;
+    t.operator_function = m.operator_function;
+    entity_table.set(t, &EntityDetails::allocation, m.allocation);
+    t.conversion_function = conversion;
+    entity_table.set(t, &EntityDetails::implemented, m.implemented);
     if (conversion) {
-        entity_table[t].explicit_ = s.explicit_;
-        entity_table[t].explicit_dependent = s.explicit_dependent;
+        t.explicit_ = s.explicit_;
+        t.explicit_dependent = s.explicit_dependent;
     }
     if (constructor) {
         /* [class.ctor]/2: a constructor has no name to find; the class
            keeps its templates' (construct, class_sequence) */
-        entity_table[t].special = Entity::SpecialMember::Constructor;
-        entity_table[t].explicit_ = s.explicit_;
-        entity_table[t].explicit_dependent = s.explicit_dependent;
+        t.special = Entity::SpecialMember::Constructor;
+        t.explicit_ = s.explicit_;
+        t.explicit_dependent = s.explicit_dependent;
         prior = entity_table[c].details().constructor_templates;
         if (!prior) {
             prior = make_held_name(name, c);
@@ -507,8 +505,9 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
             bool excluded = false;
             TemplateRef g = candidates[i].template_index;
             if (g) {
-                EntityIndex inherited_from =
-                    entity_table[function_templates[g].entity].enclosing;
+                sema::Class inherited_from =
+                    entity_table[function_templates[g].entity]
+                        .enclosing.to_class();
                 const struct Type &fn =
                     type_table[candidates[i].type.unqualified()];
                 if (inherited_from != c && fn.parameter_count) {
@@ -524,8 +523,8 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
                         bool ambiguous = false;
                         if (o.kind == Type::Kind::ClassType &&
                             (o.entity == inherited_from ||
-                             base_step(class_or_none(p.operand),
-                                       class_of(inherited_from), ambiguous)) &&
+                             base_step(class_or_none(p.operand), inherited_from,
+                                       ambiguous)) &&
                             (o.entity == c ||
                              base_step(c, class_of(p.operand), ambiguous)))
                             excluded = true;
@@ -703,7 +702,7 @@ AnalysisResult SemanticAnalysis::explicit_member_template_call(
     Optional<const OwnedArray<SyntaxElement> &> written, SyntaxRef written_at,
     ExpressionMeaning &m, Optional<sema::Declared> through_declared)
 {
-    EntityIndex through = index_of(through_declared);
+    Optional<sema::Class> through = class_or_none(index_of(through_declared));
     OwnedArray<ExpressionMeaning> all;
     all.append(object);
     for (const ExpressionMeaning &e : early)
@@ -714,7 +713,7 @@ AnalysisResult SemanticAnalysis::explicit_member_template_call(
         syntax.append(a);
     ScopedValue<bool> pending(explicit_object_pending, true);
     return member_template_call(n, held, none_value, syntax, all, written,
-                                written_at, m, class_or_none(through));
+                                written_at, m, through);
 }
 
 AnalysisResult SemanticAnalysis::member_template_call(
@@ -772,7 +771,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
        is the first of them, or the templates' name alone) are candidates
        with the templates' specializations; [temp.arg.explicit]: only a
        template takes template arguments */
-    EntityIndex templates = member_templates_of(held);
+    sema::Declared templates = declared_of(member_templates_of(held));
     if (!written && entity_table[held].kind == Entity::Kind::Function) {
         OwnedArray<sema::Function> functions;
         overload_set(function_or_none(held), functions);
@@ -785,9 +784,8 @@ AnalysisResult SemanticAnalysis::member_template_call(
     uint32_t argument_failures = deduction_argument_failures;
     uint32_t call_failures = deduction_call_failures;
     VTRY(r, member_template_candidates(
-                n, declared_of(templates), object.has_value(),
-                {early.data(), early.size()}, candidates, first_arguments, all,
-                written, written_at));
+                n, templates, object.has_value(), {early.data(), early.size()},
+                candidates, first_arguments, all, written, written_at));
     if (candidates.empty()) {
         /* [temp.deduct]/8: no specialization was formed; in an immediate
            context this is a substitution failure. */
@@ -861,11 +859,11 @@ AnalysisResult SemanticAnalysis::member_template_call(
         contains_placeholder(signature(index_of(f)).result()))
         deduce_member_body_now(function_of(index_of(f)));
     if (!entity_table[f].nonstatic_member) {
-        EntityIndex callee;
+        Optional<sema::Function> callee;
         if (explicit_object_pending && entity_table[f].explicit_object)
-            callee = index_of(f);
+            callee = as_function(index_of(f));
         ScopedValue<Optional<sema::Function>> callee_scope(
-            explicit_object_callee, as_function(callee));
+            explicit_object_callee, callee);
         return static_member_call(n, function_of(index_of(f)), object,
                                   arguments, early, m, through);
     }
@@ -902,18 +900,18 @@ AnalysisResult SemanticAnalysis::static_member_call(
     Optional<sema::Class> through)
 {
     TokenIndex at = n.first_token();
-    EntityIndex object_class = {};
+    Optional<sema::Class> object_class;
     if (object)
-        object_class = type_table[object.value().type.unqualified()].entity;
-    Optional<sema::Scope> named_in = optional_scope(object_class);
+        object_class =
+            class_or_none(type_table[object.value().type.unqualified()].entity);
+    Optional<sema::Class> named_in = object_class;
     if (through)
-        named_in = optional_scope(index_of(through));
+        named_in = through;
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed,
-         member_access_allowed(at, f, class_or_none(index_of(named_in))));
+    VTRY(allowed, member_access_allowed(at, f, named_in));
     if (object && object.value().category == ValueCategory::Prvalue &&
-        entity_table[object_class].details().destructor)
+        object_class && entity_table[object_class.value()].details().destructor)
         /* the temporary's destruction ([class.temporary]/4) */
         return not_supported_because(
             n, "class.temporary",
@@ -962,38 +960,39 @@ AnalysisResult SemanticAnalysis::bound_member_call(
 {
     TokenIndex at = n.first_token();
     ExpressionMeaning e = object;
-    EntityIndex object_class = type_table[e.type.unqualified()].entity;
+    Optional<sema::Class> object_class =
+        class_or_none(type_table[e.type.unqualified()].entity);
     const Entity x = entity_table[f];
-    EntityIndex named_in = object_class;
+    Optional<sema::Class> named_in = object_class;
     if (through)
-        named_in = index_of(through);
+        named_in = through;
     /* [class.protected]: a protected member named through a base class
        (I::f, naming class I) is used on an object of the using class's
        type: the object's class is the one the access is checked for */
-    if (through && accessible(f, class_or_none(object_class)))
+    if (through && accessible(f, object_class))
         named_in = object_class;
     /* [class.access]/4: "access control is applied to the function
        selected by overload resolution" */
-    VTRY(allowed, member_access_allowed(at, f, class_or_none(named_in)));
-    if (x.enclosing != object_class) {
+    VTRY(allowed, member_access_allowed(at, f, named_in));
+    if (x.enclosing != index_of(object_class)) {
         /* [class.access.base]/6: the object converts to the naming class;
            access to the member through it was checked above (a public
            using-declaration of a private base's member template,
            googletest's FlatTuple::Get) */
         Access using_access = Access::Public;
-        bool by_using =
-            entity_table.bound_by_using_access(named_in, x.name, using_access);
+        bool by_using = entity_table.bound_by_using_access(
+            index_of(named_in), x.name, using_access);
         /* the using-declaration may be in a class between the object's and
            the member's (a public one of ilist's private simple_ilist, from
            a class derived from ilist): the object converts to that class
            by public bases, [namespace.udecl]/19 */
-        OwnedArray<EntityIndex> pending_classes;
-        pending_classes.append(named_in);
+        OwnedArray<sema::Class> pending_classes;
+        pending_classes.append(named_in.value());
         for (size_t k = 0; k < pending_classes.size() && !by_using; k++) {
-            if (pending_classes[k] != named_in)
+            if (pending_classes[k] != named_in.value())
                 by_using = entity_table.bound_by_using_access(
                     pending_classes[k], x.name, using_access);
-            for (sema::Base b : class_of(pending_classes[k]).bases()) {
+            for (sema::Base b : pending_classes[k].bases()) {
                 if (by_using)
                     break;
                 if (entity_table[b].access == Access::Public)
@@ -1002,7 +1001,7 @@ AnalysisResult SemanticAnalysis::bound_member_call(
         }
         VTRY(r, to_base(at, x.enclosing.to_class(), e, !by_using, true));
     }
-    if (aggregate_prvalue(e) && x.enclosing != object_class)
+    if (aggregate_prvalue(e) && x.enclosing != index_of(object_class))
         return not_supported_because(
             n, "class.temporary",
             "a member call on an aggregate temporary in this context");

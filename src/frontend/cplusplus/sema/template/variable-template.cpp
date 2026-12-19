@@ -149,8 +149,8 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             return not_supported_because(n, "temp.pre",
                                          "a qualified variable template other "
                                          "than a static member definition");
-        EntityIndex prior = entity_table.find(m.qualifier, name);
-        TemplateRef vt = variable_template_of(declared_or_none(prior));
+        Optional<sema::Declared> prior = m.qualifier.bound(name);
+        TemplateRef vt = variable_template_of(prior);
         /* (an in-class initializer of one that is not inline is no
            definition, [class.static.data]/4) */
         bool defined = vt && function_templates[vt].definition;
@@ -193,10 +193,10 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         entity_table[record.entity].defined = true;
         return AnalysisResult::WellFormed;
     }
-    if (EntityIndex prior = entity_table.find(outer, name)) {
+    if (Optional<sema::Declared> prior = outer.bound(name)) {
         /* [basic.def.odr]: a second definition of a variable template.
            A redeclaration without one has no rules yet */
-        TemplateRef vt = variable_template_of(declared_or_none(prior));
+        TemplateRef vt = variable_template_of(prior);
         if (vt && function_templates[vt].definition &&
             (has_init || has_definition))
             return ill_formed(n, "a variable template is defined again",
@@ -481,10 +481,11 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
         TemplateRef ft = function_template_of(x.unknown_entity);
         /* a static member template of the enclosing class named without
            its class (Highway's &CallClosure<Closure>) */
-        EntityIndex of = {};
+        sema::Scope of;
         if (!ft && x.unknown_entity)
             of = entity_table[x.unknown_entity].enclosing;
-        if (of && entity_table[of].kind == Entity::Kind::ClassType) {
+        if (!of.is_global() &&
+            entity_table[of].kind == Entity::Kind::ClassType) {
             TemplateRef found = function_template_of(x.unknown_entity, true);
             if (found && !entity_table[function_templates[found].entity]
                               .nonstatic_member)

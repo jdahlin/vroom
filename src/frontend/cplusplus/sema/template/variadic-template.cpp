@@ -351,13 +351,12 @@ Optional<sema::Pack> SemanticAnalysis::find_pack(uint32_t name) const
             break;
         }
     for (sema::Scope s = start;; s = s.parent()) {
-        EntityIndex e = entity_table.find(s, name);
-        if (e) {
-            if (entity_table[e].kind != Entity::Kind::Pack)
+        if (Optional<sema::Declared> e = s.bound(name)) {
+            if (entity_table[e.value()].kind != Entity::Kind::Pack)
                 return {};
-            if (entity_table[e].argument_bound)
+            if (entity_table[e.value()].argument_bound)
                 argument_named = true;
-            return pack_or_none(e);
+            return pack_or_none(index_of(e));
         }
         if (s.is_global())
             return {};

@@ -3678,7 +3678,7 @@ class SemanticAnalysis
     /* the function of the overload set that starts at first with type and
        member_cv cv and member_ref ref, 0 if none ([dcl.meaning]/1: the one
        a member declarator declares again) */
-    EntityIndex
+    Optional<sema::Function>
     overload_of_type(Optional<sema::Declared> first_declared,
                      QualifiedType type, Qualifiers cv, RefQualifier ref,
                      bool ignore_exception_specification = false) const;
@@ -4419,7 +4419,7 @@ class SemanticAnalysis
     /* the member a member explicit instantiation names (a destructor, a
        constructor, a static data member or a member function of class c),
        0 if none */
-    EntityIndex explicit_instantiation_target(
+    Optional<sema::Declared> explicit_instantiation_target(
         const Entity &c, const DeclaratorMeaning &m, QualifiedType type,
         Qualifiers cv, RefQualifier ref, bool has_specifiers, bool variable);
     /* [dcl.fct]/2: noptr-declarator parameters-and-qualifiers
@@ -4445,7 +4445,8 @@ class SemanticAnalysis
     /* the template parameters a pack pattern's structured type names
        through references, pointers, cv and array element and bound; false
        when it names another kind of type or a non-pack parameter */
-    bool pack_pattern_parameters(QualifiedType t, OwnedArray<EntityIndex> &out,
+    bool pack_pattern_parameters(QualifiedType t,
+                                 OwnedArray<sema::Declared> &out,
                                  uint32_t depth = 0) const;
     /* whether a type is made of a template-parameter type at position from
        or after */
@@ -10912,7 +10913,7 @@ class SemanticAnalysis
     int constraint_subsumption_order(TemplateRef f, TemplateRef g);
     int member_constraint_order(sema::Function f, sema::Function g);
     bool declared_unknown_bound(sema::Variable v, TokenIndex name) const;
-    EntityIndex
+    Optional<sema::Function>
     most_constrained_of_type(Optional<sema::Declared> first_declared,
                              Optional<sema::Function> match, QualifiedType type,
                              Qualifiers cv, RefQualifier ref);

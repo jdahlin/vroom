@@ -5169,16 +5169,18 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
         /* C++11 [dcl.constexpr]/8: the in-class declaration's constexpr
            made it const; the definition's own constexpr does as well (a
            static member function is not) */
-        o = declared_or_none(
-            overload_of_type(e, type, function_cv | cv_const, function_ref));
+        if (Optional<sema::Function> same =
+                overload_of_type(e, type, function_cv | cv_const, function_ref))
+            o = same.value();
         if (o && entity_table[*o].nonstatic_member)
             function_cv |= cv_const;
         else
             o = {};
     }
     if (!o)
-        o = declared_or_none(
-            overload_of_type(e, type, function_cv, function_ref));
+        if (Optional<sema::Function> same =
+                overload_of_type(e, type, function_cv, function_ref))
+            o = same.value();
     /* an explicit specialization's member, the most constrained of its
        type (specialized_member) */
     if (o && specialized_member &&
