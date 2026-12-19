@@ -131,7 +131,7 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
              sd->first_vbase_entry, sd->vbase_entry_count))) {
         if (primary_virtual && i == shared)
             primary_vcalls();
-        sema::Class v = analysis.class_of(entry);
+        sema::Class v = entry;
         out.append(static_cast<int64_t>(virtual_base_offset(t.layout, v)) -
                    static_cast<int64_t>(t.base_offset) - at);
     }

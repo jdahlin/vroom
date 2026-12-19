@@ -9815,7 +9815,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         if (d && !single_nonvirtual_path(got.value(), expected.value()))
             for (uint32_t k = 0; k < d->slot_count; k++) {
                 uint32_t slot = d->first_slot + k;
-                Optional<sema::Class> held = as_class(vtable_returns[slot]);
+                Optional<sema::Class> held = vtable_returns[slot];
                 if (vtable_slots[slot] == index_of(function) && held &&
                     single_nonvirtual_path(got.value(), held.value()) &&
                     held->derives_from(expected.value()))
