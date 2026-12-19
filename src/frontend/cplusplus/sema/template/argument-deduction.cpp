@@ -1238,7 +1238,7 @@ QualifiedType SemanticAnalysis::qualified_argument(QualifiedType p,
     OwnedArray<Qualifiers> cvs;
     /* (a level that is a pointer to member keeps A's class, its own
        deduced against P's by the match after) */
-    OwnedArray<EntityIndex> classes;
+    OwnedArray<Optional<sema::Declared>> classes;
     bool added = false, constant = true;
     QualifiedType x = p, y = a;
     for (;;) {
@@ -1247,9 +1247,9 @@ QualifiedType SemanticAnalysis::qualified_argument(QualifiedType p,
         if (xk != yk ||
             (xk != Type::Kind::Pointer && xk != Type::Kind::PointerToMember))
             break;
-        EntityIndex member_of{};
+        Optional<sema::Declared> member_of;
         if (yk == Type::Kind::PointerToMember)
-            member_of = type_table[y.unqualified()].entity;
+            member_of = declared_or_none(type_table[y.unqualified()].entity);
         classes.append(member_of);
         x = type_table[x.unqualified()].operand;
         y = type_table[y.unqualified()].operand;
@@ -1275,8 +1275,8 @@ QualifiedType SemanticAnalysis::qualified_argument(QualifiedType p,
         if (i)
             cv = cvs[i - 1];
         if (classes[i])
-            t = QualifiedType::make(type_table.pointer_to_member(classes[i], t),
-                                    cv);
+            t = QualifiedType::make(
+                type_table.pointer_to_member(index_of(classes[i]), t), cv);
         else
             t = QualifiedType::make(type_table.pointer_to(t), cv);
     }
@@ -2573,7 +2573,7 @@ AnalysisResult SemanticAnalysis::deduce_from_overload_set(
                                           RefQualifier::None),
             ft.cv());
     }
-    for (EntityIndex f : members.functions) {
+    for (sema::Function f : members.functions) {
         if (entity_table[f].nonstatic_member != member)
             continue;
         if (member &&

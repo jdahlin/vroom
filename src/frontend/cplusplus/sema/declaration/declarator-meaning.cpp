@@ -343,13 +343,13 @@ SemanticAnalysis::value_parameter_named(SyntaxElement e)
         return {};
     LookupResult x =
         lookup_unqualified(tokens.identifier(e.token()), LookupFilter::Any);
-    EntityIndex named = index_of(x.entity);
+    Optional<sema::Declared> named = x.entity;
     if (!named)
-        named = index_of(x.unknown_entity);
-    if (named && entity_table[named].kind == Entity::Kind::None &&
-        entity_table[named].template_record &&
-        !entity_table[named].held_by_template)
-        return sema::DependentEntity{sema::indexed, named};
+        named = x.unknown_entity;
+    if (named && entity_table[named.value()].kind == Entity::Kind::None &&
+        entity_table[named.value()].template_record &&
+        !entity_table[named.value()].held_by_template)
+        return sema::DependentEntity{sema::indexed, index_of(named)};
     return {};
 }
 
@@ -535,8 +535,7 @@ uint32_t SemanticAnalysis::type_structure(QualifiedType t)
                 expression_node_make(TagChildren, 0, argument, arguments);
         }
         of = expression_node_make(
-            TagEntity, 0,
-            EntityIndex(specialized_template(r.entity).value()).index(),
+            TagEntity, 0, index_of(specialized_template(r.entity)).index(),
             arguments);
     }
     if (!of || (r.kind == Type::Kind::TemplateParameter && !t.cv()))

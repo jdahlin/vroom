@@ -127,7 +127,7 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
             if (entity_table.find(outer, name))
                 microsoft_outer = true;
     if (tokens.files.behavior.microsoft_extensions &&
-        entity_table.find(EntityIndex{}, name) && !space.is_global())
+        entity_table.find(global_scope(), name) && !space.is_global())
         microsoft_outer = true;
     if (entity_table[space].unknown_names || microsoft_outer)
         return not_supported_because(
@@ -519,7 +519,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
         ScopedValue cv(function_cv);
         ScopedValue ref(function_ref);
         ScopedValue allowed(friend_allowed, true);
-        ScopedValue<EntityIndex> member_scope(template_member_scope, scope);
+        ScopedValue member_scope(template_member_scope, scope);
         /* [class.friend]/9: "A name nominated by a friend declaration
            shall be accessible in the scope of the class containing the
            friend declaration": its names are used as the granting class's
@@ -797,8 +797,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                 Specified s;
                 DeclaratorMeaning m;
                 QualifiedType type;
-                ScopedValue<EntityIndex> member_scope(template_member_scope,
-                                                      scope);
+                ScopedValue member_scope(template_member_scope, scope);
                 ScopedValue<bool> declarator_of_friend(friend_declarator,
                                                        in_namespace);
                 Optional<sema::Scope> member_of = optional_scope(target);

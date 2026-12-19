@@ -84,6 +84,11 @@ inline sema::DeclaredDeclaration SemanticAnalysis::new_entity(Entity::Kind kind,
     return {*this, entity_table.make(kind, name, scope)};
 }
 
+inline sema::Scope SemanticAnalysis::scope_at(sema::Declared d) const
+{
+    return {sema::indexed, EntityIndex(d)};
+}
+
 inline sema::Declared SemanticAnalysis::declared_of(EntityIndex e) const
 {
     VCHECK(e);
