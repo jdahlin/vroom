@@ -1250,6 +1250,7 @@ ItaniumMangler::operator_of_written(SyntaxElement expression)
                    expression.kind() == SyntaxKind::AdditiveExpression ||
                    expression.kind() == SyntaxKind::MultiplicativeExpression ||
                    expression.kind() == SyntaxKind::ShiftExpression ||
+                   expression.kind() == SyntaxKind::CompareExpression ||
                    expression.kind() == SyntaxKind::RelationalExpression ||
                    expression.kind() == SyntaxKind::EqualityExpression ||
                    expression.kind() == SyntaxKind::AndExpression ||

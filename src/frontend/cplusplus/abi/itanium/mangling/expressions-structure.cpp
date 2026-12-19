@@ -104,6 +104,7 @@ bool ItaniumMangler::expression_of_structure(uint32_t s)
     bool binary_kind = kind == SyntaxKind::AdditiveExpression ||
                        kind == SyntaxKind::MultiplicativeExpression ||
                        kind == SyntaxKind::ShiftExpression ||
+                       kind == SyntaxKind::CompareExpression ||
                        kind == SyntaxKind::RelationalExpression ||
                        kind == SyntaxKind::EqualityExpression ||
                        kind == SyntaxKind::AndExpression ||
