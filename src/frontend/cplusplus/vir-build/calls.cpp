@@ -75,7 +75,46 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         for (Value v : right)
             arguments.append(v);
     }
+    /* [expr.await]/5: the values held before an argument that awaits (the
+       object, the arguments before it) go through the frame */
+    OwnedArray<size_t> starts;
     for (uint32_t i = 0; !reversed && i < items.size(); i++) {
+        starts.append(arguments.size());
+        OwnedArray<Address> held;
+        OwnedArray<size_t> held_at;
+        OwnedArray<Scalar> held_scalar;
+        if (contains_await(items[i])) {
+            if (with_this && !after) {
+                held.append(await_spill(arguments[object_at], Scalar::Ptr));
+                held_at.append(object_at);
+                held_scalar.append(Scalar::Ptr);
+            }
+            for (uint32_t j = 0; j < i && j < parameters.size(); j++) {
+                if (parameters[j].aggregate)
+                    continue;
+                held.append(
+                    await_spill(arguments[starts[j]], parameters[j].scalar));
+                held_at.append(starts[j]);
+                held_scalar.append(parameters[j].scalar);
+            }
+        }
+        struct Reload {
+            Emitter &e;
+            OwnedArray<Value> &arguments;
+            OwnedArray<Address> &held;
+            OwnedArray<size_t> &at;
+            OwnedArray<Scalar> &scalar;
+            void run()
+            {
+                for (size_t k = 0; k < held.size(); k++)
+                    arguments[at[k]] = e.await_reload(held[k], scalar[k]);
+            }
+        };
+        Reload reload{.e = *this,
+                      .arguments = arguments,
+                      .held = held,
+                      .at = held_at,
+                      .scalar = held_scalar};
         if (i >= parameters.size()) {
             /* [expr.call]/12: through the ellipsis, already promoted */
             Scalar s = Scalar::I64;
@@ -86,6 +125,7 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
                     return refused("a variadic argument that is not a scalar");
                 if (!class_argument(x, items[i], arguments))
                     return {};
+                reload.run();
                 signature.parameter(x.passing, true);
                 continue;
             }
@@ -94,10 +134,12 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
                 return {};
             signature.parameter(s, true);
             arguments.append(b->to_piece(v, s));
+            reload.run();
             continue;
         }
         if (!argument(parameters[i], items[i], arguments))
             return {};
+        reload.run();
     }
     if (after) {
         object = value(after);
