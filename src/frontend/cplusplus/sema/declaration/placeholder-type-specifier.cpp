@@ -1036,7 +1036,7 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
                                              taken.instantiation, true);
             } else {
                 InstantiationContext context;
-                enter_instantiation(context, scope_at(taken.scope),
+                enter_instantiation(context, taken.scope.value(),
                                     taken.declaration);
                 /* [temp.inst]/4: a member whose type is needed is used: what
                    its body breaks is an error ([temp.deduct]/8: not in the
