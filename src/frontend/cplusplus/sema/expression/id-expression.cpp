@@ -110,7 +110,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "whose declarations do not declare the "
                                    "same entity is ill-formed",
                                    "namespace.udir");
-    EntityIndex e = index_of(found.entity);
+    Optional<sema::Declared> e = found.entity;
     if (!e && found.unknown_entity) {
         const Entity &ue = entity_table[found.unknown_entity];
         if (ue.kind == Entity::Kind::None && ue.argument_bound &&
@@ -178,15 +178,15 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "target type chooses no specialization",
                                    "over.over");
     if (!e && !found.unknown)
-        e = index_of(library_builtin(name));
+        e = library_builtin(name);
     /* [lex.name]/3: a name spelled __builtin_ is the implementation's; a
        scope with names analysis did not follow (found.unknown with no
        entity) does not declare it */
     if (!e && !found.ambiguous && found.unknown && !found.unknown_entity &&
         builtin_spelled(name))
-        e = index_of(library_builtin(name));
+        e = library_builtin(name);
     if (!e)
-        e = index_of(allocation_builtin(name));
+        e = allocation_builtin(name);
     /* [basic.lookup.unqual]/1: the scopes were searched in order and none
        has the name (no scope had names analysis did not follow); a call's
        argument-dependent lookup ([basic.lookup.argdep]/1) found nothing
@@ -323,7 +323,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
             name_lookup_detail(t, found);
         return r;
     }
-    return named_entity(t, declared_of(e), m);
+    return named_entity(t, e.value(), m);
 }
 
 /*
