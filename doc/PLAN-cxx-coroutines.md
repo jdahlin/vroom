@@ -132,7 +132,7 @@ What the lowering half needs, found by reading `emit/definitions.cpp` and
   `__coro_resume.N` and `__coro_destroy.N` (internal), made by
   `CEmitter::coroutine_definitions` before the ramp; the frame's size goes
   from the resume build to the ramp through `UnitServices`.
-- Refused for now: class-type parameters (CO5), a conditional temporary in the body
+- Refused for now: class-type parameters (CO5: a parameter of class type is done: sema's `coroutine_parameters` make each copy by its move constructor, the ramp builds it in the frame and the destroy function destroys it), a conditional temporary in the body
   (its flags are cleared at each entry), a promise with its own `operator
   new`, Apple targets.  Done since: `await_suspend` returning a handle (a
   `musttail` jump from the resume function, a call in the ramp), a frame over-aligned
@@ -141,3 +141,11 @@ What the lowering half needs, found by reading `emit/definitions.cpp` and
 - cxx-sema's `lower` claims compare symbols with clang's -O0 IR, which has
   the `.__await_suspend_wrapper__*` and `.cleanup` functions and not
   resume/destroy: 11 lines in clang-failures.txt.
+- Class-type parameters ([dcl.fct.def.coroutine]/13): sema records the
+  construct node of each copy (`coroutine_parameters`); the ramp makes the copy
+  in the frame by it and the body names the copy; the destroy function finds the
+  copies by the same layout (`local_footprint`) and destroys them after the
+  promise, last first.  A slot only the ramp needs (the incoming object's
+  temporary, `describe_indirect`'s) is made paused, on the stack: the ramp
+  checks that its frame objects end where the resume function's do
+  (`shared_end`), and refuses otherwise.

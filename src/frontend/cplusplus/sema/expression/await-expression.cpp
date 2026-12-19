@@ -343,6 +343,36 @@ SemanticAnalysis::coroutine_parts(SyntaxRef n, EntityIndex f,
                  range_call(n, at, promise, intern("return_void"), true, call));
         record.return_void = call.node;
     }
+    /* [dcl.fct.def.coroutine]/13: "For each parameter of class type, a copy
+       is created ... initialized with an xvalue referring to the parameter":
+       the move constructor (or the copy one); the body names the copy */
+    {
+        const uint32_t declared_count =
+            type_table[entity_table[f].type.unqualified()].parameter_count;
+        const uint32_t implicit = parameters.size() - declared_count;
+        for (uint32_t index = implicit; index < parameters.size(); index++) {
+            const EntityIndex p = EntityIndex(parameters[index]);
+            if (!p)
+                continue;
+            const QualifiedType t = entity_table[p].type;
+            if (type_table[t.unqualified()].kind != Type::Kind::ClassType)
+                continue;
+            ExpressionMeaning from;
+            VTRY_SET(r, named_entity(at, declared_of(p), from, false));
+            from.category = ValueCategory::Xvalue;
+            from.node = semantics.with(from.node, [&](SemanticNode &changed) {
+                changed.category = ValueCategory::Xvalue;
+            });
+            OwnedArray<ExpressionMeaning> arguments;
+            arguments.append(from);
+            InitializedValue value;
+            VTRY_SET(r,
+                     construct(n, QualifiedType::make(t.unqualified(), cv_none),
+                               arguments, {}, value));
+            coroutine_parameters.append(
+                {.function = f, .parameter = p, .construct = value.node});
+        }
+    }
     coroutine_records.append(record);
     return AnalysisResult::WellFormed;
 }

@@ -270,9 +270,12 @@ class UnitServices
        which the unit does first); false: none */
     virtual bool coroutine_parts(EntityIndex f, uint32_t *resume,
                                  uint32_t *destroy, uint64_t *frame_bytes,
-                                 uint32_t *frame_align) = 0;
+                                 uint32_t *frame_align,
+                                 uint64_t *shared_end) = 0;
+    /* (shared_end: where the frame objects the ramp and the resume function
+       both make end, which the ramp checks) */
     virtual void coroutine_frame_size(EntityIndex f, uint64_t bytes,
-                                      uint32_t align) = 0;
+                                      uint32_t align, uint64_t shared_end) = 0;
     /* the no-operation coroutine's frame (two pointers, zero until stored)
        and the function both of them hold */
     virtual bool noop_coroutine(uint32_t *frame, uint32_t *function) = 0;

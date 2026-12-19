@@ -202,17 +202,22 @@ void Emitter::describe_indirect(EntityIndex e, Value address)
     b->store(held, address);
 }
 
-bool Emitter::add_local(Optional<sema::Declared> e, QualifiedType t, Local &l)
+/* the bytes, alignment and kind (an object, or a scalar piece s) of the slot
+   of a variable e of type t; the coroutine's destroy function finds its
+   parameter copies by them */
+bool Emitter::local_footprint(Optional<sema::Declared> e, QualifiedType t,
+                              uint64_t &size, uint32_t &align, bool &object, Scalar &s)
 {
-    Scalar s = Scalar::I64;
+    s = Scalar::I64;
     Type::Kind k = record(t).kind;
     /* [dcl.align]: an alignment-specifier (or aligned attribute) of the
        variable's own, never below its type's */
     uint32_t requested = 0;
     if (e)
         requested = a.entity_table[*e].details().alignment;
-    if (in_memory(t) || k == Type::Kind::Array) {
-        uint64_t size = a.size_of_type(t);
+    object = in_memory(t) || k == Type::Kind::Array;
+    if (object) {
+        size = a.size_of_type(t);
         /* [ext:gnu_zero_length_array] an object of no bytes */
         /* (also a class, complete here, of only such arrays) */
         if (!size && (k == Type::Kind::ClassType ||
@@ -220,8 +225,28 @@ bool Emitter::add_local(Optional<sema::Declared> e, QualifiedType t, Local &l)
             size = 1;
         if (!size)
             return refuse("an object of an incomplete or variable size");
-        uint32_t align = align_of(t);
+        align = align_of(t);
         common::keep_max(align, requested);
+        return true;
+    }
+    if (!piece_of(t, s) && !atomic_of(t, s))
+        return refuse("a variable that is not a scalar");
+    size = ::codegen::gen::scalar_size(s);
+    align = static_cast<uint32_t>(size);
+    common::keep_max(align, requested);
+    return true;
+}
+
+bool Emitter::add_local(Optional<sema::Declared> e, QualifiedType t,
+                        Local &l)
+{
+    uint64_t size = 0;
+    uint32_t align = 1;
+    bool object = false;
+    Scalar s = Scalar::I64;
+    if (!local_footprint(e, t, size, align, object, s))
+        return false;
+    if (object) {
         l.entity = e;
         l.object = true;
         l.referee = t;
@@ -233,11 +258,6 @@ bool Emitter::add_local(Optional<sema::Declared> e, QualifiedType t, Local &l)
         describe(l);
         return true;
     }
-    if (!piece_of(t, s) && !atomic_of(t, s))
-        return refuse("a variable that is not a scalar");
-    uint32_t size = ::codegen::gen::scalar_size(s);
-    uint32_t align = size;
-    common::keep_max(align, requested);
     l.entity = e;
     l.reference = referee_of(t, l.referee);
     l.place = {.address = local_slot(size, align),

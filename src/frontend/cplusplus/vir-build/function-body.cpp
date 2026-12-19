@@ -534,14 +534,9 @@ bool Emitter::build(vir::Function *f)
     if (returns_this)
         returned_this = pieces[first_piece[0]];
     /* [dcl.fct.def.coroutine]: the frame, which the parameters' copies are
-       in; a class parameter's copy is doc/PLAN-cxx-coroutines.md CO5 */
-    if (x.coroutine) {
-        for (uint32_t i = 0; i < count; i++)
-            if (arguments[i].aggregate)
-                return refuse("a coroutine parameter of class type");
-        if (!coroutine_ramp_open())
-            return false;
-    }
+       in */
+    if (x.coroutine && !coroutine_ramp_open())
+        return false;
     for (uint32_t i = 0; i < count; i++) {
         const Argument &p = arguments[i];
         /* (an unnamed parameter the callee destroys is still destroyed) */
@@ -563,7 +558,10 @@ bool Emitter::build(vir::Function *f)
             if (p.indirect || p.passing.kind != Passing::Kind::Registers)
                 at.at = pieces[first_piece[i]];
             else {
+                /* (a coroutine's copy is in the frame, not this object) */
+                b->frame_pause(x.coroutine);
                 at = temporary_object(p.type);
+                b->frame_pause(false);
                 b->store_pieces(p.passing, at.at, at.align,
                                 pieces.data() + first_piece[i]);
             }
@@ -571,10 +569,20 @@ bool Emitter::build(vir::Function *f)
                 .address = at.at, .scalar = Scalar::I8, .align = at.align};
             if (entities[i]) {
                 locals.append(l);
+                /* (a slot of the address, which the resume function has no
+                   use of: on the stack) */
+                b->frame_pause(x.coroutine);
                 if (p.indirect || p.passing.kind != Passing::Kind::Registers)
                     describe_indirect(a.index_of(l.entity), at.at);
                 else
                     describe(l);
+                b->frame_pause(false);
+                /* [dcl.fct.def.coroutine]/13: the body names the copy */
+                if (x.coroutine && !coroutine_copy_parameter(l.entity))
+                    return false;
+            } else if (x.coroutine) {
+                return refuse("a coroutine parameter of class type without a "
+                              "name");
             }
             /* [impl.clang] trivial_abi: a class with a destructor passed
                as C's struct is destroyed by the function called */

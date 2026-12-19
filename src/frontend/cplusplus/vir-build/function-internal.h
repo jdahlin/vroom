@@ -1206,6 +1206,9 @@ class Emitter
     Value coroutine_builtin(const SemanticNode &n, Name name);
     /* the ramp's part, in build(): the frame, then the promise, the return
        object, the initial suspend point and the return */
+    bool local_footprint(Optional<sema::Declared> e, QualifiedType t, uint64_t &size,
+                         uint32_t &align, bool &object, Scalar &s);
+    bool coroutine_copy_parameter(EntityIndex e);
     bool coroutine_ramp_open();
     bool coroutine_ramp_body();
     bool coroutine_layout(const SemanticAnalysis::CoroutineRecord &rec);

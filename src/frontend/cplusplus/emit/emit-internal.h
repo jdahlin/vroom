@@ -342,9 +342,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
                    uint32_t *index) override;
     bool noop_coroutine(uint32_t *frame, uint32_t *function) override;
     bool coroutine_parts(EntityIndex f, uint32_t *resume, uint32_t *destroy,
-                         uint64_t *frame_bytes, uint32_t *frame_align) override;
-    void coroutine_frame_size(EntityIndex f, uint64_t bytes,
-                              uint32_t align) override;
+                         uint64_t *frame_bytes, uint32_t *frame_align,
+                         uint64_t *shared_end) override;
+    void coroutine_frame_size(EntityIndex f, uint64_t bytes, uint32_t align,
+                              uint64_t shared_end) override;
     /* [dcl.fct.def.coroutine] a coroutine's resume and destroy functions,
        built before the function itself, which allocates the frame they
        size (vir-build/coroutines.cpp) */
@@ -354,6 +355,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         uint32_t resume = 0, destroy = 0;
         uint64_t frame_bytes = 0;
         uint32_t frame_align = 16;
+        uint64_t shared_end = 0;
     };
     OwnedArray<CoroutineFunctions> coroutine_functions;
     Optional<CoroutineFunctions &> coroutine_function(EntityIndex f);

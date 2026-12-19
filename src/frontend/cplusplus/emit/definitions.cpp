@@ -604,7 +604,7 @@ int CEmitter::thread_model(bool local) const
 
 bool CEmitter::coroutine_parts(EntityIndex f, uint32_t *resume,
                                uint32_t *destroy, uint64_t *frame_bytes,
-                               uint32_t *frame_align)
+                               uint32_t *frame_align, uint64_t *shared_end)
 {
     Optional<CoroutineFunctions &> found = coroutine_function(f);
     if (!found)
@@ -613,6 +613,7 @@ bool CEmitter::coroutine_parts(EntityIndex f, uint32_t *resume,
     *destroy = found->destroy;
     *frame_bytes = found->frame_bytes;
     *frame_align = found->frame_align;
+    *shared_end = found->shared_end;
     return true;
 }
 
@@ -626,11 +627,12 @@ CEmitter::coroutine_function(EntityIndex f)
 }
 
 void CEmitter::coroutine_frame_size(EntityIndex f, uint64_t bytes,
-                                    uint32_t align)
+                                    uint32_t align, uint64_t shared_end)
 {
     if (Optional<CoroutineFunctions &> found = coroutine_function(f)) {
         found->frame_bytes = bytes;
         found->frame_align = align;
+        found->shared_end = shared_end;
     }
 }
 

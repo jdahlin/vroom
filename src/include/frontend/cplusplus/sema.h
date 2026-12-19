@@ -3662,6 +3662,13 @@ class SemanticAnalysis
         SemanticIndex promise_declaration;
     };
     OwnedArray<CoroutineRecord> coroutine_records;
+    /* the copy of each class-type parameter in the coroutine's frame: the
+       construct node that makes it from the parameter ([dcl.fct.def.coroutine]/13) */
+    struct CoroutineParameter {
+        EntityIndex function, parameter;
+        SemanticIndex construct;
+    };
+    OwnedArray<CoroutineParameter> coroutine_parameters;
     AnalysisResult coroutine_parts(SyntaxRef n, EntityIndex f,
                                    CheckedSpan<const uint32_t> parameters);
     /* the static data members a constexpr declaration at namespace scope

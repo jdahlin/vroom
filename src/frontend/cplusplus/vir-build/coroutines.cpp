@@ -56,6 +56,43 @@ bool Emitter::coroutine_layout(const SemanticAnalysis::CoroutineRecord &rec)
     return true;
 }
 
+/* [dcl.fct.def.coroutine]/13: the copy of a class-type parameter in the
+   frame, made by its move (or copy) constructor from the parameter */
+bool Emitter::coroutine_copy_parameter(EntityIndex e)
+{
+    SemanticIndex made;
+    for (const SemanticAnalysis::CoroutineParameter &c : a.coroutine_parameters)
+        if (c.function == r.function && c.parameter == e)
+            made = c.construct;
+    if (!made)
+        return refuse("a coroutine parameter without a copy");
+    QualifiedType t = a.entity_table[e].type;
+    uint64_t size = 0;
+    uint32_t align = 1;
+    bool object = false;
+    Scalar s = Scalar::I64;
+    if (!local_footprint(e, t, size, align, object, s))
+        return false;
+    Address copy = {.at = b->slot(size, align), .align = align};
+    b->frame_pause(true);
+    {
+        FullExpression whole(*this);
+        if (!initialize(copy, t, made) || !whole.end())
+            return false;
+    }
+    b->frame_pause(false);
+    for (size_t i = locals.size(); i-- > 0;)
+        if (locals[i].entity == e) {
+            locals[i].object = true;
+            locals[i].reference = false;
+            locals[i].referee = t;
+            locals[i].place = {
+                .address = copy.at, .scalar = Scalar::I8, .align = align};
+            return true;
+        }
+    return refuse("a coroutine parameter without a variable");
+}
+
 bool Emitter::coroutine_ramp_open()
 {
     if (r.target == vir::Target::A64Darwin)
@@ -64,9 +101,9 @@ bool Emitter::coroutine_ramp_open()
     if (!coroutine_find(rec))
         return refuse("a coroutine whose promise is not known");
     uint32_t resume = 0, destroy = 0, frame_align = 16;
-    uint64_t bytes = 0;
+    uint64_t bytes = 0, shared_end = 0;
     if (!r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes,
-                                &frame_align) ||
+                                &frame_align, &shared_end) ||
         !bytes)
         return refuse("a coroutine without a resume function");
     /* [dcl.fct.def.coroutine]/9: the global operator new of the frame's size
@@ -104,8 +141,9 @@ bool Emitter::coroutine_ramp_body()
     if (!coroutine_find(rec))
         return refuse("a coroutine whose promise is not known");
     uint32_t resume = 0, destroy = 0, frame_align = 16;
-    uint64_t bytes = 0;
-    r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes, &frame_align);
+    uint64_t bytes = 0, shared_end = 0;
+    r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes, &frame_align,
+                           &shared_end);
     /* (the first resumption is the initial suspend point's) */
     b->store({.address = state_address, .scalar = Scalar::I32, .align = 4},
              b->integer(vir::Type::I32, 0));
@@ -158,6 +196,13 @@ bool Emitter::coroutine_ramp_body()
     if (!statement(initial.declaration()))
         return false;
     cleanups.resize(mark);
+    /* the frame objects so far are the resume function's too, at the same
+       offsets or the coroutine would read the wrong bytes */
+    uint64_t ramp_end = (b->frame_bytes() + 7) / 8 * 8;
+    if (ramp_end != shared_end)
+        return refuse("a coroutine whose ramp and resume function lay out the "
+                      "frame differently");
+
     b->frame_pause(true);
     Label now = b->label(), later = b->label(), suspended = b->label(),
           out = b->label();
@@ -175,6 +220,9 @@ bool Emitter::coroutine_ramp_body()
             false);
     b->branch(out);
     b->place(out);
+    /* (the parameters the function destroys, which the copies were made from) */
+    if (!leave(0, false))
+        return false;
     if (!has_result) {
         leave_void();
     } else if (result_argument.aggregate) {
@@ -305,8 +353,9 @@ bool Emitter::coroutine_final_suspend(
     if (!discard(final_point.resume()) || !leave(mark, true))
         return false;
     uint32_t resume = 0, destroy = 0, frame_align = 16;
-    uint64_t bytes = 0;
-    r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes, &frame_align);
+    uint64_t bytes = 0, shared_end = 0;
+    r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes, &frame_align,
+                           &shared_end);
     Signature call;
     call.parameter(Scalar::Ptr);
     b->call(b->symbol_address(destroy), call, &coroutine_frame, 1, Scalar::I64,
@@ -361,6 +410,7 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
     Local awaiter_local;
     if (!add_local(awaiter, a.entity_table[awaiter].type, awaiter_local))
         return false;
+    uint64_t shared_end = (b->frame_bytes() + 7) / 8 * 8;
     Label dispatch = b->label();
     b->branch(dispatch);
     Label first = b->label();
@@ -410,7 +460,7 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
     r.unit.coroutine_frame_size(r.function,
                                 (b->frame_bytes() + frame_align - 1) /
                                     frame_align * frame_align,
-                                frame_align);
+                                frame_align, shared_end);
     return true;
 }
 
@@ -432,10 +482,57 @@ bool Emitter::build_coroutine_destroy(vir::Function *f)
         a.index_of(a.emitted_destructor(rec.promise, element));
     if (destructor && !destroy(promise, destructor, {}))
         return false;
+    /* [dcl.fct.def.coroutine]/13: then the parameter copies, last first, found
+       by the layout the ramp and the resume function made them in */
+    {
+        struct Copy {
+            uint64_t at;
+            EntityIndex destructor;
+        };
+        OwnedArray<Copy> copies;
+        uint64_t cursor = FrameHeader;
+        auto place = [&](uint64_t size, uint32_t alignment) {
+            uint64_t placed = (cursor + alignment - 1) / alignment * alignment;
+            cursor = placed + size;
+            return placed;
+        };
+        uint64_t promise_size = a.size_of_type(rec.promise);
+        if (!promise_size)
+            promise_size = 1;
+        place(promise_size, align);
+        place(8, 8);
+        const Entity &coroutine = a.entity_table[r.function];
+        auto parts =
+            node(coroutine.definition).as<SemanticNode::Kind::FunctionBody>();
+        CheckedSpan<const uint32_t> items =
+            a.semantics.items(parts.parameters_first());
+        for (uint32_t i = 0; i < parts.parameters_count(); i++) {
+            if (!items[i])
+                continue;
+            EntityIndex e = entity_index_in(items[i]);
+            QualifiedType t = a.entity_table[e].type;
+            uint64_t size = 0;
+            uint32_t alignment = 1;
+            bool object = false;
+            Scalar s = Scalar::I64;
+            if (!local_footprint(e, t, size, alignment, object, s))
+                return false;
+            uint64_t placed = place(size, alignment);
+            QualifiedType part;
+            EntityIndex d = a.index_of(a.emitted_destructor(t, part));
+            if (object && d && record(t).kind == Type::Kind::ClassType)
+                copies.append({.at = placed, .destructor = d});
+        }
+        for (uint32_t i = copies.size(); i-- > 0;)
+            if (!destroy(b->offset(frame, static_cast<int64_t>(copies[i].at)),
+                         copies[i].destructor, {}))
+                return false;
+    }
     uint32_t resume = 0, destroy_function = 0, frame_align = 16;
     uint64_t bytes = 0;
+    uint64_t shared_end = 0;
     r.unit.coroutine_parts(r.function, &resume, &destroy_function, &bytes,
-                           &frame_align);
+                           &frame_align, &shared_end);
     Signature release;
     release.parameter(Scalar::Ptr);
     std::array<Value, 2> released = {frame,
