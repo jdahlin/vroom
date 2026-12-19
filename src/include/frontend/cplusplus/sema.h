@@ -7528,10 +7528,9 @@ class SemanticAnalysis
                                uint32_t place);
     bool initialized_static_object(const ConstantEvaluation &state,
                                    uint32_t place) const;
-    bool
-    empty_base_of_initialized_variable(const ConstantEvaluation &state,
-                                       uint32_t place,
-                                       Optional<sema::Field> base_field) const;
+    bool empty_base_of_initialized_variable(const ConstantEvaluation &state,
+                                            uint32_t place,
+                                            Optional<sema::Field> base) const;
     SemanticIndex empty_base_pointer_tree(QualifiedType t,
                                           sema::Variable variable,
                                           SemanticIndex variable_node,
@@ -7835,7 +7834,7 @@ class SemanticAnalysis
     AnalysisResult thread_local_mismatch(SyntaxRef declaration);
     AnalysisResult dynamic_constinit(SyntaxRef declaration,
                                      sema::Variable variable = {});
-    bool static_thread_local(Optional<sema::Variable> variable_handle) const;
+    bool static_thread_local(Optional<sema::Variable> variable) const;
     AnalysisResult default_initialize_variable(SyntaxRef declaration,
                                                sema::Variable e,
                                                QualifiedType type,
