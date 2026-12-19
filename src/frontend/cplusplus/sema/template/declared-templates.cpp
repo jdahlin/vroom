@@ -895,7 +895,8 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
         if (form.template_template) {
             e = entity_table.make(Entity::Kind::TemplateEntity, name, scope);
             template_templates.append(static_cast<uint32_t>(i));
-            set_template_parameter_entity(first + static_cast<uint32_t>(i), e);
+            set_template_parameter_entity(first + static_cast<uint32_t>(i),
+                                          declared_of(e));
             VTRY(rr,
                  template_template_record(n, node, template_name_of(e), scope));
         } else if (form.type) {
@@ -1118,7 +1119,8 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
             entity_table[e].template_record = TemplateRef::at(index);
         if (name)
             entity_table.bind(scope, name, e);
-        set_template_parameter_entity(first + static_cast<uint32_t>(i), e);
+        set_template_parameter_entity(first + static_cast<uint32_t>(i),
+                                      declared_of(e));
     }
     if (template_templates.empty())
         return AnalysisResult::WellFormed;
