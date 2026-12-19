@@ -6277,7 +6277,7 @@ class SemanticAnalysis
     /* a generic lambda's closure: what its specializations' bodies need of
        the lambda-expression, and the captures it made */
     struct GenericClosure {
-        EntityIndex closure = 0;
+        Optional<sema::Class> closure;
         Optional<sema::Function> enclosing_function;
         Optional<sema::Class> enclosing_class;
         CaptureDefault default_capture = CaptureDefault::None;
