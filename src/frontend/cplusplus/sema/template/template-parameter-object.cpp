@@ -156,7 +156,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
     if (record.kind == Type::Kind::ClassType ||
         record.kind == Type::Kind::Array) {
         OwnedArray<SemanticIndex> items;
-        EntityIndex active = {};
+        Optional<sema::Field> active = {};
         if (record.kind == Type::Kind::Array) {
             if (v.kind != ConstantValue::Kind::Array)
                 return {};
@@ -170,9 +170,9 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         } else if (v.kind == ConstantValue::Kind::UnionObject) {
             active = v.member;
             if (active) {
-                SemanticIndex item =
-                    parameter_object_node(state, entity_table[active].type,
-                                          state.elements[v.first], at);
+                SemanticIndex item = parameter_object_node(
+                    state, entity_table[active.value()].type,
+                    state.elements[v.first], at);
                 if (!item)
                     return {};
                 items.append(item);
@@ -194,8 +194,9 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
             }
         } else
             return {};
-        SemanticIndex node = expression_node(
-            SemanticNode::Kind::InitializerList, m, at, active.index());
+        SemanticIndex node =
+            expression_node(SemanticNode::Kind::InitializerList, m, at,
+                            index_of(active).index());
         semantics.set_list(node, {items.data(), items.size()});
         return node;
     }
@@ -204,22 +205,23 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
             return {};
         if (v.designator)
             return expression_node(SemanticNode::Kind::MemberPointer, m, at,
-                                   v.designator.index());
+                                   v.designator.value().index());
         return expression_node(SemanticNode::Kind::Constant, m, at);
     }
     if (record.kind == Type::Kind::Pointer) {
         if (v.kind != ConstantValue::Kind::Pointer || v.extent || v.literal)
             return {};
-        EntityIndex target = v.designator;
+        Optional<sema::Declared> designated = {};
         if (v.count) {
             if (v.first & element_place)
                 return {};
-            target = index_of(state.objects[v.first].entity);
-            if (!target)
+            designated = state.objects[v.first].entity;
+            if (!designated)
                 return {};
         }
-        if (!target)
+        if (!designated)
             return expression_node(SemanticNode::Kind::Constant, m, at);
+        const sema::Declared target = designated.value();
         /* /3: not "the result of a typeid expression" */
         if (v.offset || entity_table[target].automatic ||
             entity_table[target].details().typeinfo_of ||

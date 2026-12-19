@@ -1445,6 +1445,7 @@ struct Entity {
 } // namespace cplusplus
 
 #include "frontend/cplusplus/sema/declared-type.h"
+#include "frontend/cplusplus/sema/field-type.h"
 
 namespace cplusplus
 {
@@ -2107,7 +2108,8 @@ struct ConstantValue {
         Floating,
         LongDouble,
         /* [basic.compound]/3: a null pointer value, or an object's address
-           and an offset in it: designator is the entity, offset bytes */
+           and an offset in it: offset bytes, the object found through its
+       serial (stamp); designator stays none */
         Pointer,
         /* a glvalue: the object it designates, as pointer */
         Lvalue,
@@ -2117,23 +2119,25 @@ struct ConstantValue {
         ClassObject,
         UnionObject,
         /* [basic.compound]/1.8: a pointer to a member: designator is the
-           member, 0 for the null member pointer value */
+           member, none for the null member pointer value */
         MemberPointer,
     };
 
     /* (first, and the one-byte members last: 64 bytes, not 96) */
     common::UInt128 integer = 0;
     double floating = 0;
-    /* pointer and lvalue: the byte offset in the entity designated, and
-       that entity, 0 for a null pointer */
+    /* pointer and lvalue: the byte offset in the object designated.
+       designator: the class of a class_object or union_object, the member
+       (a field or a function) of a member_pointer, none for the null member
+       pointer value; no other kind sets it */
     uint64_t offset = 0;
-    EntityIndex designator = 0;
+    Optional<sema::Declared> designator;
     /* array, class_object, union_object: the values of the elements or
        members are elements[first .. first + count); union_object: count 1,
        member the active member, first its slot among those of all the
        members, elements[base .. base + extent) */
     uint32_t first = 0, count = 0;
-    EntityIndex member = 0;
+    Optional<sema::Field> member;
     /* pointer to an element of an array ([basic.compound]/3, [expr.add]/4):
        the array's elements are elements[base .. base + extent), offset the
        index of the element pointed to (extent: one past the last), first
