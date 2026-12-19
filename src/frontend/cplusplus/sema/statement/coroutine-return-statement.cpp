@@ -16,6 +16,7 @@
 namespace cplusplus
 {
 
+/* [stmt.return.coroutine]/2 */
 AnalysisResult
 SemanticAnalysis::coroutine_return_statement(CoroutineReturnStatement n,
                                              SemanticIndex &built)

@@ -11414,9 +11414,11 @@ D	62:14	int
 D	65:8	int
 D	84:9	int
 @	SemaCXX/char8_t.cpp	-fchar8_t -std=c++17
+D	6:9	char8_t
 D	7:9	char8_t[4]
 D	8:9	char8_t
 D	9:9	char8_t[]
+D	11:6	char
 D	12:6	char
 D	13:6	char[4]
 D	15:15	unsigned char[4]
@@ -11429,13 +11431,24 @@ D	22:22	const unsigned char *
 D	23:20	const signed char *
 D	24:13	const char *
 D	36:6	void ()
+D	41:6	void ()
+D	42:12	char8_t
 D	45:6	void (char)
 D	46:6	void (const char *, unsigned long)
+D	48:6	void ()
+D	49:8	int &
+D	50:10	float &
 D	53:6	int &(char8_t)
 D	54:8	float &(const char8_t *, unsigned long)
+D	56:6	void ()
+D	57:8	int &
+D	58:10	float &
+D	65:6	void ()
 D	86:5	int ()
+E	6:13-6:18	prvalue	char8_t	97
 E	7:15-7:22	prvalue	<string literal initializing an array>
 E	8:13-8:16	prvalue	char	97
+E	11:10-11:15	prvalue	char8_t	97
 E	12:10-12:13	prvalue	char	97
 E	13:12-13:17	prvalue	<string literal initializing an array>
 E	15:21-15:28	prvalue	<string literal initializing an array>
@@ -11446,12 +11459,20 @@ E	19:19-19:26	lvalue	<dependent type>
 E	20:21-20:28	lvalue	const char8_t[4]
 E	37:3-37:23	prvalue	void
 E	38:3-38:32	prvalue	void
+E	42:17-42:22	prvalue	char8_t	120
 E	46:41-46:50	-
 E	46:47-46:50	-
 E	46:48-46:49	-
 E	54:46-54:55	-
 E	54:52-54:55	-
 E	54:53-54:54	-
+E	57:12-57:19	lvalue	int
+E	58:14-58:21	lvalue	float
+E	66:3-66:24	prvalue	void
+E	66:18-66:23	prvalue	char8_t	97
+E	67:3-67:42	prvalue	void
+E	67:26-67:27	-
+E	67:30-67:41	lvalue	const char8_t[5]
 E	70:15-70:30	prvalue	unsigned long	1
 E	70:15-70:35	prvalue	bool	1
 E	70:34-70:35	prvalue	int	1
@@ -11468,9 +11489,11 @@ E	72:31-72:32	prvalue	int	0
 E	77:12-77:14	-
 E	80:10-80:12	-
 @	SemaCXX/char8_t.cpp	-std=c++2a
+D	6:9	char8_t
 D	7:9	char8_t[4]
 D	8:9	char8_t
 D	9:9	char8_t[]
+D	11:6	char
 D	12:6	char
 D	13:6	char[4]
 D	15:15	unsigned char[4]
@@ -11483,13 +11506,24 @@ D	22:22	const unsigned char *
 D	23:20	const signed char *
 D	24:13	const char *
 D	36:6	void ()
+D	41:6	void ()
+D	42:12	char8_t
 D	45:6	void (char)
 D	46:6	void (const char *, unsigned long)
+D	48:6	void ()
+D	49:8	int &
+D	50:10	float &
 D	53:6	int &(char8_t)
 D	54:8	float &(const char8_t *, unsigned long)
+D	56:6	void ()
+D	57:8	int &
+D	58:10	float &
+D	65:6	void ()
 D	86:5	int ()
+E	6:13-6:18	prvalue	char8_t	97
 E	7:15-7:22	prvalue	<string literal initializing an array>
 E	8:13-8:16	prvalue	char	97
+E	11:10-11:15	prvalue	char8_t	97
 E	12:10-12:13	prvalue	char	97
 E	13:12-13:17	prvalue	<string literal initializing an array>
 E	15:21-15:28	prvalue	<string literal initializing an array>
@@ -11500,12 +11534,20 @@ E	19:19-19:26	lvalue	<dependent type>
 E	20:21-20:28	lvalue	const char8_t[4]
 E	37:3-37:23	prvalue	void
 E	38:3-38:32	prvalue	void
+E	42:17-42:22	prvalue	char8_t	120
 E	46:41-46:50	-
 E	46:47-46:50	-
 E	46:48-46:49	-
 E	54:46-54:55	-
 E	54:52-54:55	-
 E	54:53-54:54	-
+E	57:12-57:19	lvalue	int
+E	58:14-58:21	lvalue	float
+E	66:3-66:24	prvalue	void
+E	66:18-66:23	prvalue	char8_t	97
+E	67:3-67:42	prvalue	void
+E	67:26-67:27	-
+E	67:30-67:41	lvalue	const char8_t[5]
 E	70:15-70:30	prvalue	unsigned long	1
 E	70:15-70:35	prvalue	bool	1
 E	70:34-70:35	prvalue	int	1
@@ -41196,6 +41238,59 @@ D	1554:6	void (int)
 D	1557:6	void ()
 D	1558:10	void (int)
 D	1560:10	void (int)
+E	24:12-24:13	-
+E	150:13-150:14	prvalue	int	5
+E	181:3-181:32	prvalue	void
+E	202:3-202:13	prvalue	void
+E	202:12-202:13	prvalue	int	0
+E	212:7-212:8	lvalue	bool
+E	215:3-215:13	prvalue	void
+E	215:12-215:13	prvalue	int	0
+E	248:3-248:13	prvalue	void
+E	253:12-253:14	-
+E	278:7-278:8	lvalue	bool
+E	285:7-285:8	lvalue	bool
+E	292:7-292:8	lvalue	bool
+E	395:12-395:22	-
+E	403:10-403:20	-
+E	407:12-407:22	-
+E	407:21-407:22	-
+E	415:10-415:20	-
+E	415:19-415:20	-
+E	421:42-421:43	-
+E	426:5-426:35	prvalue	void
+E	427:5-427:15	-
+E	435:7-435:17	-
+E	436:7-436:37	prvalue	void
+E	438:17-438:20	prvalue	int	123
+E	446:5-446:35	prvalue	void
+E	453:5-453:15	-
+E	453:14-453:15	-
+E	460:15-460:18	prvalue	int	123
+E	470:3-470:13	-
+E	565:64-565:65	prvalue	int	0
+E	566:64-566:65	prvalue	int	0
+E	626:5-626:15	prvalue	void
+E	649:3-649:13	prvalue	void
+E	660:3-660:13	prvalue	void
+E	670:3-670:13	prvalue	void
+E	682:3-682:13	prvalue	void
+E	694:3-694:13	prvalue	void
+E	707:3-707:13	prvalue	void
+E	723:3-723:13	prvalue	void
+E	781:12-781:14	-
+E	802:12-802:14	prvalue	int	42
+E	824:3-824:13	-
+E	848:24-848:35	prvalue	unsigned long	4
+E	1065:3-1065:13	prvalue	void
+E	1075:13-1075:15	-
+E	1112:5-1112:15	-
+E	1116:5-1116:15	-
+E	1120:5-1120:15	prvalue	void
+E	1127:5-1127:15	-
+E	1128:5-1128:15	-
+E	1129:5-1129:15	prvalue	void
+E	1130:5-1130:15	prvalue	void
 E	181:3-181:32	prvalue	void
 E	446:5-446:35	prvalue	void
 E	460:15-460:18	prvalue	int	123
@@ -41264,6 +41359,59 @@ D	1554:6	void (int)
 D	1557:6	void ()
 D	1558:10	void (int)
 D	1560:10	void (int)
+E	24:12-24:13	-
+E	150:13-150:14	prvalue	int	5
+E	181:3-181:32	prvalue	void
+E	202:3-202:13	prvalue	void
+E	202:12-202:13	prvalue	int	0
+E	212:7-212:8	lvalue	bool
+E	215:3-215:13	prvalue	void
+E	215:12-215:13	prvalue	int	0
+E	248:3-248:13	prvalue	void
+E	253:12-253:14	-
+E	278:7-278:8	lvalue	bool
+E	285:7-285:8	lvalue	bool
+E	292:7-292:8	lvalue	bool
+E	395:12-395:22	-
+E	403:10-403:20	-
+E	407:12-407:22	-
+E	407:21-407:22	-
+E	415:10-415:20	-
+E	415:19-415:20	-
+E	421:42-421:43	-
+E	426:5-426:35	prvalue	void
+E	427:5-427:15	-
+E	435:7-435:17	-
+E	436:7-436:37	prvalue	void
+E	438:17-438:20	prvalue	int	123
+E	446:5-446:35	prvalue	void
+E	453:5-453:15	-
+E	453:14-453:15	-
+E	460:15-460:18	prvalue	int	123
+E	470:3-470:13	-
+E	565:64-565:65	prvalue	int	0
+E	566:64-566:65	prvalue	int	0
+E	626:5-626:15	prvalue	void
+E	649:3-649:13	prvalue	void
+E	660:3-660:13	prvalue	void
+E	670:3-670:13	prvalue	void
+E	682:3-682:13	prvalue	void
+E	694:3-694:13	prvalue	void
+E	707:3-707:13	prvalue	void
+E	723:3-723:13	prvalue	void
+E	781:12-781:14	-
+E	802:12-802:14	prvalue	int	42
+E	824:3-824:13	-
+E	848:24-848:35	prvalue	unsigned long	4
+E	1065:3-1065:13	prvalue	void
+E	1075:13-1075:15	-
+E	1112:5-1112:15	-
+E	1116:5-1116:15	-
+E	1120:5-1120:15	prvalue	void
+E	1127:5-1127:15	-
+E	1128:5-1128:15	-
+E	1129:5-1129:15	prvalue	void
+E	1130:5-1130:15	prvalue	void
 E	181:3-181:32	prvalue	void
 E	446:5-446:35	prvalue	void
 E	460:15-460:18	prvalue	int	123
@@ -41332,6 +41480,59 @@ D	1554:6	void (int)
 D	1557:6	void ()
 D	1558:10	void (int)
 D	1560:10	void (int)
+E	24:12-24:13	-
+E	150:13-150:14	prvalue	int	5
+E	181:3-181:32	prvalue	void
+E	202:3-202:13	prvalue	void
+E	202:12-202:13	prvalue	int	0
+E	212:7-212:8	lvalue	bool
+E	215:3-215:13	prvalue	void
+E	215:12-215:13	prvalue	int	0
+E	248:3-248:13	prvalue	void
+E	253:12-253:14	-
+E	278:7-278:8	lvalue	bool
+E	285:7-285:8	lvalue	bool
+E	292:7-292:8	lvalue	bool
+E	395:12-395:22	-
+E	403:10-403:20	-
+E	407:12-407:22	-
+E	407:21-407:22	-
+E	415:10-415:20	-
+E	415:19-415:20	-
+E	421:42-421:43	-
+E	426:5-426:35	prvalue	void
+E	427:5-427:15	-
+E	435:7-435:17	-
+E	436:7-436:37	prvalue	void
+E	438:17-438:20	prvalue	int	123
+E	446:5-446:35	prvalue	void
+E	453:5-453:15	-
+E	453:14-453:15	-
+E	460:15-460:18	prvalue	int	123
+E	470:3-470:13	-
+E	565:64-565:65	prvalue	int	0
+E	566:64-566:65	prvalue	int	0
+E	626:5-626:15	prvalue	void
+E	649:3-649:13	prvalue	void
+E	660:3-660:13	prvalue	void
+E	670:3-670:13	prvalue	void
+E	682:3-682:13	prvalue	void
+E	694:3-694:13	prvalue	void
+E	707:3-707:13	prvalue	void
+E	723:3-723:13	prvalue	void
+E	781:12-781:14	-
+E	802:12-802:14	prvalue	int	42
+E	824:3-824:13	-
+E	848:24-848:35	prvalue	unsigned long	4
+E	1065:3-1065:13	prvalue	void
+E	1075:13-1075:15	-
+E	1112:5-1112:15	-
+E	1116:5-1116:15	-
+E	1120:5-1120:15	prvalue	void
+E	1127:5-1127:15	-
+E	1128:5-1128:15	-
+E	1129:5-1129:15	prvalue	void
+E	1130:5-1130:15	prvalue	void
 E	181:3-181:32	prvalue	void
 E	446:5-446:35	prvalue	void
 E	460:15-460:18	prvalue	int	123
@@ -105372,6 +105573,7 @@ D	55:11	char8_t
 D	57:27	char
 D	60:30	wchar_t
 D	61:30	wchar_t
+D	64:6	void (char8_t, char16_t, char32_t)
 D	134:6	void (char8_t, char16_t, char32_t)
 E	8:5-8:7	lvalue	void (char8_t)
 E	8:5-8:11	prvalue	void
@@ -105496,6 +105698,308 @@ E	55:17-55:20	lvalue	char16_t
 E	57:31-57:34	lvalue	char16_t
 E	60:35-60:38	lvalue	char16_t
 E	61:36-61:38	lvalue	char8_t
+E	65:5-65:24	prvalue	void
+E	65:11-65:24	prvalue	bool
+E	65:12-65:14	lvalue	char8_t
+E	65:12-65:23	prvalue	bool
+E	65:18-65:23	prvalue	char8_t	32
+E	66:5-66:23	prvalue	void
+E	66:11-66:23	prvalue	bool
+E	66:12-66:14	lvalue	char8_t
+E	66:12-66:22	prvalue	bool
+E	66:18-66:22	prvalue	char16_t	32
+E	67:5-67:23	prvalue	void
+E	67:11-67:23	prvalue	bool
+E	67:12-67:14	lvalue	char8_t
+E	67:12-67:22	prvalue	bool
+E	67:18-67:22	prvalue	char32_t	32
+E	69:5-69:25	prvalue	void
+E	69:11-69:25	prvalue	bool
+E	69:12-69:15	lvalue	char16_t
+E	69:12-69:24	prvalue	bool
+E	69:19-69:24	prvalue	char8_t	32
+E	70:5-70:24	prvalue	void
+E	70:11-70:24	prvalue	bool
+E	70:12-70:15	lvalue	char16_t
+E	70:12-70:23	prvalue	bool
+E	70:19-70:23	prvalue	char32_t	32
+E	72:5-72:25	prvalue	void
+E	72:11-72:25	prvalue	bool
+E	72:12-72:15	lvalue	char32_t
+E	72:12-72:24	prvalue	bool
+E	72:19-72:24	prvalue	char8_t	32
+E	73:5-73:24	prvalue	void
+E	73:11-73:24	prvalue	bool
+E	73:12-73:15	lvalue	char32_t
+E	73:12-73:23	prvalue	bool
+E	73:19-73:23	prvalue	char16_t	32
+E	74:5-74:24	prvalue	void
+E	74:11-74:24	prvalue	bool
+E	74:12-74:15	lvalue	char32_t
+E	74:12-74:23	prvalue	bool
+E	74:19-74:23	prvalue	char32_t	32
+E	76:5-76:28	prvalue	void
+E	76:11-76:28	prvalue	bool
+E	76:12-76:14	lvalue	char8_t
+E	76:12-76:27	prvalue	bool
+E	76:18-76:27	prvalue	char16_t	255
+E	77:5-77:28	prvalue	void
+E	77:11-77:28	prvalue	bool
+E	77:12-77:14	lvalue	char8_t
+E	77:12-77:27	prvalue	bool
+E	77:18-77:27	prvalue	char32_t	255
+E	79:5-79:28	prvalue	void
+E	79:11-79:28	prvalue	bool
+E	79:12-79:15	lvalue	char16_t
+E	79:12-79:27	prvalue	bool
+E	79:19-79:27	prvalue	char8_t	255
+E	80:5-80:29	prvalue	void
+E	80:11-80:29	prvalue	bool
+E	80:12-80:15	lvalue	char16_t
+E	80:12-80:28	prvalue	bool
+E	80:19-80:28	prvalue	char16_t	255
+E	81:5-81:29	prvalue	void
+E	81:11-81:29	prvalue	bool
+E	81:12-81:15	lvalue	char16_t
+E	81:12-81:28	prvalue	bool
+E	81:19-81:28	prvalue	char32_t	255
+E	82:5-82:29	prvalue	void
+E	82:11-82:29	prvalue	bool
+E	82:12-82:15	lvalue	char16_t
+E	82:12-82:28	prvalue	bool
+E	82:19-82:28	prvalue	char32_t	55296
+E	84:5-84:28	prvalue	void
+E	84:11-84:28	prvalue	bool
+E	84:12-84:15	lvalue	char32_t
+E	84:12-84:27	prvalue	bool
+E	84:19-84:27	prvalue	char8_t	255
+E	85:5-85:29	prvalue	void
+E	85:11-85:29	prvalue	bool
+E	85:12-85:15	lvalue	char32_t
+E	85:12-85:28	prvalue	bool
+E	85:19-85:28	prvalue	char16_t	255
+E	86:5-86:29	prvalue	void
+E	86:11-86:29	prvalue	bool
+E	86:12-86:15	lvalue	char32_t
+E	86:12-86:28	prvalue	bool
+E	86:19-86:28	prvalue	char16_t	55296
+E	88:5-88:43	prvalue	void
+E	88:11-88:43	prvalue	bool	1
+E	88:12-88:25	prvalue	char8_t	127
+E	88:12-88:42	prvalue	bool	1
+E	88:20-88:24	prvalue	int	127
+E	88:29-88:42	prvalue	char8_t	127
+E	88:37-88:41	prvalue	int	127
+E	89:5-89:44	prvalue	void
+E	89:11-89:44	prvalue	bool	1
+E	89:12-89:25	prvalue	char8_t	127
+E	89:12-89:43	prvalue	bool	1
+E	89:20-89:24	prvalue	int	127
+E	89:29-89:43	prvalue	char16_t	127
+E	89:38-89:42	prvalue	int	127
+E	90:5-90:44	prvalue	void
+E	90:11-90:44	prvalue	bool	1
+E	90:12-90:25	prvalue	char8_t	127
+E	90:12-90:43	prvalue	bool	1
+E	90:20-90:24	prvalue	int	127
+E	90:29-90:43	prvalue	char32_t	127
+E	90:38-90:42	prvalue	int	127
+E	92:5-92:43	prvalue	void
+E	92:11-92:43	prvalue	bool	1
+E	92:12-92:25	prvalue	char8_t	128
+E	92:12-92:42	prvalue	bool	1
+E	92:20-92:24	prvalue	int	128
+E	92:29-92:42	prvalue	char8_t	128
+E	92:37-92:41	prvalue	int	128
+E	93:5-93:44	prvalue	void
+E	93:11-93:44	prvalue	bool	1
+E	93:12-93:25	prvalue	char8_t	128
+E	93:12-93:43	prvalue	bool	1
+E	93:20-93:24	prvalue	int	128
+E	93:29-93:43	prvalue	char16_t	128
+E	93:38-93:42	prvalue	int	128
+E	94:5-94:44	prvalue	void
+E	94:11-94:44	prvalue	bool	1
+E	94:12-94:25	prvalue	char8_t	128
+E	94:12-94:43	prvalue	bool	1
+E	94:20-94:24	prvalue	int	128
+E	94:29-94:43	prvalue	char32_t	128
+E	94:38-94:42	prvalue	int	128
+E	96:5-96:43	prvalue	void
+E	96:11-96:43	prvalue	bool	0
+E	96:12-96:25	prvalue	char8_t	128
+E	96:12-96:42	prvalue	bool	0
+E	96:20-96:24	prvalue	int	128
+E	96:29-96:42	prvalue	char8_t	127
+E	96:37-96:41	prvalue	int	127
+E	97:5-97:44	prvalue	void
+E	97:11-97:44	prvalue	bool	0
+E	97:12-97:25	prvalue	char8_t	128
+E	97:12-97:43	prvalue	bool	0
+E	97:20-97:24	prvalue	int	128
+E	97:29-97:43	prvalue	char16_t	127
+E	97:38-97:42	prvalue	int	127
+E	98:5-98:44	prvalue	void
+E	98:11-98:44	prvalue	bool	0
+E	98:12-98:25	prvalue	char8_t	128
+E	98:12-98:43	prvalue	bool	0
+E	98:20-98:24	prvalue	int	128
+E	98:29-98:43	prvalue	char32_t	127
+E	98:38-98:42	prvalue	int	127
+E	101:5-101:43	prvalue	void
+E	101:11-101:43	prvalue	bool	0
+E	101:12-101:26	prvalue	char16_t	127
+E	101:12-101:42	prvalue	bool	0
+E	101:21-101:25	prvalue	int	127
+E	101:29-101:42	prvalue	char8_t	127
+E	101:37-101:41	prvalue	int	127
+E	102:5-102:44	prvalue	void
+E	102:11-102:44	prvalue	bool	0
+E	102:12-102:26	prvalue	char16_t	127
+E	102:12-102:43	prvalue	bool	0
+E	102:21-102:25	prvalue	int	127
+E	102:29-102:43	prvalue	char16_t	127
+E	102:38-102:42	prvalue	int	127
+E	103:5-103:44	prvalue	void
+E	103:11-103:44	prvalue	bool	0
+E	103:12-103:26	prvalue	char16_t	127
+E	103:12-103:43	prvalue	bool	0
+E	103:21-103:25	prvalue	int	127
+E	103:29-103:43	prvalue	char32_t	127
+E	103:38-103:42	prvalue	int	127
+E	105:5-105:43	prvalue	void
+E	105:11-105:43	prvalue	bool	0
+E	105:12-105:26	prvalue	char16_t	128
+E	105:12-105:42	prvalue	bool	0
+E	105:21-105:25	prvalue	int	128
+E	105:29-105:42	prvalue	char8_t	128
+E	105:37-105:41	prvalue	int	128
+E	106:5-106:44	prvalue	void
+E	106:11-106:44	prvalue	bool	0
+E	106:12-106:26	prvalue	char16_t	128
+E	106:12-106:43	prvalue	bool	0
+E	106:21-106:25	prvalue	int	128
+E	106:29-106:43	prvalue	char16_t	128
+E	106:38-106:42	prvalue	int	128
+E	107:5-107:44	prvalue	void
+E	107:11-107:44	prvalue	bool	0
+E	107:12-107:26	prvalue	char16_t	128
+E	107:12-107:43	prvalue	bool	0
+E	107:21-107:25	prvalue	int	128
+E	107:29-107:43	prvalue	char32_t	128
+E	107:38-107:42	prvalue	int	128
+E	109:5-109:44	prvalue	void
+E	109:11-109:44	prvalue	bool	0
+E	109:12-109:26	prvalue	char16_t	128
+E	109:12-109:43	prvalue	bool	0
+E	109:21-109:25	prvalue	int	128
+E	109:30-109:43	prvalue	char8_t	127
+E	109:38-109:42	prvalue	int	127
+E	110:5-110:44	prvalue	void
+E	110:11-110:44	prvalue	bool	0
+E	110:12-110:26	prvalue	char16_t	128
+E	110:12-110:43	prvalue	bool	0
+E	110:21-110:25	prvalue	int	128
+E	110:29-110:43	prvalue	char16_t	127
+E	110:38-110:42	prvalue	int	127
+E	111:5-111:44	prvalue	void
+E	111:11-111:44	prvalue	bool	0
+E	111:12-111:26	prvalue	char16_t	128
+E	111:12-111:43	prvalue	bool	0
+E	111:21-111:25	prvalue	int	128
+E	111:29-111:43	prvalue	char32_t	127
+E	111:38-111:42	prvalue	int	127
+E	114:5-114:43	prvalue	void
+E	114:11-114:43	prvalue	bool	0
+E	114:12-114:26	prvalue	char32_t	127
+E	114:12-114:42	prvalue	bool	0
+E	114:21-114:25	prvalue	int	127
+E	114:29-114:42	prvalue	char8_t	127
+E	114:37-114:41	prvalue	int	127
+E	115:5-115:44	prvalue	void
+E	115:11-115:44	prvalue	bool	0
+E	115:12-115:26	prvalue	char32_t	127
+E	115:12-115:43	prvalue	bool	0
+E	115:21-115:25	prvalue	int	127
+E	115:29-115:43	prvalue	char16_t	127
+E	115:38-115:42	prvalue	int	127
+E	116:5-116:44	prvalue	void
+E	116:11-116:44	prvalue	bool	0
+E	116:12-116:26	prvalue	char32_t	127
+E	116:12-116:43	prvalue	bool	0
+E	116:21-116:25	prvalue	int	127
+E	116:29-116:43	prvalue	char32_t	127
+E	116:38-116:42	prvalue	int	127
+E	118:5-118:43	prvalue	void
+E	118:11-118:43	prvalue	bool	0
+E	118:12-118:26	prvalue	char32_t	128
+E	118:12-118:42	prvalue	bool	0
+E	118:21-118:25	prvalue	int	128
+E	118:29-118:42	prvalue	char8_t	128
+E	118:37-118:41	prvalue	int	128
+E	119:5-119:44	prvalue	void
+E	119:11-119:44	prvalue	bool	0
+E	119:12-119:26	prvalue	char32_t	128
+E	119:12-119:43	prvalue	bool	0
+E	119:21-119:25	prvalue	int	128
+E	119:29-119:43	prvalue	char16_t	128
+E	119:38-119:42	prvalue	int	128
+E	120:5-120:44	prvalue	void
+E	120:11-120:44	prvalue	bool	0
+E	120:12-120:26	prvalue	char32_t	128
+E	120:12-120:43	prvalue	bool	0
+E	120:21-120:25	prvalue	int	128
+E	120:29-120:43	prvalue	char32_t	128
+E	120:38-120:42	prvalue	int	128
+E	122:5-122:44	prvalue	void
+E	122:11-122:44	prvalue	bool	0
+E	122:12-122:26	prvalue	char32_t	128
+E	122:12-122:43	prvalue	bool	0
+E	122:21-122:25	prvalue	int	128
+E	122:30-122:43	prvalue	char8_t	127
+E	122:38-122:42	prvalue	int	127
+E	123:5-123:44	prvalue	void
+E	123:11-123:44	prvalue	bool	0
+E	123:12-123:26	prvalue	char32_t	128
+E	123:12-123:43	prvalue	bool	0
+E	123:21-123:25	prvalue	int	128
+E	123:29-123:43	prvalue	char16_t	127
+E	123:38-123:42	prvalue	int	127
+E	124:5-124:44	prvalue	void
+E	124:11-124:44	prvalue	bool	0
+E	124:12-124:26	prvalue	char32_t	128
+E	124:12-124:43	prvalue	bool	0
+E	124:21-124:25	prvalue	int	128
+E	124:29-124:43	prvalue	char32_t	127
+E	124:38-124:42	prvalue	int	127
+E	127:5-127:50	prvalue	void
+E	127:11-127:50	prvalue	bool	0
+E	127:12-127:29	prvalue	char32_t	128009
+E	127:12-127:49	prvalue	bool	0
+E	127:21-127:28	prvalue	char32_t	128009
+E	127:33-127:49	prvalue	char16_t	55296
+E	127:42-127:48	prvalue	int	55296
+E	128:5-128:50	prvalue	void
+E	128:11-128:50	prvalue	bool	0
+E	128:12-128:29	prvalue	char32_t	128009
+E	128:12-128:49	prvalue	bool	0
+E	128:21-128:28	prvalue	char32_t	128009
+E	128:33-128:49	prvalue	char16_t	55295
+E	128:42-128:48	prvalue	int	55295
+E	130:5-130:50	prvalue	void
+E	130:11-130:50	prvalue	bool	0
+E	130:12-130:28	prvalue	char16_t	55296
+E	130:12-130:49	prvalue	bool	0
+E	130:21-130:27	prvalue	int	55296
+E	130:32-130:49	prvalue	char32_t	128009
+E	130:41-130:48	prvalue	char32_t	128009
+E	131:5-131:50	prvalue	void
+E	131:11-131:50	prvalue	bool	0
+E	131:12-131:28	prvalue	char16_t	55295
+E	131:12-131:49	prvalue	bool	0
+E	131:21-131:27	prvalue	int	55295
+E	131:32-131:49	prvalue	char32_t	128009
+E	131:41-131:48	prvalue	char32_t	128009
 E	136:5-136:20	prvalue	void
 E	136:11-136:20	prvalue	int
 E	136:12-136:14	lvalue	char8_t
