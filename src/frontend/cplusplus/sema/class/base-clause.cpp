@@ -1185,11 +1185,11 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
     /* (base_step found one: both are classes) */
     sema::Class derived = from, base = to;
     if (ambiguous)
-        if (EntityIndex step =
+        if (Optional<sema::Field> step =
                 direct_base_by_microsoft_extension(derived, base)) {
             /* the direct base subobject itself, one step */
             m.type = type;
-            converted(m, ConversionKind::DerivedToBase, field_or_none(step));
+            converted(m, ConversionKind::DerivedToBase, step);
             return AnalysisResult::WellFormed;
         }
     if (ambiguous)
@@ -1240,7 +1240,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
    direct base ... is a Microsoft extension", a warning): the direct base
    subobject (a virtual base's entity of class from for a virtual one), 0
    when there is none or no such extension */
-EntityIndex
+Optional<sema::Field>
 SemanticAnalysis::direct_base_by_microsoft_extension(sema::Class from,
                                                      sema::Class to) const
 {
@@ -1253,8 +1253,8 @@ SemanticAnalysis::direct_base_by_microsoft_extension(sema::Class from,
         if (b.access() != Access::Public)
             return {};
         if (entity_table[b].virtual_base)
-            return index_of(virtual_base_of(from, to));
-        return b;
+            return field_or_none(index_of(virtual_base_of(from, to)));
+        return field_or_none(b);
     }
     return {};
 }

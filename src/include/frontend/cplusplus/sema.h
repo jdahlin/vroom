@@ -8432,8 +8432,8 @@ class SemanticAnalysis
     AnalysisResult to_base(TokenIndex at, sema::Class base,
                            ExpressionMeaning &m, bool check_access = true,
                            bool ambiguity_error = false);
-    EntityIndex direct_base_by_microsoft_extension(sema::Class from,
-                                                   sema::Class to) const;
+    Optional<sema::Field>
+    direct_base_by_microsoft_extension(sema::Class from, sema::Class to) const;
     /* m as its class's own base class subobject e (a direct base's or a
        virtual base's entity), no conversion */
     AnalysisResult base_subobject_of(TokenIndex at, sema::Field e,
