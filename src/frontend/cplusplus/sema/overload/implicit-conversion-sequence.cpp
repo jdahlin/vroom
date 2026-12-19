@@ -143,6 +143,16 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             return of_form(Sequence::Form::Bad);
     }
     FundamentalType ff = fundamental_of(from), tf = fundamental_of(to);
+    /* [ext:gnu_complex] [impl.clang] a real arithmetic value converts
+       implicitly to a complex type, ranked worse than every other Conversion
+       (clang's ICR_Complex_Real_Conversion, ICK_Complex_Real:
+       libstdc++'s complex<double>(_Complex double) beside complex(double,
+       double) from a double, the exact match, which wins) */
+    if (t.kind == Type::Kind::Complex && f.kind != Type::Kind::Complex &&
+        arithmetic_type(ff) && ff != FundamentalType::Bool) {
+        s.rank = 3;
+        return s;
+    }
     /* [ext:clang_ext_vector_type] an arithmetic scalar in every lane
        (vector_initialization; bool is not analysed): as clang ranks it,
        worse than every standard conversion to a scalar */
