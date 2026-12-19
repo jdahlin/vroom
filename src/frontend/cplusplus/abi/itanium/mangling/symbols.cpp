@@ -140,14 +140,16 @@ bool ItaniumMangler::encoding(sema::Declared e)
                 clause = part.requires_clause().clause();
             if (!clause)
                 continue;
-            EntityIndex pattern = analysis.specialized_template(x.enclosing);
+            Optional<sema::Declared> pattern =
+                analysis.specialized_template(x.enclosing);
             if (!pattern)
                 return false;
             enc.write(Terminal::QRequiresClause);
             /* (the class's members named in it) */
             ScopedValue<EntityIndex> members(constraint_members, x.enclosing);
             ScopedValue<EntityIndex> in_partial(partial_class, x.enclosing);
-            return expression_of_constraint(pattern, clause.constraint());
+            return expression_of_constraint(pattern.value(),
+                                            clause.constraint());
         }
     }
     return true;
@@ -177,7 +179,7 @@ bool ItaniumMangler::encoding_of_specialization(sema::Declared e)
        one's template parameters are resolved again after it) */
     ScopedValue<EntityIndex> outer_template(encoding_template,
                                             encoding_template);
-    EntityIndex pattern_of = analysis.specialized_template(e);
+    sema::Declared pattern_of = analysis.specialized_template(e).value();
     const sema::Scope scope = table[e].enclosing;
     ScopedValue<EntityIndex> in_partial(partial_class, scope);
     bool nested = !scope.is_global() && !is_std(scope);
@@ -207,7 +209,7 @@ bool ItaniumMangler::encoding_of_specialization(sema::Declared e)
     /* [abi:mangling-compression]: a template named before (a local type's
        function, itself the specialization being named, in a parameter of
        its lambda) is its substitution, its prefix with it */
-    if (!substitution(analysis.declared_of(pattern_of))) {
+    if (!substitution(pattern_of)) {
         if (nested) {
             if (!prefix(scope))
                 return false;

@@ -368,8 +368,7 @@ bool ItaniumMangler::closure_type_name(sema::Class c)
         /* [impl.clang] a variable template's specialization: its arguments
            after the name */
         if (table[variable].instantiation) {
-            add_candidate(
-                analysis.declared_of(analysis.specialized_template(variable)));
+            add_candidate(analysis.specialized_template(variable).value());
             if (!template_args(variable))
                 return false;
         }

@@ -450,7 +450,7 @@ bool SemanticAnalysis::mentions_invalid_parameter(SyntaxElement e)
             continue;
         EntityIndex found = index_of(
             lookup_unqualified(tokens.identifier(t), LookupFilter::Any).entity);
-        for (EntityIndex p : invalid_parameters)
+        for (sema::Declared p : invalid_parameters)
             if (found == p)
                 return true;
     }
@@ -1249,8 +1249,8 @@ SemanticAnalysis::constraint_parameter(sema::TemplateName t, TokenIndex i) const
         if (pattern)
             ft = TemplateRef::from_number(pattern);
         else
-            ft =
-                template_record(template_name_or_none(specialized_template(s)));
+            ft = template_record(
+                template_name_or_none(index_of(specialized_template(s))));
     }
 }
 
@@ -1674,8 +1674,8 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
         if (r.kind != Type::Kind::Dependent ||
             !entity_table[r.entity].instantiation)
             continue;
-        EntityIndex tt = specialized_template(r.entity);
-        if (!template_template_parameter(declared_of(tt)))
+        Optional<sema::Declared> tt = specialized_template(r.entity);
+        if (!template_template_parameter(tt.value()))
             continue;
         const struct FunctionTemplate head =
             function_templates[entity_table[tt].template_record];

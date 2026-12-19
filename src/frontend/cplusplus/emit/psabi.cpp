@@ -74,7 +74,7 @@ void CEmitter::psabi_definition(sema::Declared e, uint32_t s,
     EntityIndex declared = e;
     if (analysis.entity_table[e].instantiation &&
         analysis.specialized_template(e))
-        declared = analysis.specialized_template(e);
+        declared = analysis.specialized_template(e).value();
     /* the declaration that is the definition: the last one that starts at
        or before the body */
     TokenIndex first{};

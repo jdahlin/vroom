@@ -154,8 +154,7 @@ bool ItaniumMangler::prefix(sema::Scope scope)
         }
     }
     if (is_class && c.instantiation &&
-        substitution(
-            analysis.declared_of(analysis.specialized_template(scope)))) {
+        substitution(analysis.specialized_template(scope).value())) {
         if (!template_args(scope))
             return false;
         add_candidate(c.type);
@@ -489,7 +488,7 @@ bool ItaniumMangler::unqualified_name_without_tags(sema::Declared e,
         /* [abi:mangling-operator]: "<operator-name> ::= cv <type> # (cast)" */
         enc.write(Terminal::CvCast);
         if (x.instantiation) {
-            EntityIndex tmpl = analysis.specialized_template(e);
+            sema::Declared tmpl = analysis.specialized_template(e).value();
             ScopedValue<EntityIndex> in_template(encoding_template, tmpl);
             return type(
                 analysis

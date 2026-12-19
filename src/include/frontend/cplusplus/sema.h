@@ -11176,8 +11176,9 @@ class SemanticAnalysis
     EntityIndex member_definition_owner(const TemplateMemberDefinition &o,
                                         sema::Class specialization);
     bool member_definition_written(TokenIndex name, sema::TemplateName pattern);
-    EntityIndex sole_member_pattern(sema::Declared f_declared, sema::Class c,
-                                    TokenIndex name);
+    Optional<sema::Declared> sole_member_pattern(sema::Declared f_declared,
+                                                 sema::Class c,
+                                                 TokenIndex name);
     uint32_t member_definition_lookup_id(const TemplateMemberDefinition &o,
                                          TokenIndex name);
     void define_waiting_members(sema::Class scope, TokenIndex name,
@@ -11404,11 +11405,12 @@ class SemanticAnalysis
     }
     /* a function template's specialization (entity::instantiation): its
        template and its arguments, for its name ([abi:mangle.name]) */
-    EntityIndex specialized_template(EntityIndex e) const
+    Optional<sema::Declared> specialized_template(EntityIndex e) const
     {
         if (!e || !entity_table[e].instantiation)
             return {};
-        return instantiations[entity_table[e].instantiation].template_entity;
+        return declared_or_none(
+            instantiations[entity_table[e].instantiation].template_entity);
     }
     /* the function-definition of function template t (0: not defined) */
     SyntaxRef template_definition(EntityIndex t) const

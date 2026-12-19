@@ -369,7 +369,7 @@ Optional<sema::Variable> SemanticAnalysis::typeid_object(QualifiedType type,
                                                          sema::Class info)
 {
     TypeIndex named = type.unqualified();
-    for (EntityIndex e : typeid_objects)
+    for (sema::Variable e : typeid_objects)
         if (entity_table[e].details().typeinfo_of == named)
             return variable_or_none(e);
     const sema::VariableDeclaration e = new_variable(0, {});
@@ -2833,7 +2833,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         member_template_name = {};
         qualified_callee_functions.clear();
         r = expression(callee, f);
-        for (EntityIndex e : qualified_callee_functions)
+        for (sema::Function e : qualified_callee_functions)
             overload_set(function_or_none(e), found_by_adl);
         qualified_callee_functions.clear();
     }
@@ -3943,7 +3943,7 @@ AnalysisResult SemanticAnalysis::template_call(
     overloaded_written_at = {};
     /* the caller's, taken before the arguments are analysed */
     OwnedArray<EntityIndex> directed;
-    for (EntityIndex d : using_directive_functions)
+    for (sema::Function d : using_directive_functions)
         directed.append(d);
     using_directive_functions.clear();
     OwnedArray<QualifiedType> types;

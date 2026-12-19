@@ -2132,7 +2132,7 @@ void SemanticAnalysis::note_inert_candidates()
     emitted_inert.resize(entities.size());
     for (Inert &i : emitted_inert)
         i = Inert::No;
-    for (EntityIndex f : emitted_candidates) {
+    for (sema::Declared f : emitted_candidates) {
         const Entity &x = entities[f];
         if (x.kind == Entity::Kind::Variable) {
             /* (a static data member's destructor is asked for) */

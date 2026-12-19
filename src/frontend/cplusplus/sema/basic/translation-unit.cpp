@@ -80,7 +80,7 @@ bool SemanticAnalysis::specialization_visible(sema::FunctionOrVariable e) const
            x.instantiation && x.linkage_of_name == Entity::Linkage::Internal &&
            !instantiations.at_index(x.instantiation.index())
                 .explicit_specialization &&
-           declared_of(specialized_template(e)).entity().linkage_of_name ==
+           specialized_template(e).value().entity().linkage_of_name ==
                Entity::Linkage::External &&
            !unit_local(declared_of(e)) &&
            !type_without_external_linkage(x.type, true, true);
@@ -199,16 +199,16 @@ uint8_t SemanticAnalysis::default_argument_closure_context(
 {
     if (!function || !function->entity().instantiation)
         return 0;
-    EntityIndex pattern = specialized_template(index_of(function));
+    Optional<sema::Declared> pattern = specialized_template(index_of(function));
     if (!pattern)
         return 0;
     Optional<sema::Scope> owner =
-        optional_scope(declared_of(pattern).entity().enclosing);
+        optional_scope(pattern.value().entity().enclosing);
     if (!owner ||
         declared_of(index_of(owner)).entity().kind != Entity::Kind::ClassType ||
         declared_of(index_of(owner)).entity().instantiation)
         return 0;
-    SyntaxRef definition = template_definition(pattern);
+    SyntaxRef definition = template_definition(pattern.value());
     if (!definition)
         return 0;
     for (DeclarationIndex d =
@@ -219,8 +219,8 @@ uint8_t SemanticAnalysis::default_argument_closure_context(
             definition.end_token() <= inside.end_token())
             return 0;
     }
-    if (declared_of(pattern).entity().inline_ &&
-        !declared_of(pattern).entity().inline_for_linkage)
+    if (pattern.value().entity().inline_ &&
+        !pattern.value().entity().inline_for_linkage)
         return 1;
     /* (inline written on the definition, outside the class) */
     while (definition.is(SyntaxKind::TemplateDeclaration) &&
@@ -256,7 +256,7 @@ bool SemanticAnalysis::unit_local_uncached(sema::Declared e) const
         if (x.kind == Entity::Kind::Function && k != e) {
             EntityIndex declared = k;
             if (x.instantiation)
-                declared = specialized_template(k);
+                declared = specialized_template(k).value();
             if (declared_of(declared).entity().linkage_of_name ==
                 Entity::Linkage::Internal)
                 return true;
@@ -528,7 +528,7 @@ AnalysisResult SemanticAnalysis::declare_variable_rules(
             /* (a member class of one, its deferred definition
                ill-formed) */
             bool member_ill_formed = false;
-            for (EntityIndex m : ill_formed_member_classes)
+            for (sema::Class m : ill_formed_member_classes)
                 if (m == record.entity)
                     member_ill_formed = true;
             if (member_ill_formed)
