@@ -2632,8 +2632,8 @@ bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
         return false;
     Optional<sema::Declared> t = specialized_template(f);
     /* (std itself or an inline namespace of it, libc++'s std::__1) */
-    EntityIndex around = entity_table[t].enclosing;
-    while (around && entity_table[around].inline_)
+    sema::Scope around = scope_at(entity_table[t].enclosing);
+    while (!around.is_global() && entity_table[around].inline_)
         around = entity_table[around].enclosing;
     if (!scope_at(around).std_namespace())
         return false;

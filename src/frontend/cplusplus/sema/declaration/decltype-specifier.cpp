@@ -219,10 +219,11 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
     if (named && m.node && operand.is_token() && operand.is_identifier() &&
         semantics[m.node].kind == SemanticNode::Kind::Member) {
         EntityIndex member = semantics[m.node].entity_b();
-        EntityIndex owner = entity_table[member].enclosing;
+        sema::Scope owner = scope_at(entity_table[member].enclosing);
         LookupResult found = lookup_unqualified(
             tokens.identifier(operand.token()), LookupFilter::Any);
-        if (owner && entity_table[owner].details().lambda && found.entity &&
+        if (!owner.is_global() && entity_table[owner].details().lambda &&
+            found.entity &&
             entity_table[found.entity].kind == Entity::Kind::Variable) {
             type = entity_table[found.entity].type;
             return AnalysisResult::WellFormed;

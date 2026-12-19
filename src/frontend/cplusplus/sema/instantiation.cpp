@@ -1714,8 +1714,8 @@ SemanticAnalysis::define_member_enumeration(sema::Declared e_declared)
             use_ill_formed(d.specifier);
         return r;
     }
-    EntityIndex c = entity_table[e].enclosing;
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
+    sema::Scope c = scope_at(entity_table[e].enclosing);
+    if (c.is_global() || entity_table[c].kind != Entity::Kind::ClassType ||
         !entity_table[c].instantiation)
         return AnalysisResult::WellFormed;
     size_t count = postponed_bodies.size();
@@ -1754,8 +1754,8 @@ void SemanticAnalysis::complete_static_member_array(sema::Declared e_declared)
     const struct Type &array = type_table[entity_table[e].type.unqualified()];
     if (array.kind != Type::Kind::Array || array.bound_known)
         return;
-    EntityIndex c = entity_table[e].enclosing;
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
+    sema::Scope c = scope_at(entity_table[e].enclosing);
+    if (c.is_global() || entity_table[c].kind != Entity::Kind::ClassType ||
         !entity_table[c].instantiation)
         return;
     size_t count = postponed_bodies.size();

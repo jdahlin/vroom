@@ -595,10 +595,11 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
            this use is an odr-use (unevaluated, or a constant read) is not
            analysed.  In a lambda's compound-statement it is captured
            (captured_entity) */
-        EntityIndex s = x.enclosing;
-        while (s && entity_table[s].kind == Entity::Kind::BlockScope)
+        sema::Scope s = scope_at(x.enclosing);
+        while (!s.is_global() &&
+               entity_table[s].kind == Entity::Kind::BlockScope)
             s = entity_table[s].enclosing;
-        if (s && entity_table[s].kind == Entity::Kind::Function &&
+        if (!s.is_global() && entity_table[s].kind == Entity::Kind::Function &&
             s != index_of(function_state.function)) {
             if (!current_lambda()) {
                 /* a non-const object of a non-reference type, named in an

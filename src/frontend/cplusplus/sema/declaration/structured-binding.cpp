@@ -876,8 +876,8 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
                                    "dcl.struct.bind");
     /* named in a lambda-expression (or a local class) of the function it
        is declared in: the capture of a structured binding */
-    EntityIndex s = x.enclosing;
-    while (s && entity_table[s].kind == Entity::Kind::BlockScope)
+    sema::Scope s = scope_at(x.enclosing);
+    while (!s.is_global() && entity_table[s].kind == Entity::Kind::BlockScope)
         s = entity_table[s].enclosing;
     if (entity_table[x.details().binding_object].automatic &&
         (!function_state.active || s != index_of(function_state.function))) {
@@ -889,8 +889,8 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
            appears as a potentially-evaluated expression"; /9: in a
            member function of a local class of the function it is
            declared in it is not odr-usable, so such a use is ill-formed */
-        if (function_state.active && !current_lambda() && !unevaluated && s &&
-            entity_table[s].kind == Entity::Kind::Function)
+        if (function_state.active && !current_lambda() && !unevaluated &&
+            !s.is_global() && entity_table[s].kind == Entity::Kind::Function)
             return ill_formed_at_token(t,
                                        "if a local entity is odr-used in a "
                                        "declarative region in which it is "
