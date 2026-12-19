@@ -1297,12 +1297,10 @@ AnalysisResult SemanticAnalysis::thread_local_mismatch(SyntaxRef declaration)
    thread_local): clang requires its initialization be constant ("initializer
    for thread-local variable must be a constant expression") */
 bool SemanticAnalysis::static_thread_local(
-    Optional<sema::Variable> variable_handle) const
+    Optional<sema::Variable> variable) const
 {
-    EntityIndex variable = index_of(variable_handle);
-    return variable && entity_table[variable].kind == Entity::Kind::Variable &&
-           entity_table[variable].c11_thread_local &&
-           !entity_table[variable].cxx_thread_local;
+    return variable && variable.value().entity().c11_thread_local &&
+           !variable.value().entity().cxx_thread_local;
 }
 
 AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration,

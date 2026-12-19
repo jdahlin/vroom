@@ -4963,12 +4963,11 @@ uint32_t SemanticAnalysis::empty_base_target(ConstantEvaluation &state,
    initialization (not a subobject of another object) */
 bool SemanticAnalysis::empty_base_of_initialized_variable(
     const ConstantEvaluation &state, uint32_t place,
-    Optional<sema::Field> base_field) const
+    Optional<sema::Field> base) const
 {
-    EntityIndex base = index_of(base_field);
     if (!base || !initialized_static_object(state, place))
         return false;
-    const Entity &b = entity_table[base];
+    const Entity &b = base.value().entity();
     const struct Type &bt = type_table[b.type.unqualified()];
     return !b.virtual_base && bt.kind == Type::Kind::ClassType &&
            is_class_entity(bt.entity) && empty_class(class_of(b.type));
