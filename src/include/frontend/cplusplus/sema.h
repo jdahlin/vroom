@@ -225,6 +225,31 @@ struct Type {
     /* class, enumeration: the entity; pointer to member: the class's (0
        for a dependent class, whose type is bound) */
     EntityIndex entity = 0;
+    /* placeholder: how it is spelled, and what it is constrained by or
+       names ([dcl.spec.auto]/1, [dcl.type.class.deduct]).  The type table
+       keeps both in `entity`: the form in the low two bits, the number
+       above them; nothing outside these two functions reads them apart */
+    enum class PlaceholderForm : uint32_t {
+        Auto = 1,
+        DecltypeAuto = 2,
+        ClassTemplate = 3,
+    };
+    struct PlaceholderParts {
+        PlaceholderForm form;
+        /* the concept's slot among the placeholder constraints (0: none),
+           or the entity number of the class template named */
+        uint32_t number;
+    };
+    static EntityIndex placeholder_entity(PlaceholderParts parts)
+    {
+        return EntityIndex{parts.number << 2 |
+                           static_cast<uint32_t>(parts.form)};
+    }
+    PlaceholderParts placeholder() const
+    {
+        return {.form = static_cast<PlaceholderForm>(entity.index() & 3),
+                .number = entity.index() >> 2};
+    }
     /* [ext:clang_matrix_type] matrix: the non-type template-parameter the
        columns are (entity is the rows'), or 0 */
     EntityIndex second_entity;

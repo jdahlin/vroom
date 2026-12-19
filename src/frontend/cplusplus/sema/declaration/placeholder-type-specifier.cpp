@@ -28,11 +28,14 @@ namespace cplusplus
 QualifiedType SemanticAnalysis::placeholder_type(bool decltype_auto,
                                                  uint32_t constraint_position)
 {
-    uint32_t which = constraint_position << 2 | 1;
+    Type::PlaceholderForm form = Type::PlaceholderForm::Auto;
     if (decltype_auto)
-        which = constraint_position << 2 | 2;
+        form = Type::PlaceholderForm::DecltypeAuto;
     return QualifiedType::make(
-        type_table.of_entity(Type::Kind::Placeholder, EntityIndex{which}),
+        type_table.of_entity(
+            Type::Kind::Placeholder,
+            Type::placeholder_entity(
+                {.form = form, .number = constraint_position})),
         cv_none);
 }
 
@@ -40,9 +43,11 @@ QualifiedType SemanticAnalysis::placeholder_type(bool decltype_auto,
 QualifiedType
 SemanticAnalysis::class_placeholder_type(sema::Declared named_template)
 {
-    uint32_t which = named_template.index().index() << 2 | 3;
     return QualifiedType::make(
-        type_table.of_entity(Type::Kind::Placeholder, EntityIndex{which}),
+        type_table.of_entity(Type::Kind::Placeholder,
+                             Type::placeholder_entity(
+                                 {.form = Type::PlaceholderForm::ClassTemplate,
+                                  .number = named_template.index().index()})),
         cv_none);
 }
 
@@ -50,9 +55,10 @@ Optional<sema::Declared>
 SemanticAnalysis::placeholder_class_template(QualifiedType t) const
 {
     const struct Type &r = type_table[t.unqualified()];
-    if (r.kind != Type::Kind::Placeholder || (r.entity.index() & 3) != 3)
+    if (r.kind != Type::Kind::Placeholder ||
+        r.placeholder().form != Type::PlaceholderForm::ClassTemplate)
         return {};
-    return declared_or_none(EntityIndex{r.entity.index() >> 2});
+    return declared_numbered(r.placeholder().number);
 }
 
 bool SemanticAnalysis::specializes_placeholder_template(
@@ -73,10 +79,10 @@ bool SemanticAnalysis::same_constrained_placeholder(QualifiedType x,
     const struct Type &b = type_table[y.unqualified()];
     if (a.kind != Type::Kind::Placeholder ||
         b.kind != Type::Kind::Placeholder || x.cv() != y.cv() ||
-        (a.entity.index() & 3) != (b.entity.index() & 3) ||
-        (a.entity.index() & 3) == 3)
+        a.placeholder().form != b.placeholder().form ||
+        a.placeholder().form == Type::PlaceholderForm::ClassTemplate)
         return false;
-    uint32_t i = a.entity.index() >> 2, j = b.entity.index() >> 2;
+    uint32_t i = a.placeholder().number, j = b.placeholder().number;
     if (!i || !j)
         return false;
     SyntaxElement c = placeholder_constraints[i - 1].constraint;
@@ -93,10 +99,11 @@ bool SemanticAnalysis::contains_placeholder(
     switch (r.kind) {
     case Type::Kind::Placeholder:
         if (decltype_auto)
-            decltype_auto.value() = (r.entity.index() & 3) == 2;
+            decltype_auto.value() =
+                r.placeholder().form == Type::PlaceholderForm::DecltypeAuto;
         if (constraint_position) {
-            constraint_position.value() = r.entity.index() >> 2;
-            if ((r.entity.index() & 3) == 3)
+            constraint_position.value() = r.placeholder().number;
+            if (r.placeholder().form == Type::PlaceholderForm::ClassTemplate)
                 constraint_position.value() = 0;
         }
         return true;
