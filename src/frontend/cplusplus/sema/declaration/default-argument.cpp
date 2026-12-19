@@ -611,7 +611,7 @@ uint32_t SemanticAnalysis::visible_default_arguments(sema::Function f) const
 {
     if (callee_through_using && among_found(entity_table, callee_found, f))
         for (const UsingDefaultsView &v : using_default_views)
-            if (v.function == f && v.scope == callee_using_scope)
+            if (v.function == f && v.scope == index_of(callee_using_scope))
                 return v.seen;
     return entity_table[f].details().default_arguments;
 }

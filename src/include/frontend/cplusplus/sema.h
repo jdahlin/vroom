@@ -4600,7 +4600,7 @@ class SemanticAnalysis
                                uint32_t name);
     /* the scope a callee's name was found in through a using-declaration,
        while the call is analysed */
-    EntityIndex callee_using_scope;
+    Optional<sema::Declared> callee_using_scope;
     bool callee_through_using = false;
     /* ... the function (the first of its overloads) the callee's own
        lookup found */
@@ -6777,7 +6777,7 @@ class SemanticAnalysis
        to be used: its needs wait for its function's (analyse_function_body) */
     bool defer_next_body_needs = false;
     bool skip_unneeded_member_body = false;
-    EntityIndex skipped_member_body = 0;
+    Optional<sema::Function> skipped_member_body;
     void defer_needs_of_instantiated_body(sema::Function f);
     bool virtual_table_needed(sema::Class c) const;
     /* [over.match.ref]/1.1: the reference being bound is
