@@ -326,7 +326,8 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
     return named_entity(t, e.value(), m, true,
                         {.bound_in = found.bound_in,
                          .naming = naming,
-                         .reachable_in = found.reachable_in});
+                         .reachable_in = found.reachable_in,
+                         .found_in = found.found_in});
 }
 
 /*
@@ -964,7 +965,8 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                 n, "basic.lookup.qual",
                 "a name not found in the nominated namespace");
         m = ExpressionMeaning();
-        return named_entity(t, e.value(), m);
+        return named_entity(t, e.value(), m, true,
+                            {.found_in = found.found_in});
     }
     if (!e && name == operator_name(PreprocessingOpOrPunc::Equal))
         /* [class.copy.assign]/2: the implicitly-declared assignment
@@ -992,7 +994,8 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         return enumerator_value(t, enumerator_of(named), m,
                                 {.bound_in = found.bound_in,
                                  .naming = c.as_class(),
-                                 .reachable_in = found.reachable_in});
+                                 .reachable_in = found.reachable_in,
+                                 .found_in = found.found_in});
     }
     const Entity &x = named.entity();
     if (x.details().member_templates)

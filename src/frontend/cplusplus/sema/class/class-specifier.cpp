@@ -1001,7 +1001,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         /* a name a using-declaration brought into the scope: the class
            defined would conflict with it or, as a Microsoft extension,
            define the class it names */
-        if (c && entity_table.bound_by_using(scope, name)) {
+        /* (not when the hider was resolved to the class it hides, declared
+           in this scope: that class is the one defined) */
+        if (c && !using_hider && entity_table.bound_by_using(scope, name)) {
             if (entity_table[c].kind == Entity::Kind::ClassType &&
                 tokens.files.behavior.microsoft_extensions) {
                 abandon(class_of(c));

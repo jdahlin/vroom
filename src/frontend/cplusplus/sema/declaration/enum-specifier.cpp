@@ -440,6 +440,17 @@ SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head)
     Optional<sema::Enumeration> previous;
     if (prior.type_name)
         previous = prior.type_name->as_enumeration();
+    /* [namespace.udecl]/12, [basic.scope.declarative]/4: the name a
+       using-declaration brought in from another scope is that scope's
+       enumeration, not one this declaration declares again (clang's
+       "declaration conflicts with target of using declaration") */
+    if (previous && previous->enclosing() != home &&
+        entity_table.bound_by_using(home, head.name))
+        return ill_formed_at_token(head.name_at,
+                                   "an enumeration declaration conflicts "
+                                   "with the target of a using-declaration "
+                                   "in its scope",
+                                   "basic.scope.declarative");
     if (previous && (head.opaque() || !previous->defined())) {
         if (head.is_gnu_redeclaration_of(previous.value()))
             return declared;

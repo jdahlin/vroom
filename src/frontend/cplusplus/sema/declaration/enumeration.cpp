@@ -644,6 +644,12 @@ AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t,
                 denied != AnalysisResult::WellFormed)
                 return denied;
         }
+    } else if (found_as.found_in && !found_as.found_in->class_scope() &&
+               e.enclosing().class_scope()) {
+        /* [namespace.udecl]/19: a synonym a using-declaration made in a
+           namespace or block scope has the access of a member of that scope:
+           the using-declaration checked the member's, at its own place
+           (using D::a; of a member D makes public) */
     } else {
         if (const AnalysisResult allowed =
                 member_access_allowed(t, e, found_as.naming);

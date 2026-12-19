@@ -6365,6 +6365,8 @@ class SemanticAnalysis
         Optional<sema::Scope> bound_in;
         Optional<sema::Class> naming;
         Optional<sema::Scope> reachable_in;
+        /* the scope the name was found bound in (LookupResult::found_in) */
+        Optional<sema::Scope> found_in;
     };
     AnalysisResult named_entity(TokenIndex t, sema::Declared e_declared,
                                 ExpressionMeaning &m, bool record_use = true,
