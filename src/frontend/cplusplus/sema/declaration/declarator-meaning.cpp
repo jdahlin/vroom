@@ -1461,6 +1461,15 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         note_unknown_scope(current_scope);
         return;
     }
+    if (declaration.is(SyntaxKind::UsingEnumDeclaration)) {
+        /* [enum.udecl]/2: it declares the enumerators of the enumeration it
+           names, none of the names written in it (the alias template of
+           using enum A<int>; stays what it is); which enumerators are not
+           known when it was refused, and none when it is ill-formed */
+        if (!hold_ill_formed)
+            note_unknown_scope(current_scope);
+        return;
+    }
     if (declaration.is(SyntaxKind::UsingDeclaration,
                        SyntaxKind::NamespaceAliasDefinition)) {
         /* the names they bring into the scope: each using-declarator's
