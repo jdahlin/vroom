@@ -3102,7 +3102,7 @@ class SemanticAnalysis
     /* OPTIMIZATION: the prefix's thread_local variables, found once: each
        translation unit's lowering looks for them (no later declaration
        makes another of the prefix's entities one) */
-    OwnedArray<EntityIndex> prefix_thread_locals;
+    OwnedArray<sema::Declared> prefix_thread_locals;
     void note_inert_candidates();
     void note_prefix_end(size_t token_count, bool lazy)
     {
@@ -3115,7 +3115,7 @@ class SemanticAnalysis
         for (uint32_t i = 1; i < prefix_entities; i++) {
             const Entity &x = entities[EntityIndex{i}];
             if (x.kind == Entity::Kind::Variable && x.c11_thread_local)
-                prefix_thread_locals.append(EntityIndex{i});
+                prefix_thread_locals.append(declared_of(EntityIndex{i}));
         }
     }
     /* all: the project's templates too, not only the system headers'
@@ -3386,7 +3386,7 @@ class SemanticAnalysis
     size_t declaration_refusals = 0;
     /* scopes the declaration being analysed left with names not all known
        (unknown_names): it gives them their reason when it is refused */
-    OwnedArray<EntityIndex> unknown_scopes_pending;
+    OwnedArray<sema::Scope> unknown_scopes_pending;
     OwnedArray<UnsupportedConstruct> body_failures;
     /* the strings entity::target_features names, each NUL-terminated */
     OwnedBuffer target_strings;
@@ -3451,7 +3451,7 @@ class SemanticAnalysis
     OwnedArray<sema::Base> class_bases;
     /* the virtual base subobjects of the classes
        (entity::first_virtual_base) */
-    OwnedArray<EntityIndex> class_virtual_bases;
+    OwnedArray<sema::Base> class_virtual_bases;
     /* the classes of the vbase offsets of the virtual tables
        (dynamic_class::first_vbase_entry) */
     OwnedArray<sema::Class> vbase_entries;
@@ -9891,7 +9891,7 @@ class SemanticAnalysis
     OwnedArray<PackPatternType> pack_pattern_types;
     /* the written patterns of pack expansions that name a member of a
        dependent type (typename N::value_type): a non-deduced context */
-    OwnedArray<EntityIndex> non_deduced_pack_patterns;
+    OwnedArray<sema::Declared> non_deduced_pack_patterns;
     QualifiedType
     structured_pack_pattern(sema::Declared written_declared) const;
     /* its types, each once, in the order first written; or dependent */
@@ -10392,7 +10392,7 @@ class SemanticAnalysis
     void complete_static_member_array(sema::Declared e_declared);
     /* the member enumerations of implicit specializations that an explicit
        specialization defined ([temp.expl.spec]/1.7) */
-    OwnedArray<EntityIndex> explicitly_specialized_enumerations;
+    OwnedArray<sema::Declared> explicitly_specialized_enumerations;
     /* [temp.inst]/3: "The implicit instantiation of a class template
        specialization causes ... the implicit instantiation of the
        definitions of unscoped member enumerations": a scoped one defined in
