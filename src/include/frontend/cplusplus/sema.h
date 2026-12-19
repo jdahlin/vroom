@@ -5323,12 +5323,13 @@ class SemanticAnalysis
         /* a functional cast of a placeholder for a deduced class type,
            C(e...): the class template (cast: the postfix-expression's
            node), which cv <type> names alone */
-        EntityIndex placeholder = 0;
+        Optional<sema::Declared> placeholder;
     };
     OwnedArray<WrittenBinding> written_bindings;
     /* the class template (an alias template too, with alias) that x, a
        name or N::name, names alone; 0 for any other */
-    EntityIndex placeholder_template_named(SyntaxElement x, bool alias = false);
+    Optional<sema::Declared> placeholder_template_named(SyntaxElement x,
+                                                        bool alias = false);
     OwnedArray<EnableIfTerm> enable_if_terms;
     OwnedArray<EnableIfCondition> enable_if_chains;
     /* (also: bindings of the caller's, which tell the type apart too) */
@@ -11455,7 +11456,8 @@ class SemanticAnalysis
     };
     OwnedArray<BlockFunction> block_functions;
     /* the function around the blocks f is in; no entity when f is none */
-    EntityIndex function_around_block(Optional<sema::Function> f) const;
+    Optional<sema::Declared>
+    function_around_block(Optional<sema::Function> f) const;
     bool predefined_name_text(Optional<sema::Function> f,
                               PredefinedNameForm form, OwnedBuffer &out,
                               TokenIndex at) const;

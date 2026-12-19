@@ -1218,7 +1218,7 @@ bool SemanticAnalysis::note_preferred_names(sema::TemplateName t,
     return !found_names.empty();
 }
 
-EntityIndex
+Optional<sema::Declared>
 SemanticAnalysis::function_around_block(Optional<sema::Function> f) const
 {
     /* (a nested block's record follows the one around it, so one walk
@@ -1229,7 +1229,7 @@ SemanticAnalysis::function_around_block(Optional<sema::Function> f) const
             at = block_functions[i - 1].outer;
     if (at == index_of(f))
         return {};
-    return at;
+    return declared_or_none(at);
 }
 
 bool SemanticAnalysis::predefined_name_text(Optional<sema::Function> f,
@@ -1252,8 +1252,9 @@ bool SemanticAnalysis::predefined_name_text(Optional<sema::Function> f,
         return true;
     /* [ext.clang] blocks: clang's name in a block is the function's around it,
        then "_block_invoke" */
-    if (EntityIndex outer = function_around_block(f)) {
-        if (!predefined_name_text(function_or_none(outer), form, out, at))
+    if (Optional<sema::Declared> outer = function_around_block(f)) {
+        if (!predefined_name_text(function_or_none(index_of(outer)), form, out,
+                                  at))
             return false;
         common::buffer_append(out.get(), "_block_invoke", 13);
         return true;
@@ -1366,8 +1367,9 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
         form = PredefinedNameForm::Pretty;
     EntityIndex f = index_of(function_state.function);
     EntityIndex named = f;
-    if (EntityIndex outer = function_around_block(function_or_none(f)))
-        named = outer;
+    if (Optional<sema::Declared> outer =
+            function_around_block(function_or_none(f)))
+        named = index_of(outer);
     if (f && form == PredefinedNameForm::Pretty &&
         !keep_pretty_function(function_of(named)))
         return not_supported_because(current_declaration, "ext.clang",

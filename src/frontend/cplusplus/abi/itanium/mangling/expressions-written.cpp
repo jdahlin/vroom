@@ -474,7 +474,7 @@ bool ItaniumMangler::template_args_of_written(SyntaxElement id, bool &dependent)
                          written_first, written_count)) {
                     const auto &b = binding;
                     if (b.placeholder && b.cast == ar.index().index())
-                        named_template = b.placeholder;
+                        named_template = analysis.index_of(b.placeholder);
                 }
                 if (named_template) {
                     if (!template_template_arg(
@@ -965,7 +965,7 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
             if (!b.placeholder || b.cast != whole.index().index())
                 continue;
             enc.write(Terminal::CvCast);
-            if (!template_template_arg(analysis.declared_of(b.placeholder), 0))
+            if (!template_template_arg(b.placeholder.value(), 0))
                 return written_form(false);
             return written_form(
                 cast_arguments_of_written(parenthesized.arguments));
