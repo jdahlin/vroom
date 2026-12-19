@@ -118,7 +118,7 @@ bool SemanticAnalysis::bound_pack_is_dependent(sema::Declared e) const
 
 /* [temp.arg.template]/1: the name of the class or alias template a
    template_name argument gives, or none */
-EntityIndex
+Optional<sema::Declared>
 SemanticAnalysis::template_name_of_argument(const TemplateArgument &a) const
 {
     EntityIndex e = entity_index_in(a.value);
@@ -129,7 +129,7 @@ SemanticAnalysis::template_name_of_argument(const TemplateArgument &a) const
         const FunctionTemplate &t =
             function_templates[TemplateRef::from_number(r)];
         if (t.entity == e && (t.is_class || t.is_alias) && !t.primary)
-            return t.name;
+            return declared_or_none(t.name);
     }
     return {};
 }
@@ -192,8 +192,9 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
             } else if (x.kind == TemplateArgument::KindT::TemplateName) {
                 /* [temp.arg.template]/1: the class or alias template's
                    name, as a parameter's that is no pack */
-                if (EntityIndex named = template_name_of_argument(x))
-                    elements.append(named);
+                if (Optional<sema::Declared> named =
+                        template_name_of_argument(x))
+                    elements.append(named->index());
                 continue;
             } else if (x.kind == TemplateArgument::KindT::Pack &&
                        x.count == UINT32_MAX && x.template_entity) {
@@ -227,11 +228,12 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
     }
     if (a.kind == TemplateArgument::KindT::TemplateName) {
         /* [temp.arg.template]: the class or alias template's name */
-        if (EntityIndex named = template_name_of_argument(a)) {
-            entity_table.bind(scope, name, named);
+        if (Optional<sema::Declared> named = template_name_of_argument(a)) {
+            entity_table.bind(scope, name, named.value());
             if (is_template_template_parameter(declared_of(parameter)))
-                bound_template_templates.append(
-                    {.name = name, .target = named, .parameter = parameter});
+                bound_template_templates.append({.name = name,
+                                                 .target = named.value(),
+                                                 .parameter = parameter});
         }
         return;
     }
