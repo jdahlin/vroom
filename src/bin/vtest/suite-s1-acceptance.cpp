@@ -463,17 +463,22 @@ char *judge_selection(Context *c)
         const char *arguments;
         const char *header;
     };
-    static constexpr std::array<Row, 4> rows = {
-        {{.arguments = "", .header = "probe-outcomes: 9 collected"},
-         {.arguments = "-k fail", .header = "probe-outcomes: 2 collected"},
-         {.arguments = "-k 'pass-1 or fail-2'",
+    static constexpr std::array<Row, 6> rows = {
+        {{.arguments = "probe-outcomes",
+          .header = "probe-outcomes: 9 collected"},
+         {.arguments = "probe-outcomes -k fail",
           .header = "probe-outcomes: 2 collected"},
-         {.arguments = "-k nonesuch",
-          .header = "probe-outcomes: 0 collected"}}};
+         {.arguments = "probe-outcomes -k 'pass-1 or fail-2'",
+          .header = "probe-outcomes: 2 collected"},
+         {.arguments = "probe-outcomes -k nonesuch",
+          .header = "probe-outcomes: 0 collected"},
+         {.arguments = "probe-params::transition",
+          .header = "probe-params: 4 collected"},
+         {.arguments = "probe-params::transition[legacy]",
+          .header = "probe-params: 1 collected"}}};
     for (const Row &row : rows) {
-        shell(text_format(
-            "cd '%s' && '%s' probe-outcomes --collect-only %s > '%s' 2>&1",
-            c->host->source_root, self, row.arguments, list));
+        shell(text_format("cd '%s' && '%s' %s --collect-only > '%s' 2>&1",
+                          c->host->source_root, self, row.arguments, list));
         size_t length = 0;
         char *text = file_text(list, &length);
         if (!text || strncmp(text, row.header, strlen(row.header)))
@@ -675,7 +680,7 @@ char *judge_cli(Context *c)
     }
     /* review of the PR: a directory that selects many suites, the fail-fast of isolated mode, `--replay`'s operand, one
        archive directory per suite of a session */
-    static constexpr std::array<Row, 17> rows = {
+    static constexpr std::array<Row, 18> rows = {
         {{.arguments = "--list-runs", .expected = "verify "},
          {.arguments = "diag --verify-each --collect-only",
           .expected = "diag: "},
@@ -694,8 +699,11 @@ char *judge_cli(Context *c)
               "there are no subcommands: `vtest suite` is now `vtest NAME`"},
          {.arguments = "nosuchsuite",
           .expected = "no suite named 'nosuchsuite'"},
+         {.arguments = "probe-outcomes::fail-1 --collect-only",
+          .expected = "probe-outcomes: 1 collected"},
          {.arguments = "probe-outcomes::fail --collect-only",
-          .expected = "probe-outcomes: 2 collected"},
+          .expected =
+              "probe-outcomes: 0 collected"}, /* (an id, not a substring) */
          {.arguments = "probe-outcomes probe-params --collect-only",
           .expected = "--collect-only lists one SUITE"},
          {.arguments = "probe-outcomes -n 2 -k pass-1 --collect-only",

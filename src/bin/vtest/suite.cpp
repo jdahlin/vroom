@@ -668,7 +668,7 @@ int all_main(int argc, char **argv)
     bool selecting =
         false; /* -k: a suite none of whose cases match is deselected, as pytest does, not skipped */
     for (int i = 0; i < passed_on.n; i++)
-        if (!strcmp(passed_on[i], "-k"))
+        if (!strcmp(passed_on[i], "-k") || !strcmp(passed_on[i], "--node"))
             selecting = true;
     double total_time = 0;
     for (int i = 0; i < suites.n; i++)
@@ -976,6 +976,8 @@ int suite_main(int argc, char **argv)
             progress_file_set(argv[++i]);
         else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             o.jobs = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--node") && i + 1 < argc)
+            o.nodes.add() = argv[++i];
         else if (!strcmp(argv[i], "-k") && i + 1 < argc) {
             if (o.filters.n) {
                 fprintf(stderr, "vtest: one -k expression, as pytest's: "

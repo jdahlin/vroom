@@ -699,8 +699,29 @@ bool select_matches(const char *expression, const char *name)
     return select_evaluate(expression, name, nullptr);
 }
 
+/* a pytest node id selects a case named NODE or NODE[params], whatever suite or directory comes before it */
+static bool node_matches(const char *node, const char *name)
+{
+    size_t length = strlen(node);
+    for (const char *at = name; *at; at++) {
+        if (at != name && at[-1] != '/')
+            continue;
+        if (!strncmp(at, node, length) &&
+            (at[length] == 0 || at[length] == '['))
+            return true;
+    }
+    return false;
+}
+
 bool case_selected(const Options &o, const char *name)
 {
+    if (o.nodes.n) {
+        bool listed = false;
+        for (int i = 0; i < o.nodes.n && !listed; i++)
+            listed = node_matches(o.nodes.v[i], name);
+        if (!listed)
+            return false;
+    }
     if (o.replay) { /* the exact ids of the replay file (a rerun of one recorded case) */
         size_t length = 0;
         char *text = file_text(o.replay, &length);

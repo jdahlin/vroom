@@ -250,7 +250,9 @@ struct Options {
         "-fno-PIE";            /* --pie, --pic: the code model of vcc's side */
     const char *level = "-O2"; /* vcc's level; a test's own -O flag wins */
     Array<char *> vflags;      /* more flags for vcc alone */
-    Array<char *> filters;     /* the one -k expression; none: all */
+    Array<char *>
+        nodes; /* --node ID: exact ids (pytest's path::id); none: all */
+    Array<char *> filters; /* the one -k expression; none: all */
     int jobs = 0;
     int timeout_milliseconds = 20000;
     int case_deadline_milliseconds =
