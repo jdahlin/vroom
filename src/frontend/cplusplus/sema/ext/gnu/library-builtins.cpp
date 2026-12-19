@@ -1547,7 +1547,8 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
     }
     if (pointer && x[0].kind == ConstantValue::Kind::Pointer && x[0].count) {
         uint64_t offset = 0, step = 0;
-        EntityIndex e = pointed_variable(state, x[0], offset, step);
+        Optional<sema::Variable> e =
+            pointed_variable(state, x[0], offset, step);
         if (!e) {
             if (!(x[0].first & element_place) &&
                 x[0].first < state.objects.size() &&

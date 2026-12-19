@@ -801,8 +801,9 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
         return Constness::Unknown;
     bool closest = static_cast<bool>(type.integer & 1);
     uint64_t offset = 0, step = 0, end = 0;
-    if (EntityIndex e = pointed_variable(state, pointer, offset, step)) {
-        end = size_of_type(entity_table[e].type);
+    if (Optional<sema::Variable> e =
+            pointed_variable(state, pointer, offset, step)) {
+        end = size_of_type(entity_table[e.value()].type);
         if (closest && pointer.extent && pointer.offset <= pointer.extent &&
             step < end)
             end = offset + (pointer.extent - pointer.offset) * step;
