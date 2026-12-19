@@ -150,8 +150,10 @@ Analysed<EnumeratorValue> EnumerationDefinition::next_value(TokenIndex at)
     /* (none: clang's -Wenum-too-large, a warning: the value wraps in the
        widest unsigned type) */
     if (next.type == FundamentalType::None) {
-        VTRY(r, analysis.extension_used(
-                    DiagnosticId::SemaEnumeratorIncrementTooLarge, at));
+        if (const AnalysisResult r = analysis.extension_used(
+                DiagnosticId::SemaEnumeratorIncrementTooLarge, at);
+            r != AnalysisResult::WellFormed)
+            return r;
         next.type = FundamentalType::UnsignedLongLongInt;
         next.value = integer_wrap(b, next.type,
                                   static_cast<common::UInt128>(next.value));
@@ -271,7 +273,9 @@ AnalysisResult EnumerationDefinition::declare(SyntaxRef n, TokenIndex at,
     previous_type = value.type;
     uint32_t name = analysis.tokens.identifier(at);
     Optional<Declared> hidden = {};
-    VTRY(allowed, check_name(n, at, name, hidden));
+    if (const AnalysisResult allowed = check_name(n, at, name, hidden);
+        allowed != AnalysisResult::WellFormed)
+        return allowed;
     declared.append(make_enumerator(name, value, hidden));
     return AnalysisResult::WellFormed;
 }
@@ -381,8 +385,10 @@ AnalysisResult EnumerationDefinition::finish(bool packed, TokenIndex name_at)
     /* [dcl.enum]/7: "If no integral type can represent all the enumerator
        values, the enumeration is ill-formed." */
     if (!fits) {
-        VTRY(r,
-             analysis.extension_used(DiagnosticId::SemaEnumTooLarge, name_at));
+        if (const AnalysisResult r = analysis.extension_used(
+                DiagnosticId::SemaEnumTooLarge, name_at);
+            r != AnalysisResult::WellFormed)
+            return r;
     }
     return AnalysisResult::WellFormed;
 }
@@ -417,7 +423,11 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
     TokenIndex at, sema::Scope &scope)
 {
     /* "the class or namespace to which the nested-name-specifier refers" */
-    VTRY_VALUE(refers_to, this->nested_name_specifier(nested_name_specifier));
+    const auto refers_to_analysed =
+        this->nested_name_specifier(nested_name_specifier);
+    if (refers_to_analysed.result() != AnalysisResult::WellFormed)
+        return refers_to_analysed.result();
+    const auto &refers_to = refers_to_analysed.value();
     sema::Scope class_or_namespace = refers_to.entity;
 
     LookupResult found =
@@ -473,11 +483,14 @@ SemanticAnalysis::member_access_allowed(TokenIndex t, sema::Declared e,
 {
     if (e.enclosing().class_scope() &&
         (!accessible(e, through) || !accessible_through(e, through))) {
-        VTRY(denied, access_error(t,
-                                  "a private or protected member's name can "
-                                  "be used only by members and friends of "
-                                  "the class in which it is declared",
-                                  "class.access"));
+        if (const AnalysisResult denied =
+                access_error(t,
+                             "a private or protected member's name can "
+                             "be used only by members and friends of "
+                             "the class in which it is declared",
+                             "class.access");
+            denied != AnalysisResult::WellFormed)
+            return denied;
     }
     return AnalysisResult::WellFormed;
 }
@@ -542,9 +555,11 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
             n, "enum.udecl",
             "a using enum without an elaborated-enum-specifier");
     TypeIndex type;
-    VTRY(r, elaborated_enum_specifier(
-                ElaboratedEnumSpecifier(first_element(n.elements(1))),
-                ElaboratedEnumUse::UsingEnumDeclaration, type));
+    if (const AnalysisResult r = elaborated_enum_specifier(
+            ElaboratedEnumSpecifier(first_element(n.elements(1))),
+            ElaboratedEnumUse::UsingEnumDeclaration, type);
+        r != AnalysisResult::WellFormed)
+        return r;
     const struct Type &t = type_table[type];
     if (t.kind != Type::Kind::Enumeration || !t.entity)
         return not_supported_because(
@@ -553,7 +568,9 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
     auto enumeration = as_enumeration(t.entity).value();
     /* [temp.inst]/3: a scoped member enumeration of a specialization,
        defined where its enumerators are named */
-    VTRY(defined, define_member_enumeration(enumeration));
+    if (const AnalysisResult defined = define_member_enumeration(enumeration);
+        defined != AnalysisResult::WellFormed)
+        return defined;
     /* "the type shall have a reachable enum-specifier": an enumeration
        declared only opaquely has not (clang's "is incomplete") */
     if (!enumeration.defined() && !enumeration.properties().abandoned)
@@ -566,11 +583,15 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
         return not_supported_because(
             n, "enum.udecl",
             "a using enum of an enumeration whose definition was not analysed");
-    VTRY(once, using_declared_once(scope, enumeration, UsingTarget::Enumeration,
-                                   n.first_token()));
+    if (const AnalysisResult once = using_declared_once(
+            scope, enumeration, UsingTarget::Enumeration, n.first_token());
+        once != AnalysisResult::WellFormed)
+        return once;
     for (sema::Enumerator enumerator : enumeration.enumerators()) {
-        VTRY(introduced,
-             introduce_using(n, scope, enumerator, n.first_token()));
+        if (const AnalysisResult introduced =
+                introduce_using(n, scope, enumerator, n.first_token());
+            introduced != AnalysisResult::WellFormed)
+            return introduced;
     }
     return AnalysisResult::WellFormed;
 }
@@ -598,15 +619,20 @@ AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t,
             found_as.bound_in->binding(e.name());
         if (binding && !binding_accessible(*binding, found_as.naming,
                                            found_as.reachable_in)) {
-            VTRY(denied,
-                 access_error(t,
-                              "a private or protected member's name can "
-                              "be used only by members and friends of "
-                              "the class in which it is declared",
-                              "class.access"));
+            if (const AnalysisResult denied =
+                    access_error(t,
+                                 "a private or protected member's name can "
+                                 "be used only by members and friends of "
+                                 "the class in which it is declared",
+                                 "class.access");
+                denied != AnalysisResult::WellFormed)
+                return denied;
         }
     } else {
-        VTRY(allowed, member_access_allowed(t, e, found_as.naming));
+        if (const AnalysisResult allowed =
+                member_access_allowed(t, e, found_as.naming);
+            allowed != AnalysisResult::WellFormed)
+            return allowed;
     }
     m.category = ValueCategory::Prvalue;
     m.type = e.type();

@@ -123,10 +123,14 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                                                       TypeIndex &type)
 {
     const EnumParts parts = enum_parts_of(n);
-    EnumHeadMeaning head;
-    VTRY(headed, enum_head(n, parts, head));
-    VTRY(based, enum_base(n, head));
-    VTRY_VALUE(declared, declare_enumeration(n, head));
+    const auto head_analysed = enum_head(n, parts);
+    if (head_analysed.result() != AnalysisResult::WellFormed)
+        return head_analysed.result();
+    const EnumHeadMeaning &head = head_analysed.value();
+    const auto declared_analysed = declare_enumeration(n, head);
+    if (declared_analysed.result() != AnalysisResult::WellFormed)
+        return declared_analysed.result();
+    const auto &declared = declared_analysed.value();
     if (declared.status == DeclaredEnumeration::Status::Unchanged)
         return AnalysisResult::WellFormed;
     type = declared.enumeration.type().unqualified();
@@ -145,9 +149,10 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
  * enum-head-name with or without a nested-name-specifier and attributes that
  * change nothing generated.
  */
-AnalysisResult SemanticAnalysis::enum_head(SyntaxRef n, const EnumParts &parts,
-                                           EnumHeadMeaning &head)
+Analysed<EnumHeadMeaning> SemanticAnalysis::enum_head(SyntaxRef n,
+                                                      const EnumParts &parts)
 {
+    EnumHeadMeaning head;
     /* [dcl.enum]/3: "An opaque-enum-declaration is either a redeclaration
        of an enumeration in the current scope or a declaration of a new
        enumeration": its head and no enumerator-list */
@@ -163,7 +168,10 @@ AnalysisResult SemanticAnalysis::enum_head(SyntaxRef n, const EnumParts &parts,
     /* [dcl.enum]/1's attribute-specifier-seq, one that changes nothing
        generated ([[maybe_unused]], [[deprecated]]) */
     for (SyntaxElement attributes : parts.attributes) {
-        VTRY(r, enum_head_attributes(attributes, head.packed));
+        if (const AnalysisResult r =
+                enum_head_attributes(attributes, head.packed);
+            r != AnalysisResult::WellFormed)
+            return r;
     }
     if (parts.unexpected)
         return not_supported_because(n, "dcl.enum",
@@ -171,7 +179,11 @@ AnalysisResult SemanticAnalysis::enum_head(SyntaxRef n, const EnumParts &parts,
     if (!head.opaque && !parts.braced)
         return not_supported_because(
             n, "dcl.enum", "an enum-specifier with no enumerator braces");
-    return AnalysisResult::WellFormed;
+    const auto fixed = enum_base(n, head);
+    if (fixed.result() != AnalysisResult::WellFormed)
+        return fixed.result();
+    head.fixed = fixed.value();
+    return head;
 }
 
 /*
@@ -180,10 +192,12 @@ AnalysisResult SemanticAnalysis::enum_head(SyntaxRef n, const EnumParts &parts,
  * type is said to be fixed."  /2: "The type-specifier-seq of an enum-base
  * shall name an integral type; any cv-qualification is ignored."
  */
-AnalysisResult SemanticAnalysis::enum_base(SyntaxRef n, EnumHeadMeaning &head)
+Analysed<Optional<FundamentalType>>
+SemanticAnalysis::enum_base(SyntaxRef n, const EnumHeadMeaning &head)
 {
+    Optional<FundamentalType> fixed;
     if (head.scoped)
-        head.fixed = FundamentalType::Int;
+        fixed = FundamentalType::Int;
     if (head.base) {
         TypeSpecifierSeq seq = head.base.type_specifier_seq();
         if (head.base.size() != 2 || !seq)
@@ -191,7 +205,9 @@ AnalysisResult SemanticAnalysis::enum_base(SyntaxRef n, EnumHeadMeaning &head)
                                          "an enum-base of an unexpected shape");
         Specified s;
         placeholder_forbidden = "in an enum-base";
-        VTRY(r, decl_specifier_seq(seq, s, true));
+        if (const AnalysisResult r = decl_specifier_seq(seq, s, true);
+            r != AnalysisResult::WellFormed)
+            return r;
         if (!s.has_type)
             return not_supported_because(n, "dcl.enum",
                                          "an enum-base that names no type");
@@ -219,9 +235,9 @@ AnalysisResult SemanticAnalysis::enum_base(SyntaxRef n, EnumHeadMeaning &head)
                               "name an integral type",
                               "dcl.enum");
         }
-        head.fixed = fundamental_of(named);
+        fixed = fundamental_of(named);
     }
-    return AnalysisResult::WellFormed;
+    return fixed;
 }
 
 /*
@@ -237,8 +253,10 @@ SemanticAnalysis::enum_declaration_scope(const EnumHeadMeaning &head,
     if (defining_class)
         home = scope_of(defining_class);
     if (head.qualifier) {
-        VTRY(previously, enumeration_previously_declared(
-                             head.qualifier, head.name, head.name_at, home));
+        if (const AnalysisResult previously = enumeration_previously_declared(
+                head.qualifier, head.name, head.name_at, home);
+            previously != AnalysisResult::WellFormed)
+            return previously;
     }
     return AnalysisResult::WellFormed;
 }
@@ -356,7 +374,9 @@ SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head)
 {
     DeclaredEnumeration declared;
     sema::Scope home;
-    VTRY(scoped_in, enum_declaration_scope(head, home));
+    if (const AnalysisResult scoped_in = enum_declaration_scope(head, home);
+        scoped_in != AnalysisResult::WellFormed)
+        return scoped_in;
     sema::PriorDeclaration prior;
     if (head.name)
         prior = home.prior_declaration(head.name);
@@ -366,7 +386,10 @@ SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head)
     if (previous && (head.opaque || !previous->defined())) {
         if (is_gnu_opaque_redeclaration(head, previous.value()))
             return declared;
-        VTRY(checked, check_enumeration_redeclaration(head, previous.value()));
+        if (const AnalysisResult checked =
+                check_enumeration_redeclaration(head, previous.value());
+            checked != AnalysisResult::WellFormed)
+            return checked;
         declaring(previous.value()).redeclare();
         declared.enumeration = previous.value();
         declared.status = DeclaredEnumeration::Status::Redeclared;
@@ -432,10 +455,10 @@ bool SemanticAnalysis::defer_enumerator_list(SyntaxRef n,
  * attribute-specifier-seq that appertains to it) and, after =, its
  * constant-expression.
  */
-AnalysisResult SemanticAnalysis::enumerator_syntax(SyntaxRef n,
-                                                   SyntaxElement definition,
-                                                   EnumeratorSyntax &syntax)
+Analysed<EnumeratorSyntax>
+SemanticAnalysis::enumerator_syntax(SyntaxRef n, SyntaxElement definition)
 {
+    EnumeratorSyntax syntax;
     SyntaxElement id = definition;
     if (definition.is(SyntaxKind::EnumeratorDefinition)) {
         EnumeratorWithValueValued valued =
@@ -463,7 +486,7 @@ AnalysisResult SemanticAnalysis::enumerator_syntax(SyntaxRef n,
         return not_supported_because(n, "dcl.enum",
                                      "an enumerator that is no identifier");
     syntax.at = id.token();
-    return AnalysisResult::WellFormed;
+    return syntax;
 }
 
 /*
@@ -472,14 +495,18 @@ AnalysisResult SemanticAnalysis::enumerator_syntax(SyntaxRef n,
  * converted constant expression of it, which the definition checks), its
  * value and the type it has.
  */
-AnalysisResult SemanticAnalysis::enumerator_initializer(
-    SyntaxRef n, SyntaxElement init, common::Int128 &value,
-    FundamentalType &type, Optional<FundamentalType> fixed)
+Analysed<sema::EnumeratorValue>
+SemanticAnalysis::enumerator_initializer(SyntaxRef n, SyntaxElement init,
+                                         Optional<FundamentalType> fixed)
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     ExpressionMeaning m;
-    VTRY(r, expression(init, m));
-    VTRY_SET(r, operand_value(node_of(init), m));
+    AnalysisResult r = expression(init, m);
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    r = operand_value(node_of(init), m);
+    if (r != AnalysisResult::WellFormed)
+        return r;
     /* "If the expression has unscoped enumeration type, the enumerator has
        the underlying type of that enumeration type" */
     /* [conv]/5, [expr.const]/8 of C++14: an expression of class type where an
@@ -494,15 +521,20 @@ AnalysisResult SemanticAnalysis::enumerator_initializer(
            of them */
         bool converted = false;
         if (fixed) {
-            VTRY(c, conversion_function_call(
+            if (const AnalysisResult c =
+                    conversion_function_call(
                         n, m,
                         QualifiedType::make(type_table.fundamental(*fixed),
                                             cv_none),
                         false)
-                        .into(converted));
+                        .into(converted);
+                c != AnalysisResult::WellFormed)
+                return c;
         }
         if (!converted) {
-            VTRY_SET(r, switch_class_condition(n, m));
+            r = switch_class_condition(n, m);
+            if (r != AnalysisResult::WellFormed)
+                return r;
         }
     }
     /* [dcl.enum]/6: the enumeration is incomplete in its own enumerator-list
@@ -534,13 +566,15 @@ AnalysisResult SemanticAnalysis::enumerator_initializer(
                                    "dcl.enum");
     }
     bool constant = false;
-    VTRY_SET(r, integral_constant_expression(n, m, constant));
+    r = integral_constant_expression(n, m, constant);
+    if (r != AnalysisResult::WellFormed)
+        return r;
     fold_reinterpreted_integer(m, constant);
     if (!constant)
         return not_a_constant_expression(n);
-    type = fundamental_of(m.type);
-    value = integer_value(b, type, m.value);
-    return AnalysisResult::WellFormed;
+    const FundamentalType type = fundamental_of(m.type);
+    return sema::EnumeratorValue{.value = integer_value(b, type, m.value),
+                                 .type = type};
 }
 
 /*
@@ -556,17 +590,14 @@ SemanticAnalysis::enumerator_value(SyntaxRef n,
 {
     if (!syntax.has_initializer)
         return definition.next_value(syntax.at);
-    common::Int128 given = 0;
-    FundamentalType given_type = FundamentalType::None;
-    AnalysisResult evaluated =
-        enumerator_initializer(n, syntax.initializer, given, given_type,
-                               definition.fixed_underlying());
-    if (evaluated == AnalysisResult::Unsupported)
+    const Analysed<sema::EnumeratorValue> given = enumerator_initializer(
+        n, syntax.initializer, definition.fixed_underlying());
+    if (given.result() == AnalysisResult::Unsupported)
         return definition.unknown_value();
-    if (evaluated != AnalysisResult::WellFormed)
-        return evaluated;
-    return definition.converted_value(first_token(syntax.initializer), given,
-                                      given_type);
+    if (given.result() != AnalysisResult::WellFormed)
+        return given.result();
+    return definition.converted_value(first_token(syntax.initializer),
+                                      given.value().value, given.value().type);
 }
 
 /*
@@ -614,10 +645,18 @@ SemanticAnalysis::enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
     sema::EnumerationDefinition definition =
         enumeration.begin_definition(*this);
     for (SyntaxElement item : enumerators) {
-        EnumeratorSyntax syntax;
-        VTRY(parsed, enumerator_syntax(n, item, syntax));
-        VTRY_VALUE(value, enumerator_value(n, definition, syntax));
-        VTRY(added, definition.declare(n, syntax.at, value));
+        const auto syntax_analysed = enumerator_syntax(n, item);
+        if (syntax_analysed.result() != AnalysisResult::WellFormed)
+            return syntax_analysed.result();
+        const EnumeratorSyntax &syntax = syntax_analysed.value();
+        const auto value_analysed = enumerator_value(n, definition, syntax);
+        if (value_analysed.result() != AnalysisResult::WellFormed)
+            return value_analysed.result();
+        const auto &value = value_analysed.value();
+        if (const AnalysisResult added =
+                definition.declare(n, syntax.at, value);
+            added != AnalysisResult::WellFormed)
+            return added;
     }
     return definition.finish(head.packed, head.name_at);
 }
@@ -677,7 +716,10 @@ AnalysisResult SemanticAnalysis::elaborated_enum_specifier(
     } else if (identifier) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
            name lookup "ignoring any non-type names" */
-        VTRY_VALUE(q, nested_name_specifier(qualifier));
+        const auto q_analysed = nested_name_specifier(qualifier);
+        if (q_analysed.result() != AnalysisResult::WellFormed)
+            return q_analysed.result();
+        const auto &q = q_analysed.value();
         TokenIndex t = identifier.token();
         LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
                                               LookupFilter::Types);
@@ -702,7 +744,9 @@ AnalysisResult SemanticAnalysis::elaborated_enum_specifier(
                 n, "basic.lookup.elab",
                 "a qualified elaborated enum name that was not found");
         e = found.entity;
-        VTRY(allowed, member_access_allowed(t, e.value()));
+        if (const AnalysisResult allowed = member_access_allowed(t, e.value());
+            allowed != AnalysisResult::WellFormed)
+            return allowed;
     } else {
         return not_supported_because(
             n, "dcl.type.elab",

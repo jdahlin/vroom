@@ -8370,11 +8370,11 @@ class SemanticAnalysis
     /* [dcl.enum]/1: the steps of an enum-specifier: its enum-head, the
        enumeration it declares and its enumerator-list */
     AnalysisResult enum_specifier_rules(SyntaxRef n, TypeIndex &type);
-    AnalysisResult enum_head(SyntaxRef n, const EnumParts &parts,
-                             EnumHeadMeaning &head);
+    Analysed<EnumHeadMeaning> enum_head(SyntaxRef n, const EnumParts &parts);
     /* [dcl.enum]/5: the underlying type of the enum-base, or the fixed one of
        a scoped enumeration */
-    AnalysisResult enum_base(SyntaxRef n, EnumHeadMeaning &head);
+    Analysed<Optional<FundamentalType>> enum_base(SyntaxRef n,
+                                                  const EnumHeadMeaning &head);
     /* [dcl.enum]/3, /4, /11: the scope the enumeration is declared in */
     AnalysisResult enum_declaration_scope(const EnumHeadMeaning &head,
                                           sema::Scope &home);
@@ -8396,12 +8396,11 @@ class SemanticAnalysis
     AnalysisResult enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
                                    const OwnedArray<SyntaxElement> &enumerators,
                                    sema::Enumeration enumeration);
-    AnalysisResult enumerator_syntax(SyntaxRef n, SyntaxElement definition,
-                                     EnumeratorSyntax &syntax);
-    AnalysisResult enumerator_initializer(SyntaxRef n, SyntaxElement init,
-                                          common::Int128 &value,
-                                          FundamentalType &type,
-                                          Optional<FundamentalType> fixed);
+    Analysed<EnumeratorSyntax> enumerator_syntax(SyntaxRef n,
+                                                 SyntaxElement definition);
+    Analysed<sema::EnumeratorValue>
+    enumerator_initializer(SyntaxRef n, SyntaxElement init,
+                           Optional<FundamentalType> fixed);
     Analysed<sema::EnumeratorValue>
     enumerator_value(SyntaxRef n, sema::EnumerationDefinition &definition,
                      const EnumeratorSyntax &syntax);
