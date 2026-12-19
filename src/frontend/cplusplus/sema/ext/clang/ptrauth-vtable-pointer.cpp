@@ -87,6 +87,10 @@ AnalysisResult SemanticAnalysis::ptrauth_vtable_attributes(SyntaxElement c,
     attributes_of(c, attributes);
     AnalysisResult r = AnalysisResult::WellFormed;
     for (SyntaxElement a : attributes) {
+        /* (a specifier mixing policies with other attributes: only the
+           policies are checked here) */
+        if (!ptrauth_vtable_attribute(a))
+            continue;
         count++;
         r = worse(r, ptrauth_vtable_arguments(a));
     }
@@ -99,6 +103,7 @@ AnalysisResult SemanticAnalysis::ptrauth_vtable_arguments(SyntaxElement a)
     /* the arguments: the tokens of the attribute-argument-clause between
        its parentheses, split at the commas outside brackets */
     OwnedArray<TokenIndex> first, last;
+    bool trailing_comma = false;
     if (a.size() == 2) {
         SyntaxElement clause = last_element(a.elements());
         TokenIndex open = clause.first_token(), close = clause.end_token();
@@ -130,9 +135,15 @@ AnalysisResult SemanticAnalysis::ptrauth_vtable_arguments(SyntaxElement a)
         if (start < close) {
             first.append(start);
             last.append(close);
+        } else if (!first.empty()) {
+            /* (a comma and nothing after it: an empty argument) */
+            trailing_comma = true;
         }
     }
     TokenIndex at = a.first_token();
+    if (trailing_comma)
+        return ill_formed_at_token(last[last.size() - 1], "expected expression",
+                                   "ext.clang");
     if (first.size() < 3)
         return ill_formed_at_token(at,
                                    "'clang::ptrauth_vtable_pointer' attribute "
@@ -192,8 +203,13 @@ AnalysisResult SemanticAnalysis::ptrauth_vtable_arguments(SyntaxElement a)
     TokenIndex next = first[3];
     next++;
     if (next == last[3] &&
-        tokens[first[3]].literal == LiteralKind::IntegerLiteral)
+        tokens[first[3]].literal == LiteralKind::IntegerLiteral) {
+        /* clang reads the discriminator as a 32-bit value */
+        if (literal_value(first[3]).value > UINT32_MAX)
+            return ill_formed_at_token(
+                first[3], "invalid custom discrimination", "ext.clang");
         return AnalysisResult::WellFormed;
+    }
     if (next == last[3] && tokens[first[3]].kind == TokenKind::Identifier &&
         !entity_table.find(current_scope, tokens.identifier(first[3])))
         return ill_formed_at_token(first[3], "invalid custom discrimination",

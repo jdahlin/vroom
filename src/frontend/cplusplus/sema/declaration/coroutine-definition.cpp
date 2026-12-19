@@ -246,6 +246,10 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
         bool ambiguous = false;
         promise_name = declared_or_none(class_member_lookup(
             traits_class.value(), name_of(tokens, "promise_type"), ambiguous));
+        /* (two bases declaring different promise_types: the lookup is
+           ill-formed) */
+        if (ambiguous)
+            promise_name = {};
     }
     if (!promise_name ||
         (entity_table[promise_name].kind != Entity::Kind::TypedefName &&
@@ -654,6 +658,8 @@ AnalysisResult SemanticAnalysis::await_of(SyntaxRef n, TokenIndex at,
     /* o: "determined by enumerating the applicable operator co_await
        functions for an argument a ([over.match.oper]), and choosing the
        best one through overload resolution"; no viable one: a */
+    /* (the operand as given: its call is checked for throwing too) */
+    const SemanticIndex operand_call = a.node;
     {
         OwnedArray<SyntaxElement> syntax;
         syntax.append(SyntaxElement());
@@ -678,6 +684,8 @@ AnalysisResult SemanticAnalysis::await_of(SyntaxRef n, TokenIndex at,
                                   "await-ready is the expression "
                                   "e.await_ready()",
                                   "expr.await", ready));
+    /* (contextual_bool may replace the node by a conversion call) */
+    const SemanticIndex ready_call = ready.node;
     VTRY(r2, contextual_bool(n, ready));
     OwnedArray<ExpressionMeaning> handle;
     /* (h is a prvalue in clang's: an xvalue binds where it does) */
@@ -695,10 +703,18 @@ AnalysisResult SemanticAnalysis::await_of(SyntaxRef n, TokenIndex at,
        std::coroutine_handle<Z> for some type Z" */
     FundamentalType kind = fundamental_of(suspend.type);
     Optional<sema::Class> returned = class_of_operand(suspend.type);
+    /* (a specialization of the std::coroutine_handle template: the one
+       startup made the handle h from) */
+    Optional<sema::Class> own_handle =
+        class_of_operand(entity_table[function_state.handle].type);
     bool handle_result =
-        returned && named(declared_of(returned->index()), "coroutine_handle");
-    if (kind != FundamentalType::Void && kind != FundamentalType::Bool &&
-        !handle_result)
+        returned && own_handle &&
+        index_of(specialized_template(returned->index())) &&
+        index_of(specialized_template(returned->index())) ==
+            index_of(specialized_template(own_handle->index()));
+    if (suspend.category != ValueCategory::Prvalue ||
+        (kind != FundamentalType::Void && kind != FundamentalType::Bool &&
+         !handle_result))
         return ill_formed(n,
                           "await-suspend shall be a prvalue of type void, "
                           "bool, or std::coroutine_handle<Z> for some type Z",
@@ -713,8 +729,8 @@ AnalysisResult SemanticAnalysis::await_of(SyntaxRef n, TokenIndex at,
     if (!final_point)
         return AnalysisResult::WellFormed;
     bool throwing = false;
-    for (SemanticIndex call :
-         std::array{a.node, ready.node, suspend.node, m.node}) {
+    for (SemanticIndex call : std::array{operand_call, a.node, ready_call,
+                                         ready.node, suspend.node, m.node}) {
         Optional<bool> t = call_may_throw(call);
         if (!t)
             return not_supported_because(

@@ -295,7 +295,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     void define_static_locals(SemanticIndex n);
     void static_local_symbols(const SemanticNode &n);
     void define_static_locals_in(SemanticIndex n);
-    bool direct_declined(sema::Declared e, const char *why, TokenIndex at);
+    bool direct_declined(Optional<sema::Declared> e, const char *why,
+                         TokenIndex at);
     codegen::SymbolIndex symbol_of(sema::Declared e) override;
     void keep_symbol(codegen::SymbolIndex s) override;
     bool has_rtti() const override

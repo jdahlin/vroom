@@ -5038,6 +5038,10 @@ class SemanticAnalysis
     AnalysisResult coroutine_finish(SyntaxRef definition);
     bool module_keyword_seen();
     bool module_keyword_scanned = false, module_interface_found = false;
+    /* where the interface unit's module-declaration is, and the private
+       module fragment's (module_private_found) */
+    TokenIndex module_interface_at, module_private_at;
+    bool module_private_found = false;
     /* an export-declaration's declarations are analysed */
     bool exporting = false;
     AnalysisResult export_declaration(SyntaxRef d);

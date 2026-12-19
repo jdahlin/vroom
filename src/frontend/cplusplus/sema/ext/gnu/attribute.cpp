@@ -1009,7 +1009,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             continue;
         }
         /* clang: "'internal_linkage' attribute takes no arguments" */
-        if (rule->flag == GnuFlag::InternalLinkage && count > 1)
+        if (rule->flag == GnuFlag::InternalLinkage && count > 3)
             return ill_formed(at,
                               "an internal_linkage attribute takes no "
                               "arguments",
@@ -1169,6 +1169,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                 at, "ext.gnu",
                 "a property attribute without get=NAME or put=NAME alone");
         if (count > 1 && rule->flag && rule->flag != GnuFlag::MsProperty &&
+            !(rule->flag == GnuFlag::InternalLinkage && count == 3) &&
             rule->flag != GnuFlag::PassObjectSize)
             return not_supported_because(at, "ext.gnu",
                                          "an argument on a GNU attribute that "
@@ -1715,7 +1716,8 @@ SemanticAnalysis::refuse_unapplied_attributes(SyntaxRef at,
         GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Weak |
         GnuFlag::Used | GnuFlag::Section | GnuFlag::Packed | GnuFlag::Aligned |
         GnuFlag::Mode | GnuFlag::VectorSize | GnuFlag::Constructor |
-        GnuFlag::Destructor | GnuFlag::Cleanup | GnuFlag::WeakImport;
+        GnuFlag::Destructor | GnuFlag::Cleanup | GnuFlag::WeakImport |
+        GnuFlag::WeakRef | GnuFlag::Alias;
     if (g.gnu_flags.any(unapplied) || g.section || g.aligned)
         return not_supported_because(
             at, "ext.gnu",

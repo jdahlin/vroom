@@ -460,6 +460,14 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
         return Constness::NotConstant;
     if (f == FundamentalType::None)
         return Constness::Unknown;
+    /* (memcmp compares the bytes of both objects: elements of another type
+       in the second are no constant, as clang's) */
+    if (op == BuiltinStringOp::Memcmp || op == BuiltinStringOp::Wmemcmp) {
+        QualifiedType other = semantics[nodes[1]].type;
+        if (is_pointer(other) &&
+            fundamental_of(type_table[other.unqualified()].operand) != f)
+            return Constness::NotConstant;
+    }
     unsigned width = integer_bits(tokens.files.behavior, f);
     if (narrow && width != 8)
         return Constness::Unknown;
