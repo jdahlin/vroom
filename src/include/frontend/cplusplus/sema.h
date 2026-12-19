@@ -12123,10 +12123,10 @@ class SemanticAnalysis
        currently being defined (defining_class) in its member-specification
        are left incomplete until defining_class finishes its layout */
     struct DeferredClassInstantiation {
-        EntityIndex owner = 0;
+        Optional<sema::Scope> owner;
         SyntaxRef at = 0;
         uint32_t index = 0;
-        EntityIndex specialization = 0;
+        Optional<sema::Declared> specialization;
     };
     OwnedArray<DeferredClassInstantiation> deferred_class_instantiations;
     /* [temp.inst]/2: member classes of specializations that cannot be

@@ -881,8 +881,9 @@ AnalysisResult SemanticAnalysis::instantiate_class(
             if (defining_class && !self && !entity_table[arg.entity].defined)
                 for (const DeferredClassInstantiation &d :
                      deferred_class_instantiations)
-                    self |= d.specialization == arg.entity &&
-                            d.owner == scope_of(defining_class);
+                    self |= d.specialization == declared_or_none(arg.entity) &&
+                            d.owner &&
+                            d.owner.value() == scope_of(defining_class);
             incomplete_argument |= self || member_return_type;
             defining_argument |= self;
         }
@@ -961,7 +962,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                     .owner = scope_of(defining_class),
                     .at = at,
                     .index = k,
-                    .specialization = index_of(c)});
+                    .specialization = c});
         }
         /* named again where no complete type is needed: the use that needs
            it defines it (complete_instantiation) */
@@ -1053,7 +1054,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                 DeferredClassInstantiation{.owner = scope_of(defining_class),
                                            .at = at,
                                            .index = index,
-                                           .specialization = index_of(c)});
+                                           .specialization = c});
         return AnalysisResult::WellFormed;
     }
     return define_class_outside(at, index, c);
