@@ -62,10 +62,10 @@ sema::Scope SemanticAnalysis::common_namespace(sema::Scope a,
  * class or enumeration (entity::hidden_type) for the lookups that ignore
  * non-type names.
  */
-VNOINLINE EntityIndex
+VNOINLINE Optional<sema::Declared>
 SemanticAnalysis::using_hidden_type_of(sema::Scope scope, uint32_t name) const
 {
-    EntityIndex hidden = {};
+    Optional<sema::Declared> hidden = {};
     for (const UsingHiddenType &u : using_hidden_types)
         if (u.scope == scope && u.name == name)
             hidden = u.hidden;
@@ -99,18 +99,19 @@ SemanticAnalysis::declared_in(sema::Scope scope, uint32_t name,
                          kind == Entity::Kind::Enumeration ||
                          kind == Entity::Kind::TypedefName;
     const bool is_namespace_name = kind == Entity::Kind::NamespaceEntity;
-    EntityIndex hidden = e.entity().details().hidden_type;
+    Optional<sema::Declared> hidden =
+        declared_or_none(e.entity().details().hidden_type);
     if (!hidden && !is_type && !is_namespace_name)
         hidden = using_hidden_type_of(scope, name);
     switch (filter) {
     case LookupFilter::Types:
         if (is_type)
             return e;
-        return declared_or_none(hidden);
+        return hidden;
     case LookupFilter::Scopes:
         if (is_type || is_namespace_name)
             return e;
-        return declared_or_none(hidden);
+        return hidden;
     case LookupFilter::Namespaces:
         if (is_namespace_name)
             return e;

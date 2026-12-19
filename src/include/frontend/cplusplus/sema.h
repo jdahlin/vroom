@@ -9400,7 +9400,8 @@ class SemanticAnalysis
         uint32_t name = 0;
     };
     OwnedArray<UsingHiddenType> using_hidden_types;
-    EntityIndex using_hidden_type_of(sema::Scope scope, uint32_t name) const;
+    Optional<sema::Declared> using_hidden_type_of(sema::Scope scope,
+                                                  uint32_t name) const;
     AnalysisResult using_function_conflict(TokenIndex id, sema::Declared prior,
                                            sema::Scope scope, Entity::Kind kind,
                                            QualifiedType type);
