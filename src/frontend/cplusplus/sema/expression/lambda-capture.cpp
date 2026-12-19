@@ -774,7 +774,7 @@ bool SemanticAnalysis::local_reachable(sema::Scope owner) const
             c = entity_table[c].enclosing;
         sema::Scope outer;
         for (const GenericClosure &g : generic_closures)
-            if (g.closure == c)
+            if (index_of(g.closure) == c)
                 outer = scope_at(index_of(g.enclosing_function));
         f = outer;
     }
