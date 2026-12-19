@@ -435,23 +435,23 @@ void SemanticAnalysis::note_binding(
     Optional<sema::Declared> found, uint32_t name,
     Optional<sema::Declared> from_declared) const
 {
-    EntityIndex from = index_of(from_declared);
     /* found where it is declared (or through an inline or unnamed
        namespace): no using brought it */
-    EntityIndex home;
+    Optional<sema::Declared> home;
     if (found)
-        home = found->entity().enclosing;
-    if (!is_namespace(declared_or_none(home)))
+        home = declared_or_none(found->entity().enclosing);
+    if (!is_namespace(home))
         return;
-    for (EntityIndex h = home;; h = declared_of(h).entity().enclosing) {
-        for (EntityIndex s = from;; s = lexical_parent(declared_of(s))) {
+    for (Optional<sema::Declared> h = home;;
+         h = declared_or_none(h.value().entity().enclosing)) {
+        for (Optional<sema::Declared> s = from_declared;;
+             s = declared_or_none(lexical_parent(s.value()))) {
             if (s == h)
                 return;
             if (!s)
                 break;
         }
-        if (!h ||
-            (!declared_of(h).entity().inline_ && declared_of(h).entity().name))
+        if (!h || (!h.value().entity().inline_ && h.value().entity().name))
             break;
     }
     bool brought = false;
@@ -463,7 +463,7 @@ void SemanticAnalysis::note_binding(
         brought = true;
     }
     for (const UsingDirectiveRecord &u : using_directives) {
-        if (u.nominated != home || !u.at)
+        if (u.nominated != index_of(home) || !u.at)
             continue;
         if (!tokens.pp.hidden(tokens[u.at].location))
             return;
