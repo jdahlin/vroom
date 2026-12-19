@@ -71,7 +71,7 @@ AnalysisResult SemanticAnalysis::coroutine_member_call(
     OwnedArray<SyntaxElement> arguments;
     for (size_t k = 0; k < early.size(); k++)
         arguments.append(SyntaxElement());
-    if (member_function_template_of(declared_of(index_of(member))))
+    if (member_function_template_of(declared_or_none(index_of(member))))
         return member_template_call(n, member.value(), object, arguments, early,
                                     none_value, {}, m);
     if (entity_table[member].kind != Entity::Kind::Function)
@@ -458,7 +458,7 @@ SemanticAnalysis::promise_static_call(SyntaxRef n, sema::Class c, uint32_t name,
     if (!member)
         return AnalysisResult::WellFormed;
     found = true;
-    if (member_function_template_of(declared_of(member)) ||
+    if (member_function_template_of(declared_or_none(member)) ||
         entity_table[member].kind != Entity::Kind::Function)
         return not_supported_because(n, "dcl.fct.def.coroutine",
                                      "a promise type's allocation function "

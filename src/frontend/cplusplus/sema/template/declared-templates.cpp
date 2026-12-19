@@ -1186,7 +1186,7 @@ bool SemanticAnalysis::nonstatic_member_templates_alone(
 {
     Optional<sema::Declared> e = e_declared;
     EntityIndex held = member_templates_of(e);
-    if (!member_function_template_of(declared_of(held)))
+    if (!member_function_template_of(declared_or_none(held)))
         return false;
     const RecordChains &chains = held_templates();
     uint32_t static_ones = 0;
@@ -1207,7 +1207,7 @@ SemanticAnalysis::member_templates_of(Optional<sema::Declared> e_declared) const
     if (entity_table[e].kind == Entity::Kind::Function)
         return entity_table[e].details().member_templates;
     if (entity_table[e].kind == Entity::Kind::None &&
-        member_function_template_of(declared_of(e)))
+        member_function_template_of(declared_or_none(e)))
         return e;
     return {};
 }

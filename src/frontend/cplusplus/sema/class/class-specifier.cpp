@@ -4175,7 +4175,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
     EntityIndex introduced_templates = {};
     if (prior && entity_table[prior].enclosing != c) {
         if (is_function && entity_table[prior].kind == Entity::Kind::None &&
-            member_function_template_of(declared_of(prior)) &&
+            member_function_template_of(declared_or_none(prior)) &&
             entity_table.bound_by_using(c, name) && !m.conversion_function &&
             !m.destructor) {
             introduced_templates = prior;
@@ -4204,7 +4204,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
     if (prior && is_function &&
         entity_table[prior].kind == Entity::Kind::None &&
         entity_table[prior].enclosing == c &&
-        member_function_template_of(declared_of(prior)) && !m.destructor) {
+        member_function_template_of(declared_or_none(prior)) && !m.destructor) {
         templates = prior;
         prior = 0;
     }
