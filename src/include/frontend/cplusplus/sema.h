@@ -7286,7 +7286,7 @@ class SemanticAnalysis
         OwnedArray<ConstantValue> elements;
         OwnedArray<uint8_t> element_read_only;
         struct Object {
-            EntityIndex entity = 0;
+            Optional<sema::Declared> entity;
             /* frame 0: a variable of static storage duration read */
             uint32_t frame = 0;
             bool read_only = false;
