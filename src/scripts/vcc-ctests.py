@@ -3,7 +3,7 @@
 
 REDUCED: only the macOS job still uses this runner (vtest, the runner of every other
 host, links with a glibc loader and cannot be built on macOS; doc/PLAN-tests.md T9).
-On Linux use `vtest suite vcc|gcc|tcc|inline|alias`.  The helpers other scripts share
+On Linux use `vtest vcc|gcc|tcc|inline|alias`.  The helpers other scripts share
 are in ctests_lib.py.
 
   src/scripts/vcc-ctests.py [-j N] [-O LEVEL] [--vflags FLAGS] [--suite gcc|tcc|vcc|inline] [--fe] [--cpu QEMU_CPU] [-v] [--show CAT] [PAT]
@@ -150,7 +150,7 @@ def one(t):
         return t, 'fail', 'xpass', f'passes now: remove vcc-xfail ({xf})'
     return t, st, cat, why
 
-# src/test/vcc programs only `vtest suite vcc` runs (hosted: stdin, run arguments, the C library)
+# src/test/vcc programs only `vtest vcc` runs (hosted: stdin, run arguments, the C library)
 VTEST_ONLY = {'stdio-native', 'vtest-stdin-args'}
 
 

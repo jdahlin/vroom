@@ -1,4 +1,4 @@
-/* diag-flags: -std=c++98 -pedantic-errors */
+//% flags -std=c++98 -pedantic-errors
 // [ext:clang_later_edition_features] variadic templates, lambdas and default
 // member initializers before C++11: clang's -Wc++11-extensions, an error
 // under -pedantic-errors.

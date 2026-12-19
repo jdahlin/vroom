@@ -1,4 +1,4 @@
-/* diag-flags: -Wall */
+//% flags -Wall
 /* runtime warnings at the end of the function (after its other diagnostics); unused variables after a DefaultError conversion error */
 int g(int);
 int f(int x){ int r = x << (-1); r += x << 64; int *q = x; r += x / 0; return r; }

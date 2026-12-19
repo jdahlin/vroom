@@ -12,9 +12,10 @@
 // the case), constexpr-claimed-not-folded, constexpr-folds-unclaimed, fold-c-only, fold-cxx-only.
 // The violations that exist today are src/test/builtins/consistency-failures.txt, one line per
 // `INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what v++ said]`; the suite fails on a violation not listed and
-// on a listed one that no longer happens (fix it, then `vtest suite builtin-consistency --bless`).
+// on a listed one that no longer happens (fix it, then `vtest builtin-consistency --bless`).
 // One case per target, the probes of one translation unit of one-line items bisected on a failure.
 #include "check.h"
+#include "collector.h"
 #include "port/fd.h"
 #include "port/tree.h"
 #include "regex.h"
@@ -65,7 +66,6 @@ struct ConsistencyContext {
     Array<char *> known;          /* the lines of consistency-failures.txt */
     std::array<Array<Found>, 2> blessed;
     bool bless = false;
-    CheckCases cases = {};
 };
 
 ConsistencyContext consistency;
@@ -1186,8 +1186,9 @@ void problem_add(char **problems, char *piece)
         *problems = piece;
 }
 
-char *judge_consistency(void *, int index)
+char *judge_consistency(void *, const Instance &instance)
 {
+    int index = instance.index;
     Array<Found> found;
     observe_target(index, &found);
     const char *shortname = shorts[static_cast<size_t>(index)];
@@ -1329,12 +1330,11 @@ int run_consistency(const Host &h, const Options &o)
             consistency.known.add() = line;
         line = next;
     }
-    consistency.cases.names.add() = text_dup("arm64");
-    consistency.cases.names.add() = text_dup("x86_64");
-    consistency.cases.suite = "builtin-consistency";
-    consistency.cases.judge = judge_consistency;
-    consistency.cases.forked = !o.bless;
-    int status = check_run(&consistency.cases, o);
+    Collector collector;
+    collector.test("arm64");
+    collector.test("x86_64");
+    int status = collector_run("builtin-consistency", collector,
+                               judge_consistency, nullptr, o, !o.bless);
     if (o.bless && !o.list) {
         Array<Found> all;
         for (auto &t : consistency.blessed)
@@ -1351,11 +1351,11 @@ int run_consistency(const Host &h, const Options &o)
         FILE *f = fopen(failures, "wb");
         if (!f)
             return 1;
-        fputs("# Known violations of vtest suite builtin-consistency: "
+        fputs("# Known violations of vtest builtin-consistency: "
               "INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what vxx said].\n"
               "# The suite fails on a violation not listed here and on a "
               "listed one that no longer happens: fix it, then\n"
-              "# `vtest suite builtin-consistency --bless` in the same commit. "
+              "# `vtest builtin-consistency --bless` in the same commit. "
               " Never add a line to hide a regression.\n"
               "# The text after # is informational and not compared.\n",
               f);
@@ -1378,6 +1378,7 @@ int run_consistency(const Host &h, const Options &o)
 }
 
 Suite consistency_suite = {.name = "builtin-consistency",
+                           .covers = "src/test/builtins",
                            .about = "vcc's builtins: __has_builtin, typed "
                                     "calls, -c and constant folding agree",
                            .run = run_consistency};

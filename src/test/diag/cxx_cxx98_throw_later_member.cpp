@@ -1,4 +1,4 @@
-/* diag-flags: -std=c++98 */
+//% flags -std=c++98
 /* [class.mem]/6: a member function's exception specification is a
    complete-class context: throw(T) names a type declared later in the
    class, analysed at its closing } */

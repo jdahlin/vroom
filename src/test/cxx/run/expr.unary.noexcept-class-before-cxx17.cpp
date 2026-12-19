@@ -1,7 +1,7 @@
 /* [expr.unary.noexcept] before C++17: an operand that makes a class
    object is judged by its constructors' own specifications (libc++'s
    is_swappable in C++14) */
-/* cxx-run-flags: -std=gnu++14 */
+//% flags -std=gnu++14
 struct Plain { int x; };
 struct Throwing { Throwing() {} Throwing(const Throwing &) noexcept {} };
 struct Holder { Plain p; Throwing t; };

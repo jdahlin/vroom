@@ -116,8 +116,8 @@ script).  A coverage table lists which IR features each generator reaches.
 
 Done when: the generator finds the liblzma bug with the fix reverted.
 
-Built: `vtest gen asm-shapes [x86-64|aarch64] [SEED]` writes one program,
-`vtest suite asm-random` builds and runs 48 of them, each as C and as C++
+Built: `vtest --gen asm-shapes [x86-64|aarch64] [SEED]` writes one program,
+`vtest asm-random` builds and runs 48 of them, each as C and as C++
 (`VTEST_PROGRAMS`, `VTEST_SEED`, `VTEST_QEMU=1` for arm64).  The oracle is the
 generator's own integer model of each template, not clang: the programs check
 themselves, so a run needs no reference compiler.
@@ -178,7 +178,7 @@ has none: the machine records after the record clean-ups.
 ### IV9 Every pass compared with the interpreter
 
 A pass that keeps the verifier happy can still change what a function does.
-`vtest suite vir-equiv` and `vir-equiv-a64` compile the C and C++ suites with
+`vtest vir-equiv` and `vir-equiv-a64` compile the C and C++ suites with
 `-fvir-dump-after=all` and run each function in VIR's interpreter before and
 after every row of the pass table that changed it; the logs must be equal
 (SPEC-vir 13.9).  No pass is named in the suite, so a new one is checked from its

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* C++03 [dcl.stc]/2: auto as a storage class in a block; 14.7.2/5: an
    explicit instantiation outside the template's namespace (clang's
    warning) and one with inline (ignored before C++11) */

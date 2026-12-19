@@ -149,7 +149,7 @@ helper's signature, held names stay raw); translation-unit.cpp 48 -> 48.
   and `declare_in_block_with_linkage`/`declare_local` are not done.
 - B6: syntax-audit has the check `vcc-entity-index-loop-over-typed-range`
   (scoped to sema/basic; 0 findings there, 38 in the rest of sema/, the
-  follow-up) with a selftest fixture, `vtest check syntax-audit --selftest`
+  follow-up) with a selftest fixture, `vtest --check syntax-audit --selftest`
   (the typed-range loop is reported, a mixed chain is not; the EntityIndex
   alias is matched).  Suites at the last code commit: cxx-sema 4954,
   diag 406, cxx-prefix 3089, cxx-run -O0 3073 / -O2 3085, cxx-spec 590,

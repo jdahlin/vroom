@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [class.static.data]/4 (C++98): a static const volatile integral member
    takes an in-class initializer; its definition holds that value, read
    as a volatile object. */

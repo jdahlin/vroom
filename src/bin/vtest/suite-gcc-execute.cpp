@@ -9,6 +9,7 @@
  * could not build or run.
  */
 #include "collect.h"
+#include "collector.h"
 #include "gcc-directives.h"
 #include <array>
 #include <stdio.h>
@@ -21,7 +22,7 @@ namespace vtest_suite
 namespace
 {
 
-void one_execute(const Host &h, const Options &o, Collected *out,
+void one_execute(const Host &h, const Options &o, Collector &collector,
                  Array<SkipEntry> &table, const char *root, const char *kind,
                  const char *file)
 {
@@ -31,8 +32,8 @@ void one_execute(const Host &h, const Options &o, Collected *out,
     char *path = text_format("%s/%s/%s", root, kind, file);
     bool builtins = !strcmp(kind, "builtins");
     if (builtins && strcmp(o.level, "-O0")) {
-        case_drop(out, name,
-                  "optimized builtins require GCC-specific pass controls");
+        collector.drop(text_format(
+            "%s: optimized builtins require GCC-specific pass controls", name));
         return;
     }
     char *script = text_format("%s/%s/%s.x", root, kind, stem);
@@ -40,7 +41,7 @@ void one_execute(const Host &h, const Options &o, Collected *out,
     bool present = false;
     if (const char *why =
             dg_legacy_options(script, o.level + 2, &legacy, &present)) {
-        case_drop(out, name, why);
+        collector.drop(text_format("%s: %s", name, why));
         return;
     }
     size_t length = 0;
@@ -51,12 +52,12 @@ void one_execute(const Host &h, const Options &o, Collected *out,
         const char *why = conf.reason;
         if (!why)
             why = "unsupported dg-do action";
-        case_drop(out, name, why);
+        collector.drop(text_format("%s: %s", name, why));
         return;
     }
     const SkipEntry *skip = skip_find(table, name);
     if (skip && !strcmp(skip->verb, "drop")) {
-        case_drop(out, name, skip->why);
+        collector.drop(text_format("%s: %s", name, skip->why));
         return;
     }
     Array<char *> flags;
@@ -75,23 +76,21 @@ void one_execute(const Host &h, const Options &o, Collected *out,
         flags.add() = defaults[i];
     for (int i = 0; i < conf.flags.n; i++)
         flags.add() = conf.flags[i];
-    Array<char *> companions;
+    Test &test =
+        collector.test(name)
+            .source(path)
+            .native({})
+            .native_hosted()
+            .expectation(text_format("%s/src/test/gcc-execute/%s.expect",
+                                     h.source_root, name));
+    for (char *flag : flags)
+        test.native_flag(flag);
     if (builtins) {
-        char *lib = text_format("%s-lib.c", stem);
-        char *main_source = text_format("%s/%s/lib/main.c", root, kind);
-        companions.add() = lib;
-        companions.add() = main_source;
+        test.native_companion(text_format("%s-lib.c", stem));
+        test.native_companion(text_format("%s/%s/lib/main.c", root, kind));
     }
-    Case &c = native_case_add(h, o, out, "gcc-execute", name, path, flags, true,
-                              false, &companions);
-    char *own =
-        text_format("%s/src/test/gcc-execute/%s.expect", h.source_root, name);
-    free(c.expect_path);
-    c.expect_path = own;
-    free(c.expect.output);
-    expectation_read(own, &c.expect);
     if (skip)
-        c.xfail = text_dup(skip->why);
+        test.xfail(skip->why);
 }
 
 void collect_execute(const Host &h, const Options &o, Collected *out)
@@ -108,6 +107,7 @@ void collect_execute(const Host &h, const Options &o, Collected *out)
     Array<SkipEntry> table;
     char *skip = text_format("%s/src/test/gcc-execute/skip.tsv", h.source_root);
     skip_table_read(skip, &table);
+    Collector collector;
     static constexpr std::array<const char *, 2> kinds = {"ieee", "builtins"};
     for (const char *kind : kinds) {
         char *dir = text_format("%s/%s", root, kind);
@@ -117,13 +117,15 @@ void collect_execute(const Host &h, const Options &o, Collected *out)
             size_t l = strlen(names[i]);
             if (l > 6 && !strcmp(names[i] + l - 6, "-lib.c"))
                 continue;
-            one_execute(h, o, out, table, root, kind, names[i]);
+            one_execute(h, o, collector, table, root, kind, names[i]);
         }
     }
+    collector_cases("gcc-execute", collector, h, o, out);
 }
 
 Suite execute_suite = {
     .name = "gcc-execute",
+    .covers = "src/test/gcc-execute",
     .about =
         "GCC's gcc.c-torture/execute ieee and builtins (work/testsuites/gcc)",
     .collect = collect_execute,

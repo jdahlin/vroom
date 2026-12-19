@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [temp.deduct.type]/8: B is deduced from noexcept(B) of a function type,
    whatever else the type names; renamed, the declaration is the same
    template's ([temp.over.link]/6) */

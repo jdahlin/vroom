@@ -12,6 +12,7 @@
  */
 #include "../virtest/virtest.h"
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "port/fd.h"
 #include "port/thread.h"
@@ -35,7 +36,6 @@ struct EquivContext {
     port::Mutex lock = PORT_MUTEX_INIT;
     virtest::PassResults results = {}; /* of the whole run (under lock) */
     int rejected = 0;                  /* (under lock) */
-    CheckCases cases = {};
 };
 
 EquivContext x86_equiv = {.name = "vir-equiv", .triple = "x86_64-linux-gnu"};
@@ -70,10 +70,10 @@ void results_add(virtest::PassResults *to, const virtest::PassResults &from)
     }
 }
 
-char *judge_equiv(void *context, int index)
+char *judge_equiv(void *context, const Instance &instance)
 {
     auto *d = static_cast<EquivContext *>(context);
-    const char *relative = d->cases.names[index];
+    const char *relative = instance.test;
     char *source = text_format("%s/src/test/%s", d->root, relative);
     size_t length = strlen(relative);
     bool cxx = length > 4 && !strcmp(relative + length - 4, ".cpp");
@@ -90,8 +90,8 @@ char *judge_equiv(void *context, int index)
         args.add() = text_dup("-std=c++20");
         size_t size = 0;
         if (char *text = file_text(source, &size)) {
-            directive_words(text, "cxx-run-flags", &args);
-            directive_words(text, "cxx-run-vflags", &args);
+            const char *program_path = source;
+            run_flag_words(text, program_path, &args);
             free(text);
         }
     } else {
@@ -139,7 +139,7 @@ char *judge_equiv(void *context, int index)
 
 int run_equiv(EquivContext *d, const Host &h, const Options &o)
 {
-    d->cases.suite = d->name;
+    Collector collector;
     d->root = text_dup(h.source_root);
     d->headers = text_dup(h.headers);
     d->level = o.level;
@@ -153,12 +153,10 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
         Array<char *> files;
         files_below(directory, suffixes.data(), 2, &files);
         for (int i = 0; i < files.n; i++)
-            d->cases.names.add() = text_format("%s/%s", s, files[i]);
+            collector.test(text_format("%s/%s", s, files[i]));
         free(directory);
     }
-    d->cases.judge = judge_equiv;
-    d->cases.context = d;
-    int status = check_run(&d->cases, o);
+    int status = collector_run(d->name, collector, judge_equiv, d, o, false);
     if (o.list)
         return status;
     bool whole = !o.filters.n && !o.failed_only;
@@ -201,12 +199,15 @@ int run_a64(const Host &h, const Options &o)
 }
 
 Suite x86_suite = {.name = "vir-equiv",
+                   .covers = "src/vir",
                    .about = "every pass on VIR: the suites' functions run the "
                             "same before and after it (x86-64)",
                    .run = run_x86};
 SuiteRegistration x86_registration(&x86_suite);
-Suite a64_suite = {
-    .name = "vir-equiv-a64", .about = "the same for arm64", .run = run_a64};
+Suite a64_suite = {.name = "vir-equiv-a64",
+                   .covers = "src/vir",
+                   .about = "the same for arm64",
+                   .run = run_a64};
 SuiteRegistration a64_registration(&a64_suite);
 
 } // namespace

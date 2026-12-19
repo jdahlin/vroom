@@ -13,7 +13,22 @@
 namespace vtest_suite
 {
 
-/* A judge returns null when the case passes, else why not (malloc'ed). */
+/* A judge returns null when the case passes, else why not (malloc'ed).  A judge that cannot run the case on this host or
+   in this configuration returns unsupported("reason") instead: the archive says UNSUPPORTED, not FAIL.
+       char *judge(void *, int)
+       {
+           if (!host_has_avx512())
+               return unsupported("needs AVX-512");
+           ...
+       }
+   (An unsupported case still counts in the summary's failures: the usual CI rules, where UNSUPPORTED is not a pass.) */
+inline constexpr const char *unsupported_marker = "\x01unsupported\x01";
+char *unsupported(const char *why);
+/* ERROR: the case could not run (a fixture failed), as opposed to a verdict of its own */
+inline constexpr const char *error_marker = "\x01error\x01";
+char *error(const char *why);
+/* the label a judge's reason asks for (UNSUPPORTED, ERROR, else FAIL), `why` moved past its marker */
+const char *marker_label(const char **why);
 using JudgeFunction = char *(*)(void *context, int index);
 
 struct CheckCases {

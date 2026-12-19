@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* An aggregate's element initialized by a prvalue of its class is that object, never a copy of a temporary
    ([dcl.init]/17.6.1, [class.copy.elision]/1): a function's result, either operand of a conditional,
    a member function's result in a pack expansion; the elements after the last initializer are initialized

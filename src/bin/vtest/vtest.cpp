@@ -38,6 +38,7 @@
 #include "driver/driver.h"
 #include "ld/ld.h"
 #include "port/job-regions.h"
+#include "port/fault.h"
 #include "port/fd.h"
 #include "port/resources.h"
 #include "port/task.h"
@@ -50,15 +51,19 @@
 #endif
 #include "source-check.h"
 #include "suite.h"
+#include "cli.h"
+#include "option.h"
 #include "fpu-state.h"
+#include "named-run.h"
+#include "run-record.h"
 #include <host/posix.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 /* (ELF images are loaded and run in this process; Windows and macOS images are handled apart) */
-#ifndef _WIN32
 #include <signal.h>
+#ifndef _WIN32
 #include <sys/wait.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -131,6 +136,9 @@ const char *shared_object_find(char **argv, int argc)
     return nullptr;
 }
 
+const char *build_results_name =
+    "build.tsv"; /* build --results NAME: a case built alone writes its own file */
+
 void shared_objects_precompile()
 {
     shared_object_count = 0;
@@ -157,6 +165,13 @@ void shared_objects_precompile()
                     so.argc = len;
                     snprintf(so.object_path.data(), so.object_path.size(),
                              "%s/_rt_%d.o", out_directory, shared_object_count);
+                    if (strcmp(build_results_name, "build.tsv")) {
+                        /* a case built alone: other such processes build theirs beside it, so the object is this one's */
+                        snprintf(so.object_path.data(), so.object_path.size(),
+                                 "%s/_rt_%d.%d.o", out_directory,
+                                 shared_object_count,
+                                 static_cast<int>(getpid()));
+                    }
                     char **av = static_cast<char **>(
                         calloc(static_cast<size_t>(len) + 6, sizeof(char *)));
                     int n = 0;
@@ -207,6 +222,9 @@ char **exe_pre,
     **exe_post; /* the C runtime around a program for the system's loader */
 int exe_pre_count, exe_post_count;
 int link_input_count;
+
+[[maybe_unused]] const char *program_mode =
+    "auto"; /* --program: auto, inprocess or process (suite.h) */
 
 void test_path(char *buffer, size_t size, const Test *t, const char *suffix)
 {
@@ -1032,29 +1050,63 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
     return true;
 }
 
-[[noreturn]] void signal_handler(int sig, siginfo_t *info, void *context)
+/* the machine state at the fault of a test run in this process (port/fault.h), kept by the handler and written after the
+   jump as ID.fault, which the suite puts in the run archive's incident: the signal, the faulting address, pc, sp, flags,
+   the general registers, the x87 and SSE control state with the x87 stack, and the bytes at sp */
+port::FaultState fault_capture;
+
+[[noreturn]] void fault_handler(const port::FaultState &state)
 {
     if (!test_running)
-        _exit(128 + sig);
-    vtest_fpu::incident_save(sig, info, context);
-    siglongjmp(test_exit, 1000 + sig);
+        _exit(128 + state.signal);
+    fault_capture = state;
+    siglongjmp(test_exit, 1000 + state.signal);
+}
+
+/* ID.fault: the evidence members of the incident (JSON text), or no file when no state was taken */
+void fault_write(const char *path, uint64_t image_base)
+{
+    const port::FaultState &f = fault_capture;
+    if (!f.signal || !f.registers_valid)
+        return;
+    FILE *file = fopen(path, "w");
+    if (!file)
+        return;
+    fprintf(
+        file,
+        R"j("signal":%d,"address":"0x%llx","pc":"0x%llx","sp":"0x%llx","flags":"0x%llx","image_base":"0x%llx","regs":")j",
+        f.signal, static_cast<unsigned long long>(f.address),
+        static_cast<unsigned long long>(f.pc),
+        static_cast<unsigned long long>(f.sp),
+        static_cast<unsigned long long>(f.flags),
+        static_cast<unsigned long long>(image_base));
+    for (size_t i = 0; i < f.registers.size(); i++) {
+        if (i)
+            fputc(' ', file);
+        fprintf(file, "%s=0x%llx", port::fault_register_name(i),
+                static_cast<unsigned long long>(f.registers[i]));
+    }
+    fprintf(file, R"j(","x87":"cw=0x%x sw=0x%x tag=0x%x mxcsr=0x%x)j",
+            f.x87_control, f.x87_status, f.x87_tag, f.mxcsr);
+    for (size_t i = 0; i < 8; i++) {
+        fprintf(file, " st%zu=0x", i);
+        for (size_t b = 10; b-- > 0;)
+            fprintf(file, "%02x", f.x87_stack[i][b]);
+    }
+    fprintf(file, R"j(","stack":")j");
+    for (size_t i = 0; i < f.stack_length; i++)
+        fprintf(file, "%02x", f.stack[i]);
+    fprintf(file, "\"");
+    fclose(file);
 }
 
 void signals_install()
 {
-    static std::array<char, 1 << 16> stack;
-    stack_t ss = {
-        .ss_sp = stack.data(), .ss_flags = 0, .ss_size = stack.size()};
-    sigaltstack(&ss, nullptr);
-    /* sa_sigaction is a macro in glibc, so no designator */
-    struct sigaction sa = {};
-    sa.sa_sigaction = signal_handler;
-    sa.sa_flags = SA_ONSTACK | SA_NODEFER | SA_SIGINFO;
-    sigemptyset(&sa.sa_mask);
-    const std::array<int, 8> signals = {SIGSEGV, SIGBUS,  SIGFPE,  SIGILL,
-                                        SIGABRT, SIGALRM, SIGTRAP, SIGPIPE};
-    for (int s : signals)
-        sigaction(s, &sa, nullptr);
+    port::fault_handlers_install(
+        port::FaultCrashes | port::FaultAlarm | port::FaultTrap |
+            port::FaultPipe,
+        fault_handler,
+        {.alternate_stack = true, .stay_unmasked = true, .frames = false});
 }
 
 /* libgcc's unwinder learns of the image's .eh_frame, so that backtrace and
@@ -1110,13 +1162,42 @@ void frame_registrations_make(const Image *img, FrameRegistrations *r)
                      .remove = system_frame_deregister};
 }
 
+/* ID.program: where the program ran, which the suite puts in the archive's result */
+void program_mode_note(const Test *t, const char *actual)
+{
+    std::array<char, 4096> path{};
+    test_path(path.data(), path.size(), t, ".program");
+    if (FILE *f = fopen(path.data(), "w")) {
+        fputs(actual, f);
+        fclose(f);
+    }
+}
+
 void test_run(Test *t)
 {
-    if (!strcmp(t->status, "native") ||
-        wine_program) { /* (a Windows image: a process of Wine's) */
+    bool needs_process =
+        !strcmp(t->status, "native") ||
+        wine_program; /* (a Windows image: a process of Wine's) */
+    if (!strcmp(program_mode, "inprocess") && needs_process) {
+        /* forced: no silent fall back to the OS loader */
+        std::array<char, 4096> errfile{};
+        test_path(errfile.data(), errfile.size(), t, ".err");
+        if (FILE *f = fopen(errfile.data(), "a")) {
+            fputs("--program=inprocess: this image needs a process of its own "
+                  "(the system's loader)\n",
+                  f);
+            fclose(f);
+        }
+        t->status = "unsupported";
+        t->code = 1;
+        return;
+    }
+    if (needs_process || !strcmp(program_mode, "process")) {
+        program_mode_note(t, "process");
         test_run_native(t);
         return;
     }
+    program_mode_note(t, "inprocess");
     std::array<char, 4096> path{}, outfile{}, errfile{};
     std::array<char, 256> why{};
     Image img{};
@@ -1196,8 +1277,6 @@ void test_run(Test *t)
                          fpu_inherited);
     if (vtest_fpu::dirty(fpu_left))
         vtest_fpu::print(saved2, t->id, "left behind", fpu_left);
-    if (jumped > 1000 && jumped != 1000 + SIGALRM)
-        vtest_fpu::incident_print(saved2, t->id);
     if (img.eh_frame) {
         registered.first.remove(img.eh_frame);
         if (registered.second.remove)
@@ -1214,12 +1293,17 @@ void test_run(Test *t)
     if (jumped == 1) {
         t->status = "ok";
         t->code = test_exit_code & 255;
-    } else if (jumped == 1000 + SIGALRM) {
-        t->status = "timeout";
-        t->code = 0;
     } else {
-        t->status = "signal";
-        t->code = jumped - 1000;
+        std::array<char, 4096> fault_path{};
+        test_path(fault_path.data(), fault_path.size(), t, ".fault");
+        fault_write(fault_path.data(), std::bit_cast<uint64_t>(img.base));
+        if (jumped == 1000 + SIGALRM) {
+            t->status = "timeout";
+            t->code = 0;
+        } else {
+            t->status = "signal";
+            t->code = jumped - 1000;
+        }
     }
     munmap(img.map_start, img.size);
 }
@@ -1312,7 +1396,10 @@ int build_main(const char *manifest, int nthr)
         close(shared_devnull);
         shared_devnull = -1;
     }
-    results_write("build.tsv");
+    results_write(build_results_name);
+    for (int s = 0; s < shared_object_count; s++)
+        if (strcmp(build_results_name, "build.tsv"))
+            unlink(shared_objects[static_cast<size_t>(s)].object_path.data());
     if (getenv("VTEST_TIMES")) {
         port::ResourceUsage ru = port::resource_usage();
         fprintf(stderr,
@@ -1737,6 +1824,18 @@ int run_main(char **only, int only_count, bool)
 int main(int argc, char **argv)
 {
     saved_argv = argv;
+    {
+        int exit_code = 0;
+        int translated_argc = 0;
+        char **translated = vtest_suite::cli_translate(
+            argc, argv, &translated_argc, &exit_code);
+        if (!translated)
+            return exit_code;
+        argc = translated_argc;
+        argv = translated;
+        if (!vtest_suite::options_apply(argc, argv))
+            return 4;
+    }
     /* keep RSS bounded across all vtest modes (build, snapshot, check): trim scratch
        and zeroed job regions past 512 KB between compiles */
     port::job_region_keep_bytes = 512 << 10;
@@ -1746,7 +1845,7 @@ int main(int argc, char **argv)
         SIGCHLD,
         SIG_DFL); /* (an inherited SIG_IGN reaps children before wait can read their status) */
 #endif
-    /* vtest snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
+    /* vtest --snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
        run from the checkout, LLVM=DIR picks clang */
     if (argc > 2 && !strcmp(argv[1], "snapshot") &&
         !strcmp(argv[2], "cxx-sema"))
@@ -1792,6 +1891,17 @@ int main(int argc, char **argv)
     }
     if (argc > 1 && !strcmp(argv[1], "all"))
         return vtest_suite::all_main(argc, argv);
+    if (argc > 1 && !strcmp(argv[1], "prune"))
+        return vtest_suite::run_record_prune(argc - 2, argv + 2);
+    if (argc > 1 && !strcmp(argv[1], "rerun"))
+        return vtest_suite::run_record_rerun(argc - 2, argv + 2);
+    if (argc > 1 && !strcmp(argv[1], "report"))
+        return vtest_suite::run_record_report(argc - 2, argv + 2);
+    if (argc > 1 &&
+        (!strcmp(argv[1], "--run") || !strcmp(argv[1], "--list-runs")))
+        return vtest_suite::named_run_main(argc, argv);
+    if (argc > 1 && !strcmp(argv[1], "show"))
+        return vtest_suite::run_record_show(argc - 2, argv + 2);
     if (argc > 1 && (!strcmp(argv[1], "suite") || !strcmp(argv[1], "collect")))
         return vtest_suite::suite_main(argc, argv);
     const char *manifest = nullptr;
@@ -1815,6 +1925,11 @@ int main(int argc, char **argv)
             out_directory = argv[++i];
         else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             nthr = atoi(argv[++i]);
+        else if (
+            !strcmp(
+                argv[i],
+                "--break-crash")) /* the test of `vtest suite --break build-crash`: this process dies of a signal */
+            raise(SIGSEGV);
         else if (!strcmp(argv[i], "--pie"))
             link_pie = true;
         else if (!strcmp(argv[i], "--msvc"))
@@ -1843,6 +1958,10 @@ int main(int argc, char **argv)
             wine_program = argv[++i];
         else if (!strcmp(argv[i], "--isolate"))
             isolate_tests = true;
+        else if (!strcmp(argv[i], "--program") && i + 1 < argc)
+            program_mode = argv[++i];
+        else if (!strcmp(argv[i], "--results") && i + 1 < argc)
+            build_results_name = argv[++i];
         else if (!strcmp(argv[i], "--shard") && i + 1 < argc) {
             if (sscanf(argv[++i], "%d/%d", &shard_index, &shard_count) != 2 ||
                 shard_count < 1 || shard_index < 0 ||

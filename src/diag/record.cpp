@@ -12,7 +12,7 @@ namespace pp
 
 /* ---------------- records ---------------- */
 
-/* vcc's formats and their ids (`vtest gen diagids`) */
+/* vcc's formats and their ids (`vtest --gen diagids`) */
 static const struct DiagFormatIdEntry {
     const char *fmt, *id;
 } diag_format_ids[] = {

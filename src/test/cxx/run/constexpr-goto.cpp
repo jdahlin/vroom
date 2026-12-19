@@ -1,7 +1,7 @@
 /* goto is not a constant expression for clang's evaluator in any language
    version: a constexpr function with one is valid (C++23) but evaluating
    it in a constant expression is not; at run time it works. */
-/* cxx-run-flags: -std=c++23 */
+//% flags -std=c++23
 #include <stdio.h>
 
 constexpr int counted(int n)

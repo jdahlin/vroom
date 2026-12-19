@@ -1,4 +1,4 @@
-/* diag-flags: -w */
+//% flags -w
 int function(void);
 int ordinary;
 volatile int vol;

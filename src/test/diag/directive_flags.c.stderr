@@ -1,0 +1,4 @@
+directive_flags.c:1:19: warning: unused variable 'unused' [-Wunused-variable]
+    1 | int f(void) { int unused; return 0; }
+      |                   ^~~~~~
+1 warning generated.

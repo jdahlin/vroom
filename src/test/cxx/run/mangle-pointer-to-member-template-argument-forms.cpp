@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 // [abi:mangle.template-arg] pointers to member as template arguments, the member's encoding with
 // its function type and qualifiers (const, &, noexcept dropped as clang does), a member of a
 // nested class, a parameter type spelled through a typedef or const typedef, a null one, the same

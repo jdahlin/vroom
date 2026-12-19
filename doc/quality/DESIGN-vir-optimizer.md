@@ -179,7 +179,7 @@ Whether to allow this interface at all is Q3.
 (`src/codegen/vir/pass-table.c`) and before the lowering (`vw_a64` or
 `vw_x64`, called from `vw_try` in `try.c`), on the canonical function in
 `V->f`.  Both targets get them, so x86-64's VIR lowering sees their output
-and the proof includes `vtest suite vir-x86`.
+and the proof includes `vtest vir-x86`.
 
 **Decision: one table for the user, two lists in the code.**
 `-fvir-passes`, the `time` statistics and `src/scripts/vir-passes.py` see one
@@ -315,7 +315,7 @@ src/scripts/vcc-ctests.py -j 3 --no-cache -O3 --vflags -fvir-passes=verify   # a
 src/scripts/vcc-ctests.py -j 3 --no-cache -O3 --cpu cortex-a53
 src/scripts/vcc-ctests.py -j 3 --no-cache -O3 --suite inline
 src/scripts/vcc-abi.py ; src/scripts/vcc-abi.py --host                          # at -O2: through VIR
-build/u/vtest suite vir-x86                     # x86-64's VIR lowering sees the pass's output
+build/u/vtest vir-x86                     # x86-64's VIR lowering sees the pass's output
 src/scripts/vir-test.py -j 3 ; src/scripts/vir-test.py --mutate 3000 --bin-dir build/src-asan
 src/scripts/vcc-ctests.py -j 3 -O3 --vflags -fvir-passes=verify --suite vcc --bin-dir build/src-asan
 src/scripts/vcc-tsvc.py                                                   # if work/testsuites/TSVC_2 is fetched: 151 checksums, vectorized count
@@ -569,7 +569,7 @@ x86-64.  The proof is therefore section 5's list, not byte identity:
 
 - the C suites with `-O3 --vflags -fvir-passes=verify`: no `vir-verify`
   line and no new failure, including the gcc-torture, tcc and inline suites;
-- `--cpu cortex-a53`, the ABI checks and `vtest suite vir-x86`;
+- `--cpu cortex-a53`, the ABI checks and `vtest vir-x86`;
 - `src/scripts/vcc-tsvc.py` when TSVC is fetched, zlib's same bytes and SQLite's
   testrunner;
 - `src/scripts/vir-test.py` with the new tests, and `--mutate` under ASan;

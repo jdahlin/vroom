@@ -1,4 +1,4 @@
-/* diag-flags: -Wunused-variable */
+//% flags -Wunused-variable
 void cl(int *p);
 #define M int mm
 void f(void) {

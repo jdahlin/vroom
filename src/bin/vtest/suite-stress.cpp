@@ -11,6 +11,7 @@
  * and address-space cases always are.
  */
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "port/tree.h"
 #include "regex.h"
@@ -857,12 +858,27 @@ char *first_line(const char *err)
     return text_dup("");
 }
 
+/* the fixture: the checkout and the directory of v++ (the one this vtest is in) */
 struct StressContext {
     char *root = nullptr, *build = nullptr;
-    CheckCases cases = {};
 };
 
-StressContext stress_context;
+Host suite_host;
+FixtureRef<StressContext> workspace;
+
+const char *workspace_up(FixtureFrame &, StressContext &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    std::array<char, PATH_MAX> self = {};
+    ssize_t length = port::process_executable(self.data(), self.size());
+    if (length > 0) {
+        char *slash = strrchr(self.data(), '/');
+        if (slash)
+            *slash = 0;
+    }
+    c.build = text_dup(self.data());
+    return nullptr;
+}
 
 /* the argv of one compile */
 void arguments_build(const StressCase &c, const char *program, const char *dir,
@@ -895,10 +911,10 @@ void arguments_build(const StressCase &c, const char *program, const char *dir,
     argv->add() = text_dup(c.main_file);
 }
 
-char *judge_stress(void *context, int index)
+char *judge_stress(void *, const Instance &instance)
 {
-    auto *ctx = static_cast<StressContext *>(context);
-    char *full = text_dup(ctx->cases.names[index]); /* MODE/NAME */
+    const StressContext *ctx = &instance.get(workspace);
+    char *full = text_dup(instance.test); /* MODE/NAME */
     char *slash = strchr(full, '/');
     *slash = 0;
     const StressCase *found = nullptr;
@@ -1021,9 +1037,11 @@ char *judge_stress(void *context, int index)
 
 int run_stress(const Host &h, const Options &o)
 {
-    stress_context.cases.suite = "stress";
     isolate_all = o.isolate;
-    stress_context.root = text_dup(h.source_root);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<StressContext, workspace_up>(
+        "workspace", FixtureSuite);
     std::array<char, PATH_MAX> self = {};
     ssize_t length = port::process_executable(self.data(), self.size());
     if (length > 0) {
@@ -1031,7 +1049,6 @@ int run_stress(const Host &h, const Options &o)
         if (slash)
             *slash = 0;
     }
-    stress_context.build = text_dup(self.data());
     bool sanitized = strstr(self.data(), "san") != nullptr;
     if (sanitized)
         timeout_seconds = 240;
@@ -1051,14 +1068,13 @@ int run_stress(const Host &h, const Options &o)
              !strcmp(c.name, "pp-expansion-33M") || /* (1.2 GB) */
              !strcmp(c.name, "idents-7M")))         /* (0.8 GB) */
             continue;
-        stress_context.cases.names.add() = text_format("v++/%s", c.name);
+        collector.test(text_format("v++/%s", c.name)).uses({workspace});
     }
-    stress_context.cases.judge = judge_stress;
-    stress_context.cases.context = &stress_context;
-    return check_run(&stress_context.cases, o);
+    return collector_run("stress", collector, judge_stress, nullptr, o, false);
 }
 
 Suite stress_suite = {.name = "stress",
+                      .covers = "src/test/vcc",
                       .about = "pathological inputs fail cleanly",
                       .run = run_stress};
 SuiteRegistration stress_registration(&stress_suite);

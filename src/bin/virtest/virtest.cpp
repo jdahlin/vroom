@@ -35,6 +35,7 @@
  * a row of the compiler's pass table are compared with those after the row before it.
  * --run prints each function's log, `; status` first; --args gives the argument pieces.
  */
+#include "vir/diff-form.h"
 #include <algorithm>
 #include <array>
 #include "common/cmdlib.h"
@@ -63,6 +64,9 @@ static thread_local uint64_t virtest_steps = 0;
 static thread_local const char *virtest_text = nullptr;
 static thread_local size_t virtest_text_size = 0;
 
+static thread_local bool virtest_diff_form =
+    false; /* the file read last was in diff form (vir/diff-form.h) */
+
 static char *virtest_file_read(const char *path, size_t *n)
 {
     if (virtest_text) {
@@ -72,7 +76,7 @@ static char *virtest_file_read(const char *path, size_t *n)
         memcpy(copy, virtest_text, virtest_text_size);
         copy[virtest_text_size] = 0;
         *n = virtest_text_size;
-        return copy;
+        return vir::diff_form_expand(copy, n, &virtest_diff_form);
     }
     FILE *fp = fopen(path, "rb");
     char *b{};
@@ -93,7 +97,7 @@ static char *virtest_file_read(const char *path, size_t *n)
     fclose(fp);
     b[sz] = 0;
     *n = static_cast<size_t>(sz);
-    return b;
+    return vir::diff_form_expand(b, n, &virtest_diff_form);
 }
 
 /* the start of the line `; ---`, or n when there is none */
@@ -1961,7 +1965,11 @@ done:
         }
 
         fwrite(text, 1, tn, virtest_out);
-        if (bless) {
+        if (bless && virtest_diff_form) {
+            fprintf(virtest_err,
+                    "virtest: %s is in diff form: edit its + lines\n", path);
+            rc = 2;
+        } else if (bless) {
             FILE *fp = fopen(path, "wb");
 
             if (!fp) {

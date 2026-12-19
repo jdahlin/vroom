@@ -569,7 +569,7 @@ static void declarations_check(const Block &b, const char *name,
             counts->unrecorded++;
             failure_push(out, "unrecorded",
                          text_format("declaration at %s: no clang record "
-                                     "(vtest snapshot cxx-sema)",
+                                     "(vtest --snapshot cxx-sema)",
                                      f[6]));
             continue;
         }
@@ -659,7 +659,7 @@ static void expressions_check(const Block &b, const char *name,
             counts->unrecorded++;
             failure_push(out, "unrecorded",
                          text_format("expression at %s: no clang record "
-                                     "(vtest snapshot cxx-sema)",
+                                     "(vtest --snapshot cxx-sema)",
                                      f[2]));
             continue;
         }
@@ -758,7 +758,7 @@ void claims_check(const char *rel, const char *opts, const char *name,
             failure_push(out, "unrecorded",
                          text_format("v++ claims %d things here and the "
                                      "snapshot has no record of the run "
-                                     "(vtest snapshot cxx-sema)",
+                                     "(vtest --snapshot cxx-sema)",
                                      seen.unrecorded));
         }
         return;

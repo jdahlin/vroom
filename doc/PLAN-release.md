@@ -42,9 +42,9 @@ applies to.  Each gate must have a script with a clear green/red result
 | G3 | Drop-in | autoconf, meson and cmake configure with `CC=vcc` for the whole corpus without project patches. Unknown flags give a warning. Flag table against gcc and clang (`src/scripts/vcc-driver.py` extended) |
 | G4 | Platforms | G1-G3 run on every target: macOS arm64, Linux arm64, mac->Linux arm64, Linux x86-64, macOS x86-64, Windows x64 (paused) (x86_64-w64-mingw32 from Linux; run under Wine and on windows-2025 in CI). ABI tests (`src/scripts/vcc-abi.py`) clang/vcc × caller/callee on every target |
 | G5 | Code quality | Run time of optimized code against clang on a fixed benchmark suite, without losing `-O0` compile speed (metric and bound to be defined) |
-| G6 | Diagnostics | `vtest suite diag` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
+| G6 | Diagnostics | `vtest diag` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
 | G7 | Speed | `src/scripts/` publishes compile time per TU and for whole projects: vcc against tcc and clang -O0 (vcc -O0) and against clang -O1 (vcc -O1), both cold in its own process and with vccd. The numbers are in the README |
-| G8 | vccd as default | TODO.md tier 2 empty. Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vtest suite stress --vccd` run for hours; works in CI and containers |
+| G8 | vccd as default | TODO.md tier 2 empty. Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vtest stress --vccd` run for hours; works in CI and containers |
 | G9 | Packaging | A tag yields via CI: source tarball, binary tarballs per platform, Homebrew formula, .deb, container image. README, LICENSE (MIT) and THIRD-PARTY with origin and license for the clang tables (`server/capabilities.cpp`, `ppdata*.inc`), gcc c-torture and tcc tests2 |
 
 ## Order
@@ -108,9 +108,9 @@ The ELF linker now reads shared objects and GNU input scripts and links
 x86-64 glibc executables with PIE, copy relocations, PLT/GOT, symbol versions
 and constructors/destructors. Relocated ELF constants under PIC use
 `.data.rel.ro`, including per-object sections and both object/text output.
-`vtest suite vlink-dyn` passes 24/24 with clang and vcc objects; the same
-cases pass with a file-by-file linker build. `vtest suite vlink-opts` passes
-66/66 and `vtest suite pic` passes 76/76. G3/G4 remain open: arm64 dynamic
+`vtest vlink-dyn` passes 24/24 with clang and vcc objects; the same
+cases pass with a file-by-file linker build. `vtest vlink-opts` passes
+66/66 and `vtest pic` passes 76/76. G3/G4 remain open: arm64 dynamic
 executables, imported TLS, IFUNC and versioned symbol references remain in
 TODO.md.
 
@@ -324,7 +324,7 @@ compile suite and two small run suites.  Failures and crashes remain; see
 ### Status 2026-11-09: plan written, no gates built
 None of G0-G9 exists as a script yet.  What exists today and becomes parts of
 the gates: `vcc-diff.py`, `vcc-sema.py`, `vcc-ctests.py`, `vcc-abi.py`,
-`vcc-diag.py`, `vcc-driver.py`, `vccd-test.py`, `vtest suite stress`,
+`vcc-diag.py`, `vcc-driver.py`, `vccd-test.py`, `vtest stress`,
 `src/scripts/pg/`, `vccd-kbuild.sh` + `boot-test.py`.  What is missing: README,
 LICENSE, x86-64 backend, wasm backend, -O1, SQLite corpus, Debian selection,
 Csmith/YARPGen rig and packaging.
@@ -360,7 +360,7 @@ Frozen source and verification basis: `86c7352`,
 ### Status 2026-11-12: G4 basis, x86-64 through VIR
 
 The opt-in SSA path has a first x86-64 lowering of SysV leaf functions
-and SSE2 loops.  `vtest suite vir-x86` requires real lowering, verifies
+and SSE2 loops.  `vtest vir-x86` requires real lowering, verifies
 the allocation and runs the assembler and own object paths; unity/nonunity and
 ASan/UBSan/TSan green.  GCC 1615/1615, TCC 105/105 and own 282/282 go with VIR;
 inline has the same five failures with SSA off and on.  This is a new platform basis

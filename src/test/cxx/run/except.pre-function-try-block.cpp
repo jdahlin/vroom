@@ -1,9 +1,9 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* [except.pre]/1: function-try-blocks on a function, a constructor with a
    ctor-initializer and a destructor, on the normal path: the body runs, the
    members are constructed and destroyed once ([except.handle]/11: the
    parameters are in scope in the handlers) */
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 /* cxx-run-symbols-differ: nothing in the try blocks can throw: vcc emits no
    landing pad or LSDA for them, clang -O0 does (GCC_except_table,
    DW.ref.__gxx_personality_v0, __clang_call_terminate) */

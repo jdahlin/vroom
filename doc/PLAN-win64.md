@@ -122,8 +122,8 @@ harnesses green.  If the PR grows too large to review, WIN7 (vlink) and WIN8
 | WIN1 | **Target and front end.** `PP_WIN64` (triples `x86_64-w64-mingw32`, `x86_64-w64-windows-gnu`, `x86_64-pc-windows-gnu`); `CC_LLP64(c)`; predefines and `__has_*` columns from clang (`gen-ppdata.sh`, `src/driver/predef.c`); `wchar_t`/`wint_t`/`size_t`/`intptr_t` types; integer literal typing with a 32-bit `long`; the calling-convention keywords as attributes (`__cdecl`, `__stdcall`, `__fastcall`: accepted and ignored on x64); `dllimport`/`dllexport`; `ms_abi`/`sysv_abi`; `__builtin_ms_va_list`; `ms_struct`/`gcc_struct` and MS bit-field layout; search paths from `--sysroot` | `v++ -dM -E` = clang's byte for byte; `vcc-diff.py`-style parity on the sysroot's headers (`windows.h`, `stdio.h`, every CRT header); `vcc-sema.py layout`, `vcc-bflayout.py` and `vcc-ldconst.py` for the target checked by clang; `vcc-driver.py` cases |
 | WIN2 | **Calling convention**, direct emitter (`arch/x64/codegen/abi.c` split into `abi-sysv.c` and `abi-win64.c` behind one interface) and VIR (`arch/x64/vir/calling-convention.c`): argument and return classes of the table above, shadow space, varargs both ways, the callee-saved set (GPR and xmm6-15), no red zone, `ms_abi`/`sysv_abi` per function on both OSes | `src/scripts/vcc-abi.py --target win64` and `vcc-abi-generated.py`: clang/vcc x caller/callee, under Wine; `ms_abi` functions on x86-64 Linux run natively against clang |
 | WIN3 | **Frames, probes and `-S`.** Prologue in the form the Windows unwinder requires (pushes, one allocation, optional frame pointer, XMM saves) with the `.seh_*` directives; epilogues only in the forms the unwinder recognises (`add`/`lea rsp`, pops, `ret` or tail `jmp`), which constrains shrink-wrapping and tail calls; `___chkstk_ms` for large frames, `alloca` and VLAs; `.def/.scl/.type/.endef`, `@feat.00`, section names and flags (`.rdata`, `.tls$`, `.ctors`), COMDAT, `.comm` with log2 alignment, weak externals; `.refptr.` stubs, `__imp_`; native TLS | `vcc-win64.py`: vcc `-S`, assembled by clang, linked by lld, run under Wine: the three suites match clang's outputs; the unwind tests of point 4 pass under Wine |
-| WIN4 | **Assembler for COFF.** `vas`/inline asm: the `.seh_*` family, `.def/.scl/.type/.endef`, `.section` with COFF flags and COMDAT selection, `.secrel32`, `.secidx`, `.rva`/`@IMGREL`, `@SECREL32`, `.linkonce`, `.weak` as weak external | `vtest suite vas-obj` cases for the target; `vas-corpus.py` on `clang -S` of the test C files for the target |
-| WIN5 | **COFF objects.** `src/platform/win/coff.c` beside `elf.c` (header, section table, symbol table with aux records, string table, relocations `ADDR64 ADDR32 ADDR32NB REL32 REL32_1..5 SECREL SECTION`, COMDAT, `.bss` sizes, alignment in section flags) and `.pdata`/`.xdata` built from the SEH directives as LLVM MC does; `-c` directly from the records | `vcc-win64.py --objcmp`: `v++ -c` byte-identical to clang assembling vcc's `-S`; `llvm-readobj --unwind` equal; the suites run with `--obj`; `vtest suite vlink-bad`-style corrupt COFF input fails cleanly |
+| WIN4 | **Assembler for COFF.** `vas`/inline asm: the `.seh_*` family, `.def/.scl/.type/.endef`, `.section` with COFF flags and COMDAT selection, `.secrel32`, `.secidx`, `.rva`/`@IMGREL`, `@SECREL32`, `.linkonce`, `.weak` as weak external | `vtest vas-obj` cases for the target; `vas-corpus.py` on `clang -S` of the test C files for the target |
+| WIN5 | **COFF objects.** `src/platform/win/coff.c` beside `elf.c` (header, section table, symbol table with aux records, string table, relocations `ADDR64 ADDR32 ADDR32NB REL32 REL32_1..5 SECREL SECTION`, COMDAT, `.bss` sizes, alignment in section flags) and `.pdata`/`.xdata` built from the SEH directives as LLVM MC does; `-c` directly from the records | `vcc-win64.py --objcmp`: `v++ -c` byte-identical to clang assembling vcc's `-S`; `llvm-readobj --unwind` equal; the suites run with `--obj`; `vtest vlink-bad`-style corrupt COFF input fails cleanly |
 | WIN6 | **Debug info and the rest of the flags.** DWARF in COFF sections (`.debug_*` with section-relative relocations) for `-g`; `-ffunction-sections`/`-fdata-sections`; `-fPIC`/`-fPIE` accepted (everything is position independent already); `-municode`, `-mwindows`, `-mconsole`, `-mthreads` in the driver | `vcc-dwarf.py` for the target (`dwarfdump --verify`, `.text` unchanged); Wine's `winedbg --command bt` shows vcc's frames with lines; `vcc-driver.py` |
 | WIN7 | **vlink writes PE.** `src/platform/win/pe-linker.c` (as `macho-linker.c`: chosen when the first input is COFF or by `-m i386pep`): COFF and archive input, import libraries (short import records and GNU-style `.idata$N` objects), `.idata` synthesis, section merge by `$` suffix, COMDAT and weak-external resolution, `--gc-sections`, base relocations, sorted `.pdata`, the TLS directory, MinGW pseudo-relocations, `.ctors`/`.dtors`, `__ImageBase` and the other linker symbols, deterministic header (timestamp, checksum), `--subsystem`, `--entry`, `-shared` with an export table and `--out-implib` | `vcc-win64.py --vlink`: the loaded image identical to lld's for every test (as `VCC_LDCMP` does for ELF) and it runs under Wine; `vlink-opts.py` cases vs `ld.lld -m i386pep`; corrupt inputs fail cleanly; a DLL built by vlink loads into a clang-built program |
 | WIN7R | **vcc's own runtime library** for the target (`src/runtime/`, built by vcc into `libvccrt.a`, linked by the driver in place of compiler-rt/libgcc): `___chkstk_ms`, the `__int128` helpers (`__udivti3 __divti3 __umodti3 __modti3 __multi3`, shifts), the integer/FP conversions the code generator calls, whatever `long double` and `__float128` operations are not inline | every helper tested against compiler-rt's results on generated inputs (differential, under Wine); the three suites and WIN8's projects link with `-nodefaultlibs` + `libvccrt.a` + the CRT only: `llvm-nm` of each vcc-built executable's link shows no object from compiler-rt, libgcc or libunwind |
@@ -290,7 +290,7 @@ is wired (`v++ -S`, `--obj`, `--objcmp`) and fails at `as` until WIN1-WIN3.
   (from `-S` text: no COFF yet), `--target x86_64-linux-gnu` 6000/6000.
   Existing targets: `vcc-same.py` 23914/23914 identical (new modes x0 x2 xc
   xe for x86-64 Linux), `vcc-diag.py` 229/229, `vcc-x86.py --suite vcc`
-  320/320, `vtest suite stress` 36/36, the file-by-file build compiles (its link
+  320/320, `vtest stress` 36/36, the file-by-file build compiles (its link
   fails on `vir_failure_table`, as before this step); ASan: the sema run on
   135 header TUs and the attribute probes clean.
 - **Not done / deviations:** `-fms-extensions` on Windows (clang then makes
@@ -455,7 +455,7 @@ the previous pass's for both ends), and the CFA offset of x86-64 CFI starts at
 the CIE's 8 (`.cfi_adjust_cfa_offset` first was off by 8 on ELF too).
 
 Measured:
-- `vtest suite vas-obj`: 77/77 (13 new `win64-*.s` cases, 3 of them error files).
+- `vtest vas-obj`: 77/77 (13 new `win64-*.s` cases, 3 of them error files).
 - `src/scripts/vas-corpus.py --target x86_64-w64-mingw32` (clang -S at -O0 and
   -O2 of every C file under `src/test`): 4494/4494 identical; 854 skipped
   (clang -S fails without a sysroot: headers the test runtime lacks).
@@ -535,10 +535,10 @@ Measured:
   data from a DLL, a GNU dlltool-style import library, local `__imp_`):
   same success or first error, byte-identical outputs, same run under Wine.
   A DLL built by vlink loads into a program linked by lld and the reverse.
-- `vtest suite vlink-pe-bad` (ASan+UBSan): 530/530 (field-by-field and 300 random mutations) corrupt COFF objects,
+- `vtest vlink-pe-bad` (ASan+UBSan): 530/530 (field-by-field and 300 random mutations) corrupt COFF objects,
   archives and import records fail cleanly.
-- ELF and existing users unchanged: `vtest suite vlink-opts` 66/66,
-  `vtest suite vlink-bad` 34/34, vtest suite gcc --suite vcc --vlink` 293/293
+- ELF and existing users unchanged: `vtest vlink-opts` 66/66,
+  `vtest vlink-bad` 34/34, vtest gcc --suite vcc --vlink` 293/293
   (as before the step).  The unity and the file-by-file (`VCC_UNITY=`)
   builds compile vlink; the file-by-file vccd link fails on
   `vir_failure_table` defined in several codegen files, which predates WIN7.

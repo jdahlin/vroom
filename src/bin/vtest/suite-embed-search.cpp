@@ -7,6 +7,7 @@
  * with "file not found".
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,14 +25,14 @@ void collect_embed_search(const Host &h, const Options &o, Collected *out)
     char *sub = text_format("%s/sub", root);
     char **names = nullptr;
     int n = directory_names(sub, ".c", &names);
+    Collector collector;
     const std::array<const char *, 2> targets = {"x86_64-linux-gnu",
                                                  "aarch64-linux-gnu"};
     for (int i = 0; i < n; i++) {
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 2] = 0;
         char *path = text_format("%s/%s", sub, names[i]);
-        Case &c = case_add(out, "embed-search", stem, path, o, true);
-        c.cwd = root;
+        Test &test = collector.test(stem).source(path).directory(root);
         bool reject = strstr(stem, "-reject") != nullptr;
         char *expect = text_format("%s/%s.expect", sub, stem);
         char *source = text_format("sub/%s", names[i]);
@@ -55,23 +56,27 @@ void collect_embed_search(const Host &h, const Options &o, Collected *out)
                     argv.add() = text_dup("-P");
                 }
                 argv.add() = text_dup(source);
-                const char *expect_file = expect;
                 if (reject)
-                    expect_file = nullptr;
-                Probe &p = probe_add(&c, argv.v, argv.n, expect_file);
-                if (reject) {
-                    p.checks = check_refused;
-                    p.error_contains = text_dup("file not found");
-                    continue;
-                }
-                p.format = ProbeFormat::Tokens;
-                p.section = text_format("%s %s", target, label);
+                    test.probe({.argv = {},
+                                .expectation = "",
+                                .checks = check_refused,
+                                .error_contains = "file not found"});
+                else
+                    test.probe(
+                        {.argv = {},
+                         .format = ProbeFormat::Tokens,
+                         .expectation = expect,
+                         .section = text_format("%s %s", target, label)});
+                for (char *a : argv)
+                    test.probe_argument(a);
             }
         }
     }
+    collector_cases("embed-search", collector, h, o, out);
 }
 
 Suite embed_search_suite = {.name = "embed-search",
+                            .covers = "src/test/embed-search",
                             .about = "#embed and __has_embed search order and "
                                      "dependencies (src/test/embed-search)",
                             .collect = collect_embed_search,

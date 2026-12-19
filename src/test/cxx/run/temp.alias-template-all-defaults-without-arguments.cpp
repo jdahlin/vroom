@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.alias], [dcl.type.simple]: an alias template whose template
    parameters all have default arguments, named without an argument list
    where a type is wanted, is the alias with the defaults (as clang takes

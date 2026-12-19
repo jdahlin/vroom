@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* A lambda in a member alias template's type belongs to the class, not to the
    function that names the alias: S<int>::$_0, as clang mangles it. */
 template <class T> struct S {

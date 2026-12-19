@@ -8,6 +8,7 @@
  * runtime (collection drops the suite without them).
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -121,6 +122,7 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
     if (!tool_exists("gdb") || !host_has_runtime(h))
         return;
     char *directory = text_format("%s/src/test/debug-info", h.source_root);
+    Collector collector;
     for (const char *suffix : {".c", ".cpp"}) {
         char **names = nullptr;
         int n = directory_names(directory, suffix, &names);
@@ -155,15 +157,13 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
                 if (!*level)
                     continue;
                 for (int direct = 0; direct < 1 + cxx; direct++) {
-                    Case &c = case_add(
-                        out, "debug-values",
-                        text_format("%s %s%s", names[i], level,
-                                    choose_text(direct != 0, " direct", "")),
-                        path, o, true);
-                    c.cwd = directory;
-                    for (char *q = c.id; *q; q++)
-                        if (*q == '.' || *q == ' ')
-                            *q = '_';
+                    Test &test =
+                        collector
+                            .test(text_format(
+                                "%s %s%s", names[i], level,
+                                choose_text(direct != 0, " direct", "")))
+                            .source(path)
+                            .directory(directory);
                     Array<char *> compile;
                     for (const char *a : {"v++", "-g"})
                         compile.add() = text_dup(a);
@@ -181,7 +181,9 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
                     compile.add() = text_dup(names[i]);
                     compile.add() = text_dup("-o");
                     compile.add() = text_dup("@OBJECT@");
-                    probe_add(&c, compile.v, compile.n, nullptr);
+                    test.probe({.argv = {}, .expectation = ""});
+                    for (char *a : compile)
+                        test.probe_argument(a);
                     Array<char *> link;
                     for (const char *a :
                          {"vlink", "-no-pie", "--eh-frame-hdr",
@@ -197,21 +199,27 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
                         link.add() = text_dup(a);
                     link.add() = text_dup("-o");
                     link.add() = text_dup("@ALT_OBJECT@");
-                    Probe &l = probe_add(&c, link.v, link.n, nullptr);
-                    l.link = true;
-                    l.checks = check_silent;
-                    Probe &g = probe_add(&c, compile.v, 0, expect);
-                    g.format = ProbeFormat::Rendered;
-                    g.render = debug_values_render;
-                    g.render_argument = argument;
+                    test.probe({.argv = {},
+                                .expectation = "",
+                                .checks = check_silent,
+                                .link = true});
+                    for (char *a : link)
+                        test.probe_argument(a);
+                    test.probe({.argv = {"v++"},
+                                .format = ProbeFormat::Rendered,
+                                .expectation = expect,
+                                .render_argument = argument,
+                                .render = debug_values_render});
                 }
             }
         }
     }
+    collector_cases("debug-values", collector, h, o, out);
 }
 
 Suite debug_values_suite = {
     .name = "debug-values",
+    .covers = "src/test/debug-info",
     .about = "the values gdb prints from -g programs are clang's (needs gdb)",
     .collect = collect_debug_values,
     .snapshot = true};

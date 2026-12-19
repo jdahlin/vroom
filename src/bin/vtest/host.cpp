@@ -189,6 +189,23 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root)
     /* the checkout: from the tool's place (build/linux/src/vtest) or $VTEST_ROOT */
     h->source_root = getenv("VTEST_ROOT");
     if (!h->source_root) {
+        /* this vtest's own place wins over the path compiled into it: a build moved to another checkout (an archive
+           unpacked elsewhere) must read that checkout's tests, not the one it was built in */
+        char *self = realpath("/proc/self/exe", nullptr);
+        char *build = nullptr;
+        for (char *p = self; p && (p = strstr(p, "/build/")) != nullptr; p++)
+            build =
+                p; /* (the last one: the checkout may itself sit below a directory called build) */
+        if (build) {
+            *build = 0;
+            char *probe = text_format("%s/src/headers", self);
+            if (access(probe, 0) == 0) {
+                h->source_root = self;
+                h->headers = probe;
+            }
+        }
+    }
+    if (!h->source_root) {
         char *copy = text_dup(argv0);
         if (h->headers)
             copy = text_dup(h->headers);

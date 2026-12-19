@@ -8,6 +8,7 @@
  * -fvir-cxx=only and compared with clang++ (the cxx-run suite runs them), llvm tools.
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include "regex.h"
 #include <array>
@@ -41,10 +42,10 @@ struct Context {
     char *root = nullptr, *work = nullptr;
     Array<Section> sections;
     int fixed = 0; /* the cases after the sections */
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host;
+FixtureRef<Context> workspace;
 
 const std::array<const char *, 4> aids = {
     "-fvir-verify", "-fvir-report", "-fvir-check", "-fvir-vectorize-report"};
@@ -609,9 +610,10 @@ char *judge_cxx_options(Context *c)
     return nullptr;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
+    Context *c = &instance.get(workspace);
+    int index = instance.index;
     if (index < c->sections.n)
         return judge_section(c, index);
     switch (index - c->sections.n) {
@@ -626,39 +628,50 @@ char *judge(void *ctx, int index)
     }
 }
 
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.host = suite_host;
+    c.root = text_dup(suite_host.source_root);
+    mkdir(text_format("%s/build", c.root), 0777);
+    c.work = text_format("%s/build/vtest-vir-x86", c.root);
+    mkdir(c.work, 0777);
+    parse(&c);
+    return nullptr;
+}
+
 int run_suite(const Host &h, const Options &o)
 {
     if (!host_has_runtime(h)) {
         fprintf(stderr, "vir-x86: needs x86-64 Linux with glibc\n");
         return 0;
     }
-    context.host = h;
-    context.root = text_dup(h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-vir-x86", h.source_root);
-    mkdir(context.work, 0777);
-    parse(&context);
-    CheckCases &k = context.cases;
-    k.suite = "vir-x86";
-    for (int i = 0; i < context.sections.n; i++) {
-        Section &s = context.sections[i];
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    Context
+        names; /* (the sections name the cases: read here, and again by the fixture) */
+    names.root = text_dup(h.source_root);
+    parse(&names);
+    for (int i = 0; i < names.sections.n; i++) {
+        Section &s = names.sections[i];
         if (s.label)
-            k.names.add() = text_format("%s:%s", s.file, s.label);
+            collector.test(text_format("%s:%s", s.file, s.label))
+                .uses({workspace});
         else
-            k.names.add() = text_dup(s.file);
+            collector.test(s.file).uses({workspace});
     }
-    k.names.add() = text_dup("allocator-diagnostics");
-    k.names.add() = text_dup("low-levels-unchanged");
-    k.names.add() = text_dup("cxx-direct-builder");
-    k.names.add() = text_dup("cxx-direct-options");
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+    collector.test("allocator-diagnostics").uses({workspace});
+    collector.test("low-levels-unchanged").uses({workspace});
+    collector.test("cxx-direct-builder").uses({workspace});
+    collector.test("cxx-direct-options").uses({workspace});
+    return collector_run("vir-x86", collector, judge, nullptr, o, true);
 }
 
 Suite vir_x86_suite = {
     .name = "vir-x86",
+    .covers = "src/arch/x64 src/test/cxx/vir-direct src/test/vcc "
+              "src/test/vir-x86 src/vir",
     .about = "VIR on x86-64: lowering, shapes, runs against clang's output",
     .run = run_suite};
 SuiteRegistration vir_x86_registration(&vir_x86_suite);

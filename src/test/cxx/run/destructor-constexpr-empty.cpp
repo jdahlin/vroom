@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // A constexpr destructor with an empty body of a class with no base and no
 // destroyed member is no code for clang: no function, no call, and a global's
 // destructor is not registered.  One with a statement in it is code.

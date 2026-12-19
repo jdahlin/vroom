@@ -85,8 +85,7 @@ MsvcSelection msvc_run_select(const char *root, int count)
         char *path = text_format("%s/%s.cpp", p.directory, p.stem);
         char *source = file_text(text_format("%s/%s", root, path), nullptr);
         Array<char *> flags;
-        directive_words(source, "cxx-run-flags", &flags);
-        directive_words(source, "cxx-run-vflags", &flags);
+        run_flag_words(source, path, &flags);
         s.sources = text_format("%s%s %s", s.sources, p.stem, path);
         for (int f = 0; f < flags.n; f++)
             s.sources = text_format("%s %s", s.sources, flags[f]);
@@ -138,7 +137,7 @@ static bool text_write(const char *path, const char *text)
 int msvc_run_main(int argc, char **argv)
 {
     const char *usage =
-        "usage: vtest msvc-run emit TGZ [-n N] | judge RESULTS\n";
+        "usage: vtest --msvc-run emit TGZ [-n N] | judge RESULTS\n";
     if (argc < 4) {
         fputs(usage, stderr);
         return 2;

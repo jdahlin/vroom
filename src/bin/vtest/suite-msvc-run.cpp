@@ -3,6 +3,7 @@
  * of programs.  Nothing here needs Windows: the job that produces the result lines does.
  */
 #include "check.h"
+#include "collector.h"
 #include "msvc-run.h"
 #include <array>
 #include <stdio.h>
@@ -50,15 +51,15 @@ constexpr std::array<JudgeCase, 6> judge_cases = {{
 }};
 
 struct MsvcContext {
-    CheckCases cases;
-    const char *root = nullptr;
+    const char *root =
+        nullptr; /* the checkout: nothing to set up, the judge reads it */
 };
 
 MsvcContext context;
 
-char *judge_msvc(void *, int index)
+char *judge_msvc(void *, const Instance &instance)
 {
-    const char *name = context.cases.names.v[index];
+    const char *name = instance.test;
     for (const JudgeCase &c : judge_cases) {
         if (strcmp(c.name, name))
             continue;
@@ -118,13 +119,12 @@ char *judge_msvc(void *, int index)
 int run_msvc(const Host &h, const Options &o)
 {
     context.root = h.source_root;
-    context.cases.suite = "msvc-run";
+    Collector collector;
     for (const JudgeCase &c : judge_cases)
-        context.cases.names.add() = text_dup(c.name);
-    context.cases.names.add() = text_dup("select-150");
-    context.cases.names.add() = text_dup("select-5");
-    context.cases.judge = judge_msvc;
-    return check_run(&context.cases, o);
+        collector.test(c.name);
+    collector.test("select-150");
+    collector.test("select-5");
+    return collector_run("msvc-run", collector, judge_msvc, nullptr, o, false);
 }
 
 Suite msvc_run_suite = {.name = "msvc-run",

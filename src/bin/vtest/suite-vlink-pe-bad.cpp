@@ -10,6 +10,7 @@
  * shows as the sanitizer's report.  The unchanged inputs must link.
  */
 #include "collect.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <algorithm>
 #include <array>
@@ -83,8 +84,8 @@ Bytes patch(const Bytes &b, size_t offset, const char *with, size_t n)
 
 struct Generator {
     char *directory = nullptr;
-    Collected *out = nullptr;
-    const Options *options = nullptr;
+    Collector *collector = nullptr;
+    unsigned checks = check_links_or_errors;
     const char *object_path = nullptr;
     int count = 0;
 };
@@ -104,25 +105,17 @@ void emit(Generator *g, const char *kind, const char *name, const Bytes &b,
         fclose(f);
     }
     free(b.data);
-    Case &c = case_add(g->out, "vlink-pe-bad", text_format("%s-%s", kind, name),
-                       path, *g->options, true);
-    c.cwd = g->directory;
-    for (char *q = c.id; *q; q++)
-        if (*q == '.')
-            *q = '_';
-    Array<char *> argv;
-    for (const char *a :
-         {"vlink", "-m", "i386pep", "--entry", "start", "--subsystem",
-          "console", "-u", "start", "--require-defined", "start"})
-        argv.add() = text_dup(a);
-    argv.add() = text_dup(file);
+    Test &test = g->collector->test(text_format("%s-%s", kind, name));
+    test.source(path).directory(g->directory);
+    test.probe({.argv = {"vlink", "-m", "i386pep", "--entry", "start",
+                         "--subsystem", "console", "-u", "start",
+                         "--require-defined", "start", file, "-o", "@OBJECT@"},
+                .expectation = "",
+                .checks = g->checks,
+                .link = true});
     if (import_record)
-        argv.add() = text_dup("x.o");
-    argv.add() = text_dup("-o");
-    argv.add() = text_dup("@OBJECT@");
-    Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
-    p.link = true;
-    p.checks = check_links_or_errors;
+        test.probe_argument(
+            "x.o"); /* (after -o: vlink takes inputs anywhere) */
     g->count++;
 }
 
@@ -265,17 +258,18 @@ void collect_vlink_pe_bad(const Host &h, const Options &o, Collected *out)
         !port::file_copy(text_format("%s/x.o", source),
                          text_format("%s/x.o", directory)))
         return;
-    Generator g = {.directory = directory, .out = out, .options = &o};
+    Collector collector;
+    Generator g = {.directory = directory, .collector = &collector};
     const Bytes object = bytes_read(text_format("%s/x.o", source));
     const Bytes gnu = bytes_read(text_format("%s/g.a", source));
     const Bytes coff = bytes_read(text_format("%s/c.a", source));
     const Bytes import = bytes_read(text_format("%s/imp.bin", source));
     /* the unchanged inputs link (an archive with -u start pulling the object) */
+    g.checks = check_silent;
     emit(&g, "good", "obj", put(object, 0, 0, 0), false);
     emit(&g, "good", "gnu-ar", put(gnu, 0, 0, 0), false);
     emit(&g, "good", "coff-ar", put(coff, 0, 0, 0), false);
-    for (int i = out->cases.n - 3; i < out->cases.n; i++)
-        out->cases[i].probes[0].checks = check_silent;
+    g.checks = check_links_or_errors;
     object_cases(&g, object);
     archive_cases(&g, "gnu", gnu);
     archive_cases(&g, "coff", coff);
@@ -292,9 +286,11 @@ void collect_vlink_pe_bad(const Host &h, const Options &o, Collected *out)
                 static_cast<uint8_t>(random.next());
         emit(&g, "random", text_format("r%d", k), b, false);
     }
+    collector_cases("vlink-pe-bad", collector, h, o, out);
 }
 
 Suite vlink_pe_bad_suite = {.name = "vlink-pe-bad",
+                            .covers = "src/ld src/test/vlink-pe-bad",
                             .about =
                                 "corrupt COFF objects, archives and import "
                                 "records: vlink -m i386pep fails cleanly",

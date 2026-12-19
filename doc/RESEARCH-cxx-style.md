@@ -25,7 +25,7 @@ What checks a rule today:
 | `clang-format` (QEMU-style, `src/.clang-format`) | layout | pre-commit; CI on changed files |
 | hook `no-raw-allocation` (a regular expression) | C++: no `malloc`/`free` family outside `owned.h` | pre-commit; CI on all files |
 | hook `no-conditional-operator` (a small tokenizer in Python) | C++: no `?:` | pre-commit only |
-| `vtest check spec-refs` | C++: citations, quoted grammar, extension tags | CI |
+| `vtest --check spec-refs` | C++: citations, quoted grammar, extension tags | CI |
 | `v++ --lint` (`src/frontend/c/naming-lint.cpp`) | C dialect: module prefix of file-scope names | its tests only; not run over the tree |
 | `src/scripts/quality.py --check` | duplication, private copies of `common/`, threads, state | not in CI |
 | `make vcc-cxx-check` | C dialect compiles as both languages, `-Wpedantic -Werror` | not in CI |
@@ -216,7 +216,7 @@ passes none of them.
 `size_t` count, and a parameter's index was kept in 16 bits: a macro with
 more than 32,767 parameters left the later ones unreplaced, and one with
 65,536 or more ended `v++ -x c++` with SIGBUS, where clang handles 140,000
-(`vtest suite cxx-run` now generates such a program).  `ext/clang/embed.cpp:320`
+(`vtest cxx-run` now generates such a program).  `ext/clang/embed.cpp:320`
 read `size` unset when `embedded_size` failed.  Two defects in 37,794
 findings is the argument for a short curated list and against "enable a
 group and suppress".
@@ -253,7 +253,7 @@ or matcher that reports the same thing, for section 6.4.
 |---|---|---|---|---|
 | 1 | No exceptions: `throw`, `try`, `catch` | 0 | F | `-fno-exceptions` (in the build) |
 | 2 | No RTTI: `dynamic_cast`, `typeid` | 0 | F | `-fno-rtti` (missing) |
-| 3 | No allocating C++ standard library: only the header-only, non-allocating, non-throwing headers of the allowlist (`<utility>`, `<bit>`, `<type_traits>`, `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`, `<array>`, `<algorithm>`, `<atomic>`; RESEARCH-std-freestanding.md); C headers as `<name.h>`.  Superseded on 2026-11-29: it was no library at all | allowlist | F | `vtest check std-headers` in `src/ci-tests.cmake` |
+| 3 | No allocating C++ standard library: only the header-only, non-allocating, non-throwing headers of the allowlist (`<utility>`, `<bit>`, `<type_traits>`, `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`, `<array>`, `<algorithm>`, `<atomic>`; RESEARCH-std-freestanding.md); C headers as `<name.h>`.  Superseded on 2026-11-29: it was no library at all | allowlist | F | `vtest --check std-headers` in `src/ci-tests.cmake` |
 | 4 | No object with a static constructor or destructor; no mutable namespace-scope object | 0 | F, N | `-Wglobal-constructors`, `-Wexit-time-destructors`; `cppcoreguidelines-avoid-non-const-global-variables` |
 | 5 | Memory belongs to an owner: no `new` or `delete` expression and no allocation function outside `owned.h` | 0 outside | S | `cxxNewExpr()`, `cxxDeleteExpr()`, `cppcoreguidelines-no-malloc` |
 | 6 | No conditional operator | 0 | S | `conditionalOperator()` |
@@ -291,7 +291,7 @@ or matcher that reports the same thing, for section 6.4.
 |---|---|---|---|---|
 | 24 | `lower_case` for everything; macros and X-macro arguments `UPPER_CASE`; template parameters `CamelCase`; a term of the standard that is a keyword takes a trailing underscore | holds | N | `readability-identifier-naming` |
 | 25 | Full words (`STYLE.md`'s list of abbreviations); a short local only in a short scope | not known | N, a word list, scope length | none: `readability-identifier-length` counts characters |
-| 26 | A file is one subclause, named by its stable name; it opens with a comment; a rule cites `[label]/N` and quotes the sentence | checked | T | `vtest check spec-refs` |
+| 26 | A file is one subclause, named by its stable name; it opens with a comment; a rule cites `[label]/N` and quotes the sentence | checked | T | `vtest --check spec-refs` |
 | 27 | Include guard `VCC_<PATH>_H` | two schemes | T | `llvm-header-guard` (another scheme) |
 | 28 | Every file compiles alone | 2 do not | build | `make VCC_UNITY=` |
 | 29 | A file over 1,500 lines or a function over 300 says in a comment why it is one thing (`STYLE.md`) | not known | S | none |
@@ -437,7 +437,7 @@ the build's flags (macOS, 5 jobs):
 ### 6.4 Validation: clang is the reference
 
 As everywhere else in the tree, a rule is right when clang agrees.  Each row
-of `rules.inc` names its reference; a harness (`vtest check lint`) runs
+of `rules.inc` names its reference; a harness (`vtest --check lint`) runs
 both and compares the sets of `file:line:column`:
 
 - on `src/test/lint/RULE-*.cpp`, small cases with snapshots of the
@@ -538,7 +538,7 @@ fast code are in `RESEARCH-cxx-performance.md`.
    include `sema.h`, and `make cplusplus-check` compiles each of the 140
    files alone with those flags, a step of `cmake --workflow --preset arm64` (rule 28).
    On 2026-11-29 `-nostdinc++` gave way to the allowlist of
-   `vtest check std-headers` (rule 3, RESEARCH-std-freestanding.md).
+   `vtest --check std-headers` (rule 3, RESEARCH-std-freestanding.md).
    Clean with Apple clang and Debian's clang 23.1.6, also with the
    sanitizers' flags.  Still open: rule 5 can move from the hook into the compiler as GCC has it:
    `#pragma GCC poison malloc calloc realloc free strdup strndup` after the
@@ -549,7 +549,7 @@ fast code are in `RESEARCH-cxx-performance.md`.
 2. **Decide** the open rules (section 8) and write them into `STYLE.md` as
    its C++ part.
 3. **The lint's frame and the syntax rules**: the table, `--lint` for C++,
-   suppression, baseline, `vtest check lint` with clang as reference.
+   suppression, baseline, `vtest --check lint` with clang as reference.
    First rules 5 and 6, since the hooks give a second oracle; then 7-14,
    16, 17, 19, 22, 27, 29.
 4. **Names** (21, 24, 25, 30) as lookup covers our code.
@@ -563,7 +563,7 @@ fast code are in `RESEARCH-cxx-performance.md`.
    **Decided (2026-11-29): named casts only**, done for the C++ front end:
    `-Wold-style-cast` in `CPLUSPLUS_FLAGS`, with the shared C-style headers
    read through `c-headers.h`, `c-front-end.h` and `c-builtin-fold.h`, which
-   turn it off around them; `vtest check syntax-audit --casts` (CI) wants a
+   turn it off around them; `vtest --check syntax-audit --casts` (CI) wants a
    `reinterpret_cast: why` or `const_cast: why` comment at each such cast.
 2. **Internal linkage** (13): `static` for functions and an unnamed
    namespace only round types (LLVM's rule), or unnamed namespaces

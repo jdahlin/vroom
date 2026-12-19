@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++11 */
+//% flags -std=c++11
 /* [expr.static.cast]/3 (CWG 1295): a bit-field cast to an rvalue reference
    to its own type is an xvalue referring to the bit-field */
 struct X { unsigned bitfield : 4; };

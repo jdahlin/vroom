@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [expr.prim.lambda.closure]/7: a closure with a C variadic parameter list
    is called at once (libstdc++'s std::visit: [](V &v, ...) -> V & {...}(v)),
    without any conversion to a function pointer. */

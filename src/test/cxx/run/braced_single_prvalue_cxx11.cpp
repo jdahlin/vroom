@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++11 */
+//% flags -std=c++11
 // T{prvalue of T} before C++17: the copy or move constructor, as T(prvalue)
 struct T {
     int v;

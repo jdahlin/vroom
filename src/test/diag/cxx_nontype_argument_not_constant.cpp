@@ -1,7 +1,7 @@
 /* [temp.arg.nontype]/2: a non-type template argument known not to be a
    constant expression */
 /* diag-differs: clang words it "is not an integral constant expression" */
-/* diag-flags: -std=c++98 */
+//% flags -std=c++98
 template<int N> struct A;
 int f(int);
 A<f(17)> *a10;

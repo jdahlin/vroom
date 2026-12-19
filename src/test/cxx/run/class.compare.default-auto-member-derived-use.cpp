@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [dcl.spec.auto], [class.compare.default]: a member `constexpr auto operator<=>(const Base &) const = default` of a class template, used by < on a derived class (V8 TimeBase, TimeTicks), deduces its return type. */
 namespace std {
 struct strong_ordering {

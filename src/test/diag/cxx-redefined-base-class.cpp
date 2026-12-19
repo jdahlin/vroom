@@ -1,4 +1,4 @@
-/* diag-flags: -x c++ -std=c++20 */
+//% flags -x c++ -std=c++20
 // [basic.def.odr]: the second definition is the error; the first one's class
 // stays the class others derive from.
 struct R { virtual ~R(); int r; };

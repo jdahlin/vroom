@@ -1,4 +1,4 @@
-/* diag-vxx-flags: --lint */
+//% flags --lint
 /* diag-differs: --lint is vcc's own mode; clang has no such check */
 /* The file is checked as if it were src/as/lint_naming.c: the module is read from the path. */
 #line 1 "src/as/lint_naming.c"

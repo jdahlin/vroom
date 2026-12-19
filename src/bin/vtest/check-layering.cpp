@@ -1,5 +1,5 @@
 /*
- * vtest check cxx-layering: the C++ front end's parse and sema halves stay apart.
+ * vtest --check cxx-layering: the C++ front end's parse and sema halves stay apart.
  *
  * Semantic analysis is in src/frontend/cplusplus/sema/; parser/ and the phases before it
  * (lexer/, preprocessor/, intro/) may not include its headers (frontend/cplusplus/sema.h,

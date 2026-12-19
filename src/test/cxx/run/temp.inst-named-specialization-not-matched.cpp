@@ -2,7 +2,7 @@
 // partial specialization's constraints are judged: Traits<Pair<Outer> *> in
 // Outer, whose ++ on the pointer needs Pair<Outer> and so Outer complete
 // (libstdc++'s __iterator_traits with nlohmann::ordered_json).
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 template <class T> struct Pair {
     T first;
 };

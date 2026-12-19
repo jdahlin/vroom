@@ -8,6 +8,7 @@
  *   - a function with a frame ends at CFA = W29 + 16, W30 at CFA-8, W29 at CFA-16.
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
@@ -38,57 +39,51 @@ bool cfi_verify(const char *base, const char *, char **detail)
     return true;
 }
 
-void collect_directory(const Host &h, const Options &o, Collected *out,
-                       const char *label, const char *directory)
+void collect_directory(const Host &h, Collector &collector, const char *label,
+                       const char *directory)
 {
     char **names = nullptr;
     int n = directory_names(directory, ".c", &names);
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
-        Case &c = case_add(out, "cfi", text_format("%s/%s", label, names[i]),
-                           path, o, true, false);
-        c.cwd = text_dup(directory);
-        for (char *q = c.id; *q; q++)
-            if (*q == '/' || *q == '.')
-                *q = '_';
-        Array<char *> argv;
-        for (const char *a : {"v++", "--target=aarch64-linux-gnu", "-w",
-                              "-ffreestanding", "-I"})
-            argv.add() = text_dup(a);
-        argv.add() = text_format("%s/src/test/rt/include", h.source_root);
-        Array<char *> tabled;
-        for (int k = 0; k < argv.n; k++)
-            tabled.add() = argv[k];
-        tabled.add() = text_dup("-fasynchronous-unwind-tables");
-        for (Array<char *> *list : {&argv, &tabled}) {
-            list->add() = text_dup("-c");
-            list->add() = text_dup(names[i]);
-            list->add() = text_dup("-o");
-        }
-        argv.add() = text_dup("@OBJECT@");
-        tabled.add() = text_dup("@ALT_OBJECT@");
-        Probe &plain = probe_add(&c, argv.v, argv.n, nullptr);
-        plain.skip_if_fails = true;
-        Probe &with = probe_add(&c, tabled.v, tabled.n, nullptr);
-        with.verify = cfi_verify;
+        Test &test = collector.test(text_format("%s/%s", label, names[i]))
+                         .source(path)
+                         .directory(directory);
+        const char *include =
+            text_format("%s/src/test/rt/include", h.source_root);
+        test.probe({.argv = {"v++", "--target=aarch64-linux-gnu", "-w",
+                             "-ffreestanding", "-I", include, "-c", names[i],
+                             "-o", "@OBJECT@"},
+                    .expectation = "",
+                    .skip_if_fails = true});
+        test.probe({.argv = {"v++", "--target=aarch64-linux-gnu", "-w",
+                             "-ffreestanding", "-I", include,
+                             "-fasynchronous-unwind-tables", "-c", names[i],
+                             "-o", "@ALT_OBJECT@"},
+                    .expectation = "",
+                    .verify = cfi_verify});
     }
 }
 
 void collect_cfi(const Host &h, const Options &o, Collected *out)
 {
-    collect_directory(h, o, out, "vcc",
+    Collector collector;
+    collect_directory(h, collector, "vcc",
                       text_format("%s/src/test/vcc", h.source_root));
     collect_directory(
-        h, o, out, "gcc-torture",
+        h, collector, "gcc-torture",
         text_format("%s/src/test/gcc-torture/execute", h.source_root));
+    collector_cases("cfi", collector, h, o, out);
 }
 
-Suite cfi_suite = {.name = "cfi",
-                   .about =
-                       "unwind tables: one FDE per function, .text unchanged, "
-                       "the frame record",
-                   .collect = collect_cfi,
-                   .snapshot = true};
+Suite cfi_suite = {
+    .name = "cfi",
+    .covers = "src/arch/a64 src/codegen src/test/gcc-torture/execute "
+              "src/test/rt/include src/test/vcc",
+    .about = "unwind tables: one FDE per function, .text unchanged, "
+             "the frame record",
+    .collect = collect_cfi,
+    .snapshot = true};
 SuiteRegistration cfi_registration(&cfi_suite);
 
 } // namespace

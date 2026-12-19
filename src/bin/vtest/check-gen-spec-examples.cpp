@@ -1,5 +1,5 @@
 /*
- * vtest gen spec-examples [--draft n4861] [--spec DIR]: the C++ standard's examples as
+ * vtest --gen spec-examples [--draft n4861] [--spec DIR]: the C++ standard's examples as
  * conformance tests (doc/PLAN-spec-examples.md): the part of src/tools/gen-spec-examples.py that
  * CI runs, `--render`, without clang.
  *

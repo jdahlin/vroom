@@ -1,8 +1,8 @@
 exit 1
-src/a/cpu.h:1: <regex> is not an allowed C++ library header (vtest check std-headers, doc/RESEARCH-std-freestanding.md)
+src/a/cpu.h:1: <regex> is not an allowed C++ library header (vtest --check std-headers, doc/RESEARCH-std-freestanding.md)
 src/a/x.cpp:11: std::back_inserter streams or allocates (doc/RESEARCH-std-freestanding.md)
 src/a/x.cpp:13: __builtin_offsetof: use offsetof from <stddef.h> (.clang-tidy's custom-no-raw-builtin covers the call forms)
 src/a/x.cpp:14: __builtin_LINE: use std::source_location (.clang-tidy's custom-no-raw-builtin covers the call forms)
 src/a/x.cpp:17: __builtin_FILE_NAME: use std::source_location (.clang-tidy's custom-no-raw-builtin covers the call forms)
-src/a/x.cpp:1: <vector> is not an allowed C++ library header (vtest check std-headers, doc/RESEARCH-std-freestanding.md)
-src/a/x.cpp:7: <string_view> is not an allowed C++ library header (vtest check std-headers, doc/RESEARCH-std-freestanding.md)
+src/a/x.cpp:1: <vector> is not an allowed C++ library header (vtest --check std-headers, doc/RESEARCH-std-freestanding.md)
+src/a/x.cpp:7: <string_view> is not an allowed C++ library header (vtest --check std-headers, doc/RESEARCH-std-freestanding.md)

@@ -283,12 +283,12 @@ of:
 |---|----------|-----------|
 | X0 | **vcc builds and runs on x86-64 Linux** (still aarch64 as the target). Scalar lexer via `VLEX_SCALAR`, CRC32C with SSE4.2, host `#ifdef`s in `ldhash.c`, Makefile per host CPU. SSE/AVX2 lexer afterwards as a performance step | `make -C src vcc` and `fuzz-regress` green; `vcc-same.py` against output made on the Mac (arm64 output from an x86 host byte-identical); parity `vcc-diff.py cmp`; closes TODO "x86-64 host build" |
 | X1 | **Target selection and front end.** `PP_LINUX_X86_64`, predefines from clang, layout (the table above), `lib/f80.h` for x87 constants, `__float128` | `v++ -dM -E` = `clang -dM -E` (also `-march` deltas, `src/scripts/vcc-predef.py`); `vcc-sema.py layout` with x86-64 as the target; `vcc-ldconst.py` for x87; `vcc-bflayout.py` for x86-64; arm64/wasm byte-identical |
-| X2 | **The layers in place, integer `-S`.** `codegen/rec/rec.h` and x86's op table; `codegen/walk/` with `lower.h` and `LO()`; x86-64 in the target table (`codegen/tu.c` picks the walker for x86-64); `arch/x64/codegen/` for integers, locals in stack slots, parameters, direct calls, `if`/loops/`break`/`continue`/`switch` (chain), `return`; prologue/epilogue with `rbp`; `twoaddr.c` (needed at all levels: the records are three-address), `print.c`. Only `-O0`, no optimization passes | `-S` is assembled by `clang -c`, linked against glibc and run natively with the same result as clang's; new `vtest suite gcc` (like `vcc-wasm.py`: the test headers against glibc, native run, cache); arm64/wasm byte-identical (`vcc-same.py`) |
+| X2 | **The layers in place, integer `-S`.** `codegen/rec/rec.h` and x86's op table; `codegen/walk/` with `lower.h` and `LO()`; x86-64 in the target table (`codegen/tu.c` picks the walker for x86-64); `arch/x64/codegen/` for integers, locals in stack slots, parameters, direct calls, `if`/loops/`break`/`continue`/`switch` (chain), `return`; prologue/epilogue with `rbp`; `twoaddr.c` (needed at all levels: the records are three-address), `print.c`. Only `-O0`, no optimization passes | `-S` is assembled by `clang -c`, linked against glibc and run natively with the same result as clang's; new `vtest gcc` (like `vcc-wasm.py`: the test headers against glibc, native run, cache); arm64/wasm byte-identical (`vcc-same.py`) |
 | X3 | **All of C in the walker and the lowering.** Aggregates and initializers, SysV classification (`abi.c`), varargs, jump tables, floating point (SSE, x87), `__int128`, `__float128` via `FN_*`, bit-fields, VLA/`alloca`, atomics, TLS, PIC/PIE, builtins, inlining and `need_fold`, known values, spill; `VCC_WALKLOG` | gcc-torture and tcc-tests2 at `-O0`: the same passes as clang; `vcc-abi.py --target x86_64` (clang/vcc x caller/callee, gcc as a third party); `vcc-pic.py`, `vcc-fpcheck.py` for x86-64; `src/scripts/vcc-walkcmp.py` against arm64 green |
 | X4 | **Hooking up the common optimizer and `-O1`.** x86 fills in the op/effect tables and connects `codegen/rec/`, local registers and target operations. SIB/LEA, SSE2, target features, prologue and two-address remain x86. No separate copy of generic optimization policy. | C regressions on all three backends, x86 code requirements and ABI at O0-O3; pure extraction byte-identical on arm64. Measure the compiler's cost and the generated code with `src/scripts/vbench.py`; confirm x86 support before `vbench.py` is named as the x86 gate. |
 | X5 | **Object files.** Encoder for what the generator writes, fixups, ELF machine 62, jump relaxation; `-c` directly from the records without text; CFI and DWARF with x86 register numbers | `vas-obj.py`: vcc's `-c` byte-identical to `clang -c` of the same `.s`; `vas-enc.py` against llvm-mc; X4's suites with `-c`; `vcc-cfi.py` and `vcc-dwarf.py` for x86-64 |
 | X6 | **Inline asm and `vas` for x86-64.** AT&T parser, constraints and modifiers, flag outputs, `asm goto`; the whole ISA including SSE/AVX/AVX-512 (the kernel's crypto `.S`) | `vas-corpus.py` for x86-64 (`clang -S` of the test files, `clang -c` against `vas`); the kernel's `.S` byte-identical to clang's objects |
-| X7 | **vlink for x86-64.** Relocations, GOT/PLT, TLS relaxation (GD/IE->LE), GOTPCRELX relaxation | `vtest suite gcc` with vlink: loaded image byte-identical to lld's; `vlink-opts.py` |
+| X7 | **vlink for x86-64.** Relocations, GOT/PLT, TLS relaxation (GD/IE->LE), GOTPCRELX relaxation | `vtest gcc` with vlink: loaded image byte-identical to lld's; `vlink-opts.py` |
 | X8 | **The kernel.** `-mcmodel=kernel`, `-mno-red-zone`, `-mno-sse -mno-mmx -mno-80387`, `-mstack-alignment=8`, `-mfentry -mrecord-mcount`, retpoline/rethunk (`-mretpoline-external-thunk`, `-mfunction-return=thunk-extern`, `-mindirect-branch-cs-prefix`), IBT (`-fcf-protection=branch`, `endbr64`), `-mharden-sls=all`, `-fpatchable-function-entry`, stack protector via `%gs` (`-mstack-protector-guard-*`) | objtool without warnings on all objects; `vcc-diff.py`/`vcc-sema.py` on the x86-64 tree; boots Debian in `qemu-system-x86_64 -enable-kvm`; vccd build with timings |
 | X9 | **Intrinsics.** `__builtin_ia32_*` with vector types for clang's `immintrin.h` (SSE4.2 CRC, `popcnt`, AVX2) | `vcc-builtins.py` for x86-64; PostgreSQL built and tested on x86-64 Linux (`src/scripts/pg/`) |
 
@@ -435,7 +435,7 @@ kernel's TUs (`vcc -c` against `vcc -S | vasm`: the same object), time per TU
 - `.note.gnu.property`: when the AND of FEATURE_1_AND is 0 all are dropped (as
   lld); otherwise the input is kept (merged note: remaining).
 - Test runtime: `test/rt/start-x86.S`, `link-x86.ld` (static, own TLS).
-- vtest suite gcc -j 6 --vlink`: 1750/1751 loaded images byte-identical
+- vtest gcc -j 6 --vlink`: 1750/1751 loaded images byte-identical
   with lld's and run; remaining 20030125-1 (floor->floorf, requires the
   optimizer). arm64 unchanged: `VCC_LDCMP=1 vcc-ctests.py` 1780/1780, vlink-opts,
   vlink-bad.
@@ -484,7 +484,7 @@ kernel's TUs (`vcc -c` against `vcc -S | vasm`: the same object), time per TU
   stack safe. YMM/ZMM upper halves are not used by vcc; external code/inline asm
   that changes them must preserve them itself. Kernel code without enabled FP
   state uses `-mgeneral-regs-only` as usual.
-- `vtest suite interrupt`: actual synthetic IRETQ returns, with/without error
+- `vtest interrupt`: actual synthetic IRETQ returns, with/without error
   code, all GPRs/XMMs, full x87 stack, DF and over-aligned locals;
   `-O0/-O1/-O2`, both `-S` and `-c`. The UIRET encoding and incoming frame are
   verified, but the instruction itself requires OS/hardware support and is not
@@ -810,7 +810,7 @@ the change; the nine earlier functional gaps remain.
   constraints, modifiers, x87 `t`/`u`, `asm goto`); `__builtin_setjmp`; dead
   code after jumps and in constant `if` as clang -O2; vectors of
   `__int128`/`long double`.
-- `vtest suite gcc`: 1768/1776, the same in `--pie` and `--pic` (vcc side
+- `vtest gcc`: 1768/1776, the same in `--pie` and `--pic` (vcc side
   `-fPIE`/`-fPIC`, linked `-pie`). Remaining: the run failure `20030125-1`
   (clang's `floor` -> `floorf`) and 7 link failures where clang -O2 removes a
   `link_error` call (X4's pass). `vcc-abi.py --target x86_64`: 12/12, with three
@@ -822,7 +822,7 @@ the change; the nine earlier functional gaps remain.
 #### Historical status in the local branch before the integration
 
 >   scopes via a tree from the prescan, the `for` statement's first clause).
-> - `vtest suite gcc`: 1659/1770, the same in `--pie` and `--pic` (vcc side
+> - `vtest gcc`: 1659/1770, the same in `--pie` and `--pic` (vcc side
 >   `-fPIE`/`-fPIC`, linked `-pie`). Run failures only where clang's optimizer is
 >   required (`20030125-1`, `bcp-1`, `builtin-constant`) and 11 link failures of
 >   the same kind or `__builtin_setjmp`. `vcc-abi.py --target x86_64`: 10/12, with
@@ -842,7 +842,7 @@ the change; the nine earlier functional gaps remain.
   live temporaries; `print.c`: `twoaddr` and the AT&T printer). `codegen/tu.c` picks
   the walker for x86-64, `data.c` writes `.long`/`.quad` and x87 bytes. `-c` for
   x86-64 is an error until X5.
-- `vtest suite gcc`: 777/1768 passed (gcc 696, tcc 62, vcc 19), no run
+- `vtest gcc`: 777/1768 passed (gcc 696, tcc 62, vcc 19), no run
   failures; the rest are rejected with "not supported yet (PLAN-x86.md X3)"
   (builtins, aggregates, floating point, bit-fields, varargs ...) and 5
   `link_error` tests that require clang's -O2 folding. Under ASan/UBSan 774: the
@@ -908,9 +908,9 @@ passes) decided 2026-11-10; arm64 and wasm are moved later (TODO.md).
   are implemented. YMM/ZMM calls are missing: vectors larger than 16 bytes as
   argument/return with AVX now give an explicit error instead of a wrong ABI,
   also for a direct call to an external function with an AVX attribute.
-- Validation: `vtest suite x86features` compares complete `-dM` results
+- Validation: `vtest x86features` compares complete `-dM` results
   with clang (CPU, feature order and native; synthetic CPUID/OS tests included).
-  `vtest suite x86target` compares attributes/inlining with clang and checks
+  `vtest x86target` compares attributes/inlining with clang and checks
   the ABI errors. Both run in the ordinary premerge gate also on an ARM host.
 - The ABI guard also covers struct/union with wide vectors, including
   nested fields and array wrappers. Clang's merging of classes controls the
@@ -949,7 +949,7 @@ argument or result and for records in wide registers (PLAN-x86-vir.md step 1).
 Still refused: packed boolean vectors over 32 bytes with AVX, and every wide
 vector case of the Microsoft convention that was refused before.  Tests:
 `src/test/abi/avx_wide_vectors`, `avx512_vectors` (hosts with AVX-512),
-`vtest suite x86target`.  Skia's `SkOpts_ml3.cpp` and `SkOpts_ml4.cpp`
+`vtest x86target`.  Skia's `SkOpts_ml3.cpp` and `SkOpts_ml4.cpp`
 compile.
 
 ### OPT3 integration with X5 (2026-11-11)
@@ -1013,7 +1013,7 @@ signature includes it. Other targets' frame choice is unchanged. The function
 attribute optnone has long been ignored in the parser; this delivery
 introduces no new attribute semantics.
 
-Validation: `vtest suite x86-leaf-frame` passes levels/flag reordering,
+Validation: `vtest x86-leaf-frame` passes levels/flag reordering,
 mixed header caches with and without replay, negative frame requirements, code
 and execution, patch entry, CFI and dwarfdump. A signal interrupts a truly
 call-free, frameless leaf function; libgcc finds both the leaf and the caller
@@ -1388,5 +1388,5 @@ front end: designators, list-initialization). Test
 src/test/cxx/run/braced-initializer-values.cpp (cxx-run.py, -O0..3 on arm64;
 on x86-64 by hand, same exit status as clang++ at -O0..3: v++
 --target=x86_64-linux-gnu -x c++ -std=gnu++20 -fno-exceptions -fno-rtti
--nostdinc++ -O$N -c T.cpp, linked with clang++ -no-pie). vtest suite gcc: 2147/2148,
+-nostdinc++ -O$N -c T.cpp, linked with clang++ -no-pie). vtest gcc: 2147/2148,
 the one failure (inline ipa-pr92497-1) fails the same with main.

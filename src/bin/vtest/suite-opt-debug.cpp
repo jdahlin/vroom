@@ -4,6 +4,7 @@
  * ran llvm-dwarfdump --verify on the object; not kept: no LLVM tool at test time.)
  */
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <elf.h>
 #include <stdio.h>
@@ -17,12 +18,22 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: where the objects are made (fixture.h) */
 struct Context {
     char *root = nullptr, *work = nullptr;
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host; /* (the suite's host: the setup of `workspace` reads it) */
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.root = text_dup(suite_host.source_root);
+    mkdir(text_format("%s/build", c.root), 0777);
+    c.work = text_format("%s/build/vtest-opt-debug", c.root);
+    mkdir(c.work, 0777);
+    return nullptr;
+}
 
 struct Marker {
     long value;
@@ -103,9 +114,10 @@ char *compile(const Context *c, int level, bool debug, const char *mode,
     return nullptr;
 }
 
-char *judge(void *ctx, int level)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
+    const Context *c = &instance.get(workspace);
+    int level = atoi(instance.value("level"));
     char *asm_path = text_format("%s/flow%d.s", c->work, level);
     char *why = compile(c, level, true, "-S", asm_path);
     if (why)
@@ -152,22 +164,19 @@ char *judge(void *ctx, int level)
 
 int run_suite(const Host &h, const Options &o)
 {
-    context.root = text_dup(h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-opt-debug", h.source_root);
-    mkdir(context.work, 0777);
-    CheckCases &k = context.cases;
-    k.suite = "opt-debug";
-    for (int level = 0; level < 4; level++)
-        k.names.add() = text_format("O%d", level);
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    collector.test("flow")
+        .parametrize("level", {"0", "1", "2", "3"})
+        .uses({workspace});
+    return collector_run("opt-debug", collector, judge, nullptr, o, true);
 }
 
 Suite debug_suite = {
     .name = "opt-debug",
+    .covers = "src/test/opt-debug",
     .about = "-g rows after control-flow clean-ups; -g leaves .text alone",
     .run = run_suite};
 SuiteRegistration debug_registration(&debug_suite);

@@ -2,7 +2,7 @@
 // whichever function takes it.
 // The frame is initialized statically: taking the handle writes nothing, so
 // threads that take it do not race (seen here by a slot changed in between).
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 __attribute__((always_inline)) inline void *inlined()
 {
     return __builtin_coro_noop();

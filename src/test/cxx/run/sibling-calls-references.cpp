@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 // sibling calls after a callee was passed the address of a local: a jump when the callee provably
 // drops it before returning (the neg_ functions below must keep their call: each hands the address
 // on, and reads it after the callee has used the stack, which a jump would have overwritten)

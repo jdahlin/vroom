@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [dcl.init]/17.6.2, [over.match.ctor]: Big<128>(*this) in a class derived from Big<128>: the copy constructor takes the base subobject; the explicit conversion function template operator Big<O>() (its body ill-formed for this O) is not a candidate (llvm-libc Frac128 : UInt<128>). */
 typedef unsigned long size_t;
 template <size_t B> struct Big {

@@ -1,5 +1,5 @@
-/* cxx-run-flags: -std=c++20 */
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -std=c++20
+//% flags -fvir-cxx=only
 /* the C lowering: the declarations under a label are no Block */
 static int run(bool flag)
 {

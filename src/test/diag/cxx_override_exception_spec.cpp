@@ -1,6 +1,6 @@
 /* [except.spec]/5 of C++14: an overrider allows no exception the
    overridden function's exception-specification does not */
-/* diag-flags: -std=c++98 */
+//% flags -std=c++98
 /* diag-differs: clang words it "exception specification of overriding function is more lax than base version" */
 struct C {};
 struct D : C {};

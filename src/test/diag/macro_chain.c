@@ -2,7 +2,7 @@
    middle skipped past -fmacro-backtrace-limit), the caret at the invocation, operands in
    the body, system-header frames; vcc's text folds the middle frames and shows the
    expansion with the arguments put in */
-/* diag-flags: -pedantic */
+//% flags -pedantic
 #include "macro_sys.h"
 #define INNER(x) ((x) + undefined_name)
 #define OUTER(y) INNER(y * 2)

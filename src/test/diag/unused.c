@@ -2,7 +2,7 @@
    in declaration order), typedefs never named (at the TU's end), static functions and
    variables nothing uses, or names only from sizeof or their own body (-Wunneeded-internal-
    declaration); attributes unused, used and cleanup silence them */
-/* diag-flags: -Wunused */
+//% flags -Wunused
 static int g1;
 static const int g2 = 1;
 static int g3 __attribute__((unused));

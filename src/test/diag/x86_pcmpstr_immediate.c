@@ -1,4 +1,4 @@
-/* diag-flags: --target=x86_64-linux-gnu -msse4.2 */
+//% flags --target=x86_64-linux-gnu -msse4.2
 typedef char bytes __attribute__((vector_size(16)));
 int side(void);
 int variable(bytes a, bytes b, int control) {

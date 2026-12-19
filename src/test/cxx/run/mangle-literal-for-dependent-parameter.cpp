@@ -1,5 +1,5 @@
 /* [temp.over.link]/5, [abi:mangle.template-arg] literals for a parameter of dependent type: told apart by their value, mangled as an <expr-primary> */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 template <class T, T V> using R = decltype(V + T{});
 template <class T> R<T, 0> f(T);
 template <class T> R<T, 0> f(T) { return 1; }

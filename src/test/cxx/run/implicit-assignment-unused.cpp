@@ -1,7 +1,7 @@
 /* [class.copy.assign] before C++11: a class whose implicit copy assignment
    could not be defined (a reference member, a subobject whose operator= is
    private) is well-formed while nothing assigns it */
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 extern "C" int printf(const char *, ...);
 
 class A

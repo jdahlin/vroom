@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 // [class.mem]/9: a default member initializer, which clang accepts before
 // C++11 as an extension; a constructor that does not name the member
 // initializes it from it ([class.base.init]/9).

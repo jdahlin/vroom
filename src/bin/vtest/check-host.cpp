@@ -1,12 +1,12 @@
 /*
- * vtest check host-portability: what keeps vcc's own sources buildable by MSVC
+ * vtest --check host-portability: what keeps vcc's own sources buildable by MSVC
  * (doc/PLAN-msvc-host.md), as text rules over src/ (the AST rules are the custom-win-* checks of
  * .clang-tidy).  Host-specific code lives in src/include/host-posix and host-windows, port/ and
  * platform/; everything else is written against the neutral names.
  *
- *   vtest check host-portability            findings per rule
- *   vtest check host-portability --check    fail on a rule marked enforced
- *   vtest check host-portability -v         every finding
+ *   vtest --check host-portability            findings per rule
+ *   vtest --check host-portability --check    fail on a rule marked enforced
+ *   vtest --check host-portability -v         every finding
  *
  * A rule is enforced once its count is zero; fixing the last finding of a pending rule turns it
  * on in the same commit.  A rule is a hand-written matcher at one text position; one pass over a

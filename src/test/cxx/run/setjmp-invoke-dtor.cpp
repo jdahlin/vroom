@@ -1,4 +1,4 @@
-/* cxx-run-flags: -fexceptions */
+//% flags -fexceptions
 /* cxx-run-symbols-differ: vcc names its LSDA and personality reference with
    local labels, clang with GCC_except_table and DW.ref symbols */
 // A -fexceptions program links glibc, whose setjmp stores the signal mask

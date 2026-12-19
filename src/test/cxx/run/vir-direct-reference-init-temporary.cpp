@@ -1,6 +1,6 @@
 // [class.temporary]/4 a temporary made in the initializer of a reference that
 // binds to something else is destroyed at the end of the declaration
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 static int live, destroyed;
 
 struct Pair {

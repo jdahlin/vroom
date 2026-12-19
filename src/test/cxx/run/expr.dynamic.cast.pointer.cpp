@@ -1,4 +1,4 @@
-/* cxx-run-flags: -frtti */
+//% flags -frtti
 // [expr.dynamic.cast]: pointer dynamic_cast (upcast, null check, and runtime
 // __dynamic_cast call with Itanium ABI type_info objects).
 

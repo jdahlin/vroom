@@ -6,6 +6,7 @@
  * must fail at the same lines).  `# vas-obj-flags:` lines of the source are clang's target features.
  */
 #include "collect.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,58 +28,45 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
     char *dir = text_format("%s/src/test/vas-obj", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, ".s", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", dir, names[i]);
-        Case &c = case_add(out, "vas-obj", names[i], path, o, true);
-        for (char *p = c.id; *p; p++)
-            if (*p == '.')
-                *p = '_';
         const char *target = "--target=aarch64-linux-gnu";
         if (!strncmp(names[i], "x86-", 4))
             target = "--target=x86_64-linux-gnu";
         if (!strncmp(names[i], "win64-", 6))
             target = "--target=x86_64-w64-mingw32";
-        const std::array<const char *, 6> argv = {"v++",    target, "-c",
-                                                  names[i], "-o",   "@OBJECT@"};
-        char *expect = text_format("%s.object", path);
-        Probe &p =
-            probe_add(&c, argv.data(), static_cast<int>(argv.size()), expect);
-        p.format = ProbeFormat::Assembled;
-        p.output_file = text_dup("@OBJECT@");
+        collector.test(names[i]).source(path).probe(
+            {.argv = {"v++", target, "-c", names[i], "-o", "@OBJECT@"},
+             .format = ProbeFormat::Assembled,
+             .output_file = "@OBJECT@",
+             .expectation = text_format("%s.object", path)});
         /* -g: MC's debug information for an assembler source, with the producer and compilation directory the
            expected object was made with; a source clang rejects has no -g object */
         char *debug_expect = text_format("%s.g.object", path);
         if (!file_exists(debug_expect))
             continue;
-        Case &g = case_add(out, "vas-obj", text_format("%s -g", names[i]), path,
-                           o, true);
-        g.id = text_format("%s_g", c.id);
-        const std::array<const char *, 10> debug_argv = {
-            "v++",
-            target,
-            "-g",
-            "-fdebug-compilation-dir=/vtest",
-            "-dwarf-debug-producer",
-            clang_producer,
-            "-c",
-            names[i],
-            "-o",
-            "@OBJECT@"};
-        Probe &gp =
-            probe_add(&g, debug_argv.data(),
-                      static_cast<int>(debug_argv.size()), debug_expect);
-        gp.format = ProbeFormat::Assembled;
-        gp.output_file = text_dup("@OBJECT@");
+        Test &debug =
+            collector.test(text_format("%s -g", names[i]))
+                .source(path)
+                .probe({.argv = {"v++", target, "-g",
+                                 "-fdebug-compilation-dir=/vtest",
+                                 "-dwarf-debug-producer", clang_producer, "-c",
+                                 names[i], "-o", "@OBJECT@"},
+                        .format = ProbeFormat::Assembled,
+                        .output_file = "@OBJECT@",
+                        .expectation = debug_expect});
         if (!strcmp(names[i], "symver.s"))
-            g.xfail =
-                text_dup("TODO.md WIN6: .symver names are in the symbol table "
-                         "before the -g sections' symbols (MC: after)");
+            debug.xfail("TODO.md WIN6: .symver names are in the symbol table "
+                        "before the -g sections' symbols (MC: after)");
     }
+    collector_cases("vas-obj", collector, h, o, out);
     free(dir);
 }
 
 Suite vas_obj_suite = {
     .name = "vas-obj",
+    .covers = "src/arch/a64 src/arch/x64 src/as src/test/vas-obj",
     .about =
         "assembler objects = clang's (SHA-256 checked in), src/test/vas-obj",
     .collect = collect_vas_obj,

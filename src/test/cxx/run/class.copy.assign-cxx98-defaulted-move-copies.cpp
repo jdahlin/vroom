@@ -1,6 +1,6 @@
 // before C++11, a defaulted move assignment copies its subobjects by their
 // copy assignment operators (clang's), not a member template's T&&
-/* cxx-run-flags: -std=c++98 -Wno-c++11-extensions */
+//% flags -std=c++98 -Wno-c++11-extensions
 struct A {
     int v, copies;
     A() : v(0), copies(0) {}

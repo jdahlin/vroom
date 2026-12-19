@@ -1,4 +1,4 @@
-/* diag-flags: -Wundef */
+//% flags -Wundef
 #if NOT_A_MACRO || true || false
 #endif
 #pragma clang diagnostic error "-Wundef"

@@ -1,4 +1,4 @@
-/* diag-flags: -x c++ -std=c++11 */
+//% flags -x c++ -std=c++11
 /* diag-differs: vcc's wording; clang names the type, reports once per use */
 // A nullability specifier on a typedef of a non-pointer type is an error,
 // also when a template substitutes the type; on a member pointer it is fine.

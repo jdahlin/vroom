@@ -1,5 +1,5 @@
 // a conditional of two pointers to member functions
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 struct S {
     int one() { return 1; }
     int two() { return 2; }

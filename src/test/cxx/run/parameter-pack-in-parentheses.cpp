@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* A parameter pack's declarator-id in parentheses: int(...pack)[N] is a
    pack of int[N] parameters. */
 template <typename... T> auto count_types()

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.deduct.type]/9-10 during partial ordering: a trailing pack
    expansion of P takes each remaining argument of A, an expansion of A is
    not matched by an argument of P that is none, and one P has nothing for

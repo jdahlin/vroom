@@ -1,7 +1,7 @@
 // [class.dtor]/4: of several prospective destructors the satisfied, most
 // constrained one is the class's: libstdc++'s <optional> and <variant> declare
 // ~S() = default beside a constrained, user-provided one.
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 template <class T> struct S {
     S() = default;
     S(const S &) = default;

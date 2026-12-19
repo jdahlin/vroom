@@ -1,6 +1,6 @@
 /* D8.5: what is not a read of an uninitialized variable, and joins inside a region
    that may be skipped (each a false positive once, on the kernel) */
-/* diag-flags: -Wall -Wno-unused */
+//% flags -Wall -Wno-unused
 struct res { long start, end; int flags; };
 struct node { struct node *next; int v; };
 int g(int);

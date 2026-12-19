@@ -63,7 +63,7 @@ were already dropped at the branch start).  F5 predates the lowering work.
   once per block when a variable defined at the top is read after about
   50 000 sequential `if`s that do not touch it: SIGSEGV on the stack guard.
   `vw_readv` now bails to the direct emitter when the stack runs low
-  (`vstack_low`); `vtest suite stress` case `vir-read-60k-blocks-down`.
+  (`vstack_low`); `vtest stress` case `vir-read-60k-blocks-down`.
 - **O2 (silent corruption on a limit), fixed after the review.**
   `vir_blk.nparam` is 16 bits and wrapped: a function with 70 000 locals
   updated in a loop built "successfully" with a block of 70 000 parameters
@@ -317,7 +317,7 @@ spec's 65 535 groups.
 
 ## 7. Not covered
 
-The register allocator and its checker.  x86-64: `vtest suite gcc` could not
+The register allocator and its checker.  x86-64: `vtest gcc` could not
 run on the review machine, and the walker changes for volatile (F4) are shared
 with it.  `src/scripts/vcc-volatile.py` has only run on macOS and is not in
 `src/ci-tests.cmake`.  The Apple-ABI harness through VIR has 4 failures that

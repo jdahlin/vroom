@@ -1,0 +1,9 @@
+kind=compile
+tags=layout,regression
+rows=3
+case[type=char,size=1]: [-DTYPE=char] [-DSIZE=1]
+case[type=int,size=4]: [-DTYPE=int] [-DSIZE=4]
+case[type=long,size=8]: [-DTYPE=long] [-DSIZE=8]
+unmet=none
+xfail-O2=T-1842
+xfail-O0=none

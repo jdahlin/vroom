@@ -1,7 +1,7 @@
 /* [abi:mangle.template-arg] a type-constraint whose concept is declared in
    an inline namespace, named through the enclosing one (std::integral in
    libc++'s std::__1; OpenTTD's PoolID operators) */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 namespace std
 {
 inline namespace __1

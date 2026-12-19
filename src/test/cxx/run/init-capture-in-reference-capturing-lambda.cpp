@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [expr.prim.lambda.capture]/6: an init-capture's initializer is in the
    context of the lambda-expression: a local it names is captured by the
    enclosing lambda, not by the lambda whose init-capture it is (as

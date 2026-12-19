@@ -1,6 +1,6 @@
 /* [class.pre]/3: a qualified class definition names a class its namespace
    declared, in a namespace enclosing that declaration */
-/* diag-flags: -std=c++98 */
+//% flags -std=c++98
 /* diag-differs: clang words them "no struct named", "cannot define or redeclare 'G' here" and "conflicts with typedef" */
 namespace cwg417 {
   struct G;

@@ -32,12 +32,56 @@ S6 replaces them in `AGENTS.md` and `PLAN-tests.md`.
 | Stage | Exit condition | State |
 |---|---|---|
 | S0 | Inventory jobs, cases and costs at a pinned revision | Proposed |
-| S1 | Account for every selected case and archive CI failures | Proposed |
+| S1 | Account for every selected case and archive CI failures | Partly built (see S1 status below) |
 | S2 | Collect parametrized cases and inject fixtures in pilot suites | Proposed |
 | S3 | Migrate source directives, VIR comparisons and snapshot review | Proposed |
 | S4 | Schedule the PR and main matrices under one CPU budget | Proposed |
 | S5 | Define the coverage handoff and validate Cobertura export with instrumented fixtures | Proposed |
 | S6 | Demonstrate job parity and remove CTest registrations | Proposed |
+
+### S1 status (2026-12-18)
+
+Built, in `src/bin/vtest/` and tested by the `check-accounting` and `s1-acceptance`
+suites (both in `tests.cmake`): NOT-RUN accounting for the check, build/run and
+snapshot paths (a case `-x` stopped before is no pass; a lost run is never an
+XFAIL); `--record DIR` writing `run.jsonl` (header with command line, working
+directory and tool digest; case, result, incident and attach records; end last)
+and the reader's checks (contiguous sequence, one result per case, end record,
+attachment files); outcomes CRASH, ERROR and TIMEOUT with incident links;
+`xfail@STAGE` in skip tables; `vtest show [--failed|--case]`, `vtest rerun`,
+`vtest report --junit-xml`; archives of every `vtest_suite` uploaded by the x86
+jobs; expected and actual bytes of an output mismatch kept as files.
+
+Also built: start records with the worker that took a case; a hard deadline for check cases in forked
+workers (`--case-timeout MS`, default 120 s: the worker is killed, the case is TIMEOUT, a fresh worker goes
+on); a recording policy for restricted inputs (`work/spec` bytes never enter the archive, an omission reason
+does); `vtest report --summary` (Markdown job summary and `::error` annotations, appended to
+`GITHUB_STEP_SUMMARY` by the x86 jobs); `vtest prune`; `vtest rerun --root DIR` for a moved checkout, and a
+refusal to rerun with another vtest build; the catalogue has pass, fail, SIGSEGV, abort, exit status and hang
+rows, a fail-fast run, a barrier run (two held cases, one faults, one queued) and a state-leak pair (fails in one
+worker, passes with `--isolate`).
+
+Also built: crash evidence (a forked worker's fault handler leaves the signal, the address and the frames as
+module+offset; the incident record carries them); journaling for suites judged in this process (each verdict is
+committed as it is made, a fatal signal marks the faulting case CRASH, the cases in flight ERROR with the same
+incident, the cases queued NOT-RUN, and ends the archive incomplete).
+
+Also built: a build process that dies ends the archive with one incident and every case ERROR against it
+(`--break build-crash` makes the build child die, for `s1-acceptance`); vtest takes the checkout root from its own place
+(`ROOT/build/.../vtest`) before the path compiled into it, so a moved build reads the moved tests.  Checked by hand
+on 2026-12-18 (the "offline diagnosis and relocated rerun" gate, here for a local failing suite, not a CI job): a
+failing `vcc` case recorded with `--record`, the archive, the vtest binary and a checkout moved to another path, the
+original path rewritten in the archive, `vtest show --case` read it and `vtest rerun --root NEW` reproduced the
+failure (exit 1) from the moved tree.
+
+A test program that faults in the in-process loader leaves its machine state in the incident: signal, faulting address, pc, sp, flags, the general registers, the x87 control/status/tag words and stack, MXCSR and 512 bytes at sp (`ID.fault`, `suite-probe-fault`, `s1-acceptance` machine-state); `show --case` prints it.  x86-64 Linux only; a program run as a child process (native suites, qemu) is not covered yet.  The motivating case is the x87 failure that only shows in CI (the vcpkg/QEMU session).
+
+`vtest show --case ID` prints the incident's frames symbolized through `addr2line` when it is installed (raw `module+offset` otherwise).
+
+Not built yet: sanitizer output; the blocked-setup catalogue
+case (it needs S2's fixtures); the CI comparison of `-j 1` against `-j 6` under two seeds over every suite (`s1-acceptance`
+matrix-equal compares the catalogue); the driver's own embedded include path (`VCC_INCDIR`) is still the one compiled in, so a relocated
+rerun of a case that includes a vcc header uses the original headers; the same gate on a real failing CI job.  The `vtest vcc -j 8` flake is fixed (doc/SEP-3-baseline.md): the in-process loader now resets the x87 and SSE state before each program.  The archive header also has a `host` record (CPU model, flags, microcode, kernel, virtualized, the tool's own x87/MXCSR; `vtest --show DIR --host`).
 
 ## Problem statement
 
@@ -85,7 +129,7 @@ an embedded scripting language and a second configuration language for CI.
 Apply the repository's C++ rules to the runner, generator, generated code,
 coverage runtime and reporters. No C++ standard library runtime dependency.
 Only the header-only, non-allocating facilities allowed by
-`vtest check std-headers` may be used. No STL containers, owning strings,
+`vtest --check std-headers` may be used. No STL containers, owning strings,
 streams, smart pointers, `std::function` or allocating algorithms. Use
 `common/` regions, arrays, buffers and string indexes, and `port/` mappings,
 processes, clocks and task scheduling. Check generated wrappers too.
@@ -315,8 +359,8 @@ Both consume the recorded run and its referenced payloads, without invoking
 a compiler or external converter. For example, after a validation job,
 
 ```sh
-vtest report build/test-results/pr-x64 --junit-xml junit.xml
-vtest report build/test-results/pr-x64 --cobertura-xml cobertura.xml
+vtest --report build/test-results/pr-x64 --junit-xml junit.xml
+vtest --report build/test-results/pr-x64 --cobertura-xml cobertura.xml
 ```
 
 * **JUnit XML** emits a suite per component and configuration, with stable
@@ -372,6 +416,27 @@ Require the no-op comparison against S0 and an offline diagnosis and
 relocated rerun of one deliberately failing Linux CI job before moving on.
 
 ## S2 — Collection, named runs and fixtures
+
+### S2 status (2026-12-18)
+
+The command line is pytest's, with no subcommands (`src/bin/vtest/cli.cpp`): `vtest [OPTIONS] [SUITE[::TEXT]...]`
+(no SUITE: every suite; a directory of the checkout selects the suites whose `covers` names it or a parent or child,
+`vtest src/frontend/cplusplus/sema`; `SUITE::TEXT` is `SUITE -k TEXT`; `--collect-only`/`--co`, `--lf`, `-n N`; with `-k`, a suite
+with no matching case is deselected, not skipped); the tools are options (`--check NAME`, `--gen NAME`,
+`--snapshot NAME`, `--msvc-run MODE`, `--show/--rerun/--report ID`, `--prune`, `--run NAME`, `--list-runs`); an old
+subcommand is an error that names its replacement; fixtures (`fixture.h`: `c.fixtures().add<T, setup, teardown>("name", FixtureSuite|FixtureCase, {needs})`, `test.uses({ref})`, `instance.get(ref)`; slots in setup order, typed, no lookup by name; suite scope set up once by the supervising process for the selected cases that need it and inherited by forked workers, case scope per case with teardown in reverse even after a failure; a failed setup is printed once and its cases are ERROR; a test with no parameters is one case; `interrupt`, `x86-leaf-frame` and `opt-debug` are on them; every check suite and the probes are collector tests (`collector_run`), most with a suite `workspace` fixture in place of a global context; `noop` is one test with a 20000-value axis, `check-accounting` runs its scenarios through the collector (they exercise `check_run`), and the build-and-run suites declare their cases as recipe tests of a `Collector`. Recipe tests (`Test::source/expectation/probe/xfail/...`, `{axis}` in a probe argument, `collector_cases`) replace a hook by declarations: `ldconst`, `bflayout`, `vas-obj`, `cxx-include-guard`, `gcc`, `inline`, `alias` and `tcc`, `cfi`, `cxx-depfile` and `c2y-cache` (three axes), `dwarf`, `probe-fault`, `vlink-bad`, `atomic`, `pic`, `cxx-unsupported`, `embed-search`, `vcc`, `gcc-execute`, `gcc-dg`, `bitint`, `abi`, `cxx-prefix`, `diag`, `onboarding`, `vlink-pe-bad`, `vlink-opts`, `debug-coverage`, `debug-info`, `debug-values`, `asm-random` and `cxx-debug-lines` are ported (`Test::native`, `settings_from_source`, `Collector::skip_table`); none are left. (A `workspace` and the entry `stub`, compiled once instead of per case, in a child process: workers forked from a process that has run the compiler crashed); fixture-dependent axes, `//% fixture` and cross-process records are not built); registered options (`option.h`: key, type or choices, bounds, default, `vtest --help` lists them) are set by `--set KEY=VALUE`, refused when unknown or out of range `--verify-each` is CI's checks policy (`-fvir-verify -fvir-check`) for one selection and `vtest --run verify` the code generators at -O3 under it (`//% require verify-each` is not built); (`report.tail-lines` is the first; `//% option` is not built); the processes vtest starts itself are reached by `--internal WORD`.
+
+Built: `--program auto|inprocess|process` (the program stage of "Per-case options and process
+boundaries"; `--compiler` and `//% require` are not built).  `process` links every image for the
+system's loader (the dynamic linker and the C runtime's start files, as arm64 always does) and
+launches it through the OS; `inprocess` runs it in a shard of this tool's loader and refuses, with
+the reason, a program that needs a process of its own (thread-local storage), never falling back;
+`auto` is today's choice.  The run header records the requested mode and each result the actual one
+(`"program":"inprocess|process"`); `s1-acceptance` program-modes checks the three modes, the
+machine state only the loader's run keeps, the refusal and a bad mode.  `vcc`, `cxx-run`, `gcc` and
+`atomic` pass in both modes.  A refused forced-inprocess case is a FAIL at stage `load` for now, not
+UNSUPPORTED.  Named runs: `vtest --run NAME [-j N] [-O L] [--record DIR] [--explain]`, `vtest --list-runs [--all]` (`named-run.h`, runs in `run-definitions.cpp`: `cache-replay`, `cxx-run`, `vcc`; `probe-env-ab/ba` are test children).  A run is a list of steps, one `vtest suite` process each; a step starts from the parent's environment minus the managed names (`VCC_DR`, `VCC_DR_GAIN`, `VCC_VMREG_CHECK`, even when set to 0) plus its own values; archives go to `DIR/NN-STEP/`.  `s1-acceptance` named-runs checks a contaminated parent in both orders, `--explain`, `--list-runs`, an unknown run.  CTest's `c2y-cache-replay` is now `vtest --run cache-replay`; the other `ENVIRONMENT` property (cxx-run-O0's `VCC_VMREG_CHECK`) and the CI jobs are not migrated yet.  Terminal output: `--progress=dots` (one symbol per outcome, a failure ends the line and its block follows) and `-v` (one line per case with outcome, id, duration and reason), through `run_record_result` so that every suite path reports; `--progress=dots` is the default (`.` pass, `F` fail, `s` skip, `u` unsupported, `x` xfail, `X` xpass, `E` error, `C` crash, `T` timeout), `-v` one line per case over it, `--progress=none` the old output, `live` is refused as not built, `--summary` and the errors-only default are not built (the existing summary lines are what other tests read).  `s1-acceptance` progress checks both and that the archives agree.  `--compiler auto|inprocess|process`: `process` builds each case in a `vtest build` process of its own (a manifest and results file each, merged into `build.tsv` in order, the shared runtime object private to the process; 558 `vcc` cases 4.7 s against 3.1 s) and gives each case of a check suite a forked worker (the `probe-leak` state leak goes); the header records the request.  `s1-acceptance` also covers vtest's selection (`-k` OR, `collect` counts), `--failed` and `--order seed:N`, so that each flag has a test of its own.  Per-case requirement: `/* vcc-require: program=process */` in a test of a `vcc`-style suite links the case for the system's loader and runs it in a process of its own under `--program auto`; a forced `--program inprocess` reports UNSUPPORTED with the reason (the outcome label of the `unsupported` stage); any other requirement ends collection with exit 2.  `s1-acceptance` require-process covers both.  Collectors for check suites (`collector.h`): `Collector::test(name)` with `parametrize(axis, values)` (independent axes: a product, last axis fastest), `row(name, bindings)` (correlated values), `exclude(bindings, why)` (dropped with the reason); case ids are `test[axis=value,...]` or `test[row]`; the judge gets an `Instance` and reads `value(axis)`; an unbound, repeated or undeclared axis ends collection with exit 2; `vtest SUITE --collect-only` prints each test's expansion (`2 x 2 + 1 row = 5 cases, 1 exclusion`).  A check judge returns `unsupported("reason")` to report UNSUPPORTED.  Pilots: the probe-params suite and `interrupt` (24 cases, ids like `return[level=O1,state=gregs,mode=s]`; the judge reads axes instead of parsing its own name); no other suite is migrated and the `//% parametrize` source directive is not built.  Not built: fixtures, options and `--set`, `--compiler`, per-case
+requirements, `--explain`, the selection and terminal sections.
 
 One invocation chooses one named run and resolves one immutable context.
 It describes the host, execution runtime, defaults, capabilities, seed and
@@ -715,6 +780,20 @@ Check reporter totals against the archive and measure the passing path
 with progress off and on.
 
 ## S3 — Test inputs and comparisons
+
+### S3 status (2026-12-18)
+
+First slice built: `src/bin/vtest/directive.h` is the typed parser of `//%` (and a one-line slash-star `%` comment, and `;%` in
+a `.vir` file): `test`, `tags`, `parametrize` with `//%   v1 v2` rows, `requires` (`os`, `arch`, `abi`, `opt`), `flags` (split into
+tokens before `${a}` is replaced) and `xfail bug=ID [when=opt:L|os:N|arch:N] [stage=] [kind=]`.  Unknown keys, a repeated `test` or
+`parametrize`, a row of the wrong width, an unbound `${name}`, an orphan continuation and a malformed `xfail` are errors
+`FILE:LINE: message`.  The `directives` suite (`src/test/directives`, `--bless` rewrites the `.expect` files) checks what each
+file declares and each error.  The `vcc` suite reads the directives of its sources (`src/test/vcc/directive_rows.c`: a case per
+row, `requires` drops, `xfail when=` applies at the whole case); `cxx-run` reads them too, with a `units` key for the extra sources (`src/test/cxx/run/directive-rows.cpp`; its `cxx-run-*` comments still work, and the 3152 cases at -O0 are the same plus the two rows), `diag` reads `flags`, `requires`, `xfail` and the tags `formats` and `fix` (`src/test/diag/directive_flags.c`); `abi` reads `flags`, `requires` and `xfail` of the caller and `flags` of the callee (`src/test/abi/directive_flags`).  `gcc-dg` needs no `//%` reader: GCC's own `dg-*` comments are an upstream dialect, kept unchanged and read by the adapter `gcc-directives.cpp`, as this section requires.  414 `cxx-run` programs carry `//% flags` in place of `cxx-run-flags`/`cxx-run-vflags` (the same line, so no line number moves; `run_flag_words` is the one reader for `cxx-run`, `cxx-prefix`, `vir-equiv` and `msvc-run`; case counts are unchanged); `cxx-run-xfail`, `-requires` and `-units` are not converted.  166 `diag` files carry `//% flags` and the tags `fix` and `formats` in place of `diag-flags`, `diag-vxx-flags`, `diag-fix` and `diag-formats`; their `.stderr` snapshots are unchanged, four JSON/fixed snapshots moved only by the shorter comment's byte offsets (blessed); `diag-mode`, `diag-xfail` and `diag-differs` are not converted.
+
+VIR: `src/bin/vtest/vir-diff.h` is the codec of the complete diff form (`-` input only, `+` expected only, any other line both): `vir_diff_make` from the legacy input, `; ---`, expected output, and `vir_diff_project`, the one reader.  The `vir-diff` suite converts every fixture of `src/test/vir/pass` and projects it back byte for byte, checks the diff is smaller than the two texts and that a leading marker in a legacy line is refused.  Not built: the `; PASSES`/`; CHANGES`/`; EXPECT-REPORT` header, comparison under renaming, partial `MATCH` patterns, `vtest --review`, and `vir-mutate`'s use of the reader.  virtest and the `vir` suite read a fixture whose first line is `; FORMAT: diff` (`include/vir/diff-form.h` expands it to the legacy text; `--bless` refuses it: edit the `+` lines); 307 of the 311 fixtures are in that form (6462 lines added, 9982 removed); the legacy form stays for the `DOM` fixture (byte-exact until ordered dominator expectations) and three whose diff is no smaller.  `vir-mutate` expands before it cuts the expectation, so its seeds are the same bytes as before.  Not built: `stage=` and `kind=` precision of an xfail (parsed and
+validated, the case still xfails as a whole), `${...}` in `requires`, quoted tokens, inline diagnostic ids, `tags` selection, the
+other suites' dialects (`cxx-run-*`, `diag-*`, `dg-*`, `abi`), the adapters for upstream corpora, and the VIR pass format.
 
 ### C and C++
 

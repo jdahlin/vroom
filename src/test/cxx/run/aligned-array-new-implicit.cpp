@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* the implicitly declared aligned array forms of operator new[] and
    operator delete[] ([new.delete.array]), named before <new> */
 namespace std {

@@ -7,8 +7,10 @@
  * that rule id.  virtest itself prints the unit, parses it again and prints it a second time: print-parse-print
  * identical (SPEC 11.1).  The case `selftest` is virtest --selftest, the builder API.
  */
+#include "vir/diff-form.h"
 #include "../virtest/virtest.h"
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -136,7 +138,11 @@ char *judge_unit(const VirCases *v, const char *rel)
     char *text = file_text(path, &length);
     if (!text)
         return text_format("cannot read %s", path);
+    bool diff_form = false;
+    text = vir::diff_form_expand(text, &length, &diff_form);
     const char *want = expected_text(text, length);
+    if (v->bless && diff_form)
+        return text_dup("in diff form: edit the + lines");
     if (v->bless) {
         if (chdir(v->directory))
             return text_dup("cannot enter the test directory");
@@ -146,8 +152,7 @@ char *judge_unit(const VirCases *v, const char *rel)
         return nullptr;
     }
     if (!want)
-        return text_format("no expected output: vtest suite vir --bless -k %s",
-                           rel);
+        return text_format("no expected output: vtest vir --bless -k %s", rel);
     if (chdir(v->directory))
         return text_dup("cannot enter the test directory");
     char *out = nullptr, *err = nullptr;
@@ -206,16 +211,21 @@ char *judge_unit(const VirCases *v, const char *rel)
     return nullptr;
 }
 
-char *judge_vir(void *context, int index);
+Host suite_host;
+Options suite_options;
+FixtureRef<VirCases> workspace;
 
-CheckCases vir_cases;
-VirCases vir_context;
-Array<char *> vir_files;
-
-char *judge_vir(void *context, int index)
+const char *workspace_up(FixtureFrame &, VirCases &v)
 {
-    auto *v = static_cast<VirCases *>(context);
-    const char *rel = vir_cases.names[index];
+    v.bless = suite_options.bless;
+    v.directory = text_format("%s/src/test/vir", suite_host.source_root);
+    return nullptr;
+}
+
+char *judge_vir(void *, const Instance &instance)
+{
+    const VirCases *v = &instance.get(workspace);
+    const char *rel = instance.test;
     if (!strcmp(rel, "selftest"))
         return judge_selftest();
     return judge_unit(v, rel);
@@ -223,24 +233,26 @@ char *judge_vir(void *context, int index)
 
 int run_vir(const Host &h, const Options &o)
 {
-    vir_cases.suite = "vir";
-    vir_context.bless = o.bless;
-    vir_context.directory = text_format("%s/src/test/vir", h.source_root);
+    suite_host = h;
+    suite_options = o;
+    Collector collector;
+    workspace = collector.fixtures().add<VirCases, workspace_up>("workspace",
+                                                                 FixtureSuite);
+    char *directory = text_format("%s/src/test/vir", h.source_root);
     const std::array<const char *, 1> suffixes = {".vir"};
-    files_below(vir_context.directory, suffixes.data(), 1, &vir_files);
-    for (int i = 0; i < vir_files.n; i++)
-        vir_cases.names.add() = vir_files[i];
-    vir_cases.names.add() = text_dup("selftest");
+    Array<char *> files;
+    files_below(directory, suffixes.data(), 1, &files);
+    for (char *file : files)
+        collector.test(file).uses({workspace});
+    collector.test("selftest").uses({workspace});
     /* the uses of vir::emit that must not compile need a host C++ compiler's diagnostics: not collected */
-    vir_cases.skipped.add() = text_dup(
+    collector.drop(
         "compile-fail/*.cpp: the headers are checked by a host C++ compiler");
-    vir_cases.judge = judge_vir;
-    vir_cases.context = &vir_context;
-    vir_cases.forked = true;
-    return check_run(&vir_cases, o);
+    return collector_run("vir", collector, judge_vir, nullptr, o, true);
 }
 
 Suite vir_suite = {.name = "vir",
+                   .covers = "src/test/vir src/vir",
                    .about = "VIR's units (src/test/vir): parser, printer, "
                             "verifier, canon, dominators, passes",
                    .run = run_vir};

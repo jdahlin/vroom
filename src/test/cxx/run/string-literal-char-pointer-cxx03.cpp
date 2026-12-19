@@ -1,7 +1,7 @@
 /* C++03 4.2/2 ([diff.lex]/3): a string literal converts to char * (deprecated),
    Exact Match; CWG 83: a function that needs it is worse than one that
    does not */
-/* cxx-run-flags: -std=c++98 -Wno-deprecated-writable-strings -Wno-writable-strings */
+//% flags -std=c++98 -Wno-deprecated-writable-strings -Wno-writable-strings
 static int f(const char *) { return 1; }
 static int f(char *) { return 2; }
 static int length(char *s)

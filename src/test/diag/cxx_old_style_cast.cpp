@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -Wold-style-cast */
+//% flags -Wold-style-cast
 /* [impl.clang] -Wold-style-cast: a C-style cast to a type but cv void; not a
    functional or named cast, not in a #pragma GCC diagnostic ignored region
    (also in a function body, analysed after the pragma that ends the region

@@ -1,4 +1,4 @@
-/* vtest suite debug-values: [ext:clang_vla] a variable length array prints as
+/* vtest debug-values: [ext:clang_vla] a variable length array prints as
    from clang's program */
 static int sink;
 

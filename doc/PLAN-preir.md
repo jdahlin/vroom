@@ -242,9 +242,9 @@ PI1-PI3 total: about -2,500 to -3,300.
 
 Every step:
 
-- `vtest suite vcc|gcc|tcc|inline|alias|abi|eh|bitint|atomic -O 0..3` with
+- `vtest vcc|gcc|tcc|inline|alias|abi|eh|bitint|atomic -O 0..3` with
   `--vflags '-fvir-verify -fvir-check'`, x86-64 and arm64 (`VTEST_QEMU=1`).
-- `vtest suite vir`, `asm-shape`, `asm-random`, `dwarf`; `ctest --preset vcc`
+- `vtest vir`, `asm-shape`, `asm-random`, `dwarf`; `ctest --preset vcc`
   (includes the C++ suites: the back ends and pass table are shared).
 - Kernel: `bench/kbuild.py`, then `bench/boot-test.py`.
 - `ctest --preset vcc -L packages` (zlib, sqlite3).

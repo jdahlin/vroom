@@ -135,7 +135,7 @@ diagnostic or compile, in both front ends, in under a second each.
 - Run every suite once in CI with reused regions filled (`VCC_VMREG_CHECK=1`
   exists), so that a read of an earlier job's bytes shows.
 
-Done when: `vtest suite stress --vccd` with a job that segfaults on
+Done when: `vtest stress --vccd` with a job that segfaults on
 purpose loses that job only, and its client gets the internal error.
 
 ### R5 Fuzzing as a nightly job
@@ -145,7 +145,7 @@ purpose loses that job only, and its client gets the internal error.
   token-aware mutator and `c.dict`, seeded from `src/test/vcc`,
   `src/test/cxx/run` and the standard's examples.
 - The extremes of R3 as generators.
-- A VIR target: random units from `vtest suite vir` through the
+- A VIR target: random units from `vtest vir` through the
   allocator and both lowerings with the verifier and the checker on.
 - A fixed budget of CPU hours per night; a finding gets a minimal input in
   `test/fuzz/regress`, as today.
@@ -324,7 +324,7 @@ marked damaged (`tables_full`: vccd restarts when idle).  Without a job
 `abort()` of the tree outside tests and `runtime/` is gone: allocation
 failures are `out_of_memory()`, a full table `job_fail_table_full`, a limit
 `job_fail`, an impossible case `VBUG`.  `vcc-driver.py` checks the status and
-message (`VCC_TEST_VBUG`), `vtest suite stress` counts 70 as a crash and
+message (`VCC_TEST_VBUG`), `vtest stress` counts 70 as a crash and
 `vcc-ctests.py` as a failure of category `internal`.  Open: the saved
 reproducer (command line and preprocessed source) is not written yet; the
 `-Wswitch-enum` and `default: break;` lint; the invariants at module borders.

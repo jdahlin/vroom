@@ -1,6 +1,6 @@
 // [expr.comma]/1: a comparison with a constexpr object's member is not
 // replaced by its value when the other operand does something.
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 
 struct S {

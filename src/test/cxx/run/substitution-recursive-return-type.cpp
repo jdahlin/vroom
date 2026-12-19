@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* [temp.deduct]/8: a function template whose return type names its own
    specialization (f(t) in decltype after ->): the inner use is a
    substitution failure, so the candidate drops out and the other is chosen

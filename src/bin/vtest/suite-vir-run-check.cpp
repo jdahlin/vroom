@@ -10,6 +10,7 @@
 #include "../virtest/virtest.h"
 #include "port/fd.h"
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include "native.h"
 #include "regex.h"
@@ -41,7 +42,6 @@ struct Context {
     char *root = nullptr, *work = nullptr;
     const Options *options = nullptr;
     int calls = 4;
-    CheckCases cases = {};
 };
 
 Context context;
@@ -450,10 +450,11 @@ bool wide_functions(const Context *c, const Array<char *> &flags,
     return true;
 }
 
-char *judge(void *ctx, int index)
+char *judge(void *ctx, const Instance &instance)
 {
     auto *c = static_cast<Context *>(ctx);
-    const char *relative = c->cases.names[index];
+    const char *relative = instance.test;
+    int index = instance.index;
     char *source = text_format("%s/src/test/%s", c->root, relative);
     char *tag = text_format("t%d", index);
     char *object = text_format("%s/%s.o", c->work, tag);
@@ -730,7 +731,7 @@ int run_suite(const Host &h, const Options &o)
     mkdir(text_format("%s/build", h.source_root), 0777);
     context.work = text_format("%s/build/vtest-vir-run-check", h.source_root);
     mkdir(context.work, 0777);
-    context.cases.suite = "vir-run-check";
+    Collector collector;
     const std::array<const char *, 4> suites = {"vcc", "gcc-torture",
                                                 "tcc-tests2", "c90"};
     const std::array<const char *, 1> suffixes = {".c"};
@@ -745,16 +746,15 @@ int run_suite(const Host &h, const Options &o)
             for (size_t k = 0; corpus_darwin[k] && !wanted; k++)
                 wanted = !strcmp(corpus_darwin[k], name);
             if (wanted)
-                context.cases.names.add() = name;
+                collector.test(name);
         }
     }
-    context.cases.judge = judge;
-    context.cases.context = &context;
     char **old = nullptr;
     int old_count = directory_names(context.work, ".calls", &old);
     for (int i = 0; i < old_count; i++)
         unlink(text_format("%s/%s", context.work, old[i]));
-    int status = check_run(&context.cases, o);
+    int status =
+        collector_run("vir-run-check", collector, judge, &context, o, false);
     if (const char *out = o.coverage) {
         if (FILE *f = fopen(out, "wb")) {
             for (size_t k = 0; k < coverage_state().chosen_count; k++)
@@ -785,6 +785,7 @@ int run_suite(const Host &h, const Options &o)
 
 Suite run_check_suite = {
     .name = "vir-run-check",
+    .covers = "src/vir",
     .about =
         "VIR's interpreter against natively called functions (x86-64, arm64)",
     .run = run_suite};

@@ -5,6 +5,7 @@
  * and run by one `vtest run`, both children of this process (/proc/self/exe); x86-64 Linux hosts only.
  */
 #include "check.h"
+#include "collector.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,12 +18,19 @@ namespace vtest_suite
 namespace
 {
 
+/* the fixture: the host the programs are built for */
 struct Context {
     const Host *host = nullptr;
-    CheckCases cases = {};
 };
 
-Context context;
+Host suite_host;
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &c)
+{
+    c.host = &suite_host;
+    return nullptr;
+}
 
 int shell(const char *command)
 {
@@ -59,9 +67,9 @@ bool wanted(const char *text, char *status, size_t cap, char *code,
     return true;
 }
 
-char *judge(void *ctx, int)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
+    const Context *c = &instance.get(workspace);
     const Host &h = *c->host;
     char *self = realpath("/proc/self/exe", nullptr);
     if (!self)
@@ -100,13 +108,15 @@ char *judge(void *ctx, int)
     fclose(m);
     char *libvcc = text_format(
         "%.*s/libvcc.a", static_cast<int>(strrchr(self, '/') - self), self);
-    char *build = text_format("'%s' build '%s' -d '%s/o' --link '%s' --link "
-                              "'%s' --link '%s' > '%s/build.log' 2>&1",
-                              self, manifest, out, h.libm, h.libc, libvcc, out);
+    char *build =
+        text_format("'%s' --internal build '%s' -d '%s/o' --link '%s' --link "
+                    "'%s' --link '%s' > '%s/build.log' 2>&1",
+                    self, manifest, out, h.libm, h.libc, libvcc, out);
     if (shell(build))
         return text_format("vtest build failed (see %s/build.log)", out);
     char *run = text_format(
-        "'%s' run -d '%s/o' --timeout 500 > '%s/run.log' 2>&1", self, out, out);
+        "'%s' --internal run -d '%s/o' --timeout 500 > '%s/run.log' 2>&1", self,
+        out, out);
     if (shell(run))
         return text_format("vtest run failed (see %s/run.log)", out);
     size_t length = 0;
@@ -148,17 +158,16 @@ int run_suite(const Host &h, const Options &o)
         fprintf(stderr, "vtest-self: needs x86-64 Linux with glibc\n");
         return 0;
     }
-    context.host = &h;
-    CheckCases &k = context.cases;
-    k.suite = "vtest-self";
-    k.names.add() = text_dup("build-and-run");
-    k.judge = judge;
-    k.context = &context;
-    k.forked = true;
-    return check_run(&k, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    collector.test("build-and-run").uses({workspace});
+    return collector_run("vtest-self", collector, judge, nullptr, o, true);
 }
 
 Suite vtest_self_suite = {.name = "vtest-self",
+                          .covers = "src/bin/vtest src/test/vtest",
                           .about = "vtest's own build and run: exit status, "
                                    "libm, signals, a hang, a compile error",
                           .run = run_suite};

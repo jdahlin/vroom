@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The one place clang runs for the cxx-sema suite (developer-only, run rarely:
-`vtest snapshot cxx-sema`, LLVM=/usr/lib/llvm-23 or clang on PATH).  It records
+`vtest --snapshot cxx-sema`, LLVM=/usr/lib/llvm-23 or clang on PATH).  It records
 clang's facts about clang's own C++ tests as checked-in files in
-src/test/cxx/sema/, which `vtest suite cxx-sema` compares v++'s against with no
+src/test/cxx/sema/, which `vtest cxx-sema` compares v++'s against with no
 clang process:
 
   clang-oracle.tsv   per run (a RUN line's options): error lines, syntax-error
@@ -791,7 +791,7 @@ def main():
     where = os.path.join(HERE, '..', '..', 'src', 'test', 'cxx', 'sema')
 
     def head(f, what):
-        f.write(f'# {what}\n# recorded by src/scripts/cxx-sema-snapshot.py (vtest snapshot cxx-sema)\n'
+        f.write(f'# {what}\n# recorded by src/scripts/cxx-sema-snapshot.py (vtest --snapshot cxx-sema)\n'
                 f'# {version}\n# clang -cc1 {TARGET_TEXT} -x c++ OPTIONS (options with @RESOURCE@ for clang\'s resource include directory)\n')
 
     def opt(o):

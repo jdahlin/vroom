@@ -9,6 +9,7 @@
 // closes gets its line lowered in the same change, so the suite is a ratchet.  Without perf, a
 // program, clang or the work directory the suite fails (it is not in CI: it needs work/).
 #include "check.h"
+#include "collector.h"
 #include "collect.h"
 #include <array>
 #include <stdio.h>
@@ -42,7 +43,6 @@ struct SpeedContext {
     char *limits = nullptr;     /* the limits file's text */
     char *compiler = nullptr;   /* v++ */
     int level = 1;
-    CheckCases cases = {};
 };
 
 SpeedContext speed;
@@ -142,9 +142,10 @@ double perf_instructions(const char *path)
     return n;
 }
 
-char *judge_speed(void *, int index)
+char *judge_speed(void *, const Instance &instance)
 {
-    const char *name = speed.cases.names.v[index];
+    const char *name = instance.test;
+    int index = instance.index;
     bool cxx = strstr(name, "-C++") || strstr(name, "Adobe-C++");
     const char *extension = "c";
     if (cxx)
@@ -249,8 +250,10 @@ int run_speed(const Host &h, const Options &o)
         file_read(text_format("%s/src/test/llvm-test-suite/limits-O%d.tsv",
                               h.source_root, speed.level));
     if (!speed.clang_json || !speed.limits) {
-        fprintf(stderr, "no clang-O%d.json or limits-O%d.tsv for this level\n",
-                speed.level, speed.level);
+        fprintf(
+            stderr,
+            "needs clang-O%d.json and limits-O%d.tsv: none for this level\n",
+            speed.level, speed.level);
         return 1;
     }
     char *scratch = text_format("%s/build", h.source_root);
@@ -269,16 +272,16 @@ int run_speed(const Host &h, const Options &o)
         speed.compiler = text_format("%s/v++", bin);
     else
         speed.compiler = text_format("%s/build/linux/src/v++", h.source_root);
+    Collector collector;
     for (const char *p : PROGRAMS)
-        speed.cases.names.add() = text_dup(p);
-    speed.cases.suite = "llvm-test-suite";
-    speed.cases.judge = judge_speed;
-    speed.cases.forked = true;
-    return check_run(&speed.cases, o);
+        collector.test(p);
+    return collector_run("llvm-test-suite", collector, judge_speed, nullptr, o,
+                         true);
 }
 
 Suite speed_suite = {
     .name = "llvm-test-suite",
+    .covers = "src/test/llvm-test-suite",
     .about = "generated code vs clang: instructions of llvm-test-suite's "
              "benchmarks under limits (work/, perf; -O 1|2)",
     .run = run_speed};

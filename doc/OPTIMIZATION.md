@@ -108,7 +108,7 @@ function VIR cannot build or lower is an error; the reasons are in
 suites, a kernel sample, PostgreSQL and SQLite.  `-g` changes no
 code: both lowerings write a line-table row at each block and wherever the
 source location of VIR's instructions changes (`vir_loc`, SPEC-vir.md 22.7;
-vtest suite dwarf -O 2`, `vtest suite opt-debug`).
+vtest dwarf -O 2`, `vtest opt-debug`).
 
 What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
 
@@ -268,7 +268,7 @@ kbuild's probes do not see them.  They work at every level.
 |---|---|
 | `-fvir-verify` | the verifier runs on every function built; a rejected one is an error, the verifier's messages on stderr |
 | `-fvir-dump` | each function's VIR on stderr |
-| `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest suite vir-dump` splits and checks them); `all`: after each row that ran, which `virtest --equiv-dump` compares row by row (`vtest suite vir-equiv`) |
+| `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest vir-dump` splits and checks them); `all`: after each row that ran, which `virtest --equiv-dump` compares row by row (`vtest vir-equiv`) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |
 | `-fno-vir-check` | without the allocation checker, which runs on every function at every level (`-fvir-check`, the default); a failure is an internal error (status 70) naming the function |
 | `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed (`src/scripts/vir-failures.py`) |
@@ -283,7 +283,7 @@ kbuild's probes do not see them.  They work at every level.
 The harnesses take the level as an option: `src/scripts/vcc-ctests.py -O1|-O2|-O3`
 (vcc's level; clang's reference stays at `-O2`) and `--vflags` for vcc-only
 flags, `src/scripts/vir-failures.py --level`, `src/scripts/sched-measure.py emit -O`.
-The code-shape checks of `vtest suite asm-contracts` were written for the
+The code-shape checks of `vtest asm-contracts` were written for the
 direct emitter and are off (it compiles and runs every level); VIR's gaps
 against their rules are in TODO.md.
 

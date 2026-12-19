@@ -1,4 +1,4 @@
-/* diag-flags: -x c++ -std=c++11 */
+//% flags -x c++ -std=c++11
 /* diag-differs: vcc's wording and [dcl.init] */
 template<typename T> struct Base;
 template<typename T> struct Derived;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -Wno-c99-extensions -Wno-flexible-array-extensions */
+//% flags -Wno-c99-extensions -Wno-flexible-array-extensions
 // A flexible array member (clang's and GCC's extension) of a constexpr
 // object initialized by nothing has no element: the other members are
 // usable in constant expressions, its address is a constant.

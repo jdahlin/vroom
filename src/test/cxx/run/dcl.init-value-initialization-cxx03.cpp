@@ -2,7 +2,7 @@
 // member to read); an unused friend's ill-formed body is no use of the
 // class's implicit constructor; an unnamed bit-field leaves a class POD;
 // a long chain of derivations is judged once per class.
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 struct S {
     const int n;
 };

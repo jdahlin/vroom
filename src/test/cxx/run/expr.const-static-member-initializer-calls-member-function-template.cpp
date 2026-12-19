@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [expr.const], [temp.inst]: a static constexpr data member of a class template whose initializer calls a private constexpr member function template of the class (a fold over its arguments), read by a member function's body while the class's bodies are analysed (llvm-libc cpp::is_integral). */
 template <class A, class B> constexpr bool same_v = false;
 template <class A> constexpr bool same_v<A, A> = true;

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [over.oper]/6: an operator template of the name has no viable
    specialization for arguments of no class or enumeration type; the
    explicit call operator<(p, q) in a requires-expression is then a

@@ -8,7 +8,7 @@
 #   windows  windows-2025: link.exe links vxx-self.exe, it runs, the unit tests (src/test/common, port) link and
 #            run, and vxx-self.exe compiles the cxx/run programs, which link.exe links and which run against the
 #            exit status of each test's .expect file (src/scripts/msvc-run-tests.ps1), then a Linux job judges
-#            its result lines: every program must pass (vtest msvc-run judge)
+#            its result lines: every program must pass (vtest --msvc-run judge)
 # The same scripts run on the local Windows VM (src/scripts/msvc-self.py).
 name: msvc
 on:
@@ -169,4 +169,4 @@ jobs:
         with:
           name: msvc-results
           path: msvc-results
-      - run: chmod +x msvc-out/vtest && msvc-out/vtest msvc-run judge msvc-results/results.txt
+      - run: chmod +x msvc-out/vtest && msvc-out/vtest --msvc-run judge msvc-results/results.txt

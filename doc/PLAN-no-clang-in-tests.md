@@ -37,7 +37,7 @@ comments).  Where a rule is a plain question of the front end's own tree (an
 element's `index()` as a condition, a view stored in a field), try a vcc
 diagnostic first, as for lambda-escape (`-Wsyntax-views`), so `cplusplus-check`
 carries it and the hook shrinks.  Done when: no `check syntax-audit` in
-`ci-tests.cmake`; `vtest check syntax-audit --selftest` stays by hand.
+`ci-tests.cmake`; `vtest --check syntax-audit --selftest` stays by hand.
 
 **N3: `host-portability`.**  `--check` keeps its text rules (no clang) as a
 ctest unit; the AST rules (`custom-win-no-vla`, `-no-gnu-conditional`,
@@ -49,11 +49,11 @@ third), which is better: the whole tree then, not the staged files.
 **N4: clang as a reference stays out of CI.**  `--clang` of `cxx-mangle-unit`,
 `vtest snapshot ...`, `gen-spec-examples.py`'s wrapping step, `gen-*` scripts
 that run clang: developer commands, never from `ctest`.  Add a vtest check
-(`vtest check no-clang-in-tests`) that fails when a `vcc_test()`/`ci_test()`
+(`vtest --check no-clang-in-tests`) that fails when a `vcc_test()`/`ci_test()`
 body or a suite run by them names `clang`, `clang++`, `clang-tidy`,
 `clang-query` or `$LLVM/bin/clang*`, with the developer commands in an allowlist
 file of reasons (not a baseline of known failures: a row names why that command
-is developer-only).  Done when: the check runs in `vtest check all` and fails on
+is developer-only).  Done when: the check runs in `vtest --check all` and fails on
 a planted `clang++` in a test body (`--selftest`).
 
 **N5: decision, LLVM binutils.**  `llvm-dwarfdump`, `ld.lld`, `llvm-nm`,

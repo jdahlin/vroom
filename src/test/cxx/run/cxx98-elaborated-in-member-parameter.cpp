@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [basic.scope.pdecl]/7.2: a class first named in a member's parameter list
    is declared in the namespace around the class. */
 struct C {

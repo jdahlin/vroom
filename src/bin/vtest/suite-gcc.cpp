@@ -6,6 +6,7 @@
  * what the host or the tool cannot run (drop) and known vcc gaps (xfail, TODO.md item).
  */
 #include "collect.h"
+#include "collector.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,8 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
 {
     char **names = nullptr;
     int n = directory_names(dir, ".c", &names);
+    Collector collector;
+    collector.skip_table(&table);
     for (int i = 0; i < n; i++) {
         char *stem = text_dup(names[i]);
         stem[strlen(stem) - 2] = 0;
@@ -35,14 +38,16 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
         for (int k = 0; k < all.n; k++)
             if (!filter || inline_flag_wanted(all.v[k]))
                 flags.add() = all.v[k];
-        if (Case *c =
-                table_case_add(h, o, out, table, suite, name, path, flags))
-            case_settings_read(c, source);
+        Test &test = collector.test(name)
+                         .source(path)
+                         .native({}, false)
+                         .settings_from_source();
+        for (char *flag : flags)
+            test.native_flag(flag);
         free(source);
-        free(path);
-        free(name);
-        free(stem);
+        free(stem); /* (the test keeps NAME and PATH) */
     }
+    collector_cases(suite, collector, h, o, out);
 }
 
 void collect_gcc(const Host &h, const Options &o, Collected *out)
@@ -78,17 +83,20 @@ void collect_alias(const Host &h, const Options &o, Collected *out)
 }
 
 Suite gcc_suite = {.name = "gcc",
+                   .covers = "src/codegen src/frontend/c",
                    .about = "GCC torture execute tests (src/test/gcc-torture)",
                    .collect = collect_gcc,
                    .native_c = true};
 SuiteRegistration gcc_registration(&gcc_suite);
 Suite inline_suite = {
     .name = "inline",
+    .covers = "src/codegen src/frontend/c",
     .about = "gcc/llvm inlining and IPA run tests (src/test/inline)",
     .collect = collect_inline,
     .native_c = true};
 SuiteRegistration inline_registration(&inline_suite);
 Suite alias_suite = {.name = "alias",
+                     .covers = "src/codegen src/frontend/c",
                      .about = "GCC strict-aliasing run tests (src/test/alias)",
                      .collect = collect_alias,
                      .native_c = true};

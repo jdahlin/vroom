@@ -1,5 +1,5 @@
 /* diag-mode: -c */
-/* diag-flags: --target=x86_64-linux-gnu -std=c++17 */
+//% flags --target=x86_64-linux-gnu -std=c++17
 /* -Wpsabi in C++: an out-of-line member at its definition, and the call of a
    named function (a virtual call is reported too, at the start of its object
    expression where clang's is the member name: not in this test).  The definitions of

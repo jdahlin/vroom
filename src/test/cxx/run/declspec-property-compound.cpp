@@ -1,7 +1,7 @@
 // [ext:microsoft_declspec] a compound assignment to a property and its
 // increment and decrement are put=(get= op value): get= once, then put=;
 // C::p in a member function of a derived class is this->C::p.
-/* cxx-run-flags: -fms-extensions */
+//% flags -fms-extensions
 #include <stdio.h>
 struct Box {
     __declspec(property(get = get_value, put = set_value)) int value;

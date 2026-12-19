@@ -1,6 +1,6 @@
 // [intro.object]/8: an empty member or base may share its address with another
 // member, so copying one stores nothing (unique_ptr with an empty deleter).
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 template <class T> struct Del { void operator()(T *p) const {} };
 struct E {};
 template <class T> T &&fwd(T &t) { return static_cast<T &&>(t); }

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [over.ics.rank]: a non-const lvalue binds a constructor template's T&
    better than the deleted implicit X(const X&) (cwg535) */
 class X

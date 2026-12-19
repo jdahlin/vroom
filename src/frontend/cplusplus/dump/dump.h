@@ -2,7 +2,7 @@
  * dump.h: the C++ front end's developer outputs, which the driver writes
  * for `vcc -x c++ -fsyntax-only -fcxx-dump=WHAT[,WHAT...] FILE`
  * (driver/compile.cpp).  src/scripts/cxx-lex.py, cxx-pp.py, cxx-parse.py and
- * vtest suite cxx-sema compare them with what clang says about the same file.
+ * vtest cxx-sema compare them with what clang says about the same file.
  *
  * Each output belongs to the phase that makes it: the translation unit is
  * taken only as far as the deepest output asked for, so that the
@@ -98,7 +98,7 @@ struct DumpRequest {
     uint32_t speculation_limit = 0;
     /* -fcxx-dump-sections: a line `#cxx-dump NAME` before each analysis
        output, so that one run's outputs can be told apart
-       (vtest suite cxx-sema asks for all of its outputs in one run) */
+       (vtest cxx-sema asks for all of its outputs in one run) */
     bool sections = false;
     bool has(DumpOutput d) const
     {

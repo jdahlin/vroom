@@ -1,6 +1,6 @@
 /* __builtin_ms_va_start in a System V function (clang's
    err_ms_va_start_used_in_sysv_function); an ms_abi function may */
-/* diag-flags: --target=x86_64-linux-gnu */
+//% flags --target=x86_64-linux-gnu
 int f(int n, ...)
 {
 	__builtin_ms_va_list ap;

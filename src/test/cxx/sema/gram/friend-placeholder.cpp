@@ -1,6 +1,6 @@
 // [dcl.spec.auto]/1 in a friend declaration: a friend function's return
 // type can be a placeholder (a declaration, a definition in the class, a
-// definition in a class template); vtest suite cxx-sema compares each verdict
+// definition in a class template); vtest cxx-sema compares each verdict
 // with clang's.
 
 namespace decl {

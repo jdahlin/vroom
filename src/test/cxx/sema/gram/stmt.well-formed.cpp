@@ -1,5 +1,5 @@
 // Function bodies that are well-formed, with expressions whose types and
-// constants vtest suite cxx-sema checks against clang the.
+// constants vtest cxx-sema checks against clang the.
 int add(int a, int b) { return a + b; }
 void g(int n) {
   int x = 1, y;

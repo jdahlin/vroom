@@ -1,4 +1,4 @@
-/* diag-flags: -std=c++98 */
+//% flags -std=c++98
 /* diag-differs: clang names its warning group */
 /* A reference non-type parameter binds neither a const reference's object
    nor a value parameter. */

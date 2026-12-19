@@ -1,4 +1,4 @@
-/* diag-flags: -Wall */
+//% flags -Wall
 int g(int);
 int t1(int c) { int y; switch (c) { case 1: y = 1; break; case 2: break; } return y; }
 int t2(int c) { int y; switch (c) { case 1: y = 1; break; default: break; } return y; }

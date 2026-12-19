@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [temp.deduct.conv], [temp.deduct.type]/5.1: a conversion function template
    whose return type is a class template specialization with a second
    argument that is a dependent member of its first (ConstOrV<U,

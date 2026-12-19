@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 // [basic.scope.param]/1: the parameters of a member function are in scope in
 // its trailing requires-clause, so `t < u` there is a comparison and not the
 // start of a template-argument-list (libstdc++'s <compare> _Synth3way).

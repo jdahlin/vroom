@@ -16,6 +16,7 @@
 // clang's canonical types recorded per place in clang-types-*.tsv (sema-claims.cpp), the lowering with the
 // recorded -O0 symbols; no clang runs here.
 #include "check.h"
+#include "collector.h"
 #include "port/tree.h"
 #include "sema-claims.h"
 #include <algorithm>
@@ -79,7 +80,6 @@ struct SemaContext {
     Array<char *> failures;    /* known lines of kind verdict, tree, crash */
     Array<char *> accepted;    /* known lines TEST:LINE OPTS */
     Array<char *> differences; /* TEST:LINE of known-differences.txt */
-    CheckCases cases = {};
 };
 
 SemaContext sema;
@@ -1064,8 +1064,9 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
                             names_list(extra), names_list(missing)));
 }
 
-char *judge_sema(void *, int index)
+char *judge_sema(void *, const Instance &instance)
 {
+    int index = instance.index;
     const SemaRun &r = sema.runs.v[index];
     if (r.skip)
         return nullptr;
@@ -1460,25 +1461,26 @@ int run_sema(const Host &h, const Options &o)
             sema.differences.add() = diff_lines.v[i];
         }
     }
+    Collector collector;
     for (int i = 0; i < sema.runs.n; i++)
-        sema.cases.names.add() =
-            text_format("%s %s", sema.runs.v[i].rel, sema.runs.v[i].opts);
-    sema.cases.suite = "cxx-sema";
-    sema.cases.judge = judge_sema;
-    sema.cases.forked = true;
+        collector.test(
+            text_format("%s %s", sema.runs.v[i].rel, sema.runs.v[i].opts));
     sema.bless = o.bless;
     if (o.bless) {
-        sema.cases.forked = false;
         for (int i = 0; i < sema.runs.n; i++)
             sema.slots.add();
     }
-    int status = check_run(&sema.cases, o);
+    int status =
+        collector_run("cxx-sema", collector, judge_sema, nullptr, o, !o.bless);
     if (o.bless)
         lists_bless(base);
     return status;
 }
 
 Suite sema_suite = {.name = "cxx-sema",
+                    .covers =
+                        "src/frontend/cplusplus src/frontend/cplusplus/parser "
+                        "src/frontend/cplusplus/sema src/test/cxx/sema",
                     .about = "the C++ analysis's verdicts against clang's, on "
                              "clang's C++ tests (recorded answers)",
                     .run = run_sema};

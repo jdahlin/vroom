@@ -2,7 +2,7 @@
 /* D8.5: -Wuninitialized and -Wsometimes-uninitialized: the definite use, the edge that
    leaves the variable uninitialized ('if', '&&', '?:', a loop's exit, a case), the fix-it
    by type (0, 0.0, '\0', NULL), its own initialization; what is not tracked */
-/* diag-flags: -Wall -Wno-unused */
+//% flags -Wall -Wno-unused
 #define NULL ((void *)0)
 int gg(int);
 void h(int *);

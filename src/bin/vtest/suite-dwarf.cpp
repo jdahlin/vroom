@@ -9,6 +9,7 @@
  *     assemblers agree).
  *  */
 #include "collect.h"
+#include "collector.h"
 #include <algorithm>
 #include <array>
 #include <stdio.h>
@@ -105,7 +106,7 @@ bool dwarf_verify(const char *base, const char *name, char **detail)
     return true;
 }
 
-void collect_directory(const Host &h, const Options &o, Collected *out,
+void collect_directory(const Host &h, const Options &o, Collector &collector,
                        const char *target, const char *label,
                        const char *directory)
 {
@@ -119,63 +120,45 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
             wanted = !strcmp(corpus[k], key);
         if (!wanted)
             continue;
-        Case &c = case_add(out, "dwarf",
-                           text_format("%s/%s/%s", target, label, names[i]),
-                           path, o, true);
-        c.cwd = text_dup(directory);
-        for (char *q = c.id; *q; q++)
-            if (*q == '/' || *q == '.')
-                *q = '_';
-        char *include = text_format("%s/src/test/rt/include", h.source_root);
-        char *triple = text_format("--target=%s", target);
+        Test &test =
+            collector.test(text_format("%s/%s/%s", target, label, names[i]))
+                .source(path)
+                .directory(directory);
+        const char *include =
+            text_format("%s/src/test/rt/include", h.source_root);
+        const char *triple = text_format("--target=%s", target);
         /* the four compiles; @OBJECT@ without -g, @ALT_OBJECT@ with it, @ASSEMBLY@ its -S text, @THIRD_OBJECT@ that assembled */
-        const std::array<const char *, 3> head = {"v++", "-w",
-                                                  "-ffreestanding"};
-        for (int step = 0; step < 4; step++) {
-            Array<char *> argv;
-            for (const char *a : head)
-                argv.add() = text_dup(a);
-            argv.add() = triple;
-            argv.add() = text_dup("-I");
-            argv.add() = include;
-            if (step == 3) {
-                argv.add() = text_dup("-c");
-                argv.add() = text_dup("@ASSEMBLY@");
-                argv.add() = text_dup("-o");
-                argv.add() = text_dup("@THIRD_OBJECT@");
-            } else {
-                if (step)
-                    argv.add() = text_dup("-g");
-                argv.add() = text_dup(choose_text(step == 2, "-S", "-c"));
-                argv.add() = text_dup(names[i]);
-                argv.add() = text_dup("-o");
-                if (step == 0)
-                    argv.add() = text_dup("@OBJECT@");
-                if (step == 1)
-                    argv.add() = text_dup("@ALT_OBJECT@");
-                if (step == 2)
-                    argv.add() = text_dup("@ASSEMBLY@");
-            }
-            Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
-            if (step == 0)
-                p.skip_if_fails = true;
-            if (step == 3) {
-                p.verify = dwarf_verify;
-                p.render_argument = const_cast<char *>(key);
-            }
-        }
+        test.probe({.argv = {"v++", "-w", "-ffreestanding", triple, "-I",
+                             include, "-c", names[i], "-o", "@OBJECT@"},
+                    .expectation = "",
+                    .skip_if_fails = true});
+        test.probe(
+            {.argv = {"v++", "-w", "-ffreestanding", triple, "-I", include,
+                      "-g", "-c", names[i], "-o", "@ALT_OBJECT@"},
+             .expectation = ""});
+        test.probe({.argv = {"v++", "-w", "-ffreestanding", triple, "-I",
+                             include, "-g", "-S", names[i], "-o", "@ASSEMBLY@"},
+                    .expectation = ""});
+        test.probe(
+            {.argv = {"v++", "-w", "-ffreestanding", triple, "-I", include,
+                      "-c", "@ASSEMBLY@", "-o", "@THIRD_OBJECT@"},
+             .expectation = "",
+             .render_argument = key,
+             .verify = dwarf_verify});
     }
 }
 
 void collect_dwarf(const Host &h, const Options &o, Collected *out)
 {
+    Collector collector;
     for (const char *target : {"aarch64-linux-gnu", "x86_64-linux-gnu"}) {
-        collect_directory(h, o, out, target, "vcc",
+        collect_directory(h, o, collector, target, "vcc",
                           text_format("%s/src/test/vcc", h.source_root));
         collect_directory(
-            h, o, out, target, "gcc-torture",
+            h, o, collector, target, "gcc-torture",
             text_format("%s/src/test/gcc-torture/execute", h.source_root));
     }
+    collector_cases("dwarf", collector, h, o, out);
     coverage_file = o.coverage;
     if (const char *list =
             o.coverage) { /* (the list is appended to as objects are verified) */
@@ -186,6 +169,8 @@ void collect_dwarf(const Host &h, const Options &o, Collected *out)
 
 Suite dwarf_suite = {
     .name = "dwarf",
+    .covers = "src/arch/a64 src/codegen src/test/gcc-torture/execute "
+              "src/test/rt/include src/test/vcc",
     .about = "-g line tables: the in-process DWARF check, .text unchanged, "
              "-c = assembling -S",
     .collect = collect_dwarf,

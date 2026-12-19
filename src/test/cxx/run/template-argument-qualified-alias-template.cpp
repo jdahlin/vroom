@@ -1,5 +1,5 @@
 /* [temp.arg.template] a qualified alias template as a template-argument in a return type: the symbols are clang's, the program runs */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 namespace std {
 template <bool B, class T = void> struct enable_if {};
 template <class T> struct enable_if<true, T> { typedef T type; };

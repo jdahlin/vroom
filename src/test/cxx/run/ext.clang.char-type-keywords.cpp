@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 */
+//% flags -std=c++98
 /* [ext:clang_char_type_keywords] __char16_t and __char32_t are char16_t and
    char32_t where the standard's keywords are off (libc++'s <__config> in
    C++03 typedefs them) */

@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [expr.const], [lex.fcon]: a constexpr long double initialized by a literal
    that a double does not hold (std::numbers::pi_v<long double>) is a constant
    initialization; its value is not modelled, so nothing computes with it at

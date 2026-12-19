@@ -346,7 +346,7 @@ of process handling.
 Plan B, if D2 rules processes out: 4.1 first, then 4.3 for the largest
 arrays.  Its extra steps: (B1) a generator, `src/tools/gen-snapshot-members.py`,
 that lists every data member of the 8 classes from clang's AST into a checked-in
-`.inc` with `--check` in CI, as `vtest gen syntax-views` does for the views, so a
+`.inc` with `--check` in CI, as `vtest --gen syntax-views` does for the views, so a
 new member cannot be forgotten; (B2) the three pointerful containers given a
 clone (`source_files::entry` shared by reference count since a file's text is
 immutable; `declared_names::scope` flattened into pooled arrays;
@@ -492,12 +492,12 @@ exit.
 ## 7. Steps
 
 Each step is one or a few commits, verified as stated.  "Suites" means
-vtest suite cxx-run -j 6`, `src/scripts/cxx-sema.py --check`, `src/scripts/cxx-pp.py -j 6`,
-vtest suite diag -j 6`, `vtest suite cxx-depfile`, `src/scripts/stockfish/run.py`,
+vtest cxx-run -j 6`, `src/scripts/cxx-sema.py --check`, `src/scripts/cxx-pp.py -j 6`,
+vtest diag -j 6`, `vtest cxx-depfile`, `src/scripts/stockfish/run.py`,
 and `src/scripts/cxx-fe-bench.py --against` (budget +0.5 %).
 
 ### CS0. Measurements as a harness.  Status: measured by hand (section 1).
-vtest suite cxx-prefix measure [--project stockfish|json]`: builds the prefix
+vtest cxx-prefix measure [--project stockfish|json]`: builds the prefix
 list from the TUs' `-H`, then M 1-M 8 and M 14 with today's `-include`: accept
 or reject, defined symbols and sizes own against prefix for v++ and clang++,
 the instruction split.  Files: the new script only.  This is the cheapest
@@ -518,7 +518,7 @@ Done differently in two places: CS2a only with `-fcxx-prefix=` (a placeholder
 holds the main file's place on the include stack, so the normal path is
 unchanged), and `allocation_names_spelled` is not kept pending: if its answer
 changes after the stop the compile fails with that reason.  The boundary's
-assumptions of 2.2 are not asserted.  `vtest suite cxx-prefix`: 1393 programs of
+assumptions of 2.2 are not asserted.  `vtest cxx-prefix`: 1393 programs of
 src/test/cxx/run, status, diagnostics and object as `-include` (C headers of
 the test runtime as the prefix).
 The largest front-end change, split so each part is byte-identical to before:
@@ -534,7 +534,7 @@ The largest front-end change, split so each part is byte-identical to before:
 - CS2b. `parser::translation_unit` as begin / declarations / end; the list of
   top-level declarations without `root`.  Files: `basic/translation-unit.cpp`,
   `declaration/simple-declaration.cpp`, `parse/syntax-tree.cpp`, `parse.h`.
-  Verify: `vtest check syntax-conformance`, suites.  Module units keep the
+  Verify: `vtest --check syntax-conformance`, suites.  Module units keep the
   one-piece path.
 - CS2c. `semantic_analysis::translation_unit` as begin / declarations(from,
   to) / end; `SyntaxContext` re-reads the tree's arrays after the tree grew.
@@ -552,7 +552,7 @@ The largest front-end change, split so each part is byte-identical to before:
   defined symbols and sizes, the programs' output equal; the objects are
   byte-identical if identifier numbers do not reach the output [A].  If they
   do, `-include P` takes the same two-part order and the comparison is exact
-  again.  New harness mode vtest suite cxx-prefix stop`.
+  again.  New harness mode vtest cxx-prefix stop`.
   Risk: an analysis rule that reads the tree or the tokens beyond its own
   declaration.  One is known (above); `grep` found the tree's size and root
   read only by the parser and the dumps.  Fallback: none needed, the option is
@@ -563,8 +563,8 @@ The largest front-end change, split so each part is byte-identical to before:
 the defined symbols of the TU with its own includes at -O2 (at -O0
 position.cpp's and uci.cpp's differ; not looked into).  Not done: clang's
 depfile with a prefix, the node count of a linked binary.
-`-fcxx-prefix=P` accepted by the driver and the harnesses: vtest suite cxx-run
---prefix`, vtest suite cxx-depfile --prefix` (the depfile of 6.6 against
+`-fcxx-prefix=P` accepted by the driver and the harnesses: vtest cxx-run
+--prefix`, vtest cxx-depfile --prefix` (the depfile of 6.6 against
 `clang++ -include P -MD`), `src/scripts/stockfish/run.py --prefix` (the `bench` node
 count equals clang++'s).  Files: `driver/cmdline.cpp`, `driver/compile.cpp`,
 the three scripts.  No sharing yet: every TU still analyses the prefix.  After
@@ -630,7 +630,7 @@ __TIME__ (the main file's are set at the fork), the mtime-granularity rule.
 The recorded reads of 6.5 in the worker, the check, and the refusals (date,
 time, errors, open state).  Files: `preprocessor/include-directive.cpp`,
 `lexer/source-files.cpp` (two hooks), a new `src/driver/cxx-prefix.cpp`.
-Verify: vtest suite cxx-prefix invalidate`: a prefix header edited, replaced
+Verify: vtest cxx-prefix invalidate`: a prefix header edited, replaced
 (new inode), touched; a new header placed earlier on the search path; a `-D`
 changed; the compiler rebuilt: each time the next compile equals a compile
 without a worker.  The cases come from `src/scripts/stockfish/cache.py`'s list of
@@ -731,7 +731,7 @@ parameters' state re-derived; templates' bodies are analysed for
 ### CS11. Record the result.  Status: not started.
 `src/scripts/stockfish/prefix.py` in `AGENTS.md`'s list, the numbers of CS4, CS8 and
 CS10 in this file; `src/ci-tests.cmake` gets
-vtest suite cxx-prefix stop` on `src/test/cxx/run` (needs only the checkout).
+vtest cxx-prefix stop` on `src/test/cxx/run` (needs only the checkout).
 
 Order: CS0, CS1 and CS8 are independent and safe.  CS2, CS3, CS4 are the
 spine; stop after CS4 if its numbers disappoint.  CS5-CS7 make it a product,

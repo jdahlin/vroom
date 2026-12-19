@@ -86,14 +86,14 @@ and need rechecking against VIR.
   (stdio's flush state is not only the FILE bytes).
 
 - [ ] **T-darwin-vtest vtest on macOS (arm64-apple-macos), native.**  `vtest all [-j N] [-O L]` runs every suite
-  the host can run (a child `vtest suite NAME` each, one line per suite, logs in `build/vtest-all/`; a suite that
+  the host can run (a child `vtest NAME` each, one line per suite, logs in `build/vtest-all/`; a suite that
   needs another host or a corpus is skipped); `ctest --preset macos` runs it.  Images are linked by vlink's Mach-O
   linker (`-lc`, no crt files; `libvcc.a` beside the tools is added by the linker itself, members only for symbols
   left undefined: `___truncsfbf2`, `___divsc3`, `isnanf`) and run by an in-process loader in a forked child
   (`bin/vtest/macho-run.cpp`: __TEXT in a MAP_JIT mapping, chained fixups against libSystem, no exec, because macOS
   checks each new file's signature at its first launch, 30 ms and more; images with thread-local storage or an
   unknown import are exec'd, `VTEST_EXEC=1` execs all).  Known gaps are `vcc-xfail-darwin:` in the sources of
-  `src/test/vcc` (27).  Single-threaded `vtest all` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
+  `src/test/vcc` (27).  Single-threaded `vtest` is still ~250 s, against a 30 s goal: `dwarf` (73 s), `vir-roundtrip`
   (69 s) and `cfi` (58 s) spawn llvm-dwarfdump or a child per case, `stress` 13 s, `cxx-prefix` 8 s, `cxx-run` 11 s
   (2.9k programs: 1.7 ms build, 1.8 ms fork and run each).  Failing today: `abi/bitfield_layout`,
   `tcc/{108_constructor (destructors need atexit on Apple), 73_arm64, 85_asm-outside-function}`, `gcc/pr92904`,
@@ -252,7 +252,7 @@ and need rechecking against VIR.
   under `-fno-builtin`.  ref-fail 34 -> 25, all 9 pass.  Left: the clang
   builds that abort or time out (16), `__builtin_mul_overflow_p`,
   `__builtin_apply_args`, `__builtin_va_arg_pack`.)
-- [ ] **T20 clang's -verify tests.**  (its Python driver `src/scripts/vcc-verify.py` was deleted 2026-12-14 with its unit test, doc/PLAN-tests.md T10; to be redone as a vtest suite over recorded clang verdicts.)
+- [ ] **T20 clang's -verify tests.**  (its Python driver `src/scripts/vcc-verify.py` was deleted 2026-12-14 with its unit test, doc/PLAN-tests.md T10; to be redone as a vtest over recorded clang verdicts.)
   clang/test/{C,Sema,Preprocessor,Lexer,Parser} (`src/scripts/fetch-testsuites.sh
   llvm`): each `%clang_cc1 -verify` RUN line whose rewritten command clang
   23 passes is run by vcc and its diagnostics matched against the
@@ -297,7 +297,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **C++: a scope's destructors run before its `cleanup` functions** in
   the default lowering; clang interleaves them in reverse declaration order.
   Validate: a scope with a class object, then a `cleanup` variable.
-- Code-shape checks (`vtest suite asm-contracts`) were written for the direct
+- Code-shape checks (`vtest asm-contracts`) were written for the direct
   emitter and are off; they need VIR expectations.
 - Atomic vector types are not supported by the front end.
 - arm64: no outline atomics (`-moutline-atomics`, clang's Linux default).
@@ -420,7 +420,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
 - [ ] **vasm -g: `.symver` symbols after the debug sections' symbols** [C].
   MC creates the `.symver` names in the ELF writer, after the
   `-g`-generated sections; vasm registers them at the directive.
-  *Validate:* `vtest suite vas-obj` `symver.s -g` XPASSes (remove its xfail in suite-vas-obj.cpp).
+  *Validate:* `vtest vas-obj` `symver.s -g` XPASSes (remove its xfail in suite-vas-obj.cpp).
 - [ ] **Windows x64: clang's `.debug$S` with `-g`** [C].  clang's `-g -S`
   for MinGW also writes a CodeView `.debug$S` (S_OBJNAME, S_COMPILE3 with
   its version); vcc writes only DWARF (assembled, it is clang's text either
@@ -467,7 +467,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   default, `-fno-pic`), `sym_needs_got` (arch/a64/codegen/value.c) as clang:
   `-fPIC` every default-visibility non-static symbol, `-fPIE` those not
   defined in the TU, hidden/protected direct, calls direct; checked by
-  `vtest suite pic` (GOT relocations vs clang per mode).  Left: T8 (a
+  `vtest pic` (GOT relocations vs clang per mode).  Left: T8 (a
   shared library + executable run under qemu), the vDSO.
   *Validate:* T6 (`ADR_GOT_PAGE`/`LD64_GOT_LO12_NC` for extern data under
   `-fPIC`, none for `static`/hidden); T8 link a shared library + an executable
@@ -475,7 +475,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
 - [ ] **ELF TLS** [P]: done as clang's defaults: local-exec for a symbol
   defined in the TU, initial-exec for the others, TLSDESC under `-fPIC`
   (`I_TLV` with `cond` = model, x0 = the address), `.tdata`/`.tbss`
-  "awT"; relocations checked by `vtest suite pic` (`test/pic/tls.c`),
+  "awT"; relocations checked by `vtest pic` (`test/pic/tls.c`),
   run by `test/vcc/tls_static.c` (`test/rt` sets `tpidr_el0`).  `-ftls-model=` and
   `tls_model()` as clang (the attribute over the option, the default if
   stronger; `test/pic/tls_model.c`).  Left: local-dynamic proper (now
@@ -490,7 +490,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   `-fasynchronous-unwind-tables` default on hosted Linux.  ELF done: the
   printer writes `.cfi_*` (CFA = x29 + 16 after the frame record, the frame
   record and callee-saved registers), `-c` goes through the text and the
-  assembler's `.eh_frame` (as `-g`).  *Validated:* `vtest suite cfi`
+  assembler's `.eh_frame` (as `-g`).  *Validated:* `vtest cfi`
   1393/1393: one FDE per function covering it, `.text` unchanged, every
   frame function's last row CFA=W29+16 with W29/W30 saved.  Left: Darwin
   (`__eh_frame` or `__LD,__compact_unwind` in the Mach-O writer), the
@@ -504,7 +504,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   tables done for ELF: `-g` takes `-c` through the printer text and `as_run`;
   a row per statement start (none for blocks/case/labels, none for `{`
   without a prologue, as clang), `.file 0` the main file, a v5 CU with
-  low/high pc.  `vtest suite dwarf`: 1377/1377 verify, `.text` unchanged by
+  low/high pc.  `vtest dwarf`: 1377/1377 verify, `.text` unchanged by
   `-g`, `-c` = clang -c of `-S`; rows clang lacks (136 files) are ifs clang
   -O0 folds.  Subprograms and types are emitted since (doc/PLAN-debuginfo.md
   has the rest).  Left: Mach-O; direct objects.
@@ -564,7 +564,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   Vector elements wider than 128 bits and switch bounds outside signed
   128-bit representation remain explicitly unsupported.
   Runtime support on other targets remains incomplete.
-  *Validate:* `vtest suite bitint` and `vtest suite contracts`,
+  *Validate:* `vtest bitint` and `vtest contracts`,
   existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
@@ -702,9 +702,9 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
 - **C++: `[dcl.type.decltype]` example 2 lines 16 and 24 turned from refused to wrong.**  `f(42)` (valid: #1 is not viable, its
   decltype implicitly uses `A<int>::~A()`) is now rejected with "the call is ambiguous: partial ordering does not separate the
   specializations" instead of "the rules of [...] are not implemented yet": the missing SFINAE-on-implicit-destructor rule
-  now surfaces as a wrong rejection of valid code.  Found by `vtest suite cxx-spec --bless` (results.tsv); validate: the example
+  now surfaces as a wrong rejection of valid code.  Found by `vtest cxx-spec --bless` (results.tsv); validate: the example
   turns to pass.
-- **C++: the standard's examples vcc gets wrong.**  `vtest suite cxx-spec
+- **C++: the standard's examples vcc gets wrong.**  `vtest cxx-spec
   -v` lists 31 examples of n4861 where vcc's verdict is not the standard's: 26
   error lines accepted (access checks in `[class.access.spec]`,
   `[class.protected]`; `[dcl.link]`, `[dcl.stc]`, `[temp.local]`,
@@ -743,7 +743,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   Visibility attributes, `-fvisibility=` and `-fvisibility-inlines-hidden`
   follow clang (done 2026-11-28: a declaration's own attribute, the nearest
   class's or namespace's, inline functions, template arguments' types, the
-  virtual tables' and type_info objects' class; `vtest suite pic`,
+  virtual tables' and type_info objects' class; `vtest pic`,
   `src/test/pic/visibility*.c*`).  Left: a small file using `<map>`,
   `<memory>` and `<vector>` against libc++ gives 16 of 257 symbols DEFAULT in
   clang++ and HIDDEN in vcc, with or without the flags: specializations of
@@ -873,7 +873,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   1519/1519.
 - [ ] **Directives**: left: `.arch`/`.cpu` gating instructions (T4).
   (`.eqv`, `.nops`, `.inst.n` are GNU-only: clang rejects them.)
-  *Validate:* `vtest suite vas-obj` (`src/test/vas-obj/`: clang -c and
+  *Validate:* `vtest vas-obj` (`src/test/vas-obj/`: clang -c and
   vasm byte for byte).  (Done: COMDAT/`"G"` groups (SHT_GROUP, signature
   in the group section when undefined), `.addrsig`/`.addrsig_sym`,
   `.altmacro` (`%expr`, `<text>`, bare parameter names), `.type`
@@ -899,7 +899,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   `st_shndx`), relocation (symbol index, `r_offset` + field width) once, as
   lld's messages; `e_shnum == 0` takes the count from `sh[0]`; regular
   archive members (at 4 mod 8) are copied to aligned memory; archive headers,
-  sizes and long-name offsets checked.  `vtest suite vlink-bad`: 29 corruptions
+  sizes and long-name offsets checked.  `vtest vlink-bad`: 29 corruptions
   under ASan+UBSan, each a clean error; vobjcopy/vnm's `elf_open` checks
   headers, sections, string and symbol tables (`elf_valid`), the same inputs
   without a crash.  Left: SHN_XINDEX symbols (rejected), a `fuzz-elf` target,
@@ -920,7 +920,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   `-Bstatic`); `-pie`, `--dynamic-linker`, `--no-dynamic-linker`,
   `--as-needed`, `-E`, `--hash-style`, `-z now|lazy`, `-m elf_x86_64` (x86-64
   dynamic executables, below); `--build-id` no longer takes the next argument.
-  `vtest suite vlink-opts`: 18/18 against ld.lld, image identical.)
+  `vtest vlink-opts`: 18/18 against ld.lld, image identical.)
   `--gc-sections` as lld's MarkLive (roots: entry, KEEP, SHF_GNU_RETAIN,
   non-alloc, init/fini arrays, notes outside groups, .ctors/.init/...,
   exported symbols under -shared; relocations, groups and SHF_LINK_ORDER
@@ -939,7 +939,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   `--eh-frame-hdr` as lld's EhFrameHeader (sorted table, duplicate
   locations dropped) and PT_GNU_EH_FRAME: 4 cases.
   Left: `--emit-relocs`, `-rpath`/`DT_RUNPATH`, `--sysroot`.
-  *Validate:* `vtest suite vlink-opts` per option; unknown options are errors.
+  *Validate:* `vtest vlink-opts` per option; unknown options are errors.
 - [ ] **Dynamic executables (x86-64)** (done 2026-11-14: `ld/dso.c` reads
   shared objects (.dynsym, default versions, DT_SONAME) and GNU ld input
   scripts (glibc's libc.so, libgcc_s.so: GROUP/INPUT/AS_NEEDED, relative names
@@ -956,7 +956,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   getOutputSectionName); linker-defined __ehdr_start, _GLOBAL_OFFSET_TABLE_,
   _DYNAMIC, __init_array_start..., _etext, _edata, __bss_start, _end.  The
   .got, PLT and copies follow the symbol table order (ids depended on the
-  threads: a link was not reproducible).  `vtest suite vlink-dyn`: 24/24, clang's
+  threads: a link was not reproducible).  `vtest vlink-dyn`: 24/24, clang's
   and v++'s objects in PIE, no-PIE and -z now run as with lld; vcc built by
   v++ and linked by vlink (no clang in the link) passes the vcc suite, and
   rebuilds itself to byte-identical objects.)  Left: arm64; general-
@@ -966,7 +966,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   ctest vlink-shared-*); IFUNC/IRELATIVE (a
   static glibc link); versioned references (foo@V); lld byte identity of the
   dynamic sections; `--gc-sections` with shared objects.
-  *Validate:* `vtest suite vlink-dyn`; vcc linked by vlink (`make VCC_CC=` a v++ + vlink wrapper).
+  *Validate:* `vtest vlink-dyn`; vcc linked by vlink (`make VCC_CC=` a v++ + vlink wrapper).
 - [ ] **Relocations**: (done: GOT relaxation adrp+ldr -> adrp+add / nop+adr
   as lld; orphans placed by lld's coarse rank (sections without inputs do not count; nothing with inputs after: at the very end, as lld); `.got` for
   `ADR_GOT_PAGE`/`LD64_GOT_LO12_NC` against globals, 0 for undefined weak,
@@ -985,7 +985,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   file order; an archive's member is extracted when its definition meets an
   earlier undefined reference; weak references do not extract; order-free, so
   `--start-group` needs nothing; regular and thin archives.  A sequential pass
-  only when a non-whole archive is linked.  `vtest suite vlink-opts`: 11 lazy
+  only when a non-whole archive is linked.  `vtest vlink-opts`: 11 lazy
   cases, images identical to lld.  COMMON as lld: strong beats common beats
   weak; largest size and alignment, first file with that size; one NOBITS
   `COMMON` section each after all files' sections, in lld's
@@ -1018,7 +1018,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   with its source file and enclosing function (else section+offset), the
   first 3 then "referenced N more times", archive members, "did you mean"
   for the first two, a blank line after a multi-line diagnostic;
-  `vtest suite vlink-opts` compares the whole stderr.)  `-r` output differs from lld.
+  `vtest vlink-opts` compares the whole stderr.)  `-r` output differs from lld.
   *Validate:* T4-style expected-stderr for vlink; T8 `-r` byte diff.
 - [ ] **macho.c**: DWARF dropped (`platform/darwin/macho.c:95`), `.eh_frame` to
   `__TEXT,__const`, no compact unwind, no `MH_SUBSECTIONS_VIA_SYMBOLS`,
@@ -1136,7 +1136,7 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   - -Wreturn-stack-address: two shapes missed, one extra (`return_stack_v2.c`);
   - -Wunused-value/-Wunused-comparison: four cases (`unused_value_v2.c`);
   - -Wformat for scanf and its family (fmt.c checks printf only).
-  *Validate:* `vtest suite diag`: the `diag-differs` markers go.
+  *Validate:* `vtest diag`: the `diag-differs` markers go.
 - [ ] **Longer fuzz runs** and pp-diff over the whole fuzz corpus.  *Validate:* runs recorded in the plan, findings in
   `regress/`.
 - [ ] **PostgreSQL completeness**: TAP tests (`-Dtap_tests=enabled`) not
@@ -1166,14 +1166,14 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   `src/scripts/vcc-abi.py --host`.
 - [ ] `-g -O0` with `-fvir-cxx`: a named return object built in the caller's
   storage has no location (CodeRabbit on #1147); validate with
-  `vtest suite debug-values` on an NRVO local.
+  `vtest debug-values` on an NRVO local.
 - [ ] `-g -O0` with `-fvir-cxx`: locals of a statement expression in a
   variable length array's bound are not described (CodeRabbit on #1147);
-  validate with `vtest suite debug-values`.
+  validate with `vtest debug-values`.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `src/scripts/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
-## Inline asm limits (found by vtest suite asm-random, 2026-12-15)
+## Inline asm limits (found by vtest asm-random, 2026-12-15)
 
 Refused with an error, not miscompiled; clang and gcc compile them.  The generator stays inside them
 (`src/bin/vtest/asm-shapes.cpp`).
@@ -1234,7 +1234,7 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
   `_ZTH` (thread-local wrapper), inline variables and member functions of templates with
   `-ffunction-sections` lack their group, a constant `static` that clang emits (`_ZL1c`) is not emitted, and
   `__clang_call_terminate` is not defined where clang's would be (the tests that flag `cxx-run-symbols-differ` or
-  `cxx-run-local-names-differ` have no `.symbols`).  Validated by: `vtest suite cxx-run -O 0` XPASS on each.
+  `cxx-run-local-names-differ` have no `.symbols`).  Validated by: `vtest cxx-run -O 0` XPASS on each.
 
 ## C++ layout: Microsoft's vbptr/vtordisp layout for classes with virtual bases (2026-12-13, CodeRabbit on #1315)
 A class with virtual bases keeps the Itanium layout on x86_64-pc-windows-msvc
@@ -1244,7 +1244,7 @@ lowering's vtables and base offsets follow it, but it is not cl.exe's
 here, 24 for clang), so such a class does not interoperate with MSVC-built
 code.  Write the vbptr/vtordisp layout in `abi/microsoft/layout.cpp`, then
 refuse (impl.msvc.layout) what it does not cover.  Validated by
-`vtest suite cxx-target` fixtures checked against clang's sizeof/offsetof.
+`vtest cxx-target` fixtures checked against clang's sizeof/offsetof.
 
 ## C++ layout: empty-subobject records at provisional virtual base offsets (2026-12-12, CodeRabbit on #1306)
 The Itanium layout's prepass (`abi/itanium/layout.cpp`, `with_primary_chain`)
@@ -1255,7 +1255,7 @@ f(){}}; struct A:virtual V{int x;}; struct N:virtual V{}; struct C:virtual A,
 N, virtual F{};`: clang places V at 8 and F at 0, ours would put F at 20.
 Resolve claim ownership before recording, or update the records on a move.
 Validated: that case in `src/test/cxx/run` (offsets printed as clang++'s), and
-`vtest suite cxx-sema` layout no worse.
+`vtest cxx-sema` layout no worse.
 
 ## C++ sema: a friend member function's access is granted by name, not by overload (2026-12-12, CodeRabbit on #1306)
 `friend void A::f(int);` with `A::f(double)` also declared grants the
@@ -1327,7 +1327,7 @@ template functions calling an undeclared name) parses in linear time;
   typedef alignment below the type's own"); clang accepts it.  A typedef's
   alignment is kept only as a raise, so members, arrays and variables of the
   type need to take a lower one.  Validate: layouts against clang
-  (`vtest suite cxx-sema`) and a run test under `src/test/cxx/run/`.
+  (`vtest cxx-sema`) and a run test under `src/test/cxx/run/`.
 
 ## vir::emit's checks (2026-12-11, CodeRabbit on #1274, code of #1267)
 
@@ -1435,7 +1435,7 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   `std::pair{&a, &b}` against a real libc++ `<utility>`, then
   `std::copy`'s use inside `__algorithm/copy_move_common.h`.
 
-- C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with vtest suite cxx-mangle-unit.
+- C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with vtest cxx-mangle-unit.
 
 - MSVC exceptions in vcc's runtime (`src/runtime/seh-handler.c`, `lower/ms-exceptions.cpp`), found by
   CodeRabbit on #1316 and not fixed there: (1) a reference catch binds to the copy the handler makes
@@ -1448,16 +1448,16 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   is registered directly: the callback needs a thunk taking (to, from).  Validate with
   the Windows job's cxx/run run (`src/scripts/msvc-run-tests.ps1 -Compile`, doc/PLAN-msvc.md) over `except.*` and a test per item.
 
-- diag: narrowing of -s.x: `signed char b{-s.x}` over a bit-field member is accepted without a diagnostic (clang: narrowing error); src/test/diag/cxx_narrowing_unary_bit_field.cpp is xfail in `vtest suite diag`.
+- diag: narrowing of -s.x: `signed char b{-s.x}` over a bit-field member is accepted without a diagnostic (clang: narrowing error); src/test/diag/cxx_narrowing_unary_bit_field.cpp is xfail in `vtest diag`.
 
-- [ ] **T-gcc-optimizer-gaps  gcc-dg / gcc-execute at -O1..3** (`vtest suite gcc-dg -O 2`, found 2026-12-14; the suites are registered at -O0): (1) constants not folded, so the `link_error`/`link_failure_*` call survives: gcc-dg torture/builtin-cproj-2, builtin-ctype-1, builtin-ctype-2, builtin-wctype-1, gcc-execute ieee/fp-cmp-6 and fp-cmp-9; (2) `__builtin_lceil`/`__builtin_lceill` are not builtins (torture/builtin-convert-1, -2, -3); (3) torture/pr94988 aborts at -O2 and -O3 (a miscompile).  Validated by: those tests passing at -O1..3, then registering the suites at all levels.
+- [ ] **T-gcc-optimizer-gaps  gcc-dg / gcc-execute at -O1..3** (`vtest gcc-dg -O 2`, found 2026-12-14; the suites are registered at -O0): (1) constants not folded, so the `link_error`/`link_failure_*` call survives: gcc-dg torture/builtin-cproj-2, builtin-ctype-1, builtin-ctype-2, builtin-wctype-1, gcc-execute ieee/fp-cmp-6 and fp-cmp-9; (2) `__builtin_lceil`/`__builtin_lceill` are not builtins (torture/builtin-convert-1, -2, -3); (3) torture/pr94988 aborts at -O2 and -O3 (a miscompile).  Validated by: those tests passing at -O1..3, then registering the suites at all levels.
 - [ ] **T-gcc-dg-xfail  the 38 gcc-dg xfails** (src/test/gcc-dg/skip.tsv, `xfail` lines): `--param`, `-minline-all-stringops`, C23 features (`_Countof`, digit separators, tag compatibility, `__builtin_stdc_*`, `__builtin_clear_padding`), UCNs in identifiers, VIR slot/inline-asm limits.  Validated by: each line removed from the file with its fix.
 
 ## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; src/test/*/skip-aarch64.tsv)
 
 - [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries,
   and x86-64's static `libc.a` link lacks IRELATIVE (a local ifunc in an x86-64 program is unsupported; `vlink-dyn`'s `ifunc.aarch64.c`
-  and static mode are arm64's).  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest suite vlink-dyn`
+  and static mode are arm64's).  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest vlink-dyn`
   without `NAME.aarch64.` / static exclusions on an x86-64 host, and the arm64 CI job's runs.
 - [ ] **A64-addc**: `__builtin_addc` family aborts on arm64 (gcc-dg/builtin-addc-1, xfail).
 - [ ] **A64-fold-link-error**: gcc-dg/torture builtin-cproj-2, builtin-ctype-1/2, builtin-wctype-1 and gcc-execute ieee/compare-fp-3,
@@ -1467,7 +1467,7 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 - [ ] **A64-bitint-long-double**: `_BitInt` <-> `long double` (binary128) conversions fail at every width (bitint float/*-long_double, xfail).
 - [ ] **A64-tcc-95-bitfields**: tcc-tests2/95_bitfields prints different layout lines on arm64 than the x86-64 expectation; needs an arm64 expectation checked against clang.
 
-- cxx-lint baseline (found by T8, 2026-12-14): `ctest --preset generic -R cxx-lint` (`vtest check lint`) reports 196
+- cxx-lint baseline (found by T8, 2026-12-14): `ctest --preset generic -R cxx-lint` (`vtest --check lint`) reports 196
   entries above `src/scripts/cxx-lint-baseline.json`: 104 in `src/test/codegen-units`, 70 in `src/bin/vtest` (the ported
   suites), a few in `src/port` and the codegen headers (`custom-module-namespace-function` counts doubled because
   the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays, custom-no-conditional-operator
@@ -1645,7 +1645,7 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 - vtest's failure history and `-x` (CodeRabbit on PR 1391, minor): `--failed -x -j1` leaves the second failure unjudged but
   records it as a pass (bin/vtest/check.cpp); an ordinary `-k A` run empties `failed_names` before the history update
   (collect.cpp); `-x` limits the report only in `judge_item`, so the forked backends print every failure (suite.cpp);
-  snapshot suites (`vtest suite diag`) never record failure history (suite.cpp, `snapshot_run`).  *Validate:* a
+  snapshot suites (`vtest diag`) never record failure history (suite.cpp, `snapshot_run`).  *Validate:* a
   vtest-self case per item.
 - A vcc test of the MSVC `long double` call ABI (codegen/vir/lower-call.cpp): the argument and return of a `long double`
   as a double on `x86_64-pc-windows-msvc`.  The existing long-double-test.c is built by the host compiler; the new one
@@ -1679,11 +1679,11 @@ src/ci-tests.cmake with ld64 linking, or with a v++ link driver.
 
 ## C++ sema: review follow-ups (CodeRabbit on #1429)
 
-Each found on a small file; validate with `vtest suite cxx-sema`.
+Each found on a small file; validate with `vtest cxx-sema`.
 
 - A constant folded through `reinterpret_cast` in an enumerator or bit-field
   width gives no `gnu-folding-constant` diagnostic, also under `-Werror`.
-  Validate with a `vtest suite diag` case (cxx-sema compares no warnings).
+  Validate with a `vtest diag` case (cxx-sema compares no warnings).
 - Two member functions with the same `enable_if` condition are refused as
   unsupported, not diagnosed as a redeclaration.
 - `explicit(2)` is accepted: the condition is converted to `bool` before

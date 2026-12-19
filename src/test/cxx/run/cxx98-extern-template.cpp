@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++98 -Wno-c++11-extensions */
+//% flags -std=c++98 -Wno-c++11-extensions
 /* extern template before C++11, as clang accepts it. */
 template <class T> struct A {
     static int f() { return 1; }

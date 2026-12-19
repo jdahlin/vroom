@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 /* [over.match.class.deduct]/3: the guides of an alias template whose
    defining-type-id is a template-id with arguments other than the alias's
    own parameters; the alias's parameters are deduced from the class's. */

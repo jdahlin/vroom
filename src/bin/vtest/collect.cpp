@@ -3,6 +3,8 @@
  * reason, the directives a test's comments carry, the flags the C suites use.
  */
 #include "collect.h"
+#include "directive.h"
+#include "collector.h"
 #include "port/tree.h"
 #include <algorithm>
 #include <array>
@@ -15,11 +17,20 @@
 namespace vtest_suite
 {
 
+static Collector &collected_tests(Collected *c)
+{
+    if (!c->tests)
+        c->tests = new (malloc(sizeof(Collector)))
+            Collector; // (no C++ runtime: placement new, never freed)
+    return *c->tests;
+}
+
 void case_drop(Collected *c, const char *name, const char *why)
 {
     Dropped &d = c->dropped.add();
     d.name = text_dup(name);
     d.why = why;
+    collected_tests(c).drop(text_format("%s: %s", name, why));
 }
 
 void compile_add(Case *c, const char *const *argv, int argc)
@@ -36,6 +47,7 @@ Case &case_add(Collected *c, const char *suite, const char *name,
                bool read_expect)
 {
     Case &k = c->cases.add();
+    collected_tests(c).test(text_format("%s/%s", suite, name));
     k.id = text_format("%s__%s", suite, name);
     for (char *p = k.id; *p; p++)
         if (*p == '/')
@@ -103,6 +115,17 @@ char *directive_text(const char *source, const char *directive)
     char *r = text_dup(begin);
     free(found);
     return r;
+}
+
+/* the flags a cxx-run program declares: `cxx-run-flags`, `cxx-run-vflags` and `//% flags` (an error in the directives is the suite's to report) */
+void run_flag_words(const char *source, const char *path, Array<char *> *flags)
+{
+    directive_words(source, "cxx-run-flags", flags);
+    directive_words(source, "cxx-run-vflags", flags);
+    DirectiveSpec spec;
+    char *error = nullptr;
+    if (directives_parse(source, path, &spec, &error))
+        directive_row_flags(spec, 0, flags);
 }
 
 /* words of the first DIRECTIVE comment onto flags */
@@ -451,8 +474,11 @@ Case *table_case_add(const Host &h, const Options &o, Collected *out,
     }
     Case &c =
         native_case_add(h, o, out, suite, name, path, flags, false, plain_ok);
-    if (e)
+    if (e) {
         c.xfail = text_dup(e->why);
+        if (!strncmp(e->verb, "xfail@", 6))
+            c.xfail_stage = text_dup(e->verb + 6);
+    }
     return &c;
 }
 
@@ -478,6 +504,17 @@ void case_settings_read(Case *c, const char *source)
         }
         out[n] = 0;
         c->stdin_text = out;
+        free(text);
+    }
+    if (char *text = directive_text(source, "vcc-require")) {
+        if (strcmp(text, "program=process")) {
+            fprintf(stderr,
+                    "vtest: %s: unknown requirement 'vcc-require: %s' (only "
+                    "program=process)\n",
+                    c->id, text);
+            exit(2);
+        }
+        c->needs_process = true;
         free(text);
     }
     if (char *text = directive_text(source, "vcc-args")) {

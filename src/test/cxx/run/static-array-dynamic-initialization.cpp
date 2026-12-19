@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 /* [basic.start.dynamic], [stmt.dcl]/4: arrays of static storage duration
    whose braced initializers are not all constant: each element initialized
    in order, once, the trailing ones as [dcl.init.aggr]/5 says */

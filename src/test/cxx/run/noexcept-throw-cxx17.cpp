@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 /* C++17's [except.spec]/3: "The noexcept-specifier throw() is equivalent
    to noexcept(true)", part of the type: a pointer to it converts to a
    pointer to function ([conv.fctptr]); a deallocation function declared

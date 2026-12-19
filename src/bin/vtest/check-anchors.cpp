@@ -1,5 +1,5 @@
 /*
- * vtest check cxx-spec-anchors: whether the C++ front end's rules stay anchored to the standard.
+ * vtest --check cxx-spec-anchors: whether the C++ front end's rules stay anchored to the standard.
  *
  * The front end is written against work/spec/cxx-spec: a function implements a paragraph and
  * cites it ([label]/N), and where it follows clang instead of the standard it says so with
@@ -468,7 +468,7 @@ int run_anchors(Context &c)
             return 2;
         fprintf(
             out,
-            "# vtest check cxx-spec-anchors --bless: what is there today\n");
+            "# vtest --check cxx-spec-anchors --bless: what is there today\n");
         for (int k = 0; k < distinct; k++)
             fprintf(out, "%s\n", keys[k]);
         fclose(out);

@@ -1,4 +1,4 @@
-# FILE:LINE (0: the example as a whole)	outcome; vtest suite cxx-spec --bless
+# FILE:LINE (0: the example as a whole)	outcome; vtest cxx-spec --bless
 basic/basic.align.1.cpp:0	pass
 basic/basic.def.1.cpp:0	pass
 basic/basic.def.odr.2.cpp:10	refused

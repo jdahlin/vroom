@@ -2,7 +2,7 @@
    function and generic lambda templates: Tk, C<> as C, a lambda's own
    parameter in its clause TL0__ and not the candidate the signature's
    const U is */
-/* cxx-run-flags: -std=c++20 */
+//% flags -std=c++20
 struct S { int x; };
 template <class T> concept C = true;
 template <class A, class B> concept D = true;

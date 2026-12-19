@@ -1,5 +1,5 @@
 /*
- * vtest check std-headers: the C++ library headers vcc's sources may include (vtest check std-headers
+ * vtest --check std-headers: the C++ library headers vcc's sources may include (vtest --check std-headers
  * before it): every `#include <name>` without a '.' is one, and only ALLOWED may be included;
  * the inserters and stream iterators, and the compiler builtins that are expressions of
  * their own (clang-query has no matcher for them), stay out of the sources.
@@ -156,11 +156,12 @@ void includes_of(Context &c, const SourceFile &f, int *bad, bool list)
                                     static_cast<int>(last - first), first);
                         if (!header_allowed(
                                 first, static_cast<size_t>(last - first))) {
-                            c.print("%s:%d: <%.*s> is not an allowed C++ "
-                                    "library header (vtest check std-headers, "
-                                    "doc/RESEARCH-std-freestanding.md)",
-                                    f.path, line,
-                                    static_cast<int>(last - first), first);
+                            c.print(
+                                "%s:%d: <%.*s> is not an allowed C++ "
+                                "library header (vtest --check std-headers, "
+                                "doc/RESEARCH-std-freestanding.md)",
+                                f.path, line, static_cast<int>(last - first),
+                                first);
                             (*bad)++;
                         }
                     }

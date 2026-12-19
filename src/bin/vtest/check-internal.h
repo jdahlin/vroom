@@ -2,20 +2,42 @@
    (check-forked-posix.cpp: a child each; check-forked-windows.cpp: one after another here). */
 #ifndef VTEST_CHECK_INTERNAL_H
 #define VTEST_CHECK_INTERNAL_H
+#include <array>
 #include <atomic>
 #include "check.h"
+#include "run-record.h"
 
 namespace vtest_suite
 {
 
 struct Verdict {
     char *why = nullptr;
+    char *evidence =
+        nullptr; /* JSON members of a fault: signal, address, frames (null: none) */
+    int worker =
+        -1; /* the forked worker that took the case (-1: none or unknown) */
+    const char *outcome =
+        nullptr; /* CRASH or ERROR: the process died or never ran the case; else FAIL */
+    bool recorded =
+        false; /* its result is in the archive already (written when it ended, not at the end of the run) */
+    bool judged =
+        false; /* the case ran to a verdict, pass or fail (else it is NOT-RUN) */
 };
 
 struct Pool {
     CheckCases *cases = nullptr;
     Array<int> picked;
     Array<Verdict> verdicts;
+    /* the archive while the cases run in this process (not forked): each verdict is committed as it is made, and the
+       cases in flight are listed so that a fatal signal can attribute them */
+    RunRecord *live = nullptr;
+    std::atomic_flag live_lock = ATOMIC_FLAG_INIT;
+    std::array<std::atomic<int>, 128> active = {};
+    std::atomic<int> threads{0};
+    int *started_by =
+        nullptr; /* shared memory, one int per slot: the worker that took it, -1 before */
+    int deadline_milliseconds =
+        0; /* a forked worker's case longer than this is killed: TIMEOUT (0: none) */
     bool first = false;   /* -x */
     bool isolate = false; /* --isolate: one forked child per case */
     const char *journal_dir =

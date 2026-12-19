@@ -3,7 +3,7 @@
    placeholder (auto *, auto **, auto (*)(T), auto (*)(T, U)) matches an
    argument whose type has that shape, and deduces U from it; the most
    specialized of those that match is chosen. */
-/* cxx-run-flags: -std=c++17 */
+//% flags -std=c++17
 template <class T> struct A {
     template <auto X> struct B {
         static int value() { return 0; }

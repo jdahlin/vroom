@@ -7,6 +7,8 @@
  * caller.c; a test named avx512* needs AVX-512, avx* AVX, in /proc/cpuinfo.
  */
 #include "collect.h"
+#include "collector.h"
+#include "directive.h"
 #include "host-cpu.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +46,7 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
     char *dir = text_format("%s/src/test/abi", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, "", &names);
+    Collector collector;
     for (int i = 0; i < n; i++) {
         const char *name = names[i];
         char *caller = text_format("%s/%s/caller.c", dir, name);
@@ -59,39 +62,60 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
         const bool x86 = !strcmp(h.cpu, "x86_64");
         if (!x86 &&
             (!strncmp(name, "avx", 3) || !strcmp(name, "msabi_calls"))) {
-            case_drop(out, name, "an x86-64 ABI test");
+            collector.drop(text_format("%s: an x86-64 ABI test", name));
             continue;
         }
         if (!strncmp(name, "avx512", 6) && !cpu_has("avx512bw")) {
-            case_drop(out, name, "this host has no AVX-512");
+            collector.drop(text_format("%s: this host has no AVX-512", name));
             continue;
         }
         if (!strncmp(name, "avx", 3) && strncmp(name, "avx512", 6) &&
             !cpu_has("avx")) {
-            case_drop(out, name, "this host has no AVX");
+            collector.drop(text_format("%s: this host has no AVX", name));
+            continue;
+        }
+        DirectiveSpec caller_spec, callee_spec;
+        char *directive_error = nullptr;
+        if (!directives_parse(caller_source, caller, &caller_spec,
+                              &directive_error) ||
+            !directives_parse(callee_source, callee, &callee_spec,
+                              &directive_error)) {
+            fprintf(stderr, "vtest: collection error: %s\n", directive_error);
+            exit(2);
+        }
+        if (char *unmet = directive_unmet(caller_spec, h, o)) {
+            collector.drop(text_format("%s: %s", name, unmet));
             continue;
         }
         Array<char *> flags;
         flags.add() = text_dup("-I");
         flags.add() = text_format("%s/%s", dir, name);
         flags_of(caller_source, &flags);
-        Case &c = native_case_add(h, o, out, "abi", name, caller, flags, false);
+        directive_row_flags(caller_spec, 0, &flags);
+        Test &test = collector.test(name).source(caller).native({});
+        for (char *f : flags)
+            test.native_flag(f);
         Array<char *> second;
-        c_native_flags(h, o, &second, false);
         second.add() = text_dup("-I");
         second.add() = text_format("%s/%s", dir, name);
         flags_of(callee_source, &second);
-        for (int k = 0; k < o.vflags.n; k++)
-            second.add() = text_dup(o.vflags.v[k]);
-        second.add() = text_dup("callee.c");
-        compile_add(&c, second.v, second.n);
-        c.xfail = directive_text(caller_source, "vcc-xfail");
-        if (!c.xfail && x86)
-            c.xfail = directive_text(caller_source, "vcc-xfail-x86");
+        directive_row_flags(callee_spec, 0, &second);
+        test.native_source(second, "callee.c");
+        char *xfail = directive_text(caller_source, "vcc-xfail");
+        if (!xfail && x86)
+            xfail = directive_text(caller_source, "vcc-xfail-x86");
+        if (!xfail)
+            if (const char *bug = directive_xfail(caller_spec, h, o))
+                xfail = text_dup(bug);
+        if (xfail)
+            test.xfail(xfail);
     }
+    collector_cases("abi", collector, h, o, out);
 }
 
 Suite abi_suite = {.name = "abi",
+                   .covers =
+                       "src/arch/a64 src/codegen src/frontend/c src/test/abi",
                    .about = "calling-convention tests (src/test/abi), caller "
                             "and callee by vcc, run natively",
                    .collect = collect_abi,

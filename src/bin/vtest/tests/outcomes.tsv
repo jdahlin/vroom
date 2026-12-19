@@ -1,0 +1,10 @@
+# ID	BEHAVIOUR	EXPECTED OUTCOME: the catalogue of the S1 acceptance run (suite s1-acceptance), written down before the runner was
+pass-1	pass	PASS
+pass-2	pass	PASS
+pass-3	pass	PASS
+fail-1	fail	FAIL
+fail-2	fail	FAIL
+crash-segv	segv	CRASH
+crash-abort	abort	CRASH
+exit-3	exit3	ERROR
+hang-1	hang	TIMEOUT

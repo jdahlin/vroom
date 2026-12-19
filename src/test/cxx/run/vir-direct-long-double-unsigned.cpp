@@ -1,6 +1,6 @@
 // [conv.fpint] long double to and from unsigned long long over 2**63 (x87's
 // conversions are signed)
-/* cxx-run-vflags: -fvir-cxx=only */
+//% flags -fvir-cxx=only
 __attribute__((noinline)) unsigned long long to_integer(long double x)
 {
     return static_cast<unsigned long long>(x);

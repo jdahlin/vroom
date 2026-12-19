@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++14 */
+//% flags -std=c++14
 /* An internal variable nothing uses (but an unevaluated sizeof) with an
    initializer that has no side effect has no code, nor has what it reads;
    one a function uses keeps its initialization. */

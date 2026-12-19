@@ -6,6 +6,7 @@
  * emulated baseline CPUs of the Python's --qemu are not run.)
  */
 #include "check.h"
+#include "collector.h"
 #include "native.h"
 #include "regex.h"
 #include <array>
@@ -49,12 +50,24 @@ int main(void) {
 }
 )VPROBE";
 
+/* the fixture: the work directory of the compiled probes */
 struct Context {
     Host host = {};
     char *root = nullptr, *work = nullptr;
 };
 
-Context context;
+Host suite_host; /* (the suite's host: the setup of `workspace` reads it) */
+FixtureRef<Context> workspace;
+
+const char *workspace_up(FixtureFrame &, Context &context)
+{
+    context.host = suite_host;
+    context.root = text_dup(suite_host.source_root);
+    mkdir(text_format("%s/build", context.root), 0777);
+    context.work = text_format("%s/build/vtest-host-dispatch", context.root);
+    mkdir(context.work, 0777);
+    return nullptr;
+}
 
 char *write_file(const char *path, const char *text, size_t n)
 {
@@ -176,9 +189,9 @@ bool same_file(const char *x, const char *y)
     return tx && ty && nx == ny && !memcmp(tx, ty, nx);
 }
 
-char *judge(void *ctx, int)
+char *judge(void *, const Instance &instance)
 {
-    auto *c = static_cast<Context *>(ctx);
+    const Context *c = &instance.get(workspace);
     char *why = nullptr;
     /* CRC word helpers: spill-free, both updates inline in crc_pair_hw */
     char *crc_source = text_format("%s/src/port/crc32c.cpp", c->root);
@@ -299,18 +312,12 @@ int run_suite(const Host &h, const Options &o)
         fprintf(stderr, "host-dispatch: needs x86-64 Linux with glibc\n");
         return 0;
     }
-    context.host = h;
-    context.root = text_dup(h.source_root);
-    mkdir(text_format("%s/build", h.source_root), 0777);
-    context.work = text_format("%s/build/vtest-host-dispatch", h.source_root);
-    mkdir(context.work, 0777);
-    static CheckCases cases;
-    cases.suite = "host-dispatch";
-    cases.names.add() = text_dup("crc-and-lexer-combinations");
-    cases.judge = judge;
-    cases.context = &context;
-    cases.forked = true;
-    return check_run(&cases, o);
+    suite_host = h;
+    Collector collector;
+    workspace = collector.fixtures().add<Context, workspace_up>("workspace",
+                                                                FixtureSuite);
+    collector.test("crc-and-lexer-combinations").uses({workspace});
+    return collector_run("host-dispatch", collector, judge, nullptr, o, true);
 }
 
 Suite dispatch_suite = {.name = "host-dispatch",
