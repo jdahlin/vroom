@@ -21,8 +21,7 @@ void SemanticAnalysis::every_constructor(sema::Class c,
 {
     for (sema::Function ctor : c.constructors())
         out.append(ctor);
-    for (EntityIndex f = entity_table[c].details().first_uncalled_constructor;
-         f; f = entity_table[f].details().next_constructor)
+    for (sema::Declared f : uncalled_constructors_of(c))
         if (Optional<sema::Function> function = as_function(f))
             out.append(function.value());
 }

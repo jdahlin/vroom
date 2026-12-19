@@ -109,24 +109,26 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
     e.declare_operator(PreprocessingOpOrPunc::Equal);
     e.define_implicitly();
     e.declare_linkage(c.linkage_of_name());
-    EntityIndex head = entity_table.find(c, name);
+    Optional<sema::Declared> head = c.scope().bound(name);
     if (head && entity_table[head].kind == Entity::Kind::None &&
         entity_table[head].enclosing == c &&
-        member_function_template_of(declared_or_none(head))) {
+        member_function_template_of(head)) {
         /* [temp.mem]/2: member function templates of the name are
            overloaded with it: it heads the name's chain and keeps their
            held name (as a declared one does, class-specifier.cpp) */
         entity_table.set(entity_table[e], &EntityDetails::member_templates,
-                         head);
+                         index_of(head));
         entity_table.bind(c, name, e);
         return e;
     }
     if (!head || entity_table[head].enclosing != c) {
-        entity_table.set(entity_table[e], &EntityDetails::next_overload, head);
+        entity_table.set(entity_table[e], &EntityDetails::next_overload,
+                         index_of(head));
         entity_table.bind(c, name, e);
         return e;
     }
-    sema::Function last = last_overload(function_or_none(head), c.scope());
+    sema::Function last =
+        last_overload(function_or_none(index_of(head)), c.scope());
     entity_table.set(entity_table[e], &EntityDetails::next_overload,
                      entity_table[last].details().next_overload);
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);

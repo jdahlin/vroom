@@ -3547,6 +3547,8 @@ class SemanticAnalysis
        not the trivial and deleted implicit ones (every_constructor) */
     ConstructorChain constructors_of(const Entity &x) const;
     ConstructorChain constructors_of(sema::Class c) const;
+    /* the constructors nothing calls (trivial or deleted implicit ones) */
+    ConstructorChain uncalled_constructors_of(sema::Class c) const;
     /* the function first and the later ones of its name in its scope */
     /* the entity bound to name in scope (entity_table.find), or none */
     Optional<sema::Declared> find_declared(EntityIndex scope,

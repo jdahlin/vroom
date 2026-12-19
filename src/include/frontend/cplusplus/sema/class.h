@@ -279,6 +279,13 @@ inline ConstructorChain SemanticAnalysis::constructors_of(sema::Class c) const
     return constructors_of(entity_table[c]);
 }
 
+inline ConstructorChain
+SemanticAnalysis::uncalled_constructors_of(sema::Class c) const
+{
+    return {*this, entity_table[c].details().first_uncalled_constructor,
+            EntityIndex{}};
+}
+
 inline Optional<sema::Class> SemanticAnalysis::as_class(EntityIndex e) const
 {
     if (!e || entity_table[e].kind != Entity::Kind::ClassType)
