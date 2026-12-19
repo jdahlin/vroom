@@ -1197,10 +1197,9 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
                 Optional<sema::Declared> found =
                     scope_at(current_scope).bound(name);
                 if (!found) {
-                    EntityIndex e = entity_table.make(Entity::Kind::None, name,
-                                                      current_scope);
+                    sema::Declared e = new_held_name(name, current_scope);
                     entity_table.bind(current_scope, name, e);
-                    note_held(declared_of(e));
+                    note_held(e);
                 } else if (auto enumeration = as_enumeration(index_of(found))) {
                     if (!enumeration->defined())
                         enumeration->abandon(*this);
@@ -1839,10 +1838,9 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                using-declaration: here it is not known from now on */
             /* (held by this declaration: a use's refusal says which, and
                follows its error when it has one) */
-            EntityIndex e =
-                entity_table.make(Entity::Kind::None, name, current_scope);
+            sema::Declared e = new_held_name(name, current_scope);
             entity_table.bind(current_scope, name, e);
-            note_held(declared_of(e));
+            note_held(e);
             continue;
         }
         if (found &&
@@ -1855,10 +1853,9 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                entity's, not known; the class stays the one an
                elaborated-type-specifier would find, behind it
                ([basic.scope.hiding]/2) */
-            EntityIndex e =
-                entity_table.make(Entity::Kind::None, name, current_scope);
+            sema::Declared e = new_held_name(name, current_scope);
             entity_table[e].held_by_template = by_template;
-            note_held(declared_of(e));
+            note_held(e);
             entity_table.set(entity_table[e], &EntityDetails::hidden_type,
                              index_of(found));
             entity_table.bind(current_scope, name, e);
@@ -1890,10 +1887,9 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             }
             continue;
         }
-        EntityIndex e =
-            entity_table.make(Entity::Kind::None, name, current_scope);
+        sema::Declared e = new_held_name(name, current_scope);
         entity_table[e].held_by_template = by_template;
-        note_held(declared_of(e));
+        note_held(e);
         entity_table.bind(current_scope, name, e);
     }
 }

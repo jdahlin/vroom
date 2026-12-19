@@ -290,8 +290,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     entity_table[found.value()].kind = Entity::Kind::None;
                     note_held(found.value());
                 } else {
-                    sema::Declared made = declared_of(entity_table.make(
-                        Entity::Kind::None, name, current_scope));
+                    sema::Declared made = new_held_name(name, current_scope);
                     entity_table.bind(current_scope, name, made);
                     note_held(made);
                 }

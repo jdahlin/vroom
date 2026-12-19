@@ -126,8 +126,8 @@ AnalysisResult SemanticAnalysis::closure_conversion(
         auto call_tmpl = orig.template_entity;
         QualifiedType pat_type = entity_table[call_tmpl].type;
 
-        const sema::Declared inv_tmpl = declared_of(
-            entity_table.make(Entity::Kind::TemplateEntity, invoke_name, c));
+        const sema::Declared inv_tmpl =
+            new_entity(Entity::Kind::TemplateEntity, invoke_name, c);
         entity_table[inv_tmpl].type = pat_type;
         entity_table[inv_tmpl].template_record =
             entity_table[call_tmpl].template_record;
@@ -140,8 +140,8 @@ AnalysisResult SemanticAnalysis::closure_conversion(
 
         QualifiedType pat_ptr =
             QualifiedType::make(type_table.pointer_to(pat_type), cv_none);
-        const sema::Declared conv_tmpl = declared_of(entity_table.make(
-            Entity::Kind::TemplateEntity, conversion_name, c));
+        const sema::Declared conv_tmpl =
+            new_entity(Entity::Kind::TemplateEntity, conversion_name, c);
         entity_table[conv_tmpl].type = QualifiedType::make(
             type_table.function(pat_ptr, {}, false, non_throwing), cv_none);
         entity_table[conv_tmpl].nonstatic_member = true;

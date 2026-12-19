@@ -1531,6 +1531,13 @@ class Entities
     void bind(EntityIndex scope, uint32_t name, EntityIndex e,
               bool by_using_declaration = false,
               Access using_access = Access::Public);
+    void bind(sema::Scope scope, uint32_t name, sema::Declared e,
+              bool by_using_declaration = false,
+              Access using_access = Access::Public)
+    {
+        bind(EntityIndex(scope), name, EntityIndex(e), by_using_declaration,
+             using_access);
+    }
     /* whether the name is bound in the scope by a using-declaration
        ([namespace.udecl]) and not declared there */
     bool bound_by_using(EntityIndex scope, uint32_t name) const;
