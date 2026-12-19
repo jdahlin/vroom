@@ -53,7 +53,7 @@ static void append_identifier(SemanticAnalysis &a, uint32_t id,
 
 /* the name a function is declared with (a constructor's class name, ~ and
    the class name for a destructor, operator + its token) */
-static void unqualified_function_name(SemanticAnalysis &a, EntityIndex f,
+static void unqualified_function_name(SemanticAnalysis &a, sema::Function f,
                                       OwnedBuffer &out)
 {
     const Entity &x = a.entity_table[f];
@@ -590,7 +590,8 @@ static void join_element(SemanticAnalysis &a, SyntaxElement e, OwnedBuffer &out)
 /* the class template whose specialization encloses f (its
    injected-class-name, which clang prints with the template's parameters,
    C<T, U>), 0 if none */
-static EntityIndex enclosing_specialization(SemanticAnalysis &a, EntityIndex f)
+static EntityIndex enclosing_specialization(SemanticAnalysis &a,
+                                            sema::Function f)
 {
     for (sema::Scope e = a.declaring_scope(f); !e.is_global(); e = e.parent())
         if (a.entity_table[e].kind == Entity::Kind::ClassType &&
@@ -601,8 +602,8 @@ static EntityIndex enclosing_specialization(SemanticAnalysis &a, EntityIndex f)
 
 /* a decl-specifier-seq as a type: the specifiers that are no type's left
    out, const and volatile first; false for one not followed */
-static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
-                         OwnedBuffer &out)
+static bool written_base(SemanticAnalysis &a, SyntaxElement seq,
+                         sema::Function f, OwnedBuffer &out)
 {
     static const auto dropped = std::to_array<const char *const>({
         "static",
@@ -692,13 +693,13 @@ static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
 }
 
 static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
-                               EntityIndex f, OwnedBuffer &out);
+                               sema::Function f, OwnedBuffer &out);
 
 /* the declarator of a parameter (or a return type's ptr-operators), its
    name left out; array: set for a declarator whose outermost part is an
    array (a parameter's, which is adjusted to a pointer) */
 static bool written_declarator(SemanticAnalysis &a, SyntaxElement d,
-                               EntityIndex f, OwnedBuffer &out, bool top,
+                               sema::Function f, OwnedBuffer &out, bool top,
                                bool &array)
 {
     if (d.is_token()) {
@@ -785,7 +786,7 @@ static bool written_declarator(SemanticAnalysis &a, SyntaxElement d,
 
 /* one parameter-declaration as clang prints its type */
 static bool written_parameter(SemanticAnalysis &a, SyntaxElement p,
-                              EntityIndex f, OwnedBuffer &out)
+                              sema::Function f, OwnedBuffer &out)
 {
     if (!p.is(SyntaxKind::ParameterDeclaration))
         return false;
@@ -825,7 +826,7 @@ static bool written_parameter(SemanticAnalysis &a, SyntaxElement p,
 /* the parameter types of a parameters-and-qualifiers (or lambda-declarator)
    list, "(int, const char *)" without the parentheses */
 static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
-                               EntityIndex f, OwnedBuffer &out)
+                               sema::Function f, OwnedBuffer &out)
 {
     bool first = true;
     /* (a ... right after a parameter-declaration expands it, R...; one
@@ -887,7 +888,7 @@ static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
    ptr-operators before its name and its parameters-and-qualifiers (or a
    lambda's lambda-declarator); false when it has a trailing return type or
    is not found */
-static bool written_signature(SemanticAnalysis &a, EntityIndex f,
+static bool written_signature(SemanticAnalysis &a, sema::Function f,
                               SyntaxElement &seq, OwnedBuffer &operators,
                               SyntaxElement &parameters, bool &trailing)
 {
@@ -1003,14 +1004,16 @@ static bool function_prefix(SemanticAnalysis &a, EntityIndex e,
         if (x.kind == Entity::Kind::Function) {
             if (!function_prefix(a, x.enclosing, out))
                 return false;
-            unqualified_function_name(a, e, out);
+            const sema::Function function = a.function_of(e);
+            unqualified_function_name(a, function, out);
             SyntaxElement seq, parameters;
             OwnedBuffer operators;
             bool trailing = false;
-            if (!written_signature(a, e, seq, operators, parameters, trailing))
+            if (!written_signature(a, function, seq, operators, parameters,
+                                   trailing))
                 return false;
             OwnedBuffer list;
-            if (!written_parameters(a, parameters, e, list))
+            if (!written_parameters(a, parameters, function, list))
                 return false;
             append(out, "(");
             common::buffer_append(out.get(), list.data(), list.size());
@@ -1047,7 +1050,7 @@ static bool function_prefix(SemanticAnalysis &a, EntityIndex e,
     return true;
 }
 
-static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
+static bool pretty_function(SemanticAnalysis &a, sema::Function f,
                             OwnedBuffer &out)
 {
     /* (a copy: the types analysed below may add entities, and move the
@@ -1268,7 +1271,7 @@ bool SemanticAnalysis::predefined_name_text(Optional<sema::Function> f,
             }
         return false;
     }
-    unqualified_function_name(lazy(), index_of(f), out);
+    unqualified_function_name(lazy(), f.value(), out);
     return true;
 }
 
