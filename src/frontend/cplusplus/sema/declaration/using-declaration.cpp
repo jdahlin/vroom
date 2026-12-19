@@ -437,9 +437,16 @@ AnalysisResult SemanticAnalysis::introduce_using(SyntaxRef n, sema::Scope scope,
                                                  TokenIndex at)
 {
     const Optional<sema::Declared> prior = scope.bound(e.name());
-    /* (the name is already bound to this enumerator: nothing to introduce) */
-    if (prior && e.is_same_constant_as(prior.value()))
+    /* the name is already bound to this enumerator: this declaration
+       introduces the same entity again ([namespace.udecl]/9), and in a class
+       the binding takes the access this declaration gives it: [impl.clang]
+       the last using-declaration of the enumerator in a class decides the
+       access ([namespace.udecl]/19 has each declaration give its own) */
+    if (prior && e.is_same_constant_as(prior.value())) {
+        if (scope.class_scope() && scope.bound_by_using(e.name()))
+            entity_table.bind(scope, e.name(), e, true, declaration_access);
         return AnalysisResult::WellFormed;
+    }
     if (prior) {
         switch (prior->overlap_with_enumerator()) {
         case sema::NameOverlap::Conflict:
@@ -987,6 +994,22 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     bool names_class_member =
         !is_namespace(declared_or_none(q.entity)) &&
         entity_table[q.entity].kind == Entity::Kind::ClassType;
+    /* [namespace.udecl]/17: "all members of the set of introduced
+       declarations shall be accessible": the binding lookup selected, named
+       in the class before the :: ([class.access.base]/5) */
+    if (names_class_member && kind == Entity::Kind::Enumerator &&
+        found.bound_in && found.bound_in->class_scope()) {
+        const Optional<sema::NameBinding> binding =
+            found.bound_in->binding(entity_table[e].name);
+        if (binding && !binding_accessible(*binding, q.entity.as_class(),
+                                           found.reachable_in)) {
+            VTRY(denied,
+                 access_error(t,
+                              "a using-declarator shall name only members "
+                              "that are accessible",
+                              "namespace.udecl"));
+        }
+    }
     /* ([ext:clang_later_edition_features] before C++20 too, in a class
        whose base declares the enumeration: clang's "a C++20 extension") */
     bool base_enumeration =

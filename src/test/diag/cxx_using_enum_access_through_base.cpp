@@ -1,3 +1,4 @@
+//% flags -std=c++20
 /* [class.access.base]/5, [namespace.udecl]/19: an enumerator a class has by a
    using-enum-declaration is named in a derived class with the access its
    base's using-declaration and the base-specifiers give it; named through an

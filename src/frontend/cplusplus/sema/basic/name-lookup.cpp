@@ -799,6 +799,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             require_complete(declared_or_none(s));
             EntityIndex e = index_of(s.find(name, filter));
             Optional<sema::Scope> bound_in = {};
+            Optional<sema::Scope> reachable_in = {};
             if (e)
                 bound_in = s;
             else {
@@ -806,6 +807,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     base_member_found(s.to_class(), name, ambiguous, filter);
                 e = index_of(base.declared);
                 bound_in = base.bound_in;
+                reachable_in = base.reachable_in;
             }
             /* (a member alias template named as a template of an
                enclosing scope, or of a base, in its own type-id) */
@@ -815,6 +817,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     base_member_found(s.to_class(), name, ambiguous, filter);
                 e = index_of(base.declared);
                 bound_in = base.bound_in;
+                reachable_in = base.reachable_in;
             }
             /* [temp.dep]/3: a dependent base is not examined in a template
                definition or its instantiation, but an explicit specialization
@@ -854,6 +857,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 if (e && !r.entity) {
                     r.naming_class = declared_or_none(s);
                     r.bound_in = bound_in;
+                    r.reachable_in = reachable_in;
                 }
                 if (e)
                     found_also(r, declared_of(e), declared_or_none(in));
@@ -1128,6 +1132,7 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
         if (e) {
             found_also(r, declared_of(e), declared_or_none(in));
             r.bound_in = member.bound_in;
+            r.reachable_in = member.reachable_in;
         }
     } else {
         const Optional<sema::Declared> e = scope.find(name, filter);

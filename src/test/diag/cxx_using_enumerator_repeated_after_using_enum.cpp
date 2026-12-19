@@ -1,3 +1,4 @@
+//% flags -std=c++20
 /* [namespace.udecl]/9: a using-declarator of an enumerator repeated in a
    class, after a using-enum-declaration that introduced it: the using-enum is
    one declaration and each using-declarator another, so only the second

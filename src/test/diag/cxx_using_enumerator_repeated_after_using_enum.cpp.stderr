@@ -1,5 +1,4 @@
-cxx_using_enumerator_repeated_after_using_enum.cpp:9:9: error: the rules of [namespace.udecl] are not implemented yet: a using-declaration qualified by neither a namespace nor a class
-    9 |   using E::a;
-      |         ^ refused by vcc's frontend/cplusplus/sema/declaration/using-declaration.cpp:1036 (using_declarator)
-cxx_using_enumerator_repeated_after_using_enum.cpp:9:9: note: refused by vcc's frontend/cplusplus/sema/declaration/using-declaration.cpp:1036 (using_declarator)
+cxx_using_enumerator_repeated_after_using_enum.cpp:11:12: error: a using-declaration shall not be repeated where multiple declarations are not allowed, in a class ([namespace.udecl])
+   11 |   using E::a;
+      |            ^
 1 error generated.

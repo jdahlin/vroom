@@ -324,7 +324,9 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
     if (found.naming_class)
         naming = found.naming_class->as_class();
     return named_entity(t, e.value(), m, true,
-                        {.bound_in = found.bound_in, .naming = naming});
+                        {.bound_in = found.bound_in,
+                         .naming = naming,
+                         .reachable_in = found.reachable_in});
 }
 
 /*
@@ -987,9 +989,10 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
            has its access in the naming class */
         m = ExpressionMeaning();
-        return enumerator_value(
-            t, enumerator_of(named), m,
-            {.bound_in = found.bound_in, .naming = c.as_class()});
+        return enumerator_value(t, enumerator_of(named), m,
+                                {.bound_in = found.bound_in,
+                                 .naming = c.as_class(),
+                                 .reachable_in = found.reachable_in});
     }
     const Entity &x = named.entity();
     if (x.details().member_templates)

@@ -4603,6 +4603,7 @@ class SemanticAnalysis
            bound_in->binding(name) is that binding, with the access the
            declaration gave it ([namespace.udecl]/19) */
         Optional<sema::Scope> bound_in;
+        Optional<sema::Scope> reachable_in;
         /* a declaration analysis did not follow has the name (hold_names),
            or the declarations found are functions of more than one
            namespace (an overload set): nothing is concluded */
@@ -6323,6 +6324,7 @@ class SemanticAnalysis
     struct FoundAs {
         Optional<sema::Scope> bound_in;
         Optional<sema::Class> naming;
+        Optional<sema::Scope> reachable_in;
     };
     AnalysisResult named_entity(TokenIndex t, sema::Declared e_declared,
                                 ExpressionMeaning &m, bool record_use = true,
@@ -8417,7 +8419,8 @@ class SemanticAnalysis
     /* [class.access.base]/5: whether the binding lookup selected, named in
        class naming (its own class when none), is accessible here */
     bool binding_accessible(const sema::NameBinding &binding,
-                            Optional<sema::Class> naming) const;
+                            Optional<sema::Class> naming,
+                            Optional<sema::Scope> reachable_in = {}) const;
     /* [dcl.type.elab]: class-key identifier, the class's type */
     AnalysisResult elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                              TypeIndex &type);
@@ -8577,7 +8580,8 @@ class SemanticAnalysis
     AnalysisResult member_access(TokenIndex at, sema::Declared e,
                                  ExpressionMeaning &m,
                                  Optional<sema::Class> written_class = {},
-                                 Optional<sema::Scope> bound_in = {});
+                                 Optional<sema::Scope> bound_in = {},
+                                 Optional<sema::Scope> reachable_in = {});
     /* [class.mfct.non-static]/2: a name of a non-static member used in a
        member function: (*this).name */
     AnalysisResult implicit_member_access(TokenIndex at,
@@ -8638,6 +8642,10 @@ class SemanticAnalysis
     struct MemberFound {
         Optional<sema::Declared> declared;
         Optional<sema::Scope> bound_in;
+        /* the same declaration reached through another base class: the
+           scope of its binding there, when that base is accessible
+           (accessible_named_in), [impl.clang] */
+        Optional<sema::Scope> reachable_in;
     };
     MemberFound
     class_member_found(sema::Class c, uint32_t name, bool &ambiguous,

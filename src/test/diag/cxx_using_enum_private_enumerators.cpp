@@ -1,3 +1,4 @@
+//% flags -std=c++20
 /* [namespace.udecl]/19, [enum.udecl]/3: an enumerator a class has by a
    using-enum-declaration or a using-declaration has the access of that
    declaration, whatever the access of its enumeration */

@@ -1,16 +1,16 @@
-cxx_using_enum_access_through_base.cpp:12:35: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
-   12 |   bool in_member() const { return a == b; }
+cxx_using_enum_access_through_base.cpp:13:35: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   13 |   bool in_member() const { return a == b; }
       |                                   ^
-cxx_using_enum_access_through_base.cpp:12:40: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
-   12 |   bool in_member() const { return a == b; }
+cxx_using_enum_access_through_base.cpp:13:40: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   13 |   bool in_member() const { return a == b; }
       |                                        ^
-cxx_using_enum_access_through_base.cpp:14:25: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
-   14 | bool through_class = P::a == b;
+cxx_using_enum_access_through_base.cpp:15:25: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   15 | bool through_class = P::a == b;
       |                         ^
-cxx_using_enum_access_through_base.cpp:15:37: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
-   15 | bool through_object(P p) { return p.a == b; }
+cxx_using_enum_access_through_base.cpp:16:37: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   16 | bool through_object(P p) { return p.a == b; }
       |                                     ^
-cxx_using_enum_access_through_base.cpp:20:51: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
-   20 | bool through_object_private(Private p) { return p.a == b; }
+cxx_using_enum_access_through_base.cpp:21:51: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   21 | bool through_object_private(Private p) { return p.a == b; }
       |                                                   ^
 5 errors generated.

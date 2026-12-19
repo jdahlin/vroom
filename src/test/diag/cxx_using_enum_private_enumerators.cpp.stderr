@@ -1,7 +1,10 @@
-cxx_using_enum_private_enumerators.cpp:15:45: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
-   15 |   int get() const { return static_cast<int>(a); }
+cxx_using_enum_private_enumerators.cpp:16:45: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   16 |   int get() const { return static_cast<int>(a); }
       |                                             ^
-cxx_using_enum_private_enumerators.cpp:17:13: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
-   17 | auto x = S::a;
+cxx_using_enum_private_enumerators.cpp:18:13: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   18 | auto x = S::a;
       |             ^
-2 errors generated.
+cxx_using_enum_private_enumerators.cpp:19:13: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   19 | auto y = T::b;
+      |             ^
+3 errors generated.

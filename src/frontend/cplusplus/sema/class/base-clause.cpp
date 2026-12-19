@@ -910,6 +910,7 @@ SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
     const Entity &x = entity_table[c];
     Optional<sema::Declared> found;
     Optional<sema::Scope> found_in;
+    Optional<sema::Scope> found_also_in;
     Optional<sema::Declared> found_of;
     for (sema::Base base_index : c.bases()) {
         const sema::Class of = base_index.cls();
@@ -917,6 +918,7 @@ SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
             class_member_found(of, name, ambiguous, filter);
         Optional<sema::Declared> one = seen.declared;
         Optional<sema::Scope> one_in = seen.bound_in;
+        Optional<sema::Scope> one_also_in = seen.reachable_in;
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
@@ -972,9 +974,23 @@ SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
             } else if (!hides(one, found))
                 ambiguous = true;
         }
-        if (one) {
+        /* the same declaration through another base: [class.member.lookup]/6
+           has the one set, and [class.access.base]/5.4 makes the name
+           accessible when it is by one of the paths, but [impl.clang]
+           clang keeps the binding of the first base that has it (D : A, B
+           with a private using-declaration in A is an error whichever
+           access B's has) */
+        if (one && found && one.value() == found.value()) {
+            /* (and the base it is reached through, if that path is the one
+               that is accessible) */
+            if (!found_also_in && one_in && one_in != found_in &&
+                one_in->class_scope() &&
+                accessible_named_in(c, one_in->to_class(), Access::Public))
+                found_also_in = one_in;
+        } else if (one) {
             found = one;
             found_in = one_in;
+            found_also_in = one_also_in;
             found_of = sema::Declared(of);
         }
     }
@@ -987,7 +1003,8 @@ SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
         ambiguous = false;
         return {.declared = sema::Declared(c), .bound_in = {}};
     }
-    return {.declared = found, .bound_in = found_in};
+    return {
+        .declared = found, .bound_in = found_in, .reachable_in = found_also_in};
 }
 
 /*
