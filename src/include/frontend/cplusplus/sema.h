@@ -5123,7 +5123,8 @@ class SemanticAnalysis
     /* [dcl.array]/8: the type a namespace's array variable has in a block
        whose declaration of it gives or omits the major bound */
     struct BlockType {
-        EntityIndex scope, entity;
+        sema::Scope scope;
+        sema::Variable entity;
         QualifiedType type;
     };
     OwnedArray<BlockType> block_types;
@@ -5657,7 +5658,8 @@ class SemanticAnalysis
        put back where the block ends (block_defaults_restore) */
     Optional<sema::Scope> block_defaults_scope;
     struct BlockDefaultSave {
-        EntityIndex scope, function;
+        sema::Scope scope;
+        sema::Function function;
         uint32_t first = 0, count = 0;
         bool unknown = false;
     };
