@@ -257,7 +257,7 @@ SemanticAnalysis::coroutine_parts(SyntaxRef n, EntityIndex f,
             if (implicit) {
                 /* [dcl.fct.def.coroutine]/4: *this first */
                 ExpressionMeaning self;
-                AnalysisResult th = this_object(at, self);
+                AnalysisResult th = this_object(at, self, true);
                 if (th != AnalysisResult::WellFormed)
                     named = false;
                 else

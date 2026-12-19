@@ -81,6 +81,9 @@ bool syntax_kind_is_expression(SyntaxKind kind)
     case SyntaxKind::ClangBitCastExpression:
     case SyntaxKind::ClangConvertvectorExpression:
     case SyntaxKind::ClangSourceLocationExpression:
+    case SyntaxKind::AwaitExpression:
+    case SyntaxKind::YieldExpression:
+    case SyntaxKind::ThrowExpression:
         return true;
     default:
         return false;
