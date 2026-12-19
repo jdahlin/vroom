@@ -3402,8 +3402,9 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
     /* a static member template of the enclosing class named without its
        class (Highway's &CallClosure<Closure>) */
     if (!qualified && !function_template && x.unknown_entity) {
-        EntityIndex of = entity_table[x.unknown_entity].enclosing;
-        if (of && entity_table[of].kind == Entity::Kind::ClassType) {
+        sema::Scope of = scope_at(entity_table[x.unknown_entity].enclosing);
+        if (!of.is_global() &&
+            entity_table[of].kind == Entity::Kind::ClassType) {
             TemplateRef found = function_template_of(x.unknown_entity, true);
             if (found && !entity_table[function_templates[found].entity]
                               .nonstatic_member)
