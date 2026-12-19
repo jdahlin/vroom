@@ -343,7 +343,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     entity_table.add_declaration(e, n);
     /* (a class analysed since added its members after c's) */
     make_members_contiguous(c.to_class());
-    class_members.append(e);
+    class_members.append(field_of(e));
     entity_table[c].member_count++;
     entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
     if (!u.is_union()) {

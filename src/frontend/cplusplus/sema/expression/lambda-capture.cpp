@@ -66,7 +66,7 @@ sema::Field SemanticAnalysis::make_data_member(sema::Class c, uint32_t name,
     e.declare_nonstatic_member();
     e.define();
     e.declare_field_number(entity_table[c].member_count);
-    class_members.append(e);
+    class_members.append(field_of(e));
     entity_table[c].member_count++;
     return field_of(e);
 }

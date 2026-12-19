@@ -102,7 +102,7 @@ inline QualifiedType Base::type() const
 }
 inline Base BaseSteps::value(const Source &s, Position p)
 {
-    return {sema::indexed, s.class_bases[p]};
+    return s.class_bases[p];
 }
 inline Base VirtualBaseSteps::value(const Source &s, Position p)
 {

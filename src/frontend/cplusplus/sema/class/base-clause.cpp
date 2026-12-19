@@ -376,10 +376,10 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
             e.declare_field_number(entity_table[c].member_count);
             /* (a class analysed since added its members after c's) */
             make_members_contiguous(c);
-            class_members.append(e);
+            class_members.append(field_of(e));
             entity_table[c].member_count++;
         }
-        class_bases.append(e);
+        class_bases.append(sema::Base{sema::indexed, e});
         entity_table.edit(entity_table[c]).base_count++;
     }
     /* [class.base.init]/13.1: the virtual base classes "in the order they
