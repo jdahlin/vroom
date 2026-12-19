@@ -1117,6 +1117,14 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
             return false;
         x = table[x.unqualified()].operand;
         y = table[y.unqualified()].operand;
+        /* (nor a pointer to a data member into one to a member function:
+           [conv.mem]) */
+        if (xk == Type::Kind::PointerToMember &&
+            (table[x.unqualified()].kind == Type::Kind::Function) !=
+                (table[y.unqualified()].kind == Type::Kind::Function) &&
+            table[x.unqualified()].kind != Type::Kind::TemplateParameter &&
+            table[y.unqualified()].kind != Type::Kind::TemplateParameter)
+            return false;
     }
     /* (no conversion turns a function pointer into a pointer to a class type
        or vice versa: [conv.ptr]) */
