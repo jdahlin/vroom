@@ -14,6 +14,16 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
         return true;
     }
     const SemanticNode &n = node(init);
+    /* [expr.await]/3.5: the handle to the coroutine, whose one pointer is the
+       frame's address; the awaited value is await_resume's */
+    if (n.kind == SemanticNode::Kind::CoroutineHandle && in_coroutine) {
+        b->store({.address = x.at, .scalar = Scalar::Ptr, .align = x.align},
+                 coroutine_frame);
+        return true;
+    }
+    if (n.kind == SemanticNode::Kind::Await)
+        return await_begin(n) &&
+               initialize(x, t, n.as<SemanticNode::Kind::Await>().resume());
     Scalar s = Scalar::I64;
     QualifiedType to;
     if (referee_of(t, to)) {

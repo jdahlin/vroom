@@ -334,6 +334,26 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
         }
         return built;
     }
+    if (request.synthesis.kind == Synthesis::Kind::CoroutineResume) {
+        /* (built twice: the first build's slots are the frame's plan) */
+        Emitter first(request, false);
+        bool built = first.build_coroutine_resume(f);
+        *why = first.why;
+        if (!built)
+            return false;
+        Emitter second(request, false);
+        for (const auto &slot : first.frame_plan)
+            second.frame_plan.append(slot);
+        built = second.build_coroutine_resume(f);
+        *why = second.why;
+        return built;
+    }
+    if (request.synthesis.kind == Synthesis::Kind::CoroutineDestroy) {
+        Emitter e(request, false);
+        bool built = e.build_coroutine_destroy(f);
+        *why = e.why;
+        return built;
+    }
     if (request.synthesis.kind == Synthesis::Kind::Deleting) {
         Emitter e(request, false);
         bool built = e.build_deleting(f);

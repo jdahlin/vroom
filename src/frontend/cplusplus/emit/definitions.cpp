@@ -121,6 +121,8 @@ bool CEmitter::definition_body(sema::Declared e, uint32_t s, int variant)
     vtt_parameter = 0;
     /* -Wpsabi of the definition: its sites, not its statements */
     psabi_definition(e, s, body, parameters);
+    if (x.coroutine && !variant && !coroutine_definitions(e, body.at))
+        return false;
     return direct_function(e, s, body.at, variant);
 }
 
@@ -598,6 +600,51 @@ int CEmitter::thread_model(bool local) const
     if (model == cc::CcTlsInitialExec)
         return 1;
     return 2;
+}
+
+bool CEmitter::coroutine_parts(EntityIndex f, uint32_t *resume,
+                               uint32_t *destroy, uint64_t *frame_bytes)
+{
+    Optional<CoroutineFunctions &> found = coroutine_function(f);
+    if (!found)
+        return false;
+    *resume = found->resume;
+    *destroy = found->destroy;
+    *frame_bytes = found->frame_bytes;
+    return true;
+}
+
+Optional<CEmitter::CoroutineFunctions &>
+CEmitter::coroutine_function(EntityIndex f)
+{
+    for (CoroutineFunctions &c : coroutine_functions)
+        if (c.function == f)
+            return c;
+    return {};
+}
+
+void CEmitter::coroutine_frame_size(EntityIndex f, uint64_t bytes)
+{
+    if (Optional<CoroutineFunctions &> found = coroutine_function(f))
+        found->frame_bytes = bytes;
+}
+
+bool CEmitter::coroutine_definitions(EntityIndex e, TokenIndex at)
+{
+    CoroutineFunctions made;
+    made.function = e;
+    made.resume = generated_function("__coro_resume");
+    made.destroy = generated_function("__coro_destroy");
+    cc::ast_builder_symbol_define(c, made.resume);
+    cc::ast_builder_symbol_define(c, made.destroy);
+    coroutine_functions.append(made);
+    /* (the frame's size comes from the resume function) */
+    return direct_function(
+               e, made.resume, at, 0,
+               {.kind = codegen::Synthesis::Kind::CoroutineResume}) &&
+           direct_function(
+               e, made.destroy, at, 0,
+               {.kind = codegen::Synthesis::Kind::CoroutineDestroy});
 }
 
 codegen::SymbolIndex CEmitter::memset_symbol()

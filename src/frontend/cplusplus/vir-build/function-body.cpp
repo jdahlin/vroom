@@ -432,10 +432,6 @@ bool Emitter::build(vir::Function *f)
     const SemanticNode &body = node(x.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody)
         return refuse("a definition whose body is not a function body");
-    /* [dcl.fct.def.coroutine]: its frame, ramp, resume and destroy
-       functions are doc/PLAN-cxx-coroutines.md CO1-CO4 */
-    if (x.coroutine)
-        return refuse("a coroutine (doc/PLAN-cxx-coroutines.md, CO1-CO4)");
     auto parts = body.as<SemanticNode::Kind::FunctionBody>();
     /* [class.this]/1: a non-static member function's `this` is the first
        parameter entity */
@@ -537,6 +533,15 @@ bool Emitter::build(vir::Function *f)
         vtt_parameter = pieces[first_piece[1]];
     if (returns_this)
         returned_this = pieces[first_piece[0]];
+    /* [dcl.fct.def.coroutine]: the frame, which the parameters' copies are
+       in; a class parameter's copy is doc/PLAN-cxx-coroutines.md CO5 */
+    if (x.coroutine) {
+        for (uint32_t i = 0; i < count; i++)
+            if (arguments[i].aggregate)
+                return refuse("a coroutine parameter of class type");
+        if (!coroutine_ramp_open())
+            return false;
+    }
     for (uint32_t i = 0; i < count; i++) {
         const Argument &p = arguments[i];
         /* (an unnamed parameter the callee destroys is still destroyed) */
@@ -607,6 +612,11 @@ bool Emitter::build(vir::Function *f)
     }
     Label entry, start;
     open_entry(entry, start);
+    if (x.coroutine) {
+        if (!coroutine_ramp_body())
+            return false;
+        return finish_function(entry, start);
+    }
     if (r.variant == 3) {
         if (!complete_destructor(body))
             return false;

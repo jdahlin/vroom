@@ -34,6 +34,8 @@ template <class T> void Array<T>::push(const T &x)
 }
 
 template class Array<uint32_t>;
+template class Array<FunctionBuilder::FrameSlot>;
+template class Array<Value>;
 
 /* ---- scalars ---- */
 
@@ -587,7 +589,58 @@ void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep,
     f->debug_values[f->debug_value_count - 1].constant = address;
 }
 
+void FunctionBuilder::frame_record(uint64_t first)
+{
+    frame_mode = FrameMode::Record;
+    frame_cursor = first;
+}
+
+void FunctionBuilder::frame_replay(Value base, uint64_t first,
+                                   const FrameSlot *plan, uint32_t count)
+{
+    frame_mode = FrameMode::Replay;
+    for (uint32_t i = 0; i < count; i++) {
+        frame_slots.push(plan[i]);
+        frame_values.push(offset(base, static_cast<int64_t>(plan[i].at)));
+    }
+    frame_cursor = first;
+    frame_next = 0;
+}
+
+void FunctionBuilder::frame_direct(Value base, uint64_t first)
+{
+    frame_mode = FrameMode::Direct;
+    frame_base = base;
+    frame_cursor = first;
+}
+
 Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint)
+{
+    if (frame_mode != FrameMode::Off && !frame_paused) {
+        if (align > 16)
+            frame_failed = true;
+        uint64_t at = (frame_cursor + align - 1) / align * align;
+        frame_cursor = at + size;
+        if (frame_mode == FrameMode::Replay) {
+            /* (the plan's order and sizes, as the first build asked) */
+            if (frame_next >= frame_slots.size() ||
+                frame_slots[frame_next].size != size ||
+                frame_slots[frame_next].at != at) {
+                frame_failed = true;
+                return slot_on_stack(size, align, INT64_MIN);
+            }
+            return frame_values[frame_next++];
+        }
+        if (frame_mode == FrameMode::Direct)
+            return offset(frame_base, static_cast<int64_t>(at));
+        frame_slots.push({.at = at, .size = size, .align = align});
+        return slot_on_stack(size, align, INT64_MIN);
+    }
+    return slot_on_stack(size, align, hint);
+}
+
+Value FunctionBuilder::slot_on_stack(uint64_t size, uint32_t align,
+                                     int64_t hint)
 {
     uint32_t s = vir::slot_add(f, size, align, 0, hint);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),

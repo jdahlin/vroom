@@ -9,6 +9,9 @@ bool Emitter::discard(SemanticIndex index)
     const SemanticNode &n = node(index);
     if (n.kind == SemanticNode::Kind::ThrowException)
         return throw_expression(n);
+    if (n.kind == SemanticNode::Kind::Await)
+        return await_begin(n) &&
+               discard(n.as<SemanticNode::Kind::Await>().resume());
     if (n.category != ValueCategory::Prvalue) {
         /* [impl.clang] a discarded name of a std::type_info object or of
            an internal variable refers to it: clang emits it */
@@ -351,6 +354,15 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         return true;
     }
     const SemanticNode &n = node(index);
+    /* [expr.await]: a glvalue await_resume gives; [dcl.fct.def.coroutine]/5:
+       the promise */
+    if (n.kind == SemanticNode::Kind::Await)
+        return await_begin(n) &&
+               address_of(n.as<SemanticNode::Kind::Await>().resume(), x);
+    if (n.kind == SemanticNode::Kind::CoroutinePromise && in_coroutine) {
+        x = {.at = promise_address, .align = align_of(n.type)};
+        return true;
+    }
     if (n.kind == SemanticNode::Kind::Conversion &&
         n.conversion() == ConversionKind::TypeIdentification) {
         /* [expr.typeid]/3, [abi:vtable-components]: the std::type_info of

@@ -500,6 +500,10 @@ Value Emitter::value(SemanticIndex index)
     if (!scalar_of(n.type, s))
         return refused("a value that is not a scalar");
     switch (n.kind) {
+    case SemanticNode::Kind::Await:
+        if (!await_begin(n))
+            return {};
+        return value(n.as<SemanticNode::Kind::Await>().resume());
     case SemanticNode::Kind::VaArg: {
         Address from;
         if (!va_argument(n, from))

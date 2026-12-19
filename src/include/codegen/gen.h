@@ -351,6 +351,44 @@ class FunctionBuilder
        may share bytes, so the caller guarantees they never live at once
        (SPEC-vir.md 6.8) */
     Value slot(uint64_t size, uint32_t align, int64_t hint = INT64_MIN);
+    /* A coroutine's frame (doc/PLAN-cxx-coroutines.md): slot() hands out
+       bytes of a heap frame from byte `first`, each at its alignment, one
+       after the other (the frame is 16-byte aligned).  The resume function
+       needs every address in its entry block, which dominates the code
+       after each suspend point, so it is built twice: frame_record notes
+       what each slot() asked for (the stack serves the first build), and
+       frame_replay emits all the addresses first thing in the second, which
+       slot() then hands out in the same order.  The ramp has no suspend
+       point: frame_direct makes an address where it is asked for.  Paused,
+       slot() is the stack's, for what the ramp alone needs. */
+    struct FrameSlot {
+        uint64_t at = 0, size = 0;
+        uint32_t align = 1;
+    };
+    void frame_record(uint64_t first);
+    void frame_replay(Value base, uint64_t first, const FrameSlot *plan,
+                      uint32_t count);
+    void frame_direct(Value base, uint64_t first);
+    void frame_pause(bool paused)
+    {
+        frame_paused = paused;
+    }
+    /* the bytes the slots so far take, and the plan to replay */
+    uint64_t frame_bytes() const
+    {
+        return frame_cursor;
+    }
+    uint32_t frame_slot_count() const
+    {
+        return frame_slots.size();
+    }
+    const FrameSlot &frame_slot(uint32_t i) const
+    {
+        return frame_slots[i];
+    }
+    /* a slot()'s alignment above the frame's, or a replay that did not
+       match the plan: the build is refused */
+    bool frame_failed = false;
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
@@ -570,6 +608,7 @@ class FunctionBuilder
 
   private:
     Value divide_by_power_of_two(vir::Op o, Value a, Value b);
+    Value slot_on_stack(uint64_t size, uint32_t align, int64_t hint);
     void open_block();
     /* vir::emit and vir::emit_of into the open block; after a return or a
        jump, a block of its own nothing reaches, which canon removes */
@@ -616,6 +655,14 @@ class FunctionBuilder
     Value dispatch_address; /* the slot holding where to */
     bool terminated = false;
     bool musttail = false;
+    enum class FrameMode : uint8_t { Off, Record, Replay, Direct };
+    FrameMode frame_mode = FrameMode::Off;
+    bool frame_paused = false;
+    uint64_t frame_cursor = 0;
+    Value frame_base;
+    Array<FrameSlot> frame_slots;
+    Array<Value> frame_values;
+    uint32_t frame_next = 0;
     uint32_t exit_hook = 0, hooked = 0;
     void hook(uint32_t symbol, uint32_t self);
     bool x86_64 = false;

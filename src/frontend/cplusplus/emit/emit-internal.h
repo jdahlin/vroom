@@ -341,6 +341,20 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool plain_asm(const char *text, uint32_t inputs, uint32_t vector_mask,
                    uint32_t *index) override;
     bool noop_coroutine(uint32_t *frame, uint32_t *function) override;
+    bool coroutine_parts(EntityIndex f, uint32_t *resume, uint32_t *destroy,
+                         uint64_t *frame_bytes) override;
+    void coroutine_frame_size(EntityIndex f, uint64_t bytes) override;
+    /* [dcl.fct.def.coroutine] a coroutine's resume and destroy functions,
+       built before the function itself, which allocates the frame they
+       size (vir-build/coroutines.cpp) */
+    bool coroutine_definitions(EntityIndex e, TokenIndex at);
+    struct CoroutineFunctions {
+        EntityIndex function;
+        uint32_t resume = 0, destroy = 0;
+        uint64_t frame_bytes = 0;
+    };
+    OwnedArray<CoroutineFunctions> coroutine_functions;
+    Optional<CoroutineFunctions &> coroutine_function(EntityIndex f);
     bool object_size(const SemanticNode &n, uint64_t *size) override;
     int strict_flex_arrays() override;
     bool function_has_x86_feature(codegen::SymbolIndex function,

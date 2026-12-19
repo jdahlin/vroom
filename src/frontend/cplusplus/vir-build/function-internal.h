@@ -338,6 +338,14 @@ class Emitter
     bool build_calls(vir::Function *f);
     bool build_destroy_array(vir::Function *f);
     bool build_thread_wrapper(vir::Function *f);
+    /* [dcl.fct.def.coroutine] (coroutines.cpp, doc/PLAN-cxx-coroutines.md):
+       the resume and destroy functions of a coroutine, whose frame is
+       [resume, destroy | promise | state | parameters | ...]; the resume
+       function is built twice (frame_plan: what the first build's slots
+       asked for) */
+    bool build_coroutine_resume(vir::Function *f);
+    bool build_coroutine_destroy(vir::Function *f);
+    OwnedArray<::codegen::gen::FunctionBuilder::FrameSlot> frame_plan;
     /* the guard of static variable e: the unit's dynamic initialization has
        its own */
     bool guard_of(sema::Declared e, StaticGuard *out)
@@ -1199,6 +1207,31 @@ class Emitter
     Value wide_count(const SemanticNode &n, Name name, bool &handled);
     Value target_builtin(const SemanticNode &n, Name name, bool &handled);
     Value coroutine_builtin(const SemanticNode &n, Name name);
+    /* the ramp's part, in build(): the frame, then the promise, the return
+       object, the initial suspend point and the return */
+    bool coroutine_ramp_open();
+    bool coroutine_ramp_body();
+    bool coroutine_layout(const SemanticAnalysis::CoroutineRecord &rec);
+    bool coroutine_entry_locals(const SemanticNode &body);
+    bool coroutine_find(SemanticAnalysis::CoroutineRecord &rec);
+    /* an await expression: up to the point where the coroutine goes on, the
+       awaited value (its await_resume call) is then the expression's */
+    bool await_begin(const SemanticNode &n);
+    bool await_suspend_call(SemanticIndex suspend, Label suspended,
+                            Label resume_now);
+    bool coroutine_return(const SemanticNode &n);
+    bool coroutine_final_suspend(const SemanticAnalysis::CoroutineRecord &rec);
+    Value coroutine_symbol_address(const char *name);
+    /* the frame of the coroutine being built (the ramp's or the resume
+       function's), the promise in it, the state's slot, the label of each
+       suspend point's resumption (state 0: the initial one) and of the final
+       suspend point's sequence */
+    Value coroutine_frame;
+    Value promise_address;
+    Value state_address;
+    bool in_coroutine = false;
+    OwnedArray<Label> resume_labels;
+    Label final_label;
     Value clear_padding(const SemanticNode &n);
     bool object_bits(QualifiedType t, uint64_t base,
                      OwnedArray<uint8_t> &bits) const;

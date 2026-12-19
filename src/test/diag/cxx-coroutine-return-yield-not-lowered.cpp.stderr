@@ -1,4 +1,0 @@
-cxx-coroutine-return-yield-not-lowered.cpp:26:1: error: C++ code generation does not handle a coroutine (doc/PLAN-cxx-coroutines.md, CO1-CO4) yet
-   26 | {
-      | ^
-1 error generated.

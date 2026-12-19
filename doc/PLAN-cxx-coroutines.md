@@ -1,6 +1,6 @@
 # PLAN: C++ coroutines ([dcl.fct.def.coroutine], [expr.await], [stmt.return.coroutine])
 
-Status (2026-12-19): CO0 done; CO1's sema half done (below); the lowering half and CO2-CO7 not started.  Motivation: boost cobalt
+Status (2026-12-19): CO0-CO4 done for a slice (scalar parameters, void and bool await_suspend, no exceptions, no live locals destroyed at a suspend): `vir-build/coroutines.cpp`, run tests `coroutine-*`; CO5-CO7 not started.  Motivation: boost cobalt
 (`libs/cobalt/test/*.cpp`, about 30 programs, nearly all coroutines) is the
 acceptance suite; `read.cpp` and `write.cpp` already pass sema.
 
@@ -117,3 +117,24 @@ What the lowering half needs, found by reading `emit/definitions.cpp` and
   runs at once, it is a call of resume), return.
 - `destroy`: the promise's destructor, `_ZdlPv(frame)`.  Variables live at the
   suspend state are not destroyed yet (CO6).
+
+## CO1-CO4 as built (2026-12-19)
+- The resume function is built twice: `FunctionBuilder::frame_record` notes
+  every `slot()`, `frame_replay` emits all the frame addresses in the entry
+  block (which dominates the code after each resume label) and hands them
+  out in the same order; the ramp uses `frame_direct`.  What only the ramp
+  needs (the promise's construction, the return object, the await calls) is
+  `frame_pause`d, on the stack, so that the shared slots (promise, state,
+  parameters, the initial awaiter) have the same offsets in both.
+- `Synthesis::Kind::CoroutineResume/CoroutineDestroy`, symbols
+  `__coro_resume.N` and `__coro_destroy.N` (internal), made by
+  `CEmitter::coroutine_definitions` before the ramp; the frame's size goes
+  from the resume build to the ramp through `UnitServices`.
+- Refused for now: class-type parameters (CO5), `await_suspend` returning a
+  handle (symmetric transfer, CO5), a conditional temporary in the body
+  (its flags are cleared at each entry), a promise with its own `operator
+  new`, Apple targets, a frame object over-aligned (> 16).  A value held in
+  a register over a suspend point fails the verifier (CO5 spills it).
+- cxx-sema's `lower` claims compare symbols with clang's -O0 IR, which has
+  the `.__await_suspend_wrapper__*` and `.cleanup` functions and not
+  resume/destroy: 11 lines in clang-failures.txt.

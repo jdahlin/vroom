@@ -115,6 +115,10 @@ struct Synthesis {
            where another unit defines it; then this thread's object, or
            what it refers to */
         ThreadWrapper,
+        /* [dcl.fct.def.coroutine] the resume and destroy functions of the
+           coroutine request.function (doc/PLAN-cxx-coroutines.md) */
+        CoroutineResume,
+        CoroutineDestroy,
     };
     Kind kind = Kind::None;
     /* a thunk of a complete or base object destructor */
@@ -261,6 +265,12 @@ class UnitServices
                            uint32_t vector_mask, uint32_t *index) = 0;
     /* mrs of a system register, its name a string of letters, digits, _ */
     virtual bool system_register_asm(const char *name, uint32_t *index) = 0;
+    /* [dcl.fct.def.coroutine] a coroutine's resume and destroy functions'
+       symbols and its frame's bytes (0 until the resume function is built,
+       which the unit does first); false: none */
+    virtual bool coroutine_parts(EntityIndex f, uint32_t *resume,
+                                 uint32_t *destroy, uint64_t *frame_bytes) = 0;
+    virtual void coroutine_frame_size(EntityIndex f, uint64_t bytes) = 0;
     /* the no-operation coroutine's frame (two pointers, zero until stored)
        and the function both of them hold */
     virtual bool noop_coroutine(uint32_t *frame, uint32_t *function) = 0;

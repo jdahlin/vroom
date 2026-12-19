@@ -471,6 +471,8 @@ bool Emitter::statement(SemanticIndex index)
         b->place(case_targets[i - 1].label);
         return statement(n.children()[0]);
     }
+    case SemanticNode::Kind::CoroutineReturn:
+        return coroutine_return(n);
     case SemanticNode::Kind::ReturnStatement: {
         /* the operand's temporaries, destroyed with the locals */
         FullExpression returned_operand(*this);
