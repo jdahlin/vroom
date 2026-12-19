@@ -964,10 +964,45 @@ AnalysisResult SemanticAnalysis::reference_by_conversion_function(
                         referenced.cv() == cv_const;
     if (!const_lvalue) {
         Optional<sema::Declared> f = own_conversion_functions(source);
-        if (f && entity_table[f].details().next_overload)
-            return not_supported_because(
-                at, "over.match.ref",
-                "a non-const reference with several conversion functions");
+        if (f && entity_table[f].details().next_overload) {
+            /* [over.match.ref]/1.1: "the conversion functions of S and its
+               base classes are considered... those that yield type "lvalue
+               reference to cv2 T2"... where "cv1 T" is reference-compatible
+               with "cv2 T2"": a function returning a more qualified
+               reference is no candidate (operator T &() and operator const
+               T &() const of a wrapper), and the object's cv-qualifiers
+               are those the function may be called with */
+            uint32_t found = 0;
+            Optional<sema::Function> chosen;
+            for (sema::Declared o : overloads_of(f.value())) {
+                Optional<sema::Function> of = as_function(o);
+                if (!of)
+                    return not_supported_because(
+                        at, "over.match.ref",
+                        "a non-const reference with several conversion "
+                        "functions, one a template");
+                const QualifiedType result = signature(of.value()).result();
+                const struct Type yields = type_table[result.unqualified()];
+                if (yields.kind != target.kind ||
+                    yields.operand.unqualified() != referenced.unqualified() ||
+                    yields.operand.cv().without(referenced.cv()) != cv_none)
+                    continue;
+                if (m.type.cv().without(
+                        type_table[entity_table[o].type.unqualified()]
+                            .function_cv) != cv_none)
+                    continue;
+                found++;
+                chosen = of;
+            }
+            if (found != 1)
+                return not_supported_because(
+                    at, "over.match.ref",
+                    "a non-const reference with several conversion "
+                    "functions");
+            VTRY(rc, call_conversion_function(at, m, chosen.value(), true));
+            converted = true;
+            return AnalysisResult::WellFormed;
+        }
     }
     return conversion_function_call(
                at, m, QualifiedType::make(referenced.unqualified(), cv_none),
