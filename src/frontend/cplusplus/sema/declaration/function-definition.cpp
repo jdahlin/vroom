@@ -270,7 +270,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
             explicitly_instantiated(declared_of(f)) !=
                 EntityDetails::InstantiationKind::Definition) {
             entity_table[f].defined = false;
-            skipped_member_body = f;
+            skipped_member_body = as_function(f);
             return AnalysisResult::WellFormed;
         }
     }

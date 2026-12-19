@@ -2286,15 +2286,15 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     SyntaxElement parenthesis = syntax.parenthesis();
     /* (this call's own: a call among its arguments has its own) */
     ScopedValue<bool> through_using(callee_through_using, false);
-    ScopedValue<EntityIndex> using_scope(callee_using_scope, EntityIndex{});
+    ScopedValue<Optional<sema::Declared>> using_scope(
+        callee_using_scope, Optional<sema::Declared>{});
     ScopedValue<EntityIndex> found_callee(callee_found, EntityIndex{});
     Optional<sema::Declared> callee_found_out = declared_or_none(callee_found);
-    Optional<sema::Declared> callee_using_scope_out =
-        declared_or_none(callee_using_scope);
+    Optional<sema::Declared> callee_using_scope_out = callee_using_scope;
     if (!using_default_views.empty())
         callee_through_using = callee_using_scope_of(
             callee, callee_using_scope_out, callee_found_out);
-    callee_using_scope = index_of(callee_using_scope_out);
+    callee_using_scope = callee_using_scope_out;
     callee_found = index_of(callee_found_out);
     if (!syntax) {
         PostfixOperationTypeConversion conversion =
