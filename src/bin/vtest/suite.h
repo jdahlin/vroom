@@ -62,7 +62,8 @@ enum class Opt {
     NoCapture,
     Durations,
     MaxFail,
-    Failed
+    Failed,
+    ByStd
 };
 const common::CmdlibOption *option_table();
 
