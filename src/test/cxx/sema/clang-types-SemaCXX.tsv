@@ -12200,6 +12200,8 @@ D	227:20	const int
 E	175:17-175:18	prvalue	int
 E	227:36-227:56	prvalue	unsigned long
 E	227:43-227:56	lvalue	const int
+@	SemaCXX/co_await-ast.cpp	-std=c++20 -Wno-coroutines-unsupported-target
+E	38:3-38:22	prvalue	void
 @	SemaCXX/code-seg.cpp	-std=gnu++17 -fms-extensions
 D	81:61	int ()
 D	83:61	int ()
@@ -41140,7 +41142,6 @@ D	443:6	void ()
 D	450:6	void ()
 D	457:6	void ()
 D	469:6	void (const char *, ...)
-D	473:6	void ()
 D	618:7	int ()
 D	618:12	int (int)
 D	619:8	void ()
@@ -41209,7 +41210,6 @@ D	443:6	void ()
 D	450:6	void ()
 D	457:6	void ()
 D	469:6	void (const char *, ...)
-D	473:6	void ()
 D	618:7	int ()
 D	618:12	int (int)
 D	619:8	void ()
@@ -41278,7 +41278,6 @@ D	443:6	void ()
 D	450:6	void ()
 D	457:6	void ()
 D	469:6	void (const char *, ...)
-D	473:6	void ()
 D	618:7	int ()
 D	618:12	int (int)
 D	619:8	void ()

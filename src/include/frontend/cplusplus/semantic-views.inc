@@ -1544,6 +1544,28 @@ template <> class SemanticEdit<SemanticNode::Kind::Await>
     [[maybe_unused]] SemanticNode &n;
 };
 
+template <> class SemanticView<SemanticNode::Kind::CoroutinePromise>
+{
+  public:
+    explicit SemanticView(const SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::CoroutinePromise>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::ExceptionObject>
 {
   public:
@@ -2964,7 +2986,7 @@ template <> class SemanticEdit<SemanticNode::Kind::FunctionBody>
 };
 
 /* per kind with a view: bit 0 to 3, its a to d is a child node */
-inline constexpr std::array<uint8_t, 75> semantic_child_mask = {
+inline constexpr std::array<uint8_t, 76> semantic_child_mask = {
     0, /* None */
     0, /* Constant */
     0, /* StringLiteral */
@@ -3004,6 +3026,7 @@ inline constexpr std::array<uint8_t, 75> semantic_child_mask = {
     7, /* DeleteObject */
     1, /* ThrowException */
     3, /* Await */
+    0, /* CoroutinePromise */
     0, /* ExceptionObject */
     1, /* VaArg */
     0, /* LabelAddress */
@@ -3043,7 +3066,7 @@ inline constexpr std::array<uint8_t, 75> semantic_child_mask = {
 };
 
 /* where a kind keeps its list: 0 none, 1 in c and d, 2 in value */
-inline constexpr std::array<uint8_t, 75> semantic_list_place = {
+inline constexpr std::array<uint8_t, 76> semantic_list_place = {
     0, /* None */
     0, /* Constant */
     0, /* StringLiteral */
@@ -3083,6 +3106,7 @@ inline constexpr std::array<uint8_t, 75> semantic_list_place = {
     0, /* DeleteObject */
     0, /* ThrowException */
     0, /* Await */
+    0, /* CoroutinePromise */
     0, /* ExceptionObject */
     0, /* VaArg */
     0, /* LabelAddress */

@@ -151,6 +151,9 @@ SEMANTIC_KIND(ThrowException, "throw_exception")
    its await_resume, the expression's value.  A suspend point: lowering has no coroutines yet and
    refuses a function with one */
 SEMANTIC_KIND(Await, "await_")
+/* [dcl.fct.def.coroutine]/5: the promise object of the coroutine being defined, an lvalue of the
+   node's type (the class std::coroutine_traits<...>::promise_type names) */
+SEMANTIC_KIND(CoroutinePromise, "coroutine_promise")
 /* [except.handle]/10: an lvalue of the handler's exception object, of the node's type: what a
    handler's variable is initialized from */
 SEMANTIC_KIND(ExceptionObject, "exception_object")

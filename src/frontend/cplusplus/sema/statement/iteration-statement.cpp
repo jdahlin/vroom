@@ -153,10 +153,11 @@ AnalysisResult SemanticAnalysis::exposition_variable(
 /* [stmt.ranged]/1: begin-expr or end-expr (name begin or end) for range,
    the variable range named: range.name() (member, of class type) or
    name(range) */
-AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
-                                            const ExpressionMeaning &range,
-                                            uint32_t name, bool member,
-                                            ExpressionMeaning &m)
+AnalysisResult
+SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
+                             const ExpressionMeaning &range, uint32_t name,
+                             bool member, ExpressionMeaning &m,
+                             Optional<const ExpressionMeaning &> argument)
 {
     OwnedArray<SyntaxElement> arguments;
     OwnedArray<ExpressionMeaning> early;
@@ -168,6 +169,11 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     if (member) {
         bool ambiguous = false;
         const sema::Class c = class_of(range.type);
+        if (argument) {
+            /* ([expr.await]/3.2: p.await_transform(e)) */
+            arguments.append(SyntaxElement());
+            early.append(argument.value());
+        }
         const Optional<sema::Declared> e =
             class_member_lookup(c, name, ambiguous);
         if (ambiguous || !e ||

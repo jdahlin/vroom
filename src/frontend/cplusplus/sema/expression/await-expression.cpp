@@ -17,6 +17,97 @@ namespace cplusplus
 {
 
 /*
+ * [dcl.fct.def.coroutine]/5: "Let P be ... the promise type: the
+ * qualified-id std::coroutine_traits<R, P1, ..., Pn>::promise_type", R the
+ * return type and P1..Pn the parameter types ([dcl.fct.def.coroutine]/4: a
+ * non-static member function's first is the class, as an lvalue (an rvalue
+ * for a && member) reference of its cv).  Refused where it is not known:
+ * a template's, a lambda's, std::coroutine_traits not declared.
+ */
+AnalysisResult SemanticAnalysis::coroutine_promise(SyntaxRef n,
+                                                   ExpressionMeaning &promise)
+{
+    if (!function_state.active || !index_of(function_state.function))
+        return not_supported_because(n, "expr.await",
+                                     "an await expression outside a function");
+    const EntityIndex fe = index_of(function_state.function);
+    const Entity &x = entity_table[fe];
+    if (x.details().lambda || depends_on_template_parameter(x.type) ||
+        x.explicit_object)
+        return not_supported_because(
+            n, "dcl.fct.def.coroutine",
+            "the promise of a lambda, a template or an explicit object "
+            "function");
+    TemplateRef traits = 0;
+    VTRY(r, std_class_template(n, "coroutine_traits", traits));
+    if (!traits)
+        return not_supported_because(n, "dcl.fct.def.coroutine",
+                                     "std::coroutine_traits is not declared");
+    const FunctionTemplate ft = function_templates[traits];
+    if (ft.parameter_count != 2 ||
+        !template_parameter_is_pack(ft.first_parameter + 1))
+        return not_supported_because(
+            n, "dcl.fct.def.coroutine",
+            "a std::coroutine_traits of other parameters");
+    const struct Type &function = type_table[x.type.unqualified()];
+    OwnedArray<TemplateArgument> elements;
+    if (x.nonstatic_member) {
+        TemplateArgument object;
+        object.kind = TemplateArgument::KindT::Type;
+        QualifiedType self =
+            QualifiedType::make(entity_table[x.enclosing].type.unqualified(),
+                                object_cv(x.member_cv));
+        if (x.member_ref == RefQualifier::Rvalue)
+            object.type = QualifiedType::make(
+                type_table.rvalue_reference_to(self), cv_none);
+        else
+            object.type = QualifiedType::make(
+                type_table.lvalue_reference_to(self), cv_none);
+        elements.append(object);
+    }
+    CheckedSpan<const QualifiedType> parameters =
+        type_table.parameters(x.type.unqualified());
+    for (uint32_t i = 0; i < function.parameter_count; i++) {
+        TemplateArgument p;
+        p.kind = TemplateArgument::KindT::Type;
+        p.type = parameters[i];
+        elements.append(p);
+    }
+    std::array<TemplateArgument, 2> arguments;
+    arguments[0].kind = TemplateArgument::KindT::Type;
+    arguments[0].type = function.operand;
+    arguments[1] = make_pack({elements.data(), elements.size()});
+    Optional<sema::Declared> traits_class;
+    VTRY_SET(r,
+             instantiate_class(n, traits, arguments.data(), 2, traits_class));
+    require_complete(traits_class);
+    if (!traits_class ||
+        entity_table[traits_class].kind != Entity::Kind::ClassType)
+        return not_supported_because(n, "dcl.fct.def.coroutine",
+                                     "a coroutine_traits that is no class");
+    bool ambiguous = false;
+    Optional<sema::Declared> named = declared_or_none(class_member_lookup(
+        traits_class->to_class(),
+        tokens.files.identifiers.intern("promise_type", 12) + 1, ambiguous));
+    if (ambiguous || !named ||
+        entity_table[named].kind != Entity::Kind::TypedefName)
+        return not_supported_because(n, "dcl.fct.def.coroutine",
+                                     "no promise_type member of the traits");
+    QualifiedType type = entity_table[named].type;
+    if (type_table[type.unqualified()].kind != Type::Kind::ClassType)
+        return not_supported_because(n, "dcl.fct.def.coroutine",
+                                     "a promise type that is no class");
+    require_complete(type);
+    promise = ExpressionMeaning();
+    promise.type = type;
+    promise.category = ValueCategory::Lvalue;
+    promise.evaluation = Constness::NotConstant;
+    promise.node = expression_node(SemanticNode::Kind::CoroutinePromise,
+                                   promise, n.first_token());
+    return AnalysisResult::WellFormed;
+}
+
+/*
  * [expr.await]/3.2: "a is the cast-expression if the await-expression was
  * implicitly produced by a yield-expression, an initial suspend point, or
  * a final suspend point.  Otherwise, the unevaluated operand of a
@@ -31,18 +122,38 @@ AnalysisResult SemanticAnalysis::await_expression(AwaitExpression n,
     VTRY(r, expression(first_element(n.elements(1)), operand));
     ExpressionMeaning awaiter = operand;
     TokenIndex at = n.first_token();
-    if (type_table[operand.type.unqualified()].kind != Type::Kind::ClassType)
+    /* /3.2: the promise's await_transform, if it has one, of the operand */
+    ExpressionMeaning promise;
+    VTRY_SET(r, coroutine_promise(n, promise));
+    {
+        bool ambiguous = false;
+        uint32_t transform =
+            tokens.files.identifiers.intern("await_transform", 15) + 1;
+        EntityIndex found =
+            class_member_lookup(class_of(promise.type), transform, ambiguous);
+        if (found && !ambiguous) {
+            /* (a member template of the overloads: its candidates are not
+               weighed by range_call) */
+            if (entity_table[found].details().member_templates)
+                return not_supported_because(
+                    n, "temp.over", "an await_transform member template");
+            VTRY_SET(r, range_call(n, at, promise, transform, true, awaiter,
+                                   operand));
+        }
+    }
+    if (type_table[awaiter.type.unqualified()].kind != Type::Kind::ClassType)
         return not_supported_because(n, "expr.await",
                                      "an operand that is no class object");
-    require_complete(operand.type);
-    bool ambiguous = false;
-    const sema::Class c = class_of(operand.type);
-    if (class_member_lookup(c, operator_identifier(" co_await", 9),
-                            ambiguous) &&
-        !ambiguous) {
-        VTRY_SET(r,
-                 range_call(n, at, operand, operator_identifier(" co_await", 9),
-                            true, awaiter));
+    require_complete(awaiter.type);
+    {
+        bool ambiguous = false;
+        const sema::Class c = class_of(awaiter.type);
+        uint32_t co_await_name = operator_identifier(" co_await", 9);
+        ExpressionMeaning source = awaiter;
+        if (class_member_lookup(c, co_await_name, ambiguous) && !ambiguous) {
+            VTRY_SET(r,
+                     range_call(n, at, source, co_await_name, true, awaiter));
+        }
     }
     if (type_table[awaiter.type.unqualified()].kind != Type::Kind::ClassType)
         return not_supported_because(n, "expr.await",

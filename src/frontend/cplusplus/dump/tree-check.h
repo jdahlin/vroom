@@ -554,6 +554,7 @@ struct TreeChecker {
             child(n, node.as<SemanticNode::Kind::Await>().resume(),
                   TreeSort::Expression, false, "resume");
             break;
+        case SemanticNode::Kind::CoroutinePromise:
         case SemanticNode::Kind::ExceptionObject:
             break;
         case SemanticNode::Kind::TryStatement:

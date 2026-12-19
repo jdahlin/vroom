@@ -11706,9 +11706,13 @@ class SemanticAnalysis
                                        ExpressionMeaning &m, QualifiedType type,
                                        bool named, SemanticIndex &declaration,
                                        ExpressionMeaning &variable);
-    AnalysisResult range_call(SyntaxRef n, TokenIndex at,
-                              const ExpressionMeaning &range, uint32_t name,
-                              bool member, ExpressionMeaning &m);
+    AnalysisResult
+    range_call(SyntaxRef n, TokenIndex at, const ExpressionMeaning &range,
+               uint32_t name, bool member, ExpressionMeaning &m,
+               Optional<const ExpressionMeaning &> argument = {});
+    /* [dcl.fct.def.coroutine]/5: the promise of the function being defined:
+       its type std::coroutine_traits<R, P...>::promise_type, an lvalue */
+    AnalysisResult coroutine_promise(SyntaxRef n, ExpressionMeaning &promise);
     AnalysisResult for_range_declaration(SyntaxElement d,
                                          const ExpressionMeaning &element,
                                          SemanticIndex &built);
