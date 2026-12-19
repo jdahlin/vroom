@@ -8954,7 +8954,8 @@ class SemanticAnalysis
         SemanticIndex statement;
     };
     AnalysisResult default_array_initialization(TokenIndex at, sema::Field m,
-                                                SemanticIndex &statement);
+                                                SemanticIndex &statement,
+                                                bool value_initialize = false);
     bool member_designated(
         sema::Field m,
         const OwnedArray<DesignatedInitialization> &designated) const;

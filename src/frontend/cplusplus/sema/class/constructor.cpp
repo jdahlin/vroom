@@ -594,7 +594,8 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
    ([dcl.init]/7.2); statement is left 0 for any other member */
 AnalysisResult
 SemanticAnalysis::default_array_initialization(TokenIndex at, sema::Field m,
-                                               SemanticIndex &statement)
+                                               SemanticIndex &statement,
+                                               bool value_initialize)
 {
     const struct Type &record = type_table[m.type().unqualified()];
     if (record.kind != Type::Kind::Array || !record.bound_known ||
@@ -623,6 +624,8 @@ SemanticAnalysis::default_array_initialization(TokenIndex at, sema::Field m,
     OwnedArray<ExpressionMeaning> none;
     InitializedValue value;
     VTRY(r2, construct(current_declaration, et, none, elem.node, value));
+    if (value_initialize)
+        value.node = mark_value_initialization(value.node);
     statement = array_loop_statement(
         at, bound, false,
         statement_node(SemanticNode::Kind::ExpressionStatement, at,
@@ -2797,13 +2800,26 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             if (record.kind == Type::Kind::Array && !written.braced_list()) {
                 QualifiedType element = type;
                 element = element_type(element);
-                if (!written || written.list ||
-                    type_table[element.unqualified()].kind ==
-                        Type::Kind::ClassType)
+                if (!written || written.list)
                     return not_supported_because(
                         item, "class.base.init",
                         "an array member initializer that is not a "
-                        "braced-init-list or () of scalars");
+                        "braced-init-list or ()");
+                if (type_table[element.unqualified()].kind ==
+                    Type::Kind::ClassType) {
+                    /* [dcl.init]/8: ( ) value-initializes each element:
+                       a class's default constructor called for each, its
+                       bytes zeroed first where it is not user-provided
+                       ([dcl.init]/8.2); a class that constructs nothing is
+                       zeroed below */
+                    SemanticIndex elements = {};
+                    VTRY(ra, default_array_initialization(id, field_of(e),
+                                                          elements, true));
+                    if (elements) {
+                        set_slot(slot, id, elements);
+                        continue;
+                    }
+                }
             }
             ExpressionMeaning object;
             VTRY(r, subobject(id, field_of(index_of(e)), object));
