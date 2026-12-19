@@ -324,9 +324,10 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
         dropped->add() = why;
     for (Test *t : tests_) {
         IdSet seen_ids;
-        size_t id_count = static_cast<size_t>(t->rows_.n) + 1;
+        size_t product = 1; /* one id per product case, plus one per row */
         for (const Test::Axis &a : t->axes_)
-            id_count *= static_cast<size_t>(a.values.n);
+            product *= static_cast<size_t>(a.values.n);
+        size_t id_count = product + static_cast<size_t>(t->rows_.n);
         id_set_make(&seen_ids, id_count);
         /* a row binds every axis, each to a declared value */
         for (const Test::Row &r : t->rows_) {

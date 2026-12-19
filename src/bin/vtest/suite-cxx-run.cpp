@@ -290,9 +290,11 @@ void add_program(const Host &h, const Options &o, Collector &collector,
         directive_row_flags(spec, row, &expanded);
         bool this_row = false;
         for (int i = 0; i < own.n; i++)
-            this_row |= !strcmp(own[i], "-fexceptions");
+            this_row = !strcmp(own[i], "-fexceptions") ||
+                       (this_row && strcmp(own[i], "-fno-exceptions"));
         for (char *f : expanded)
-            this_row |= !strcmp(f, "-fexceptions");
+            this_row = !strcmp(f, "-fexceptions") ||
+                       (this_row && strcmp(f, "-fno-exceptions"));
         row_hosted.add() = this_row;
         hosted |= this_row;
     }

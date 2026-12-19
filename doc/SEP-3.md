@@ -48,7 +48,7 @@ XFAIL); `--record DIR` writing `run.jsonl` (header with command line, working
 directory and tool digest; case, result, incident and attach records; end last)
 and the reader's checks (contiguous sequence, one result per case, end record,
 attachment files); outcomes CRASH, ERROR and TIMEOUT with incident links;
-`xfail@STAGE` in skip tables; `vtest --show DIR [--failed|--case]`, `vtest --rerun DIR --case ID`,
+`xfail@STAGE` in skip tables; `vtest --show DIR [--failed|--case ID]`, `vtest --rerun DIR --case ID`,
 `vtest --report DIR --junit-xml FILE`; archives of every `vtest_suite` uploaded by the x86
 jobs; expected and actual bytes of an output mismatch kept as files.
 
@@ -56,7 +56,7 @@ Also built: start records with the worker that took a case; a hard deadline for 
 workers (`--case-timeout MS`, default 120 s: the worker is killed, the case is TIMEOUT, a fresh worker goes
 on); a recording policy for restricted inputs (`work/spec` bytes never enter the archive, an omission reason
 does); `vtest --report DIR --summary FILE` (Markdown job summary and `::error` annotations, appended to
-`GITHUB_STEP_SUMMARY` by the x86 jobs); `vtest --prune`; `vtest --rerun DIR --case ID --root NEW` for a moved checkout, and a
+`GITHUB_STEP_SUMMARY` by the x86 jobs); `vtest --prune PARENT`; `vtest --rerun DIR --case ID --root NEW` for a moved checkout, and a
 refusal to rerun with another vtest build; the catalogue has pass, fail, SIGSEGV, abort, exit status and hang
 rows, a fail-fast run, a barrier run (two held cases, one faults, one queued) and a state-leak pair (fails in one
 worker, passes with `--isolate`).
