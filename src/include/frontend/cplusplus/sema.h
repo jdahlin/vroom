@@ -4606,7 +4606,7 @@ class SemanticAnalysis
        /11 would see them, CWG 1) */
     struct UsingDefaultsView {
         Optional<sema::Declared> function;
-        EntityIndex scope;
+        Optional<sema::Scope> scope;
         uint32_t seen = 0;
     };
     OwnedArray<UsingDefaultsView> using_default_views;
@@ -9780,9 +9780,9 @@ class SemanticAnalysis
        it, so the alias, and a member that its class declares after it,
        are not found from the type-id */
     struct AliasLocus {
-        EntityIndex scope = 0; /* the template arguments' scope */
-        EntityIndex owner = 0; /* the scope that declares the alias */
-        TokenIndex first = 0;  /* the alias template's first token */
+        Optional<sema::Scope> scope; /* the template arguments' scope */
+        Optional<sema::Scope> owner; /* the scope that declares the alias */
+        TokenIndex first = 0;        /* the alias template's first token */
     };
     AliasLocus substituted_alias;
     /* [impl.clang] what clang mangles of an alias template's
@@ -10359,7 +10359,7 @@ class SemanticAnalysis
     struct ArgumentScopeRecord {
         /* its key: argument_scope_keys[first_word .. first_word + words) */
         uint32_t first_word = 0, words = 0, hash = 0;
-        EntityIndex scope;
+        Optional<sema::Scope> scope;
     };
     OwnedArray<ArgumentScopeRecord> argument_scopes;
     OwnedArray<uint64_t> argument_scope_keys;
@@ -12678,7 +12678,7 @@ class SemanticAnalysis
        the set there, the tokens before the name being no identifier */
     struct OverloadQualifier {
         TokenIndex at;
-        EntityIndex scope;
+        Optional<sema::Scope> scope;
     };
     OwnedArray<OverloadQualifier> overload_qualifiers;
     EntityIndex overload_target_choice = 0;

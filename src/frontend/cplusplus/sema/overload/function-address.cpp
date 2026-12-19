@@ -53,7 +53,8 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
         for (size_t i = overload_qualifiers.size(); i-- > 0;)
             if (overload_qualifiers[i].at == at)
                 return scoped_function_set(
-                    declared_or_none(overload_qualifiers[i].scope), at, out);
+                    declared_or_none(index_of(overload_qualifiers[i].scope)),
+                    at, out);
         /* (A::B::f: the names before it, outermost first) */
         std::array<TokenIndex, 8> names;
         size_t count = 0;
