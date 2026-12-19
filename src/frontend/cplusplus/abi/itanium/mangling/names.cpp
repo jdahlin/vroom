@@ -154,13 +154,14 @@ bool ItaniumMangler::prefix(sema::Scope scope)
         }
     }
     if (is_class && c.instantiation &&
-        substitution(analysis.specialized_template(scope))) {
+        substitution(
+            analysis.declared_of(analysis.specialized_template(scope)))) {
         if (!template_args(scope))
             return false;
         add_candidate(c.type);
         return true;
     }
-    if (!is_class && substitution(scope))
+    if (!is_class && substitution(analysis.declared_of(scope)))
         return true;
     /* a local class: the function scope (local_name_scope) came before the
        <nested-name>, whose prefix starts at the class */

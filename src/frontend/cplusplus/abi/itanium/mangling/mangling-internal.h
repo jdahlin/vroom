@@ -680,7 +680,12 @@ class ItaniumMangler
         c.level_of = level_of_type(t);
         enc.add_candidate(c);
     }
-    void add_candidate(EntityIndex scope)
+    void add_candidate(sema::Declared scope)
+    {
+        add_scope_candidate(scope);
+    }
+    /* (a pseudo scope too: one per element of a pack a qualifier names) */
+    void add_scope_candidate(EntityIndex scope)
     {
         Candidate c;
         c.scope = scope;
@@ -688,9 +693,11 @@ class ItaniumMangler
     }
     bool substitution(QualifiedType t, EntityIndex member_class = 0);
     bool same_candidate(QualifiedType a, QualifiedType b) const;
-    bool substitution(EntityIndex scope);
+    bool substitution(sema::Declared scope);
     static constexpr size_t no_candidate = SIZE_MAX;
-    size_t candidate_of(EntityIndex scope) const;
+    size_t candidate_of(sema::Declared scope) const;
+    bool substitution_of_scope(EntityIndex scope);
+    size_t candidate_at_scope(EntityIndex scope) const;
     bool is_std_class_of_char(QualifiedType t, const char *name,
                               size_t n) const;
     Terminal std_substitution(EntityIndex c) const;

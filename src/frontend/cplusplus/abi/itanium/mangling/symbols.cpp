@@ -207,7 +207,7 @@ bool ItaniumMangler::encoding_of_specialization(sema::Declared e)
     /* [abi:mangling-compression]: a template named before (a local type's
        function, itself the specialization being named, in a parameter of
        its lambda) is its substitution, its prefix with it */
-    if (!substitution(pattern_of)) {
+    if (!substitution(analysis.declared_of(pattern_of))) {
         if (nested) {
             if (!prefix(scope))
                 return false;
