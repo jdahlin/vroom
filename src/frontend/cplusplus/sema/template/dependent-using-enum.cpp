@@ -222,6 +222,25 @@ struct SemanticAnalysis::UsingEnumProbe {
         analysis.unsupported.resize(refusals);
         if (r != AnalysisResult::WellFormed)
             return UsingEnumDependence::Unknown;
+        return of_specialization(type, cv);
+    }
+
+    /* [temp.alias]/2 */
+    UsingEnumDependence qualified_specifier(SyntaxRef specifier)
+    {
+        ScopedValue in_scope(analysis.current_scope, parameters);
+        DiagnosticsSuppressedIf quiet(analysis.diagnostics, true);
+        const size_t refusals = analysis.unsupported.size();
+        const auto named = analysis.enum_named_by_template_id(
+            ElaboratedEnumSpecifier(specifier));
+        analysis.unsupported.resize(refusals);
+        if (named.result() != AnalysisResult::WellFormed)
+            return UsingEnumDependence::Unknown;
+        return of_specialization(named.value(), cv_none);
+    }
+
+    UsingEnumDependence of_specialization(TypeIndex type, Qualifiers cv)
+    {
         /* a dependent-looking template-id that only names a type
            ([temp.alias]/2) denotes it */
         for (;;) {
@@ -344,6 +363,21 @@ struct SemanticAnalysis::UsingEnumProbe {
                 return UsingEnumDependence::No;
             return resolved(e.token(), v);
         }
+        if (e.is(SyntaxKind::ElaboratedEnumSpecifier)) {
+            bool qualified = false;
+            bool template_id = false;
+            for (SyntaxElement c : e.elements()) {
+                if (c.is(SyntaxKind::NestedNameSpecifier))
+                    qualified = true;
+                if (c.is(SyntaxKind::SimpleTemplateId))
+                    template_id = true;
+            }
+            if (qualified && template_id) {
+                const UsingEnumDependence r = qualified_specifier(SyntaxRef(e));
+                if (r != UsingEnumDependence::Unknown)
+                    return r;
+            }
+        }
         if (e.is(SyntaxKind::SimpleTemplateId))
             return template_id(SyntaxRef(e), v);
         if (e.is(SyntaxKind::NestedNameSpecifier))
@@ -426,6 +460,22 @@ void SemanticAnalysis::dependent_using_enum(SyntaxRef n, sema::Scope parameters,
                 SyntaxElement::from_token(last + 1).is(
                     PreprocessingOpOrPunc::ColonColon)) {
                 t = last;
+                /* the arguments of a base template-id name no base */
+                if (SyntaxElement::from_token(last + 1).is(
+                        PreprocessingOpOrPunc::Less)) {
+                    uint32_t angle = 0;
+                    for (t = last + 1; t < base_clause.end_token(); t++) {
+                        const SyntaxElement p = SyntaxElement::from_token(t);
+                        if (p.is(PreprocessingOpOrPunc::Less))
+                            angle++;
+                        if (p.is(PreprocessingOpOrPunc::Greater))
+                            angle--;
+                        if (p.is(PreprocessingOpOrPunc::GreaterGreater))
+                            angle -= 2;
+                        if (angle == 0 || angle > 1000)
+                            break;
+                    }
+                }
                 continue;
             }
             LookupFilter filter = LookupFilter::Any;

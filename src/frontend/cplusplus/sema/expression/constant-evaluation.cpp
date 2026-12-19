@@ -4948,6 +4948,9 @@ bool SemanticAnalysis::opaque_element_place(ConstantEvaluation &state,
         pointer_tree(state, element_pointer, p, semantics[node].at);
     if (!address)
         return false;
+    /* an element past the key range would wrap into the numbers of entities */
+    if (p.offset >= opaque_array_limit - opaque_element_key)
+        return false;
     uint32_t key = opaque_element_key + static_cast<uint32_t>(p.offset);
     return designate_static_part(state, whole, object, address, key);
 }

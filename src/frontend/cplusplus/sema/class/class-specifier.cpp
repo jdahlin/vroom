@@ -995,8 +995,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             (entity_table[c].kind == Entity::Kind::Variable ||
              entity_table[c].kind == Entity::Kind::Function ||
              entity_table[c].kind == Entity::Kind::Enumerator)) {
-            using_hider = true;
-            c = index_of(using_hidden_type_of(scope, name));
+            if (Optional<sema::Declared> hidden =
+                    using_hidden_type_of(scope, name)) {
+                using_hider = true;
+                c = index_of(hidden);
+            }
         }
         /* a name a using-declaration brought into the scope: the class
            defined would conflict with it or, as a Microsoft extension,
