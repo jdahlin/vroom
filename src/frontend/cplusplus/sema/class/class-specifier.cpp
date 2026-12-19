@@ -2374,36 +2374,33 @@ Optional<sema::Class> SemanticAnalysis::current_class() const
        non-static class members into class member access expressions using
        (*this), the compound-statement is considered in the context of the
        lambda-expression." */
-    EntityIndex f = index_of(function_state.function);
+    Optional<sema::Function> f = function_state.function;
     Optional<sema::Class> in_class;
     for (size_t i = lambdas.size(); i-- > 0;)
-        if (index_of(lambdas[i].call) == f) {
-            f = index_of(lambdas[i].enclosing_function);
+        if (lambdas[i].call == f) {
+            f = lambdas[i].enclosing_function;
             in_class = lambdas[i].enclosing_class;
         }
     if (!f)
         return in_class;
-    EntityIndex c = entity_table[f].enclosing;
+    sema::Scope c = f->enclosing();
     /* an enclosing lambda no longer on the stack (a generic lambda's body
        instantiated after its enclosing lambda's): its closure type is
        in the function its lambda-expression is in, whose class is the
        one this names */
-    for (unsigned guard = 0;
-         f != index_of(function_state.function) && guard < 64 && c &&
-         entity_table[c].kind == Entity::Kind::ClassType &&
-         entity_table[c].details().lambda;
+    for (unsigned guard = 0; f != function_state.function && guard < 64 &&
+                             c.class_scope() && c.to_class().is_lambda();
          guard++) {
-        EntityIndex g = entity_table[c].enclosing;
-        while (g && entity_table[g].kind != Entity::Kind::Function &&
-               entity_table[g].kind != Entity::Kind::ClassType &&
-               !is_namespace(declared_or_none(g)))
-            g = entity_table[g].enclosing;
-        if (!g || entity_table[g].kind != Entity::Kind::Function)
+        sema::Scope g = c.parent();
+        while (!g.is_global() && g.entity().kind != Entity::Kind::Function &&
+               !g.class_scope() && !g.namespace_scope())
+            g = g.parent();
+        if (g.is_global() || g.entity().kind != Entity::Kind::Function)
             return in_class;
-        c = entity_table[g].enclosing;
+        c = function_of(g.index()).enclosing();
     }
-    if (c && entity_table[c].kind == Entity::Kind::ClassType)
-        return class_or_none(c);
+    if (c.class_scope())
+        return c.as_class();
     return {};
 }
 
