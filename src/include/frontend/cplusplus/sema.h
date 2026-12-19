@@ -7467,7 +7467,7 @@ class SemanticAnalysis
         uint32_t depth = 0;
         uint32_t full_expressions = 0;
         /* the function whose body is being evaluated (0: none) */
-        EntityIndex function = 0;
+        Optional<sema::Function> function;
         /* the frame of the invocation being evaluated (0: none) and the
            frames numbered so far */
         uint32_t frame = 0, frames = 0;

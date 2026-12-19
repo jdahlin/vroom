@@ -10057,7 +10057,7 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
                                              SemanticIndex argument,
                                              QualifiedType made) const
 {
-    const sema::Scope scope = scope_at(state.function)
+    const sema::Scope scope = scope_at(index_of(state.function))
                                   .innermost_namespace()
                                   .outside_inline_namespaces();
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus26 &&
@@ -10225,7 +10225,7 @@ Constness SemanticAnalysis::evaluate_allocation_call(
         const char *wanted = "allocate";
         if (kind == AllocationFunction::Delete)
             wanted = "deallocate";
-        if (!state.function || !named(declared_of(state.function), wanted) ||
+        if (!state.function || !named(state.function.value(), wanted) ||
             caller.enclosing.is_global() ||
             !named(specialized_template(caller.enclosing).value(),
                    "allocator")) {
@@ -10754,8 +10754,8 @@ Constness SemanticAnalysis::evaluate_invocation(
     state.frames = frame;
     state.frame = frame;
     state.depth++;
-    EntityIndex caller_function = state.function;
-    state.function = f;
+    Optional<sema::Function> caller_function = state.function;
+    state.function = function_or_none(f);
     /* (the body's own default arguments have their own call sites) */
     TokenIndex caller_call_site = state.call_site_at;
     Optional<sema::Declared> caller_call_site_function =
@@ -12594,7 +12594,7 @@ Constness SemanticAnalysis::potential_constant(SemanticIndex body)
     state.potential = true;
     /* (the function whose body it is, while its definition is analysed) */
     if (function_state.active)
-        state.function = index_of(function_state.function);
+        state.function = function_state.function;
     state.frame = state.frames = 1;
     state.depth = 1;
     CheckedSpan<const uint32_t> parameters = semantics.items(
