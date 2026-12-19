@@ -3380,7 +3380,7 @@ class SemanticAnalysis
                                    const OwnedArray<sema::Scope> &spaces);
     OwnedArray<UnsupportedConstruct> unsupported;
     /* the names held (note_held) by the declarations being analysed */
-    OwnedArray<EntityIndex> held_pending;
+    OwnedArray<sema::Declared> held_pending;
     /* where the refusals of the declaration being analysed start in
        `unsupported`: a name held while analysing it is held for the first */
     size_t declaration_refusals = 0;
@@ -4753,7 +4753,7 @@ class SemanticAnalysis
     /* [basic.link]/7: the functions and variables declared only in
        blocks: members of their namespaces whose names are not bound
        there */
-    OwnedArray<EntityIndex> block_declared;
+    OwnedArray<sema::Declared> block_declared;
     /* [expr.typeid]/1: the object typeid of the static type names, made
        once per type: a variable of type const info, whose symbol the
        ABI names _ZTI <type> ([abi:mangling-special-vtables]) */
@@ -10972,7 +10972,7 @@ class SemanticAnalysis
        elements pack_elements[value .. + member_count)), and the element
        their names denote while a pack expansion's pattern is analysed
        for it (expanding) */
-    OwnedArray<EntityIndex> pack_elements;
+    OwnedArray<sema::Declared> pack_elements;
     bool expanding = false;
     uint32_t expansion_element = 0;
     struct ExpansionScope {

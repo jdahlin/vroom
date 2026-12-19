@@ -329,7 +329,7 @@ SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
     /* (its elements are an instantiation's arguments) */
     entity_table[e].argument_bound = true;
     for (EntityIndex element : elements)
-        pack_elements.append(element);
+        pack_elements.append(declared_of(element));
     entity_table.bind(scope, name, e);
     return pack_or_none(e);
 }

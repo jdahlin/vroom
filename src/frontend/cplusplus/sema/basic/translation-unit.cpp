@@ -801,7 +801,7 @@ AnalysisResult SemanticAnalysis::find_prior_declaration(
             bool unbound = false;
             EntityIndex friend_declared = {};
             EntityIndex block_function = {};
-            for (EntityIndex e : block_declared)
+            for (sema::Declared e : block_declared)
                 if (declared_of(e).entity().enclosing == scope &&
                     declared_of(e).entity().name == name) {
                     unbound = true;
@@ -870,7 +870,7 @@ AnalysisResult SemanticAnalysis::find_prior_declaration(
            binds the name */
         if (!prior && is_namespace(declared_or_none(scope)) &&
             (kind == Entity::Kind::Function || kind == Entity::Kind::Variable))
-            for (EntityIndex e : block_declared)
+            for (sema::Declared e : block_declared)
                 if (declared_of(e).entity().enclosing == scope &&
                     declared_of(e).entity().name == name &&
                     (kind != Entity::Kind::Function ||
@@ -1925,7 +1925,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         bool functions =
             kind == Entity::Kind::Function && member &&
             declared_of(member).entity().kind == Entity::Kind::Function;
-        for (EntityIndex e : block_declared)
+        for (sema::Declared e : block_declared)
             if (declared_of(e).entity().enclosing == space &&
                 declared_of(e).entity().name == name) {
                 if (kind == Entity::Kind::Function &&
@@ -1986,7 +1986,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         if (c_language && !(kind == Entity::Kind::Function &&
                             s.gnu_flags.has(GnuFlag::Overloadable)))
             made.declare_c_language_linkage();
-        block_declared.append(index_of(target));
+        block_declared.append(target.value());
     }
     if (s.inline_)
         return ill_formed_at_token(id,
