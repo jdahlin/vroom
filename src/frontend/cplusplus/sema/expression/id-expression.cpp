@@ -1063,7 +1063,8 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
     if (x.unknown && !x.entity && !x.ambiguous) {
         if (TemplateRef vt = variable_template_of(x.unknown_entity))
             return variable_template_id_of(id, vt, m);
-        if (member_function_template_of(index_of(x.unknown_entity)))
+        if (member_function_template_of(
+                declared_of(index_of(x.unknown_entity))))
             held = index_of(x.unknown_entity);
     } else if (x.entity && !x.ambiguous &&
                entity_table[x.entity].details().member_templates)

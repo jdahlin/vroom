@@ -300,7 +300,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             }
             entity_table.bind(c, name, shadow);
             prior = held;
-        } else if (member_function_template_of(prior)) {
+        } else if (member_function_template_of(declared_of(prior))) {
             EntityIndex held = make_held_name(name, c);
             entity_table.set(entity_table[held],
                              &EntityDetails::using_shadow_of, prior);
@@ -311,7 +311,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
                                          "a member template whose name was "
                                          "brought in from another class");
         }
-    } else if (prior && !member_function_template_of(prior)) {
+    } else if (prior && !member_function_template_of(declared_of(prior))) {
         /* [temp.mem]/8: a conversion function template beside a
            non-template conversion function (or a member of another kind):
            the best conversion function among them ([over.match.conv]) is

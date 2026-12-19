@@ -3272,7 +3272,7 @@ AnalysisResult SemanticAnalysis::member_callee(
         x = lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
     }
     if (x.unknown && !x.entity && !x.ambiguous &&
-        member_function_template_of(index_of(x.unknown_entity)))
+        member_function_template_of(declared_of(index_of(x.unknown_entity))))
         held = x.unknown_entity;
     else if (x.entity && !x.ambiguous &&
              entity_table[x.entity].details().member_templates)

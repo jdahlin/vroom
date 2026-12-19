@@ -403,7 +403,7 @@ AnalysisResult SemanticAnalysis::redeclared_template_defaults(
     return AnalysisResult::WellFormed;
 }
 
-TokenIndex SemanticAnalysis::template_abi_tag(EntityIndex e) const
+TokenIndex SemanticAnalysis::template_abi_tag(sema::Declared e) const
 {
     const Entity &x = entity_table[e];
     if (x.kind != Entity::Kind::ClassType || !x.instantiation)

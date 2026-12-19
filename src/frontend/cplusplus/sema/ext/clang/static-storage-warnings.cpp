@@ -20,7 +20,7 @@
 namespace cplusplus
 {
 
-void SemanticAnalysis::warn_static_storage(EntityIndex e,
+void SemanticAnalysis::warn_static_storage(sema::Declared e,
                                            bool dynamic_initialization,
                                            bool destroyed) const
 {

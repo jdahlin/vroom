@@ -3597,7 +3597,7 @@ class SemanticAnalysis
        by the lowering of variable e of static storage duration, which
        knows whether its initialization is code and whether it is destroyed
        (ext/clang/static-storage-warnings.cpp) */
-    void warn_static_storage(EntityIndex e, bool dynamic_initialization,
+    void warn_static_storage(sema::Declared e, bool dynamic_initialization,
                              bool destroyed) const;
     uint64_t member_pointer_offset(sema::Field member) const;
     /* [class.copy.elision]/1.1 as clang applies it (its NRVO): the automatic
@@ -3796,7 +3796,7 @@ class SemanticAnalysis
     }
     /* a token's spelling, as written (an entity's abi_tag, its section) */
     /* a class specialization: its template definition's abi_tag */
-    TokenIndex template_abi_tag(EntityIndex e) const;
+    TokenIndex template_abi_tag(sema::Declared e) const;
     size_t token_spelling(TokenIndex i, common::Buffer *out) const
     {
         return tokens.spelling(i, out);
@@ -5259,7 +5259,7 @@ class SemanticAnalysis
     bool member_class_dependent_base(sema::Class c, SyntaxElement name) const;
     uint32_t own_pack_parameter(uint32_t name) const;
     uint32_t explicit_argument_position(TemplateRef ft, uint32_t i);
-    bool defined_by_class_pattern(EntityIndex e) const;
+    bool defined_by_class_pattern(sema::Declared e) const;
     /* [temp.variadic]/5: whether parameter k of ft is a pack whose type
        expands an enclosing specialization's pack, of size arguments */
     bool expanded_pack_size(TemplateRef ft, uint32_t k, uint32_t &size);
@@ -8261,7 +8261,7 @@ class SemanticAnalysis
        enclosing function's of a lambda */
     bool has_this_object();
     bool nonstatic_overload_set_alone(TokenIndex t, sema::Function e);
-    TemplateRef member_function_template_of(EntityIndex held) const
+    TemplateRef member_function_template_of(sema::Declared held) const
     {
         return function_template_of(declared_or_none(held), true);
     }
