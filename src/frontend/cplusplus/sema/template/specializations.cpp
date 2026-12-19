@@ -1372,9 +1372,9 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
         names_variable_template(declared_or_none(index_of(x.unknown_entity))) &&
         (specialization ||
          tokens.files.behavior.has(LanguageFeature::RvalueReferences))) {
-        EntityIndex s = entity_table[x.unknown_entity].enclosing;
-        while (s && s != current_scope)
-            s = entity_table[s].enclosing;
+        sema::Scope s = scope_at(entity_table[x.unknown_entity].enclosing);
+        while (!s.is_global() && s != current_scope)
+            s = s.parent();
         if (s != current_scope)
             return ill_formed(n,
                               "a variable template is explicitly specialized "
