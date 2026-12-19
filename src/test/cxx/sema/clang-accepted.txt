@@ -2505,7 +2505,6 @@ SemaCXX/coroutine-alloc-4.cpp:72 -std=c++20 -Wno-coroutines-unsupported-target
 SemaCXX/coroutine-allocs.cpp:22 -std=c++20 -Wno-coroutines-unsupported-target
 SemaCXX/coroutine-allocs.cpp:55 -std=c++20 -Wno-coroutines-unsupported-target
 SemaCXX/coroutine-allocs.cpp:59 -std=c++20 -Wno-coroutines-unsupported-target
-SemaCXX/coroutine-allocs.cpp:81 -std=c++20 -Wno-coroutines-unsupported-target
 SemaCXX/coroutine-final-suspend-noexcept.cpp:103 -std=c++20 -Wunused-result -Wno-coroutines-unsupported-target
 SemaCXX/coroutine-final-suspend-noexcept.cpp:51 -std=c++20 -Wunused-result -Wno-coroutines-unsupported-target
 SemaCXX/coroutine-final-suspend-noexcept.cpp:56 -std=c++20 -Wunused-result -Wno-coroutines-unsupported-target

@@ -122,8 +122,29 @@ bool Emitter::coroutine_ramp_open()
         allocate.parameter(Scalar::I64);
         arguments = 2;
     }
-    Value frame = b->call(coroutine_symbol_address(allocator), allocate,
-                          allocation.data(), arguments, Scalar::Ptr, true);
+    Value frame;
+    if (rec.allocation_function) {
+        /* [dcl.fct.def.coroutine]/9: the promise's operator new, called with
+           the size and the parameters its call node holds */
+        const SemanticNode &call_node = node(rec.allocation);
+        auto call = call_node.as<SemanticNode::Kind::Call>();
+        SymbolIndex symbol =
+            r.unit.symbol_of(EntityIndex(rec.allocation_function));
+        if (!symbol)
+            return refuse("a promise's operator new without a symbol");
+        NodeList items = a.semantics.nodes(call.arguments_first());
+        first_argument_override =
+            b->integer(vir::Type::I64, static_cast<int64_t>(bytes));
+        frame = call_symbol(b->symbol_address(symbol.index),
+                            a.entity_table[rec.allocation_function].type, false,
+                            Value(), items, {}, Value());
+        first_argument_override = Value();
+        if (!frame)
+            return false;
+    } else {
+        frame = b->call(coroutine_symbol_address(allocator), allocate,
+                        allocation.data(), arguments, Scalar::Ptr, true);
+    }
     b->store({.address = frame, .scalar = Scalar::Ptr, .align = 8},
              b->symbol_address(resume));
     b->store(
@@ -588,8 +609,28 @@ bool Emitter::build_coroutine_destroy(vir::Function *f)
         release.parameter(Scalar::I64);
         arguments = 2;
     }
-    b->call(coroutine_symbol_address(deallocator), release, released.data(),
-            arguments, Scalar::I64, false);
+    if (rec.deallocation_function) {
+        /* [dcl.fct.def.coroutine]/12: the promise's operator delete, with
+           the frame's size when it takes one */
+        SymbolIndex symbol =
+            r.unit.symbol_of(EntityIndex(rec.deallocation_function));
+        if (!symbol)
+            return refuse("a promise's operator delete without a symbol");
+        Signature own;
+        own.parameter(Scalar::Ptr);
+        std::array<Value, 2> own_values = {
+            frame, b->integer(vir::Type::I64, static_cast<int64_t>(bytes))};
+        uint32_t own_count = 1;
+        if (rec.deallocation_sized) {
+            own.parameter(Scalar::I64);
+            own_count = 2;
+        }
+        b->call(b->symbol_address(symbol.index), own, own_values.data(),
+                own_count, Scalar::I64, false);
+    } else {
+        b->call(coroutine_symbol_address(deallocator), release, released.data(),
+                arguments, Scalar::I64, false);
+    }
     b->return_void();
     return finish_function({}, {});
 }

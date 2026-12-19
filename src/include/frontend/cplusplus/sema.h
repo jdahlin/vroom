@@ -3660,6 +3660,14 @@ class SemanticAnalysis
            its declaration statement, kept in the coroutine's frame */
         EntityIndex promise_variable;
         SemanticIndex promise_declaration;
+        /* [dcl.fct.def.coroutine]/9-12: the promise type's operator new
+           (0: the global one), its call with a placeholder size and the
+           parameters when it takes them, and its operator delete (0: the
+           global one), sized or not */
+        EntityIndex allocation_function = 0;
+        SemanticIndex allocation;
+        EntityIndex deallocation_function = 0;
+        bool deallocation_sized = false;
     };
     OwnedArray<CoroutineRecord> coroutine_records;
     /* the copy of each class-type parameter in the coroutine's frame: the
@@ -3681,6 +3689,10 @@ class SemanticAnalysis
                                    uint64_t &position) const;
     AnalysisResult coroutine_parts(SyntaxRef n, EntityIndex f,
                                    CheckedSpan<const uint32_t> parameters);
+    AnalysisResult coroutine_allocation(SyntaxRef n, EntityIndex f,
+                                        CheckedSpan<const uint32_t> parameters,
+                                        const ExpressionMeaning &promise,
+                                        CoroutineRecord &record);
     /* the static data members a constexpr declaration at namespace scope
        defines or redeclares ([depr.static.constexpr]/1): emitted weak,
        whether used or not */

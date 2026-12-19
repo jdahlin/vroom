@@ -137,6 +137,13 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
             reload.run();
             continue;
         }
+        if (i == 0 && first_argument_override) {
+            /* a coroutine frame's size: the allocation function's first
+               argument, known to the lowering alone */
+            arguments.append(
+                b->to_piece(first_argument_override, parameters[0].scalar));
+            continue;
+        }
         if (!argument(parameters[i], items[i], arguments))
             return {};
         reload.run();

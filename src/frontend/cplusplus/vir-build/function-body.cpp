@@ -535,8 +535,55 @@ bool Emitter::build(vir::Function *f)
         returned_this = pieces[first_piece[0]];
     /* [dcl.fct.def.coroutine]: the frame, which the parameters' copies are
        in */
-    if (x.coroutine && !coroutine_ramp_open())
-        return false;
+    size_t coroutine_locals = locals.size();
+    if (x.coroutine) {
+        /* [dcl.fct.def.coroutine]/9: the promise's operator new is called
+           with the parameters, which the allocation reads from stack slots
+           of their own (the frame does not exist yet) */
+        SemanticAnalysis::CoroutineRecord known;
+        if (coroutine_find(known) && known.allocation_function) {
+            for (uint32_t i = 0; i < count; i++) {
+                const Argument &p = arguments[i];
+                if (!entities[i])
+                    continue;
+                if (p.aggregate) {
+                    /* (the incoming object, or a copy of its pieces on the
+                       stack: the body's copy is made in the frame) */
+                    Local l;
+                    l.entity = entity_index_in(entities[i]);
+                    l.object = true;
+                    l.reference = true;
+                    l.referee = p.type;
+                    Address at = {.align = align_of(p.type)};
+                    if (p.indirect ||
+                        p.passing.kind != Passing::Kind::Registers)
+                        at.at = pieces[first_piece[i]];
+                    else {
+                        at = temporary_object(p.type);
+                        b->store_pieces(p.passing, at.at, at.align,
+                                        pieces.data() + first_piece[i]);
+                    }
+                    l.place = {.address = at.at,
+                               .scalar = Scalar::I8,
+                               .align = at.align};
+                    locals.append(l);
+                    continue;
+                }
+                Local l;
+                EntityIndex e = entity_index_in(entities[i]);
+                if (!add_local(e, a.entity_table[e].type, l))
+                    return false;
+                b->store(l.place,
+                         b->from_piece(pieces[first_piece[i]], p.scalar));
+                if (with_this && i == 0)
+                    this_entity = e;
+            }
+        }
+        if (!coroutine_ramp_open())
+            return false;
+        locals.resize(coroutine_locals);
+        this_entity = EntityIndex();
+    }
     for (uint32_t i = 0; i < count; i++) {
         const Argument &p = arguments[i];
         /* (an unnamed parameter the callee destroys is still destroyed) */

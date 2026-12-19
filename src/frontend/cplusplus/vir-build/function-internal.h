@@ -1220,6 +1220,9 @@ class Emitter
     /* a value computed before an await expression of the same full
        expression is held in the frame across the suspension: whether the
        expression has one, and the value put there and read back after */
+    /* a coroutine ramp's allocation call: the frame's size, which its first
+       argument takes in place of the placeholder */
+    Value first_argument_override;
     bool contains_await(SemanticIndex index) const;
     Address await_spill(Value v, Scalar s);
     Value await_reload(const Address &at, Scalar s);

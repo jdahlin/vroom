@@ -228,6 +228,150 @@ AnalysisResult SemanticAnalysis::await_awaiter(SyntaxRef n, TokenIndex at,
  * ([stmt.return.coroutine]/3) p.return_void() if it has it.  Whether the body
  * ends without one is not told: return_void is made when the promise has it.
  */
+/*
+ * [dcl.fct.def.coroutine]/9-12: the frame is allocated by the promise type's
+ * operator new when it has one, called with the frame's size and then the
+ * parameters as lvalues (*this first), else with the size alone; the global
+ * one otherwise.  It is freed by the promise type's operator delete when it
+ * has one: the sized form, else the unsized.  Nothing is recorded for the
+ * global functions (the lowering calls them as before).
+ */
+AnalysisResult SemanticAnalysis::coroutine_allocation(
+    SyntaxRef n, EntityIndex f, CheckedSpan<const uint32_t> parameters,
+    const ExpressionMeaning &promise, CoroutineRecord &record)
+{
+    const sema::Class c = class_of(promise.type);
+    TokenIndex at = n.first_token();
+    OwnedArray<sema::Function> set;
+    bool in_class = false;
+    EntityIndex templates = 0;
+    VTRY(r, allocation_functions(n, AllocationFunction::New, c, set, in_class,
+                                 true, templates));
+    if (in_class) {
+        OwnedArray<ExpressionMeaning> lvalues;
+        bool named = !parameters.empty();
+        const uint32_t declared_count =
+            type_table[entity_table[f].type.unqualified()].parameter_count;
+        const uint32_t implicit = parameters.size() - declared_count;
+        if (implicit) {
+            ExpressionMeaning self;
+            if (this_object(at, self, true) != AnalysisResult::WellFormed)
+                named = false;
+            else
+                lvalues.append(self);
+        }
+        for (uint32_t index = implicit; index < parameters.size() && named;
+             index++) {
+            ExpressionMeaning one;
+            if (!parameters[index] ||
+                named_entity(at, declared_of(EntityIndex(parameters[index])),
+                             one, false) != AnalysisResult::WellFormed)
+                named = false;
+            else
+                lvalues.append(one);
+        }
+        /* the first attempt passes the parameters, the second the size
+           alone */
+        for (int attempt = 0; attempt < 2 && !record.allocation_function;
+             attempt++) {
+            if (attempt == 0 && (!named || lvalues.empty()))
+                continue;
+            OwnedArray<ExpressionMeaning> arguments;
+            ExpressionMeaning size;
+            size.type = QualifiedType::make(
+                type_table.fundamental(size_fundamental_type()), cv_none);
+            size.category = ValueCategory::Prvalue;
+            size.evaluation = Constness::Constant;
+            size.value = 0;
+            size.node = expression_node(SemanticNode::Kind::Constant, size, at);
+            arguments.append(size);
+            if (attempt == 0)
+                for (const ExpressionMeaning &e : lvalues)
+                    arguments.append(e);
+            OwnedArray<OverloadCandidate> candidates;
+            OwnedArray<uint32_t> first_arguments;
+            OwnedArray<TemplateArgument> all;
+            for (EntityIndex g : set) {
+                OverloadCandidate k;
+                k.function = g;
+                k.type = entity_table[g].type;
+                candidates.append(k);
+                first_arguments.append(0);
+            }
+            if (templates)
+                VTRY_SET(r, member_template_candidates(
+                                n, declared_of(templates), false,
+                                {arguments.data(), arguments.size()},
+                                candidates, first_arguments, all));
+            size_t chosen = 0;
+            bool none_viable = false;
+            VTRY_SET(r, best_viable_function(n, candidates, none_value,
+                                             arguments, chosen, none_viable));
+            if (none_viable)
+                continue;
+            Optional<sema::Declared> function =
+                declared_or_none(candidates[chosen].function);
+            if (candidates[chosen].template_index) {
+                const struct FunctionTemplate ft =
+                    function_templates[candidates[chosen].template_index];
+                VTRY_SET(r, instantiate(n, template_name_of(ft.entity),
+                                        &all[first_arguments[chosen]],
+                                        ft.parameter_count, function));
+            }
+            ExpressionMeaning call;
+            VTRY_SET(r, call_function(n, at, function_of(index_of(function)),
+                                      arguments, call));
+            record.allocation = call.node;
+            record.allocation_function = index_of(function);
+        }
+    }
+    /* /12: the promise's operator delete */
+    OwnedArray<sema::Function> frees;
+    bool in_class_delete = false;
+    VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete, c, frees,
+                                     in_class_delete, true));
+    if (in_class_delete) {
+        Optional<sema::Declared> function;
+        bool sized = false;
+        DeallocationLookup how = Deallocation::ClassComplete;
+        how |= Deallocation::NoneIsFine;
+        VTRY_SET(r, usual_deallocation(n, c, how, function, sized));
+        if (function) {
+            record.deallocation_function = index_of(function);
+            record.deallocation_sized = sized;
+            /* the function is used (and a template member's definition
+               instantiated): its call, made by the destroy function with
+               the frame's pointer and size */
+            OwnedArray<ExpressionMeaning> arguments;
+            ExpressionMeaning pointer;
+            pointer.type = QualifiedType::make(
+                type_table.pointer_to(QualifiedType::make(
+                    type_table.fundamental(FundamentalType::Void), cv_none)),
+                cv_none);
+            pointer.category = ValueCategory::Prvalue;
+            pointer.evaluation = Constness::NotConstant;
+            pointer.node =
+                expression_node(SemanticNode::Kind::Constant, pointer, at);
+            arguments.append(pointer);
+            if (sized) {
+                ExpressionMeaning size;
+                size.type = QualifiedType::make(
+                    type_table.fundamental(size_fundamental_type()), cv_none);
+                size.category = ValueCategory::Prvalue;
+                size.evaluation = Constness::Constant;
+                size.value = 0;
+                size.node =
+                    expression_node(SemanticNode::Kind::Constant, size, at);
+                arguments.append(size);
+            }
+            ExpressionMeaning call;
+            VTRY_SET(r, call_function(n, at, function_of(index_of(function)),
+                                      arguments, call));
+        }
+    }
+    return AnalysisResult::WellFormed;
+}
+
 AnalysisResult
 SemanticAnalysis::coroutine_parts(SyntaxRef n, EntityIndex f,
                                   CheckedSpan<const uint32_t> parameters)
@@ -343,6 +487,7 @@ SemanticAnalysis::coroutine_parts(SyntaxRef n, EntityIndex f,
                  range_call(n, at, promise, intern("return_void"), true, call));
         record.return_void = call.node;
     }
+    VTRY_SET(r, coroutine_allocation(n, f, parameters, promise, record));
     /* [dcl.fct.def.coroutine]/13: "For each parameter of class type, a copy
        is created ... initialized with an xvalue referring to the parameter":
        the move constructor (or the copy one); the body names the copy */
