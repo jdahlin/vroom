@@ -4205,7 +4205,7 @@ class SemanticAnalysis
         GnuFlags gnu_flags;
         TokenIndex section = 0, abi_tag = 0;
         uint32_t gnu_priority = 0;
-        EntityIndex gnu_cleanup = 0;
+        Optional<sema::Function> gnu_cleanup;
         uint64_t nonnull_mask = 0;
         /* enable_if's conditions (enable_if_chains, plus one) */
         uint32_t enable_if = 0;

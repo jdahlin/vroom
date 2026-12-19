@@ -2299,14 +2299,15 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (gnu_flags.has(GnuFlag::Cleanup)) {
             Optional<sema::Class> k = element_class(x.type);
             if (!x.automatic_variable() || (k && !k->trivial()) ||
-                !gnu_cleanup_takes_pointer(function_of(g.gnu_cleanup)))
+                !gnu_cleanup_takes_pointer(g.gnu_cleanup.value()))
                 return not_supported_because(
                     declaration, "ext.gnu",
                     "a cleanup attribute on this variable or function");
-            entity_table.set(x, &EntityDetails::gnu_cleanup, g.gnu_cleanup);
+            entity_table.set(x, &EntityDetails::gnu_cleanup,
+                             index_of(g.gnu_cleanup));
             /* [basic.def.odr]: leaving the scope calls it (a header's
                inline function is analysed only when used) */
-            mark_needed(function_or_variable_of(g.gnu_cleanup));
+            mark_needed(function_or_variable_of(index_of(g.gnu_cleanup)));
         }
         set_gnu_attributes(function_or_variable_of(index_of(declared_entity)),
                            g, gnu_flags);
