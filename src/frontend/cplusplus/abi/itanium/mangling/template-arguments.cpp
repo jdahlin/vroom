@@ -377,6 +377,7 @@ bool ItaniumMangler::dependent_value(sema::Declared d, bool argument)
 {
     ScopedValue<uint32_t> in_value(dependent_value_depth,
                                    dependent_value_depth + argument);
+    ScopedValue<EntityIndex> in_entity(dependent_value_in_progress, d);
     /* a literal: its <expr-primary>, an argument as it is */
     if (uint64_t literal = analysis.entity_table[d].value)
         return expression_of_written(SyntaxElement::from_token(

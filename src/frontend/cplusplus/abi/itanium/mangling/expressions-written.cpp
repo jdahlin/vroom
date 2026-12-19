@@ -1809,6 +1809,15 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
                 analysis.template_name_of(encoding_template),
                 expression.token()))
             return written_form(template_param_of_written(pe.value()));
+    /* ... a name of another declaration's, whose expression this one's
+       is ([temp.over.link]/5): the parameter of its position */
+    uint64_t position = 0;
+    if (expression.is_identifier() && dependent_value_in_progress &&
+        analysis.dependent_value_parameter(dependent_value_in_progress,
+                                           expression.token(), position)) {
+        template_param(position);
+        return written_form(true);
+    }
     if (expression.is_identifier()) {
         Optional<sema::Declared> named = analysis.constraint_name(
             analysis.declaring_scope(encoding_template), expression.token());

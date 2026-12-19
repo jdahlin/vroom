@@ -427,7 +427,39 @@ SemanticAnalysis::dependent_value_entity(SyntaxElement written)
                          structure);
     entity_table[e].name = structure;
     dependent_values.append(e);
+    /* the positions of the parameters it names, by token: another
+       declaration's equivalent expression (X + Y, A + B) is this entity,
+       and mangling writes it in the template being mangled, where these
+       names mean nothing (dependent_value_parameter) */
+    if (of_value && !written.is_token()) {
+        SyntaxRef n = written;
+        for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
+            if (tokens[t].kind != TokenKind::Identifier)
+                continue;
+            if (EntityIndex named =
+                    value_parameter_named(SyntaxElement::from_token(t)))
+                dependent_value_parameters.append(
+                    {.value = e,
+                     .token = t,
+                     .position = entity_table[named].value});
+        }
+    }
     return e;
+}
+
+/* the position of the template parameter the identifier at token of
+   dependent value d's expression named where it was written (see
+   dependent_value_entity); false for no such name */
+bool SemanticAnalysis::dependent_value_parameter(EntityIndex d,
+                                                 TokenIndex token,
+                                                 uint64_t &position) const
+{
+    for (const DependentValueParameter &u : dependent_value_parameters)
+        if (u.value == d && u.token == token) {
+            position = u.position;
+            return true;
+        }
+    return false;
 }
 
 /* whether dependent value e names a parameter an alias template's

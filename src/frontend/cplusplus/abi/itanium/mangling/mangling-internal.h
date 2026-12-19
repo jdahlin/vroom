@@ -404,6 +404,9 @@ class ItaniumMangler
     bool operand_dependent = false;
     /* (the dependent values being mangled, dependent_value) */
     uint32_t dependent_value_depth = 0;
+    /* the dependent value being written, whose names may be another
+       declaration's (primary_of_written) */
+    EntityIndex dependent_value_in_progress;
     /* (the <template-param>s written so far; an alias template's
        specialization in a value-dependent argument was refused, and is to
        be written as its type: non_type_parameter_type) */

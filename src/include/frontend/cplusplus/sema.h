@@ -3669,6 +3669,16 @@ class SemanticAnalysis
         SemanticIndex construct;
     };
     OwnedArray<CoroutineParameter> coroutine_parameters;
+    /* the identifiers of a value-dependent expression that name template
+       parameters, by the position of the parameter (dependent_value_entity) */
+    struct DependentValueParameter {
+        EntityIndex value;
+        TokenIndex token;
+        uint64_t position;
+    };
+    OwnedArray<DependentValueParameter> dependent_value_parameters;
+    bool dependent_value_parameter(EntityIndex d, TokenIndex token,
+                                   uint64_t &position) const;
     AnalysisResult coroutine_parts(SyntaxRef n, EntityIndex f,
                                    CheckedSpan<const uint32_t> parameters);
     /* the static data members a constexpr declaration at namespace scope
