@@ -602,7 +602,8 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 bool defaulted = false;
                 for (bool s : set)
                     defaulted |= !s;
-                const EntityIndex owner = entity_table[ft.entity].enclosing;
+                const sema::Scope owner =
+                    scope_at(entity_table[ft.entity].enclosing);
                 if (defaulted && instantiation_depth &&
                     entity_table[owner].kind == Entity::Kind::ClassType &&
                     !entity_table[owner].details().size)
