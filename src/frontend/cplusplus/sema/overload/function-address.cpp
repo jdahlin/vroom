@@ -415,7 +415,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
             type_table.function_qualified(ft.unqualified(), cv_none,
                                           RefQualifier::None),
             ft.cv());
-    for (EntityIndex f : set.functions) {
+    for (sema::Function f : set.functions) {
         const Entity &x = entity_table[f];
         if (member_class) {
             if (!x.nonstatic_member)

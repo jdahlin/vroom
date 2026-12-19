@@ -283,7 +283,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
         return true;
     };
     OwnedArray<EntityIndex> found;
-    for (EntityIndex f : set)
+    for (sema::Function f : set)
         if (matches(entity_table[f].type))
             found.append(f);
     bool deleted_template = false;
@@ -842,7 +842,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         }
         for (const ExpressionMeaning &e : placement_arguments)
             arguments.append(e);
-        for (EntityIndex f : set) {
+        for (sema::Function f : set) {
             OverloadCandidate k;
             k.function = f;
             k.type = entity_table[f].type;

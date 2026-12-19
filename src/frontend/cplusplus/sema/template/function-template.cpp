@@ -772,7 +772,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                     held == prior &&
                     entity_table[held].kind == Entity::Kind::None;
     if (overload)
-        for (EntityIndex f : functions) {
+        for (sema::Function f : functions) {
             TemplateNameFunction x;
             x.name = held;
             x.function = function_of(f);

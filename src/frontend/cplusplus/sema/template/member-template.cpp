@@ -677,7 +677,7 @@ uint32_t SemanticAnalysis::explicit_object_members(sema::Declared held)
     if (entity_table[held].kind == Entity::Kind::Function) {
         OwnedArray<sema::Function> functions;
         overload_set(function_or_none(held), functions);
-        for (EntityIndex fn : functions) {
+        for (sema::Function fn : functions) {
             if (entity_table[fn].explicit_object)
                 explicit_object = true;
             else

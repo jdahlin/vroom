@@ -400,7 +400,7 @@ bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t,
     }
     OwnedArray<sema::Function> set;
     overload_set(e, set);
-    for (EntityIndex f : set)
+    for (sema::Function f : set)
         if (entity_table[f].kind != Entity::Kind::Function ||
             !entity_table[f].nonstatic_member)
             return false;

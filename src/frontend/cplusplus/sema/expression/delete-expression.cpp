@@ -206,7 +206,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         VTRY_SET(r, allocation_functions(n, AllocationFunction::Delete, c, set,
                                          in_class));
         bool sized_destroying = false;
-        for (EntityIndex f : set) {
+        for (sema::Function f : set) {
             const sema::FunctionType ft = signature(f);
             if (!in_class || ft.parameter_count() < 2 ||
                 !destroying_delete_tag(signature(f).parameters()[1]))
@@ -416,7 +416,7 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n,
         QualifiedType size_type = QualifiedType::make(
             type_table.fundamental(size_fundamental_type()), cv_none);
         bool unsized = false, sized = false;
-        for (EntityIndex f : set) {
+        for (sema::Function f : set) {
             TypeIndex ft = entity_table[f].type.unqualified();
             if (type_table[ft].variadic)
                 continue;
@@ -479,7 +479,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
        usual deallocation function of a new-expression; a deleting
        destructor's own choice is above) */
     const bool skip_destroying = !how.has(Deallocation::ClassComplete);
-    for (EntityIndex f : set) {
+    for (sema::Function f : set) {
         if (skip_destroying && is_destroying_delete(function_of(f)))
             continue;
         const sema::FunctionType ft = signature(f);
@@ -509,7 +509,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
         unsized = sized = 0;
         other = false;
         bool any = false;
-        for (EntityIndex f : set) {
+        for (sema::Function f : set) {
             if (skip_destroying && is_destroying_delete(function_of(f)))
                 continue;
             const sema::FunctionType ft = signature(f);
@@ -573,7 +573,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
        destructor and the deallocation function ([abi:mangling-special-ctor-dtor]
        D0, as clang: [impl.clang]) */
     if (!function && in_class && how.has(Deallocation::ClassComplete)) {
-        for (EntityIndex f : set) {
+        for (sema::Function f : set) {
             const sema::FunctionType ft = signature(f);
             if (ft.parameter_count() == 2 &&
                 destroying_delete_tag(signature(f).parameters()[1])) {

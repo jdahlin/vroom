@@ -660,7 +660,7 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
         for (auto &member : class_members.run(first, count))
             if (member_designated(field_of(member), designated))
                 variant_designated = true;
-    for (EntityIndex m : class_members.run(first, count)) {
+    for (sema::Field m : class_members.run(first, count)) {
         if (entity_table[m].kind != Entity::Kind::Variable ||
             !entity_table[m].nonstatic_member)
             continue;

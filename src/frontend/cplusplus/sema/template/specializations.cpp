@@ -3076,7 +3076,7 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
                 entity_table.find(m.qualifier, tokens.identifier(m.id)))
             overload_set(function_or_none(named), functions);
         bool plain = !functions.empty();
-        for (EntityIndex g : functions)
+        for (sema::Function g : functions)
             if (entity_table[g].kind != Entity::Kind::Function ||
                 entity_table[g].enclosing != m.qualifier)
                 plain = false;

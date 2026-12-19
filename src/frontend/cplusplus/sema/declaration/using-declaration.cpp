@@ -761,7 +761,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 prior = entity_table.make(Entity::Kind::None, name, scope);
                 entity_table[prior].held_by_template = true;
                 entity_table.bind(scope, name, prior, true);
-                for (EntityIndex f : functions)
+                for (sema::Function f : functions)
                     template_name_functions.append(
                         {.name = prior, .function = function_of(f)});
             } else if (!entity_table[prior].held_by_template) {
@@ -1182,7 +1182,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             function_template_of(declared_or_none(prior))) {
             OwnedArray<sema::Function> functions;
             overload_set(function_or_none(e), functions);
-            for (EntityIndex f : functions) {
+            for (sema::Function f : functions) {
                 bool present = false;
                 for (const TemplateNameFunction &x : template_name_functions)
                     if (x.name == prior && x.function == f) {

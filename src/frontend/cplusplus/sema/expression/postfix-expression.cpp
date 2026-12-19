@@ -3083,7 +3083,7 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
     const OwnedArray<SyntaxElement> &arguments,
     OwnedArray<ExpressionMeaning> &early, ExpressionMeaning &m)
 {
-    for (EntityIndex e : set)
+    for (sema::Function e : set)
         if (!entity_table[e].explicit_object)
             return not_supported_because(n, "over.match.funcs",
                                          "member functions with and without "
