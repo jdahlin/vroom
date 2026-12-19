@@ -288,8 +288,18 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
             first_of_chain = present[0];
         else if (!introduced.empty())
             first_of_chain = introduced[0];
+        /* (a shadowed head holds a name of its own, the base's as its
+           using_shadow_of) */
+        EntityIndex first_templates;
+        if (first_of_chain)
+            first_templates =
+                entity_table[first_of_chain.value()].details().member_templates;
+        if (first_templates &&
+            entity_table[first_templates].details().using_shadow_of)
+            first_templates =
+                entity_table[first_templates].details().using_shadow_of;
         if (own_count || !first_of_chain ||
-            entity_table[first_of_chain.value()].details().member_templates !=
+            first_templates !=
                 entity_table[template_holder.value()].details().member_templates)
             return not_supported_because(
                 n, "namespace.udecl",
@@ -946,17 +956,27 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 last = shadow;
             }
             if (head) {
+                /* (the templates one of the functions already held stay
+                   the class's: a name shadowing that holder, which the new
+                   templates join) */
+                EntityIndex base_holder = index_of(held.value());
+                for (sema::Function f : functions)
+                    if (entity_table[f].details().member_templates) {
+                        base_holder =
+                            entity_table[f].details().member_templates;
+                        break;
+                    }
                 const sema::DeclaredDeclaration templates =
                     new_held_name(name, scope);
                 entity_table.set(entity_table[templates],
-                                 &EntityDetails::using_shadow_of,
-                                 held.value());
+                                 &EntityDetails::using_shadow_of, base_holder);
                 entity_table.set(entity_table[head.value()],
                                  &EntityDetails::member_templates,
                                  templates.index());
-                introduce_member_templates(scope.to_class(),
-                                           function_of(head.value()),
-                                           held.value());
+                if (base_holder != index_of(held.value()))
+                    introduce_member_templates(scope.to_class(),
+                                               function_of(head.value()),
+                                               held.value());
                 entity_table.bind(scope, name, head.value(), true,
                                   declaration_access);
             }

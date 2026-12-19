@@ -11,13 +11,17 @@ struct A {
 struct B {
     template <class T> int f(T *) { return 2; }
 };
-struct P : A, B {
+struct C {
+    int f(int) { return 300; }
+};
+struct P : A, B, C {
     using A::f;
     using B::f;
+    using C::f;
 };
 int main()
 {
     P p;
     int x = 0;
-    return p.f(cancelled) + p.f(&x) == 3 ? 0 : 1;
+    return p.f(cancelled) + p.f(&x) + p.f(7) == 303 ? 0 : 1;
 }
