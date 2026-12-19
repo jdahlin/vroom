@@ -2729,7 +2729,7 @@ Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
     const struct Type &object = type_table[pointer.operand.unqualified()];
     /* (a variant member of an anonymous union: its object's member,
        which the object's value does not list) */
-    const EntityIndex holder = entity_table[p.designator].enclosing;
+    const sema::Scope holder = scope_at(entity_table[p.designator].enclosing);
     if (object.kind != Type::Kind::ClassType ||
         entity_table[p.designator].virtual_ ||
         (entity_table[holder].kind == Entity::Kind::ClassType &&
