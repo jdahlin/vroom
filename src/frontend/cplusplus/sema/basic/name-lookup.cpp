@@ -1431,7 +1431,7 @@ bool SemanticAnalysis::argument_dependent_lookup(
         if (g && granted[g] == granted[g - 1])
             continue;
         const FriendRecord &f = friends[granted[g] - 1];
-        EntityIndex e = f.befriended;
+        EntityIndex e = index_of(f.befriended);
         if (!e || declared_of(e).entity().kind != Entity::Kind::Function ||
             declared_of(e).entity().name != name)
             continue;

@@ -2539,7 +2539,7 @@ bool SemanticAnalysis::accessible_here(sema::Declared member,
     if (friend_function_head.name && !function_state.active)
         for (const FriendRecord &f : friends) {
             /* ([temp.friend]/1: a function template's, by its entity) */
-            EntityIndex named = f.befriended;
+            EntityIndex named = index_of(f.befriended);
             if (!named)
                 named = f.template_entity;
             /* (one not declared before is recorded by its name) */

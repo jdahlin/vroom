@@ -121,7 +121,7 @@ bool SemanticAnalysis::friend_names(const FriendRecord &f,
                             .template_entity == f.template_entity;
     }
     if (f.befriended)
-        return f.befriended == e;
+        return index_of(f.befriended) == e;
     const Entity &x = entity_table[e];
     return x.kind == Entity::Kind::ClassType &&
            friend_names_class(f, x.enclosing, x.name);
@@ -1481,7 +1481,8 @@ AnalysisResult SemanticAnalysis::friend_specialization(sema::Class c,
     VTRY(r, named_specialization(n, n, lead, false, true, named, index, c));
     FriendRecord f;
     f.granting = c;
-    f.befriended = instantiations.at_index(index).specialization;
+    f.befriended =
+        declared_or_none(instantiations.at_index(index).specialization);
     friends.append(f);
     return AnalysisResult::WellFormed;
 }
