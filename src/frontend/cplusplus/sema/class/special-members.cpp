@@ -409,7 +409,7 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
                                        Qualifiers source_cv,
                                        Optional<sema::Field> inherited_field)
 {
-    EntityIndex inherited = index_of(inherited_field);
+    auto inherited = inherited_field;
     /* (copies: a trial may make entities, which moves the table) */
     const bool union_ = c.is_union();
     const bool defaults = kind == ImplicitMember::DefaultConstructor;
