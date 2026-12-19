@@ -78,11 +78,11 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
     case Type::Kind::ClassType: {
         k = r.entity;
         if (!analysis.entity_table[k].details().size) {
-            /* a pointer to an incomplete class names the class's object, which
-               the class's own translation unit defines: declared here */
-            out.storage = Storage::Declared;
-            out.define = false;
-            return;
+            /* [impl.clang] an incomplete class has no definition any
+               translation unit could share: its object is internal, with
+               its name, as a pointer to it */
+            out.storage = Storage::Internal;
+            break;
         }
         d = analysis.dynamic_of(analysis.class_of(k));
         const Entity &x = analysis.entity_table[k];

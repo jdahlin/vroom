@@ -26,7 +26,9 @@ bool CEmitter::typeinfo_internal(TypeIndex t) const
     const struct Type &r = analysis.type_table[t];
     switch (r.kind) {
     case Type::Kind::ClassType:
-        return class_internal(analysis.class_of(r.entity));
+        /* [impl.clang] an incomplete class's is internal too */
+        return class_internal(analysis.class_of(r.entity)) ||
+               !analysis.entity_table[r.entity].details().size;
     case Type::Kind::Enumeration: {
         const Entity &x = analysis.entity_table[r.entity];
         return x.linkage_of_name == Entity::Linkage::Internal ||
