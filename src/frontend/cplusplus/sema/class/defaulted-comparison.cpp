@@ -343,7 +343,7 @@ bool SemanticAnalysis::may_throw_comparison(SemanticIndex node) const
                          .operand();
         if (semantics[callee].kind != SemanticNode::Kind::Entity)
             return true;
-        const Entity &f = entity_table[semantics[callee].entity_a()];
+        const Entity &f = semantics[callee].declared_a().entity();
         if (f.exceptions.allows != ExceptionSpecification::Allowance::None &&
             !type_table[f.type.unqualified()].non_throwing)
             return true;
@@ -643,7 +643,7 @@ bool SemanticAnalysis::calls_non_constexpr(SemanticIndex node) const
                          .operand();
         if (semantics[callee].kind != SemanticNode::Kind::Entity)
             return false;
-        const Entity &f = entity_table[semantics[callee].entity_a()];
+        const Entity &f = semantics[callee].declared_a().entity();
         if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
             !f.instantiation)
             return true;

@@ -1685,10 +1685,10 @@ Constness SemanticAnalysis::evaluate_reference_binding(
     /* (not a reference, whose binding may be dynamic: int &x = ff();) */
     if (semantics[root].kind == SemanticNode::Kind::Entity &&
         semantics[root].as<SemanticNode::Kind::Entity>().entity() &&
-        !entity_table[semantics[root].entity_a()].automatic &&
-        type_table[entity_table[semantics[root].entity_a()].type.unqualified()]
+        !semantics[root].declared_a().entity().automatic &&
+        type_table[semantics[root].declared_a().entity().type.unqualified()]
                 .kind != Type::Kind::LvalueReference &&
-        type_table[entity_table[semantics[root].entity_a()].type.unqualified()]
+        type_table[semantics[root].declared_a().entity().type.unqualified()]
                 .kind != Type::Kind::RvalueReference)
         return Constness::Constant;
     /* the object the reference is bound to: a variable, a subobject of one
@@ -1778,16 +1778,16 @@ Constness SemanticAnalysis::evaluate_reference_binding(
     if (!through_pointer &&
         (r.kind != SemanticNode::Kind::Entity ||
          !r.as<SemanticNode::Kind::Entity>().entity() ||
-         entity_table[r.entity_a()].kind != Entity::Kind::Variable ||
-         type_table[entity_table[r.entity_a()].type.unqualified()].kind ==
+         r.declared_a().entity().kind != Entity::Kind::Variable ||
+         type_table[r.declared_a().entity().type.unqualified()].kind ==
              Type::Kind::LvalueReference ||
-         type_table[entity_table[r.entity_a()].type.unqualified()].kind ==
+         type_table[r.declared_a().entity().type.unqualified()].kind ==
              Type::Kind::RvalueReference))
         return Constness::Unknown;
     /* [expr.const]/13.1 (/11 before C++23): a constant expression's result
        does not refer to an object of automatic storage duration (a local
        variable, a parameter; whose address differs per invocation) */
-    if (!through_pointer && entity_table[r.entity_a()].automatic)
+    if (!through_pointer && r.declared_a().entity().automatic)
         return CONST_NOT_CONSTANT_RULE;
     /* the evaluation: a glvalue designating an object of static storage
        duration, a constant ([expr.const]/13) */
@@ -2331,7 +2331,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             if (!is_object_value(v)) {
                 if (semantics[init].kind == SemanticNode::Kind::Entity &&
                     c_class && !empty_class(*c_class) && !state.potential) {
-                    const Entity &ie = entity_table[semantics[init].entity_a()];
+                    const Entity &ie = semantics[init].declared_a().entity();
                     if (ie.kind == Entity::Kind::Variable && !ie.constexpr_)
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::read_non_constexpr_variable);
@@ -2792,7 +2792,7 @@ bool SemanticAnalysis::captured_reference_outside(
     const SemanticNode x = semantics[node];
     /* (a captured reference's referent is of unknown origin, which
        C++23's P2280R4 allows; a captured object is the object) */
-    if (!entity_table[x.entity_b()].captures_object &&
+    if (!x.declared_b().entity().captures_object &&
         !tokens.files.behavior.has(
             LanguageFeature::UnknownReferencesInConstantExpressions))
         return false;
@@ -2807,14 +2807,13 @@ bool SemanticAnalysis::captured_reference_outside(
     if (semantics[of].kind != SemanticNode::Kind::Entity ||
         !semantics[of].as<SemanticNode::Kind::Entity>().entity())
         return false;
-    const Entity &self = entity_table[semantics[of].entity_a()];
+    const Entity &self = semantics[of].declared_a().entity();
     if (self.kind != Entity::Kind::Variable || self.name ||
         !closure_this(self) ||
-        frame_object(state, declared_of(semantics[of].entity_a())) !=
-            no_frame_object)
+        frame_object(state, semantics[of].declared_a()) != no_frame_object)
         return false;
     const struct Type &member =
-        type_table[entity_table[x.entity_b()].type.unqualified()];
+        type_table[x.declared_b().entity().type.unqualified()];
     return member.kind == Type::Kind::LvalueReference ||
            member.kind == Type::Kind::RvalueReference;
 }
@@ -4213,11 +4212,11 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 SemanticNode::Kind::Member &&
             y.kind == ConstantValue::Kind::Pointer && y.count &&
             place_value(state, target).kind == ConstantValue::Kind::None) {
-            Type::Kind mk =
-                type_table
-                    [entity_table[semantics[assignment_node.left()].entity_b()]
-                         .type.unqualified()]
-                        .kind;
+            Type::Kind mk = type_table[semantics[assignment_node.left()]
+                                           .declared_b()
+                                           .entity()
+                                           .type.unqualified()]
+                                .kind;
             if (mk == Type::Kind::LvalueReference ||
                 mk == Type::Kind::RvalueReference) {
                 place_value(state, target) = y;
@@ -4561,18 +4560,16 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         /* [expr.const]/5.8: a member of a volatile object variable */
         if (semantics[m].kind == SemanticNode::Kind::Entity &&
             semantics[m].as<SemanticNode::Kind::Entity>().entity() &&
-            entity_table[semantics[m].entity_a()].kind ==
-                Entity::Kind::Variable &&
-            entity_table[semantics[m].entity_a()].type.cv().has(cv_volatile) &&
+            semantics[m].declared_a().entity().kind == Entity::Kind::Variable &&
+            semantics[m].declared_a().entity().type.cv().has(cv_volatile) &&
             !state.potential)
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_volatile_object);
         if (semantics[m].type.cv().has(cv_volatile))
             return undefined_value(evaluation_trace, state);
         if (semantics[m].kind == SemanticNode::Kind::Entity &&
             semantics[m].as<SemanticNode::Kind::Entity>().entity()) {
-            const struct Type &rt =
-                type_table[entity_table[semantics[m].entity_a()]
-                               .type.unqualified()];
+            const struct Type &rt = type_table
+                [semantics[m].declared_a().entity().type.unqualified()];
             if ((rt.kind == Type::Kind::LvalueReference ||
                  rt.kind == Type::Kind::RvalueReference) &&
                 rt.operand.cv().has(cv_volatile))
@@ -4584,40 +4581,39 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
     if (!scalar && tk != Type::Kind::Pointer && tk != Type::Kind::ClassType &&
         tk != Type::Kind::PointerToMember)
         return CONST_UNKNOWN;
-    bool lazy_pointer =
-        tk == Type::Kind::Pointer && x.kind == SemanticNode::Kind::Entity &&
-        x.as<SemanticNode::Kind::Entity>().entity() &&
-        entity_table[x.entity_a()].constexpr_ &&
-        entity_table[x.entity_a()].definition &&
-        frame_object(state, declared_of(x.entity_a())) == no_frame_object;
+    bool lazy_pointer = tk == Type::Kind::Pointer &&
+                        x.kind == SemanticNode::Kind::Entity &&
+                        x.as<SemanticNode::Kind::Entity>().entity() &&
+                        x.declared_a().entity().constexpr_ &&
+                        x.declared_a().entity().definition &&
+                        frame_object(state, x.declared_a()) == no_frame_object;
     /* a constexpr reference designates the object it is bound to: the read
        is of that object ([expr.const]/4) */
     bool bound_reference = false;
     if (x.kind == SemanticNode::Kind::Entity &&
         x.as<SemanticNode::Kind::Entity>().entity()) {
         Type::Kind rk =
-            type_table[entity_table[x.entity_a()].type.unqualified()].kind;
+            type_table[x.declared_a().entity().type.unqualified()].kind;
         bound_reference =
-            entity_table[x.entity_a()].kind == Entity::Kind::Variable &&
-            (((entity_table[x.entity_a()].constexpr_ ||
+            x.declared_a().entity().kind == Entity::Kind::Variable &&
+            (((x.declared_a().entity().constexpr_ ||
                potentially_constant_reference(
-                   tokens.files.behavior, entity_table[x.entity_a()],
-                   entity_table[entity_table[x.entity_a()].enclosing])) &&
-              entity_table[x.entity_a()].definition) ||
-             usable_referent(tokens.files.behavior,
-                             entity_table[x.entity_a()])) &&
+                   tokens.files.behavior, x.declared_a().entity(),
+                   entity_table[x.declared_a().entity().enclosing])) &&
+              x.declared_a().entity().definition) ||
+             usable_referent(tokens.files.behavior, x.declared_a().entity())) &&
             (rk == Type::Kind::LvalueReference ||
              rk == Type::Kind::RvalueReference);
     }
     if ((scalar || tk == Type::Kind::Pointer) && !lazy_pointer &&
         !bound_reference && x.kind == SemanticNode::Kind::Entity &&
-        frame_object(state, declared_of(x.entity_a())) == no_frame_object) {
+        frame_object(state, x.declared_a()) == no_frame_object) {
         /* [expr.const]/5.8.1: "a non-volatile glvalue that refers to an
            object that is usable in constant expressions" (a pointer
            variable of the enclosing function, a parameter or a local, is
            one only when constexpr, whose value analysis does not keep:
            unknown) */
-        const Entity &e = entity_table[x.entity_a()];
+        const Entity &e = x.declared_a().entity();
         /* [expr.const]/5.1: `this` (the one variable of no name), "except
            in a constexpr function that is being evaluated as part of E":
            no invocation of the evaluation has it */
@@ -4631,14 +4627,13 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
            not a mutable constinit variable or a weak one) */
         if (e.long_double_value && e.usable != Constness::NotConstant &&
             !e.gnu_flags.has(GnuFlag::Weak)) {
-            v = long_double_value(
-                wide_variable_value(variable_of(x.entity_a())));
+            v = long_double_value(wide_variable_value(x.variable_a()));
             return Constness::Constant;
         }
         if (e.wide_value) {
             v = ConstantValue();
             v.kind = ConstantValue::Kind::Integer;
-            v.integer = wide_variable_value(variable_of(x.entity_a()));
+            v.integer = wide_variable_value(x.variable_a());
             return Constness::Constant;
         }
         /* [basic.life]/7, [expr.const]/5.8: reading a variable during its
@@ -4717,8 +4712,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
     /* [expr.const]/5.8: reading (copying) a non-empty automatic class object
        whose lifetime did not begin within the evaluation */
     if (!scalar && x.kind == SemanticNode::Kind::Entity && !state.potential &&
-        frame_object(state, declared_of(x.entity_a())) == no_frame_object) {
-        const Entity &e = entity_table[x.entity_a()];
+        frame_object(state, x.declared_a()) == no_frame_object) {
+        const Entity &e = x.declared_a().entity();
         QualifiedType et = e.type;
         et = referenced_type(et);
         if (e.automatic_variable() && !e.constexpr_ &&
@@ -4737,9 +4732,9 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         while (semantics[root].kind == SemanticNode::Kind::Member)
             root = semantics[root].as<SemanticNode::Kind::Member>().object();
         if (semantics[root].kind == SemanticNode::Kind::Entity &&
-            frame_object(state, declared_of(semantics[root].entity_a())) ==
+            frame_object(state, semantics[root].declared_a()) ==
                 no_frame_object) {
-            const Entity &e = entity_table[semantics[root].entity_a()];
+            const Entity &e = semantics[root].declared_a().entity();
             if (e.automatic_variable() && !e.constexpr_ &&
                 type_table[e.type.unqualified()].kind == Type::Kind::ClassType)
                 return CONST_NOT_CONSTANT;
@@ -4754,8 +4749,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
        closure's too ([impl.clang] as clang) */
     if (tk == Type::Kind::ClassType && x.kind == SemanticNode::Kind::Entity &&
         x.as<SemanticNode::Kind::Entity>().entity() &&
-        frame_object(state, declared_of(x.entity_a())) == no_frame_object) {
-        const Entity &e = entity_table[x.entity_a()];
+        frame_object(state, x.declared_a()) == no_frame_object) {
+        const Entity &e = x.declared_a().entity();
         const sema::Class c = class_of(x.type);
         if (e.kind == Entity::Kind::Variable && empty_class(c) &&
             copy_reads_nothing(c) &&
@@ -9320,7 +9315,7 @@ bool SemanticAnalysis::constant_p_call(SemanticIndex node) const
     if (semantics[callee].kind != SemanticNode::Kind::Entity)
         return false;
     uint16_t row =
-        entity_table[semantics[callee].entity_a()].details().gnu_builtin_row;
+        semantics[callee].declared_a().entity().details().gnu_builtin_row;
     return row && gnu_builtin_at(row).fold == BuiltinFold::ConstantP;
 }
 
@@ -9416,9 +9411,9 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
             of != object_expression &&
             semantics[of].kind == SemanticNode::Kind::Entity &&
             semantics[of].as<SemanticNode::Kind::Entity>().entity() &&
-            entity_table[semantics[of].entity_a()].kind ==
+            semantics[of].declared_a().entity().kind ==
                 Entity::Kind::Variable &&
-            !entity_table[semantics[of].entity_a()].name;
+            !semantics[of].declared_a().entity().name;
         Constness c = Constness::Constant;
         if (implicit_this) {
         } else if (discarded_indirection(state, object_expression, c)) {
@@ -10871,7 +10866,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                                                uint32_t place)
 {
     const SemanticNode x = semantics[node];
-    const Entity &k = entity_table[x.entity_b()];
+    const Entity &k = x.declared_b().entity();
     Optional<sema::Class> c_entity =
         evaluated_class(entity_table[k.enclosing].type);
     if (c_entity)
@@ -10882,7 +10877,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
        template's member class's, Exponent(int) from using UP::UP in
        llvm-libc's FPStorage<T>) */
     if (k.implicit && k.details().inherited_constructor && !k.definition)
-        analyse_postponed_body(function_of(x.entity_b()));
+        analyse_postponed_body(x.function_b());
     if (k.implicit && !k.details().inherited_constructor) {
         /* [class.default.ctor]/4: the implicit default constructor of a
            class with no members does nothing where its bases' do; one with a
@@ -10893,15 +10888,14 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                 bases_construct_nothing(c_entity.value()))
                 return Constness::Constant;
             if (!k.definition && c_entity)
-                analyse_postponed_body(function_of(x.entity_b()));
-            if (!entity_table[x.entity_b()].definition || !c_entity) {
+                analyse_postponed_body(x.function_b());
+            if (!x.declared_b().entity().definition || !c_entity) {
                 /* [expr.const]/5.3: an implicit default constructor of a class
                    still being defined is undefined here */
-                if (!state.potential &&
-                    !entity_table[x.entity_b()].definition &&
-                    !entity_table[x.entity_b()].details().held_because[0]) {
+                if (!state.potential && !x.declared_b().entity().definition &&
+                    !x.declared_b().entity().details().held_because[0]) {
                     const sema::Class ctor_class =
-                        entity_table[x.entity_b()].enclosing.to_class();
+                        x.declared_b().entity().enclosing.to_class();
                     if (initialized_member &&
                         entity_table[initialized_member].enclosing ==
                             ctor_class)
@@ -10918,8 +10912,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
         } else {
             if (x.as<SemanticNode::Kind::Construct>().arguments_count() != 1 ||
                 !c_entity ||
-                !copy_or_move_constructor(c_entity.value(),
-                                          function_of(x.entity_b())))
+                !copy_or_move_constructor(c_entity.value(), x.function_b()))
                 return CONST_UNKNOWN;
             SemanticIndex argument = semantics.nodes(
                 x.as<SemanticNode::Kind::Construct>().arguments_first())[0];
@@ -10968,10 +10961,10 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
     bool saved = state.zeroed;
     if (x.as<SemanticNode::Kind::Construct>().zeroes_first())
         state.zeroed = true;
-    else if (!entity_table[x.entity_b()].implicit)
+    else if (!x.declared_b().entity().implicit)
         state.zeroed = false;
     Constness c = evaluate_invocation(
-        state, declared_of(x.entity_b()), self,
+        state, x.declared_b(), self,
         x.as<SemanticNode::Kind::Construct>().arguments_first(),
         x.as<SemanticNode::Kind::Construct>().arguments_count(), returned,
         result);

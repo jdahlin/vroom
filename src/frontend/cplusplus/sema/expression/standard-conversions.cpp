@@ -1286,7 +1286,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                         .operand();
                 if (operand &&
                     semantics[operand].kind == SemanticNode::Kind::Entity &&
-                    entity_table[semantics[operand].entity_a()].kind ==
+                    semantics[operand].declared_a().entity().kind ==
                         Entity::Kind::Function)
                     return ill_formed(at, rule, "dcl.init");
             }

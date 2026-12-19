@@ -21,16 +21,14 @@ bool Emitter::discard(SemanticIndex index)
             if (named.kind == Entity::Kind::Variable && !named.automatic &&
                 (named.details().typeinfo_of ||
                  named.linkage_of_name == Entity::Linkage::Internal)) {
-                SymbolIndex symbol =
-                    r.unit.symbol_of(a.declared_of(n.entity_a()));
+                SymbolIndex symbol = r.unit.symbol_of(n.declared_a());
                 if (symbol)
                     r.unit.keep_symbol(symbol);
             }
             /* (and a function template's specialization, used, is
                defined) */
             if (named.kind == Entity::Kind::Function && named.instantiation) {
-                SymbolIndex symbol =
-                    r.unit.symbol_of(a.declared_of(n.entity_a()));
+                SymbolIndex symbol = r.unit.symbol_of(n.declared_a());
                 if (symbol)
                     r.unit.keep_symbol(symbol);
             }
@@ -89,7 +87,7 @@ bool Emitter::discard(SemanticIndex index)
         if (!address_of(n.as<SemanticNode::Kind::Destroy>().object(), x))
             return false;
         Value vtt = subobject_vtt(n.as<SemanticNode::Kind::Destroy>().object());
-        return !*why && destroy(x.at, a.function_of(n.entity_b()), vtt);
+        return !*why && destroy(x.at, n.function_b(), vtt);
     }
     if ((vector(n.type) || wide(n.type) ||
          record(n.type).kind == Type::Kind::Complex) &&

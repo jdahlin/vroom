@@ -55,16 +55,16 @@ bool SemanticAnalysis::decltype_of(const ExpressionMeaning &m, bool named,
         const SemanticNode &n = semantics[m.node];
         if (n.kind == SemanticNode::Kind::Entity &&
             n.as<SemanticNode::Kind::Entity>().entity()) {
-            type = entity_table[n.entity_a()].type;
+            type = n.declared_a().entity().type;
             /* a class template-parameter's name: its declared type, not
                its object's const one ([temp.param]/8) */
-            if (entity_table[n.entity_a()].details().template_parameter_object)
+            if (n.declared_a().entity().details().template_parameter_object)
                 type = QualifiedType::make(type.unqualified(), cv_none);
             return true;
         }
         if (n.kind == SemanticNode::Kind::Member &&
             n.as<SemanticNode::Kind::Member>().member()) {
-            type = entity_table[n.entity_b()].type;
+            type = n.declared_b().entity().type;
             return true;
         }
         /* [expr.ref]/4: a static member named through an object, e.g.

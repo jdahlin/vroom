@@ -532,8 +532,7 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
     /* (the guard is this unit's own: local-exec unless the output needs
        more, as the object) */
     ThreadAccess access;
-    if (!r.unit.thread_access(a.declared_of(n.entity_a()), &access) ||
-        access.wrapper)
+    if (!r.unit.thread_access(n.declared_a(), &access) || access.wrapper)
         return refuse("a thread-local static without a symbol");
     Place guard = {.address = b->thread_address(g.guard, access.model),
                    .scalar = Scalar::U8,
@@ -542,8 +541,8 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
     b->branch_if(truth(b->load(guard), Scalar::U8), done, unmade);
     b->place(unmade);
     Value object = b->thread_address(object_symbol, access.model);
-    if (!static_object(a.variable_of(n.entity_a()), declared.initializer(), g,
-                       object, {}, constant, destructor, s))
+    if (!static_object(n.variable_a(), declared.initializer(), g, object, {},
+                       constant, destructor, s))
         return false;
     b->store(guard, b->integer(vir::Type::I32, 1));
     b->branch(done);
@@ -577,7 +576,7 @@ bool Emitter::guarded_static(const SemanticNode &n)
     bool per_thread = x.c11_thread_local || x.cxx_thread_local;
     if (!guard_of(n.entity_a(), &g))
         return refuse("a static local without a guard");
-    SymbolIndex object_symbol = r.unit.symbol_of(a.declared_of(n.entity_a()));
+    SymbolIndex object_symbol = r.unit.symbol_of(n.declared_a());
     if (!object_symbol)
         return refuse("a static local without a symbol");
     /* (a local static's reference members extend nothing) */
@@ -607,8 +606,8 @@ bool Emitter::guarded_static(const SemanticNode &n)
     Value aborted;
     if (r.exceptions && g.abort)
         aborted = guard;
-    if (!static_object(a.variable_of(n.entity_a()), declared.initializer(), g,
-                       object, aborted, constant, destructor, s))
+    if (!static_object(n.variable_a(), declared.initializer(), g, object,
+                       aborted, constant, destructor, s))
         return false;
     Signature release;
     release.parameter(Scalar::Ptr);
@@ -653,7 +652,7 @@ bool Emitter::declaration(const SemanticNode &n)
     const Entity &x = a.entity_table[n.entity_a()];
     if (!x.automatic_variable() || !x.details().gnu_cleanup)
         return true;
-    return attribute_cleanup(a.variable_of(n.entity_a()),
+    return attribute_cleanup(n.variable_a(),
                              a.function_of(x.details().gnu_cleanup));
 }
 
@@ -686,7 +685,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
             return refuse("a variable with a cleanup attribute");
         if (declared.initializer())
             return refuse("an initialized variable length array");
-        return variable_array(a.variable_of(n.entity_a()), x.type);
+        return variable_array(n.variable_a(), x.type);
     }
     if (a.has_variable_bound(x.type) && !evaluate_bounds(x.type))
         return false;
