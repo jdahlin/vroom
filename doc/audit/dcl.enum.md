@@ -55,7 +55,7 @@ on main since this audit started.
 | /9 | layout-compatible enumerations | **0** | 1 | ok (through `__is_layout_compatible`) |
 | /10 | integral promotion, no conversion to/from a scoped enum | 3 | 5 | ok |
 | /11 | scopes of names, class member access | 2 | 6 | 3 refused: not-in-scope names hit "[basic.lookup.unqual] not implemented" and a class-scope enum name "kept as tokens" |
-| enum.udecl/1 | standard; clang ([impl.clang], CWG2621); refused: names not resolvable at the definition, member alias templates (below) | not dependent, reachable enum-specifier | 4 | 3 | dependent type accepted; incomplete enum refused |
+| enum.udecl/1 | not dependent, reachable enum-specifier | 4 | 3 | dependent type accepted; incomplete enum refused |
 | /2 | enumerators as by using-declarations | 3 | 2 | block scope ok; namespace-qualified `using enum N::E` refused ([dcl.type.elab]) |
 | /3 (note) | in class scope: members, found by member lookup | **0** | 1 | **refused** in class scope (class-specifier.cpp:1711) |
 | /4 (note) | two using enums with one name conflict | **0** | 1 | refused |
