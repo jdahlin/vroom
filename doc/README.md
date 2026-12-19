@@ -11,6 +11,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [PLAN-build.md](PLAN-build.md): vbuild: a Ninja replacement that knows it is compiling
 - [PLAN-builtins.md](PLAN-builtins.md): Builtin coverage for C and C++
 - [PLAN-cxx-emit.md](PLAN-cxx-emit.md): Plan: the unit layer of the C++ front end (steps U0-U6)
+- [PLAN-cxx-coroutines.md](PLAN-cxx-coroutines.md): Plan: coroutine lowering (steps CO0-CO7)
 - [PLAN-cxx-parse.md](PLAN-cxx-parse.md): The C++ parser, written against the standard
 - [PLAN-cxx-sema.md](PLAN-cxx-sema.md): From the C++ syntax tree to code: semantics and lowering
 - [PLAN-cxx-snapshot.md](PLAN-cxx-snapshot.md): PLAN-cxx-snapshot: analysed C++ headers once per build, not once per TU
