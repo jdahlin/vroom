@@ -2589,7 +2589,7 @@ bool SemanticAnalysis::accessible_here(sema::Declared member,
                                 .template_entity;
             for (const FunctionTemplate &f : function_templates)
                 if (f.entity == t && f.friend_class) {
-                    for (EntityIndex here = f.friend_class;
+                    for (EntityIndex here = index_of(f.friend_class);
                          !is_namespace(declared_or_none(here));
                          here = entity_table[here].enclosing) {
                         if (friend_naming(here, as_member_of))

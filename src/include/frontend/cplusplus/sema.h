@@ -9211,7 +9211,7 @@ class SemanticAnalysis
        template */
     struct FunctionTemplate {
         EntityIndex entity = 0, name = 0;
-        EntityIndex friend_class = 0;
+        Optional<sema::Class> friend_class;
         bool hidden_friend = false;
         /* declared with an enable_if condition that was not analysed */
         bool unanalysed_enable_if = false;

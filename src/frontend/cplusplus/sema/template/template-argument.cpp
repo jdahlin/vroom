@@ -516,7 +516,7 @@ EntityIndex
 SemanticAnalysis::template_lexical_outer(const FunctionTemplate &ft) const
 {
     if (ft.friend_class)
-        return ft.friend_class;
+        return index_of(ft.friend_class);
     return entity_table[ft.entity].enclosing;
 }
 

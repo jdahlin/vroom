@@ -163,7 +163,7 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
             r = constructor_specifiers(first_element(d_syntax.elements(d_skip)),
                                        s);
         } else if (specifiers) {
-            ScopedValue friend_ok(friend_allowed, ft.friend_class != 0);
+            ScopedValue friend_ok(friend_allowed, ft.friend_class.has_value());
             ScopedValue explicit_ok(explicit_allowed,
                                     explicit_allowed || conversion);
             r = decl_specifier_seq(first_element(d_syntax.elements(d_skip)), s,
@@ -221,7 +221,7 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
                 friend_definitions.append(
                     {.definition = ft.definition,
                      .function = function_of(index_of(e)),
-                     .granting = class_of(ft.friend_class)});
+                     .granting = ft.friend_class.value()});
             }
         }
         /* [dcl.fct.def.delete]/2: a specialization of a deleted template
@@ -661,7 +661,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
             ft.definition, true, type,
             function_or_none(instantiations.at_index(index).specialization));
     } else {
-        ScopedValue saved_friend(friend_allowed, ft.friend_class != 0);
+        ScopedValue saved_friend(friend_allowed, ft.friend_class.has_value());
         /* (its declarator again, in the template's context, as when the
            declaration was substituted) */
         ScopedValue<Optional<sema::Scope>> access(

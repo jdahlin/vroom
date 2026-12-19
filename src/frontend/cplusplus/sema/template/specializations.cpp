@@ -1140,7 +1140,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
         template_arguments.append(argument);
     sema::Scope scope = declaring_scope(ft.entity);
     if (ft.friend_class)
-        scope = scope_at(ft.friend_class);
+        scope = ft.friend_class.value().scope();
     record.scope = new_block_scope(scope);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(ft.first_parameter, count)))
