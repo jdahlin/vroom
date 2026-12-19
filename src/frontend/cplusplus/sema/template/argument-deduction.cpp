@@ -29,6 +29,15 @@ bool SemanticAnalysis::deduces_noexcept(QualifiedType p,
    type without it ([conv.fctptr]/1); none (bits 0) for any other type */
 QualifiedType SemanticAnalysis::throwing_function_pointer(QualifiedType a)
 {
+    /* ([conv.fctptr]/2: a pointer to member function the same) */
+    const struct Type &named = type_table[a.unqualified()];
+    if (named.kind == Type::Kind::PointerToMember && !named.bound) {
+        const QualifiedType g = with_non_throwing(named.operand, false);
+        if (g == named.operand)
+            return {};
+        return QualifiedType::make(
+            type_table.pointer_to_member(named.entity, g), a.cv());
+    }
     const Optional<sema::PointerType> pointer = as_pointer_type(a);
     if (!pointer)
         return {};
@@ -1117,6 +1126,16 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
             return false;
         x = table[x.unqualified()].operand;
         y = table[y.unqualified()].operand;
+        /* (the cv-qualifier and ref-qualifier of a member function are
+           part of its type: only noexcept converts, [conv.fctptr]) */
+        if (xk == Type::Kind::PointerToMember &&
+            table[x.unqualified()].kind == Type::Kind::Function &&
+            table[y.unqualified()].kind == Type::Kind::Function &&
+            (table[x.unqualified()].function_cv !=
+                 table[y.unqualified()].function_cv ||
+             table[x.unqualified()].function_ref !=
+                 table[y.unqualified()].function_ref))
+            return false;
         /* (nor a pointer to a data member into one to a member function:
            [conv.mem]) */
         if (xk == Type::Kind::PointerToMember &&
