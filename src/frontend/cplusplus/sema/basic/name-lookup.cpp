@@ -369,7 +369,8 @@ SemanticAnalysis::renamed_parameter(Optional<sema::Class> s_class,
             continue;
         bool class_parameter = false;
         for (uint32_t i = 0; i < d.parameter_count; i++)
-            if (declared_of(template_parameter_entities[d.class_parameters + i])
+            if (template_parameter_entities[d.class_parameters + i]
+                    .value()
                     .name() == name)
                 class_parameter = true;
         if (class_parameter || !scope_at(s).bound(name))

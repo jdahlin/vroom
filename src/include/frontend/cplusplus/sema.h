@@ -9406,7 +9406,7 @@ class SemanticAnalysis
        none, so that the template's own declarator cannot use its value;
        its type the parameter's); and its type-parameter or
        parameter-declaration, for its default template-argument */
-    OwnedArray<EntityIndex> template_parameter_entities;
+    OwnedArray<Optional<sema::Declared>> template_parameter_entities;
     /* r's run of them: template_parameter_entities[r.first_parameter ..
        + r.parameter_count), checked */
     template <typename Record>
@@ -9422,9 +9422,9 @@ class SemanticAnalysis
     OwnedArray<uint32_t> parameter_slot_next;
     void set_template_parameter_entity(uint32_t slot, EntityIndex e)
     {
-        if (template_parameter_entities[slot] == e)
+        if (template_parameter_entities[slot] == declared_or_none(e))
             return;
-        template_parameter_entities[slot] = e;
+        template_parameter_entities[slot] = declared_or_none(e);
         while (parameter_slot_of_entity.size() <= e.index())
             parameter_slot_of_entity.append(0);
         while (parameter_slot_next.size() <= slot)

@@ -233,8 +233,8 @@ bool SemanticAnalysis::template_id_argument_types(
     if (group.size() == 1) {
         const FunctionTemplate &t = function_templates[group[0]];
         bool pack = false;
-        for (EntityIndex p : template_parameters_of(t))
-            if (template_parameter_entity_is_pack(declared_of(p)))
+        for (Optional<sema::Declared> p : template_parameters_of(t))
+            if (template_parameter_entity_is_pack(declared_of(index_of(p))))
                 pack = true;
         one_specialization = !pack && specified.size() == t.parameter_count;
     }

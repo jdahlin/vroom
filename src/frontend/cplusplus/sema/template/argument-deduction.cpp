@@ -302,7 +302,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                                               y.first_parameter, fixed))
                     return false;
                 for (uint32_t j = fixed; j < y.parameter_count; j++) {
-                    EntityIndex pe =
+                    Optional<sema::Declared> pe =
                         template_parameter_entities[y.first_parameter + j];
                     if (entity_table[pe].kind != Entity::Kind::TypedefName)
                         return false;

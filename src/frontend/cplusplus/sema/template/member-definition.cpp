@@ -1021,7 +1021,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
                           "temp.expl.spec");
     for (uint32_t i = 0; i < mine_count; i++)
         if (!argument_is_parameter(
-                mine[i], declared_of(template_parameter_entities[first + i])))
+                mine[i], template_parameter_entities[first + i].value()))
             return not_supported_because(n, "temp.mem.func",
                                          "a member definition whose class "
                                          "arguments are not its parameters");
@@ -1477,7 +1477,8 @@ void SemanticAnalysis::record_renamed_parameters(
         template_parameter_entities.run(o.first_parameter, of.parameter_count);
     auto arguments = template_arguments.run(first, of.parameter_count);
     for (uint32_t i = 0; i < of.parameter_count; i++)
-        bind_template_argument(scope, declared_of(parameters[i]), arguments[i]);
+        bind_template_argument(scope, declared_of(index_of(parameters[i])),
+                               arguments[i]);
     renamed_member_definitions.append({.definition = o.definition,
                                        .member_of = x.specialization,
                                        .names = scope,
@@ -1636,7 +1637,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         template_parameter_entities.run(names, of.parameter_count);
     auto arguments = template_arguments.run(first, of.parameter_count);
     for (uint32_t i = 0; i < of.parameter_count; i++)
-        bind_template_argument(scope, declared_of(parameters[i]), arguments[i]);
+        bind_template_argument(scope, declared_of(index_of(parameters[i])),
+                               arguments[i]);
     /* a parameter the class's declaration left unnamed: the class's
        members see the class template's names, so the definition's name of it
        is bound there ([temp.local], [basic.scope.temp]) */
@@ -1649,7 +1651,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
             !entity_table.find(x.specialization, mine))
             bind_template_argument(
                 scope_at(x.specialization),
-                declared_of(template_parameter_entities[names + i]),
+                template_parameter_entities[names + i].value(),
                 template_arguments[first + i]);
     }
     /* (the qualifier's outer class templates' parameters, as bound for
@@ -1672,8 +1674,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         for (uint32_t i = 0; i < oof.parameter_count; i++)
             bind_template_argument(
                 scope,
-                declared_of(
-                    template_parameter_entities[outer.first_parameter + i]),
+                declared_of(index_of(
+                    template_parameter_entities[outer.first_parameter + i])),
                 template_arguments[ofirst + i]);
     }
     InstantiationContext context;
@@ -1983,7 +1985,8 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
                                              refusals_before);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(first, parameters.size())))
-        if (!argument_is_parameter(arguments[i], declared_of(parameter)))
+        if (!argument_is_parameter(arguments[i],
+                                   declared_of(index_of(parameter))))
             return member_definition_unsupported(o.declaration, recorded,
                                                  refusals_before);
     if (parameter_names_after_declarator(o.definition, declarator_name + 1,
@@ -2133,7 +2136,7 @@ void SemanticAnalysis::bind_renamed_parameters(const FunctionTemplate &f,
         for (uint32_t i = 0; i < x.argument_count; i++)
             bind_template_argument(
                 scope_at(x.scope),
-                declared_of(template_parameter_entities[first + i]),
+                template_parameter_entities[first + i].value(),
                 template_arguments[x.first_argument + i]);
     }
 }
@@ -2435,10 +2438,10 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         }
         for (uint32_t i = 0; od.first_parameter && i < oof.parameter_count;
              i++) {
-            EntityIndex pe =
+            Optional<sema::Declared> pe =
                 template_parameter_entities[od.first_parameter + i];
             if (!entity_table.find(scope, entity_table[pe].name))
-                bind_template_argument(scope, declared_of(pe),
+                bind_template_argument(scope, declared_of(index_of(pe)),
                                        template_arguments[ofirst + i]);
         }
     }

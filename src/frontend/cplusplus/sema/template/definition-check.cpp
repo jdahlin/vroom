@@ -723,7 +723,7 @@ void SemanticAnalysis::class_template_definition_checks(
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(first, count))) {
         packs = packs || template_parameter_is_pack(first + i);
-        EntityIndex p = parameter;
+        Optional<sema::Declared> p = parameter;
         if (p)
             parameters.append(entity_table[p].name);
     }
@@ -1034,7 +1034,7 @@ void SemanticAnalysis::value_parameter_names(
          enumerate(template_parameter_entities.run(first_parameter, count))) {
         if (template_parameter_is_pack(first_parameter + i))
             continue;
-        EntityIndex p = parameter;
+        Optional<sema::Declared> p = parameter;
         if (!p || entity_table[p].kind != Entity::Kind::None)
             continue;
         switch (type_table[entity_table[p].type.unqualified()].kind) {
@@ -1067,10 +1067,10 @@ void SemanticAnalysis::template_template_argument_counts(SyntaxRef n,
         return;
     OwnedArray<EntityIndex> templates;
     for (uint32_t i = 0; i < count; i++) {
-        EntityIndex p = template_parameter_entities[first + i];
+        Optional<sema::Declared> p = template_parameter_entities[first + i];
         if (entity_table[p].kind == Entity::Kind::TemplateEntity &&
             entity_table[p].template_record && entity_table[p].name)
-            templates.append(p);
+            templates.append(index_of(p));
     }
     if (templates.empty())
         return;

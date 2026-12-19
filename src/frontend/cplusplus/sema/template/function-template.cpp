@@ -306,7 +306,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     if (m.literal_operator) {
         EntityIndex tp = {};
         if (parameters.size() == 1)
-            tp = template_parameter_entities[first];
+            tp = index_of(template_parameter_entities[first]);
         bool char_pack =
             tp && template_parameter_is_pack(first) &&
             entity_table[tp].kind == Entity::Kind::None &&

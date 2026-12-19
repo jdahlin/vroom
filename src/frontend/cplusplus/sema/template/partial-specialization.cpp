@@ -358,7 +358,7 @@ bool SemanticAnalysis::permuted_arguments(
         for (uint32_t j = 0; j < count && !found; j++)
             if (argument_is_parameter(
                     arguments[i],
-                    declared_of(template_parameter_entities[first + j]))) {
+                    template_parameter_entities[first + j].value())) {
                 if (seen & (1u << j))
                     return false;
                 seen |= 1u << j;
@@ -386,7 +386,8 @@ bool SemanticAnalysis::primary_arguments(
         return false;
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(first, count)))
-        if (!argument_is_parameter(arguments[i], declared_of(parameter)))
+        if (!argument_is_parameter(arguments[i],
+                                   declared_of(index_of(parameter))))
             return false;
     if (!template_head_constrained(n))
         return true;
@@ -1270,7 +1271,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
     const sema::ScopeDeclaration scope =
         new_block_scope(declaring_scope(s.entity));
     for (uint32_t i = 0; i < s.parameter_count; i++)
-        bind_template_argument(scope, declared_of(template_parameters_of(s)[i]),
+        bind_template_argument(scope, template_parameters_of(s)[i].value(),
                                deduced[i]);
     SubstitutionMark mark = mark_substitution();
     OwnedArray<TemplateArgument> again;
@@ -1648,14 +1649,14 @@ AnalysisResult SemanticAnalysis::matching_pattern(
            is no competing partial specialization, substitution alone can
            decide the non-deduced context ([temp.class.spec.match]/2). */
         for (uint32_t i = 0; i < s.parameter_count; i++) {
-            EntityIndex parameter = template_parameters_of(s)[i];
-            if (!template_template_parameter(declared_of(parameter)))
+            Optional<sema::Declared> parameter = template_parameters_of(s)[i];
+            if (!template_template_parameter(declared_of(index_of(parameter))))
                 continue;
             bool direct = false;
             for (const TemplateArgument &a :
                  template_arguments.run(s.first_pattern, s.pattern_count)) {
                 if (a.kind == TemplateArgument::KindT::TemplateName &&
-                    a.template_entity == parameter)
+                    a.template_entity == index_of(parameter))
                     direct = true;
             }
             if (partial_count > 1 || !direct)
@@ -1691,7 +1692,7 @@ AnalysisResult SemanticAnalysis::matching_pattern(
         for (uint32_t i = 0; i < s.parameter_count; i++) {
             if (set[i])
                 continue;
-            if (template_parameter_pack(template_parameters_of(s)[i]))
+            if (template_parameter_pack(index_of(template_parameters_of(s)[i])))
                 unset_pack = true;
             else
                 undeduced = true;

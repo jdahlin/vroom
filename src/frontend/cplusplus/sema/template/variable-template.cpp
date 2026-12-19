@@ -210,9 +210,11 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         if (vt && function_templates[vt].parameter_count == parameters.size())
             for (uint32_t i = 0; i < parameters.size(); i++)
                 for (uint32_t j = 0; j < parameters.size(); j++) {
-                    EntityIndex mine = template_parameter_entities[first + i];
-                    EntityIndex theirs = template_parameter_entities
-                        [function_templates[vt].first_parameter + j];
+                    Optional<sema::Declared> mine =
+                        template_parameter_entities[first + i];
+                    Optional<sema::Declared> theirs =
+                        template_parameter_entities
+                            [function_templates[vt].first_parameter + j];
                     if (i != j && mine && theirs && entity_table[mine].name &&
                         entity_table[mine].name == entity_table[theirs].name)
                         permuted = true;
@@ -376,7 +378,8 @@ SemanticAnalysis::written_variable_type(SyntaxRef d, uint32_t first,
             return WrittenVariableType::Other;
         bool parameter = false;
         for (uint32_t i = 0; i < count; i++)
-            if (EntityIndex e = template_parameter_entities[first + i];
+            if (Optional<sema::Declared> e =
+                    template_parameter_entities[first + i];
                 e && entity_table[e].name == tokens.identifier(x.token()))
                 parameter = true;
         if (!parameter)
@@ -603,7 +606,7 @@ AnalysisResult SemanticAnalysis::instantiate_variable(
             new_block_scope(declaring_scope(ft.entity));
         for (uint32_t i = 0; i < definition.parameter_count; i++)
             bind_template_argument(
-                bound, declared_of(template_parameters_of(definition)[i]),
+                bound, template_parameters_of(definition)[i].value(),
                 deduced[i]);
         instantiations.at_index(index).scope = bound;
         instantiations.at_index(index).pattern = pattern;

@@ -707,7 +707,7 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
             if (!template_parameter_form(parameter_node, form))
                 unknown = true;
             else if (dependent_types && form.template_template) {
-                EntityIndex pe = template_parameters_of(t)[i];
+                Optional<sema::Declared> pe = template_parameters_of(t)[i];
                 /* [temp.deduct.type]/8: TT<A> is compared with the other's
                    parameter where that is a template parameter alone or
                    itself a specialization */
@@ -715,7 +715,8 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
                 if (x == f)
                     other = g;
                 for (uint32_t k = 0; k < d.parameter_count; k++)
-                    if (may_name_template(types_of[k], template_name_of(pe)) &&
+                    if (may_name_template(types_of[k],
+                                          template_name_of(index_of(pe))) &&
                         (f_reversed || g_reversed ||
                          (!template_parameter_alone(other, k) &&
                           !template_specialization_parameter(other, k))))
@@ -727,7 +728,8 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
                     !member_of_unknown_specialization(d.operand))
                     template_used =
                         template_used ||
-                        may_name_template(d.operand, template_name_of(pe));
+                        may_name_template(d.operand,
+                                          template_name_of(index_of(pe)));
                 if (template_used)
                     unknown = true;
             } else if (dependent_types && !form.type && form.pack)
@@ -965,7 +967,7 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
     sema::Scope scope = declaring_scope(ft.entity);
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        EntityIndex p = template_parameters_of(ft)[i];
+        Optional<sema::Declared> p = template_parameters_of(ft)[i];
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
@@ -1234,7 +1236,8 @@ void SemanticAnalysis::concept_atoms(TemplateRef ct,
     const FunctionTemplate c = function_templates[ct];
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < c.parameter_count && i < arguments.size(); i++) {
-        EntityIndex p = template_parameter_entities[c.first_parameter + i];
+        Optional<sema::Declared> p =
+            template_parameter_entities[c.first_parameter + i];
         env.append(ConstraintBinding{.name = entity_table[p].name,
                                      .value = arguments[i]});
     }
@@ -1405,7 +1408,7 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
     sema::Scope scope = declaring_scope(ft.entity);
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        EntityIndex p = template_parameters_of(ft)[i];
+        Optional<sema::Declared> p = template_parameters_of(ft)[i];
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }

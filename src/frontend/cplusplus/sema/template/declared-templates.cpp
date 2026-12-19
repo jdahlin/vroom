@@ -764,7 +764,7 @@ uint32_t SemanticAnalysis::own_type_parameter_position(QualifiedType t,
         return UINT32_MAX;
     EntityIndex q = record.entity;
     for (size_t k = first; k < template_parameter_entities.size(); k++)
-        if (template_parameter_entities[k] == q &&
+        if (index_of(template_parameter_entities[k]) == q &&
             entity_table[q].enclosing == scope)
             return static_cast<uint32_t>(entity_table[q].value);
     return UINT32_MAX;
@@ -813,7 +813,7 @@ AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
        which have no declarator); a reference (auto &) is not followed */
     for (uint32_t k = 0; k < record.parameter_count; k++) {
         TemplateParameterParts y;
-        EntityIndex inner_parameter =
+        Optional<sema::Declared> inner_parameter =
             template_parameter_entities[record.first_parameter + k];
         QualifiedType inner_type = entity_table[inner_parameter].type;
         Type::Kind inner_kind = type_table[inner_type.unqualified()].kind;
@@ -866,7 +866,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
        (declared as it is met, so that a later parameter's type can use
        it) come after them */
     for (auto parameter : parameters) {
-        template_parameter_entities.append(0);
+        template_parameter_entities.append({});
         template_parameter_nodes.append(parameter);
         template_parameter_default_names.append(first);
     }
@@ -1124,7 +1124,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
         return AnalysisResult::WellFormed;
     index = function_templates.size();
     for (size_t i = 0; i < parameters.size(); i++) {
-        EntityIndex e = template_parameter_entities[first + i];
+        Optional<sema::Declared> e = template_parameter_entities[first + i];
         if (entity_table[e].kind != Entity::Kind::TemplateEntity)
             entity_table[e].template_record = TemplateRef::at(index);
     }
@@ -2267,7 +2267,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                         TemplateArgument v;
                         v.kind = TemplateArgument::KindT::Pack;
                         v.template_entity =
-                            template_parameter_entities[own - 1];
+                            index_of(template_parameter_entities[own - 1]);
                         v.value = entity_table[v.template_entity].value;
                         v.count = UINT32_MAX;
                         arguments.append(make_pack({&v, 1}));
@@ -2280,7 +2280,8 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                             "before the pack");
                     TemplateArgument v;
                     v.kind = TemplateArgument::KindT::Pack;
-                    v.template_entity = template_parameter_entities[own - 1];
+                    v.template_entity =
+                        index_of(template_parameter_entities[own - 1]);
                     v.value = entity_table[v.template_entity].value;
                     v.count = UINT32_MAX;
                     elements.append(v);
@@ -2572,14 +2573,14 @@ bool SemanticAnalysis::equivalent_template(const FunctionTemplate &f,
     if (!deduce_type(entity_table[f.entity].type, type, values, set, true))
         return false;
     for (uint32_t i = 0; i < count; i++) {
-        EntityIndex pe = template_parameter_entities[first + i];
+        Optional<sema::Declared> pe = template_parameter_entities[first + i];
         if (!set[i])
             continue;
         if (entity_table[pe].kind == Entity::Kind::TemplateEntity &&
             !template_parameter_is_pack(first + i)) {
             /* a template template-parameter: f's names n's own */
             if (values[i].kind != TemplateArgument::KindT::TemplateName ||
-                values[i].value != pe.index())
+                values[i].value != index_of(pe).index())
                 return false;
         } else if (template_parameter_is_pack(first + i)) {
             if (values[i].kind == TemplateArgument::KindT::Type) {
@@ -2592,7 +2593,8 @@ bool SemanticAnalysis::equivalent_template(const FunctionTemplate &f,
                     return false;
                 const TemplateArgument &el = pack_arguments[values[i].value];
                 if (el.kind != TemplateArgument::KindT::Pack ||
-                    el.count != UINT32_MAX || el.template_entity != pe)
+                    el.count != UINT32_MAX ||
+                    el.template_entity != index_of(pe))
                     return false;
             }
         } else if ((f.friend_class || friend_allowed || !both_defined) &&
@@ -2602,7 +2604,7 @@ bool SemanticAnalysis::equivalent_template(const FunctionTemplate &f,
             /* a friend template's non-type parameter: the argument is the
                parameter itself, value-dependent (elsewhere the equivalence
                of such templates is not claimed) */
-            if (values[i].template_entity != pe)
+            if (values[i].template_entity != index_of(pe))
                 return false;
         } else if (entity_table[pe].kind != Entity::Kind::TypedefName ||
                    !(values[i].type == entity_table[pe].type)) {
@@ -2771,7 +2773,7 @@ SemanticAnalysis::new_template(uint32_t name, sema::Scope outer, SyntaxRef n,
     if (index != function_templates.size()) {
         index = function_templates.size();
         for (auto &parameter : template_parameter_entities.run(first, count)) {
-            EntityIndex e = parameter;
+            Optional<sema::Declared> e = parameter;
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }

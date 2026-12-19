@@ -668,7 +668,7 @@ bool SemanticAnalysis::names_template_argument(sema::Class c, uint32_t name,
     if (record.pattern)
         of = TemplateRef::from_number(record.pattern);
     const FunctionTemplate &t = function_templates[of];
-    for (EntityIndex parameter : template_parameters_of(t))
+    for (Optional<sema::Declared> parameter : template_parameters_of(t))
         if (entity_table[parameter].name == name)
             return true;
     return false;

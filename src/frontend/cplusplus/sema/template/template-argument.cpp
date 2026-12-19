@@ -331,13 +331,15 @@ SemanticAnalysis::argument_scope(uint32_t first, uint32_t count,
     }
     const sema::ScopeDeclaration scope = new_block_scope(scope_at(outer));
     for (uint32_t i = 0; i < count; i++) {
-        EntityIndex parameter = template_parameter_entities[first + i];
+        Optional<sema::Declared> parameter =
+            template_parameter_entities[first + i];
         if (!forwarded.empty() && forwarded[i]) {
             entity_table.bind(scope, entity_table[parameter].name,
                               forwarded[i]);
             continue;
         }
-        bind_template_argument(scope, declared_of(parameter), arguments[i]);
+        bind_template_argument(scope, declared_of(index_of(parameter)),
+                               arguments[i]);
     }
     if (shared) {
         /* (found again: binding the arguments may have grown the table) */
@@ -903,7 +905,8 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     TemplateArgument &out, uint32_t pack_element)
 {
     const FunctionTemplate ft = function_templates[template_index];
-    EntityIndex p = template_parameter_entities[ft.first_parameter + position];
+    Optional<sema::Declared> p =
+        template_parameter_entities[ft.first_parameter + position];
     out = TemplateArgument();
     /* (a lambda-expression in the argument, analysed to deduce a
        placeholder and again to initialize, is one closure type) */
@@ -911,8 +914,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if (written.is(SyntaxKind::LambdaExpression))
         closures.keep(written.index());
     if (entity_table[p].kind == Entity::Kind::TemplateEntity)
-        return template_template_argument(at, template_name_of(p), written, out,
-                                          template_index, position, before);
+        return template_template_argument(at, template_name_of(index_of(p)),
+                                          written, out, template_index,
+                                          position, before);
     if (entity_table[p].kind == Entity::Kind::TypedefName) {
         if (written.is(SyntaxKind::QualifiedId)) {
             TypeIndex qt = 0;
