@@ -5388,7 +5388,7 @@ class SemanticAnalysis
        template's own parameter of the same position */
     struct OuterParameter {
         EntityIndex parameter = 0;
-        EntityIndex stand_in = 0;
+        Optional<sema::Declared> stand_in;
         TypeIndex type = 0;
     };
     OwnedArray<OuterParameter> outer_parameters;
@@ -8194,7 +8194,7 @@ class SemanticAnalysis
        member function template ([temp.mem]/1): member_reference's object
        and the held name it found, with the template arguments as written,
        for member_template_call to deduce from the arguments */
-    EntityIndex member_template_name = 0;
+    Optional<sema::Declared> member_template_name;
     ExpressionMeaning member_template_object;
     /* x.B::f<T>(): the object's class, whose member naming B it is for
        access ([class.access.base]/5); 0 when not qualified */

@@ -957,7 +957,7 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
                 stand.stand_in = new_typedef(0, global_scope());
                 entity_table[stand.stand_in].value = entity_table[pe].value;
                 stand.type = type_table.of_entity(Type::Kind::TemplateParameter,
-                                                  stand.stand_in);
+                                                  index_of(stand.stand_in));
                 outer_parameters.append(stand);
             }
             type = QualifiedType::make(stand.type, cv_none);
