@@ -847,7 +847,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
                           "function, and the invocation is ill-formed",
                           "over.match.viable");
     const OverloadCandidate &k = candidates[chosen];
-    Optional<sema::Declared> f = declared_or_none(k.function);
+    Optional<sema::Declared> f = declared_or_none(k.function.value());
     if (k.template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated (a candidate's declaration only was) */

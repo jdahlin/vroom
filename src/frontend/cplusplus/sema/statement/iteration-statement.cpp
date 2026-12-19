@@ -241,7 +241,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                      best_viable_function(n, candidates, none_value, early,
                                           best, none_value, true, none_value));
             Optional<sema::Declared> selected =
-                declared_or_none(candidates[best].function);
+                declared_or_none(candidates[best].function.value());
             if (candidates[best].template_index) {
                 const FunctionTemplate ft =
                     function_templates[candidates[best].template_index];

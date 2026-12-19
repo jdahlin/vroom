@@ -3855,7 +3855,7 @@ AnalysisResult SemanticAnalysis::template_candidates(
         if (failed)
             continue;
         OverloadCandidate c;
-        c.function = index_of(e);
+        c.function = function_or_none(index_of(e));
         c.type = entity_table[e].type;
         c.template_index = g;
         candidates.append(c);
@@ -4286,7 +4286,7 @@ AnalysisResult SemanticAnalysis::template_call(
             /* a non-template function: [dcl.fct.def.delete]/2 "If a
                function is overloaded, it is referenced only if the
                function is selected by overload resolution." */
-            EntityIndex c = candidates[chosen].function;
+            EntityIndex c = index_of(candidates[chosen].function);
             VTRY_SET(r, deleted_use(name, function_of(c)));
             r = with_value(overloaded_callee, name, [&] {
                 return named_entity(name, declared_of(c), f);

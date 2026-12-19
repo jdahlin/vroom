@@ -141,7 +141,7 @@ SemanticAnalysis::ConversionSequence SemanticAnalysis::chosen_conversion(
            converts the result of the user-defined conversion to the target
            type"; a constructor's is an identity */
         s = candidates[chosen].second;
-        s.function = candidates[chosen].function;
+        s.function = index_of(candidates[chosen].function);
     }
     const struct Type t = type_table[to.unqualified()];
     const bool reference = t.kind == Type::Kind::LvalueReference ||
