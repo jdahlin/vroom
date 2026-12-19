@@ -443,10 +443,9 @@ bool SemanticAnalysis::alias_keeps_arguments(const KeptAliasArguments &k)
     });
 }
 
-void SemanticAnalysis::set_alias_mangled_expansion(sema::Declared e_declared,
+void SemanticAnalysis::set_alias_mangled_expansion(sema::Declared e,
                                                    QualifiedType t)
 {
-    EntityIndex e = e_declared;
     for (AliasMangledExpansion &x : alias_mangled_expansions)
         if (x.specialization == e) {
             x.type = t;

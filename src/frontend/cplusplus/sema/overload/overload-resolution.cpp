@@ -297,10 +297,8 @@ static bool designated_list(SyntaxElement list)
  * required to initialize the parameter from that element"; every other
  * list converts to X by a user-defined conversion sequence
  */
-bool SemanticAnalysis::list_is_identity(SyntaxElement list,
-                                        sema::Declared x_declared)
+bool SemanticAnalysis::list_is_identity(SyntaxElement list, sema::Declared x)
 {
-    EntityIndex x = x_declared;
     OwnedArray<SyntaxElement> clauses;
     OwnedArray<uint32_t> packs;
     if (designated_list(list) ||

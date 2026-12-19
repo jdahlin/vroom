@@ -243,9 +243,8 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
 /* whether one of the arguments a pack is bound to is a type that depends
    on a template parameter ([temp.dep.type]/10.3): an alias template used
    in another template's declaration */
-bool SemanticAnalysis::pack_depends(sema::Declared pack_declared) const
+bool SemanticAnalysis::pack_depends(sema::Declared pack) const
 {
-    EntityIndex pack = pack_declared;
     for (uint32_t i = 0; i < entity_table[pack].member_count; i++) {
         EntityIndex a = pack_elements[entity_table[pack].value + i];
         if (a && entity_table[a].kind == Entity::Kind::TypedefName &&
@@ -329,9 +328,8 @@ bool SemanticAnalysis::ends_in_ellipsis(SyntaxElement a) const
 
 /* a pack of values an instantiation bound (empty: any bound pack that
    does not depend, whose expansion is nothing either way) */
-bool SemanticAnalysis::value_pack(sema::Declared pack_declared) const
+bool SemanticAnalysis::value_pack(sema::Declared pack) const
 {
-    EntityIndex pack = pack_declared;
     for (uint32_t i = 0; i < entity_table[pack].member_count; i++) {
         EntityIndex a = pack_elements[entity_table[pack].value + i];
         if (!a || entity_table[a].kind != Entity::Kind::Enumerator)
@@ -1365,11 +1363,9 @@ TypeIndex SemanticAnalysis::dependent_written_type(
  * of the other declaration deduced from the first's).
  */
 bool SemanticAnalysis::written_types_correspond(
-    sema::Declared x_declared, sema::Declared y_declared,
-    OwnedArray<TemplateArgument> &deduced, OwnedArray<bool> &set)
+    sema::Declared x, sema::Declared y, OwnedArray<TemplateArgument> &deduced,
+    OwnedArray<bool> &set)
 {
-    EntityIndex x = x_declared;
-    EntityIndex y = y_declared;
     auto nx =
         SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[x].value)));
     auto ny =

@@ -593,9 +593,8 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
  */
 void SemanticAnalysis::introduce_member_templates(sema::Class c,
                                                   sema::Function head,
-                                                  sema::Declared from_declared)
+                                                  sema::Declared from)
 {
-    EntityIndex from = from_declared;
     EntityIndex held = entity_table[head].details().member_templates;
     if (!held) {
         held =

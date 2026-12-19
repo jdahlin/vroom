@@ -674,13 +674,12 @@ SemanticAnalysis::constructor_with_parameters(sema::Class c,
 }
 
 Optional<sema::Function> SemanticAnalysis::function_beside_template(
-    sema::Declared name_declared, QualifiedType type,
+    sema::Declared name, QualifiedType type,
     Optional<sema::Scope> scope_scope) const
 {
     EntityIndex scope = any_scope;
     if (scope_scope)
         scope = index_of(scope_scope);
-    EntityIndex name = name_declared;
     for (const TemplateNameFunction &x : template_name_functions)
         if (x.name == name && same_signature(x.function, type) &&
             (scope == any_scope ||

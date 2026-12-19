@@ -429,9 +429,8 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
 /* whether dependent value e names a parameter an alias template's
    instantiation bound to a type that depends on a template parameter:
    another spelling of the expression it stands for */
-bool SemanticAnalysis::dependent_value_rebound(sema::Declared e_declared) const
+bool SemanticAnalysis::dependent_value_rebound(sema::Declared e) const
 {
-    EntityIndex e = e_declared;
     const Entity &w =
         entity_table[type_table[entity_table[e].type.unqualified()].entity];
     bool rebound = false;
@@ -445,11 +444,9 @@ bool SemanticAnalysis::dependent_value_rebound(sema::Declared e_declared) const
 
 /* [temp.over.link]/5: whether dependent values e and f are known not to be
    equivalent: two structures, neither or both with rebound names */
-bool SemanticAnalysis::distinct_dependent_structures(sema::Declared e_declared,
-                                                     sema::Declared f_declared)
+bool SemanticAnalysis::distinct_dependent_structures(sema::Declared e,
+                                                     sema::Declared f)
 {
-    EntityIndex e = e_declared;
-    EntityIndex f = f_declared;
     if (!entity_table[e].name || !entity_table[f].name ||
         entity_table[e].name == entity_table[f].name ||
         dependent_value_rebound(declared_of(e)) !=
