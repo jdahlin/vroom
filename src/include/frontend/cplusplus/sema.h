@@ -5647,11 +5647,11 @@ class SemanticAnalysis
     Optional<sema::Scope> default_argument_param_scope;
     /* the scope an expression is in, a default argument's that of its
        function's declaration */
-    EntityIndex expression_context() const
+    sema::Scope expression_context() const
     {
         if (default_argument_param_scope &&
             current_scope == default_argument_param_scope)
-            return entity_table[current_scope].enclosing;
+            return current_scope.parent();
         return current_scope;
     }
     /* an init-capture's initializer in a default argument is analysed */
