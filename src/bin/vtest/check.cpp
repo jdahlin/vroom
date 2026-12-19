@@ -258,6 +258,8 @@ int check_run(CheckCases *cases, const Options &o)
                 printf("dropped %s\n", cases->skipped[i]);
         fprintf(stderr, "%s: %d collected, %d dropped\n", cases->suite,
                 pool.picked.n, cases->skipped.n);
+        if (!pool.picked.n)
+            return 5; /* pytest's: no tests were collected */
         return 0;
     }
     if (!pool.picked.n) {

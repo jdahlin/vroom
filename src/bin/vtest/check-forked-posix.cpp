@@ -94,6 +94,8 @@ void child_finish(Pool *pool, const Child &child, int status)
     }
     close(child.fd);
     pool->verdicts[child.slot].why = result;
+    pool->verdicts[child.slot].milliseconds =
+        static_cast<double>(monotonic_ns() - child.started_ns) / 1e6;
     pool->verdicts[child.slot].judged = true;
 }
 

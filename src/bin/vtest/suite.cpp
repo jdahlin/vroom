@@ -948,6 +948,8 @@ int all_main(int argc, char **argv)
     rule(tally, '=');
     printf("%d suites; cases: %d passed, %d failed, %d xfail, %d dropped\n",
            suites.n, cases_passed, cases_failed, cases_xfail, cases_dropped);
+    if (selecting && deselected && !passed && !failed && !skipped)
+        return 5; /* every suite collected nothing: pytest's no tests collected */
     return failed != 0;
 }
 
@@ -1117,7 +1119,12 @@ int suite_main(int argc, char **argv)
             o.first = o.max_failures > 0;
         } else if (!strcmp(argv[i], "--failed"))
             o.failed_only = true;
-        else {
+        else if (!strcmp(argv[i], "-m") || !strcmp(argv[i], "-r") ||
+                 !strcmp(argv[i], "--durations") ||
+                 !strcmp(argv[i], "--maxfail")) {
+            fprintf(stderr, "vtest: %s needs a value\n", argv[i]);
+            return 4;
+        } else {
             usage();
             return 2;
         }
@@ -1228,6 +1235,8 @@ int suite_main(int argc, char **argv)
                        all.dropped[i].why);
         fprintf(stderr, "%s: %d collected, %d dropped\n", suite->name, cases.n,
                 all.dropped.n);
+        if (!cases.n)
+            return 5; /* pytest's: no tests were collected */
         return 0;
     }
     if (!cases.n) {
