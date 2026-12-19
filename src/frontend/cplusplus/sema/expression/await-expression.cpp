@@ -212,7 +212,7 @@ AnalysisResult SemanticAnalysis::coroutine_parts(SyntaxRef n, EntityIndex f)
                                                   "final_suspend"};
     const std::array<SemanticIndex *, 2> nodes = {&record.initial_suspend,
                                                   &record.final_suspend};
-    for (int i = 0; i < 2; i++) {
+    for (size_t i = 0; i < 2; i++) {
         ExpressionMeaning suspend;
         if (!has(suspends[i]))
             return not_supported_because(n, "dcl.fct.def.coroutine",
