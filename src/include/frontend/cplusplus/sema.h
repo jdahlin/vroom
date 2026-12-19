@@ -10763,7 +10763,8 @@ class SemanticAnalysis
                       OwnedArray<TemplateArgument> &deduced,
                       OwnedArray<bool> &set,
                       FundamentalType source_type = FundamentalType::None);
-    EntityIndex pack_pattern_parameter(QualifiedType pattern) const;
+    Optional<sema::Declared>
+    pack_pattern_parameter(QualifiedType pattern) const;
     bool deduce_type(QualifiedType p, QualifiedType a,
                      OwnedArray<TemplateArgument> &deduced,
                      OwnedArray<bool> &set, bool exact = false);

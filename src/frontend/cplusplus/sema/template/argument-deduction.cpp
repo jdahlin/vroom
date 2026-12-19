@@ -845,13 +845,10 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     matched_nondeduced_pattern = true;
                     return true;
                 }
-                if (i + 1 != pr.parameter_count ||
-                    pack_pattern_parameter(
-                        type_table[pp[i].unqualified()].operand) ==
-                        EntityIndex{} ||
-                    entity_table[pack_pattern_parameter(
-                                     type_table[pp[i].unqualified()].operand)]
-                            .value >= deduced.size()) {
+                Optional<sema::Declared> pack_of = pack_pattern_parameter(
+                    type_table[pp[i].unqualified()].operand);
+                if (i + 1 != pr.parameter_count || !pack_of ||
+                    entity_table[pack_of.value()].value >= deduced.size()) {
                     deduction_unknowns++;
                     return false;
                 }
@@ -884,8 +881,9 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         if (fixed != pr.parameter_count && !non_deduced_pack) {
             OwnedArray<TemplateArgument> rest;
             QualifiedType pattern = type_table[pp[fixed].unqualified()].operand;
-            EntityIndex pack_parameter = pack_pattern_parameter(pattern);
-            uint64_t pack_slot = entity_table[pack_parameter].value;
+            Optional<sema::Declared> pack_parameter =
+                pack_pattern_parameter(pattern);
+            uint64_t pack_slot = entity_table[pack_parameter.value()].value;
             bool bare = type_table[pattern.unqualified()].kind ==
                             Type::Kind::TemplateParameter &&
                         !pattern.cv();
@@ -946,21 +944,21 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
 
 /* the template parameter pack a function parameter pack's pattern names
    through references, pointers and cv (P in const P&...), or none */
-EntityIndex
+Optional<sema::Declared>
 SemanticAnalysis::pack_pattern_parameter(QualifiedType pattern) const
 {
     for (;;) {
         const struct Type &t = type_table[pattern.unqualified()];
         switch (t.kind) {
         case Type::Kind::TemplateParameter:
-            return t.entity;
+            return declared_or_none(t.entity);
         case Type::Kind::LvalueReference:
         case Type::Kind::RvalueReference:
         case Type::Kind::Pointer:
             pattern = t.operand;
             break;
         default:
-            return EntityIndex{};
+            return {};
         }
     }
 }
