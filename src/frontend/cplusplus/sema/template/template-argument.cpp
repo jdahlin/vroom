@@ -200,7 +200,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
                        x.count == UINT32_MAX && x.template_entity) {
                 /* a partial specialization's own pack parameter bound to
                    itself during substitute_specialization */
-                entity_table.bind(scope, name, index_of(x.template_entity));
+                entity_table.bind(scope, name, x.template_entity.value());
                 return;
             } else {
                 /* (a value-dependent element: not made) */
@@ -223,7 +223,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
         return;
     if (a.template_entity) {
         /* a value-dependent argument: the parameter it names */
-        entity_table.bind(scope, name, index_of(a.template_entity));
+        entity_table.bind(scope, name, a.template_entity.value());
         return;
     }
     if (a.kind == TemplateArgument::KindT::TemplateName) {

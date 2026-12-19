@@ -752,7 +752,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         !entity_table[prior].nonstatic_member) {
         overload_set(function_or_none(index_of(prior)), functions);
         prior = declared_or_none(make_held_name(name, scope_at(outer)));
-        entity_table.bind(outer, name, index_of(prior));
+        entity_table.bind(outer, name, prior.value());
     }
     size_t before = entity_table.size();
     /* (another function template of the name, group, keeps it: the
@@ -762,7 +762,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     Optional<sema::Declared> held = scope_at(outer).bound(name);
     if (!held) {
         held = declared_or_none(make_held_name(name, scope_at(outer)));
-        entity_table.bind(outer, name, index_of(held));
+        entity_table.bind(outer, name, held.value());
     }
     record.name = index_of(held);
     bool overload = (!local.empty() || !functions.empty()) && own &&

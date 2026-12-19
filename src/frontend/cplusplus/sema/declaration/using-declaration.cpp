@@ -671,7 +671,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 n, "namespace.udecl",
                 "a using of a template name already bound otherwise");
         if (!prior)
-            entity_table.bind(current_scope, name, index_of(held), true);
+            entity_table.bind(current_scope, name, held.value(), true);
         used(t, held);
         return AnalysisResult::WellFormed;
     }
@@ -737,10 +737,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                access (LLVM's ilist_detail::NodeAccess, whose protected
                static templates a derived class makes public) */
             if (class_base_template_using)
-                entity_table.bind(scope, name, index_of(held), true,
+                entity_table.bind(scope, name, held.value(), true,
                                   declaration_access);
             else
-                entity_table.bind(scope, name, index_of(held), true);
+                entity_table.bind(scope, name, held.value(), true);
         } else if (prior != index_of(held) && class_base_template_using &&
                    entity_table[prior].kind == Entity::Kind::Function &&
                    entity_table[prior].enclosing == scope &&

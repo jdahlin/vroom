@@ -4694,7 +4694,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                          index_of(introduced));
         entity_table.set(entity_table[*e], &EntityDetails::member_templates,
                          index_of(templates));
-        entity_table.bind(c, name, e->index());
+        entity_table.bind(c, name, *e);
         /* the member function templates of the base's name */
         if (introduced && entity_table[*introduced].details().member_templates)
             introduce_member_templates(
