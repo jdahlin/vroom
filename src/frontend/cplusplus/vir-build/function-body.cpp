@@ -546,7 +546,7 @@ bool Emitter::build(vir::Function *f)
             Local l;
             stack_object = true;
             if (entities[i])
-                l.entity = entity_index_in(entities[i]);
+                l.entity = a.declared_or_none(entity_index_in(entities[i]));
             l.object = true;
             l.reference = true;
             l.referee = p.type;
@@ -563,7 +563,7 @@ bool Emitter::build(vir::Function *f)
             if (entities[i]) {
                 locals.append(l);
                 if (p.indirect || p.passing.kind != Passing::Kind::Registers)
-                    describe_indirect(l.entity, at.at);
+                    describe_indirect(a.index_of(l.entity), at.at);
                 else
                     describe(l);
             }
@@ -587,7 +587,7 @@ bool Emitter::build(vir::Function *f)
     }
     if (this_entity)
         for (const Local &l : locals)
-            if (l.entity == this_entity && !l.reference)
+            if (l.entity == a.declared_or_none(this_entity) && !l.reference)
                 this_value = b->load(l.place);
     /* (always_inline too is left out, as by the C front end) */
     if (r.instruments && !x.gnu_flags.has(GnuFlag::NoInstrument) &&
@@ -720,7 +720,7 @@ bool Emitter::complete_destructor(const SemanticNode &body)
         return refuse("a destructor variant without a symbol");
     Local self;
     for (const Local &l : locals)
-        if (l.entity == structor_this)
+        if (l.entity == a.declared_or_none(structor_this))
             self = l;
     pending_structor = true;
     Value first_operand_3624 = b->symbol_address(base.index);

@@ -374,7 +374,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         EntityIndex e = n.entity_a();
         for (size_t i = locals.size(); i-- > 0;) {
             const Local &l = locals[i];
-            if (l.entity != e)
+            if (l.entity != a.declared_or_none(e))
                 continue;
             if (!l.reference || l.object) {
                 x = {.at = l.place.address, .align = l.place.align};

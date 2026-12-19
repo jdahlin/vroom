@@ -179,7 +179,7 @@ void Emitter::describe(const Local &l)
         return;
     uint32_t symbol = 0;
     if (r.has_variables)
-        symbol = r.unit.variable_of(a.declared_of(l.entity));
+        symbol = r.unit.variable_of(l.entity.value());
     if (symbol)
         debug_event(::codegen::gen::DebugEvent::Local, symbol);
     b->describe(l.place.address, symbol, r.keep_variables);
@@ -222,7 +222,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
             return refuse("an object of an incomplete or variable size");
         uint32_t align = align_of(t);
         common::keep_max(align, requested);
-        l.entity = e;
+        l.entity = a.declared_or_none(e);
         l.object = true;
         l.referee = t;
         stack_object = true;
@@ -238,7 +238,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
     uint32_t size = ::codegen::gen::scalar_size(s);
     uint32_t align = size;
     common::keep_max(align, requested);
-    l.entity = e;
+    l.entity = a.declared_or_none(e);
     l.reference = referee_of(t, l.referee);
     l.place = {.address = local_slot(size, align),
                .scalar = s,
