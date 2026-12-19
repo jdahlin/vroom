@@ -1,6 +1,6 @@
 # PLAN: C++ coroutines ([dcl.fct.def.coroutine], [expr.await], [stmt.return.coroutine])
 
-Status (2026-12-19): CO0 done; CO1-CO7 not started.  Motivation: boost cobalt
+Status (2026-12-19): CO0 done; CO1's sema half done (below); the lowering half and CO2-CO7 not started.  Motivation: boost cobalt
 (`libs/cobalt/test/*.cpp`, about 30 programs, nearly all coroutines) is the
 acceptance suite; `read.cpp` and `write.cpp` already pass sema.
 
@@ -75,3 +75,45 @@ function-level handler, then the final suspend ([dcl.fct.def.coroutine]/5).
 - CO5: spilling of pending values; suspend points in conditions and calls.
 - CO6: cleanups at suspend points, exceptions, `-g`, `-O1..3`.
 - CO7: cobalt: `read.cpp`, `write.cpp`, then `libs/cobalt/test` as a port test.
+
+## CO1 as built, and what the lowering needs (2026-12-19)
+Done in sema: `Entity::coroutine`; `coroutine_records` (`get_return_object`,
+`initial_suspend` and `final_suspend` awaits, `unhandled_exception`,
+`return_void`); `Await(declaration, ready, suspend, resume)`: the awaiter is
+a variable (`auto&& e = o`, a DeclarationStatement), `ready`, `suspend` (its
+argument a `CoroutineHandle` node) and `resume` are calls on it;
+`CoroutinePromise`; `co_return` is an ExpressionStatement of the promise call.
+Lowering still refuses by the flag (`vir-build/function-body.cpp`).
+What the lowering half needs, found by reading `emit/definitions.cpp` and
+`vir-build/`:
+- Unit layer: after `definition_body(e, s, 0)`, a coroutine makes two internal
+  symbols `NAME.resume` and `NAME.destroy` (type void(void*)) and calls
+  `direct_function(e, symbol, at, variant)` with variant 4 (resume), 5
+  (destroy), resume first (it fixes the frame size), then the ramp (variant 0).
+  `codegen::UnitServices` gets the frame size and the two symbols; `_Znwm` and
+  `_ZdlPv` come from `cpu_symbol` (Linux targets; others refuse).
+- Frame: `[resume, destroy | state u32 | parameter copies | promise | initial
+  awaiter | ...]`.  The same order in the ramp and the resume function; a
+  frame mode of `Emitter::local_slot` returns `frame + offset` and bumps
+  `frame_bytes`.  Resume declares the same variables as the ramp without
+  their initializers.
+- The promise must be a variable of the function (sema: an automatic variable
+  with a default-initializing DeclarationStatement, kept in the record) so
+  that the ramp constructs it and `destroy` destroys it; `CoroutinePromise`
+  then names that variable.  A promise constructor taking the parameters is
+  refused first.
+- `co_return` needs its own statement kind: the call, then the cleanups of the
+  scope (`leave`), then a jump to the final suspend; falling off the end of the
+  body does the same with `return_void` (record).
+- A suspend point (resume function, ramp's initial one): `ready`; if false store
+  the state, call `suspend` (void: return; bool: true returns, false goes on;
+  a handle: resume that frame, then return); the resumption label is in the
+  entry dispatch (`switch (state)`, placed last as `open_entry` does); then
+  `resume`.  The final suspend sets the resume pointer to null first; an
+  await_ready of true there goes straight to destroy.
+- The ramp: allocate, store the two pointers, copy the parameters (trivially
+  copyable only at first), construct the promise, build the result from
+  `get_return_object` in place, initial suspend (ready or not: when the body
+  runs at once, it is a call of resume), return.
+- `destroy`: the promise's destructor, `_ZdlPv(frame)`.  Variables live at the
+  suspend state are not destroyed yet (CO6).
