@@ -706,7 +706,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 entity_table.bind(scope_of(defining_class), name, held, true,
                                   declaration_access);
             if (entity_table[held].access != declaration_access)
-                using_accesses.append({.member = held,
+                using_accesses.append({.member = declared_of(held),
                                        .c = defining_class.value(),
                                        .access = declaration_access});
             used(t, held);
