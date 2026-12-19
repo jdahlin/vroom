@@ -312,7 +312,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t string_of(SemanticIndex node) override;
     bool integer_value(SemanticIndex node, uint64_t *value) override;
     bool source_location(const SemanticNode &n, TokenIndex at,
-                         EntityIndex function,
+                         Optional<sema::Function> function,
                          codegen::SourceLocationValue *out) override;
     /* the symbol or string the last SourceLocation made, as the code
        generator's reference */

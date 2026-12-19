@@ -205,7 +205,7 @@ class UnitServices
        function) of the default argument it is in (at none: where it is
        written) */
     virtual bool source_location(const SemanticNode &n, TokenIndex at,
-                                 EntityIndex function,
+                                 Optional<sema::Function> function,
                                  SourceLocationValue *out) = 0;
     /* the integer a read of node's glvalue folds to, as the C lowering's
        data says; false: not folded */
