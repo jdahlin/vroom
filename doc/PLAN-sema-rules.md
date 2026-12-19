@@ -72,26 +72,96 @@ review.
   allocations and traversal count visible in review. Avoid a translation-unit
   scan for a question about a single scope.
 
+## Design each clause in pseudocode first
+
+Once its shared infrastructure is available, design the **whole semantic
+operation** before editing its callers. Start from the grammar and the
+standard's questions in their required order. The inventory tells us where
+the old behavior lives. The design determines which code to keep, move or
+replace. Several table lookups may disappear behind one operation.
+
+1. **Write the rule.** Put a short C++-like sketch in the clause audit or
+   PR description. Name the inputs, result and relevant paragraphs. Show
+   when a name becomes visible, which decisions can be deferred, and where
+   errors stop or permit recovery. Identify implementation choices and
+   extensions separately. Keep the sketch independent of storage layout.
+2. **Walk examples through it.** Trace an accepted program, a rejected
+   program and a boundary case. Include the first diagnostic location and
+   any changes visible to the next declaration. Check the existing tests
+   and code for obligations the sketch missed. Review the algorithm before
+   committing to helper signatures.
+3. **Map operations to code.** For each line identify the existing typed
+   query, writer or evaluator that implements it. Record any missing
+   contract and its owner. Reuse working algorithms behind a narrow adapter
+   where useful. Add shared support with tests before switching consumers.
+4. **Wire up one complete path.** Implement the clause entry point in the
+   order of the sketch. Connect real operations for all branches it reaches.
+   Keep the existing path active until its replacement builds and passes.
+   Remove the displaced code and temporary adapters as their last users
+   move. Never land dummy successes or a second dispatch switch just to
+   make a sketch compile.
+5. **Compare the result with the sketch.** A reviewer should be able to
+   match each decision to the clause and its tests. Explain deviations,
+   especially diagnostic timing, substitution failure and partial writes.
+   Keep durable decisions in the audit. Retire redundant pseudocode once
+   the implementation itself communicates the rule.
+
+### Worked example — introducing enumerators
+
+For U, follow [enum.udecl]/1–3 and [namespace.udecl]/17 and /19. The
+following sketch assumes a parsed using-enum-declaration and its destination
+scope. Each fallible operation propagates its diagnostic or unsupported
+result. The spelling of error propagation is omitted here.
+
+```cpp
+introduce_using_enum(declaration, scope)
+{
+    named = resolve_type_name(declaration.name(), scope);
+    check_access(named.binding(), named.naming_class());
+    enumeration = require_non_dependent_enumeration(named);
+    require_reachable_definition(enumeration);
+    check_repeated_using(scope, declaration, enumeration);
+
+    for (auto enumerator : enumeration.enumerators())
+        introduce_using(scope, declaration, enumerator);
+}
+```
+
+| Decision | How to connect it | Witness |
+|---|---|---|
+| Resolve and check the written name | B3 and C3 supply lookup and access information. Keep the selected alias binding even when its type is already known. Use existing access machinery until C3 lands. | A private member alias fails at its use. A public alias of the same enum succeeds. |
+| Establish the enumeration | Use the TY4 projection and the dependency result from E2 or T4. Ask the existing member-enum machinery for a definition when required. | An opaque declaration alone is ill-formed here. An abandoned definition remains unsupported. A dependent alias is checked at template definition time. |
+| Check declaration identity | U4 owns repetition in the destination scope. Run this check even for an empty list. | Repeating a using-enum-declaration of an empty enum in a class still reaches the duplicate check. |
+| Introduce each name | U1 and U2 share the binding writer with individual imports. Preserve access and source location. | Test a conflict on the second name and check what lookup and diagnostics see afterwards. |
+
+The order above is a review proposal. Verify diagnostic precedence and
+recovery against the landed implementation. Keep E1–E4 behavior fixes
+separately reviewable. The sketch does not require U to wait for later
+class or template refactors.
+
 ## How to schedule the work
 
-Start with I1–I3, then B1–B3. Run the TY infrastructure
-series alongside lookup. Migrate enum first, then move type access one
-rule at a time in the clause series below.
-Use B3 as the first review of the approach
-outside enum. I4–I6 and the [shared patterns](#shared-patterns-found-outside-the-type-table)
-are demand-driven infrastructure. Take
-them when the first consumer needs them. Avoid a front-end-wide API change
-before trying the API on a single rule.
+Start with I1–I3 and run the TY infrastructure alongside lookup. Use
+enum as the first type consumer and B3 as the first design review outside
+enum. I4–I6 and the [shared patterns](#shared-patterns-found-outside-the-type-table)
+are demand-driven. Land only the infrastructure a clause needs before
+implementing its design.
 
-Each numbered item below is a **PR boundary**. In the clause tables each
-arrow starts another PR, numbered left to right (D1, D2, ...). The final
-column gives example witnesses for the series. Supply a focused witness
-for every PR. If a single item spans several independent rules, split it
-into lettered PRs by paragraph or expression kind before starting. Keep
-one owner, one observable contract and its callers together. Leave a
-forwarding adapter where a later series still uses the old interface and
-name its removal step. Keep correctness fixes separate from mechanical
-moves so each change can be reviewed and reverted independently.
+The clause tables name **work units and dependencies**. Each arrow gives
+the proposed order, numbered left to right (D1, D2, ...). Start with one
+sketch per coherent operation, even when it spans several units. Use the
+following PR split for larger designs.
+
+| PR | Review boundary |
+|---|---|
+| Design | Clause sketch, example traces and mapping to existing code. For a small change, include this in the implementation PR description. |
+| Support | One missing shared contract and its tests per PR. Skip where existing operations suffice. |
+| Integration | One complete observable behavior with its tests. Group all related call sites. Split by independent language cases if needed. |
+| Retirement | Remove remaining adapters and enable boundary checks when the final consumer moves. Fold into integration whenever possible. |
+
+Record the relevant step IDs on each PR. Keep correctness fixes separate
+from mechanical moves. The example lists are acceptance criteria, not a
+queue of individual replacements.
 
 ### Shared work with a first consumer
 
@@ -142,16 +212,15 @@ Reuse existing handles and keep the backing table private. Reacquire records
 after growth. The view must preserve the qualifiers of a pointee, element
 or referred type even when the outer type is inspected without its cv.
 
-#### Phase 2 — enum first, then one rule per PR
+#### Phase 2 — design the enum path, then integrate by clause
 
-Start TY15a after TY1–TY14. Land TY15b and TY15c in order. Other
-series can continue unrelated work during phase 1. Defer their type
-access changes until TY15c. Each row below
-identifies the PR that owns a caller change. Rows that name a clause step
-are part of that step's work and inherit its prerequisites. Split large
-steps into lettered PRs as shown for V1, J4 and R1.
+After TY1–TY14, sketch the complete enum path from declaration through
+recovery and completion. Review TY15a–c together before splitting the
+integration. Other series can continue unrelated work during phase 1.
+Defer their type access changes until TY15c. The rows below map examples
+to owning designs and inherit those clause prerequisites.
 
-| PR | Caller and boundary | Acceptance case |
+| Step | Caller and boundary | Acceptance case |
 |---|---|---|
 | TY15a | Enum recovery and named-type construction only, using TY4 and TY13. | Example 1. Abandon only unfinished definitions. Preserve identity across redeclarations. |
 | TY15b | Remaining queries in enum-specifier.cpp, including atomic bases and fixed conversion targets. | Fixed and unfixed initializers retain their conversion rules. |
@@ -166,9 +235,8 @@ steps into lettered PRs as shown for V1, J4 and R1.
 | R1a | Paired pointer deduction using TY6. | Example 3. Cover unequal pointer depths in both directions. |
 | R1b | Deduction of noexcept using TY11. | Example 5. Exercise both sides of the explicit argument count. |
 
-For every other caller, take its TY1 assignment when the owning rule comes
-up. Replace the direct accesses in that rule, check its positive and
-negative cases, and mark the rule complete in the inventory. Enable the
+After integration, reconcile the clause against TY1. Account for callers
+that disappeared as well as those now using typed operations. Enable the
 file check only after the last rule in that file moves. If a query is
 missing, land the small shared operation first. Keep unrelated callers
 out of that PR. Q4 removes forwarding adapters as their last callers move.
@@ -350,9 +418,8 @@ know before counting a use as a migration target.
 
 Each numbered row in this section is a separate infrastructure PR. Start
 after the listed prerequisites. Reuse an existing interface if it covers
-the examples. Then take each caller below in its named clause step, one
-lettered PR per example if the changes are independent. The prerequisites
-apply to that caller only. A shared PR must not sweep its consumers. When
+the examples. Use the cases below to review the owning clause sketch.
+Apply the prerequisites only to the paths that need them. A shared PR must not sweep its consumers. When
 several families meet at one expression, migrate it once after all its
 prerequisites land. For example, P1 needs the entity and node views
 before replacing a nested lookup. Continue the TY, lookup and other
@@ -459,7 +526,7 @@ the infrastructure work. Keep each with its own regression.
 
 ### Foundations and the first complete clause
 
-| Series | Start after | PRs in order | Witnesses |
+| Series | Start after | Work units in order | Witnesses |
 |---|---|---|---|
 | B — basic/name-lookup | I3 | B1 direct scope lookup → B2 hidden type lookup → B3 qualified lookup → B4 unqualified lookup → B5 lookup through using-directives | Hidden class in both declaration orders, inline namespace, block shadowing and ambiguity |
 | U — declaration/using-declaration | B3 | U1 namespace imports → U2 individual class imports → U3 overload sets → U4 repeated imports and conflicts | Variable after imported class, class after using enum, derived class hiding an imported enumerator, conflicting imports |
@@ -478,7 +545,7 @@ These areas call one another. Keep the existing implementation behind
 typed adapters while migrating one side. The prerequisites refer to
 the new interfaces only. Existing behavior remains available throughout.
 
-| Series | Start after | PRs in order | Witnesses |
+| Series | Start after | Work units in order | Witnesses |
 |---|---|---|---|
 | C — class | C1 needs U2 and D6. C2 also needs U4. | C1 class-specifier and class completion → C2 base-clause lookup merge → C3 access paths → C4 friend → C5 bit-field → C6 class layout queries in class.cpp | Incomplete class, virtual diamond, inaccessible base, friend and zero-width field |
 | X — expression | B5, Y3 | X1 expression dispatch and meaning → X2 primary-expression → X3 id-expression → X4 member-access after C3 → X5 pointer-to-member-operator | Value category, qualified name, object access and ambiguous base |
@@ -501,7 +568,7 @@ Start T early alongside C. It gives E2 a reusable dependency query if the
 enum fix has not already supplied one. Do not wait for all expression
 families before migrating template declarations.
 
-| Series | Start after | PRs in order | Witnesses |
+| Series | Start after | Work units in order | Witnesses |
 |---|---|---|---|
 | T — template names | D3, B3 | T1 declared-templates → T2 template-argument → T3 alias-template → T4 typename-specifier and dependency → T5 definition-check → T6 variadic-template → T7 template-parameter-object | Alias defaults, dependent member, uninstantiated error, empty pack and object identity |
 | R — template selection | T6, V4 | R1 argument-deduction by context → R2 partial-ordering → R3 constraints by operation → R4 partial-specialization → R5 specializations → R6 deduction-guide | Substitution failure, ambiguous ordering, short-circuit constraint and CTAD |
@@ -527,6 +594,10 @@ language rules through the same interfaces as their standard callers.
 | Q5 | All series reconciled with current main | Compare with I1, account for every remaining storage escape, macro and uncovered file, and link open language gaps to their owning clause. |
 
 ## Review and verification for every PR
+
+For a design-only PR, verify the paragraph references, traces and proposed
+dependencies. Build and execution checks apply when code changes. For an
+integration PR, link the sketch and explain any changes to its decisions.
 
 1. Pick a stable clause label and paragraph from the local draft. Trace the
    grammar, lookup, judgment, publication and recovery for one input. List
@@ -563,6 +634,7 @@ language rules through the same interfaces as their standard callers.
 | Step | State | Next action |
 |---|---|---|
 | I1 | Proposed | Reconcile #1476 and #1478 with main and publish the inventory. |
+| B3 | Design pilot | Sketch qualified lookup before changing its callers. Trace a hidden type, an ambiguous lookup and an inaccessible binding. |
 | I7–I14 | Proposed | Add the eight shared patterns to I1. Track each example under its owning clause. |
 | TY1 | Proposed | Classify the type table accesses in I1 and identify reusable views. |
 | E1–E4 | Review findings | Reproduce against the landed enum code before scheduling fixes. |
