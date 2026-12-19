@@ -1595,13 +1595,13 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
     const FunctionTemplate &primary = function_templates[vt];
     /* (a static data member's static is no internal linkage,
        [basic.link]/4; its namespace is its class's) */
-    EntityIndex home = entity_table[primary.entity].enclosing;
-    bool member = !is_namespace(declared_or_none(home));
-    while (home && !is_namespace(declared_or_none(home)))
-        home = entity_table[home].enclosing;
+    sema::Scope home = scope_at(entity_table[primary.entity].enclosing);
+    bool member = !home.namespace_scope();
+    while (!home.namespace_scope())
+        home = home.parent();
     /* (the type and the namespace are still checked, as clang does)
        [impl.clang] */
-    if (specialized && !current_scope.encloses(scope_at(home)))
+    if (specialized && !current_scope.encloses(home))
         return ill_formed_at_token(
             id.first_token(),
             "an explicit instantiation outside the enclosing namespaces",
@@ -1618,7 +1618,7 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
              EntityDetails::InstantiationKind::None &&
          entity_table[e].details().explicitly_instantiated !=
              EntityDetails::InstantiationKind::Declaration) ||
-        (!current_scope.encloses(scope_at(home)) &&
+        (!current_scope.encloses(home) &&
          /* ([impl.clang] anywhere before C++11:
             qualified_variable_specialization_id) */
          tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
