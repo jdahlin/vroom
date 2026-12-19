@@ -118,7 +118,7 @@ void CSymbolTable::describe_entity(sema::Declared e, const char *lead,
     EntityIndex declared = e;
     if (x.instantiation && x.kind == Entity::Kind::Function &&
         analysis.specialized_template(e))
-        declared = analysis.specialized_template(e);
+        declared = analysis.specialized_template(e).value();
     const Entity &d = analysis.entity_table[declared];
     if (d.first_declaration)
         failure.entity_at =

@@ -2807,7 +2807,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
         return AnalysisResult::WellFormed;
     /* ([impl.clang] reported once per specialization) */
     if (!k.defined) {
-        for (EntityIndex reported : undefined_class_instantiations)
+        for (sema::Class reported : undefined_class_instantiations)
             if (reported == c && !extern_)
                 return AnalysisResult::WellFormed;
         undefined_class_instantiations.append(c);
@@ -3118,16 +3118,16 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
            `declared`) */
         /* (explicitly specialized: no effect, [temp.explicit]/7; none
            written yet: the end of the unit judges it) */
-        EntityIndex pattern =
+        Optional<sema::Declared> pattern =
             sole_member_pattern(declared_of(f), m.qualifier.to_class(), m.id);
         if (explicitly_instantiated(declared_of(f)) ==
             EntityDetails::InstantiationKind::Specialization)
             return AnalysisResult::WellFormed;
         if (!entity_table[f].defined && pattern &&
-            !member_definition_written(m.id, template_name_of(pattern)))
+            !member_definition_written(m.id, template_name_of(pattern.value())))
             undefined_explicit_members.append({.node = n,
                                                .name = m.id,
-                                               .pattern = pattern,
+                                               .pattern = index_of(pattern),
                                                .variable = true});
         else if (!entity_table[f].defined)
             return not_supported_because(n, "temp.explicit",
@@ -3148,12 +3148,12 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     if (!extern_ && !entity_table[f].defined &&
         explicitly_instantiated(declared_of(f)) !=
             EntityDetails::InstantiationKind::Specialization) {
-        EntityIndex pattern =
+        Optional<sema::Declared> pattern =
             sole_member_pattern(declared_of(f), m.qualifier.to_class(), m.id);
         if (pattern &&
-            !member_definition_written(m.id, template_name_of(pattern)))
+            !member_definition_written(m.id, template_name_of(pattern.value())))
             undefined_explicit_members.append(
-                {.node = n, .name = m.id, .pattern = pattern});
+                {.node = n, .name = m.id, .pattern = index_of(pattern)});
         else
             return not_supported_because(
                 n, "temp.explicit",
@@ -3198,9 +3198,9 @@ bool SemanticAnalysis::member_definition_written(TokenIndex name,
 /* the class template whose specialization c declares f, f the only
    member named name (no overload, whose choice the definition might
    make); 0 otherwise */
-EntityIndex SemanticAnalysis::sole_member_pattern(sema::Declared f_declared,
-                                                  sema::Class c,
-                                                  TokenIndex name)
+Optional<sema::Declared>
+SemanticAnalysis::sole_member_pattern(sema::Declared f_declared, sema::Class c,
+                                      TokenIndex name)
 {
     EntityIndex f = f_declared;
     EntityIndex found = entity_table.find(c, tokens.identifier(name));

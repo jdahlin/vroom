@@ -532,7 +532,7 @@ ItaniumMangler::unresolved_qualifier_form(SyntaxElement q,
             Entity::Kind::TemplateSpecialization &&
         analysis.entity_table[r.entity].instantiation) {
         if (analysis.template_template_parameter(
-                analysis.declared_of(analysis.specialized_template(r.entity))))
+                analysis.specialized_template(r.entity).value()))
             return QualifierLevel::TemplateParam;
         if (!id || analysis.token_identifier(id.name().token()) ==
                        analysis.entity_table[r.entity].name)

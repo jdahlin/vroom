@@ -530,8 +530,9 @@ void SemanticAnalysis::note_chosen(Optional<sema::Declared> e) const
     }
     /* (a template's specialization: the template chosen) */
     if (e->entity().instantiation)
-        if (EntityIndex pattern = specialized_template(index_of(e)))
-            e = declared_or_none(pattern);
+        if (Optional<sema::Declared> pattern =
+                specialized_template(index_of(e)))
+            e = pattern;
     if (index_of(e).index() < prefix_entities && !declaration_visible(e))
         note_hidden(e);
 }

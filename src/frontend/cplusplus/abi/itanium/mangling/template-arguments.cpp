@@ -25,7 +25,7 @@ bool ItaniumMangler::class_template_args(EntityIndex c)
          x.kind != Entity::Kind::TemplateSpecialization) ||
         !x.instantiation)
         return true;
-    add_candidate(analysis.declared_of(analysis.specialized_template(c)));
+    add_candidate(analysis.specialized_template(c).value());
     return template_args(c);
 }
 

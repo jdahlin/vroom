@@ -258,7 +258,7 @@ static void spell_class(SemanticAnalysis &a, EntityIndex e, OwnedBuffer &out)
     if (x.instantiation && x.kind == Entity::Kind::ClassType &&
         a.entity_table[e].details().size && a.specialized_template(e))
         for (const SemanticAnalysis::PreferredName &p : a.preferred_names) {
-            if (p.template_entity != a.specialized_template(e))
+            if (p.template_entity != a.index_of(a.specialized_template(e)))
                 continue;
             const Entity &n = a.entity_table[p.name];
             const Type &r = a.type_table[n.type.unqualified()];
@@ -657,7 +657,7 @@ static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
                 a.token_identifier(first) == a.entity_table[injected].name &&
                 (i + 1 >= specifiers.size() || !specifiers[i + 1].is_token() ||
                  !spelled_token(a, specifiers[i + 1].token(), "<"))) {
-                EntityIndex t = a.specialized_template(injected);
+                sema::Declared t = a.specialized_template(injected).value();
                 uint32_t count = a.specialization_argument_count(injected);
                 common::buffer_string_append(text.get(), "<");
                 for (uint32_t k = 0; k < count; k++) {
@@ -893,7 +893,7 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
         a.entity_table[closure].details().lambda &&
         (a.entity_table[closure].details().call_operator == f ||
          (a.entity_table[f].instantiation &&
-          a.specialized_template(f) ==
+          a.index_of(a.specialized_template(f)) ==
               a.entity_table[closure].details().call_operator))) {
         SyntaxRef l = a.entity_table[closure].details().lambda;
         for (SyntaxElement d : l.elements())
@@ -1085,7 +1085,7 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
         a.entity_table[closure].details().lambda &&
         (a.entity_table[closure].details().call_operator == f ||
          (x.instantiation &&
-          a.specialized_template(f) ==
+          a.index_of(a.specialized_template(f)) ==
               a.entity_table[closure].details().call_operator));
     if (trailing && lambda_call && !function_templated)
         trailing = false;
@@ -1149,8 +1149,8 @@ static bool pretty_function(SemanticAnalysis &a, EntityIndex f,
     }
     bool any = false;
     for (size_t i = chain.size(); i-- > 0;)
-        spell_bindings(a, a.specialized_template(chain[i]), chain[i], any, out,
-                       parameters);
+        spell_bindings(a, a.index_of(a.specialized_template(chain[i])),
+                       chain[i], any, out, parameters);
     if (any)
         append(out, "]");
     return true;
@@ -1311,7 +1311,7 @@ bool SemanticAnalysis::keep_pretty_function(sema::Function f)
 uint32_t SemanticAnalysis::shown_template_arguments(sema::Class c)
 {
     uint32_t count = specialization_argument_count(c);
-    EntityIndex t = specialized_template(c);
+    Optional<sema::Declared> t = specialized_template(c);
     /* (a template entity's record: function_templates' index plus one) */
     TemplateRef ct = entity_table[t].template_record;
     if (!ct || entity_table[c].kind != Entity::Kind::ClassType ||

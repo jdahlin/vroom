@@ -2628,7 +2628,7 @@ bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
     const Entity &x = entity_table[f];
     if (x.kind != Entity::Kind::Function || !x.instantiation)
         return false;
-    EntityIndex t = specialized_template(f);
+    Optional<sema::Declared> t = specialized_template(f);
     /* (std itself or an inline namespace of it, libc++'s std::__1) */
     EntityIndex around = entity_table[t].enclosing;
     while (around && entity_table[around].inline_)
@@ -2641,7 +2641,7 @@ bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
     /* std::forward<T &>(an rvalue), the overload of an rvalue reference
        parameter for an lvalue reference: clang calls the function (whose
        definition [forward]/3 has diagnose it) */
-    if (named(declared_of(t), "forward") &&
+    if (named(t.value(), "forward") &&
         type_table[shape.operand.unqualified()].kind ==
             Type::Kind::LvalueReference &&
         type_table[type_table.parameters(x.type.unqualified())[0].unqualified()]
@@ -2651,7 +2651,7 @@ bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
         {"move", "move_if_noexcept", "forward", "forward_like", "as_const",
          "addressof", "__addressof"});
     for (const char *name : names)
-        if (named(declared_of(t), name))
+        if (named(t.value(), name))
             return true;
     return false;
 }

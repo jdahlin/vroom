@@ -1068,8 +1068,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                 named = true;
         /* ([impl.clang] a class kept with an ill-formed member function may
            lack that member, which clang keeps) */
-        for (EntityIndex kept : classes_kept_ill_formed)
-            if (kept == c || derived_from(cls, class_of(kept)))
+        for (sema::Class kept : classes_kept_ill_formed)
+            if (kept == c || derived_from(cls, kept))
                 named = true;
         if (!named)
             return ill_formed(n,

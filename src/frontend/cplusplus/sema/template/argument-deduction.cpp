@@ -249,8 +249,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
            written as a typename-specifier names a member by a
            qualified-id, a non-deduced context
            ([temp.deduct.type]/5.1) */
-        if (TemplateRef alias = template_record(
-                template_name_or_none(specialized_template(pr.entity)))) {
+        if (TemplateRef alias = template_record(template_name_or_none(
+                index_of(specialized_template(pr.entity))))) {
             const FunctionTemplate &f = function_templates[alias];
             if (f.is_alias && f.definition) {
                 for (TokenIndex t = f.definition.first_token();
@@ -273,12 +273,12 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             (a.cv().without(p.cv())) || (exact && p.cv() != a.cv()) ||
             (!dependent && !entity_table[ar.entity].instantiation))
             return false;
-        EntityIndex pt = specialized_template(pr.entity);
-        EntityIndex at = specialized_template(ar.entity);
+        Optional<sema::Declared> pt = specialized_template(pr.entity);
+        Optional<sema::Declared> at = specialized_template(ar.entity);
         bool ttp_trailing_pack = false;
         uint32_t ttp_fixed = 0;
         uint32_t ttp_defaulted = 0;
-        if (template_template_parameter(declared_of(pt))) {
+        if (template_template_parameter(pt.value())) {
             /* /8's TT<T> or TT<T, Rest...>: TT a template template-parameter,
                deduced as A's template when their parameters match
                ([temp.arg.template]/3) */
@@ -350,7 +350,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             }
             TemplateArgument named;
             named.kind = TemplateArgument::KindT::TemplateName;
-            named.value = at.index();
+            named.value = index_of(at).index();
             if (set[k] && !(deduced[k] == named))
                 return false;
             deduced[k] = named;
@@ -1472,8 +1472,8 @@ int SemanticAnalysis::deduce_from_braced_list(
     bool bound_parameter = false;
     if (pr.kind == Type::Kind::Dependent &&
         entity_table[pr.entity].instantiation) {
-        EntityIndex t = specialized_template(pr.entity);
-        if (!named(declared_of(t), "initializer_list") ||
+        sema::Declared t = specialized_template(pr.entity).value();
+        if (!named(t, "initializer_list") ||
             !declaring_scope(t).std_namespace() ||
             specialization_argument_count(pr.entity) != 1)
             return 0;

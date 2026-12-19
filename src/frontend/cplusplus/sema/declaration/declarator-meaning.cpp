@@ -507,7 +507,7 @@ uint32_t SemanticAnalysis::type_structure(QualifiedType t)
     else if (r.kind == Type::Kind::Dependent &&
              entity_table[r.entity].instantiation &&
              !template_template_parameter(
-                 declared_of(specialized_template(r.entity)))) {
+                 specialized_template(r.entity).value())) {
         uint32_t arguments = 0;
         for (uint32_t i = specialization_argument_count(r.entity); i > 0; i--) {
             const TemplateArgument a =
@@ -529,7 +529,8 @@ uint32_t SemanticAnalysis::type_structure(QualifiedType t)
                 expression_node_make(TagChildren, 0, argument, arguments);
         }
         of = expression_node_make(
-            TagEntity, 0, EntityIndex(specialized_template(r.entity)).index(),
+            TagEntity, 0,
+            EntityIndex(specialized_template(r.entity).value()).index(),
             arguments);
     }
     if (!of || (r.kind == Type::Kind::TemplateParameter && !t.cv()))

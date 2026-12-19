@@ -9653,10 +9653,9 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
     if (!x.as<SemanticNode::Kind::Call>().object() &&
         x.as<SemanticNode::Kind::Call>().arguments_count() == 1 &&
         cxx_library_builtin(function_or_variable_of(index_of(called)))) {
-        EntityIndex t = specialized_template(index_of(called));
+        Optional<sema::Declared> t = specialized_template(index_of(called));
         if (!entity_table[called].constexpr_ &&
-            !named(declared_of(t), "addressof") &&
-            !named(declared_of(t), "__addressof"))
+            !named(t.value(), "addressof") && !named(t.value(), "__addressof"))
             return CONST_NOT_CONSTANT_NOTE(
                 rule_note::call_non_constexpr_function);
         uint32_t object = 0;
@@ -10229,7 +10228,7 @@ Constness SemanticAnalysis::evaluate_allocation_call(
             wanted = "deallocate";
         if (!state.function || !named(declared_of(state.function), wanted) ||
             caller.enclosing.is_global() ||
-            !named(declared_of(specialized_template(caller.enclosing)),
+            !named(specialized_template(caller.enclosing).value(),
                    "allocator")) {
             /* (a potential evaluation of a constexpr function's body does
                not decide it) */

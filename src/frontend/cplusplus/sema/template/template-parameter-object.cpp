@@ -287,7 +287,7 @@ SemanticAnalysis::template_parameter_object(QualifiedType type,
                                             SemanticIndex node)
 {
     QualifiedType constant = QualifiedType::make(type.unqualified(), cv_const);
-    for (EntityIndex e : parameter_objects)
+    for (sema::Variable e : parameter_objects)
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
             return variable_or_none(e);

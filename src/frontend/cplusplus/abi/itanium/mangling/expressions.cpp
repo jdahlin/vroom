@@ -99,7 +99,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
 {
     const Entities &table = analysis.entity_table;
     EntityIndex of = table[member].enclosing;
-    EntityIndex written = analysis.specialized_template(of);
+    sema::Declared written = analysis.specialized_template(of).value();
     EntityIndex space = table[of].enclosing;
     if (space && table[space].kind != Entity::Kind::NamespaceEntity)
         return refuse("a member of a member class template in a "
@@ -113,7 +113,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
     if (analysis.partial_pattern_count(analysis.class_of(of))) {
         /* (with template-args: the template's name, the candidate it is
            anywhere) */
-        if (!substitution(analysis.declared_of(written))) {
+        if (!substitution(written)) {
             if (space && !prefix(analysis.scope_at(space)))
                 return false;
             if (!source_name(table[of].name))
