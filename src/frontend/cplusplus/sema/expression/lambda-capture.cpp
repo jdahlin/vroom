@@ -379,7 +379,8 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
     /* [expr.prim.lambda.capture]/9: "A lambda-expression appearing in a
        default argument shall not implicitly or explicitly capture any local
        entity" */
-    if (default_argument_function && e < default_argument_entities_from)
+    if (default_argument_function &&
+        e.index().index() < default_argument_entities_from.first)
         return ill_formed_at_token(name,
                                    "a lambda-expression appearing in a "
                                    "default argument shall not capture any "
@@ -800,7 +801,8 @@ AnalysisResult SemanticAnalysis::capture_variable(LambdaContext &l,
     /* [expr.prim.lambda.capture]/9: "A lambda-expression appearing in a
        default argument shall not implicitly or explicitly capture any local
        entity" */
-    if (default_argument_function && e < default_argument_entities_from)
+    if (default_argument_function &&
+        e.index().index() < default_argument_entities_from.first)
         return ill_formed_at_token(t,
                                    "a lambda-expression appearing in a "
                                    "default argument shall not capture any "

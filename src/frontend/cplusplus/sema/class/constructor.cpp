@@ -1428,7 +1428,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
            deleted, which a delete-expression checks (deleted_use); an
            object of the class is never destroyed in a well-formed
            program */
-        return deleted_definition(n, function_of(last_declared));
+        return deleted_definition(n, last_declared_function());
     }
     if (!form.defaulted())
         return not_supported_because(
@@ -4685,11 +4685,11 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
     SyntaxElement init = body.any_ctor_initializer();
     ScopedValue<Optional<sema::Function>> deferring(needs_deferred_by,
                                                     needs_deferred_by);
-    defer_needs_of_instantiated_body(function_of(last_declared));
+    defer_needs_of_instantiated_body(last_declared_function());
     if (body.defaulted()) {
         /* [dcl.fct.def.default]/1: out-of-class = default for a constructor
            or destructor (e.g. X::X() = default; X::~X() = default;) */
-        sema::Function f = function_of(last_declared);
+        sema::Function f = last_declared_function();
         const sema::Class c = entity_table[f].enclosing.to_class();
         /* [dcl.fct.def.default]/2: of the implicit declaration's type */
         if (signature(f).variadic())
@@ -4717,7 +4717,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                           "a ctor-initializer shall appear only in the "
                           "definition of a constructor",
                           "class.base.init");
-    sema::Function self = function_of(last_declared);
+    sema::Function self = last_declared_function();
     const Entity &f = entity_table[last_declared];
     if (f.constexpr_ && f.special == Entity::SpecialMember::Destructor &&
         !tokens.files.behavior.has(
@@ -4899,9 +4899,9 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
             return not_supported_because(
                 n, "dcl.fct.def.general",
                 "a conversion function specialization whose body is not plain");
-        last_declared = index_of(e);
+        last_declared = e;
         AnalysisResult br = analyse_function_body(n, body.compound_statement());
-        last_declared = index_of(e);
+        last_declared = e;
         return br;
     }
     if (!conversion && instantiating && !m.destructor &&
@@ -4914,9 +4914,9 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         s.inline_ = inline_specified;
         Optional<sema::Declared> e;
         VTRY_SET(r, declare_specialization(n, m.id, type, s, m.exceptions, e));
-        last_declared = index_of(e);
+        last_declared = e;
         AnalysisResult br = special_member_body(n, body);
-        last_declared = index_of(e);
+        last_declared = e;
         return br;
     }
     Optional<sema::Function> e;

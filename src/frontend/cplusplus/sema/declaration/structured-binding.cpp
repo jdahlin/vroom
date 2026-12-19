@@ -84,7 +84,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
         entity_table[v].linkage_of_name = binding_storage;
     InitializedValue value;
     AnalysisResult r = AnalysisResult::WellFormed;
-    Optional<sema::Declared> constrained;
+    uint32_t constrained = 0;
     contains_placeholder(type, none_value, constrained);
     if (constrained)
         return ill_formed(n,

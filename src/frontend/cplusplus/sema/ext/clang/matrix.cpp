@@ -25,13 +25,13 @@ SemanticAnalysis::clang_matrix_dimension(SyntaxRef at, SyntaxElement count,
 {
     /* in a template's own declaration, a non-type template-parameter of
        integral type */
-    if (EntityIndex named = value_parameter_named(count)) {
+    if (Optional<sema::DependentEntity> named = value_parameter_named(count)) {
         if (!is_integral(entity_table[named].type))
             return not_supported_because(
                 at, "ext.clang",
                 "a matrix_type dimension naming a parameter of "
                 "non-integral type");
-        parameter = declared_or_none(named);
+        parameter = declared_or_none(named.value().index());
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;

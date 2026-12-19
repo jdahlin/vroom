@@ -222,9 +222,8 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
                 depth--;
             }
         } at_call = {++call_site_depth};
-        ScopedValue<EntityIndex> entities_from(
-            default_argument_entities_from,
-            static_cast<EntityIndex>(entity_table.size() & 0xffffffffu));
+        ScopedValue<EntityMark> entities_from(default_argument_entities_from,
+                                              entity_mark());
         ScopedValue<uint32_t> position(
             default_argument_from_end,
             static_cast<uint32_t>(signature(f).parameter_count() - i));

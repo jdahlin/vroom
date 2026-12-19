@@ -631,7 +631,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         r = constructor_template_declarator(
             ft.definition,
             first_element(d_syntax.elements(d_skip + specifiers)), type, m);
-        last_declared = instantiations.at_index(index).specialization;
+        last_declared =
+            declared_or_none(instantiations.at_index(index).specialization);
         if (r == AnalysisResult::WellFormed)
             /* (the definition's own body: its declarator may have a
                requires-clause that the class's declaration has not) */
@@ -645,7 +646,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         bool specifiers = first_element(d_syntax.elements(d_skip))
                               .is(SyntaxKind::DeclSpecifierSeq);
         function_parameters.clear();
-        last_declared = instantiations.at_index(index).specialization;
+        last_declared =
+            declared_or_none(instantiations.at_index(index).specialization);
         auto body =
             first_element(
                 d_syntax.elements(
@@ -2311,7 +2313,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 for (uint32_t k = 0; k < b.parameter_count; k++)
                     function_parameters.append(
                         postponed_parameters[b.first_parameter + k]);
-                last_declared = index_of(b.function);
+                last_declared = b.function;
                 entity_table[b.function].defined = true;
                 size_t unsupported_before = unsupported.size();
                 AnalysisResult r = analyse_any_function_body(
@@ -2818,7 +2820,7 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
        one is not reused (Map<K, V>::keys()'s lambda in Map<int, Summary> and
        Map<int, long> named from one initializer) */
     c.closure_reuse = closure_reuse;
-    closure_reuse = EntityIndex();
+    closure_reuse = ClosureKey{};
     /* the skip is the defined member's body's: not one this instantiates
        (a member's = default definition has none of its own) */
     c.skip_unneeded_member_body = skip_unneeded_member_body;

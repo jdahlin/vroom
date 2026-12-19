@@ -3167,6 +3167,14 @@ class SemanticAnalysis
             return {};
         return h.value();
     }
+    /* a handle's optional as the optional of any entity */
+    template <class Handle>
+    static Optional<sema::Declared> as_declared(const Optional<Handle> &h)
+    {
+        if (!h)
+            return {};
+        return sema::Declared(h.value());
+    }
     Optional<sema::Function> function_or_none(EntityIndex e) const;
     Optional<sema::Pack> pack_or_none(EntityIndex e) const;
     Optional<sema::Variable> variable_or_none(EntityIndex e) const;
@@ -3192,6 +3200,15 @@ class SemanticAnalysis
     Optional<sema::FieldOrFunction> as_field_or_function(EntityIndex e) const;
     sema::FieldOrFunction field_or_function_of(EntityIndex e) const;
     sema::Function function_of(EntityIndex e) const;
+    /* the entity the last declarator declared, which is a function (checked) */
+    sema::Function last_declared_function() const
+    {
+        return function_of(index_of(last_declared));
+    }
+    sema::Field last_declared_field() const
+    {
+        return field_of(index_of(last_declared));
+    }
     Optional<sema::Variable> as_variable(EntityIndex e) const;
     sema::Variable variable_of(EntityIndex e) const;
     Optional<sema::Field> as_field(EntityIndex e) const;
@@ -5690,7 +5707,7 @@ class SemanticAnalysis
     Optional<sema::Function> default_argument_function;
     /* the entities made before the default argument was analysed are
        below this */
-    EntityIndex default_argument_entities_from;
+    EntityMark default_argument_entities_from{0};
     Optional<sema::Scope> default_argument_param_scope;
     /* the scope an expression is in, a default argument's that of its
        function's declaration */
@@ -5888,9 +5905,8 @@ class SemanticAnalysis
     /* [dcl.spec.auto]/1: the placeholder type of auto or decltype(auto),
        of type-constraint C auto when named_concept is the position plus
        one of the type-constraint in placeholder_constraints */
-    QualifiedType
-    placeholder_type(bool decltype_auto,
-                     Optional<sema::Declared> named_concept_declared = {});
+    QualifiedType placeholder_type(bool decltype_auto,
+                                   uint32_t constraint_position = 0);
     /* whether t is or contains (through pointers, references, arrays and
        a function's return type) a placeholder type, and which (concept:
        its type-constraint's concept, 0 for none) */
@@ -5905,9 +5921,9 @@ class SemanticAnalysis
        gives what [over.match.class.deduct] does */
     bool specializes_placeholder_template(sema::Declared named_template,
                                           QualifiedType deduced);
-    bool contains_placeholder(
-        QualifiedType t, Optional<bool &> decltype_auto = {},
-        Optional<Optional<sema::Declared> &> named_concept = {}) const;
+    bool
+    contains_placeholder(QualifiedType t, Optional<bool &> decltype_auto = {},
+                         Optional<uint32_t &> constraint_position = {}) const;
     /* [dcl.type.decltype]/1: the type decltype ( expression ) denotes */
     AnalysisResult decltype_type(SyntaxRef n, QualifiedType &type);
     AnalysisResult clang_type_transformation(ClangTypeTransformation n,
@@ -5928,10 +5944,9 @@ class SemanticAnalysis
     /* [dcl.type.auto.deduct]/6: the type-constraint's immediately-declared
        constraint for u satisfied, of a placeholder whose type-constraint is
        placeholder_constraints[named_concept - 1] (0: none) */
-    AnalysisResult
-    placeholder_constraint(SyntaxRef at,
-                           Optional<sema::Declared> named_concept_declared,
-                           QualifiedType u);
+    AnalysisResult placeholder_constraint(SyntaxRef at,
+                                          uint32_t constraint_position,
+                                          QualifiedType u);
     AnalysisResult deduce_placeholder(SyntaxRef at, QualifiedType declared,
                                       const ExpressionMeaning &e, bool named,
                                       QualifiedType &deduced,
@@ -6280,10 +6295,29 @@ class SemanticAnalysis
     /* the closure type of a lambda-expression in a default member
        initializer, which each constructor's analysis of the initializer
        uses (one type, [class.mem]/10) and the captures it made (this) */
+    /* what kept closures are filed under: a member's entity, or (reuse) a
+       deduction's or declaration's syntax node; empty when neither */
+    struct ClosureKey {
+        uint32_t number = 0;
+        bool reuse = false;
+        bool operator==(const ClosureKey &) const = default;
+        explicit operator bool() const
+        {
+            return number != 0 || reuse;
+        }
+        static ClosureKey of_entity(EntityIndex e)
+        {
+            return {e.index(), false};
+        }
+        static ClosureKey of_node(NodeIndex n)
+        {
+            return {n.index(), true};
+        }
+    };
     struct MemberClosure {
         SyntaxRef lambda = 0;
         sema::Class closure;
-        EntityIndex member = 0;
+        ClosureKey member;
         uint32_t first_capture = 0, capture_count = 0;
     };
     OwnedArray<MemberClosure> member_closures;
@@ -6292,15 +6326,14 @@ class SemanticAnalysis
        argument deduction are analysed to deduce the class and again to
        initialize it: a lambda-expression among them is one closure type,
        the one the deduction found (its closure is kept in member_closures,
-       under this key (a node's index with the top bit set: no
-       entity's), while the expression is
-       analysed); 0 when none */
-    EntityIndex closure_reuse = 0;
+       under this key (a node's, not an entity's), while the expression is
+       analysed); empty when none */
+    ClosureKey closure_reuse;
     /* while one lives, the lambda-expressions analysed are those of the
        deduction at `node`; the closures kept are forgotten after it */
     struct DeductionClosures {
         SemanticAnalysis &analysis;
-        EntityIndex saved;
+        ClosureKey saved;
         explicit DeductionClosures(SemanticAnalysis &a)
             : analysis(a), saved(a.closure_reuse)
         {
@@ -6312,8 +6345,7 @@ class SemanticAnalysis
         void keep(NodeIndex node)
         {
             if (!analysis.closure_reuse)
-                analysis.closure_reuse =
-                    EntityIndex{node.index() | 0x80000000u};
+                analysis.closure_reuse = ClosureKey::of_node(node);
         }
         ~DeductionClosures()
         {
@@ -6922,11 +6954,12 @@ class SemanticAnalysis
                                      ExpressionMeaning &right,
                                      ExpressionMeaning &m);
     uint64_t bit_int_layout(uint64_t width, bool alignment) const;
-    EntityIndex value_parameter_named(SyntaxElement e);
-    EntityIndex value_parameter_in(SyntaxElement e);
+    Optional<sema::DependentEntity> value_parameter_named(SyntaxElement e);
+    Optional<sema::DependentEntity> value_parameter_in(SyntaxElement e);
     /* ... and the first entity it names that makes it value-dependent */
-    EntityIndex dependent_entity_in(SyntaxElement e);
-    EntityIndex dependent_entity_named(TokenIndex t, TokenIndex first);
+    Optional<sema::DependentEntity> dependent_entity_in(SyntaxElement e);
+    Optional<sema::DependentEntity> dependent_entity_named(TokenIndex t,
+                                                           TokenIndex first);
     /* the structure of sizeof or alignof of a type template-parameter (0 if
        n is no such expression) */
     uint32_t size_of_parameter_structure(SyntaxRef n);
@@ -7395,7 +7428,8 @@ class SemanticAnalysis
             /* ... of this object, as this member or base: the same
                designation is the same object ([expr.eq]) */
             uint32_t part_of = 0;
-            EntityIndex part_key = 0;
+            /* an entity number, or opaque_element_key + an element's offset */
+            uint32_t part_key = 0;
             bool heap_array = false;
             QualifiedType allocated_type;
             ConstantValue value;
@@ -7568,7 +7602,7 @@ class SemanticAnalysis
                               const ConstantValue &p, uint32_t &object);
     bool designate_static_part(ConstantEvaluation &state, uint32_t whole,
                                uint32_t &part, SemanticIndex tree,
-                               Optional<sema::Declared> key_declared);
+                               uint32_t key);
     Constness base_subobject_place(ConstantEvaluation &state, uint32_t place,
                                    Optional<sema::Field> base_field,
                                    uint32_t &out, QualifiedType pointer_type,
@@ -8944,7 +8978,7 @@ class SemanticAnalysis
        block_scope entity */
     sema::Scope current_scope{sema::indexed, EntityIndex{}};
     /* the entity the last declarator declared */
-    EntityIndex last_declared = 0;
+    Optional<sema::Declared> last_declared;
     /* [except.throw]: the first entity made inside the innermost try-block being analysed (an implicitly movable
        operand of a throw-expression is one declared since), 0: none */
     size_t try_entities = 0;
@@ -9118,7 +9152,8 @@ class SemanticAnalysis
         FunctionContext function;
         OwnedArray<sema::Declared> block_variables;
         FunctionDeclarator declarator;
-        EntityIndex scope = 0, last_declared = 0;
+        EntityIndex scope = 0;
+        Optional<sema::Declared> last_declared;
         Optional<sema::Variable> deducing_variable;
         SyntaxRef declaration = 0;
         TokenIndex claim_place = 0;
@@ -9546,8 +9581,8 @@ class SemanticAnalysis
     /* the state enter_instantiation saves and leave_instantiation puts
        back */
     struct InstantiationContext {
-        EntityIndex scope = 0, defining_class = 0, last_declared = 0,
-                    member_scope = 0;
+        EntityIndex scope = 0, defining_class = 0, member_scope = 0;
+        Optional<sema::Declared> last_declared;
         bool explicit_declaration_names = false;
         SyntaxRef declaration = 0;
         TokenIndex horizon = 0, callee = 0;
@@ -9572,7 +9607,7 @@ class SemanticAnalysis
         Optional<sema::Field> initialized_member;
         Optional<sema::Function> dmi_enclosing_function;
         /* the declaration or deduction whose closures are kept */
-        EntityIndex closure_reuse;
+        ClosureKey closure_reuse;
         bool skip_unneeded_member_body = false;
         uint32_t dependent_errors = 0, independent_errors = 0;
         /* the linkage-specification around the point of instantiation */

@@ -1050,7 +1050,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
     bool dependent_noexcept = false;
-    EntityIndex noexcept_param = {};
+    Optional<sema::DependentEntity> noexcept_param;
     if (!tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType)) {
         non_throwing = false;
@@ -1075,7 +1075,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     type = QualifiedType::make(
         type_table.function(type, {list.data(), list.size()}, variadic,
                             non_throwing, type_cv, type_ref, dependent_noexcept,
-                            noexcept_param),
+                            index_of(noexcept_param)),
         cv_none);
     return AnalysisResult::WellFormed;
 }

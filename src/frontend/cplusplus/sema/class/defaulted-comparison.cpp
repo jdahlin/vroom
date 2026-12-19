@@ -711,7 +711,7 @@ bool SemanticAnalysis::cannot_throw_comparison(sema::Class c)
         if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Noexcept)
             return false;
-    QualifiedType returned = signature(last_declared).result();
+    QualifiedType returned = signature(index_of(last_declared)).result();
     if (!(returned == placeholder_type(false)) &&
         fundamental_of(returned) != FundamentalType::Bool &&
         !comparison_category(returned))
@@ -795,7 +795,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
     bool equal_any = false, equal_deleted = false, equal_known = true;
     bool equality_constant = true;
     if (three_way) {
-        category = signature(last_declared).result();
+        category = signature(index_of(last_declared)).result();
         if (category == placeholder_type(false)) {
             const char *cname = "strong_ordering";
             for (sema::Field mem : compared.members()) {

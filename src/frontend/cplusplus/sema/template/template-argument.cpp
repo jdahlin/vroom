@@ -386,7 +386,7 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
             QualifiedType::make(dependent_written_type(written, true), cv_none);
     /* (one naming a non-type parameter is marked: a partial
        specialization cannot deduce it) */
-    bool of_value = value_parameter_in(written) != EntityIndex();
+    bool of_value = value_parameter_in(written).has_value();
     uint32_t structure = 0;
     /* (a literal, for a parameter of dependent type: its value) */
     if (of_value || written.is_token() ||
@@ -469,8 +469,8 @@ bool SemanticAnalysis::distinct_dependent_structures(sema::Declared e,
    starting at first names, if naming it makes the expression
    value-dependent: a template parameter, or an entity whose type depends
    on one (0 if it does not) */
-EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
-                                                     TokenIndex first)
+Optional<sema::DependentEntity>
+SemanticAnalysis::dependent_entity_named(TokenIndex t, TokenIndex first)
 {
     LookupResult x =
         lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
@@ -504,10 +504,10 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
         is_template_template_parameter(declared_of(e)) ||
         named.kind == Entity::Kind::DependentValue ||
         bound_pack_is_dependent(declared_of(e)))
-        return e;
+        return sema::DependentEntity{sema::indexed, e};
     if (named.kind != Entity::Kind::None &&
         depends_on_template_parameter(named.type))
-        return e;
+        return sema::DependentEntity{sema::indexed, e};
     return {};
 }
 
@@ -626,7 +626,7 @@ SemanticAnalysis::relaxed_template_match(const FunctionTemplate &wanted,
     };
     auto shape_of = [&](QualifiedType t) {
         bool decltype_auto = false;
-        Optional<sema::Declared> concept_named;
+        uint32_t concept_named = 0;
         if (!contains_placeholder(t, decltype_auto, concept_named))
             return Shape::Concrete;
         if (concept_named)
@@ -1379,7 +1379,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
            argument's decltype ([dcl.type.decltype]/1): a reference for a
            parenthesized lvalue or an xvalue ((y) deduces Y&) */
         bool by_decltype = false;
-        Optional<sema::Declared> decltype_constraint;
+        uint32_t decltype_constraint = 0;
         contains_placeholder(entity_table[p].type, by_decltype,
                              decltype_constraint);
         QualifiedType declared_type;
@@ -1427,7 +1427,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         /* [temp.param]/4, [dcl.type.auto.deduct]/6: a type-constraint's
            immediately-declared constraint for the deduced type shall be
            satisfied */
-        Optional<sema::Declared> constrained_by;
+        uint32_t constrained_by = 0;
         contains_placeholder(entity_table[p].type, none_value, constrained_by);
         if (constrained_by && !depends_on_template_parameter(deduced)) {
             VTRY(constraint_result,
@@ -2275,7 +2275,7 @@ bool SemanticAnalysis::template_parameters_match(const FunctionTemplate &wanted,
             if (type_table[y.type.unqualified()].kind ==
                 Type::Kind::Placeholder) {
                 bool decltype_auto = false;
-                Optional<sema::Declared> constrained;
+                uint32_t constrained = 0;
                 contains_placeholder(y.type, decltype_auto, constrained);
                 plain_auto = !decltype_auto && !constrained;
             }

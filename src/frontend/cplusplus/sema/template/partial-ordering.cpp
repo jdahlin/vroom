@@ -206,7 +206,7 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
                    auto ones, and the caller refuses auto against another
                    type; decltype(auto) and a constraint are not ordered) */
                 bool decltype_auto = false;
-                Optional<sema::Declared> named_concept;
+                uint32_t named_concept = 0;
                 bool placeholder = contains_placeholder(
                     parameter.type, decltype_auto, named_concept);
                 if (placeholder &&

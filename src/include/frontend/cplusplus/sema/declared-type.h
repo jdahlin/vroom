@@ -30,6 +30,7 @@ namespace cplusplus::sema
 
 class Class;
 class ClassDeclaration;
+class DependentEntity;
 class DependentMember;
 class DependentValue;
 class DependentValueDeclaration;
@@ -78,6 +79,7 @@ template <> inline constexpr bool zero_is_none<sema::Typedef> = true;
 template <> inline constexpr bool zero_is_none<sema::TypeTransformation> = true;
 template <> inline constexpr bool zero_is_none<sema::Variable> = true;
 template <> inline constexpr bool zero_is_none<sema::Class> = true;
+template <> inline constexpr bool zero_is_none<sema::DependentEntity> = true;
 template <> inline constexpr bool zero_is_none<sema::DependentMember> = true;
 template <> inline constexpr bool zero_is_none<sema::DependentValue> = true;
 template <> inline constexpr bool zero_is_none<sema::DependentWritten> = true;
@@ -85,6 +87,28 @@ template <> inline constexpr bool zero_is_none<sema::DependentWritten> = true;
 
 namespace cplusplus::sema
 {
+
+/* [temp.dep.constexpr]: a record that makes an expression value-dependent
+   and no declaration introduces: a template's own parameter (an entity of
+   Entity::Kind::None), a function parameter of a dependent type, a pack, or a
+   value-dependent argument.  Made only by the analysis's lookups
+   (value_parameter_named, dependent_entity_named) */
+class DependentEntity : public Node
+{
+  public:
+    DependentEntity() = default;
+    friend bool operator==(DependentEntity a, DependentEntity b)
+    {
+        return a.id == b.id;
+    }
+
+  private:
+    friend class cplusplus::SemanticAnalysis;
+    DependentEntity(Indexed, EntityIndex entity_index)
+        : Node(indexed, entity_index)
+    {
+    }
+};
 
 /* what every declared entity has */
 class Declared : public Node

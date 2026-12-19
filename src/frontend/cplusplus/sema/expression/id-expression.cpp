@@ -578,7 +578,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
                                    "dcl.fct.default");
     if (x.automatic && default_argument_function &&
         default_argument_unevaluated && evaluated_in_default() &&
-        e < default_argument_entities_from && !x.type.cv() &&
+        e.index().index() < default_argument_entities_from.first &&
+        !x.type.cv() &&
         type_table[x.type.unqualified()].kind != Type::Kind::LvalueReference &&
         type_table[x.type.unqualified()].kind != Type::Kind::RvalueReference)
         return ill_formed_at_token(t,

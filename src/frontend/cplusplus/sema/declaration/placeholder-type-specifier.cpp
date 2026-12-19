@@ -25,15 +25,12 @@ namespace cplusplus
 
 /* (the type's entity: 1 auto, 2 decltype(auto), with the concept's entity
    above those two bits) */
-QualifiedType SemanticAnalysis::placeholder_type(
-    bool decltype_auto, Optional<sema::Declared> named_concept_declared)
+QualifiedType SemanticAnalysis::placeholder_type(bool decltype_auto,
+                                                 uint32_t constraint_position)
 {
-    uint32_t slot = 0;
-    if (named_concept_declared)
-        slot = named_concept_declared.value().index().index();
-    uint32_t which = slot << 2 | 1;
+    uint32_t which = constraint_position << 2 | 1;
     if (decltype_auto)
-        which = slot << 2 | 2;
+        which = constraint_position << 2 | 2;
     return QualifiedType::make(
         type_table.of_entity(Type::Kind::Placeholder, EntityIndex{which}),
         cv_none);
@@ -90,18 +87,17 @@ bool SemanticAnalysis::same_constrained_placeholder(QualifiedType x,
 
 bool SemanticAnalysis::contains_placeholder(
     QualifiedType t, Optional<bool &> decltype_auto,
-    Optional<Optional<sema::Declared> &> named_concept) const
+    Optional<uint32_t &> constraint_position) const
 {
     const struct Type &r = type_table[t.unqualified()];
     switch (r.kind) {
     case Type::Kind::Placeholder:
         if (decltype_auto)
             decltype_auto.value() = (r.entity.index() & 3) == 2;
-        if (named_concept) {
-            named_concept.value() =
-                declared_or_none(EntityIndex{r.entity.index() >> 2});
+        if (constraint_position) {
+            constraint_position.value() = r.entity.index() >> 2;
             if ((r.entity.index() & 3) == 3)
-                named_concept.value() = {};
+                constraint_position.value() = 0;
         }
         return true;
     case Type::Kind::Pointer:
@@ -110,7 +106,8 @@ bool SemanticAnalysis::contains_placeholder(
     case Type::Kind::Array:
     case Type::Kind::Function:
     case Type::Kind::PointerToMember:
-        return contains_placeholder(r.operand, decltype_auto, named_concept);
+        return contains_placeholder(r.operand, decltype_auto,
+                                    constraint_position);
     default:
         return false;
     }
@@ -475,7 +472,7 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
     bool named, QualifiedType &deduced, QualifiedType &replacement)
 {
     bool decltype_auto = false;
-    Optional<sema::Declared> named_concept;
+    uint32_t named_concept = 0;
     contains_placeholder(declared, decltype_auto, named_concept);
     const struct Type argument = type_table[e.type.unqualified()];
     if (argument.kind == Type::Kind::None ||
@@ -543,17 +540,14 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
  * satisfied."  ([temp.param]/4: of C, C<U>.)
  */
 AnalysisResult SemanticAnalysis::placeholder_constraint(
-    SyntaxRef at, Optional<sema::Declared> named_concept_declared,
-    QualifiedType u)
+    SyntaxRef at, uint32_t constraint_position, QualifiedType u)
 {
-    if (!named_concept_declared)
+    if (!constraint_position)
         return AnalysisResult::WellFormed;
     bool satisfied = false;
     AnalysisResult r = type_constraint_satisfied(
-        placeholder_constraints[named_concept_declared.value().index().index() -
-                                1]
-            .constraint,
-        u, satisfied);
+        placeholder_constraints[constraint_position - 1].constraint, u,
+        satisfied);
     if (r != AnalysisResult::WellFormed || satisfied)
         return r;
     return ill_formed(at,
@@ -931,7 +925,7 @@ AnalysisResult SemanticAnalysis::deduce_return(
             type_table.fundamental(FundamentalType::Void), declared.cv());
         /* [dcl.type.auto.deduct]/6: a type-constraint holds for void too */
         bool decltype_auto = false;
-        Optional<sema::Declared> named_concept;
+        uint32_t named_concept = 0;
         contains_placeholder(declared, decltype_auto, named_concept);
         VTRY(r,
              placeholder_constraint(

@@ -506,10 +506,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                             seq, "dcl.spec.auto",
                             "a constrained or decltype(auto) placeholder here "
                             "or before C++14");
-                    class_type =
-                        placeholder_type(decltype_auto,
-                                         declared_numbered(named_concept))
-                            .unqualified();
+                    class_type = placeholder_type(decltype_auto, named_concept)
+                                     .unqualified();
                     r = AnalysisResult::WellFormed;
                 }
             } else if (c.is(SyntaxKind::GnuAttributeSpecifier)) {

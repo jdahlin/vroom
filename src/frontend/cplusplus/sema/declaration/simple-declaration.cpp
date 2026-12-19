@@ -402,7 +402,7 @@ AnalysisResult SemanticAnalysis::alias_declaration(AliasDeclaration n)
         point.at = alias.name;
         function_state.initialized.append(point);
     }
-    last_declared = index_of(declared);
+    last_declared = declared;
     return r;
 }
 
@@ -597,7 +597,7 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
         return not_supported_because(n, "dcl.fct.def.general",
                                      "a function definition with no parts");
     VTRY(r, init_declarators(n, tail[0], true));
-    Optional<sema::Function> f = as_function(last_declared);
+    Optional<sema::Function> f = function_or_none(index_of(last_declared));
     if (!f)
         return not_supported_because(
             n, "dcl.fct.def.general",
@@ -616,7 +616,7 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
                  defaulted_comparison_signature(n, f.value(), c.value()));
             ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
                                                         c);
-            last_declared = index_of(f);
+            last_declared = f.value();
             /* (inline only as declared: [dcl.fct.def.default]/5's
                definition outside the class is not implicitly inline) */
             bool declared_inline = entity_table[f.value()].inline_;
@@ -975,7 +975,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
        declaration, whose initializer analyses them again, is done */
     struct ClosureReuseScope {
         SemanticAnalysis &sa;
-        EntityIndex saved;
+        ClosureKey saved;
         explicit ClosureReuseScope(SemanticAnalysis &a)
             : sa(a), saved(a.closure_reuse)
         {
@@ -997,7 +997,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
        the initialization analyses again (a trial per candidate), is one
        closure type: kept for the declaration */
     if (!function_state.active && !closure_reuse && !instantiation_depth)
-        closure_reuse = EntityIndex{declaration.index().index() | 0x80000000u};
+        closure_reuse = ClosureKey::of_node(declaration.index());
     if (!definition && specifiers.size() == 1 && declaration.size() >= 3) {
         SyntaxElement sole = first_element(specifiers.elements());
         TemplateRef ct = {};
@@ -1039,7 +1039,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                    for the deduction and the initialization
                    ([expr.prim.lambda.closure]/1: one closure type per
                    lambda-expression evaluated) */
-                closure_reuse = EntityIndex{item.index().index() | 0x80000000u};
+                closure_reuse = ClosureKey::of_node(item.index());
                 r = deduced_class(initialized.second, ct, deduced_c);
                 if (r == AnalysisResult::WellFormed && deduced_c) {
                     s.type = entity_table[deduced_c].type;
@@ -1245,7 +1245,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 .is(SyntaxKind::Initializer, SyntaxKind::BracedInitList,
                     SyntaxKind::BraceOrEqualInitializer)) {
             Optional<sema::Declared> deduced_c;
-            closure_reuse = EntityIndex{item.index().index() | 0x80000000u};
+            closure_reuse = ClosureKey::of_node(item.index());
             r = deduced_class(last_element(item.elements()), deduced_template,
                               deduced_c);
             if (r == AnalysisResult::IllFormed)
@@ -1585,7 +1585,7 @@ AnalysisResult SemanticAnalysis::init_declarator(SyntaxRef declaration,
     if (namespace_function && pending_enable_ifs.size() != pending) {
         if (r == AnalysisResult::WellFormed && last_declared &&
             entity_table[last_declared].kind == Entity::Kind::Function)
-            enable_if_declared(declaration, function_of(last_declared));
+            enable_if_declared(declaration, last_declared_function());
         else
             pending_enable_ifs.resize(pending);
     }
@@ -1817,7 +1817,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         Optional<sema::Declared> declared;
         VTRY(r3, declare_specialization(declaration, m.id, type, s,
                                         m.exceptions, declared));
-        last_declared = index_of(declared);
+        last_declared = declared;
         return r3;
     }
     if (!m.qualifier.is_global() &&
@@ -1865,7 +1865,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return redeclared;
         /* (/6: added to the class's set, analysed as its own in the class's
            scope) */
-        sema::Declared defined = declared_of(last_declared);
+        sema::Declared defined = last_declared.value();
         ScopedValue keep_declared(last_declared);
         ScopedValue<sema::Scope> in_class(current_scope, m.qualifier);
         ScopedValue<bool> as_member(analysing_member_defaults, true);
@@ -2139,7 +2139,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 declaration,
                 function_or_variable_of(index_of(declared_entity)));
     }
-    last_declared = index_of(declared_entity);
+    last_declared = declared_entity;
     /* what declare made of the declarator: from here on a function or a
        variable, or neither (a typedef-name, a refused declaration) */
     const Optional<sema::Function> function =

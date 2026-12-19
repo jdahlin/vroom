@@ -259,7 +259,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
                                                        SyntaxElement ctor_init,
                                                        SyntaxElement handlers)
 {
-    Optional<sema::Declared> f = declared_or_none(last_declared);
+    Optional<sema::Declared> f = last_declared;
     /* the body's own declarations (a local alias, a variable) are not the
        function: its definition's caller asks which function it defined */
     ScopedValue defined(last_declared);
@@ -319,7 +319,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     SyntaxRef definition, SyntaxElement compound, SyntaxElement ctor_init,
     SyntaxElement handlers)
 {
-    sema::Declared f = declared_of(last_declared);
+    sema::Declared f = last_declared.value();
     /* [class.mem]/6, [class.base.init]/2: a member's body names the class's
        members and bases, which a class whose definition was not analysed
        (its entity is none) does not have: the body's names would be

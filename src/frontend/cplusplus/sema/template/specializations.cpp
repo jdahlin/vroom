@@ -844,7 +844,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         instantiating = 0;
     }
     if (r == AnalysisResult::WellFormed &&
-        last_declared != instantiations.at_index(index).specialization)
+        index_of(last_declared) !=
+            instantiations.at_index(index).specialization)
         return not_supported_because(
             n, "temp.expl.spec",
             "a specialization definition that declares a different entity");

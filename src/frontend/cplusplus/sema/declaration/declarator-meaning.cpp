@@ -336,7 +336,8 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
 
 /* [temp.dep.constexpr]/2: in a template's own declaration, the non-type
    template-parameter e names (0 if e is no such name) */
-EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
+Optional<sema::DependentEntity>
+SemanticAnalysis::value_parameter_named(SyntaxElement e)
 {
     if (!e.is_token() || tokens[e.token()].kind != TokenKind::Identifier)
         return {};
@@ -348,14 +349,15 @@ EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
     if (named && entity_table[named].kind == Entity::Kind::None &&
         entity_table[named].template_record &&
         !entity_table[named].held_by_template)
-        return named;
+        return sema::DependentEntity{sema::indexed, named};
     return {};
 }
 
 /* [temp.dep.constexpr]/2: the first non-type template-parameter an
    expression e (a node, not a bare name) names in a template's own
    declaration (0 if none); a name after "::", "." or "->" is a member's */
-EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
+Optional<sema::DependentEntity>
+SemanticAnalysis::value_parameter_in(SyntaxElement e)
 {
     if (e.is_token())
         return {};
@@ -372,7 +374,7 @@ EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
                 op == PreprocessingOpOrPunc::Arrow)
                 continue;
         }
-        if (EntityIndex named =
+        if (Optional<sema::DependentEntity> named =
                 value_parameter_named(SyntaxElement::from_token(t)))
             return named;
     }
@@ -383,7 +385,8 @@ EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
    names that makes it value-dependent (dependent_entity_named: a type
    template-parameter, a function parameter of a dependent type; 0 if
    none); a name after "::", "." or "->" is a member's */
-EntityIndex SemanticAnalysis::dependent_entity_in(SyntaxElement e)
+Optional<sema::DependentEntity>
+SemanticAnalysis::dependent_entity_in(SyntaxElement e)
 {
     if (e.is_token())
         return {};
@@ -400,7 +403,8 @@ EntityIndex SemanticAnalysis::dependent_entity_in(SyntaxElement e)
                 op == PreprocessingOpOrPunc::Arrow)
                 continue;
         }
-        if (EntityIndex named = dependent_entity_named(t, n.first_token()))
+        if (Optional<sema::DependentEntity> named =
+                dependent_entity_named(t, n.first_token()))
             return named;
     }
     return {};
@@ -586,7 +590,7 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
                 op == PreprocessingOpOrPunc::Arrow)
                 return expression_node_make(TagIdentifier, 0, identifier, 0);
         }
-        if (EntityIndex named = value_parameter_named(e))
+        if (Optional<sema::DependentEntity> named = value_parameter_named(e))
             return expression_node_make(TagParameter, entity_table[named].value,
                                         0, 0);
         LookupResult x = lookup_unqualified(identifier, LookupFilter::Any);
@@ -725,7 +729,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
        value-dependent: the type records the parameter, which deduction
        ([temp.deduct.type]/8's T[i]) gives a value; each instantiation
        analyses the declarator again with the parameter bound to it */
-    if (EntityIndex named = value_parameter_named(bound)) {
+    if (Optional<sema::DependentEntity> named = value_parameter_named(bound)) {
         /* (a parameter of a type template-parameter's type, T i: deduction
            gives T std::size_t, [temp.deduct.type]/20) */
         if (!is_integral(entity_table[named].type) &&
@@ -735,7 +739,8 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
                 at, "temp.dep.constexpr",
                 "an array bound parameter that is not integral");
         type = QualifiedType::make(
-            type_table.array_of_parameter_bound(type, named), cv_none);
+            type_table.array_of_parameter_bound(type, named.value().index()),
+            cv_none);
         return AnalysisResult::WellFormed;
     }
     /* ... and an expression of one (T (&)[N + 1]) is value-dependent too
@@ -743,7 +748,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
        expression's structure (expression_structure; a non-deduced context,
        [temp.deduct.type]/5.3); each instantiation analyses the declarator
        again */
-    EntityIndex depended = value_parameter_in(bound);
+    Optional<sema::DependentEntity> depended = value_parameter_in(bound);
     /* ... as is one whose value depends on a type ([temp.dep.constexpr]/2's
        sizeof and alignof of a dependent type-id): char p[sizeof(T)] */
     if (!depended)
@@ -752,14 +757,14 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
        argument (template <int V> using Z = int[V]; Z<sizeof(T)>) */
     if (!depended && bound.is_token() &&
         tokens[bound.token()].kind == TokenKind::Identifier) {
-        EntityIndex named =
+        Optional<sema::DependentEntity> named =
             dependent_entity_named(bound.token(), bound.token());
         if (named && entity_table[named].kind == Entity::Kind::DependentValue)
             depended = named;
     }
     if (depended) {
         type = QualifiedType::make(
-            type_table.array_of_parameter_bound(type, depended,
+            type_table.array_of_parameter_bound(type, depended.value().index(),
                                                 expression_structure(bound)),
             cv_none);
         return AnalysisResult::WellFormed;

@@ -3208,7 +3208,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                                                   member.next, satisfied));
             }
             const Optional<sema::Function> prior = destructor_of(c);
-            last_declared = 0;
+            last_declared = {};
             VTRY(r, special_member_declarator(
                         c, node, special(member.declarator), access, false,
                         constexpr_specified, virtual_specified,
@@ -3219,10 +3219,10 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                 entity_table[last_declared].constraint_unsatisfied = true;
             else
                 VTRY_SET(r, unordered_constraints(c, node,
-                                                  function_of(last_declared)));
+                                                  last_declared_function()));
             if (prior && destructor_of(c) != prior)
                 return select_destructor(c, node, prior.value(),
-                                         function_of(last_declared));
+                                         last_declared_function());
             return r;
         }
         if (node.is(SyntaxKind::MemberDeclaration)) {
@@ -3245,7 +3245,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             if (r == AnalysisResult::WellFormed && prior &&
                 destructor_of(c) != prior)
                 return select_destructor(c, node, prior.value(),
-                                         function_of(last_declared));
+                                         last_declared_function());
             return r;
         }
         override_ = override_ || member.override_;
@@ -3299,7 +3299,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             bodies.append(node);
         if (prior && destructor_of(c) != prior)
             return select_destructor(c, node, prior.value(),
-                                     function_of(last_declared));
+                                     last_declared_function());
         return r;
     }
     /* [ext:gnu_attributes] before the decl-specifier-seq: what follows
@@ -3543,14 +3543,14 @@ AnalysisResult SemanticAnalysis::member_declarators(
                       operator_name(PreprocessingOpOrPunc::Spaceship) &&
                   !entity_table.find(
                       c, operator_name(PreprocessingOpOrPunc::EqualEqual)))))
-                note_defaulted_equality(c, function_of(last_declared));
+                note_defaulted_equality(c, last_declared_function());
             entity_table[last_declared].constraint_unsatisfied = !satisfied;
             if (constrained && defining_class_postponed)
                 entity_table[last_declared].constraint_pending = true;
             if (satisfied)
                 bodies.append(n);
             if (satisfied && constrained && !defining_class_postponed)
-                r = unordered_constraints(c, n, function_of(last_declared));
+                r = unordered_constraints(c, n, last_declared_function());
         }
         return r;
     }
@@ -3598,14 +3598,13 @@ AnalysisResult SemanticAnalysis::member_declarators(
             VTRY(cr, member_declarator_constraint(c, n, d, declarators[i + 1],
                                                   satisfied));
         }
-        last_declared = 0;
+        last_declared = {};
         result = worse(result, member_declarator(c, n, d, s, access, false));
         if (last_declared && !satisfied)
             entity_table[last_declared].constraint_unsatisfied = true;
         if (last_declared && satisfied && has_trailing_requires(n, d))
-            result =
-                worse(result,
-                      unordered_constraints(c, n, function_of(last_declared)));
+            result = worse(
+                result, unordered_constraints(c, n, last_declared_function()));
     }
     return result;
 }
@@ -3751,7 +3750,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             return not_supported_because(
                 d, "class.mem",
                 "a member-declarator with an unhandled initializer or suffix");
-        last_declared = 0;
+        last_declared = {};
         /* [class.mem]/8 Example 1: `virtual T f = 0;` with T a function
            type: the `= 0` is a pure-specifier of the function f declares
            (the parser sees no function declarator) */
@@ -3775,7 +3774,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         /* (a member declared twice: no member, and nothing to initialize) */
         if (dropped_members.size() != dropped)
             return r;
-        const Optional<sema::Declared> e = declared_or_none(last_declared);
+        const Optional<sema::Declared> e = last_declared;
         if (e && entity_table[*e].kind == Entity::Kind::Variable &&
             !entity_table[*e].nonstatic_member) {
             /* [temp.inst]/3: the implicit instantiation of a class does not
@@ -4703,7 +4702,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
     if (introduced_templates)
         introduce_member_templates(c, function_of(e->index()),
                                    *introduced_templates);
-    last_declared = e->index();
+    last_declared = e;
     return AnalysisResult::WellFormed;
 }
 
@@ -4938,12 +4937,12 @@ SemanticAnalysis::member_function_definition(sema::Class c,
         in_member_declarator = false;
         if (r != AnalysisResult::WellFormed)
             return r;
-        last_declared = 0;
+        last_declared = {};
         if (m.destructor) {
-            last_declared = index_of(destructor_of(c));
+            last_declared = as_declared(destructor_of(c));
             /* (a prospective destructor not selected, select_destructor) */
             if (last_declared &&
-                !declared_by(declared_of(last_declared), definition))
+                !declared_by(last_declared.value(), definition))
                 return AnalysisResult::WellFormed;
         } else {
             for (sema::Function ctor : c.constructors())
@@ -4997,7 +4996,7 @@ SemanticAnalysis::member_function_definition(sema::Class c,
        functions this definition declared too (M<0, A, B> with using
        M<1, B>::operator=: LLVM's PointerUnion, whose operator=(A) was
        never defined) */
-    last_declared = 0;
+    last_declared = {};
     for (sema::Declared o :
          overloads_of(entity_table.find(c, tokens.identifier(m.id))))
         if (entity_table[o].enclosing == c &&
@@ -5016,11 +5015,11 @@ SemanticAnalysis::member_function_definition(sema::Class c,
     /* the function-body after any virt-specifier-seq */
     auto body = definition.function_body();
     if (body.deleted())
-        return deleted_definition(definition, function_of(last_declared));
+        return deleted_definition(definition, last_declared_function());
     if (body.defaulted()) {
         /* [class.compare.default]: the member operator== / operator<=>
            member_declarators declared */
-        const sema::Function fn = function_of(last_declared);
+        const sema::Function fn = last_declared_function();
         ScopedValue<Optional<sema::Class>> compared(defaulted_comparison, c);
         VTRY(br, analyse_function_body(definition, body));
         /* [class.spaceship]/3: a defaulted operator<=> implicitly declares a
@@ -5111,7 +5110,7 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
     QualifiedType type, const Specified &s, ExceptionSpecification exceptions,
     bool definition)
 {
-    last_declared = 0;
+    last_declared = {};
     if (at_block_scope() || function_state.active)
         return not_supported_because(
             declaration, "class.mfct",

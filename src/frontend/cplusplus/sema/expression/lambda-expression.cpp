@@ -310,7 +310,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         scope = scope_of(defining_class);
     }
     /* the key of the closures kept: the member's, or a deduction's */
-    EntityIndex kept_key = index_of(member);
+    ClosureKey kept_key = ClosureKey::of_entity(index_of(member));
     if (!kept_key)
         kept_key = closure_reuse;
     if (kept_key)
@@ -877,7 +877,7 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     function_parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(parameters);
     function_empty_pack = l.empty_pack;
-    last_declared = index_of(l.call);
+    last_declared = as_declared(l.call);
     lambdas.append(l);
     /* [temp.deduct]/9: "A lambda-expression appearing in a function type or
        a template parameter is not considered part of the immediate context

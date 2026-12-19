@@ -671,7 +671,7 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         /* [stmt.pre]/4: the condition's variable.  Not last_declared: the
            initializer may have instantiated a class (a deduced one,
            ArrayRef(a, n)) whose members were declared after it */
-        sema::Declared variable = declared_of(last_declared);
+        sema::Declared variable = last_declared.value();
         if (block_variables.size() > first)
             variable = block_variables[first];
         declaration = declaration_statements(first, first_token(c));

@@ -2896,8 +2896,9 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         /* (up through base class links only: a data member is an object
            of its own, with its own offset in the whole) */
         while (state.objects[root].static_part &&
-               state.objects[root].part_key < EntityIndex(opaque_element_key) &&
-               entity_table[state.objects[root].part_key].base_subobject)
+               state.objects[root].part_key < opaque_element_key &&
+               entity_table[EntityIndex{state.objects[root].part_key}]
+                   .base_subobject)
             root = state.objects[root].part_of;
         Optional<sema::Declared> variable = state.objects[root].entity;
         if (variable) {
@@ -3769,7 +3770,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             SemanticIndex part_node = node;
             /* (the static object the whole is, or the part of: a base of a
                base is a part of a part, each named by its member) */
-            OwnedArray<EntityIndex> keys;
+            OwnedArray<uint32_t> keys;
             uint32_t root_place = whole;
             while (!(root_place & element_place) &&
                    root_place < state.objects.size() &&
@@ -3791,7 +3792,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                    semantics[named_object].kind == SemanticNode::Kind::Member &&
                    semantics[named_object]
                            .as<SemanticNode::Kind::Member>()
-                           .member() == keys[named_keys]) {
+                           .member()
+                           .index() == keys[named_keys]) {
                 named_object = semantics[named_object]
                                    .as<SemanticNode::Kind::Member>()
                                    .object();
@@ -3814,12 +3816,12 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                                     root_entity->index().index());
                 for (size_t i = keys.size(); i-- > 0;) {
                     ExpressionMeaning step;
-                    step.type = entity_table[keys[i]].type;
+                    step.type = entity_table[EntityIndex{keys[i]}].type;
                     step.category = ValueCategory::Lvalue;
                     step.evaluation = Constness::Unknown;
                     named_tree =
                         expression_node(SemanticNode::Kind::Member, step, x.at,
-                                        named_tree, keys[i].index());
+                                        named_tree, keys[i]);
                 }
                 ExpressionMeaning part;
                 part.type = x.type;
@@ -3832,7 +3834,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             SemanticIndex address_tree = expression_node(
                 SemanticNode::Kind::Address, address, x.at, part_node);
             if (designate_static_part(state, whole, object, address_tree,
-                                      declared_or_none(member_node.member())))
+                                      member_node.member().index()))
                 return Constness::Constant;
             /* [expr.const]/5.16: modifying a member of an object whose
                lifetime began outside the evaluation is not a constant
@@ -3855,14 +3857,15 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 for (size_t i = 0; i < state.objects.size(); i++)
                     if (state.objects[i].inactive_union &&
                         state.objects[i].part_of == whole &&
-                        state.objects[i].part_key == member_node.member()) {
+                        state.objects[i].part_key ==
+                            member_node.member().index()) {
                         object = static_cast<uint32_t>(i);
                         return Constness::Constant;
                     }
                 ConstantEvaluation::Object p;
                 p.inactive_union = true;
                 p.part_of = whole;
-                p.part_key = member_node.member();
+                p.part_key = member_node.member().index();
                 p.frame = state.objects[whole].frame;
                 p.read_only = state.objects[whole].read_only;
                 object = state.objects.size();
@@ -3901,14 +3904,15 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                     for (size_t i = 0; i < state.objects.size(); i++)
                         if (state.objects[i].inactive_union &&
                             state.objects[i].part_of == whole &&
-                            state.objects[i].part_key == member_node.member()) {
+                            state.objects[i].part_key ==
+                                member_node.member().index()) {
                             object = static_cast<uint32_t>(i);
                             return Constness::Constant;
                         }
                     ConstantEvaluation::Object p;
                     p.inactive_union = true;
                     p.part_of = whole;
-                    p.part_key = member_node.member();
+                    p.part_key = member_node.member().index();
                     if (!(whole & element_place) &&
                         whole < state.objects.size()) {
                         p.frame = state.objects[whole].frame;
@@ -4841,11 +4845,11 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
    storage duration that is not usable in constant expressions is designated,
    none of it read: its address is a constant whatever the object's value.
    Another object, opaque as the whole, stands for it. */
-bool SemanticAnalysis::designate_static_part(
-    ConstantEvaluation &state, uint32_t whole, uint32_t &part,
-    SemanticIndex address_tree, Optional<sema::Declared> key_declared)
+bool SemanticAnalysis::designate_static_part(ConstantEvaluation &state,
+                                             uint32_t whole, uint32_t &part,
+                                             SemanticIndex address_tree,
+                                             uint32_t key)
 {
-    EntityIndex key = index_of(key_declared);
     if (state.reading || state.writing || state.member_call_object ||
         (whole & element_place) || whole >= state.objects.size())
         return false;
@@ -4911,9 +4915,8 @@ bool SemanticAnalysis::opaque_element_place(ConstantEvaluation &state,
         pointer_tree(state, element_pointer, p, semantics[node].at);
     if (!address)
         return false;
-    EntityIndex key(opaque_element_key + static_cast<uint32_t>(p.offset));
-    return designate_static_part(state, whole, object, address,
-                                 declared_or_none(key));
+    uint32_t key = opaque_element_key + static_cast<uint32_t>(p.offset);
+    return designate_static_part(state, whole, object, address, key);
 }
 
 /* whether place is the object evaluate_variable initializes (object 0), a
@@ -5053,7 +5056,7 @@ Constness SemanticAnalysis::base_subobject_place(
             base.index(), ConversionKind::DerivedToBase);
     }
     if (designate_static_part(state, place, out, converted_tree,
-                              declared_or_none(base)))
+                              base.index().index()))
         return Constness::Constant;
     /* [intro.object]/9: an empty base of the static variable under
        initialization, which has no member for it: its address, &variable
@@ -5640,7 +5643,7 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
         }
         if (depth > 0 &&
             place_value(state, cur).kind == ConstantValue::Kind::UnionObject &&
-            place_value(state, cur).member ==
+            place_value(state, cur).member.index() ==
                 state.objects[chain[depth - 1]].part_key) {
             uint32_t live = element_place | place_value(state, cur).first;
             bool ok = true;
@@ -5651,7 +5654,7 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
                     break;
                 }
                 const Entity &k = entity_table[cv.designator];
-                EntityIndex m = state.objects[chain[i]].part_key;
+                EntityIndex m{state.objects[chain[i]].part_key};
                 uint32_t found = ~0u;
                 for (uint32_t j = 0; j < k.member_count; j++)
                     if (class_members[k.first_member + j] == m) {
@@ -6921,7 +6924,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
         bool has_vbase = false;
         for (size_t c = 0; c < 2 && !has_vbase; c++)
             for (size_t k = 0; k + 1 < chains[c].size(); k++) {
-                uint32_t key = state.objects[chains[c][k]].part_key.index();
+                uint32_t key = state.objects[chains[c][k]].part_key;
                 if (key < opaque_element_key &&
                     entity_table[EntityIndex(key)].virtual_base) {
                     has_vbase = true;
@@ -6948,7 +6951,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
         }
         for (size_t c = 0; c < 2; c++)
             for (size_t k = 0; k + 1 < depths[c]; k++) {
-                uint32_t key = state.objects[chains[c][k]].part_key.index();
+                uint32_t key = state.objects[chains[c][k]].part_key;
                 if (key >= opaque_element_key)
                     return CONST_UNKNOWN;
                 const Entity &m = entity_table[EntityIndex(key)];
@@ -6981,8 +6984,8 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
        says) */
     if (i == 1 || j == 1)
         return CONST_UNKNOWN;
-    uint32_t ka = state.objects[chains[0][i - 2]].part_key.index();
-    uint32_t kb = state.objects[chains[1][j - 2]].part_key.index();
+    uint32_t ka = state.objects[chains[0][i - 2]].part_key;
+    uint32_t kb = state.objects[chains[1][j - 2]].part_key;
     /* elements of one array: in the order of their subscripts */
     if (ka >= opaque_element_key && kb >= opaque_element_key) {
         order = 1;
@@ -9006,7 +9009,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 state.objects[where.first].inactive_union &&
                 state.objects[where.first].part_key) {
                 uint32_t u_place = state.objects[where.first].part_of;
-                EntityIndex m = state.objects[where.first].part_key;
+                EntityIndex m{state.objects[where.first].part_key};
                 if (place_value(state, u_place).kind ==
                         ConstantValue::Kind::UnionObject &&
                     place_value(state, u_place).member != m) {
@@ -10126,7 +10129,7 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
         if (o.entity)
             target = entity_table[o.entity.value()].type;
         else if (o.inactive_union && o.part_key)
-            target = entity_table[o.part_key].type;
+            target = entity_table[EntityIndex{o.part_key}].type;
         else
             target = o.allocated_type;
         target = referenced_type(target);
