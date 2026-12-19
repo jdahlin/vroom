@@ -643,7 +643,8 @@ AnalysisResult SemanticAnalysis::define_variable_instantiation(
                                             pattern != 0);
         /* (the variable whose initializer asked for this instantiation is
            not the one a lambda in this one's initializer belongs to) */
-        ScopedValue<EntityIndex> deducing(deducing_variable, EntityIndex());
+        ScopedValue<Optional<sema::Variable>> deducing(
+            deducing_variable, Optional<sema::Variable>{});
         ScopedValue<Optional<sema::Variable>> initializing(
             initializing_variable, Optional<sema::Variable>{});
         r = simple_declaration(definition.declarator);
