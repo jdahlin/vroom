@@ -5762,6 +5762,10 @@ class SemanticAnalysis
     /* matching a partial specialization met a trailing pack-expansion pattern
        that is no pack's name: a non-deduced context */
     bool matched_nondeduced_pattern = false;
+    /* [basic.start.static]/2: the initialization evaluated is a static
+       variable's constant initialization, not a constexpr variable's, whose
+       destruction must be constant too ([expr.const]/6: not modelled) */
+    bool constant_initialization_only = false;
     bool depends_on_run_time_state(SemanticIndex n) const;
     /* the checks of a declaration whose type has a variable length array
        in it (declarator-meaning.cpp) */

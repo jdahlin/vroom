@@ -4009,10 +4009,14 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
            object the evaluation is making (its constructor's
            initialization of the member) is any other member.  Not one of
            a class with a destructor: constant destruction
-           ([expr.const]/6) is not checked, where the member is read */
+           ([expr.const]/6) is not checked, where the member is read; but
+           a variable that is not constexpr (constant initialization,
+           [basic.start.static]/2) has no constant destruction to check,
+           and its constructor writes the member */
         if (entity_table[member_node.member()].mutable_member &&
             (place_read_only(state, whole) ||
-             destroys(class_of(o.designator.value())))) {
+             (destroys(class_of(o.designator.value())) &&
+              !(state.writing && constant_initialization_only)))) {
             /* a read of it in an object that began its life outside the
                evaluation ([expr.const]/5.9) is not constant; which other
                access this is is not modelled */

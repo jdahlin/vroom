@@ -1476,9 +1476,12 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                virtual bases is not constexpr */
             /* [impl.clang] and before C++11 no constructor is constexpr */
             if (!entity_table[record.value()].details().virtual_base_count &&
-                tokens.files.behavior.edition >= StandardEdition::Cplusplus11)
+                tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
+                ScopedValue<bool> only(constant_initialization_only,
+                                       !constexpr_variable);
                 c = evaluate_variable(object, value.node,
                                       semantics[value.node].at, data, e);
+            }
             /* each element's value, an array's elements alike */
             if (c == Constness::Constant && data && !(object == type))
                 data = repeated_value(type, data, semantics[value.node].at);
