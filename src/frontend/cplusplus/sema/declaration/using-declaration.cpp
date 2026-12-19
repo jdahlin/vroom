@@ -388,7 +388,7 @@ AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
     sema::Scope scope = current_scope;
     if (defining_class)
         scope = scope_of(defining_class);
-    EntityIndex prior = entity_table.find(scope, name);
+    Optional<sema::Declared> prior = find_declared(scope, name);
     if (prior && prior != e && entity_table[prior].enclosing == scope) {
         Entity::Kind kind = entity_table[prior].kind;
         if (kind == Entity::Kind::Variable || kind == Entity::Kind::Function ||
@@ -596,7 +596,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         }
         if (later && last_name == name)
             return inheriting_using(n, t, q.entity.to_class());
-        EntityIndex alias = entity_table.find(scope_of(defining_class), name);
+        Optional<sema::Declared> alias =
+            find_declared(scope_of(defining_class), name);
         if (later && alias &&
             entity_table[alias].kind == Entity::Kind::TypedefName &&
             entity_table[alias].type.unqualified() ==

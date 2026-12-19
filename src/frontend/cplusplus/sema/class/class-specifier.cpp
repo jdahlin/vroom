@@ -431,7 +431,7 @@ AnalysisResult SemanticAnalysis::bind_anonymous_members(sema::Scope c,
                               "an anonymous union shall not have private or "
                               "protected members",
                               "class.union.anon");
-        EntityIndex prior = entity_table.find(c, member.name);
+        Optional<sema::Declared> prior = find_declared(c, member.name);
         if (prior && entity_table[prior].enclosing == c &&
             (entity_table[prior].kind == Entity::Kind::Variable ||
              entity_table[prior].kind == Entity::Kind::Function ||
@@ -2211,7 +2211,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             /* declared in target; a name bound there by a declaration
                analysis did not follow, or by a using-declaration, may be
                the class's */
-            EntityIndex e2 = entity_table.find(target, name);
+            Optional<sema::Declared> e2 = find_declared(target, name);
             if (e2 && (entity_table[e2].kind == Entity::Kind::None ||
                        entity_table.bound_by_using(target, name)))
                 return not_supported_because(
@@ -2287,7 +2287,7 @@ sema::Class SemanticAnalysis::declare_class(sema::Scope scope, uint32_t name,
     entity_table[c].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, c), cv_none);
     entity_table.add_declaration(c, current_declaration);
-    EntityIndex hider = entity_table.find(scope, name);
+    Optional<sema::Declared> hider = find_declared(scope, name);
     if (hider)
         entity_table.set(entity_table[hider], &EntityDetails::hidden_type, c);
     else

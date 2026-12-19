@@ -1956,7 +1956,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
        its class's explicit instantiation leaves implicit */
     bool excluded = false;
     if (name && lookup_id != entity_table[scope].name) {
-        EntityIndex named = entity_table.find(scope, lookup_id);
+        Optional<sema::Declared> named = find_declared(scope, lookup_id);
         excluded = named && entities[named].gnu_flags.has(
                                 GnuFlag::ExcludeFromExplicitInstantiation);
     }

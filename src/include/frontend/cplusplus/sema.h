@@ -3551,6 +3551,12 @@ class SemanticAnalysis
     ConstructorChain constructors_of(const Entity &x) const;
     ConstructorChain constructors_of(sema::Class c) const;
     /* the function first and the later ones of its name in its scope */
+    /* the entity bound to name in scope (entity_table.find), or none */
+    Optional<sema::Declared> find_declared(EntityIndex scope,
+                                           uint32_t name) const
+    {
+        return declared_or_none(entity_table.find(scope, name));
+    }
     OverloadChain overloads_of(EntityIndex first) const
     {
         return {entity_table, first, EntityIndex{}};

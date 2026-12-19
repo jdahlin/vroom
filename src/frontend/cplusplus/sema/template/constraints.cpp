@@ -866,7 +866,8 @@ SemanticAnalysis::constraint_member_alias_type_id(Optional<sema::Class> members,
 {
     if (!members)
         return {};
-    EntityIndex e = entity_table.find(index_of(members), tokens.identifier(i));
+    Optional<sema::Declared> e =
+        find_declared(index_of(members), tokens.identifier(i));
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
         return {};
@@ -1130,7 +1131,7 @@ bool SemanticAnalysis::constraint_partial_member_alias(
     if (!member_class || !name || !entity_table[member_class].instantiation)
         return false;
     const auto &made = instantiations[entity_table[member_class].instantiation];
-    EntityIndex alias = entity_table.find(member_class, name);
+    Optional<sema::Declared> alias = find_declared(member_class, name);
     if (!made.pattern || !alias ||
         entity_table[alias].kind != Entity::Kind::TypedefName ||
         !entity_table[alias].first_declaration)

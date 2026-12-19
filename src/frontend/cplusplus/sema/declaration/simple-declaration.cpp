@@ -48,7 +48,8 @@ bool SemanticAnalysis::constexpr_member_redeclaration(
 {
     if (m.qualifier.is_global() || !is_class_entity(m.qualifier))
         return false;
-    EntityIndex e = entity_table.find(m.qualifier, tokens.identifier(m.id));
+    Optional<sema::Declared> e =
+        find_declared(m.qualifier, tokens.identifier(m.id));
     return e && entity_table[e].kind == Entity::Kind::Variable &&
            entity_table[e].constexpr_;
 }
@@ -62,7 +63,8 @@ bool SemanticAnalysis::member_initialized_in_class(
 {
     if (m.qualifier.is_global() || !is_class_entity(m.qualifier))
         return false;
-    EntityIndex e = entity_table.find(m.qualifier, tokens.identifier(m.id));
+    Optional<sema::Declared> e =
+        find_declared(m.qualifier, tokens.identifier(m.id));
     if (!e || entity_table[e].kind != Entity::Kind::Variable ||
         entity_table[e].nonstatic_member)
         return false;

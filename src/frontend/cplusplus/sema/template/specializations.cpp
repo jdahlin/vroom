@@ -3203,7 +3203,7 @@ Optional<sema::Declared> SemanticAnalysis::sole_member_pattern(sema::Declared f,
                                                                sema::Class c,
                                                                TokenIndex name)
 {
-    EntityIndex found = entity_table.find(c, tokens.identifier(name));
+    Optional<sema::Declared> found = find_declared(c, tokens.identifier(name));
     if (found != f || entity_table[f].details().next_overload)
         return {};
     return specialized_template(c);

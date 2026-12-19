@@ -408,7 +408,7 @@ SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
     VTRY(r, named_namespace(n, qualifier, name, nominated));
     sema::Scope scope = current_scope;
     uint32_t alias_name = tokens.identifier(alias);
-    EntityIndex prior = entity_table.find(scope, alias_name);
+    Optional<sema::Declared> prior = find_declared(scope, alias_name);
     if (prior) {
         if (entity_table[prior].kind == Entity::Kind::None)
             return not_supported_because(

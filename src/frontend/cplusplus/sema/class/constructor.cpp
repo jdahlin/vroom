@@ -95,7 +95,7 @@ bool SemanticAnalysis::names_member_returning_reference(SyntaxElement e,
         t++;
     if (tokens[t].kind != TokenKind::Identifier)
         return false;
-    EntityIndex f = entity_table.find(c, tokens.identifier(t));
+    Optional<sema::Declared> f = find_declared(c, tokens.identifier(t));
     if (!f || entity_table[f].kind != Entity::Kind::Function ||
         entity_table[f].details().next_overload ||
         entity_table[f].details().member_templates)

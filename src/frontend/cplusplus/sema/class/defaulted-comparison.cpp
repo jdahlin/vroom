@@ -544,7 +544,7 @@ SemanticAnalysis::strong_ordering_beside(QualifiedType category)
     if (comparison_category_name(category, "strong_ordering"))
         return category;
     const sema::Class c = class_of(type_table[category.unqualified()].entity);
-    EntityIndex found = entity_table.find(
+    Optional<sema::Declared> found = find_declared(
         c.enclosing().index(),
         tokens.files.identifiers.intern("strong_ordering", 15) + 1);
     if (!found || entity_table[found].kind != Entity::Kind::ClassType)
