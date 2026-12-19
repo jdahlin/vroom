@@ -1043,7 +1043,7 @@ codegen::SymbolIndex CEmitter::vtt_symbol_of(sema::Class k)
     return {.index = this->vtt(k, TokenIndex())};
 }
 
-bool CEmitter::sub_vtt(sema::Class k, EntityIndex b, uint32_t *index)
+bool CEmitter::sub_vtt(sema::Class k, sema::Base b, uint32_t *index)
 {
     return this->base_sub_vtt(k, b, *index);
 }
