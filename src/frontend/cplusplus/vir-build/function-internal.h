@@ -340,12 +340,9 @@ class Emitter
     bool build_thread_wrapper(vir::Function *f);
     /* [dcl.fct.def.coroutine] (coroutines.cpp, doc/PLAN-cxx-coroutines.md):
        the resume and destroy functions of a coroutine, whose frame is
-       [resume, destroy | promise | state | parameters | ...]; the resume
-       function is built twice (frame_plan: what the first build's slots
-       asked for) */
+       [resume, destroy | promise | state | parameters | ...] */
     bool build_coroutine_resume(vir::Function *f);
     bool build_coroutine_destroy(vir::Function *f);
-    OwnedArray<::codegen::gen::FunctionBuilder::FrameSlot> frame_plan;
     /* the guard of static variable e: the unit's dynamic initialization has
        its own */
     bool guard_of(sema::Declared e, StaticGuard *out)
@@ -1218,7 +1215,7 @@ class Emitter
        awaited value (its await_resume call) is then the expression's */
     bool await_begin(const SemanticNode &n);
     bool await_suspend_call(SemanticIndex suspend, Label suspended,
-                            Label resume_now);
+                            Label resume_now, bool resume_function);
     bool coroutine_return(const SemanticNode &n);
     bool coroutine_final_suspend(const SemanticAnalysis::CoroutineRecord &rec);
     Value coroutine_symbol_address(const char *name);

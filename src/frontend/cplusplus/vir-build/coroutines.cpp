@@ -23,6 +23,9 @@ namespace
 {
 /* the resume and destroy function pointers */
 constexpr uint64_t FrameHeader = 16;
+/* the frame addresses the resume function's entry block makes room for
+   (frame_reserve) */
+constexpr uint32_t FrameSlots = 2048;
 } // namespace
 
 bool Emitter::coroutine_find(SemanticAnalysis::CoroutineRecord &rec)
@@ -60,9 +63,10 @@ bool Emitter::coroutine_ramp_open()
     SemanticAnalysis::CoroutineRecord rec;
     if (!coroutine_find(rec))
         return refuse("a coroutine whose promise is not known");
-    uint32_t resume = 0, destroy = 0;
+    uint32_t resume = 0, destroy = 0, frame_align = 16;
     uint64_t bytes = 0;
-    if (!r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes) ||
+    if (!r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes,
+                                &frame_align) ||
         !bytes)
         return refuse("a coroutine without a resume function");
     /* [dcl.fct.def.coroutine]/9: the global operator new of the frame's size
@@ -70,9 +74,19 @@ bool Emitter::coroutine_ramp_open()
     Signature allocate;
     allocate.result(Scalar::Ptr);
     allocate.parameter(Scalar::I64);
-    Value size = b->integer(vir::Type::I64, static_cast<int64_t>(bytes));
-    Value frame = b->call(coroutine_symbol_address("_Znwm"), allocate, &size, 1,
-                          Scalar::Ptr, true);
+    std::array<Value, 2> allocation = {
+        b->integer(vir::Type::I64, static_cast<int64_t>(bytes)),
+        b->integer(vir::Type::I64, frame_align)};
+    const char *allocator = "_Znwm";
+    uint32_t arguments = 1;
+    /* (an over-aligned frame: operator new(size_t, align_val_t)) */
+    if (frame_align > 16) {
+        allocator = "_ZnwmSt11align_val_t";
+        allocate.parameter(Scalar::I64);
+        arguments = 2;
+    }
+    Value frame = b->call(coroutine_symbol_address(allocator), allocate,
+                          allocation.data(), arguments, Scalar::Ptr, true);
     b->store({.address = frame, .scalar = Scalar::Ptr, .align = 8},
              b->symbol_address(resume));
     b->store(
@@ -89,9 +103,9 @@ bool Emitter::coroutine_ramp_body()
     SemanticAnalysis::CoroutineRecord rec;
     if (!coroutine_find(rec))
         return refuse("a coroutine whose promise is not known");
-    uint32_t resume = 0, destroy = 0;
+    uint32_t resume = 0, destroy = 0, frame_align = 16;
     uint64_t bytes = 0;
-    r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes);
+    r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes, &frame_align);
     /* (the first resumption is the initial suspend point's) */
     b->store({.address = state_address, .scalar = Scalar::I32, .align = 4},
              b->integer(vir::Type::I32, 0));
@@ -150,7 +164,7 @@ bool Emitter::coroutine_ramp_body()
     if (!branch_on(initial.ready(), now, later))
         return false;
     b->place(later);
-    if (!await_suspend_call(initial.suspend(), suspended, now))
+    if (!await_suspend_call(initial.suspend(), suspended, now, false))
         return false;
     b->place(suspended);
     b->branch(out);
@@ -178,7 +192,7 @@ bool Emitter::coroutine_ramp_body()
 /* [expr.await]/5.1: after await_suspend(h) the coroutine is suspended
    (suspended: the caller's way out) unless it returned false (resume_now) */
 bool Emitter::await_suspend_call(SemanticIndex suspend, Label suspended,
-                                 Label resume_now)
+                                 Label resume_now, bool resume_function)
 {
     const Type &t = record(node(suspend).type);
     if (t.kind == Type::Kind::Fundamental &&
@@ -191,7 +205,30 @@ bool Emitter::await_suspend_call(SemanticIndex suspend, Label suspended,
     if (t.kind == Type::Kind::Fundamental &&
         t.fundamental == FundamentalType::Bool)
         return branch_on(suspend, suspended, resume_now);
-    return refuse("an await_suspend that returns a coroutine handle");
+    if (t.kind != Type::Kind::ClassType)
+        return refuse("an await_suspend that returns neither void, bool nor a "
+                      "coroutine handle");
+    /* [expr.await]/5.1.3: symmetric transfer, the handle's coroutine is
+       resumed (by a jump from the resume function: the stack does not grow
+       over a chain of them) and this one stays suspended */
+    Address handle = temporary_object(node(suspend).type);
+    FullExpression whole(*this);
+    if (!initialize(handle, node(suspend).type, suspend) || !whole.end())
+        return false;
+    Value frame =
+        b->load({.address = handle.at, .scalar = Scalar::Ptr, .align = 8});
+    Value code = b->load({.address = frame, .scalar = Scalar::Ptr, .align = 8});
+    Signature call;
+    call.parameter(Scalar::Ptr);
+    b->unwind_to({});
+    if (resume_function)
+        b->musttail_next();
+    b->call(code, call, &frame, 1, Scalar::I64, false);
+    if (resume_function)
+        b->return_void();
+    else
+        b->branch(suspended);
+    return true;
 }
 
 /* [expr.await]/5: the awaiter, await_ready and, if not ready, the state, the
@@ -212,7 +249,7 @@ bool Emitter::await_begin(const SemanticNode &n)
     b->place(later);
     b->store({.address = state_address, .scalar = Scalar::I32, .align = 4},
              b->integer(vir::Type::I32, state));
-    if (!await_suspend_call(awaited.suspend(), suspended, resume))
+    if (!await_suspend_call(awaited.suspend(), suspended, resume, true))
         return false;
     b->place(suspended);
     b->return_void();
@@ -259,16 +296,17 @@ bool Emitter::coroutine_final_suspend(
     b->store(
         {.address = state_address, .scalar = Scalar::I32, .align = 4},
         b->integer(vir::Type::I32, static_cast<int64_t>(resume_labels.size())));
-    if (!await_suspend_call(final_point.suspend(), suspended, destroy_now))
+    if (!await_suspend_call(final_point.suspend(), suspended, destroy_now,
+                            true))
         return false;
     b->place(suspended);
     b->return_void();
     b->place(destroy_now);
     if (!discard(final_point.resume()) || !leave(mark, true))
         return false;
-    uint32_t resume = 0, destroy = 0;
+    uint32_t resume = 0, destroy = 0, frame_align = 16;
     uint64_t bytes = 0;
-    r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes);
+    r.unit.coroutine_parts(r.function, &resume, &destroy, &bytes, &frame_align);
     Signature call;
     call.parameter(Scalar::Ptr);
     b->call(b->symbol_address(destroy), call, &coroutine_frame, 1, Scalar::I64,
@@ -294,12 +332,7 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
     Value frame = b->parameter(0, Scalar::Ptr);
     coroutine_frame = frame;
     in_coroutine = true;
-    bool recording = frame_plan.empty();
-    if (recording)
-        b->frame_record(FrameHeader);
-    else
-        b->frame_replay(frame, FrameHeader, frame_plan.data(),
-                        frame_plan.size());
+    b->frame_reserve(frame, FrameHeader, FrameSlots);
     if (!coroutine_layout(rec))
         return false;
     /* the parameters, where the ramp copied them ([dcl.fct.def.coroutine]/13) */
@@ -372,14 +405,12 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
     if (!finish_function({}, {}))
         return false;
     if (b->frame_failed)
-        return refuse("a coroutine frame object that is over-aligned");
-    if (recording) {
-        for (uint32_t i = 0; i < b->frame_slot_count(); i++)
-            frame_plan.append(b->frame_slot(i));
-        if (frame_plan.empty())
-            frame_plan.append({.at = FrameHeader, .size = 0, .align = 1});
-    }
-    r.unit.coroutine_frame_size(r.function, (b->frame_bytes() + 15) / 16 * 16);
+        return refuse("a coroutine with more frame objects than are reserved");
+    uint32_t frame_align = b->frame_alignment();
+    r.unit.coroutine_frame_size(r.function,
+                                (b->frame_bytes() + frame_align - 1) /
+                                    frame_align * frame_align,
+                                frame_align);
     return true;
 }
 
@@ -401,10 +432,23 @@ bool Emitter::build_coroutine_destroy(vir::Function *f)
         a.index_of(a.emitted_destructor(rec.promise, element));
     if (destructor && !destroy(promise, destructor, {}))
         return false;
+    uint32_t resume = 0, destroy_function = 0, frame_align = 16;
+    uint64_t bytes = 0;
+    r.unit.coroutine_parts(r.function, &resume, &destroy_function, &bytes,
+                           &frame_align);
     Signature release;
     release.parameter(Scalar::Ptr);
-    b->call(coroutine_symbol_address("_ZdlPv"), release, &frame, 1, Scalar::I64,
-            false);
+    std::array<Value, 2> released = {frame,
+                                     b->integer(vir::Type::I64, frame_align)};
+    const char *deallocator = "_ZdlPv";
+    uint32_t arguments = 1;
+    if (frame_align > 16) {
+        deallocator = "_ZdlPvSt11align_val_t";
+        release.parameter(Scalar::I64);
+        arguments = 2;
+    }
+    b->call(coroutine_symbol_address(deallocator), release, released.data(),
+            arguments, Scalar::I64, false);
     b->return_void();
     return finish_function({}, {});
 }

@@ -119,10 +119,12 @@ What the lowering half needs, found by reading `emit/definitions.cpp` and
   suspend state are not destroyed yet (CO6).
 
 ## CO1-CO4 as built (2026-12-19)
-- The resume function is built twice: `FunctionBuilder::frame_record` notes
-  every `slot()`, `frame_replay` emits all the frame addresses in the entry
-  block (which dominates the code after each resume label) and hands them
-  out in the same order; the ramp uses `frame_direct`.  What only the ramp
+- The resume function's frame addresses are made in its entry block (which
+  dominates the code after each resume label): `FunctionBuilder::frame_reserve`
+  emits 2048 address instructions there, `slot()` sets the next one's offset
+  and `finish` turns the rest into nops; the ramp uses `frame_direct`.
+  (Building the function twice and replaying the slots was tried: the second
+  build differs from the first, as callees built in between are inlined.)  What only the ramp
   needs (the promise's construction, the return object, the await calls) is
   `frame_pause`d, on the stack, so that the shared slots (promise, state,
   parameters, the initial awaiter) have the same offsets in both.
@@ -130,10 +132,11 @@ What the lowering half needs, found by reading `emit/definitions.cpp` and
   `__coro_resume.N` and `__coro_destroy.N` (internal), made by
   `CEmitter::coroutine_definitions` before the ramp; the frame's size goes
   from the resume build to the ramp through `UnitServices`.
-- Refused for now: class-type parameters (CO5), `await_suspend` returning a
-  handle (symmetric transfer, CO5), a conditional temporary in the body
+- Refused for now: class-type parameters (CO5), a conditional temporary in the body
   (its flags are cleared at each entry), a promise with its own `operator
-  new`, Apple targets, a frame object over-aligned (> 16).  A value held in
+  new`, Apple targets.  Done since: `await_suspend` returning a handle (a
+  `musttail` jump from the resume function, a call in the ramp), a frame over-aligned
+  (aligned `operator new`).  A value held in
   a register over a suspend point fails the verifier (CO5 spills it).
 - cxx-sema's `lower` claims compare symbols with clang's -O0 IR, which has
   the `.__await_suspend_wrapper__*` and `.cleanup` functions and not
