@@ -41012,6 +41012,14 @@ E	33:24-33:35	prvalue	unsigned long	4
 @	SemaCXX/coroutine-alloc-3.cpp	-std=c++20 -Wno-coroutines-unsupported-target
 D	33:7	unsigned long
 E	33:24-33:35	prvalue	unsigned long	4
+@	SemaCXX/coroutine-alloc-4.cpp	-std=c++20 -Wno-coroutines-unsupported-target
+E	23:15-23:17	prvalue	int	43
+E	39:15-39:17	prvalue	int	43
+E	57:15-57:17	prvalue	int	43
+E	73:15-73:17	prvalue	int	43
+E	89:15-89:17	prvalue	int	43
+E	109:15-109:17	prvalue	int	43
+E	115:15-115:17	prvalue	int	43
 @	SemaCXX/coroutine-allocs.cpp	-std=c++20 -Wno-coroutines-unsupported-target
 D	5:31	unsigned long
 E	5:18-5:29	prvalue	unsigned long	4
@@ -41029,6 +41037,8 @@ D	16:8	bool
 E	16:12-16:31	lvalue	<overloaded function type>
 E	16:12-16:37	lvalue	<dependent type>
 E	16:32-16:36	lvalue	void *
+@	SemaCXX/coroutine-dealloc.cpp	-std=c++20 -Wno-coroutines-unsupported-target
+E	26:13-26:15	prvalue	int	43
 @	SemaCXX/coroutine-final-suspend-noexcept.cpp	-std=c++20 -Wunused-result -Wno-coroutines-unsupported-target
 D	62:6	void ()
 E	53:3-53:13	prvalue	void
@@ -41041,6 +41051,8 @@ E	27:44-27:45	-
 E	30:25-30:34	prvalue	unsigned long	4
 E	30:31-30:34	prvalue	int	0
 E	30:32-30:33	prvalue	int	0
+@	SemaCXX/coroutine-no-valid-dealloc.cpp	-std=c++20 -Wno-coroutines-unsupported-target
+E	25:13-25:15	prvalue	int	43
 @	SemaCXX/coroutine-noreturn.cpp	-std=c++20 -Winvalid-noreturn -Wno-coroutines-unsupported-target
 E	26:3-26:23	prvalue	void
 @	SemaCXX/coroutine-promise-ctor.cpp	-std=c++20 -Wno-coroutines-unsupported-target
@@ -41053,6 +41065,7 @@ D	33:6	void ()
 D	16:6	void ()
 @	SemaCXX/coroutine-unevaluate.cpp	-std=c++20 -Wno-coroutines-unsupported-target
 E	27:51-27:52	-
+E	32:51-32:52	-
 @	SemaCXX/coroutine-unhandled_exception-warning.cpp	-std=c++20 -Wignored-qualifiers -Wno-error=return-type -fblocks -Wno-unreachable-code -Wno-unused-value
 D	34:6	void ()
 @	SemaCXX/coroutine-unhandled_exception-warning.cpp	-std=c++20 -Wignored-qualifiers -Wno-error=return-type -fblocks -Wno-unreachable-code -Wno-unused-value -DDISABLE_WARNING -Wno-coroutine-missing-unhandled-exception
@@ -41104,6 +41117,7 @@ D	20:6	void (int)
 D	30:6	void ()
 E	21:13-21:14	-
 E	26:13-26:14	-
+E	34:5-34:7	prvalue	int	10
 @	SemaCXX/coroutine-win32x86.cpp	-std=c++20
 D	35:6	void ()
 @	SemaCXX/coroutine_handle-address-return-type.cpp	-std=c++20 -Wno-coroutines-unsupported-target
@@ -80382,8 +80396,13 @@ D	2:5	int
 D	4:6	void ()
 D	5:7	int
 @	SemaCXX/thread-safety-coro.cpp	-Wthread-safety -std=c++20 -Wno-coroutines-unsupported-target
+D	48:18	int
 D	49:18	int
+D	50:19	int
+E	48:3-48:34	prvalue	void
+E	48:11-48:34	prvalue	int	0
 E	49:3-49:54	prvalue	void
+E	50:12-50:35	prvalue	int	0
 @	SemaCXX/thread-safety-reference-handling.cpp	-Wthread-safety-analysis -std=c++11
 D	15:6	void ()
 @	SemaCXX/thread-specifier.cpp	-std=c++23

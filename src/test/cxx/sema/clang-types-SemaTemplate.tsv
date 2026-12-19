@@ -3557,7 +3557,6 @@ E	280:30-280:31	lvalue	int ()
 E	280:30-280:33	-
 E	296:32-296:33	prvalue	int	2
 E	300:32-300:33	prvalue	int	3
-E	330:30-330:31	-
 @	SemaTemplate/instantiate-scope.cpp	-std=c++11
 D	21:6	void ()
 E	23:3-23:11	prvalue	<bound member function type>

@@ -282,6 +282,8 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
         return delete_expression(e, m);
     case SyntaxKind::ThrowExpression:
         return throw_expression(e, m);
+    case SyntaxKind::YieldExpression:
+        return yield_expression(e, m);
     case SyntaxKind::AwaitExpression:
         return await_expression(e, m);
     case SyntaxKind::FoldExpression:

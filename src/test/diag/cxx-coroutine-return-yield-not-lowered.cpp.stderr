@@ -1,0 +1,4 @@
+cxx-coroutine-return-yield-not-lowered.cpp:24:1: error: C++ code generation does not handle await_ yet
+   24 | {
+      | ^
+1 error generated.

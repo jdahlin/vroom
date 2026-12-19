@@ -136,6 +136,16 @@ AnalysisResult SemanticAnalysis::await_expression(AwaitExpression n,
                                    operand));
         }
     }
+    return await_awaiter(n, at, awaiter, m);
+}
+
+/* [expr.await]/3.3-3.5 of the operand after await_transform: its
+   operator co_await, then await_resume */
+AnalysisResult SemanticAnalysis::await_awaiter(SyntaxRef n, TokenIndex at,
+                                               ExpressionMeaning awaiter,
+                                               ExpressionMeaning &m)
+{
+    AnalysisResult r = AnalysisResult::WellFormed;
     if (type_table[awaiter.type.unqualified()].kind != Type::Kind::ClassType)
         return not_supported_because(n, "expr.await",
                                      "an operand that is no class object");
@@ -161,6 +171,31 @@ AnalysisResult SemanticAnalysis::await_expression(AwaitExpression n,
     m.node = expression_node(SemanticNode::Kind::Await, m, at, awaiter.node,
                              value.node);
     return AnalysisResult::WellFormed;
+}
+
+/*
+ * [expr.yield]/1: "A yield-expression ... is equivalent to the expression
+ * co_await p.yield_value(e)", await_transform not applying ([expr.await]/3.2:
+ * not for an await-expression a yield-expression produced).
+ */
+AnalysisResult SemanticAnalysis::yield_expression(YieldExpression n,
+                                                  ExpressionMeaning &m)
+{
+    SyntaxElement operand = first_element(n.elements(1));
+    TokenIndex at = n.first_token();
+    ExpressionMeaning promise;
+    VTRY(r, coroutine_promise(n, promise));
+    ExpressionMeaning yielded;
+    uint32_t name = tokens.files.identifiers.intern("yield_value", 11) + 1;
+    if (operand.is(SyntaxKind::BracedInitList)) {
+        VTRY_SET(r,
+                 range_call(n, at, promise, name, true, yielded, {}, operand));
+    } else {
+        ExpressionMeaning value;
+        VTRY_SET(r, expression(operand, value));
+        VTRY_SET(r, range_call(n, at, promise, name, true, yielded, value));
+    }
+    return await_awaiter(n, at, yielded, m);
 }
 
 } // namespace cplusplus

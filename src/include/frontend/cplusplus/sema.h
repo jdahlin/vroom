@@ -11683,6 +11683,8 @@ class SemanticAnalysis
                        Optional<sema::Declared> conflicts_declared,
                        SemanticIndex &built);
     AnalysisResult block_items(SyntaxRef n, SemanticIndex &built);
+    AnalysisResult coroutine_return_statement(CoroutineReturnStatement n,
+                                              SemanticIndex &built);
     AnalysisResult expression_statement(ExpressionStatement n,
                                         SemanticIndex &built);
     AnalysisResult consteval_if_statement(SelectionStatement n,
@@ -11706,10 +11708,11 @@ class SemanticAnalysis
                                        ExpressionMeaning &m, QualifiedType type,
                                        bool named, SemanticIndex &declaration,
                                        ExpressionMeaning &variable);
-    AnalysisResult
-    range_call(SyntaxRef n, TokenIndex at, const ExpressionMeaning &range,
-               uint32_t name, bool member, ExpressionMeaning &m,
-               Optional<const ExpressionMeaning &> argument = {});
+    AnalysisResult range_call(SyntaxRef n, TokenIndex at,
+                              const ExpressionMeaning &range, uint32_t name,
+                              bool member, ExpressionMeaning &m,
+                              Optional<const ExpressionMeaning &> argument = {},
+                              SyntaxElement braced = {});
     /* [dcl.fct.def.coroutine]/5: the promise of the function being defined:
        its type std::coroutine_traits<R, P...>::promise_type, an lvalue */
     AnalysisResult coroutine_promise(SyntaxRef n, ExpressionMeaning &promise);
@@ -13182,6 +13185,10 @@ class SemanticAnalysis
     AnalysisResult delete_expression(DeleteExpression n, ExpressionMeaning &m);
     AnalysisResult throw_expression(ThrowExpression n, ExpressionMeaning &m);
     AnalysisResult await_expression(AwaitExpression n, ExpressionMeaning &m);
+    AnalysisResult await_awaiter(SyntaxRef n, TokenIndex at,
+                                 ExpressionMeaning awaiter,
+                                 ExpressionMeaning &m);
+    AnalysisResult yield_expression(YieldExpression n, ExpressionMeaning &m);
     /* what selects the usual deallocation function ([expr.delete]/9-11):
        ::delete, delete[], a complete class, an array cookie, an
        over-aligned type, a destructor's definition, an incomplete type
