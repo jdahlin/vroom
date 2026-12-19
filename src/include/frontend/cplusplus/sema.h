@@ -8472,9 +8472,8 @@ class SemanticAnalysis
                       TypeIndex &type, Qualifiers &cv,
                       bool allow_placeholder = false,
                       Optional<sema::Declared> naming_declared = {});
-    AnalysisResult qualified_type_name(SyntaxRef n, TypeIndex &type,
-                                       Qualifiers &cv,
-                                       bool allow_placeholder = false);
+    Analysed<QualifiedType> qualified_type_name(SyntaxRef n,
+                                                bool allow_placeholder = false);
     /* [dcl.enum]: an enum-specifier, the enumeration's type */
     AnalysisResult enum_specifier(SyntaxRef n, TypeIndex &type);
     sema::Enumeration make_enumeration(uint32_t name, sema::Scope scope,

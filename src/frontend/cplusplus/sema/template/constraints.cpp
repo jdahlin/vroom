@@ -1062,11 +1062,7 @@ bool SemanticAnalysis::constraint_type_in(sema::TemplateName t,
             }
         } else if (written.is(SyntaxKind::SimpleTypeSpecifier)) {
             /* (a functional cast's N::C<args> in a requirement) */
-            TypeIndex named = 0;
-            Qualifiers cv = cv_none;
-            r = qualified_type_name(written, named, cv);
-            if (r == AnalysisResult::WellFormed)
-                type = QualifiedType::make(named, cv);
+            r = qualified_type_name(written).into(type);
         } else if (written.is(SyntaxKind::DefiningTypeId) &&
                    written.size() == 1) {
             /* (a member alias-declaration's type-id, using B = ...;) */

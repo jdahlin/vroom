@@ -921,10 +921,8 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                                           position, before);
     if (entity_table[p].kind == Entity::Kind::TypedefName) {
         if (written.is(SyntaxKind::QualifiedId)) {
-            TypeIndex qt = 0;
-            Qualifiers cv = cv_none;
-            VTRY(qr, qualified_type_name(written, qt, cv));
-            out.type = QualifiedType::make(qt, cv);
+            VTRY_VALUE(qualified, qualified_type_name(written));
+            out.type = qualified;
             return AnalysisResult::WellFormed;
         }
         /* [temp.arg]/2: "an ambiguity between a type-id and an expression
