@@ -711,12 +711,18 @@ char *judge_cli(Context *c)
           .expected = "probe-leak"},
          {.arguments = "probe-env probe-leak -j 1 --order canonical --record "
                        "build/vtest-s1-acceptance/session "
-                       "> /dev/null 2>&1; build/linux/src/vtest --show "
+                       "> /dev/null 2>&1; @SELF@ --show "
                        "build/vtest-s1-acceptance/session",
           .expected = "probe-leak: 2 cases"}}};
     for (const Row &row : rows) {
+        /* "@SELF@": the vtest running this suite (a sanitizer build's, or another output directory's) */
+        char *arguments = text_dup(row.arguments);
+        while (char *at = strstr(arguments, "@SELF@")) {
+            *at = 0;
+            arguments = text_format("%s'%s'%s", arguments, self, at + 6);
+        }
         shell(text_format("cd '%s' && '%s' %s > '%s' 2>&1",
-                          c->host->source_root, self, row.arguments, out));
+                          c->host->source_root, self, arguments, out));
         size_t length = 0;
         char *text = file_text(out, &length);
         if (!text || !strstr(text, row.expected))
@@ -741,7 +747,7 @@ char *judge_collector(Context *c)
         c->host->source_root, self, listed));
     size_t length = 0;
     char *text = file_text(listed, &length);
-    if (!text || !strstr(text, "probe-params: 4 collected, 1 dropped") ||
+    if (!text || !strstr(text, "probe-params: 4 collected, 2 dropped") ||
         !strstr(text, "transition: 2 x 2 + 1 row = 5 cases, 1 exclusion") ||
         !strstr(text, "transition[kind=range,target=a64]") ||
         !strstr(text, "transition[legacy]") ||

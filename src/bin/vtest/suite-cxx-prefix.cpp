@@ -7,6 +7,8 @@
  */
 #include "collect.h"
 #include "collector.h"
+#include "directive.h"
+#include <algorithm>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,12 +18,6 @@ namespace vtest_suite
 
 namespace
 {
-
-void flags_from_directive(const char *source, const char *path,
-                          Array<char *> *flags)
-{
-    run_flag_words(source, path, flags);
-}
 
 /* the two compiles of a case: -include PREFIX and -fcxx-prefix=PREFIX, whose objects must be the same */
 void pair_add(Test &test, const Array<char *> &flags, const char *path,
@@ -60,23 +56,37 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         char *path = text_format("%s/%s", dir, names[i]);
         size_t length = 0;
         char *source = file_text(path, &length);
-        Array<char *> own;
-        flags_from_directive(source, path, &own);
-        bool hosted = false;
-        for (int k = 0; k < own.n; k++)
-            hosted |= !strcmp(own[k], "-fexceptions");
-        Test &test =
-            collector.test(names[i]).source(path).directory(h.source_root);
-        Array<char *> flags;
-        flags.add() = text_dup("v++");
-        Array<char *> common;
-        cxx_run_flags(h, o, hosted, &common);
-        for (int k = 0; k < common.n; k++)
-            flags.add() = common[k];
-        flags.add() = text_dup("-O1");
-        for (int k = 0; k < own.n; k++)
-            flags.add() = own[k];
-        pair_add(test, flags, path, prefix, 0);
+        DirectiveSpec spec;
+        char *directive_error = nullptr;
+        if (!directives_parse(source, path, &spec, &directive_error)) {
+            fprintf(stderr, "vtest: collection error: %s\n", directive_error);
+            exit(2);
+        }
+        /* a case per parametrize row, each compiled with that row's flags */
+        for (int row = 0; row < std::max(spec.rows(), 1); row++) {
+            Array<char *> own;
+            directive_words(source, "cxx-run-flags", &own);
+            directive_words(source, "cxx-run-vflags", &own);
+            directive_row_flags(spec, row, &own);
+            bool hosted = false;
+            for (int k = 0; k < own.n; k++)
+                hosted |= !strcmp(own[k], "-fexceptions");
+            Test &test = collector
+                             .test(text_format("%s%s", names[i],
+                                               directive_row_suffix(spec, row)))
+                             .source(path)
+                             .directory(h.source_root);
+            Array<char *> flags;
+            flags.add() = text_dup("v++");
+            Array<char *> common;
+            cxx_run_flags(h, o, hosted, &common);
+            for (int k = 0; k < common.n; k++)
+                flags.add() = common[k];
+            flags.add() = text_dup("-O1");
+            for (int k = 0; k < own.n; k++)
+                flags.add() = own[k];
+            pair_add(test, flags, path, prefix, 0);
+        }
         free(source);
     }
     char *cases = text_format("%s/src/test/cxx/prefix", h.source_root);

@@ -258,8 +258,7 @@ Status (2026-12-07): done.
   seeds (default 4) before and after P (default `compact`): equal, differs
   (an error), UB before (not a difference, 13.9), unsupported, timeout.
   `virtest --run [--args ...]` prints a log; `; RUN:` and `; EQUIV:` in a
-  `.vir` test do the same per file (SPEC 17.1).  vtest vir-roundtrip --equiv
-  compact` runs it over the suites' dumps, in CI for both targets.
+  `.vir` test do the same per file (SPEC 17.1).  `vtest vir-roundtrip` (arm64 dumps) and `vtest vir-roundtrip-x86` run it over the suites' dumps (before and after `compact,redundant-extensions`), in CI for both targets.
 - Tests: `src/test/vir/interpret/` (integer arithmetic and every UB flag,
   floats with NaN and the conversions' ranges, memory, control flow and
   calls, vectors, an `EQUIV:` case).  Writing them found two bugs in the

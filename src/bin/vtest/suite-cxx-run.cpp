@@ -282,9 +282,22 @@ void add_program(const Host &h, const Options &o, Collector &collector,
     }
     for (char *f : spec.flags)
         own.add() = f;
+    /* hosted (exceptions) is decided after each row's flags are expanded: "flags ${eh}" may be -fexceptions */
     bool hosted = false;
-    for (int i = 0; i < own.n; i++)
-        hosted |= !strcmp(own[i], "-fexceptions");
+    Array<bool> row_hosted;
+    for (int row = 0; row < std::max(spec.rows(), 1); row++) {
+        Array<char *> expanded;
+        directive_row_flags(spec, row, &expanded);
+        bool this_row = false;
+        for (int i = 0; i < own.n; i++)
+            this_row = !strcmp(own[i], "-fexceptions") ||
+                       (this_row && strcmp(own[i], "-fno-exceptions"));
+        for (char *f : expanded)
+            this_row = !strcmp(f, "-fexceptions") ||
+                       (this_row && strcmp(f, "-fno-exceptions"));
+        row_hosted.add() = this_row;
+        hosted |= this_row;
+    }
     if (char *unmet = directive_unmet(spec, h, o)) {
         collector.drop(text_format("%s: %s", name, unmet));
         free(source);
@@ -293,11 +306,20 @@ void add_program(const Host &h, const Options &o, Collector &collector,
     const char *cxx_library = nullptr;
     if (hosted) { /* exceptions: libstdc++'s run time (the unwinder, __cxa_throw), the system's loader */
         cxx_library = cxx_library_find(h);
-        if (!cxx_library) {
-            collector.drop(
-                text_format("%s: needs libstdc++.so.6 (exceptions)", name));
-            free(source);
-            return;
+        if (!cxx_library) { /* only the rows that need it are dropped */
+            bool any_left = false;
+            for (int row = 0; row < row_hosted.n; row++) {
+                if (row_hosted[row])
+                    collector.drop(
+                        text_format("%s%s: needs libstdc++.so.6 (exceptions)",
+                                    name, directive_row_suffix(spec, row)));
+                else
+                    any_left = true;
+            }
+            if (!any_left) {
+                free(source);
+                return;
+            }
         }
     }
     /* (the headers of intrinsics are a system's, found on Linux alone: a
@@ -347,12 +369,14 @@ void add_program(const Host &h, const Options &o, Collector &collector,
         free(needs);
     }
     for (int row = 0; row < std::max(spec.rows(), 1); row++) {
+        if (row_hosted[row] && !cxx_library)
+            continue;
         const RunContext ctx = {.h = &h,
                                 .o = &o,
                                 .name = name,
                                 .path = path,
                                 .source = source,
-                                .hosted = hosted,
+                                .hosted = row_hosted[row],
                                 .cxx_library = cxx_library,
                                 .spec = &spec,
                                 .row = row};

@@ -36,6 +36,8 @@ int run_suite(const Host &, const Options &o)
     t.exclude({{.axis = "kind", .value = "complex"},
                {.axis = "target", .value = "a64"}},
               "no complex on a64 yet");
+    /* a plain test is excluded by an empty pattern too (it has no bindings to match) */
+    collector.test("plain-excluded").exclude({}, "unavailable on this host");
     return collector_run("probe-params", collector, judge, nullptr, o);
 }
 

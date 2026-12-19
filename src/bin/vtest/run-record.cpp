@@ -376,8 +376,12 @@ void run_record_attach(RunRecord *r, const char *id, const char *name,
     if (!restricted)
         f = fopen(path, "wb");
     if (f) {
-        fwrite(bytes, 1, length, f);
-        fclose(f);
+        bool wrote = fwrite(bytes, 1, length, f) == length;
+        if (fclose(f) != 0 || !wrote) {
+            remove(
+                path); /* a short write leaves nothing that claims the full digest */
+            f = nullptr;
+        }
     }
     std::array<uint8_t, 32> digest = {};
     common::digest_sha256(bytes, length, digest.data());
@@ -549,10 +553,10 @@ void run_record_result(RunRecord *r, const char *id, const char *outcome,
     fprintf(r->file, "}\n");
 }
 
-void run_record_end(RunRecord *r, bool complete)
+bool run_record_end(RunRecord *r, bool complete)
 {
     if (!r->file)
-        return;
+        return true;
     begin(r, "end");
     if (complete)
         fprintf(r->file, R"j(,"complete":true})j"
@@ -560,8 +564,15 @@ void run_record_end(RunRecord *r, bool complete)
     else
         fprintf(r->file, R"j(,"complete":false})j"
                          "\n");
-    fclose(r->file);
+    bool flushed = ferror(r->file) == 0;
+    if (fclose(r->file) != 0)
+        flushed = false;
     r->file = nullptr;
+    if (!flushed)
+        fprintf(stderr,
+                "vtest: the run archive %s could not be written completely\n",
+                r->directory);
+    return flushed;
 }
 
 /* the strings of the JSON array that follows KEY in the line; a string without its closing quote ends the array */
@@ -677,7 +688,9 @@ bool run_record_read(const char *directory, RunSummary *s)
                 long long ns = 0;
                 if (field_long(copy, "elapsed_ns", &ns))
                     rr.milliseconds = static_cast<double>(ns) / 1e6;
-                if (!strcmp(outcome, "FAIL")) {
+                if (!strcmp(outcome, "FAIL") || !strcmp(outcome, "ERROR") ||
+                    !strcmp(outcome, "CRASH") || !strcmp(outcome, "TIMEOUT") ||
+                    !strcmp(outcome, "XPASS")) {
                     char *stage = field_string(copy, "stage");
                     char *detail = field_string(copy, "detail");
                     s->failures.add() =
@@ -821,11 +834,13 @@ int run_record_report(int argc, char **argv)
         if (!s.complete)
             fprintf(m, "**The run is incomplete:** %s\n\n",
                     text_or_empty(s.problem));
-        for (int i = 0; i < s.results_list.n && i < 1000; i++) {
+        int listed = 0;
+        for (int i = 0; i < s.results_list.n && listed < 1000; i++) {
             const RunResult &r = s.results_list[i];
             if (!strcmp(r.outcome, "PASS") || !strcmp(r.outcome, "XFAIL") ||
-                !strcmp(r.outcome, "SKIP"))
+                !strcmp(r.outcome, "SKIP") || !strcmp(r.outcome, "UNSUPPORTED"))
                 continue;
+            listed++; /* (the limit counts the rows emitted, not the passes before them) */
             fprintf(m, "- `%s` %s [%s]\n", r.id, r.outcome,
                     text_or_empty(r.stage));
             printf("::error title=%s %s::%s\n", workflow_property(r.outcome),
@@ -883,8 +898,11 @@ int run_record_report(int argc, char **argv)
             continue;
         }
         fprintf(f, R"j(><%s message="%s)j", tag, r.outcome);
-        if (r.stage)
-            fprintf(f, " [%s]", r.stage);
+        if (r.stage) {
+            fputs(" [", f);
+            xml_text(f, r.stage);
+            fputs("]", f);
+        }
         fputs(" ", f);
         xml_text(f, r.detail);
         fprintf(f, R"j("/></testcase>)j"
@@ -1027,16 +1045,27 @@ int run_record_rerun(int argc, char **argv)
     for (int i = 1; i < s.command.n; i++) {
         const char *w = s.command[i];
         if (!strcmp(w, "--record") || !strcmp(w, "-k") || !strcmp(w, "-d") ||
-            !strcmp(w, "--junit")) {
+            !strcmp(w, "--junit") || !strcmp(w, "--progress-file") ||
+            !strcmp(w, "--replay")) {
             i++; /* (the original run's output stays as it was) */
             continue;
         }
-        if (!strcmp(w, "--bless"))
+        if (!strcmp(w, "--bless") || !strcmp(w, "--failed") ||
+            !strcmp(w, "--lf"))
             continue; /* (a diagnostic rerun does not rewrite expectations) */
         line = text_format("%s %s", line, shell_quote(w));
     }
-    line = text_format("%s -k %s --record %s -d %s >/dev/null 2>&1", line,
-                       shell_quote(id), shell_quote(scratch),
+    /* the case by its exact id: -k matches substrings (case-1 would run case-10) */
+    char *selection = text_format("%s.selection", scratch);
+    FILE *sel = fopen(selection, "w");
+    if (!sel) {
+        printf("rerun: cannot write %s\n", selection);
+        return 2;
+    }
+    fprintf(sel, "%s\n", id);
+    fclose(sel);
+    line = text_format("%s --replay %s --record %s -d %s >/dev/null 2>&1", line,
+                       shell_quote(selection), shell_quote(scratch),
                        shell_quote(text_format("%s/work", scratch)));
     if (s.cwd)
         line = text_format("cd %s && %s", shell_quote(s.cwd), line);
@@ -1067,9 +1096,17 @@ int run_record_prune(int argc, char **argv)
     const char *parent = nullptr;
     int keep = 20;
     for (int i = 0; i < argc; i++) {
-        if (!strcmp(argv[i], "--keep") && i + 1 < argc)
-            keep = atoi(argv[++i]);
-        else
+        if (!strcmp(argv[i], "--keep") && i + 1 < argc) {
+            char *end = nullptr;
+            long value = strtol(argv[++i], &end, 10);
+            if (!*argv[i] || *end || value < 0 || value > 1000000) {
+                fprintf(stderr,
+                        "vtest --prune: --keep needs a count, not '%s'\n",
+                        argv[i]);
+                return 2;
+            }
+            keep = static_cast<int>(value);
+        } else
             parent = argv[i];
     }
     if (!parent) {
@@ -1150,9 +1187,10 @@ static void show_incident(const char *directory, int number)
     char *stack = field_string(line, "stack");
     if (stack && *stack) {
         printf("  stack at sp:\n");
-        for (size_t i = 0; stack[i]; i += 32) {
+        size_t stack_length = strlen(stack);
+        for (size_t i = 0; i < stack_length; i += 32) {
             printf("    +%04zx ", i / 2);
-            for (size_t k = i; k < i + 32 && stack[k]; k++)
+            for (size_t k = i; k < i + 32 && k < stack_length; k++)
                 putchar(stack[k]);
             putchar('\n');
         }
@@ -1272,7 +1310,10 @@ int run_record_show(int argc, char **argv)
         return 0;
     }
     for (int i = 0; i < s.failures.n; i++)
-        printf("FAIL %s\n", s.failures[i]);
+        printf(
+            "FAIL %s\n",
+            s.failures
+                [i]); /* (every non-green outcome: the line names it by the case's own text) */
     if (host_requested) {
         size_t length = 0;
         char *text = file_text(text_format("%s/run.jsonl", directory), &length);
@@ -1297,7 +1338,7 @@ int run_record_show(int argc, char **argv)
         return 0;
     }
     if (failed_only)
-        return s.problem != nullptr || s.fail != 0;
+        return s.problem != nullptr || s.fail != 0 || s.xpass != 0;
     printf("%s: %d cases, %d passed, %d failed, %d xfail, %d xpass, %d not "
            "run\n",
            directory, s.cases, s.pass, s.fail, s.xfail, s.xpass, s.not_run);

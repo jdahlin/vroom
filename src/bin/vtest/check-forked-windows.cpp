@@ -10,6 +10,8 @@ void run_forked(Pool *pool, int)
         pool->verdicts[slot].why =
             pool->cases->judge(pool->cases->context, pool->picked[slot]);
         pool->verdicts[slot].judged = true;
+        if (pool->first && pool->verdicts[slot].why)
+            break; /* -x: the later cases stay unjudged (NOT-RUN) */
     }
 }
 

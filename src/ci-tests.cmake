@@ -21,7 +21,7 @@ function(ci_test job name guard)
   endif()
   set_tests_properties(${job}.${name} PROPERTIES LABELS "${labels}" TIMEOUT 3600 SKIP_RETURN_CODE 77
     ENVIRONMENT "VCC_BUILD=${OUT};ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;SEED=${OUT}/../self-seed;J=${JOBS};BUILD=${OUT};B=${OUT};LOGS=${CI_LOGS};CXX_RUN_LEVELS=${CXX_RUN_LEVELS}")
-  if(body MATCHES "-j \"\\$J\"" OR body MATCHES "suite cxx-sema" OR body MATCHES "check syntax-audit" OR body MATCHES "suite cxx-prefix" OR body MATCHES "suite cfi" OR body MATCHES "suite dwarf")
+  if(body MATCHES "-j \"\\$J\"" OR body MATCHES "vtest\" cxx-sema" OR body MATCHES "vtest\" cxx-prefix" OR body MATCHES "vtest\" cfi" OR body MATCHES "vtest\" dwarf" OR body MATCHES "--check syntax-audit")
     set_tests_properties(${job}.${name} PROPERTIES PROCESSORS ${JOBS})
   endif()
 endfunction()

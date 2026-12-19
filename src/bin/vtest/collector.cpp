@@ -1,6 +1,7 @@
 #include "collector.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 
 namespace vtest_suite
@@ -27,6 +28,39 @@ bool matches(const Array<Binding> &have, const Array<Binding> &pattern)
             all = false;
     }
     return all;
+}
+
+/* ids must be unique across the product and the rows of a test: replay addresses a case by its id
+   (a hash set: the noop suite has 20000 values) */
+struct IdSet {
+    Array<char *> slots;
+    size_t mask = 0;
+};
+
+void id_set_make(IdSet *set, size_t expected)
+{
+    size_t size = 16;
+    while (size < 2 * expected)
+        size *= 2;
+    for (size_t i = 0; i < size; i++)
+        set->slots.add() = nullptr;
+    set->mask = size - 1;
+}
+
+void id_claim(const char *test, IdSet *set, const char *id)
+{
+    uint64_t h = 1469598103934665603ULL;
+    for (const char *p = id; *p; p++)
+        h = (h ^ static_cast<unsigned char>(*p)) * 1099511628211ULL;
+    for (size_t i = h & set->mask;; i = (i + 1) & set->mask) {
+        char *&slot = set->slots[static_cast<int>(i)];
+        if (!slot) {
+            slot = text_dup(id);
+            return;
+        }
+        if (!strcmp(slot, id))
+            collection_error(test, text_format("two cases are named %s", id));
+    }
 }
 
 } // namespace
@@ -289,6 +323,12 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
     for (char *why : suite_drops_)
         dropped->add() = why;
     for (Test *t : tests_) {
+        IdSet seen_ids;
+        size_t product = 1; /* one id per product case, plus one per row */
+        for (const Test::Axis &a : t->axes_)
+            product *= static_cast<size_t>(a.values.n);
+        size_t id_count = product + static_cast<size_t>(t->rows_.n);
+        id_set_make(&seen_ids, id_count);
         /* a row binds every axis, each to a declared value */
         for (const Test::Row &r : t->rows_) {
             for (const Test::Axis &a : t->axes_) {
@@ -333,7 +373,14 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
             Instance inst;
             inst.test = t->name_;
             inst.id = t->name_;
-            instances->add() = inst;
+            const char *plain_why = nullptr;
+            for (const Test::Exclusion &e : t->exclusions_)
+                if (matches(inst.bindings, e.bindings))
+                    plain_why = e.why;
+            if (plain_why)
+                dropped->add() = text_format("%s: %s", t->name_, plain_why);
+            else
+                instances->add() = inst;
             continue;
         }
         /* the product: an odometer over the axes, the last one fastest */
@@ -358,6 +405,7 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
             }
             id = text_format("%s]", id);
             inst.id = id;
+            id_claim(t->name_, &seen_ids, id);
             const char *why = nullptr;
             for (const Test::Exclusion &e : t->exclusions_)
                 if (matches(inst.bindings, e.bindings))
@@ -382,6 +430,7 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
             Instance inst;
             inst.test = t->name_;
             inst.id = text_format("%s[%s]", t->name_, r.name);
+            id_claim(t->name_, &seen_ids, inst.id);
             for (const Binding &b : r.bindings)
                 inst.bindings.add() = b;
             const char *why = nullptr;
@@ -516,6 +565,20 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
     cases.context = &run;
     cases.forked = forked;
     int slots = collector.fixtures_.count();
+    /* a replay file picks the cases check_run dispatches, whatever -k says: the fixtures follow the same cases */
+    Array<char *> replay_ids;
+    if (o.replay) {
+        size_t replay_length = 0;
+        if (char *replay_text = file_text(o.replay, &replay_length))
+            for (char *rest = replay_text, *line = nullptr;
+                 (line = strsep(&rest, "\n"));) {
+                size_t n = strlen(line);
+                while (n && (line[n - 1] == '\r' || line[n - 1] == ' '))
+                    line[--n] = 0;
+                if (*line)
+                    replay_ids.add() = line;
+            }
+    }
     auto *wanted = static_cast<bool *>(
         calloc(static_cast<size_t>(slots) + 1, sizeof(bool)));
     for (int k = 0; k < run.instances.n; k++) {
@@ -531,7 +594,14 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
         if (needed) {
             FixtureRun scan(collector.fixtures_);
             scan.closure(needed);
-            if (!o.list && case_selected(o, run.instances[k].id))
+            bool selected = case_selected(o, run.instances[k].id);
+            if (o.replay) {
+                selected = false;
+                for (const char *id : replay_ids)
+                    if (!strcmp(id, run.instances[k].id))
+                        selected = true;
+            }
+            if (!o.list && selected)
                 for (int i = 0; i < slots; i++)
                     wanted[i] = wanted[i] || needed[i];
         }
@@ -553,16 +623,31 @@ namespace vtest_suite
 /* "{axis}" in TEXT replaced by the instance's value of that axis (all occurrences) */
 static char *axis_substitute(const char *text, const Instance &instance)
 {
-    char *out = text_dup(text);
-    for (const Binding &b : instance.bindings) {
-        char *needle = text_format("{%s}", b.axis);
-        char *at = nullptr;
-        while ((at = strstr(out, needle))) {
-            *at = 0;
-            out = text_format("%s%s%s", out, b.value, at + strlen(needle));
+    /* one pass over the original: a value that contains "{axis}" is not scanned again */
+    Array<char> out;
+    for (const char *at = text; *at;) {
+        const Binding *found = nullptr;
+        size_t name_length = 0;
+        if (*at == '{') {
+            const char *close = strchr(at, '}');
+            if (close) {
+                name_length = static_cast<size_t>(close - at - 1);
+                for (const Binding &b : instance.bindings)
+                    if (strlen(b.axis) == name_length &&
+                        !strncmp(b.axis, at + 1, name_length))
+                        found = &b;
+            }
+        }
+        if (found) {
+            for (const char *v = found->value; *v; v++)
+                out.add() = *v;
+            at += name_length + 2;
+        } else {
+            out.add() = *at++;
         }
     }
-    return out;
+    out.add() = 0;
+    return text_dup(out.v);
 }
 
 int collector_cases(const char *suite, Collector &collector, const Host &host,
@@ -606,6 +691,9 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             if (r.settings) {
                 size_t length = 0;
                 char *text = file_text(source, &length);
+                if (!text)
+                    collection_error(instance.test,
+                                     text_format("cannot read %s", source));
                 case_settings_read(made, text);
                 free(text);
             }
@@ -635,6 +723,9 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
             if (r.settings) {
                 size_t length = 0;
                 char *text = file_text(source, &length);
+                if (!text)
+                    collection_error(instance.test,
+                                     text_format("cannot read %s", source));
                 case_settings_read(made, text);
                 free(text);
             }
@@ -644,7 +735,13 @@ int collector_cases(const char *suite, Collector &collector, const Host &host,
                 made->expect_path = text_dup(r.expectation);
             }
         } else {
-            made = &case_add(out, suite, instance.id, source, o, true, true);
+            /* probes that each name their own expectation need no native NAME.expect parsed */
+            bool own_expectations = r.probes.n > 0;
+            for (const Test::OwnedProbe &spec : r.probes)
+                if (!spec.expectation)
+                    own_expectations = false;
+            made = &case_add(out, suite, instance.id, source, o, true,
+                             !own_expectations);
             if (r.expectation)
                 made->expect_path = text_dup(r.expectation);
         }

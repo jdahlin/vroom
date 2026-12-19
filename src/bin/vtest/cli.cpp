@@ -225,7 +225,7 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
     /* every suite named or selected by a path is `--only NAME` in the vector of `all` */
     char **result = vector_make(3 * argc + 2 * (argc + registered) + 16);
     char **suites = vector_make(argc + registered);
-    char **rest = vector_make(argc);
+    char **rest = vector_make(2 * argc); /* (--verify-each is two entries) */
     int suite_count = 0, rest_count = 0;
     const char *node_text = nullptr;
     bool collect_only = false;
@@ -244,6 +244,14 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
                 continue;
             if (tool.operand && i + 1 >= argc) {
                 fprintf(stderr, "vtest: %s needs an operand (vtest --help)\n",
+                        a);
+                *exit_code = 4;
+                return nullptr;
+            }
+            if (rest_count || collect_only) {
+                fprintf(stderr,
+                        "vtest: options before %s are not used by it: put "
+                        "them after it (vtest --help)\n",
                         a);
                 *exit_code = 4;
                 return nullptr;

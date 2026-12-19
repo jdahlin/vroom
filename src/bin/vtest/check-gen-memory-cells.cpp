@@ -291,7 +291,7 @@ int run_memory_cells(Context &c)
         char *current = vtest_suite::file_text(target, &length);
         if (!current || length != out.out_size ||
             memcmp(current, out.out, length)) {
-            c.print("generated_memory_cells.c differs; rerun vtest gen "
+            c.print("generated_memory_cells.c differs; rerun vtest --gen "
                     "memory-cells");
             return 1;
         }

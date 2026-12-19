@@ -112,7 +112,11 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
     int number = 0;
     for (const char *at = source; *at;) {
         Line line = {.text = at, .length = strcspn(at, "\n")};
+        if (line.length && at[line.length - 1] == '\r')
+            line.length--; /* CRLF: the CR is not part of the directive */
         at += line.length;
+        if (*at == '\r')
+            at++;
         if (*at == '\n')
             at++;
         number++;
@@ -259,7 +263,7 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
                 }
                 *slot = eq + 1;
             }
-            if (!x.bug) {
+            if (!x.bug || !x.bug[0]) {
                 *error = fail(path, number, "xfail needs bug=ID");
                 return false;
             }
@@ -317,17 +321,33 @@ char *directive_row_suffix(const DirectiveSpec &spec, int row)
 
 void directive_row_flags(const DirectiveSpec &spec, int row, Array<char *> *out)
 {
+    /* one pass over each token: a value that contains "${name}" is not scanned again */
     for (char *token : spec.flags) {
-        char *text = text_dup(token);
-        for (int c = 0; c < spec.columns.n; c++) {
-            char *name = text_format("${%s}", spec.columns[c]);
-            const char *value = spec.cells[row * spec.columns.n + c];
-            char *found = nullptr;
-            while ((found = strstr(text, name)))
-                text = text_format("%.*s%s%s", static_cast<int>(found - text),
-                                   text, value, found + strlen(name));
+        Array<char> text;
+        for (const char *at = token; *at;) {
+            const char *value = nullptr;
+            size_t name_length = 0;
+            if (at[0] == '$' && at[1] == '{') {
+                const char *close = strchr(at, '}');
+                if (close) {
+                    name_length = static_cast<size_t>(close - at - 2);
+                    for (int c = 0; c < spec.columns.n; c++)
+                        if (strlen(spec.columns[c]) == name_length &&
+                            !strncmp(spec.columns[c], at + 2, name_length))
+                            if (!value) /* a repeated column name: the first cell */
+                                value = spec.cells[row * spec.columns.n + c];
+                }
+            }
+            if (value) {
+                for (const char *v = value; *v; v++)
+                    text.add() = *v;
+                at += name_length + 3;
+            } else {
+                text.add() = *at++;
+            }
         }
-        out->add() = text;
+        text.add() = 0;
+        out->add() = text_dup(text.v);
     }
 }
 

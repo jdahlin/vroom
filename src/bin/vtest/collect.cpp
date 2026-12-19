@@ -89,7 +89,12 @@ char *directive_text(const char *source, const char *directive)
         while (open > source && !(open[0] == '/' && open[1] == '*') &&
                at - open < 200)
             open--;
-        if (open[0] == '/' && open[1] == '*') {
+        bool closed_before =
+            false; /* a comment that ended before the directive is not the one it is in */
+        for (const char *p = open + 2; open[0] == '/' && p + 1 < at; p++)
+            if (p[0] == '*' && p[1] == '/')
+                closed_before = true;
+        if (open[0] == '/' && open[1] == '*' && !closed_before) {
             const char *start = at + strlen(needle);
             const char *end = strstr(start, "*/");
             if (end) {
@@ -562,6 +567,20 @@ namespace vtest_suite
 
 bool case_selected(const Options &o, const char *name)
 {
+    if (o.replay) { /* the exact ids of the replay file (a rerun of one recorded case) */
+        size_t length = 0;
+        char *text = file_text(o.replay, &length);
+        bool listed = false;
+        for (char *rest = text, *line = nullptr;
+             text && (line = strsep(&rest, "\n"));) {
+            size_t n = strlen(line);
+            while (n && (line[n - 1] == '\r' || line[n - 1] == ' '))
+                line[--n] = 0;
+            listed |= *line && !strcmp(line, name);
+        }
+        free(text);
+        return listed;
+    }
     if (o.failed_only) {
         bool known = false;
         for (int i = 0; i < o.failed_names.n; i++)

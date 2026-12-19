@@ -1,0 +1,7 @@
+kind=compile
+tags=
+rows=1
+case[v=${v}]: [-DX=${v}]
+unmet=none
+xfail-O2=none
+xfail-O0=none

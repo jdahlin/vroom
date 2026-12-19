@@ -210,16 +210,19 @@ int build_stage(const Options &o, Array<char *> &build_args,
     /* build.tsv: the children's lines in the manifest's order */
     char *merged = text_format("%s/build.tsv", out_dir);
     FILE *out = fopen(merged, "w");
+    if (!out)
+        rc |= 1;
     for (int i = 0; i < lines.n && out; i++) {
         size_t n = 0;
         char *part = file_text(text_format("%s/build-%d.tsv", out_dir, i), &n);
-        if (part)
-            fwrite(part, 1, n, out);
-        else
+        if (part) {
+            if (fwrite(part, 1, n, out) != n)
+                rc |= 1;
+        } else
             rc |= 2;
     }
-    if (out)
-        fclose(out);
+    if (out && fclose(out) != 0)
+        rc |= 1;
     (void)case_count;
     return rc;
 }
@@ -851,9 +854,9 @@ int all_main(int argc, char **argv)
                     last--;
                 needs = strstr(text, "fetch-testsuites") ||
                         strstr(last, "needs ") ||
-                        strstr(text, "no case collected");
+                        strstr(text, ": no case collected (");
             }
-            if (needs && selecting && strstr(text, "no case collected")) {
+            if (needs && selecting && strstr(text, ": no case collected (")) {
                 deselected++;
             } else if (status != 0 && !needs) {
                 failed++;
@@ -1164,7 +1167,9 @@ int suite_main(int argc, char **argv)
     double collected = port::clock_seconds();
     RunRecord record;
     /* (a snapshot suite opens its archive itself, once: a second open would truncate the first's selection) */
-    if (o.record && !suite->snapshot) {
+    if (o.record && !suite->snapshot && !collect_only &&
+        cases
+            .n) { /* (listing or an empty selection leaves an existing archive alone) */
         if (!run_record_open(&record, o.record, suite->name, o.level, o.seed)) {
             fprintf(stderr, "%s: cannot write %s/run.jsonl\n", suite->name,
                     o.record);
@@ -1597,7 +1602,8 @@ int suite_main(int argc, char **argv)
     if (!o.keep && !fail && !xpass) {
         /* nothing to look at: the images are the bulk */
     }
-    run_record_end(&record, true);
+    if (!run_record_end(&record, true))
+        return 2;
     if (fail || xpass)
         return 1;
     return 0;

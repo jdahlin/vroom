@@ -6,6 +6,7 @@
 #include "check.h"
 #include "collector.h"
 #include "directive.h"
+#include <port/fd.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -74,11 +75,16 @@ char *judge(void *context, const Instance &instance)
         got = text_format("error: %s\n", error);
     char *expect_path = text_format("%s.expect", path);
     if (ctx->o->bless) {
-        FILE *f = fopen(expect_path, "w");
+        char *temporary = text_format("%s.tmp", expect_path);
+        FILE *f = fopen(temporary, "w");
         if (!f)
             return text_format("%s: cannot write", expect_path);
-        fputs(got, f);
-        fclose(f);
+        bool wrote = fputs(got, f) >= 0;
+        if (fclose(f) != 0 || !wrote ||
+            port::path_rename(temporary, expect_path) != 0) {
+            remove(temporary);
+            return text_format("%s: cannot write", expect_path);
+        }
         return nullptr;
     }
     size_t expect_length = 0;
