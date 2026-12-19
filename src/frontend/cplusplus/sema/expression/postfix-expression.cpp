@@ -3852,6 +3852,11 @@ AnalysisResult SemanticAnalysis::template_candidates(
         c.function = function_or_none(index_of(e));
         c.type = entity_table[e].type;
         c.template_index = g;
+        /* (an implicit guide has its constructor's default arguments) */
+        if (ft.implicit_guide && c.function)
+            entity_table.set(entity_table[c.function],
+                             &EntityDetails::default_arguments,
+                             ft.default_arguments);
         candidates.append(c);
         if (first_arguments) {
             first_arguments.value().append(all.value().size());

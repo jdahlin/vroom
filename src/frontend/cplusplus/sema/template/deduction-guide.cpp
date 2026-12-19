@@ -415,6 +415,16 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     entity_table[record.entity].type = type;
     if (!outer.namespace_scope())
         entity_table[record.entity].inline_ = true;
+    /* [over.match.class.deduct]/1.1: "The types of the function parameters
+       are those of the constructor": its default arguments are the guide's
+       (a call may leave them out: Boost.Cobalt's channel_reader(c)) */
+    uint32_t defaulted = 0;
+    for (size_t i = 0; i < function_parameters.size(); i++)
+        if (function_parameters[i].default_argument) {
+            defaulted = static_cast<uint32_t>(function_parameters.size() - i);
+            break;
+        }
+    record.default_arguments = defaulted;
     new_template(record);
     return AnalysisResult::WellFormed;
 }
