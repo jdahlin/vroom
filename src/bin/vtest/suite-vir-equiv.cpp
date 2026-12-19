@@ -159,7 +159,7 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
     int status = collector_run(d->name, collector, judge_equiv, d, o, false);
     if (o.list)
         return status;
-    bool whole = !o.filters.n && !o.failed_only;
+    bool whole = !o.filters.n && !o.nodes.n && !o.failed_only;
     if (whole && !d->results.count) {
         printf("FAIL %s: v++ rejected every source, nothing was compared\n",
                d->name);

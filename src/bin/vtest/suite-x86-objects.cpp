@@ -157,7 +157,7 @@ int run_objects(const Host &h, const Options &o)
         stem[strlen(stem) - 2] = 0;
         /* x86_pcmpstr (256 repetitive switch cases, 60% of CPU) and init_large
            (350 MB initializer) are covered by suite vcc; --full includes them here too */
-        if (!o.full && !o.filters.n && !o.replay &&
+        if (!o.full && !o.filters.n && !o.nodes.n && !o.replay &&
             (!strcmp(stem, "x86_pcmpstr") || !strcmp(stem, "init_large"))) {
             free(stem);
             continue;

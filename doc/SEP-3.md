@@ -421,7 +421,7 @@ relocated rerun of one deliberately failing Linux CI job before moving on.
 
 The command line is pytest's, with no subcommands (`src/bin/vtest/cli.cpp`): `vtest [OPTIONS] [SUITE[::TEXT]...]`
 (no SUITE: every suite; a directory of the checkout selects the suites whose `covers` names it or a parent or child,
-`vtest src/frontend/cplusplus/sema`; `SUITE::TEXT` is `SUITE -k TEXT`; `--collect-only`/`--co`, `--lf`, `-n N`; with `-k`, a suite
+`vtest src/frontend/cplusplus/sema`; `SUITE::ID` is a pytest node id: that case and its `[parameter]` rows (`--node ID`, exact, not a substring), `PATH` under `src/test` selects the cases of its files (`PATH::ID` one of them), `-k` is the expression; `--collect-only`/`--co`, `--lf`, `-n N`; with `-k`, a suite
 with no matching case is deselected, not skipped); the tools are options (`--check NAME`, `--gen NAME`,
 `--snapshot NAME`, `--msvc-run MODE`, `--show/--rerun/--report ID`, `--prune`, `--run NAME`, `--list-runs`); an old
 subcommand is an error that names its replacement; fixtures (`fixture.h`: `c.fixtures().add<T, setup, teardown>("name", FixtureSuite|FixtureCase, {needs})`, `test.uses({ref})`, `instance.get(ref)`; slots in setup order, typed, no lookup by name; suite scope set up once by the supervising process for the selected cases that need it and inherited by forked workers, case scope per case with teardown in reverse even after a failure; a failed setup is printed once and its cases are ERROR; a test with no parameters is one case; `interrupt`, `x86-leaf-frame` and `opt-debug` are on them; every check suite and the probes are collector tests (`collector_run`), most with a suite `workspace` fixture in place of a global context; `noop` is one test with a 20000-value axis, `check-accounting` runs its scenarios through the collector (they exercise `check_run`), and the build-and-run suites declare their cases as recipe tests of a `Collector`. Recipe tests (`Test::source/expectation/probe/xfail/...`, `{axis}` in a probe argument, `collector_cases`) replace a hook by declarations: `ldconst`, `bflayout`, `vas-obj`, `cxx-include-guard`, `gcc`, `inline`, `alias` and `tcc`, `cfi`, `cxx-depfile` and `c2y-cache` (three axes), `dwarf`, `probe-fault`, `vlink-bad`, `atomic`, `pic`, `cxx-unsupported`, `embed-search`, `vcc`, `gcc-execute`, `gcc-dg`, `bitint`, `abi`, `cxx-prefix`, `diag`, `onboarding`, `vlink-pe-bad`, `vlink-opts`, `debug-coverage`, `debug-info`, `debug-values`, `asm-random` and `cxx-debug-lines` are ported (`Test::native`, `settings_from_source`, `Collector::skip_table`); none are left. (A `workspace` and the entry `stub`, compiled once instead of per case, in a child process: workers forked from a process that has run the compiler crashed); fixture-dependent axes, `//% fixture` and cross-process records are not built); registered options (`option.h`: key, type or choices, bounds, default, `vtest --help` lists them) are set by `--set KEY=VALUE`, refused when unknown or out of range `--verify-each` is CI's checks policy (`-fvir-verify -fvir-check`) for one selection and `vtest --run verify` the code generators at -O3 under it (`//% require verify-each` is not built); (`report.tail-lines` is the first; `//% option` is not built); the processes vtest starts itself are reached by `--internal WORD`.
@@ -722,8 +722,10 @@ vtest --failed --durations 20
 vtest --order random --seed 317456891
 ```
 
-Keep `-k` as repeated literal substring filters with OR semantics.
-Reserve `--select` for expressions. Map old IDs to new ones during migration,
+`-k` is pytest's: one expression of `and`, `or`, `not` and parentheses whose
+words are case-insensitive substrings of the case id (`-k 'overflow and not vector'`);
+a second `-k` is refused (`-k 'a or b'`).
+A plain word is the old literal filter. Map old IDs to new ones during migration,
 including skip and XFAIL tables, expectation paths and saved failures.
 Reject ambiguous mappings. Prefer flags and typed parameters over new
 environment switches. Migrate existing seed and count switches with aliases.
@@ -990,6 +992,27 @@ Document reviewed exceptions for unreachable defensive paths. Avoid blanket
 exemptions for failure handlers.
 
 ## S6 — Migration and acceptance
+
+### S6 status (2026-12-19)
+
+Inventory of `src/tests.cmake` and `src/ci-tests.cmake` at this revision (53 and 119 `vtest_suite`, `vcc_test` and `ci_test` registrations, many in
+loops over levels; direct `add_test` entries and per-file VIR loops are not counted).  About 150 of them are already one `vtest NAME` run: those need a **named run** per host and
+job (`vtest --run`, S2) in place of the CTest entry, with the same level loop, flags and case counts, and no
+other change.  Left, by the destination in the table below:
+
+| Registration | Kind | Destination |
+|---|---|---|
+| `runtime-exceptions`, `runtime-oracle-harness` (`test-vcc-ctests.py`), `vlink-macho` (`vlink-macho.py`) | Python harness | port to native cases (`eh`, a new `runtime-oracle`, a Mach-O link suite) |
+| `process-test`, `task-test`, `virtest-selftest` | standalone binaries | native process cases with expected exit |
+| `cxx-selftest`, `musl compile-link`, `vlink-shared-*` | shell or driver one-liners | process steps with bounded teardown |
+| `clang-builtin-reader`, `cxx-files-alone`, `fuzz-regress` | build targets | build probes (`cxx-files-alone` is 1 process per file already) |
+| `spec`, msvc `archives`; `cxx-mangle-clang` and `cxx-sema` are a fetch prerequisite followed by their suite | prerequisites | explicit prerequisites with a recorded outcome |
+| `*-verify-O*`, `llvm-test-suite`, `windows` cxx-run | resource locks (`RESOURCE_LOCK`, Wine, `PROCESSORS`) | scheduler leases (S4) |
+
+Order: (1) named runs for the `vtest NAME` entries, one family at a time, compared with CTest on case counts and
+verdicts; (2) the Python harnesses; (3) binaries and one-liners; (4) build probes and prerequisites; (5) leases,
+with S4.  The CTest bridge stays until each job has passed the comparison.  Migrated so far: `c2y-cache-replay` (`vtest --run cache-replay`); nothing else.
+
 
 1. Require the S1 acceptance suite on each migrated execution path.
 2. Require the S2 pilots to demonstrate lazy setup, cache isolation, seed

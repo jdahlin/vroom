@@ -565,8 +565,166 @@ char *work_directory(const Host &h)
 namespace vtest_suite
 {
 
+namespace
+{
+
+/* -k EXPRESSION, as pytest's: `and`, `or`, `not`, parentheses, a word matches when it is a substring of the case id, ignoring case */
+struct Select {
+    const char *at = nullptr;
+    const char *name = nullptr; /* lower case */
+    const char *error = nullptr;
+};
+
+bool select_or(Select *s);
+
+void select_space(Select *s)
+{
+    while (*s->at == ' ' || *s->at == '\t' || *s->at == '\n')
+        s->at++;
+}
+
+size_t select_word_length(const char *at)
+{
+    size_t n = 0;
+    while (at[n] && at[n] != ' ' && at[n] != '\t' && at[n] != '\n' &&
+           at[n] != '(' && at[n] != ')')
+        n++;
+    return n;
+}
+
+bool select_word_is(const char *at, const char *word)
+{
+    size_t n = select_word_length(at);
+    return n == strlen(word) && !strncmp(at, word, n);
+}
+
+bool select_not(Select *s)
+{
+    select_space(s);
+    if (select_word_is(s->at, "not")) {
+        s->at += 3;
+        return !select_not(s);
+    }
+    if (*s->at == '(') {
+        s->at++;
+        bool value = select_or(s);
+        select_space(s);
+        if (*s->at != ')') {
+            if (!s->error)
+                s->error = "a ( without its )";
+            return value;
+        }
+        s->at++;
+        return value;
+    }
+    size_t n = select_word_length(s->at);
+    if (!n || select_word_is(s->at, "and") || select_word_is(s->at, "or")) {
+        if (!s->error)
+            s->error = "a word is missing";
+        return false;
+    }
+    char *word = static_cast<char *>(malloc(n + 1));
+    memcpy(word, s->at, n);
+    word[n] = 0;
+    for (char *p = word; *p; p++)
+        if (*p >= 'A' && *p <= 'Z')
+            *p = static_cast<char>(*p - 'A' + 'a');
+    s->at += n;
+    bool found = strstr(s->name, word) != nullptr;
+    free(word);
+    return found;
+}
+
+bool select_and(Select *s)
+{
+    bool value = select_not(s);
+    for (;;) {
+        select_space(s);
+        if (!select_word_is(s->at, "and"))
+            return value;
+        s->at += 3;
+        bool right = select_not(
+            s); /* (both sides are read: a syntax error is found whatever the case) */
+        value = value && right;
+    }
+}
+
+bool select_or(Select *s)
+{
+    bool value = select_and(s);
+    for (;;) {
+        select_space(s);
+        if (!select_word_is(s->at, "or"))
+            return value;
+        s->at += 2;
+        bool right = select_and(s);
+        value = value || right;
+    }
+}
+
+bool select_evaluate(const char *expression, const char *name,
+                     const char **error)
+{
+    Select s;
+    char *lower = text_dup(name);
+    for (char *p = lower; *p; p++)
+        if (*p >= 'A' && *p <= 'Z')
+            *p = static_cast<char>(*p - 'A' + 'a');
+    s.at = expression;
+    s.name = lower;
+    select_space(&s);
+    if (!*s.at) { /* an empty expression selects everything, as pytest's */
+        if (error)
+            *error = nullptr;
+        return true;
+    }
+    bool value = select_or(&s);
+    select_space(&s);
+    if (*s.at && !s.error)
+        s.error = "unexpected text after the expression";
+    if (error)
+        *error = s.error;
+    return value;
+}
+
+} // namespace
+
+/* null when EXPRESSION is well formed, else what is wrong with it */
+const char *select_error(const char *expression)
+{
+    const char *error = nullptr;
+    select_evaluate(expression, "", &error);
+    return error;
+}
+
+bool select_matches(const char *expression, const char *name)
+{
+    return select_evaluate(expression, name, nullptr);
+}
+
+/* a pytest node id selects a case named NODE or NODE[params], whatever suite or directory comes before it */
+static bool node_matches(const char *node, const char *name)
+{
+    size_t length = strlen(node);
+    for (const char *at = name; *at; at++) {
+        if (at != name && at[-1] != '/')
+            continue;
+        if (!strncmp(at, node, length) &&
+            (at[length] == 0 || at[length] == '['))
+            return true;
+    }
+    return false;
+}
+
 bool case_selected(const Options &o, const char *name)
 {
+    if (o.nodes.n) {
+        bool listed = false;
+        for (int i = 0; i < o.nodes.n && !listed; i++)
+            listed = node_matches(o.nodes.v[i], name);
+        if (!listed)
+            return false;
+    }
     if (o.replay) { /* the exact ids of the replay file (a rerun of one recorded case) */
         size_t length = 0;
         char *text = file_text(o.replay, &length);
@@ -590,10 +748,7 @@ bool case_selected(const Options &o, const char *name)
     }
     if (!o.filters.n)
         return true;
-    for (int i = 0; i < o.filters.n; i++)
-        if (strstr(name, o.filters.v[i]))
-            return true;
-    return false;
+    return select_matches(o.filters.v[0], name);
 }
 
 void failures_record(const Options &o, const Array<char *> &selected,

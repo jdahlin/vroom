@@ -1044,9 +1044,9 @@ int run_record_rerun(int argc, char **argv)
         line = text_format("env%s %s", environment, line);
     for (int i = 1; i < s.command.n; i++) {
         const char *w = s.command[i];
-        if (!strcmp(w, "--record") || !strcmp(w, "-k") || !strcmp(w, "-d") ||
-            !strcmp(w, "--junit") || !strcmp(w, "--progress-file") ||
-            !strcmp(w, "--replay")) {
+        if (!strcmp(w, "--record") || !strcmp(w, "-k") ||
+            !strcmp(w, "--node") || !strcmp(w, "-d") || !strcmp(w, "--junit") ||
+            !strcmp(w, "--progress-file") || !strcmp(w, "--replay")) {
             i++; /* (the original run's output stays as it was) */
             continue;
         }

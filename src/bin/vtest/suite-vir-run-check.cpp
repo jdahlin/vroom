@@ -778,7 +778,7 @@ int run_suite(const Host &h, const Options &o)
             calls += strtol(text, nullptr, 10);
     }
     printf("vir-run-check: %ld calls in %d TUs\n", calls, files);
-    if (!calls && !o.list && !o.filters.n)
+    if (!calls && !o.list && !o.filters.n && !o.nodes.n)
         return 1;
     return status;
 }

@@ -250,7 +250,9 @@ struct Options {
         "-fno-PIE";            /* --pie, --pic: the code model of vcc's side */
     const char *level = "-O2"; /* vcc's level; a test's own -O flag wins */
     Array<char *> vflags;      /* more flags for vcc alone */
-    Array<char *> filters;     /* substring of a case's name; none: all */
+    Array<char *>
+        nodes; /* --node ID: exact ids (pytest's path::id); none: all */
+    Array<char *> filters; /* the one -k expression; none: all */
     int jobs = 0;
     int timeout_milliseconds = 20000;
     int case_deadline_milliseconds =
@@ -349,6 +351,9 @@ char *file_text(
 void case_drop(Collected *c, const char *name, const char *why);
 /* whether -k and --failed select a case */
 bool case_selected(const Options &o, const char *name);
+/* -k EXPRESSION (pytest's: and, or, not, parentheses, case-insensitive substrings of the id) */
+const char *select_error(const char *expression);
+bool select_matches(const char *expression, const char *name);
 /* remember the failures of this run for --failed: SELECTED are the cases this run covered, FAILED those that failed;
    the failures of cases it did not cover stay */
 /* the verdict of one case: "pass", "fail", "xfail" or "xpass".  A case with no result (its shard ended early:

@@ -1,3 +1,4 @@
+#include "check.h"
 #include "cli.h"
 #include "option.h"
 #include "suite.h"
@@ -6,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace vtest_suite
@@ -37,14 +39,15 @@ constexpr std::array<Retired, 13> retired = {{
 }};
 
 /* options that take the next argument as their value: it is never a suite name */
-constexpr std::array<const char *, 21> value_options = {
+constexpr std::array<const char *, 22> value_options = {
     "-j",          "-n",         "-O",
     "-k",          "--vflags",   "--order",
     "--program",   "--compiler", "--record",
     "--junit",     "-d",         "--cpu-mask",
     "--cpu-claim", "--break",    "--msvc-root",
     "--timeout",   "--coverage", "--case-timeout",
-    "--progress",  "--set",      "--replay"};
+    "--progress",  "--set",      "--replay",
+    "--node"};
 
 /* tools: the option names the part and takes its operand; the rest of the line is the part's */
 struct Tool {
@@ -148,6 +151,45 @@ int paths_select(const char *path, char **suites, int *suite_count)
     return matched;
 }
 
+/* the case names a test input PATH stands for: a file's stem, or every source's stem below a directory (pytest's
+   `path`); nothing for a path outside src/test (a source directory selects the suites that cover it, whole) */
+void path_nodes(const char *path, Array<char *> *nodes)
+{
+    if (strncmp(path, "src/test/", 9))
+        return;
+    struct stat st = {};
+    if (stat(path, &st)) {
+        fprintf(stderr, "vtest: no such test input '%s'\n", path);
+        exit(4);
+    }
+    static constexpr std::array<const char *, 5> suffixes = {
+        ".c", ".cpp", ".vir", ".s", ".S"};
+    Array<char *> files;
+    if (S_ISDIR(st.st_mode))
+        files_below(path, suffixes.data(), static_cast<int>(suffixes.size()),
+                    &files);
+    else
+        files.add() = text_dup(path);
+    if (S_ISDIR(st.st_mode)) { /* (a case may be a directory: abi) */
+        const char *last = strrchr(path, '/');
+        nodes->add() = text_dup(last + 1);
+    }
+    for (char *file : files) {
+        const char *base = strrchr(file, '/');
+        if (base)
+            base++;
+        else
+            base = file;
+        char *stem = text_dup(base);
+        nodes->add() =
+            text_dup(stem); /* (some suites name a case by its file name) */
+        char *dot = strrchr(stem, '.');
+        if (dot)
+            *dot = 0;
+        nodes->add() = stem;
+    }
+}
+
 void usage_print(FILE *out)
 {
     fputs(
@@ -155,12 +197,16 @@ void usage_print(FILE *out)
         "\n"
         "  no SUITE            every suite this host can run: collects, runs, "
         "prints dots (-v: a line per case)\n"
-        "  SUITE               one suite; SUITE::TEXT only its cases whose "
-        "name contains TEXT\n"
+        "  SUITE               one suite; SUITE::ID only that case (and its "
+        "[parameter] rows)\n"
+        "  PATH                a directory or file of the checkout: the suites "
+        "that "
+        "cover it; under src/test only its files' cases; PATH::ID one case\n"
         "\n"
         "selecting and running\n"
-        "  -k TEXT             only cases whose name contains TEXT "
-        "(repeatable)\n"
+        "  -k EXPRESSION       pytest's: words, and, or, not, parentheses; a "
+        "word is "
+        "a case-insensitive substring of the id\n"
         "  -x                  stop at the first failure          --lf     "
         "only what failed last time\n"
         "  -j N, -n N          jobs                               -O L     the "
@@ -227,7 +273,7 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
     char **suites = vector_make(argc + registered);
     char **rest = vector_make(2 * argc); /* (--verify-each is two entries) */
     int suite_count = 0, rest_count = 0;
-    const char *node_text = nullptr;
+    Array<char *> nodes; /* PATH, PATH::ID and SUITE::ID: pytest node ids */
     bool collect_only = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -285,10 +331,18 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
             size_t length = strlen(a);
             if (colons)
                 length = static_cast<size_t>(colons - a);
-            if (!suite_named(a, length) && !colons && strchr(a, '/')) {
-                /* a directory or file of the checkout: the suites that cover it */
-                int matched =
-                    paths_select(path_normalize(a), suites, &suite_count);
+            if (!suite_named(a, length) && strchr(a, '/')) {
+                /* a directory or file of the checkout: the suites that cover it, and for a test input the cases
+                   of its files (PATH::ID: that id alone) */
+                char *path_text = text_dup(a);
+                if (colons)
+                    path_text[length] = 0;
+                char *path = path_normalize(path_text);
+                int matched = paths_select(path, suites, &suite_count);
+                if (colons)
+                    nodes.add() = text_dup(colons + 2);
+                else
+                    path_nodes(path, &nodes);
                 if (matched == 0) {
                     fprintf(stderr, "vtest: no suite covers '%s'\n", a);
                     *exit_code = 4;
@@ -314,14 +368,8 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
                 *exit_code = 4;
                 return nullptr;
             }
-            if (colons) {
-                if (node_text && strcmp(node_text, colons + 2)) {
-                    fprintf(stderr, "vtest: one SUITE::TEXT per run\n");
-                    *exit_code = 4;
-                    return nullptr;
-                }
-                node_text = colons + 2;
-            }
+            if (colons)
+                nodes.add() = text_dup(colons + 2);
             suites[suite_count] = argv[i];
             suites[suite_count][length] =
                 0; /* (the argument is ours: SUITE::TEXT is cut at the colons) */
@@ -335,6 +383,11 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
         *exit_code = 4;
         return nullptr;
     }
+    /* (a directory of test inputs names thousands of cases) */
+    result = static_cast<char **>(
+        realloc(result, (static_cast<size_t>(2 * (suite_count + nodes.n) +
+                                             rest_count + 32 + n) *
+                         sizeof(char *))));
     if (suite_count == 0) {
         result[n++] = const_cast<char *>("all");
     } else if (suite_count == 1) {
@@ -349,9 +402,9 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
             result[n++] = suites[i];
         }
     }
-    if (node_text) {
-        result[n++] = const_cast<char *>("-k");
-        result[n++] = const_cast<char *>(node_text);
+    for (const char *node : nodes) {
+        result[n++] = const_cast<char *>("--node");
+        result[n++] = const_cast<char *>(node);
     }
     for (int i = 0; i < rest_count; i++)
         result[n++] = rest[i];
