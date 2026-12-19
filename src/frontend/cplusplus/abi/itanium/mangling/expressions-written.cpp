@@ -475,7 +475,8 @@ bool ItaniumMangler::template_args_of_written(SyntaxElement id, bool &dependent)
                         named_template = b.placeholder;
                 }
                 if (named_template) {
-                    if (!template_template_arg(named_template, 0))
+                    if (!template_template_arg(
+                            analysis.declared_of(named_template), 0))
                         return false;
                     continue;
                 }
@@ -961,7 +962,7 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
             if (!b.placeholder || b.cast != whole.index().index())
                 continue;
             enc.write(Terminal::CvCast);
-            if (!template_template_arg(b.placeholder, 0))
+            if (!template_template_arg(analysis.declared_of(b.placeholder), 0))
                 return written_form(false);
             return written_form(
                 cast_arguments_of_written(parenthesized.arguments));
@@ -1745,7 +1746,8 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
                 continue;
             Entity::Kind kind = analysis.entity_table[b.specialization].kind;
             if (kind == Entity::Kind::DependentValue)
-                return written_form(dependent_value(b.specialization, false));
+                return written_form(dependent_value(
+                    analysis.declared_of(b.specialization), false));
             if (kind == Entity::Kind::None) {
                 template_param(analysis.entity_table[b.specialization].value);
                 return written_form(true);

@@ -84,7 +84,7 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
                arguments */
             if (!this->prefix(prefix.enclosing) ||
                 !unqualified_name(analysis.declared_of(c)) ||
-                !class_template_args(c))
+                !class_template_args(analysis.declared_of(c)))
                 return false;
         }
     } else {
@@ -220,7 +220,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
         return true;
     }
     if (x.enclosing.is_global() || is_std(x.enclosing))
-        return unscoped_name(analysis.declared_of(c)) && class_template_args(c);
+        return unscoped_name(analysis.declared_of(c)) &&
+               class_template_args(analysis.declared_of(c));
     /* [impl.clang] a closure type of a default argument of a function that
        is neither inline nor a specialization is unique to the translation
        unit, $_N: its scope is the function's parameter scope, in a
@@ -261,7 +262,7 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
         return false;
     if (!unqualified_name(analysis.declared_of(c)))
         return false;
-    if (!class_template_args(c))
+    if (!class_template_args(analysis.declared_of(c)))
         return false;
     enc.write(Terminal::EEnd);
     if (local)
@@ -570,7 +571,9 @@ bool ItaniumMangler::placeholder_type(const struct Type &r)
        the template's name (<class-enum-type>) */
     if ((r.entity.index() & 3) == 3)
         return template_template_arg(
-            analysis.deduced_template_name(EntityIndex{at}), 0);
+            analysis.declared_of(
+                analysis.deduced_template_name(EntityIndex{at})),
+            0);
     Optional<sema::Declared> concept_entity;
     if (at)
         concept_entity = analysis.placeholder_concept(at);
@@ -905,13 +908,15 @@ bool ItaniumMangler::make_integer_seq_of_written(QualifiedType t)
         enc.add_candidate(builtin);
     }
     enc.write(Terminal::ITemplateArgs);
-    if (!template_template_arg(parts[0]->specialization, 0) ||
+    if (!template_template_arg(analysis.declared_of(parts[0]->specialization),
+                               0) ||
         !type(parts[1]->type))
         return false;
     enc.write(Terminal::XTemplateArgExpression);
     if (parts[2]->specialization) {
         /* (a value-dependent argument of the alias that wrote it) */
-        if (!dependent_value(parts[2]->specialization, false))
+        if (!dependent_value(analysis.declared_of(parts[2]->specialization),
+                             false))
             return false;
     } else {
         template_param(parts[2]->pack_position - 1);
