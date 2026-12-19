@@ -4697,6 +4697,10 @@ class SemanticAnalysis
     /* whether a type is made of a template-parameter type at position from
        or after */
     bool depends_on_parameter_from(QualifiedType t, uint64_t from) const;
+    /* whether the template template parameter p is named anywhere in t (in
+       a dependent member's qualifier, a template-id's arguments) */
+    bool mentions_template_parameter(QualifiedType t, EntityIndex p,
+                                     unsigned depth = 0) const;
     /* [temp.deduct.type]/4-8: whether t contains any template-parameter at
        position from or after in a deduced context */
     bool deduces_parameter_from(QualifiedType t, uint64_t from) const;

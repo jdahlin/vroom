@@ -1747,6 +1747,57 @@ bool SemanticAnalysis::depends_on_parameter_from(QualifiedType t,
     return made_of_template_parameter(type_table, t, entity_table, from);
 }
 
+bool SemanticAnalysis::mentions_template_parameter(QualifiedType t,
+                                                   EntityIndex p,
+                                                   unsigned depth) const
+{
+    if (depth > 12)
+        return true;
+    const struct Type &r = type_table[t.unqualified()];
+    if (r.kind == Type::Kind::Pointer ||
+        r.kind == Type::Kind::LvalueReference ||
+        r.kind == Type::Kind::RvalueReference || r.kind == Type::Kind::Array)
+        return mentions_template_parameter(r.operand, p, depth + 1);
+    if (r.kind == Type::Kind::Function) {
+        if (mentions_template_parameter(r.operand, p, depth + 1))
+            return true;
+        CheckedSpan<const QualifiedType> parameters =
+            type_table.parameters(t.unqualified());
+        for (uint32_t i = 0; i < r.parameter_count; i++)
+            if (mentions_template_parameter(parameters[i], p, depth + 1))
+                return true;
+        return false;
+    }
+    if (r.kind != Type::Kind::Dependent || !r.entity)
+        return false;
+    const Entity &x = entity_table[r.entity];
+    if (x.kind == Entity::Kind::DependentMember)
+        return mentions_template_parameter(
+            QualifiedType::make(type_index_in(x.value), cv_none), p, depth + 1);
+    if (x.kind != Entity::Kind::TemplateSpecialization || !x.instantiation)
+        return false;
+    const InstantiationRecord &made = instantiations[x.instantiation];
+    if (index_of(made.template_entity) == p)
+        return true;
+    for (uint32_t i = 0; i < made.argument_count; i++) {
+        const TemplateArgument &a = template_arguments[made.first_argument + i];
+        if (index_of(a.template_entity) == p)
+            return true;
+        if (a.kind == TemplateArgument::KindT::Type &&
+            mentions_template_parameter(a.type, p, depth + 1))
+            return true;
+        if (a.kind == TemplateArgument::KindT::Pack)
+            for (uint32_t k = 0; k < a.count; k++) {
+                const TemplateArgument &e = pack_arguments[a.value + k];
+                if (index_of(e.template_entity) == p ||
+                    (e.kind == TemplateArgument::KindT::Type &&
+                     mentions_template_parameter(e.type, p, depth + 1)))
+                    return true;
+            }
+    }
+    return false;
+}
+
 bool SemanticAnalysis::pack_pattern_deduces(sema::Declared e) const
 {
     if (entity_table[e].kind != Entity::Kind::DependentWritten)

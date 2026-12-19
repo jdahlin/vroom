@@ -1663,7 +1663,19 @@ AnalysisResult SemanticAnalysis::matching_pattern(
                     index_of(a.template_entity) == index_of(parameter))
                     direct = true;
             }
-            if (partial_count > 1 || !direct)
+            /* a parameter named in a non-deduced argument too (typename
+               N<TT<T>>::type) is ordered against the others': only then */
+            bool in_nondeduced = false;
+            for (const TemplateArgument &a :
+                 template_arguments.run(s.first_pattern, s.pattern_count))
+                if (a.kind == TemplateArgument::KindT::Type &&
+                    type_table[a.type.unqualified()].kind ==
+                        Type::Kind::Dependent &&
+                    entity_table[type_table[a.type.unqualified()].entity]
+                            .kind == Entity::Kind::DependentMember &&
+                    mentions_template_parameter(a.type, parameter))
+                    in_nondeduced = true;
+            if (partial_count > 1 || (!direct && in_nondeduced))
                 matching_substituted = false;
         }
         for (uint32_t i = 0; i < count && match; i++) {
