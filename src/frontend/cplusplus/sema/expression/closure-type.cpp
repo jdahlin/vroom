@@ -155,7 +155,7 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
         entity_table[conversion].instantiation =
             InstantiationRef::at(instantiations.size() - 1);
     }
-    if (EntityIndex existing = entity_table.find(c, conversion_name)) {
+    if (Optional<sema::Declared> existing = find_declared(c, conversion_name)) {
         entity_table.set(entity_table[conversion],
                          &EntityDetails::next_overload,
                          entity_table[existing].details().next_overload);

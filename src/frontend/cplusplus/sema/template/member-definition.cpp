@@ -1577,8 +1577,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
            never implicitly instantiated from the template */
         TokenIndex var_name = {};
         if (out_of_class_variable_member(o.definition, var_name)) {
-            EntityIndex mv = entity_table.find(x.specialization,
-                                               tokens.identifier(var_name));
+            Optional<sema::Declared> mv =
+                find_declared(x.specialization, tokens.identifier(var_name));
             if (mv && entity_table[mv].kind == Entity::Kind::Variable &&
                 entity_table[mv].details().explicitly_instantiated ==
                     EntityDetails::InstantiationKind::Specialization)
@@ -1764,16 +1764,16 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         SyntaxRef only = sole_decl_specifier(o.definition);
         TokenIndex class_name = 0;
         if (out_of_class_member_enum(only, class_name)) {
-            EntityIndex me = entity_table.find(x.specialization,
-                                               tokens.identifier(class_name));
+            Optional<sema::Declared> me =
+                find_declared(x.specialization, tokens.identifier(class_name));
             if (me && entity_table[me].kind == Entity::Kind::Enumeration &&
                 entity_table[me].defined)
                 return r;
             r = AnalysisResult::Unsupported;
         } else if (Optional<sema::Class> class_holder = member_class_definition(
                        o, class_of(x.specialization), class_name)) {
-            EntityIndex mc = entity_table.find(class_holder.value(),
-                                               tokens.identifier(class_name));
+            Optional<sema::Declared> mc = find_declared(
+                class_holder.value(), tokens.identifier(class_name));
             if (mc && entity_table[mc].kind == Entity::Kind::ClassType &&
                 entity_table[mc].defined)
                 return r;

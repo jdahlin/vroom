@@ -542,7 +542,7 @@ bool SemanticAnalysis::dependent_base_specifier(sema::Class c,
             continue;
         /* the class's own names before its members: the
            injected-class-name and the template-parameters' */
-        EntityIndex e = entity_table.find(c, tokens.identifier(t));
+        Optional<sema::Declared> e = find_declared(c, tokens.identifier(t));
         if (e && e != c)
             return true;
     }
