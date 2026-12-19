@@ -70,7 +70,8 @@ review.
 
 ## How to schedule the work
 
-Start with I1–I3, then B1–B3. Start Y after I2 in parallel. Use B3 as the first review of the approach
+Start with I1–I3, then B1–B3. Run TY1–TY3 alongside lookup.
+Use B3 as the first review of the approach
 outside enum. I4–I6 are independent, demand-driven infrastructure. Take
 them when the first consumer needs them. Avoid a front-end-wide API change
 before trying the API on a single rule.
@@ -96,6 +97,204 @@ moves so each change can be reviewed and reverted independently.
 | I5 | Audit one record with independent properties. Reuse an existing typed flag facility if possible. Introduce a shared one only with a second consumer. | Check combinations, invalid cross-kind operations and record layout. Retain ordinary predicates where sufficient. |
 | I6 | Extend an existing source check to ratchet completed rule files. Scope exceptions to named storage functions and explain each. | A temporary forbidden access fails locally and a legitimate interner write passes. |
 
+### TY — type table cleanup
+
+Start TY1 with the results of I1. After I2, land TY2 and TY3 before growing the
+interface. Run the pointer and named-type work in parallel from there.
+Each row is one PR with a real caller. The clause series migrate the
+remaining callers as they reach them. Avoid a second sweep of the same files.
+
+On the main baseline, sema .cpp files contain 1,751 occurrences of
+`type_table[`, including storage code. Count direct reads separately from
+construction, interning and mutation. A low count alone says little if
+a helper still hands the caller a generic Type record.
+
+| PR | Needs | Change and first consumer | Check |
+|---|---|---|---|
+| TY1 | I1 inventory | Classify access by operation and file. Map existing as_pointer_type, as_array_type, as_enumeration and similar helpers to consumers. | Account for storage exemptions and identify a caller for each missing operation. |
+| TY2 | TY1, I2 | Pilot one read-only query on a qualified type. Decide between SEP-1 context and a short-lived view bound to Types. | Preserve packed 32-bit QualifiedType, canonical TypeIndex identity and isolation between analyses. Check empty handles and prefix reuse. |
+| TY3 | TY2 | Move fundamental and object classification behind predicates in basic/fundamental-types. | Cover cv void, function, reference, incomplete object and dependent input. Preserve the existing treatment of unresolved types. |
+| TY4 | TY3 | Project a named enum or class to its typed declaration. Migrate enum error recovery (example 1). | Missing type, unrelated type, unfinished definition and completed redeclaration. |
+| TY5 | TY3 | Reuse PointerType for object-pointer classification (example 2). | Function and void pointers fail, pointers to incomplete objects succeed. |
+| TY6 | TY5 | Add the placeholder query and migrate paired pointer deduction (example 3). | Equal and unequal depth, including deduction of a pointer as auto itself. |
+| TY7 | TY3 | Reuse ArrayType for known bounds in reference initialization (example 4). | Known, unknown and dependent bounds. Preserve the diagnostic location. |
+| TY8 | TY5 | Project a reference and its referred type in declaration/initializer. | Lvalue and rvalue references, cv on the referent and reference collapsing. |
+| TY9 | TY5 | Project a member pointer to its class and member type in pointer-to-member-conversions. | Data and function members, ambiguous base and inaccessible base. |
+| TY10 | TY5 | Expose function result and a typed parameter range for one call candidate. | Variadic function, repeated parameter types and no dangling range after interning. |
+| TY11 | TY10 | Project the dependent noexcept parameter and its position for deduction (example 5). | Missing parameter, fixed noexcept and explicit argument count on either side of the parameter position. |
+| TY12 | TY6 | Expose dependent types and pack patterns for template/variadic-template. | Empty pack, dependent pattern and unresolved placeholder stay distinct. |
+| TY13 | TY4 | Put named-type interning behind a typed factory. Migrate enum construction. | Opaque declaration and definition share identity. Qualifiers stay outside the interned record. |
+| TY14 | TY13, TY5 | Finish both enum rule files, including atomic bases, dependent cases and fixed conversion targets. | No direct type table reads or construction in either file. Run the enum audit and diagnostic cases. |
+| TY15 | TY14, I6 | Extend the existing boundary check to type storage. Add each subsequent clause when its last caller moves. | Catch raw record access in a migrated rule while allowing types.cpp to implement canonicalization. |
+
+Keep read-only projections separate from operations that intern or allocate.
+Reuse existing handles and keep the backing table private. Reacquire records
+after growth. The view must preserve the qualifiers of a pointee, element
+or referred type even when the outer type is inspected without its cv.
+For each remaining compound type family, Y2 moves its construction and
+Q4 retires the corresponding adapter. Q5 reconciles TY1 with the final tree.
+
+#### Five acceptance examples
+
+The **before** excerpts come from #1478 at `119a1702a7`. The **after**
+snippets are proposed interfaces. TY2 decides where the context comes
+from.
+
+##### 1. Enum recovery
+
+[Before in declaration/enum-specifier.cpp](https://github.com/jdahlin/vroom/blob/119a1702a7/src/frontend/cplusplus/sema/declaration/enum-specifier.cpp#L159-L164)
+
+```cpp
+    if (r != AnalysisResult::WellFormed && type &&
+        type_table[type].kind == Type::Kind::Enumeration) {
+        auto enumeration = as_enumeration(type_table[type].entity).value();
+        if (!enumeration.defined())
+            declaring(enumeration).abandon();
+    }
+```
+
+**After**
+
+```cpp
+if (r != AnalysisResult::WellFormed && type) {
+    if (auto enumeration = type.as_enumeration();
+        enumeration && !enumeration->defined())
+        declaring(*enumeration).abandon();
+}
+```
+
+Here type is a TypeIndex. TY4 must support that input directly or adapt it to the qualified-type query. Preserve the guard for index zero.
+
+##### 2. Object pointers
+
+[Before in expression/standard-conversions.cpp](https://github.com/jdahlin/vroom/blob/119a1702a7/src/frontend/cplusplus/sema/expression/standard-conversions.cpp#L54-L63)
+
+```cpp
+bool SemanticAnalysis::is_object_pointer(QualifiedType t) const
+{
+    if (!is_pointer(t))
+        return false;
+    QualifiedType pointee = type_table[t.unqualified()].operand;
+    const struct Type record = type_table[pointee.unqualified()];
+    return record.kind != Type::Kind::Function &&
+           !(record.kind == Type::Kind::Fundamental &&
+             record.fundamental == FundamentalType::Void);
+}
+```
+
+**After**
+
+```cpp
+bool QualifiedType::is_object_pointer() const
+{
+    auto pointer = as_pointer();
+    return pointer && pointer->pointee().is_object();
+}
+```
+
+Check the classification of every legal pointee before sharing the object predicate. Keep any change in dependent-type behavior separate.
+
+##### 3. Placeholder deduction
+
+[Before in template/argument-deduction.cpp](https://github.com/jdahlin/vroom/blob/119a1702a7/src/frontend/cplusplus/sema/template/argument-deduction.cpp#L92-L101)
+
+```cpp
+bool SemanticAnalysis::deduces_placeholder_pointer(QualifiedType x,
+                                                   QualifiedType y) const
+{
+    while (type_table[x.unqualified()].kind == Type::Kind::Pointer &&
+           type_table[y.unqualified()].kind == Type::Kind::Pointer) {
+        x = type_table[x.unqualified()].operand;
+        y = type_table[y.unqualified()].operand;
+    }
+    return type_table[x.unqualified()].kind == Type::Kind::Placeholder;
+}
+```
+
+**After**
+
+```cpp
+bool deduces_placeholder_pointer(QualifiedType pattern,
+                                 QualifiedType argument)
+{
+    while (auto pointer = pattern.as_pointer()) {
+        auto actual = argument.as_pointer();
+        if (!actual)
+            return false;
+        pattern = pointer->pointee();
+        argument = actual->pointee();
+    }
+    return pattern.is_placeholder();
+}
+```
+
+Strip layers in pairs. A remaining pointer in the argument can still match a placeholder in the pattern.
+
+##### 4. Array bounds in reference initialization
+
+[Before in declaration/initializer.cpp](https://github.com/jdahlin/vroom/blob/119a1702a7/src/frontend/cplusplus/sema/declaration/initializer.cpp#L481-L488)
+
+```cpp
+    const struct Type &target_array = type_table[t1.unqualified()];
+    const struct Type &source_array = type_table[m.type.unqualified()];
+    if (target_array.kind == Type::Kind::Array && target_array.bound_known &&
+        source_array.kind == Type::Kind::Array && source_array.bound_known)
+        return ill_formed(at,
+                          "the initializer expression cannot be implicitly "
+                          "converted to a prvalue of the referenced array type",
+                          "dcl.init.ref");
+```
+
+**After**
+
+```cpp
+if (t1.is_array_of_known_bound() &&
+    m.type.is_array_of_known_bound())
+    return ill_formed(at,
+                      "the initializer expression cannot be implicitly "
+                      "converted to a prvalue of the referenced array type",
+                      "dcl.init.ref");
+```
+
+Implement the predicate once using the array view. A missing bound and a bound whose value is zero must stay distinguishable.
+
+##### 5. Deducing noexcept
+
+[Before in template/argument-deduction.cpp](https://github.com/jdahlin/vroom/blob/119a1702a7/src/frontend/cplusplus/sema/template/argument-deduction.cpp#L17-L26)
+
+```cpp
+bool SemanticAnalysis::deduces_noexcept(QualifiedType p,
+                                        size_t explicit_count) const
+{
+    const Optional<sema::PointerType> pointer = as_pointer_type(p);
+    if (!pointer)
+        return false;
+    const struct Type &f = type_table[pointer->pointee().unqualified()];
+    return f.kind == Type::Kind::Function && f.dependent_noexcept && f.entity &&
+           static_cast<size_t>(entity_table[f.entity].value) >= explicit_count;
+}
+```
+
+**After**
+
+```cpp
+bool deduces_noexcept(QualifiedType pattern, size_t explicit_count)
+{
+    auto pointer = pattern.as_pointer();
+    if (!pointer)
+        return false;
+
+    auto function = pointer->pointee().as_function();
+    if (!function)
+        return false;
+
+    auto parameter = function->noexcept_parameter();
+    return parameter && parameter->position() >= explicit_count;
+}
+```
+
+The function view returns a parameter only for a dependent noexcept specifier backed by a parameter. Its typed position replaces the generic entity value.
+
 ### Finish the reference case
 
 These are follow-ups to #1478 if still open on main. They can run alongside
@@ -115,8 +314,8 @@ the infrastructure work. Keep each with its own regression.
 | B — basic/name-lookup | I3 | B1 direct scope lookup → B2 hidden type lookup → B3 qualified lookup → B4 unqualified lookup → B5 lookup through using-directives | Hidden class in both declaration orders, inline namespace, block shadowing and ambiguity |
 | U — declaration/using-declaration | B3 | U1 namespace imports → U2 individual class imports → U3 overload sets → U4 repeated imports and conflicts | Variable after imported class, class after using enum, derived class hiding an imported enumerator, conflicting imports |
 | N — basic/translation-unit and declaration/namespace-definition | B5 | N1 local declaration → N2 namespace redeclaration → N3 namespace reopening → N4 linkage-specification | Block extern, unnamed namespace and conflicting linkage |
-| Y — types.cpp and basic | I2 | Y1 fundamental-types queries → Y2 compound type construction → Y3 cv and reference normalization → Y4 literal-types | Type identity, reference collapsing and incomplete class |
-| D — declaration | Y3, B3 | D1 simple-type-specifier → D2 decltype-specifier → D3 type-id → D4 decl-specifier → D5 declarator-meaning → D6 parameter-declaration-clause | Parenthesized id, pointer to array, parameter adjustment and redeclared parameter |
+| Y — types.cpp and basic | TY3 | Y1 remaining fundamental-type callers → Y2 compound type construction by family after its TY projection → Y3 cv and reference normalization → Y4 literal-types | Type identity, reference collapsing and incomplete class |
+| D — declaration | Y3, B3, TY10 | D1 simple-type-specifier → D2 decltype-specifier → D3 type-id → D4 decl-specifier → D5 declarator-meaning → D6 parameter-declaration-clause | Parenthesized id, pointer to array, parameter adjustment and redeclared parameter |
 | S — declaration | D6, N2 | S1 simple-declaration → S2 placeholder-type-specifier → S3 structured-binding → S4 attribute-specifier | Point of declaration, auto deduction, tuple binding and attribute placement |
 
 After B3, Y and N can progress independently of U. Finish U before
@@ -132,10 +331,10 @@ the new interfaces only. Existing behavior remains available throughout.
 | Series | Start after | PRs in order | Witnesses |
 |---|---|---|---|
 | C — class | U2, D6 | C1 class-specifier and class completion → C2 base-clause lookup merge → C3 access paths → C4 friend → C5 bit-field → C6 class layout queries in class.cpp | Incomplete class, virtual diamond, inaccessible base, friend and zero-width field |
-| X — expression | B5, Y3 | X1 expression dispatch and meaning → X2 primary-expression → X3 id-expression → X4 member-access after C3 → X5 pointer-to-member-operator | Value category, qualified name, object access and ambiguous base |
-| V — expression and overload | X3, Y3 | V1 standard-conversions by conversion family → V2 pointer-to-member-conversions → V3 implicit-conversion-sequence → V4 conversion-ranking | Promotion vs conversion, qualification, reference binding and ties |
+| X — expression | B5, Y3 | X1 expression dispatch and meaning → X2 primary-expression → X3 id-expression → X4 member-access after C3 → X5 pointer-to-member-operator after TY9 | Value category, qualified name, object access and ambiguous base |
+| V — expression and overload | X3, Y3 | V1 standard-conversions by conversion family → V2 pointer-to-member-conversions after TY9 → V3 implicit-conversion-sequence → V4 conversion-ranking | Promotion vs conversion, qualification, reference binding and ties |
 | O — overload | V4, C3 | O1 call-candidates → O2 operator-candidates → O3 builtin-candidates → O4 overload-resolution → O5 function-address → O6 operator-function → O7 literal-operator | ADL, hidden friend, deleted best candidate, address of overload and suffix lookup |
-| J — class and overload | O4 | J1 conversion-function → J2 user-defined-conversion → J3 constructor selection → J4 declaration/initializer by initialization form → J5 default-argument | Explicit conversion, narrowing, list initialization and default argument visibility |
+| J — class and overload | O4 | J1 conversion-function → J2 user-defined-conversion → J3 constructor selection → J4 declaration/initializer by initialization form after TY7 and TY8 → J5 default-argument | Explicit conversion, narrowing, list initialization and default argument visibility |
 | K — expression | J2 | K1 constant-expression judgments → K2 converted constant expressions with enum as first caller → K3 constant-evaluation by node family → K4 folding | Fixed and unfixed enum, overflow, short circuit and lifetime end |
 | M — class | J4, K1 | M1 special-members → M2 deleted-special-members → M3 implicit-assignment → M4 triviality → M5 virtual-function → M6 defaulted-comparison | Suppressed move, deleted copy, triviality, final overrider and comparison category |
 | P — expression | O4, J4 | P1 postfix-expression by operation → P2 unary-expression → P3 binary-expression → P4 assignment-expression → P5 cast-expression by cast kind → P6 destructor-call | Candidate selection, sequencing, compound assignment, invalid cast and lifetime |
@@ -154,8 +353,8 @@ families before migrating template declarations.
 
 | Series | Start after | PRs in order | Witnesses |
 |---|---|---|---|
-| T — template names | D3, B3 | T1 declared-templates → T2 template-argument → T3 alias-template → T4 typename-specifier and dependency → T5 definition-check → T6 variadic-template → T7 template-parameter-object | Alias defaults, dependent member, uninstantiated error, empty pack and object identity |
-| R — template selection | T6, V4 | R1 argument-deduction by context → R2 partial-ordering → R3 constraints by operation → R4 partial-specialization → R5 specializations → R6 deduction-guide | Substitution failure, ambiguous ordering, short-circuit constraint and CTAD |
+| T — template names | D3, B3 | T1 declared-templates → T2 template-argument → T3 alias-template → T4 typename-specifier and dependency → T5 definition-check → T6 variadic-template after TY12 → T7 template-parameter-object | Alias defaults, dependent member, uninstantiated error, empty pack and object identity |
+| R — template selection | T6, V4, TY11 | R1 argument-deduction by context → R2 partial-ordering → R3 constraints by operation → R4 partial-specialization → R5 specializations → R6 deduction-guide | Substitution failure, ambiguous ordering, short-circuit constraint and CTAD |
 | G — template definitions | T5, C3 | G1 class-template → G2 function-template → G3 variable-template → G4 member-template → G5 friend-template → G6 member-definition → G7 instantiation.cpp by deferred operation | Conflicting function template, dependent friend, deferred enum and repeated instantiation |
 | F — functions and statement | D6, J4 | F1 function-definition → F2 deleted-definition → F3 statement dispatch → F4 compound-statement → F5 declaration-statement → F6 expression-statement → F7 selection-statement → F8 iteration-statement → F9 labeled-statement → F10 jump-statement | Parameter scope, deleted function, switch labels, range-for and jump across initialization |
 | L — expression | F5, C1 | L1 lambda-capture → L2 closure-type → L3 lambda-expression | Capture defaults, init-capture and generic call operator |
@@ -214,4 +413,5 @@ language rules through the same interfaces as their standard callers.
 | Step | State | Next action |
 |---|---|---|
 | I1 | Proposed | Reconcile #1476 and #1478 with main and publish the inventory. |
+| TY1 | Proposed | Classify the type table accesses in I1 and identify reusable views. |
 | E1–E4 | Review findings | Reproduce against the landed enum code before scheduling fixes. |
