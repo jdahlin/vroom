@@ -474,18 +474,17 @@ void SemanticAnalysis::note_binding(
     }
 }
 
-void SemanticAnalysis::note_visibility(Optional<sema::Declared> found_declared,
+void SemanticAnalysis::note_visibility(Optional<sema::Declared> found,
                                        uint32_t name,
                                        Optional<sema::Declared> from) const
 {
-    EntityIndex found = index_of(found_declared);
-    if (!found || found.index() >= prefix_entities || !tokens.pp.hides() ||
-        instantiation_depth || finishing || querying)
+    if (!found || index_of(found).index() >= prefix_entities ||
+        !tokens.pp.hides() || instantiation_depth || finishing || querying)
         return;
-    for (sema::Declared e : overloads_of(found))
+    for (sema::Declared e : overloads_of(index_of(found)))
         if (declaration_visible(e)) {
             if (!in_hidden_code())
-                note_binding(declared_or_none(found), name, from);
+                note_binding(found, name, from);
             return;
         }
     size_t length = 0;

@@ -4530,7 +4530,7 @@ class SemanticAnalysis
     LookupResult unqualified_found(uint32_t name, LookupFilter filter) const;
     LookupResult qualified_found(sema::Scope scope, uint32_t name,
                                  LookupFilter filter) const;
-    void note_visibility(Optional<sema::Declared> found_declared, uint32_t name,
+    void note_visibility(Optional<sema::Declared> found, uint32_t name,
                          Optional<sema::Declared> from_declared) const;
     /* a name of another namespace reached from `from`: a using-declaration
        or directive the file includes made it visible */
