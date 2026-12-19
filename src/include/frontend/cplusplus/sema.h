@@ -3730,7 +3730,7 @@ class SemanticAnalysis
     /* whether the destructor of subobject class k is not accessible from
        the destructor or constructor of class c ([class.access.base]/1) */
     bool subobject_destructor_inaccessible(sema::Class c, sema::Class k) const;
-    EntityIndex implicitly_movable(SyntaxElement operand);
+    Optional<sema::Variable> implicitly_movable(SyntaxElement operand);
     /* [class.copy.elision]/3, a returned entity of another class */
     bool same_specifiers_but_extern(SyntaxRef a, SyntaxRef b);
     bool names_class_call(SyntaxElement e, sema::Class c);

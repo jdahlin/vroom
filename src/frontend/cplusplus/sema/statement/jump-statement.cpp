@@ -219,7 +219,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                               "stmt.return");
     }
     Type::Kind result_kind = type_table[returns.unqualified()].kind;
-    EntityIndex movable = implicitly_movable(operand);
+    Optional<sema::Variable> movable = implicitly_movable(operand);
     bool reference_result = result_kind == Type::Kind::LvalueReference ||
                             result_kind == Type::Kind::RvalueReference;
     /* a dependent reference type is bound when instantiated, and clang
@@ -227,7 +227,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
        old modes that a plain function is refused in: not analysed */
     if (movable && reference_result &&
         (depends_on_template_parameter(returns) ||
-         depends_on_template_parameter(entity_table[movable].type)))
+         depends_on_template_parameter(entity_table[movable.value()].type)))
         return not_supported_because(
             n, "class.copy.elision",
             "an implicit move into a dependent or instantiated reference");
@@ -449,7 +449,8 @@ bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,
  * rvalue reference to a non-volatile object type."  The entity an operand
  * names by an id-expression (in parentheses or not), or none.
  */
-EntityIndex SemanticAnalysis::implicitly_movable(SyntaxElement operand)
+Optional<sema::Variable>
+SemanticAnalysis::implicitly_movable(SyntaxElement operand)
 {
     SyntaxElement named = operand;
     while (!named.is_token() && named.is(SyntaxKind::PrimaryExpression) &&
@@ -477,7 +478,7 @@ EntityIndex SemanticAnalysis::implicitly_movable(SyntaxElement operand)
         t = k.operand;
     if (t.cv().has(cv_volatile))
         return {};
-    return e;
+    return variable_or_none(e);
 }
 
 } // namespace cplusplus
