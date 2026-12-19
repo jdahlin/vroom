@@ -2988,9 +2988,9 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     /* the class's scope with a `this` of its own: no function's */
     EntityIndex caller_function = index_of(function_state.function);
     if (!caller_function)
-        caller_function = dmi_enclosing_function;
-    ScopedValue<EntityIndex> of_dmi_caller(dmi_enclosing_function,
-                                           caller_function);
+        caller_function = index_of(dmi_enclosing_function);
+    ScopedValue<Optional<sema::Function>> of_dmi_caller(
+        dmi_enclosing_function, as_function(caller_function));
     FunctionContext outer = std::move(function_state);
     sema::Scope outer_scope = current_scope;
     function_state = FunctionContext();

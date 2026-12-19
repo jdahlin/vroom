@@ -5170,7 +5170,7 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
 {
     EntityIndex owner = index_of(function_state.function);
     if (!owner && initialized_member)
-        owner = dmi_enclosing_function;
+        owner = index_of(dmi_enclosing_function);
     /* an earlier default member initializer made it immediate */
     if (!function_state.function && owner && entity_table[owner].immediate)
         return AnalysisResult::WellFormed;
