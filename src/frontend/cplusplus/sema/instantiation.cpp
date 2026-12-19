@@ -101,8 +101,8 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
         size_t uses_before = name_uses.size();
         current_scope = scope_at(instantiations.at_index(index).scope);
         if (instantiations.at_index(index).declaration_scope)
-            current_scope =
-                scope_at(instantiations.at_index(index).declaration_scope);
+            current_scope = scope_at(
+                index_of(instantiations.at_index(index).declaration_scope));
         /* [temp.res]/10: the declaration's names that do not depend on a
            parameter are those in scope at the template's declaration, not
            at the call (or the constraint) that asks for the
