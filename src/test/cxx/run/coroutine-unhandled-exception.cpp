@@ -52,6 +52,8 @@ struct task {
                 throw;
             } catch (int v) {
                 handled += v;
+                if (v == 9)
+                    throw;
             }
         }
     };
@@ -63,6 +65,7 @@ struct later {
     void await_resume() const noexcept {}
 };
 task before() { throw 5; co_return; }
+task escapes() { throw 9; co_return; }
 task after()
 {
     co_await later{};
@@ -77,5 +80,12 @@ int main()
     bool done_b = b.h.done();
     a.h.destroy();
     b.h.destroy();
-    return !(handled == 12 && finished == 2 && done_a && done_b);
+    /* an exception unhandled_exception rethrows leaves the resumption */
+    int escaped = 0;
+    try {
+        escapes();
+    } catch (int v) {
+        escaped = v;
+    }
+    return !(handled == 21 && finished == 2 && done_a && done_b && escaped == 9);
 }

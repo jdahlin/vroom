@@ -588,13 +588,19 @@ bool Emitter::end_coroutine_try(const SemanticAnalysis::CoroutineRecord &rec)
     Value exception = b->load(t.exception);
     b->call(b->symbol_address(begin_catch_symbol), begin, &exception, 1,
             Scalar::Ptr, true);
+    /* __cxa_end_catch when the handler is left, by any way (a rethrow in
+       unhandled_exception leaves the resume function) */
+    auto mark = cleanups.size();
+    cleanups.append({.object = b->integer(vir::Type::Ptr, 0),
+                     .destructor = {},
+                     .function = end_catch_symbol});
     {
         FullExpression whole(*this);
         if (!discard(rec.unhandled_exception) || !whole.end())
             return false;
     }
-    Signature none;
-    b->call(b->symbol_address(end_catch_symbol), none, Scalar::Ptr, false);
+    if (!leave(mark, true))
+        return false;
     b->branch(final_label);
     b->place(done);
     b->branch(final_label);
