@@ -71,7 +71,7 @@ AnalysisResult SemanticAnalysis::coroutine_member_call(
     OwnedArray<SyntaxElement> arguments;
     for (size_t k = 0; k < early.size(); k++)
         arguments.append(SyntaxElement());
-    if (member_function_template_of(declared_or_none(index_of(member))))
+    if (member_function_template_of(member))
         return member_template_call(n, member.value(), object, arguments, early,
                                     none_value, {}, m);
     if (entity_table[member].kind != Entity::Kind::Function)

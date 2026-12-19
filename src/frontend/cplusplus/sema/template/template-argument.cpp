@@ -1410,7 +1410,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                     "argument through an alias template");
             Optional<sema::Declared> deduced_c_out = deduced_c;
             VTRY(ctad, deduced_class(at, deducing, deduced_c_out, written));
-            deduced_c = declared_or_none(index_of(deduced_c_out));
+            deduced_c = deduced_c_out;
             if (!deduced_c)
                 return not_supported_because(
                     at, "dcl.type.class.deduct",
@@ -2430,7 +2430,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
     }
     Optional<sema::Declared> named = x.entity;
     if (!named)
-        named = declared_or_none(index_of(x.unknown_entity));
+        named = x.unknown_entity;
     /* (an injected-class-name names its class template here,
        [temp.local]/1) */
     TemplateRef a = class_template_of(named);

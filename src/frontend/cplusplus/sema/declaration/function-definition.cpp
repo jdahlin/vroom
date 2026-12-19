@@ -568,7 +568,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                 definition, owner,
                 {Deallocation::ClassComplete, Deallocation::AtDefinition},
                 chosen_out, sized);
-            chosen = declared_or_none(index_of(chosen_out));
+            chosen = chosen_out;
             if (dr != AnalysisResult::WellFormed)
                 result = worse(result, dr);
             else if (chosen && entity_table[chosen].deleted)

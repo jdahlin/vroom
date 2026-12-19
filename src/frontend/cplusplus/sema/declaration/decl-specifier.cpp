@@ -606,7 +606,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             if (!e || entity_table[e].kind != Entity::Kind::TypedefName) {
                 Optional<sema::Declared> cand = e;
                 if (!cand)
-                    cand = declared_or_none(index_of(found.unknown_entity));
+                    cand = found.unknown_entity;
                 if (allow_placeholder && cand &&
                     class_template_for_deduction(cand)) {
                     if (named || !k.first)
@@ -1682,7 +1682,7 @@ bool SemanticAnalysis::type_argument_expected(TokenIndex t) const
         lookup_unqualified(tokens.identifier(k - 1), LookupFilter::Any);
     Optional<sema::Declared> e = found.entity;
     if (!e)
-        e = declared_or_none(index_of(found.unknown_entity));
+        e = found.unknown_entity;
     TemplateRef r = class_template_of(e);
     if (!r)
         r = alias_template_of(e);
