@@ -2433,12 +2433,15 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            denotes it, a typedef-name (ICU's `using UNF = ...; : UNF(x)`)
            included, unless a member of that name hides it */
         uint32_t name = tokens.identifier(sole_id.token());
-        EntityIndex found = index_of(c.scope().find(name, LookupFilter::Any));
+        Optional<sema::Declared> found =
+            c.scope().find(name, LookupFilter::Any);
         if (!found)
-            found = with_value(current_scope, c, [&] { return lookup(name); });
-        if (found && entity_table[found].kind == Entity::Kind::TypedefName) {
+            found = declared_or_none(
+                with_value(current_scope, c, [&] { return lookup(name); }));
+        if (found &&
+            entity_table[found.value()].kind == Entity::Kind::TypedefName) {
             const struct Type &alias =
-                type_table[entity_table[found].type.unqualified()];
+                type_table[entity_table[found.value()].type.unqualified()];
             delegating_item =
                 alias.kind == Type::Kind::ClassType && alias.entity == c;
         }
@@ -2449,7 +2452,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
            in numpunct_byname<char>'s constructor: the same type) */
         Optional<sema::Declared> named_class;
         VTRY(r, base_class_name(sole_id, sole, named_class, delegating_id));
-        delegating_item = index_of(named_class) == EntityIndex(c);
+        delegating_item = named_class && named_class.value() == c;
     }
     if (delegating_item) {
         if (function_state.function)
