@@ -3376,6 +3376,8 @@ class SemanticAnalysis
     {
         return {sema::indexed, e};
     }
+    /* the scope a class or namespace entity is */
+    sema::Scope scope_at(sema::Declared d) const;
     /* the scope e is, none for no entity */
     Optional<sema::Scope> optional_scope(EntityIndex e) const
     {
@@ -10494,10 +10496,11 @@ class SemanticAnalysis
      * specialization keeps as its own is not one of these.  forwarded[i], if
      * not 0, is what parameter i's name is bound to instead.
      */
-    sema::Scope argument_scope(uint32_t first, uint32_t count,
-                               const TemplateArgument *arguments,
-                               Optional<sema::Declared> outer_declared,
-                               CheckedSpan<const EntityIndex> forwarded = {});
+    sema::Scope
+    argument_scope(uint32_t first, uint32_t count,
+                   const TemplateArgument *arguments,
+                   Optional<sema::Declared> outer_declared,
+                   CheckedSpan<const Optional<sema::Declared>> forwarded = {});
     struct ArgumentScopeRecord {
         /* its key: argument_scope_keys[first_word .. first_word + words) */
         uint32_t first_word = 0, words = 0, hash = 0;
