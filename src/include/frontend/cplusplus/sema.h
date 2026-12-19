@@ -4774,7 +4774,7 @@ class SemanticAnalysis
     struct FriendRecord {
         sema::Class granting;
         Optional<sema::Declared> befriended;
-        EntityIndex scope = 0;
+        Optional<sema::Scope> scope;
         uint32_t name = 0;
         /* [temp.friend]/1: a function template (its entity) all of whose
            specializations are friends */
@@ -4796,7 +4796,7 @@ class SemanticAnalysis
        names: a declaration of c's for [class.member.lookup], hiding the
        other bases' to the same type */
     struct UsingConversion {
-        EntityIndex member;
+        sema::Declared member;
         sema::Class c;
     };
     OwnedArray<UsingConversion> using_conversions;
