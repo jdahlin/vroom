@@ -132,11 +132,6 @@ AnalysisResult SemanticAnalysis::await_expression(AwaitExpression n,
         EntityIndex found =
             class_member_lookup(class_of(promise.type), transform, ambiguous);
         if (found && !ambiguous) {
-            /* (a member template of the overloads: its candidates are not
-               weighed by range_call) */
-            if (entity_table[found].details().member_templates)
-                return not_supported_because(
-                    n, "temp.over", "an await_transform member template");
             VTRY_SET(r, range_call(n, at, promise, transform, true, awaiter,
                                    operand));
         }

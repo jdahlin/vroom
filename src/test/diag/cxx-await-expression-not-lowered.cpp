@@ -21,6 +21,7 @@ struct task {
         aw await_transform(int) { return {}; }
         aw await_transform(aw a) { return a; }
         aw await_transform(aw2) { return {}; }
+        template <class T> aw await_transform(T *) { return {}; }
     };
 };
 task f()
@@ -28,5 +29,7 @@ task f()
     int a = co_await aw();
     int b = co_await aw2();
     int c = co_await 5;
+    int d = co_await static_cast<char *>(0);
+    (void)d;
     (void)a; (void)b; (void)c;
 }

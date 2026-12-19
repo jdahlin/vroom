@@ -180,11 +180,8 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     TemplateRef ct = 0;
     if (named)
         ct = concept_of(named);
-    if (!ct ||
-        (rest == 1 && function_templates[ct].parameter_count != 1 &&
-         !(function_templates[ct].parameter_count == 2 &&
-           template_parameter_is_pack(function_templates[ct].first_parameter +
-                                      1))) ||
+    if (!ct || (rest == 1 && function_templates[ct].parameter_count < 1) ||
+        (rest == 1 && function_templates[ct].parameter_count > 2) ||
         template_parameter_is_pack(function_templates[ct].first_parameter))
         return not_supported_because(q, "temp.param",
                                      "a type-constraint naming no concept with "
@@ -195,7 +192,18 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     first.type = u;
     arguments.append(first);
     if (rest == 1 && function_templates[ct].parameter_count == 2) {
-        arguments.append(make_pack({}));
+        if (template_parameter_is_pack(function_templates[ct].first_parameter +
+                                       1)) {
+            arguments.append(make_pack({}));
+        } else {
+            /* [temp.param]/4: C<U> of a concept whose other parameter has a
+               default (awaitable_type<Aw, Promise = void>) */
+            OwnedArray<bool> set;
+            set.append(true);
+            set.append(false);
+            arguments.append(TemplateArgument());
+            VTRY(d, default_template_arguments(q, ct, arguments, set));
+        }
     } else if (rest != 1) {
         bool ok = false;
         VTRY(r, try_substitution(

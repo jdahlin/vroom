@@ -176,6 +176,13 @@ SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
         }
         const Optional<sema::Declared> e =
             class_member_lookup(c, name, ambiguous);
+        if (argument && !ambiguous && e &&
+            member_templates_of(e.value())) {
+            /* ([expr.await]/3.2: p.await_transform(e) of member
+               templates, a lone one or beside plain functions) */
+            return member_template_call(n, e.value(), range, arguments, early,
+                                        {}, {}, m);
+        }
         if (ambiguous || !e ||
             e.value().entity().kind != Entity::Kind::Function)
             /* a member template, a data member, a type */

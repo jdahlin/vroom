@@ -1,4 +1,4 @@
-cxx-await-expression-not-lowered.cpp:27:1: error: C++ code generation does not handle await_ yet
-   27 | {
+cxx-await-expression-not-lowered.cpp:28:1: error: C++ code generation does not handle await_ yet
+   28 | {
       | ^
 1 error generated.
