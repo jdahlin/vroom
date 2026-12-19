@@ -1987,7 +1987,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                 return true;
         return false;
     }
-    EntityIndex first = entity_table.find(scope, lookup_id);
+    auto first = scope.bound(lookup_id);
     /* (a constructor, destructor or operator is found by no such name here:
        defined with the unit) */
     if (!first || (entities[first].kind != Entity::Kind::Function &&
