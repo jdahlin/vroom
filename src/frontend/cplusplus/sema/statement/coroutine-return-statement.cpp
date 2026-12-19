@@ -7,8 +7,7 @@
  * /2: "A coroutine returns to its caller or resumer by the
  * coroutine-return-statement or when suspended": it calls the promise's
  * return_void(), or return_value(expression), and is an expression
- * statement of that call.  Not analysed yet: a braced-init-list operand, a
- * void operand, the end of the body without a co_return (/3), and the
+ * statement of that call.  Not analysed yet: a braced-init-list operand, the end of the body without a co_return (/3), and the
  * destruction of variables and final suspension that follow.
  */
 #include "../../cplusplus-internal.h"
@@ -38,11 +37,20 @@ SemanticAnalysis::coroutine_return_statement(CoroutineReturnStatement n,
     } else if (operand) {
         ExpressionMeaning value;
         VTRY_SET(r, expression(operand, value));
-        if (fundamental_of(value.type) == FundamentalType::Void)
-            return not_supported_because(n, "stmt.return.coroutine",
-                                         "a void operand");
-        uint32_t name = tokens.files.identifiers.intern("return_value", 12) + 1;
-        VTRY_SET(r, range_call(n, at, promise, name, true, call, value));
+        if (fundamental_of(value.type) == FundamentalType::Void) {
+            /* /2: "If the operand is a void expression, it is evaluated as
+               a discarded-value expression followed by a call to
+               p.return_void()" */
+            uint32_t name =
+                tokens.files.identifiers.intern("return_void", 11) + 1;
+            VTRY_SET(r, range_call(n, at, promise, name, true, call));
+            call.node = expression_node(SemanticNode::Kind::Comma, call, at,
+                                        value.node, call.node);
+        } else {
+            uint32_t name =
+                tokens.files.identifiers.intern("return_value", 12) + 1;
+            VTRY_SET(r, range_call(n, at, promise, name, true, call, value));
+        }
     } else {
         uint32_t name = tokens.files.identifiers.intern("return_void", 11) + 1;
         VTRY_SET(r, range_call(n, at, promise, name, true, call));
