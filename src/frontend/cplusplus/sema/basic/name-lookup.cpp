@@ -611,7 +611,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             break;
         }
     bool from_alias = false;
-    for (sema::Scope s = first;; s = scope_at(lexical_parent(declared_of(s)))) {
+    for (sema::Scope s = first;; s = lexical_parent(declared_of(s))) {
         if (swap_hack_class && index_of(swap_hack_class) == s &&
             name == swap_hack_name && !is_namespace(declared_or_none(s)))
             continue;

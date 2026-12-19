@@ -1832,7 +1832,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
 /* the scope unqualified lookup goes to after s: its enclosing one, or for
    a friend function defined in a class, the class (/7: "in the (lexical)
    scope of the class in which it is defined") */
-EntityIndex SemanticAnalysis::lexical_parent(sema::Declared s) const
+sema::Scope SemanticAnalysis::lexical_parent(sema::Declared s) const
 {
     if (entity_table[s].kind == Entity::Kind::Function &&
         entity_table[s].inline_) {
@@ -1853,7 +1853,7 @@ EntityIndex SemanticAnalysis::lexical_parent(sema::Declared s) const
         entity_table[s].c_language_linkage)
         for (size_t i = 0; i + 1 < c_linkage_definition_scopes.size(); i += 2)
             if (c_linkage_definition_scopes[i] == s)
-                return c_linkage_definition_scopes[i + 1];
+                return scope_at(c_linkage_definition_scopes[i + 1]);
     return s.enclosing();
 }
 
