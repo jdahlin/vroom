@@ -4119,6 +4119,23 @@ AnalysisResult SemanticAnalysis::template_call(
             for (sema::Class cls : associated_classes)
                 if (cls == entry.friend_class)
                     found = true;
+        /* [basic.scope.pdecl], [temp.dep.candidate]/1: where the body is
+           analysed after the declarations that follow it (an inline
+           function of a header, analysed when used), a template declared
+           past it is no candidate of ordinary lookup, only of
+           argument-dependent lookup in an associated namespace */
+        TokenIndex declared_at = entry.declaration.first_token();
+        if (DeclarationIndex first =
+                entity_table[entry.entity].first_declaration)
+            declared_at = entity_table.declaration(first).node.first_token();
+        if (found && lookup_horizon && !adl_only && entry.declaration &&
+            declared_at > lookup_horizon) {
+            bool associated = false;
+            for (sema::Scope space : associated_spaces)
+                if (space == entity_table[entry.entity].enclosing)
+                    associated = true;
+            found = associated;
+        }
         if (found)
             visible.append(candidate);
     }
