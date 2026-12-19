@@ -574,27 +574,6 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
     return AnalysisResult::WellFormed;
 }
 
-/* [namespace.udecl]/19: the binding of the name of e that a using-declaration
-   made in class c or, if c has none, in a base of c */
-Optional<sema::NameBinding>
-SemanticAnalysis::using_binding_of(sema::Class c, sema::Enumerator e) const
-{
-    const Optional<sema::NameBinding> held = c.scope().binding(e.name());
-    if (held && held->introduced_by_using() &&
-        e.is_same_constant_as(held->declaration()))
-        return held;
-    const auto walked_class = class_of(c.index());
-    for (sema::Base base : walked_class.bases()) {
-        if (base.dependent())
-            continue;
-        const Optional<sema::NameBinding> inherited =
-            using_binding_of(base.cls(), e);
-        if (inherited)
-            return inherited;
-    }
-    return {};
-}
-
 /*
  * [expr.prim.id.unqual]/2: an enumerator: "The expression is an lvalue if
  * the entity is a function, variable, structured binding, data member, or
@@ -606,29 +585,26 @@ SemanticAnalysis::using_binding_of(sema::Class c, sema::Enumerator e) const
 AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t,
                                                   sema::Enumerator e,
                                                   ExpressionMeaning &m,
-                                                  Optional<sema::Class> through)
+                                                  FoundAs found_as)
 {
-    VTRY(allowed, member_access_allowed(t, e, through));
     /* [namespace.udecl]/19: "A synonym created by a using-declaration has the
        usual accessibility for a member-declaration": an enumerator a class
        has by a using-declaration or a using-enum-declaration is its member
        with the access of that declaration, not of its own enumeration's
-       scope.  It is named in the class the name is looked up in (the one the
-       qualifier names), else in the classes around the use. */
-    Optional<sema::NameBinding> imported = {};
-    if (through)
-        imported = using_binding_of(through.value(), e);
-    for (sema::Scope s = current_scope; !imported && !s.is_global();
-         s = s.parent())
-        if (s.class_scope())
-            imported = using_binding_of(s.to_class(), e);
-    if (imported &&
-        !accessible_at_here(imported->scope().to_class(), imported->access())) {
-        VTRY(denied, access_error(t,
-                                  "a private or protected member's name can "
-                                  "be used only by members and friends of "
-                                  "the class in which it is declared",
-                                  "class.access"));
+       scope: the binding lookup selected says which */
+    if (found_as.bound_in && found_as.bound_in->class_scope()) {
+        const Optional<sema::NameBinding> binding =
+            found_as.bound_in->binding(e.name());
+        if (binding && !binding_accessible(*binding, found_as.naming)) {
+            VTRY(denied,
+                 access_error(t,
+                              "a private or protected member's name can "
+                              "be used only by members and friends of "
+                              "the class in which it is declared",
+                              "class.access"));
+        }
+    } else {
+        VTRY(allowed, member_access_allowed(t, e, found_as.naming));
     }
     m.category = ValueCategory::Prvalue;
     m.type = e.type();

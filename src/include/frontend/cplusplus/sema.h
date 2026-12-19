@@ -4597,6 +4597,12 @@ class SemanticAnalysis
         /* the scope the name was found bound in: a using-declaration's,
            not the scope of the entity it names */
         sema::Scope found_in;
+        /* [class.member.lookup]: of a class member, the scope whose binding
+           of the name lookup selected (found_in.bound's key; for a name a
+           using-declaration introduced the class of the declaration):
+           bound_in->binding(name) is that binding, with the access the
+           declaration gave it ([namespace.udecl]/19) */
+        Optional<sema::Scope> bound_in;
         /* a declaration analysis did not follow has the name (hold_names),
            or the declarations found are functions of more than one
            namespace (an overload set): nothing is concluded */
@@ -6311,8 +6317,16 @@ class SemanticAnalysis
        lookup of the identifier t */
     AnalysisResult address_parameter(TokenIndex t, sema::Declared parameter,
                                      ExpressionMeaning &m);
+    /* how lookup found a class member's name: the scope whose binding it
+       selected and the class it was looked up in ([class.access.base]/5's
+       N); empty for a name not found in a class */
+    struct FoundAs {
+        Optional<sema::Scope> bound_in;
+        Optional<sema::Class> naming;
+    };
     AnalysisResult named_entity(TokenIndex t, sema::Declared e_declared,
-                                ExpressionMeaning &m, bool record_use = true);
+                                ExpressionMeaning &m, bool record_use = true,
+                                FoundAs found_as = {});
     /* [expr.prim.this] */
     AnalysisResult function_this(TokenIndex t, ExpressionMeaning &m);
     bool this_outside_local_class() const;
@@ -8398,13 +8412,11 @@ class SemanticAnalysis
                                              TypeIndex &type);
     /* [dcl.enum]: an enumerator named by an id-expression */
     AnalysisResult enumerator_value(TokenIndex t, sema::Enumerator e,
-                                    ExpressionMeaning &m,
-                                    Optional<sema::Class> through = {});
-    /* [namespace.udecl]/19: the class, c or one of its bases, whose scope a
-       using-declaration bound the name of the enumerator e in, and that
-       declaration's access there */
-    Optional<sema::NameBinding> using_binding_of(sema::Class c,
-                                                 sema::Enumerator e) const;
+                                    ExpressionMeaning &m, FoundAs found_as);
+    /* [class.access.base]/5: whether the binding lookup selected, named in
+       class naming (its own class when none), is accessible here */
+    bool binding_accessible(const sema::NameBinding &binding,
+                            Optional<sema::Class> naming) const;
     /* [dcl.type.elab]: class-key identifier, the class's type */
     AnalysisResult elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                              TypeIndex &type);
@@ -8563,7 +8575,8 @@ class SemanticAnalysis
     /* [expr.ref]: the member e of the object m (a glvalue of class type) */
     AnalysisResult member_access(TokenIndex at, sema::Declared e,
                                  ExpressionMeaning &m,
-                                 Optional<sema::Class> written_class = {});
+                                 Optional<sema::Class> written_class = {},
+                                 Optional<sema::Scope> bound_in = {});
     /* [class.mfct.non-static]/2: a name of a non-static member used in a
        member function: (*this).name */
     AnalysisResult implicit_member_access(TokenIndex at,
@@ -8617,6 +8630,20 @@ class SemanticAnalysis
     Optional<sema::Declared>
     class_member_lookup(sema::Class c, uint32_t name, bool &ambiguous,
                         LookupFilter filter = LookupFilter::Any) const;
+    /* what a member lookup found: the declaration and the scope whose
+       binding of the name it is (a using-declaration's class, not the
+       scope of the entity it names; none for an injected-class-name or a
+       declaration chosen by dominance) */
+    struct MemberFound {
+        Optional<sema::Declared> declared;
+        Optional<sema::Scope> bound_in;
+    };
+    MemberFound
+    class_member_found(sema::Class c, uint32_t name, bool &ambiguous,
+                       LookupFilter filter = LookupFilter::Any) const;
+    MemberFound
+    base_member_found(sema::Class c, uint32_t name, bool &ambiguous,
+                      LookupFilter filter = LookupFilter::Any) const;
     /* the same without c's own declarations */
     Optional<sema::Declared>
     base_member_lookup(sema::Class c, uint32_t name, bool &ambiguous,
@@ -8625,7 +8652,7 @@ class SemanticAnalysis
                                  LookupFilter filter) const;
     AnalysisResult ambiguous_member_name(TokenIndex t);
     /* (base_member_lookup's merge of the direct bases' lookups) */
-    Optional<sema::Declared>
+    MemberFound
     base_member_merge(sema::Class c, uint32_t name, bool &ambiguous,
                       LookupFilter filter = LookupFilter::Any) const;
     /* [class.member.lookup]/6.1: the one declaration of name in c's base

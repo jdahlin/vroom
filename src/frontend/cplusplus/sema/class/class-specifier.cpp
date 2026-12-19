@@ -2805,6 +2805,14 @@ SemanticAnalysis::access_start_scopes(bool default_argument) const
     return starts;
 }
 
+bool SemanticAnalysis::binding_accessible(const sema::NameBinding &binding,
+                                          Optional<sema::Class> naming) const
+{
+    const sema::Class declared = binding.scope().to_class();
+    const sema::Class named_in = naming.value_or(declared);
+    return accessible_named_in(named_in, declared, binding.access());
+}
+
 bool SemanticAnalysis::accessible_at_here(sema::Class naming,
                                           Access access) const
 {

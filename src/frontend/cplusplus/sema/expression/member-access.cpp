@@ -182,10 +182,9 @@ bool SemanticAnalysis::overload_set_called(TokenIndex t, sema::Declared e) const
  * [expr.ref]/6.2 and /6.3: the member e of the object m, a glvalue (or a
  * prvalue, materialized: [basic.lval]/7) of the member's class.
  */
-AnalysisResult
-SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
-                                ExpressionMeaning &m,
-                                Optional<sema::Class> written_class)
+AnalysisResult SemanticAnalysis::member_access(
+    TokenIndex at, sema::Declared e, ExpressionMeaning &m,
+    Optional<sema::Class> written_class, Optional<sema::Scope> bound_in)
 {
     /* E1.E2 names no structured binding, whatever E1 does */
     m.binding = {};
@@ -417,7 +416,9 @@ SemanticAnalysis::member_access(TokenIndex at, sema::Declared e,
         SemanticIndex object = m.node;
         Constness object_evaluation = m.evaluation;
         ExpressionMeaning result;
-        VTRY(r, named_entity(at, e, result));
+        VTRY(r,
+             named_entity(at, e, result, true,
+                          {.bound_in = bound_in, .naming = accessed_through}));
         /* [impl.clang] with -fms-compatibility, clang takes a member
            enumerator named through an object that is no constant as a
            constant (s->E in an array bound); an object that is no variable is
@@ -1101,8 +1102,9 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     }
     bool ambiguous = false;
     const sema::Class lookup_class_class = lookup_class->to_class();
-    const Optional<sema::Declared> e = class_member_lookup(
+    const MemberFound member_found = class_member_found(
         lookup_class_class, tokens.identifier(name), ambiguous);
+    const Optional<sema::Declared> e = member_found.declared;
     if (ambiguous &&
         proven_member_ambiguity(lookup_class_class, tokens.identifier(name),
                                 LookupFilter::Any))
@@ -1186,7 +1188,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     Optional<sema::Class> written_class;
     if (qual_class)
         written_class = c;
-    return member_access(name, *e, m, written_class);
+    return member_access(name, *e, m, written_class, member_found.bound_in);
 }
 
 /* whether class inner is a member (at any depth) of class outer */
