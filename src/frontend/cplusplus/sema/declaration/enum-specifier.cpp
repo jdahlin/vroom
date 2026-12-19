@@ -36,11 +36,10 @@ struct EnumHeadMeaning {
     uint32_t name = 0;
     TokenIndex name_at;
     NestedNameSpecifier qualifier;
-    /* its enum-base, and the underlying type that is fixed ([dcl.enum]/5)
-       (fixed is none for another) */
+    /* its enum-base, and the underlying type that is fixed ([dcl.enum]/5),
+       if there is one */
     EnumBase base;
-    bool is_fixed = false;
-    FundamentalType fixed = FundamentalType::None;
+    Optional<FundamentalType> fixed;
     /* [ext:gnu_attributes] packed */
     bool packed = false;
 };
@@ -133,9 +132,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     type = declared.enumeration.type().unqualified();
     if (head.opaque)
         return AnalysisResult::WellFormed;
-    const bool redeclared =
-        declared.status == DeclaredEnumeration::Status::Redeclared;
-    if (defer_enumerator_list(n, head, declared.enumeration, redeclared))
+    /* (an enumeration declared again has its list where it was declared) */
+    if (declared.status == DeclaredEnumeration::Status::New &&
+        defer_enumerator_list(n, head, declared.enumeration))
         return AnalysisResult::WellFormed;
     return enumerator_list(n, head, parts.enumerators, declared.enumeration);
 }
@@ -222,7 +221,6 @@ AnalysisResult SemanticAnalysis::enum_base(SyntaxRef n, EnumHeadMeaning &head)
         }
         head.fixed = fundamental_of(named);
     }
-    head.is_fixed = head.fixed != FundamentalType::None;
     return AnalysisResult::WellFormed;
 }
 
@@ -251,9 +249,8 @@ SemanticAnalysis::enum_declaration_scope(const EnumHeadMeaning &head,
 static bool is_gnu_opaque_redeclaration(const EnumHeadMeaning &head,
                                         sema::Enumeration previous)
 {
-    return head.opaque && !head.scoped && !head.is_fixed &&
-           !previous.scoped() && !previous.fixed_underlying() &&
-           !head.qualifier;
+    return head.opaque && !head.scoped && !head.fixed && !previous.scoped() &&
+           !previous.fixed_underlying() && !head.qualifier;
 }
 
 /*
@@ -271,9 +268,9 @@ AnalysisResult
 SemanticAnalysis::check_enumeration_redeclaration(const EnumHeadMeaning &head,
                                                   sema::Enumeration previous)
 {
-    bool other_underlying =
-        previous.complete() && previous.underlying() != head.fixed;
-    if (!previous.fixed_underlying() || !head.is_fixed ||
+    bool other_underlying = previous.complete() && head.fixed &&
+                            previous.underlying() != *head.fixed;
+    if (!previous.fixed_underlying() || !head.fixed ||
         previous.scoped() != head.scoped || other_underlying)
         return ill_formed_at_token(head.name_at,
                                    "each redeclaration of an enumeration "
@@ -378,7 +375,7 @@ SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head)
     } else if (prior.type_name) {
         return enumeration_name_taken(n, head, prior.type_name.value());
     }
-    if (head.opaque && !head.is_fixed)
+    if (head.opaque && !head.fixed)
         /* (the parser requires an unscoped one's enum-base) */
         return not_supported_because(
             n, "dcl.enum",
@@ -403,8 +400,7 @@ SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head)
        incomplete type from its point of declaration
        ([basic.scope.pdecl]) to immediately after its enum-base (if any),
        at which point it becomes a complete type." */
-    declaring(declared.enumeration)
-        .declare_head(head.scoped, head.is_fixed, head.fixed);
+    declaring(declared.enumeration).declare_head(head.scoped, head.fixed);
     return declared;
 }
 
@@ -412,12 +408,11 @@ SemanticAnalysis::declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head)
    instantiation is defined where it is needed */
 bool SemanticAnalysis::defer_enumerator_list(SyntaxRef n,
                                              const EnumHeadMeaning &head,
-                                             sema::Enumeration enumeration,
-                                             bool redeclared)
+                                             sema::Enumeration enumeration)
 {
     sema::Scope home = enumeration.enclosing();
-    if (!head.scoped || redeclared || defining_deferred_enum ||
-        !defining_class || home != scope_of(defining_class) ||
+    if (!head.scoped || defining_deferred_enum || !defining_class ||
+        home != scope_of(defining_class) ||
         !implicitly_instantiated_class(home.to_class()))
         return false;
     DeferredMemberEnum d;

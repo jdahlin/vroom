@@ -1,0 +1,22 @@
+cxx_enum_fixed_converted_constant.cpp:20:28: error: the constant-expression in the enumerator-definition shall be a converted constant expression of the underlying type ([dcl.enum])
+   20 | enum Narrowed : char { a = 300 };
+      |                            ^
+cxx_enum_fixed_converted_constant.cpp:21:32: error: the constant-expression in the enumerator-definition shall be a converted constant expression of the underlying type ([dcl.enum])
+   21 | enum Negative : unsigned { b = -1 };
+      |                                ^
+cxx_enum_fixed_converted_constant.cpp:22:27: error: the constant-expression shall be an integral constant expression ([dcl.enum])
+   22 | enum Floating : int { c = 1.0 };
+      |                           ^
+cxx_enum_fixed_converted_constant.cpp:23:1: error: an ambiguous conversion function ([over.match.conv])
+   23 | enum Ambiguous : short { d = Both{} };
+      | ^
+cxx_enum_fixed_converted_constant.cpp:25:1: error: an explicit conversion function is not used for a converted constant expression ([over.match.conv])
+   25 | enum NoExplicit : int { f = Explicit{} };
+      | ^
+cxx_enum_fixed_converted_constant.cpp:26:1: error: the expression is not a constant expression: read of non-const variable is not allowed in a constant expression ([expr.const])
+   26 | enum Variable : int { g = not_constant };
+      | ^
+cxx_enum_fixed_converted_constant.cpp:27:23: error: the constant-expression in the enumerator-definition shall be a converted constant expression of the underlying type ([dcl.enum])
+   27 | enum Huge : int { h = 5000000000 };
+      |                       ^
+7 errors generated.

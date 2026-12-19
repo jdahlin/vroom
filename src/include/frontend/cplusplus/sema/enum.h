@@ -102,8 +102,8 @@ class EnumerationDeclaration : public Declaring<Enumeration>
     void declare_in(Scope scope, SyntaxRef node,
                     Optional<Declared> hider) const;
     /* the enum-head (enum-key, enum-base): [dcl.enum]/6, a fixed underlying
-       type makes it complete (fixed is none for another) */
-    void declare_head(bool scoped, bool is_fixed, FundamentalType fixed) const;
+       type, if there is one, makes it complete */
+    void declare_head(bool scoped, Optional<FundamentalType> fixed) const;
     /* another declaration of it, at the current declaration */
     void redeclare() const;
     /* a definition analysis gave up in leaves it incomplete */
@@ -145,9 +145,7 @@ class EnumerationDefinition
     /* [dcl.enum]/5: the fixed underlying type, if there is one */
     Optional<FundamentalType> fixed_underlying() const
     {
-        if (fixed)
-            return fixed_type;
-        return {};
+        return fixed_type;
     }
     /* [dcl.enum]/2: the value of an enumerator-definition without an
        initializer: zero for the first, else the previous enumerator's plus
@@ -205,8 +203,7 @@ class EnumerationDefinition
     /* what the previous enumerator was ([dcl.enum]/2, /5) */
     common::Int128 previous = -1;
     FundamentalType previous_type = FundamentalType::Int;
-    FundamentalType fixed_type = FundamentalType::None;
-    bool fixed = false;
+    Optional<FundamentalType> fixed_type;
     /* an enumerator after a refused initializer, with none of its own, has
        no known value either */
     bool value_unknown = false;

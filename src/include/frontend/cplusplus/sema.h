@@ -5379,8 +5379,9 @@ class SemanticAnalysis
        class scope's own that already names the same thing: an enumerator
        (by a using-declarator) or an enumeration (by a using-enum-declaration,
        whose enumerators it introduces) */
+    enum class UsingTarget : uint8_t { Enumerator, Enumeration };
     AnalysisResult using_declared_once(sema::Scope scope, sema::Declared target,
-                                       bool whole_enumeration, TokenIndex at);
+                                       UsingTarget what, TokenIndex at);
     /* [namespace.udecl]/1: the enumerator e a using-declarator at t names,
        introduced into the declaration's scope */
     AnalysisResult using_enumerator(UsingDeclarator n, TokenIndex t,
@@ -8389,7 +8390,7 @@ class SemanticAnalysis
     /* [temp.inst]/3: whether a scoped member enumeration's enumerator-list
        waits to be needed (DeferredMemberEnum) */
     bool defer_enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
-                               sema::Enumeration enumeration, bool redeclared);
+                               sema::Enumeration enumeration);
     /* [dcl.enum]/1: the enumerator-list (the enumerator-definitions of the
        syntax, without their commas) and its closing brace */
     AnalysisResult enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
@@ -9675,11 +9676,15 @@ class SemanticAnalysis
        using-enum-declaration, an enumeration: a declaration's identity is
        not the names it introduced (using_declared_once) */
     struct UsingEnumeratorDeclaration {
-        sema::Scope scope;
         sema::Declared target;
-        bool whole_enumeration = false;
+        UsingTarget what = UsingTarget::Enumerator;
+        /* the scope's declaration before this one (a position + 1; 0 none) */
+        uint32_t previous_in_scope = 0;
     };
     OwnedArray<UsingEnumeratorDeclaration> using_enumerator_declarations;
+    /* by the scope's index, the position + 1 of its latest declaration: a
+       class's are looked through, not the translation unit's */
+    OwnedArray<uint32_t> using_enumerator_latest;
     Optional<sema::Declared> using_hidden_type_of(sema::Scope scope,
                                                   uint32_t name) const;
     AnalysisResult using_function_conflict(TokenIndex id, sema::Declared prior,

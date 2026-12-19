@@ -388,16 +388,22 @@ bool SemanticAnalysis::no_own_member_templates(sema::Class c,
  */
 AnalysisResult SemanticAnalysis::using_declared_once(sema::Scope scope,
                                                      sema::Declared target,
-                                                     bool whole_enumeration,
+                                                     UsingTarget what,
                                                      TokenIndex at)
 {
     if (!scope.class_scope())
         return AnalysisResult::WellFormed;
-    for (const UsingEnumeratorDeclaration &u : using_enumerator_declarations) {
-        if (u.scope != scope || u.target != target ||
-            u.whole_enumeration != whole_enumeration)
+    const size_t at_scope = scope.index().index();
+    uint32_t latest = 0;
+    if (at_scope < using_enumerator_latest.size())
+        latest = using_enumerator_latest[at_scope];
+    for (uint32_t i = latest; i;
+         i = using_enumerator_declarations[i - 1].previous_in_scope) {
+        const UsingEnumeratorDeclaration &u =
+            using_enumerator_declarations[i - 1];
+        if (u.target != target || u.what != what)
             continue;
-        if (whole_enumeration)
+        if (what == UsingTarget::Enumeration)
             return ill_formed_at_token(at,
                                        "a using-enum-declaration shall not be "
                                        "repeated where multiple declarations "
@@ -410,9 +416,10 @@ AnalysisResult SemanticAnalysis::using_declared_once(sema::Scope scope,
                                    "namespace.udecl");
     }
     using_enumerator_declarations.append(
-        {.scope = scope,
-         .target = target,
-         .whole_enumeration = whole_enumeration});
+        {.target = target, .what = what, .previous_in_scope = latest});
+    if (using_enumerator_latest.size() <= at_scope)
+        using_enumerator_latest.resize_zeroed(at_scope + 1);
+    using_enumerator_latest[at_scope] = using_enumerator_declarations.size();
     return AnalysisResult::WellFormed;
 }
 
@@ -489,7 +496,7 @@ AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
     sema::Scope scope = current_scope;
     if (defining_class)
         scope = scope_of(defining_class);
-    VTRY(once, using_declared_once(scope, e, false, t));
+    VTRY(once, using_declared_once(scope, e, UsingTarget::Enumerator, t));
     VTRY(introduced, introduce_using(n, scope, e, t));
     used(t, e);
     return AnalysisResult::WellFormed;

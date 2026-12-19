@@ -32,16 +32,16 @@ unsigned signed_bits(common::Int128 v)
 
 } // namespace
 
-void EnumerationDeclaration::declare_head(bool scoped, bool is_fixed,
-                                          FundamentalType fixed) const
+void EnumerationDeclaration::declare_head(bool scoped,
+                                          Optional<FundamentalType> fixed) const
 {
     EnumProperties head;
     head.scoped = scoped;
-    head.fixed_underlying = is_fixed;
-    head.underlying = fixed;
-    if (is_fixed)
+    head.fixed_underlying = fixed.has_value();
+    head.underlying = fixed.value_or(FundamentalType::None);
+    if (fixed)
         /* [conv.prom]/4: as its underlying type promotes */
-        head.promoted = writer->promotion_of(fixed);
+        head.promoted = writer->promotion_of(*fixed);
     publish(head);
 }
 
@@ -85,14 +85,14 @@ EnumerationDefinition::EnumerationDefinition(SemanticAnalysis &context,
     : analysis(context), enumeration(begun), declaration(context, begun.index())
 {
     const EnumProperties &head = enumeration.properties();
-    fixed = head.fixed_underlying;
-    fixed_type = head.underlying;
+    if (head.fixed_underlying)
+        fixed_type = head.underlying;
     /* [dcl.enum]/5: "If the underlying type is fixed, the type of each
        enumerator prior to the closing brace is the underlying type"; of the
        first without an initializer, an unspecified signed integral type
        (clang's: int) */
-    if (fixed)
-        previous_type = fixed_type;
+    if (fixed_type)
+        previous_type = *fixed_type;
 }
 
 EnumerationDefinition::~EnumerationDefinition()
@@ -128,7 +128,7 @@ Analysed<EnumeratorValue> EnumerationDefinition::next_value(TokenIndex at)
     next.value = previous + 1;
     if (integer_holds(b, next.type, next.value))
         return next;
-    if (fixed)
+    if (fixed_type)
         return analysis.ill_formed_at_token(at,
                                             "an enumerator's value shall be "
                                             "representable in the fixed "
@@ -166,7 +166,7 @@ Analysed<EnumeratorValue> EnumerationDefinition::converted_value(
     EnumeratorValue converted;
     converted.value = given;
     value_unknown = false;
-    if (!fixed) {
+    if (!fixed_type) {
         converted.type = given_type;
         return converted;
     }
@@ -177,7 +177,7 @@ Analysed<EnumeratorValue> EnumerationDefinition::converted_value(
        ([conv.prom]/6); an integer to bool a boolean conversion that clang
        allows for 0 and 1 (P1401R5, a defect report against C++20): both when
        the value fits */
-    if (!integer_holds(b, fixed_type, given))
+    if (!integer_holds(b, *fixed_type, given))
         return analysis.ill_formed_at_token(
             initializer,
             "the constant-expression in the enumerator-definition shall be a "
@@ -365,7 +365,7 @@ AnalysisResult EnumerationDefinition::finish(bool packed, TokenIndex name_at)
     }
     EnumProperties known = enumeration.properties();
     bool fits = true;
-    if (!fixed) {
+    if (!fixed_type) {
         /* [dcl.enum]/7: "If the enumerator-list is empty, the underlying type
            is as if the enumeration had a single enumerator with value 0" */
         if (declared.empty())
@@ -566,7 +566,8 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
         return not_supported_because(
             n, "enum.udecl",
             "a using enum of an enumeration whose definition was not analysed");
-    VTRY(once, using_declared_once(scope, enumeration, true, n.first_token()));
+    VTRY(once, using_declared_once(scope, enumeration, UsingTarget::Enumeration,
+                                   n.first_token()));
     for (sema::Enumerator enumerator : enumeration.enumerators()) {
         VTRY(introduced,
              introduce_using(n, scope, enumerator, n.first_token()));
