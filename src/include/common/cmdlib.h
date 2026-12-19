@@ -1,7 +1,7 @@
 /*
  * cmdlib.h: the command-line options of a small tool (vnm, vobjcopy, ...):
  * a table of exact spellings matched against argv, an option's operand
- * attached, in the next argument or (for a long option) after `=`, and the --help text from the table.
+ * attached or in the next argument, and the --help text from the table.
  */
 #ifndef VCC_COMMON_CMDLIB_H
 #define VCC_COMMON_CMDLIB_H
@@ -36,13 +36,6 @@ static inline int cmdlib_match(const common::CmdlibOption *options, int argc,
             if (value)
                 *value = argv[0] + n;
         } else {
-            size_t n = strlen(o->spelling);
-            if (o->metavar && !strncmp(argv[0], o->spelling, n) &&
-                argv[0][n] == '=' && argv[0][0] == '-' && argv[0][1] == '-') {
-                if (value) /* --name=VALUE */
-                    *value = argv[0] + n + 1;
-                return o->id;
-            }
             if (strcmp(argv[0], o->spelling) || (o->metavar && argc < 2))
                 continue;
             if (value && o->metavar)

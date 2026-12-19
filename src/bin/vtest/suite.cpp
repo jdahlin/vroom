@@ -648,6 +648,7 @@ int all_main(int argc, char **argv)
                       return a.last_time > b.last_time;
                   return strcmp(a.name, b.name) < 0;
               });
+    bool usage_error = false;
     int passed = 0, skipped = 0, failed = 0, deselected = 0, next = 0,
         running_slots = 0;
     bool selecting =
@@ -845,6 +846,8 @@ int all_main(int argc, char **argv)
             if (needs && selecting && strstr(text, ": no case collected (")) {
                 deselected++;
             } else if (status != 0 && !needs) {
+                if (status == 4)
+                    usage_error = true; /* a child refused its arguments */
                 failed++;
                 failures.add() = a.name;
             } else if (needs) {
@@ -933,6 +936,8 @@ int all_main(int argc, char **argv)
     rule(tally, '=');
     printf("%d suites; cases: %d passed, %d failed, %d xfail, %d dropped\n",
            suites.n, cases_passed, cases_failed, cases_xfail, cases_dropped);
+    if (usage_error)
+        return 4;
     if (selecting && deselected && !passed && !failed && !skipped)
         return 5; /* every suite collected nothing: pytest's no tests collected */
     return failed != 0;
@@ -1130,6 +1135,10 @@ int suite_main(int argc, char **argv)
             o.max_failures = 1;
             break;
         case Opt::Report:
+            if (!*value) {
+                fprintf(stderr, "vtest: -r needs a value\n");
+                return 4;
+            }
             o.report = value;
             break;
         case Opt::NoCapture:

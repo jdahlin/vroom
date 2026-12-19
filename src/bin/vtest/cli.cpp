@@ -277,6 +277,22 @@ bool takes_value(const char *argument)
     return found;
 }
 
+/* the '=' of --name=VALUE for a long option of the table that takes a value, else null */
+const char *long_option_equals(const char *argument)
+{
+    const auto *equals = strchr(argument, '=');
+    if (strncmp(argument, "--", 2) || !equals)
+        return nullptr;
+    auto length = static_cast<size_t>(equals - argument);
+    const char *found = nullptr;
+    for (const common::CmdlibOption &o : option_rows)
+        if (o.spelling && o.metavar && !o.attached &&
+            strlen(o.spelling) == length &&
+            !strncmp(o.spelling, argument, length))
+            found = equals;
+    return found;
+}
+
 bool suite_named(const char *name, size_t length)
 {
     bool found = false;
@@ -527,6 +543,11 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
         } else if (!strcmp(a, "-n") && i + 1 < argc) {
             rest[rest_count++] = const_cast<char *>("-j");
             rest[rest_count++] = argv[++i];
+        } else if (const char *equals = long_option_equals(a)) {
+            /* --name=VALUE is --name VALUE: everything after this sees the one form */
+            rest[rest_count++] =
+                text_format("%.*s", static_cast<int>(equals - a), a);
+            rest[rest_count++] = const_cast<char *>(equals + 1);
         } else if (a[0] == '-') {
             rest[rest_count++] = argv[i];
             if (takes_value(a) && i + 1 < argc)
