@@ -424,7 +424,7 @@ size_t CEmitter::thread_entry(sema::Declared e, TokenIndex at)
     cc::AstQualifiedType ft = cc::ast_builder_type_function(c, void_type);
     bool initialized = !x.defined || needs_thread_wrapper(e);
     ThreadSymbols made;
-    made.variable = e;
+    made.variable = analysis.variable_of(e);
     made.init = 0;
     if (initialized)
         made.init = thread_symbol(e, "_ZTH", ft, at);
