@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
+#include <time.h>
 #include <host/posix.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -179,8 +181,22 @@ const char *stub_up(FixtureFrame &frame, Stub &s)
             fprintf(stderr, "%s\n", why);
         _exit(why != nullptr);
     }
+    /* a compiler that stalls must not hang the suite: setup runs before any case deadline */
     int status = 0;
-    waitpid(child, &status, 0);
+    bool reaped = false;
+    for (int waited = 0; waited < 120000 && !reaped; waited += 10) {
+        if (waitpid(child, &status, WNOHANG) == child)
+            reaped = true;
+        else {
+            struct timespec pause = {.tv_sec = 0, .tv_nsec = 10000000};
+            nanosleep(&pause, nullptr);
+        }
+    }
+    if (!reaped) {
+        kill(child, SIGKILL);
+        waitpid(child, &status, 0);
+        return "the entry stub compile did not finish in 120 s";
+    }
     if (!WIFEXITED(status) || WEXITSTATUS(status))
         return "the entry stub did not compile (the compiler's message is "
                "above)";

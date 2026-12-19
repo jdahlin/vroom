@@ -89,7 +89,12 @@ char *directive_text(const char *source, const char *directive)
         while (open > source && !(open[0] == '/' && open[1] == '*') &&
                at - open < 200)
             open--;
-        if (open[0] == '/' && open[1] == '*') {
+        bool closed_before =
+            false; /* a comment that ended before the directive is not the one it is in */
+        for (const char *p = open + 2; open[0] == '/' && p + 1 < at; p++)
+            if (p[0] == '*' && p[1] == '/')
+                closed_before = true;
+        if (open[0] == '/' && open[1] == '*' && !closed_before) {
             const char *start = at + strlen(needle);
             const char *end = strstr(start, "*/");
             if (end) {

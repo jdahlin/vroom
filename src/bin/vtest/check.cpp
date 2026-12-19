@@ -322,8 +322,8 @@ int check_run(CheckCases *cases, const Options &o)
     printf("%s: %d passed, %d failed, %d not run, %d dropped  (%.2f s)\n",
            cases->suite, pool.picked.n - failed - not_run, failed, not_run,
            cases->skipped.n, port::clock_seconds() - t0);
-    run_record_end(&record, true);
-    return failed != 0 || not_run != 0;
+    bool archived = run_record_end(&record, true);
+    return failed != 0 || not_run != 0 || !archived;
 }
 
 void capture_begin(Capture *c)

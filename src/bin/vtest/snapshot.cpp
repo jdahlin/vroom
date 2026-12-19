@@ -907,7 +907,8 @@ int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
         "(%.2f s: collect %.2f, run %.2f)\n",
         suite.name, pass, fail, not_run, xfail, xpass, dropped, done - started,
         ran0 - started, ran - ran0);
-    run_record_end(&record, true);
+    if (!run_record_end(&record, true))
+        return 2;
     if (fail || xpass || not_run)
         return 1;
     return 0;

@@ -133,6 +133,14 @@ void damage(const char *dir, int drop, size_t leave)
     char *text = file_text(path, &n);
     FILE *f = fopen(path, "wb");
     int line = 1;
+    if (drop <
+        0) { /* -1: the last line (the end record), -2 the one before it */
+        int lines = 0;
+        for (size_t i = 0; i < n; i++)
+            if (text[i] == '\n')
+                lines++;
+        drop = lines + 1 + drop;
+    }
     size_t end = n - leave;
     for (size_t i = 0; i < end; i++) {
         if (line != drop)
@@ -157,10 +165,10 @@ char *judge_record(int which)
         return nullptr;
     }
     if (which == 1)
-        damage(dir, 14,
-               0); /* the end record: header, 6 cases, 6 results, end */
+        damage(dir, -1, 0); /* the end record */
     if (which == 2)
-        damage(dir, 9, 0); /* a result in the middle; the end stays */
+        damage(dir, 10,
+               0); /* the first result (line 9 is its start); the end stays */
     if (which == 3)
         damage(dir, 0, 12); /* the end record cut off mid-line */
     if (!run_record_read(dir, &s))
@@ -176,7 +184,7 @@ char *judge_junit(int which)
 {
     char *dir = record_inner(text_format("junit-%d", which));
     if (which == 1)
-        damage(dir, 14, 0);
+        damage(dir, -1, 0); /* the end record */
     char *xml = text_format("%s/report.xml", dir);
     std::array<char *, 3> argv = {dir, const_cast<char *>("--junit-xml"), xml};
     if (run_record_report(3, argv.data()))
@@ -415,10 +423,9 @@ char *judge_restricted()
     char *stream = file_text(text_format("%s/run.jsonl", dir), &n);
     if (!stream || !strstr(stream, "restricted input"))
         return text_dup("the omission is not recorded as such");
-    char *tree =
-        text_format("grep -rq SENTINEL-4711 '%s' && exit 1; exit 0", dir);
+    char *tree = text_format("grep -rq SENTINEL-4711 '%s'; [ $? -eq 1 ]", dir);
     if (system(tree) != 0)
-        return text_dup("the sentinel is in the archive");
+        return text_dup("the sentinel is in the archive, or the scan failed");
     return nullptr;
 }
 

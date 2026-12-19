@@ -18,7 +18,10 @@ inline constexpr const char *diff_form_header = "; FORMAT: diff\n";
 
 inline bool diff_form_is(const char *text)
 {
-    return !strncmp(text, diff_form_header, strlen(diff_form_header));
+    size_t n =
+        strlen(diff_form_header) - 1; /* "; FORMAT: diff", then LF or CRLF */
+    return !strncmp(text, diff_form_header, n) &&
+           (text[n] == '\n' || (text[n] == '\r' && text[n + 1] == '\n'));
 }
 
 /* *EXPANDED is set when the text was converted */
@@ -27,7 +30,10 @@ inline char *diff_form_expand(char *text, size_t *length, bool *expanded)
     *expanded = false;
     if (!diff_form_is(text))
         return text;
-    const char *body = text + strlen(diff_form_header);
+    const char *body = text + strlen(diff_form_header) - 1;
+    if (*body == '\r')
+        body++;
+    body++; /* the LF */
     char *out = static_cast<char *>(malloc(*length + 8));
     char *expected = static_cast<char *>(malloc(*length + 1));
     if (!out || !expected) {

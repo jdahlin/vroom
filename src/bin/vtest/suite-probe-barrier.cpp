@@ -21,22 +21,25 @@ namespace
 std::atomic<int> *arrived = nullptr; /* shared between the forked workers */
 
 /* wait until both held cases have started (five seconds at most: a single job would wait for ever) */
-void hold()
+/* false when the other case never arrived */
+bool hold()
 {
     arrived->fetch_add(1);
     for (int i = 0; i < 5000 && arrived->load() < 2; i++) {
         timespec ms = {.tv_sec = 0, .tv_nsec = 1000000};
         nanosleep(&ms, nullptr);
     }
+    return arrived->load() >= 2;
 }
 
 char *judge(void *, const Instance &instance)
 {
     int index = instance.index;
-    if (index == 0)
-        hold();
+    if (index == 0 && !hold())
+        return text_dup("the other held case never arrived");
     if (index == 1) {
-        hold();
+        if (!hold())
+            return text_dup("the other held case never arrived");
         raise(SIGSEGV);
     }
     return nullptr;

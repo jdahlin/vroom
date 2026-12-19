@@ -67,7 +67,8 @@ void run_record_attach(RunRecord *r, const char *id, const char *name,
    digest and an omission reason, never their bytes, in an attachment or a detail */
 bool run_record_restricted(const char *path);
 /* the last record; the file is closed.  complete: teardown and the suite's assertions finished */
-void run_record_end(RunRecord *r, bool complete);
+/* false when the archive could not be written completely (reported on stderr) */
+bool run_record_end(RunRecord *r, bool complete);
 
 /* one result record, strings unescaped (malloc'ed; stage and detail may be null) */
 struct RunResult {

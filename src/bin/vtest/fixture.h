@@ -75,6 +75,9 @@ class FixtureSet
         for (FixtureAny n : needs) {
             if (n.slot < 0 || n.slot >= slots_.n - 1)
                 declaration_error(name, "needs a fixture declared before it");
+            if (scope == FixtureSuite && slots_[n.slot].scope == FixtureCase)
+                declaration_error(name,
+                                  "is suite scope but needs a case fixture");
             s.needs.add() = n.slot;
         }
         return FixtureRef<T>{.slot = slots_.n - 1};

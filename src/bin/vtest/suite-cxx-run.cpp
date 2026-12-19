@@ -282,9 +282,20 @@ void add_program(const Host &h, const Options &o, Collector &collector,
     }
     for (char *f : spec.flags)
         own.add() = f;
+    /* hosted (exceptions) is decided after each row's flags are expanded: "flags ${eh}" may be -fexceptions */
     bool hosted = false;
-    for (int i = 0; i < own.n; i++)
-        hosted |= !strcmp(own[i], "-fexceptions");
+    Array<bool> row_hosted;
+    for (int row = 0; row < std::max(spec.rows(), 1); row++) {
+        Array<char *> expanded;
+        directive_row_flags(spec, row, &expanded);
+        bool this_row = false;
+        for (int i = 0; i < own.n; i++)
+            this_row |= !strcmp(own[i], "-fexceptions");
+        for (char *f : expanded)
+            this_row |= !strcmp(f, "-fexceptions");
+        row_hosted.add() = this_row;
+        hosted |= this_row;
+    }
     if (char *unmet = directive_unmet(spec, h, o)) {
         collector.drop(text_format("%s: %s", name, unmet));
         free(source);
@@ -352,7 +363,7 @@ void add_program(const Host &h, const Options &o, Collector &collector,
                                 .name = name,
                                 .path = path,
                                 .source = source,
-                                .hosted = hosted,
+                                .hosted = row_hosted[row],
                                 .cxx_library = cxx_library,
                                 .spec = &spec,
                                 .row = row};

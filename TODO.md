@@ -85,6 +85,8 @@ and need rechecking against VIR.
   handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
   (stdio's flush state is not only the FILE bytes).
 
+- [ ] **T-vtest-review-1467 Review points of PR 1467 left open (vtest, SEP-3 S1-S3).**  Each is valid and outside that PR's follow-up: `test compile|syntax` kinds select the build stage in `suite-vcc.cpp` (`spec.kind` is parsed and ignored); `parametrize` rows in ABI sources (`suite-abi.cpp` builds row 0 only); expected and actual bytes of a diagnostic snapshot mismatch kept in the archive (`snapshot_compare`); `--program=process` refused for suites that are not `native_c`, and enforced on macOS and Windows; a lost run detected when a `build.tsv` row exists; the tool identity of an archive and `vtest`'s own path without `/proc/self/exe` (macOS, Windows); `--break build-crash` through the per-case argument rewrite; one active-judge slot per concurrent judge above 128 workers and replay files that name a case twice (`check.cpp`); one verdict label for terminal and archive.  Validated by: a suite run for each, as in `src/bin/vtest/suite-s1-acceptance.cpp`.
+
 - [ ] **T-darwin-vtest vtest on macOS (arm64-apple-macos), native.**  `vtest [-j N] [-O L]` runs every suite
   the host can run (a child `vtest NAME` each, one line per suite, logs in `build/vtest-all/`; a suite that
   needs another host or a corpus is skipped); `ctest --preset macos` runs it.  Images are linked by vlink's Mach-O

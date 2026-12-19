@@ -36,6 +36,9 @@ int64_t monotonic_ns()
     return int64_t{t.tv_sec} * 1000000000 + t.tv_nsec;
 }
 
+constexpr int judge_returned =
+    100; /* the child's exit status when its judge returned */
+
 /* the judge in a child: its verdict comes back through a memfd */
 bool child_start(CheckCases *c, Pool *pool, int slot, Child *child)
 {
@@ -56,7 +59,7 @@ bool child_start(CheckCases *c, Pool *pool, int slot, Child *child)
             if (written < 0)
                 _exit(3);
         }
-        _exit(0);
+        _exit(judge_returned); /* (a judge that calls exit(0) is not a pass) */
     }
     child->pid = pid;
     child->fd = fd;
@@ -76,8 +79,9 @@ void child_finish(Pool *pool, const Child &child, int status)
     } else if (WIFSIGNALED(status)) {
         result = text_format("crashed: signal %d", WTERMSIG(status));
         pool->verdicts[child.slot].outcome = "CRASH";
-    } else if (WEXITSTATUS(status)) {
-        result = text_format("the judge exited with %d", WEXITSTATUS(status));
+    } else if (WEXITSTATUS(status) != judge_returned) {
+        result = text_format("the judge exited with %d without returning",
+                             WEXITSTATUS(status));
         pool->verdicts[child.slot].outcome = "ERROR";
     } else {
         size_t length = 0;
@@ -106,6 +110,8 @@ void run_isolated(Pool *pool, int width)
                 pool->verdicts[next].outcome = "ERROR";
                 pool->verdicts[next].judged = true;
                 next++;
+                if (pool->first)
+                    stopped = true;
                 continue;
             }
             running.add() = child;
@@ -477,7 +483,7 @@ void run_forked(Pool *pool, int width)
                 int slot = shared->current_slot[static_cast<size_t>(i)].load(
                     std::memory_order_acquire);
                 if (slot >= 0 && slot < pool->picked.n &&
-                    !pool->verdicts[slot].why) {
+                    !pool->verdicts[slot].judged) {
                     pool->verdicts[slot].judged = true;
                     pool->verdicts[slot].evidence = fault_evidence(shared, i);
                     if (timed_out[static_cast<size_t>(i)]) {
