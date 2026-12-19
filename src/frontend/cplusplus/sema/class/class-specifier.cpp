@@ -912,7 +912,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (gnu.abi_tag)
                 entity_table[member].abi_tag = gnu.abi_tag;
             deferred_member_classes.append(
-                DeferredMemberClass{.member = member,
+                DeferredMemberClass{.member = declared_of(member),
                                     .specifier = n,
                                     .declaration = current_declaration});
             type = entity_table[member].type.unqualified();

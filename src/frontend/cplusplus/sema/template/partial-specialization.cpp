@@ -547,7 +547,7 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
        (define_deferred_member_class); one only declared leaves the member
        incomplete until it is defined */
     for (size_t i = 0; i < deferred_member_classes.size(); i++) {
-        if (deferred_member_classes[i].member != member)
+        if (index_of(deferred_member_classes[i].member) != member)
             continue;
         deferred_member_classes[i] =
             deferred_member_classes[deferred_member_classes.size() - 1];
