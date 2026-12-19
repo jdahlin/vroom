@@ -69,7 +69,7 @@ namespace cplusplus
 Optional<SemanticAnalysis::LambdaContext &> SemanticAnalysis::current_lambda()
 {
     if (lambdas.empty() || !function_state.active ||
-        index_of(function_state.function) != lambdas.back().call)
+        function_state.function != lambdas.back().call)
         return none_value;
     return lambdas.back();
 }
@@ -876,7 +876,7 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     function_parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(parameters);
     function_empty_pack = l.empty_pack;
-    last_declared = l.call;
+    last_declared = index_of(l.call);
     lambdas.append(l);
     /* [temp.deduct]/9: "A lambda-expression appearing in a function type or
        a template parameter is not considered part of the immediate context
@@ -1115,7 +1115,7 @@ SemanticAnalysis::lambda_specialization(SyntaxRef n, bool body,
     while (entity_table[around].kind != Entity::Kind::ClassType)
         around = entity_table[around].enclosing;
     l.closure = class_of(around);
-    l.call = index_of(specialization);
+    l.call = specialization;
     l.first_capture = lambda_captures.size();
     /* the closure's captures, made where the lambda-expression is */
     uint32_t made = 0;

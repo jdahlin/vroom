@@ -6212,7 +6212,7 @@ class SemanticAnalysis
        lambda_captures[first_capture ..] */
     struct LambdaContext {
         sema::Class closure;
-        EntityIndex call = 0;
+        Optional<sema::Function> call;
         Optional<sema::Function> enclosing_function;
         /* with no enclosing function: the class of the default member
            initializer it appears in (function_context::this_class) */
