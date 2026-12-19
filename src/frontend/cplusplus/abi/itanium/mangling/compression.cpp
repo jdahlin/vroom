@@ -25,10 +25,11 @@ bool ItaniumMangler::is_std_class_of_char(QualifiedType t, const char *name,
     size_t length = 0;
     const char *identifier = spelling(x.name, &length);
     if (length != n || memcmp(identifier, name, n) ||
-        analysis.specialization_argument_count(c) != 1 ||
-        analysis.specialization_pack(c, 0))
+        analysis.specialization_argument_count(analysis.declared_of(c)) != 1 ||
+        analysis.specialization_pack(analysis.declared_of(c), 0))
         return false;
-    QualifiedType a = analysis.specialization_argument(c, 0);
+    QualifiedType a =
+        analysis.specialization_argument(analysis.declared_of(c), 0);
     const struct Type &ar = record(a);
     return !a.cv() && ar.kind == Type::Kind::Fundamental &&
            ar.fundamental == FundamentalType::Char;
@@ -63,20 +64,24 @@ Terminal ItaniumMangler::std_substitution(EntityIndex c) const
     };
     for (const auto &w : whole) {
         if (length != strlen(w.name) || memcmp(identifier, w.name, length) ||
-            analysis.specialization_argument_count(c) != w.arguments)
+            analysis.specialization_argument_count(analysis.declared_of(c)) !=
+                w.arguments)
             continue;
         for (uint32_t i = 0; i < w.arguments; i++)
-            if (analysis.specialization_pack(c, i))
+            if (analysis.specialization_pack(analysis.declared_of(c), i))
                 return Terminal::EEnd;
-        QualifiedType first = analysis.specialization_argument(c, 0);
+        QualifiedType first =
+            analysis.specialization_argument(analysis.declared_of(c), 0);
         const struct Type &fr = record(first);
         if (first.cv() || fr.kind != Type::Kind::Fundamental ||
             fr.fundamental != FundamentalType::Char ||
-            !is_std_class_of_char(analysis.specialization_argument(c, 1),
-                                  "char_traits", 11) ||
+            !is_std_class_of_char(
+                analysis.specialization_argument(analysis.declared_of(c), 1),
+                "char_traits", 11) ||
             (w.arguments == 3 &&
-             !is_std_class_of_char(analysis.specialization_argument(c, 2),
-                                   "allocator", 9)))
+             !is_std_class_of_char(
+                 analysis.specialization_argument(analysis.declared_of(c), 2),
+                 "allocator", 9)))
             return Terminal::EEnd;
         return w.code;
     }

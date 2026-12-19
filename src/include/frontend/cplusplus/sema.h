@@ -11697,16 +11697,16 @@ class SemanticAnalysis
     bool partial_pattern_argument(sema::Class c, uint32_t i,
                                   QualifiedType &type, bool &is_value,
                                   uint64_t &value) const;
-    uint32_t specialization_argument_count(EntityIndex e) const
+    uint32_t specialization_argument_count(sema::Declared e) const
     {
         return instantiations[entity_table[e].instantiation].argument_count;
     }
-    QualifiedType specialization_argument(EntityIndex e, uint32_t i,
+    QualifiedType specialization_argument(sema::Declared e, uint32_t i,
                                           uint32_t element = 0) const
     {
         return specialization_template_argument(e, i, element).type;
     }
-    bool specialization_type_argument(EntityIndex e, uint32_t i,
+    bool specialization_type_argument(sema::Declared e, uint32_t i,
                                       QualifiedType &t,
                                       uint32_t element = 0) const
     {
@@ -11719,32 +11719,33 @@ class SemanticAnalysis
     }
     /* what argument i (or element of its pack) is: a type, a value or
        neither; and a value */
-    bool specialization_argument_is_type(EntityIndex e, uint32_t i,
+    bool specialization_argument_is_type(sema::Declared e, uint32_t i,
                                          uint32_t element = 0) const
     {
         return specialization_template_argument(e, i, element).kind ==
                TemplateArgument::KindT::Type;
     }
-    bool specialization_argument_is_value(EntityIndex e, uint32_t i,
+    bool specialization_argument_is_value(sema::Declared e, uint32_t i,
                                           uint32_t element = 0) const
     {
         return specialization_template_argument(e, i, element).kind ==
                TemplateArgument::KindT::Value;
     }
-    uint64_t specialization_argument_value(EntityIndex e, uint32_t i,
+    uint64_t specialization_argument_value(sema::Declared e, uint32_t i,
                                            uint32_t element = 0) const
     {
         return specialization_template_argument(e, i, element).value;
     }
     /* the elements of argument i's pack; 1 and element 0 for another */
-    uint32_t specialization_argument_elements(EntityIndex e, uint32_t i) const
+    uint32_t specialization_argument_elements(sema::Declared e,
+                                              uint32_t i) const
     {
         const TemplateArgument &a = specialization_template_argument(e, i);
         if (a.kind != TemplateArgument::KindT::Pack)
             return 1;
         return a.count;
     }
-    bool specialization_argument_is_pack(EntityIndex e, uint32_t i) const
+    bool specialization_argument_is_pack(sema::Declared e, uint32_t i) const
     {
         return specialization_template_argument(e, i).kind ==
                TemplateArgument::KindT::Pack;
@@ -11752,7 +11753,7 @@ class SemanticAnalysis
     /* whether argument i is a pack's ([temp.variadic]/1): its number of
        elements plus one, 0 if not; element k + 1 of the functions here
        is its k-th */
-    uint32_t specialization_pack(EntityIndex e, uint32_t i) const
+    uint32_t specialization_pack(sema::Declared e, uint32_t i) const
     {
         const TemplateArgument &a = specialization_template_argument(e, i);
         if (a.kind != TemplateArgument::KindT::Pack)
@@ -11772,7 +11773,7 @@ class SemanticAnalysis
        not bound to elements (res<A...> in its own declaration): the
        pack parameter's entity (a type parameter's typedef-name), 0 if
        not */
-    EntityIndex specialization_own_pack(EntityIndex e, uint32_t i,
+    EntityIndex specialization_own_pack(sema::Declared e, uint32_t i,
                                         uint32_t element) const
     {
         const TemplateArgument &a =
@@ -11811,7 +11812,7 @@ class SemanticAnalysis
     bool specialization_dependent_value(sema::Declared e, uint32_t i,
                                         uint32_t element = 0) const;
     /* that argument's entity (an entity::Kind::dependent_value) */
-    EntityIndex specialization_entity(EntityIndex e, uint32_t i,
+    EntityIndex specialization_entity(sema::Declared e, uint32_t i,
                                       uint32_t element = 0) const
     {
         return specialization_template_argument(e, i, element).template_entity;
@@ -11849,7 +11850,7 @@ class SemanticAnalysis
 
   private:
     const TemplateArgument &
-    specialization_template_argument(EntityIndex e, uint32_t i,
+    specialization_template_argument(sema::Declared e, uint32_t i,
                                      uint32_t element = 0) const
     {
         const InstantiationRecord &x =

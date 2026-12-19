@@ -509,9 +509,10 @@ uint32_t SemanticAnalysis::type_structure(QualifiedType t)
              !template_template_parameter(
                  specialized_template(r.entity).value())) {
         uint32_t arguments = 0;
-        for (uint32_t i = specialization_argument_count(r.entity); i > 0; i--) {
+        for (uint32_t i = specialization_argument_count(declared_of(r.entity));
+             i > 0; i--) {
             const TemplateArgument a =
-                specialization_template_argument(r.entity, i - 1);
+                specialization_template_argument(declared_of(r.entity), i - 1);
             uint32_t argument = 0;
             if (a.kind != TemplateArgument::KindT::Type)
                 return 0;

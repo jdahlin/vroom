@@ -574,10 +574,13 @@ void CTypeTable::debug_class_name(EntityIndex e, common::Buffer *out)
     }
     common::buffer_string_append(out, "<");
     bool first = true;
-    uint32_t count = analysis.specialization_argument_count(e);
+    uint32_t count =
+        analysis.specialization_argument_count(analysis.declared_of(e));
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t elements = analysis.specialization_argument_elements(e, i);
-        bool pack = analysis.specialization_argument_is_pack(e, i);
+        uint32_t elements = analysis.specialization_argument_elements(
+            analysis.declared_of(e), i);
+        bool pack = analysis.specialization_argument_is_pack(
+            analysis.declared_of(e), i);
         for (uint32_t k = 0; k < elements; k++) {
             uint32_t element = 0;
             if (pack)
@@ -585,13 +588,18 @@ void CTypeTable::debug_class_name(EntityIndex e, common::Buffer *out)
             if (!first)
                 common::buffer_string_append(out, ", ");
             first = false;
-            if (analysis.specialization_argument_is_type(e, i, element))
-                debug_type_name(analysis.specialization_argument(e, i, element),
+            if (analysis.specialization_argument_is_type(
+                    analysis.declared_of(e), i, element))
+                debug_type_name(analysis.specialization_argument(
+                                    analysis.declared_of(e), i, element),
                                 out);
-            else if (analysis.specialization_argument_is_value(e, i, element))
-                debug_value_name(
-                    analysis.specialization_argument(e, i, element),
-                    analysis.specialization_argument_value(e, i, element), out);
+            else if (analysis.specialization_argument_is_value(
+                         analysis.declared_of(e), i, element))
+                debug_value_name(analysis.specialization_argument(
+                                     analysis.declared_of(e), i, element),
+                                 analysis.specialization_argument_value(
+                                     analysis.declared_of(e), i, element),
+                                 out);
             else
                 common::buffer_string_append(out, "?");
         }

@@ -140,9 +140,10 @@ bool SemanticAnalysis::may_name_template(QualifiedType t,
         !entity_table[r.entity].instantiation ||
         specialized_template(r.entity) == tt)
         return true;
-    for (uint32_t i = 0; i < specialization_argument_count(r.entity); i++) {
+    for (uint32_t i = 0;
+         i < specialization_argument_count(declared_of(r.entity)); i++) {
         const TemplateArgument &a =
-            specialization_template_argument(r.entity, i);
+            specialization_template_argument(declared_of(r.entity), i);
         if (a.kind != TemplateArgument::KindT::Type ||
             may_name_template(a.type, tt))
             return true;
@@ -166,9 +167,10 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
             return false;
         if (!entity_table[r.entity].instantiation)
             return false;
-        for (uint32_t i = 0; i < specialization_argument_count(r.entity); i++) {
+        for (uint32_t i = 0;
+             i < specialization_argument_count(declared_of(r.entity)); i++) {
             const TemplateArgument &x =
-                specialization_template_argument(r.entity, i);
+                specialization_template_argument(declared_of(r.entity), i);
             /* a non-type argument that is a value or a non-type parameter
                (deduce_type's TT<i>), not an expression naming parameters
                (a non-deduced context, [temp.deduct.type]/5.3) */

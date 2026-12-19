@@ -311,9 +311,11 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 ttp_fixed = fixed;
             } else {
                 for (uint32_t i = 0;
-                     i < specialization_argument_count(pr.entity); i++)
-                    if (specialization_template_argument(pr.entity, i).kind ==
-                        TemplateArgument::KindT::Pack) {
+                     i < specialization_argument_count(declared_of(pr.entity));
+                     i++)
+                    if (specialization_template_argument(declared_of(pr.entity),
+                                                         i)
+                            .kind == TemplateArgument::KindT::Pack) {
                         deduction_unknowns++;
                         return false;
                     }
@@ -359,18 +361,19 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             return false;
         }
 
-        uint32_t count = specialization_argument_count(pr.entity);
-        uint32_t ar_count = specialization_argument_count(ar.entity);
+        uint32_t count = specialization_argument_count(declared_of(pr.entity));
+        uint32_t ar_count =
+            specialization_argument_count(declared_of(ar.entity));
         if (ttp_trailing_pack && count == ttp_fixed + 1 &&
-            specialization_template_argument(pr.entity, ttp_fixed).kind ==
-                TemplateArgument::KindT::Pack) {
+            specialization_template_argument(declared_of(pr.entity), ttp_fixed)
+                    .kind == TemplateArgument::KindT::Pack) {
             if (ar_count < ttp_fixed)
                 return false;
             for (uint32_t i = 0; i < ttp_fixed; i++) {
                 const TemplateArgument &x =
-                    specialization_template_argument(pr.entity, i);
+                    specialization_template_argument(declared_of(pr.entity), i);
                 const TemplateArgument &y =
-                    specialization_template_argument(ar.entity, i);
+                    specialization_template_argument(declared_of(ar.entity), i);
                 if (x.kind == TemplateArgument::KindT::Type) {
                     if (!deduce_type(x.type, y.type, deduced, set, exact))
                         return false;
@@ -381,7 +384,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             OwnedArray<TemplateArgument> flat;
             for (uint32_t i = ttp_fixed; i < ar_count; i++) {
                 const TemplateArgument &y =
-                    specialization_template_argument(ar.entity, i);
+                    specialization_template_argument(declared_of(ar.entity), i);
                 if (y.kind == TemplateArgument::KindT::Pack) {
                     for (const auto &argument :
                          pack_arguments.run(y.value, y.count))
@@ -391,8 +394,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 }
             }
             TemplateArgument y_pack = make_pack({flat.data(), flat.size()});
-            const TemplateArgument x_pack =
-                specialization_template_argument(pr.entity, ttp_fixed);
+            const TemplateArgument x_pack = specialization_template_argument(
+                declared_of(pr.entity), ttp_fixed);
             return deduce_pack_argument(x_pack, y_pack, deduced, set);
         }
         /* [temp.deduct.type]/9: a trailing pack expansion in the pattern
@@ -400,17 +403,17 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
            template, e.g. Typedef<TBase, TProps...> against
            Typedef<int, Tag, Prop1, Prop2> */
         if (!dependent && count > 0 && count <= ar_count &&
-            specialization_template_argument(pr.entity, count - 1).kind ==
-                TemplateArgument::KindT::Pack &&
+            specialization_template_argument(declared_of(pr.entity), count - 1)
+                    .kind == TemplateArgument::KindT::Pack &&
             (count < ar_count ||
-             specialization_template_argument(ar.entity, count - 1).kind !=
-                 TemplateArgument::KindT::Pack)) {
+             specialization_template_argument(declared_of(ar.entity), count - 1)
+                     .kind != TemplateArgument::KindT::Pack)) {
             uint32_t fixed = count - 1;
             for (uint32_t i = 0; i < fixed; i++) {
                 const TemplateArgument &x =
-                    specialization_template_argument(pr.entity, i);
+                    specialization_template_argument(declared_of(pr.entity), i);
                 const TemplateArgument &y =
-                    specialization_template_argument(ar.entity, i);
+                    specialization_template_argument(declared_of(ar.entity), i);
                 if (x.kind == TemplateArgument::KindT::Type) {
                     if (!deduce_type(x.type, y.type, deduced, set, exact))
                         return false;
@@ -421,7 +424,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             OwnedArray<TemplateArgument> flat;
             for (uint32_t i = fixed; i < ar_count; i++) {
                 const TemplateArgument &y =
-                    specialization_template_argument(ar.entity, i);
+                    specialization_template_argument(declared_of(ar.entity), i);
                 if (y.kind == TemplateArgument::KindT::Pack) {
                     for (const auto &argument :
                          pack_arguments.run(y.value, y.count))
@@ -432,16 +435,16 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             }
             TemplateArgument y_pack = make_pack({flat.data(), flat.size()});
             const TemplateArgument x_pack =
-                specialization_template_argument(pr.entity, fixed);
+                specialization_template_argument(declared_of(pr.entity), fixed);
             return deduce_pack_argument(x_pack, y_pack, deduced, set);
         }
         if (count != ar_count && !(ttp_defaulted && count == ttp_defaulted))
             return false;
         for (uint32_t i = 0; i < count; i++) {
             const TemplateArgument &x =
-                specialization_template_argument(pr.entity, i);
+                specialization_template_argument(declared_of(pr.entity), i);
             const TemplateArgument &y =
-                specialization_template_argument(ar.entity, i);
+                specialization_template_argument(declared_of(ar.entity), i);
             if (x.kind == TemplateArgument::KindT::Type) {
                 /* [temp.deduct.type]/5.1: an argument that is a dependent
                    member (ConstOrV<U, typename traits<U>::constexpr_type>)
@@ -1475,10 +1478,10 @@ int SemanticAnalysis::deduce_from_braced_list(
         sema::Declared t = specialized_template(pr.entity).value();
         if (!named(t, "initializer_list") ||
             !declaring_scope(t).std_namespace() ||
-            specialization_argument_count(pr.entity) != 1)
+            specialization_argument_count(declared_of(pr.entity)) != 1)
             return 0;
         const TemplateArgument &x =
-            specialization_template_argument(pr.entity, 0);
+            specialization_template_argument(declared_of(pr.entity), 0);
         if (x.kind != TemplateArgument::KindT::Type)
             return 0;
         element = x.type;
