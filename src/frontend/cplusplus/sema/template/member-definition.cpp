@@ -1618,7 +1618,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         of = function_templates[TemplateRef::from_number(x.pattern)];
         first = x.first_deduced;
     }
-    EntityIndex scope_parent = entity_table[x.template_entity].enclosing;
+    sema::Scope scope_parent =
+        scope_at(entity_table[x.template_entity].enclosing);
     bool variable = o.definition.is(SyntaxKind::SimpleDeclaration);
     /* [basic.lookup.unqual]/1: a member class of a member class template's
        specialization (X<T>::Y<U>::D) is defined from namespace scope, as
@@ -1626,11 +1627,10 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
        parameters' bindings are in this scope, the classes it is a member
        of are its own enclosing ones) */
     if (variable && o.outer_record)
-        while (scope_parent &&
+        while (!scope_parent.is_global() &&
                entity_table[scope_parent].kind == Entity::Kind::ClassType)
-            scope_parent = entity_table[scope_parent].enclosing;
-    const sema::ScopeDeclaration scope =
-        new_block_scope(scope_at(scope_parent));
+            scope_parent = scope_parent.parent();
+    const sema::ScopeDeclaration scope = new_block_scope(scope_parent);
     /* [temp.local]/1, [basic.scope.temp]/1: the definition's own parameter
        names ([impl.clang] clang does not find the class's, if they differ) */
     uint32_t names = o.first_parameter;
