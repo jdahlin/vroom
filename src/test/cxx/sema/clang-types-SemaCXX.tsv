@@ -63430,6 +63430,7 @@ D	94:6	void ()
 D	99:6	void (int)
 D	110:6	void ()
 D	129:6	void ()
+D	224:5	int ()
 D	232:6	void (unsigned long long)
 D	240:5	int ()
 D	246:5	int ()
@@ -63437,6 +63438,7 @@ D	256:5	int ()
 D	264:6	void ()
 D	266:5	int (int, char **)
 D	310:6	void ()
+E	225:3-225:12	prvalue	int
 E	240:14-240:15	lvalue	void (unsigned long long)
 E	240:14-240:21	prvalue	void
 E	240:16-240:20	prvalue	int	1234
