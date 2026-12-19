@@ -142,7 +142,7 @@ QualifiedType SemanticAnalysis::enclosing_capture_type(sema::Declared e,
                                                        size_t end) const
 {
     QualifiedType t = entity_table[e].type;
-    EntityIndex owner = declared_of(e).enclosing_function();
+    auto owner = declared_of(e).enclosing_function();
     for (size_t k = count; k-- > 0;) {
         const LambdaContext &l = lambdas[k];
         /* [expr.prim.lambda.capture]/7: a variable declared in this
@@ -407,7 +407,7 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
                                        "expr.prim.lambda.capture");
     /* a local entity of a function the lambda is not in: of a local
        class's member function's enclosing function */
-    EntityIndex owner = declared_of(e).enclosing_function();
+    auto owner = declared_of(e).enclosing_function();
     bool reachable = local_reachable(scope_at(owner));
     if (!reachable ||
         (owner != index_of(function_state.function) && !current_lambda()))
@@ -555,7 +555,7 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
                                        "expr.prim.lambda.capture");
     }
     for (uint32_t k = 0; k < count; k++) {
-        EntityIndex v = make_automatic_variable(
+        auto v = make_automatic_variable(
             global_scope(), tokens.identifier(name), QualifiedType());
         entity_table.add_declaration(v, n);
         QualifiedType type = placeholder_type(false);
@@ -720,7 +720,7 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t,
         plain = true;
         return AnalysisResult::WellFormed;
     }
-    EntityIndex owner = declared_of(e).enclosing_function();
+    auto owner = declared_of(e).enclosing_function();
     bool reachable = local_reachable(scope_at(owner));
     if (!reachable)
         /* of a function enclosing a local class whose member function
@@ -1124,7 +1124,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                                             !lambda_captures[k].init_capture);
                 if (captured)
                     continue;
-                EntityIndex owner = declared_of(e).enclosing_function();
+                auto owner = declared_of(e).enclosing_function();
                 bool reachable = local_reachable(scope_at(owner));
                 if (!reachable)
                     continue;

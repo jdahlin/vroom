@@ -1936,7 +1936,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        specialization of a function whose return type is deduced is not
        analysed) */
     if (local_static) {
-        EntityIndex owner = declared_of(e).enclosing_function();
+        auto owner = declared_of(e).enclosing_function();
         local_static =
             owner &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus17 &&
