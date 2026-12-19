@@ -4773,7 +4773,7 @@ class SemanticAnalysis
        granting class ([basic.lookup.argdep]/4.3) */
     struct FriendRecord {
         sema::Class granting;
-        EntityIndex befriended = 0;
+        Optional<sema::Declared> befriended;
         EntityIndex scope = 0;
         uint32_t name = 0;
         /* [temp.friend]/1: a function template (its entity) all of whose
@@ -5078,7 +5078,7 @@ class SemanticAnalysis
         friends_by_entity.update(friends, [](const FriendRecord &f) {
             if (f.template_entity)
                 return f.template_entity;
-            return f.befriended;
+            return index_of(f.befriended);
         });
         friends_by_name.update(friends,
                                [](const FriendRecord &f) { return f.name; });
