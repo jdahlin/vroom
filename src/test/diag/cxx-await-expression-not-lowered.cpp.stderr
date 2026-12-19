@@ -1,4 +1,4 @@
-cxx-await-expression-not-lowered.cpp:28:1: error: C++ code generation does not handle await_ yet
+cxx-await-expression-not-lowered.cpp:28:1: error: C++ code generation does not handle a coroutine (doc/PLAN-cxx-coroutines.md, CO1-CO4) yet
    28 | {
       | ^
 1 error generated.

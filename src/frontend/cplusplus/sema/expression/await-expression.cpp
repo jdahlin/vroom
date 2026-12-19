@@ -31,6 +31,7 @@ AnalysisResult SemanticAnalysis::coroutine_promise(SyntaxRef n,
         return not_supported_because(n, "expr.await",
                                      "an await expression outside a function");
     const EntityIndex fe = index_of(function_state.function);
+    entity_table[fe].coroutine = true;
     const Entity &x = entity_table[fe];
     if (x.details().lambda || depends_on_template_parameter(x.type) ||
         x.explicit_object)

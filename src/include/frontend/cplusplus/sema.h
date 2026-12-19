@@ -1320,6 +1320,10 @@ struct Entity {
        parameter ([dcl.fct]/6, C++23): not a non-static member in the
        sense of having a `this`; its object is its first argument */
     bool explicit_object : 1 = false;
+    /* [dcl.fct.def.coroutine]/1: the function's body has a co_await,
+       co_yield or co_return: a coroutine (set where its promise is
+       found, so only for a body analysed so far) */
+    bool coroutine : 1 = false;
     /* a closure's member for an object (no reference) captured by
        reference ([expr.prim.lambda.capture]/12): it designates that
        object, whose address is known whatever the standard */

@@ -432,6 +432,10 @@ bool Emitter::build(vir::Function *f)
     const SemanticNode &body = node(x.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody)
         return refuse("a definition whose body is not a function body");
+    /* [dcl.fct.def.coroutine]: its frame, ramp, resume and destroy
+       functions are doc/PLAN-cxx-coroutines.md CO1-CO4 */
+    if (x.coroutine)
+        return refuse("a coroutine (doc/PLAN-cxx-coroutines.md, CO1-CO4)");
     auto parts = body.as<SemanticNode::Kind::FunctionBody>();
     /* [class.this]/1: a non-static member function's `this` is the first
        parameter entity */
