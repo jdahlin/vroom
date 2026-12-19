@@ -10649,8 +10649,8 @@ class SemanticAnalysis
     bool out_of_class_destructor_mismatch(SyntaxRef definition);
     SyntaxRef out_of_class_nested(SyntaxRef definition,
                                   Optional<TokenIndex &> name = {}) const;
-    EntityIndex explicit_specialization_nominated(TemplateDeclaration t,
-                                                  SyntaxRef nested);
+    Optional<sema::Class>
+    explicit_specialization_nominated(TemplateDeclaration t, SyntaxRef nested);
     Optional<sema::Class> plain_class_nominated(SyntaxRef nested);
     AnalysisResult define_plain_member_template(SyntaxRef n,
                                                 SyntaxRef definition,
