@@ -454,10 +454,9 @@ void SemanticAnalysis::set_alias_mangled_expansion(sema::Declared e,
     alias_mangled_expansions.append({.specialization = e, .type = t});
 }
 
-QualifiedType SemanticAnalysis::alias_mangled_expansion_of(
-    Optional<sema::Declared> e_declared) const
+QualifiedType
+SemanticAnalysis::alias_mangled_expansion_of(Optional<sema::Declared> e) const
 {
-    EntityIndex e = index_of(e_declared);
     for (const AliasMangledExpansion &x : alias_mangled_expansions)
         if (x.specialization == e)
             return x.type;
