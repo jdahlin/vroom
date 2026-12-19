@@ -124,7 +124,7 @@ AnalysisResult SemanticAnalysis::missing_member(TokenIndex t,
     if (!substituting || scope.is_global())
         return AnalysisResult::WellFormed;
     /* [basic.lookup.qual]/1: an enumeration may be named before ::, its
-       members are its enumerators ([dcl.enum]/10): any other name is not
+       members are its enumerators ([dcl.enum]/11): any other name is not
        found, a substitution failure ([temp.deduct]/8) */
     if (entity_table[scope].kind == Entity::Kind::Enumeration &&
         !entity_table[scope].unknown_names)

@@ -959,7 +959,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                  .into(qscope));
         if (!qscope.global && !qscope.dependent && !qscope.entity.is_global() &&
             entity_table[qscope.entity].kind == Entity::Kind::Enumeration) {
-            /* [expr.ref]/6.2, [dcl.enum]/10: E1.Enum::e names the
+            /* [expr.ref]/6.2, [dcl.enum]/11: E1.Enum::e names the
                enumerator e, E1 evaluated first (TLI.ReciprocalEstimate::
                Disabled) */
             LookupResult found = lookup_qualified(

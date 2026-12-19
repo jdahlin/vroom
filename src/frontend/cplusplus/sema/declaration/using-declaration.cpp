@@ -1384,7 +1384,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     }
     /* [basic.scope.hiding]/2: the class or enumeration a using-declaration
        names is hidden by the variable, function or enumerator the scope has
-       already (clang accepts either order) */
+       already ([impl.clang] accepts either order) */
     if ((kind == Entity::Kind::ClassType ||
          kind == Entity::Kind::Enumeration) &&
         (prior_kind == Entity::Kind::Variable ||

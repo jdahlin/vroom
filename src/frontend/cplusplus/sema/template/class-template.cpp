@@ -97,6 +97,16 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             n, "temp.class",
             "a class template head whose name is not an identifier");
     uint32_t name = tokens.identifier(head_name.token());
+    /* [temp.pre]/7: "A class template shall not have the same name as any
+       other template, class, function, variable, enumeration, enumerator,
+       namespace, or type in the same scope" */
+    if (const Optional<sema::Declared> same = outer.bound(name);
+        same && same->enclosing() == outer &&
+        same->entity().kind == Entity::Kind::Enumerator)
+        return ill_formed_at_token(head_name.token(),
+                                   "a class template shall not have the same "
+                                   "name as an enumerator in the same scope",
+                                   "temp.pre");
     /* [temp.mem]/3: "A member function template shall not be virtual.":
        diagnosed in the definition, which is analysed only per
        specialization (member_function_template's check) */
