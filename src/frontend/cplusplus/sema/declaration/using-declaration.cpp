@@ -915,6 +915,51 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                introduce_member_templates) */
             introduce_member_templates(
                 scope.to_class(), function_of(index_of(prior)), held.value());
+        } else if (prior != held && class_base_template_using &&
+                   entity_table[prior.value()].kind == Entity::Kind::Function &&
+                   entity_table[prior.value()].enclosing != scope) {
+            /* [namespace.udecl]/15: the functions an earlier
+               using-declaration brought from another base, and now this
+               base's member function templates of the name (Boost.Cobalt's
+               await_transform of promise_cancellation_base, then of
+               enable_await_deferred): the functions shadowed in the class,
+               the templates joined to them, as when the templates came
+               first */
+            OwnedArray<sema::Function> functions;
+            overload_set(function_or_none(prior.value()), functions);
+            Optional<sema::Declared> head;
+            Optional<sema::Declared> last;
+            for (sema::Function f : functions) {
+                Entity copy = entity_table[f];
+                entity_table.set(copy, &EntityDetails::next_overload, 0);
+                entity_table.set(copy, &EntityDetails::member_templates, 0);
+                entity_table.set(copy, &EntityDetails::using_shadow_of, f);
+                copy.enclosing = scope;
+                const sema::FunctionDeclaration shadow =
+                    new_function(name, scope);
+                entity_table[shadow] = copy;
+                if (!head)
+                    head = shadow;
+                else
+                    entity_table.set(entity_table[last.value()],
+                                     &EntityDetails::next_overload, shadow);
+                last = shadow;
+            }
+            if (head) {
+                const sema::DeclaredDeclaration templates =
+                    new_held_name(name, scope);
+                entity_table.set(entity_table[templates],
+                                 &EntityDetails::using_shadow_of,
+                                 held.value());
+                entity_table.set(entity_table[head.value()],
+                                 &EntityDetails::member_templates,
+                                 templates.index());
+                introduce_member_templates(scope.to_class(),
+                                           function_of(head.value()),
+                                           held.value());
+                entity_table.bind(scope, name, head.value(), true,
+                                  declaration_access);
+            }
         } else if (prior != held) {
             bool poisoned = false;
             if (entity_table[prior.value()].kind == Entity::Kind::Function) {
