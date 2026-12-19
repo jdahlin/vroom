@@ -589,11 +589,11 @@ VPRIV void virbuild_trap(CodegenContext *e)
     virbuild_block_terminate(e, vir::Op::Trap, 0, 0, 0, 0);
 }
 
-/* FLT_ROUNDS from FPCR.RMode, as clang: (fpcr + (1 << 22)) >> 22 & 3 (arm64) */
+/* FLT_ROUNDS from FPCR.RMode, as clang (x86-64: the x87 control word's, below): (fpcr + (1 << 22)) >> 22 & 3 (arm64) */
 VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e)
 {
     if (CODEGEN_IS_X64(e->compile_context))
-        virbuild_fail(e, VIRBUILD_FAILURE(emitter_error));
+        return virbuild_flt_rounds_x87(e);
     uint32_t x =
         virbuild_insn_append(e, vir::Op::Fpcontrol, vir::Type::I64, 0, 0, 0, 0);
     x = virbuild_insn_append(

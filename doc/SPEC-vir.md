@@ -560,7 +560,8 @@ result), `toint` (a signed integer of 2, 4 or 8 bytes, bits 8-11 of `c`, the
 widths LLVM picks so that an out-of-range value gives clang's: a signed char or
 short as 16 bits, an unsigned one as 32, an unsigned int as 64; `b` 16 bytes of
 scratch for the control word), `compare` (`i32` 0 or 1, fcmp's condition in
-bits 8-11) and `test` (`*a != 0`, a NaN true).  An unsigned 64-bit conversion
+bits 8-11), `test` (`*a != 0`, a NaN true) and `controlword` (the `i32` x87
+control word, `__builtin_flt_rounds`' on x86-64; `a` and `b` 16 bytes of scratch).  An unsigned 64-bit conversion
 is the builder's: from 2^63 up less 2^63 and the top bit set after, and to x87
 2^64 added back when `fild` took the top bit as a sign.  Negation and `fabs`
 change bit 15 of the high word.  It reads and writes memory (R, W), so it

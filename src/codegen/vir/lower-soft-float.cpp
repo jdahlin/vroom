@@ -1057,4 +1057,31 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
         return quad_object(e, quad_call(e, helper, quad_type(), at, x));
     }
 }
+
+/* FLT_ROUNDS on x86-64 as clang: the x87 control word's rounding control
+   (bits 10-11: 0 nearest, 1 down, 2 up, 3 zero) as <stdlib>'s 1, 3, 2, 0,
+   (0x2d >> ((cw & 0xc00) >> 9)) & 3 */
+VPRIV CodegenValue virbuild_flt_rounds_x87(CodegenContext *e)
+{
+    int scratch = x87_object_new(e);
+    uint32_t at = address_of(e, scratch);
+    uint32_t x = x87_insn(e, vir::Type::I32, at, at,
+                          vir::x87_operand(vir::X87Op::ControlWord));
+    virbuild_tfree(e, scratch);
+    x = virbuild_insn_append(
+        e, vir::Op::And, vir::Type::I32, 0, x,
+        virbuild_constant_integer(e, vir::Type::I32, 0xc00), 0);
+    x = virbuild_insn_append(e, vir::Op::Lshr, vir::Type::I32, 0, x,
+                             virbuild_constant_integer(e, vir::Type::I32, 9),
+                             0);
+    x = virbuild_insn_append(e, vir::Op::Lshr, vir::Type::I32, 0,
+                             virbuild_constant_integer(e, vir::Type::I32, 0x2d),
+                             x, 0);
+    x = virbuild_insn_append(e, vir::Op::And, vir::Type::I32, 0, x,
+                             virbuild_constant_integer(e, vir::Type::I32, 3),
+                             0);
+    int r = virbuild_treg(e);
+    virbuild_register_write(e, r, x);
+    return register_value(r);
+}
 } // namespace codegen

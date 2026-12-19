@@ -1,6 +1,6 @@
 /* __builtin_flt_rounds (FLT_ROUNDS) reads the current rounding mode, it is
  * not the constant 1: each FPCR.RMode gives C's value (CPython's floatobject.c).
- * arm64 only: the x86-64 and wasm lowerings are not checked here. */
+ * arm64 reads FPCR, x86-64 the x87 control word's rounding control. */
 #include <float.h>
 #include <stdio.h>
 
@@ -16,6 +16,22 @@ int main(void)
 		int r = FLT_ROUNDS;
 		set_fpcr(saved);
 		printf("rmode %lu: %d\n", rm, r);	/* 1 0 2 3 */
+	}
+	printf("default: %d\n", __builtin_flt_rounds());
+	return 0;
+}
+#elif defined(__x86_64__)
+static unsigned short get_cw(void) { unsigned short v; __asm__ volatile("fnstcw %0" : "=m"(v)); return v; }
+static void set_cw(unsigned short v) { __asm__ volatile("fldcw %0" : : "m"(v)); }
+
+int main(void)
+{
+	unsigned short saved = get_cw();
+	for (unsigned rc = 0; rc < 4; rc++) {
+		set_cw((unsigned short)((saved & ~0xc00u) | rc << 10));
+		int r = FLT_ROUNDS;
+		set_cw(saved);
+		printf("rc %u: %d\n", rc, r);	/* 1 3 2 0 */
 	}
 	printf("default: %d\n", __builtin_flt_rounds());
 	return 0;

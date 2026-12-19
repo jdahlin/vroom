@@ -396,6 +396,10 @@ void x64_vir_x87_lower(X64VirContext *context, const vir::Insn *i, int d, int a,
         x64_record_emit_memory(e, X64OpLd, width, d, &integer, false);
         return;
     }
+    case vir::X87Op::ControlWord:
+        x64_x87(e, X64X87Stcw, &ma, 2);
+        x64_record_emit_memory(e, X64OpLd, 2, d, &ma, false);
+        return;
     case vir::X87Op::Compare:
     case vir::X87Op::Test: {
         /* fucomip compares st0 with st1: st0 is the left of the comparison

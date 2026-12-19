@@ -269,6 +269,8 @@ enum class X87Op : uint8_t {
         9, /* the result: *a truncated to a signed integer of 2, 4 or 8 bytes (bits 8-11; an i32 or i64, zero-extended), b 16 bytes of scratch */
     Compare = 10, /* the i32 result: *a ? *b as fcmp's condition in bits 8-11 */
     Test = 11,    /* the i32 result: *a != 0 (a NaN is true) */
+    ControlWord =
+        12, /* the i32 result: the x87 control word (a: 16 bytes of scratch) */
 };
 /* bit 1 of a group's flags: a result in st(0) (and st(1)), each v128 piece
    one x87 value's 16 bytes (x86-64, 7.6.3) */

@@ -8,6 +8,7 @@ namespace codegen
 {
 /* __builtin_flt_rounds: VIR's only (the direct emitters lower it themselves) */
 VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e);
+VPRIV CodegenValue virbuild_flt_rounds_x87(CodegenContext *e);
 /* arm64's hint and barrier builtins: the instruction word */
 VPRIV void virbuild_hint(CodegenContext *e, uint32_t word);
 
