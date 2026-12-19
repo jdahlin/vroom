@@ -1200,7 +1200,7 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, sema::Function called,
     /* an unscoped enumeration as its underlying integer */
     if (type_table[t.unqualified()].kind == Type::Kind::Enumeration &&
         !scoped_enumeration(t))
-        f = as_enumeration(type_table[t.unqualified()].entity)
+        f = as_enumeration(declared_or_none(type_table[t.unqualified()].entity))
                 ->properties()
                 .underlying;
     if (depends_on_template_parameter(t))
@@ -2035,7 +2035,9 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
     bool bit_int = written.kind == Type::Kind::BitInt;
     FundamentalType f = fundamental_of(call.type);
     if (written.kind == Type::Kind::Enumeration)
-        f = as_enumeration(written.entity)->properties().underlying;
+        f = as_enumeration(declared_or_none(written.entity))
+                ->properties()
+                .underlying;
     unsigned width = 0;
     if (bit_int)
         width = static_cast<unsigned>(written.bound);

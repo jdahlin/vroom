@@ -84,6 +84,13 @@ inline sema::DeclaredDeclaration SemanticAnalysis::new_entity(Entity::Kind kind,
     return {*this, entity_table.make(kind, name, scope)};
 }
 
+inline void SemanticAnalysis::bind_name(sema::Scope scope, uint32_t name,
+                                        sema::Declared e,
+                                        bool by_using_declaration,
+                                        Access using_access)
+{
+    entity_table.bind(scope, name, e, by_using_declaration, using_access);
+}
 inline sema::Scope SemanticAnalysis::scope_at(sema::Declared d) const
 {
     return {sema::indexed, EntityIndex(d)};

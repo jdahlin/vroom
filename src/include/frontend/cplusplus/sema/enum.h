@@ -29,6 +29,8 @@ class Enum
     {
         return id;
     }
+    /* the entity's own handle */
+    Declared declared() const;
     friend bool operator==(Enum a, Enum b)
     {
         return a.id == b.id;
@@ -122,17 +124,29 @@ inline const EnumProperties &Enum::properties() const
     return analysis
         .enum_records[analysis.entity_table[id].details().properties - 1];
 }
+inline void Enum::publish(SemanticAnalysis &analysis,
+                          const EnumProperties &replacement) const
+{
+    uint32_t next = analysis.enum_records.size() + 1;
+    analysis.enum_records.append(replacement);
+    analysis.entity_table.set(analysis.entity_table[id],
+                              &EntityDetails::properties, next);
+}
+inline Declared Enum::declared() const
+{
+    return current_analysis().declared_of(id);
+}
 inline bool Enum::defined() const
 {
-    return current_analysis().entity_table[id].defined;
+    return declared().defined();
 }
 inline QualifiedType Enum::type() const
 {
-    return current_analysis().entity_table[id].type;
+    return declared().type();
 }
 inline Access Enum::access() const
 {
-    return current_analysis().entity_table[id].access;
+    return declared().access();
 }
 } // namespace cplusplus::sema
 

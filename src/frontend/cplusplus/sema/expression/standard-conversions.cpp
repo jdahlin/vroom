@@ -357,14 +357,26 @@ SemanticAnalysis::integral_promotion(const ExpressionMeaning &m) const
     return to;
 }
 
-Optional<sema::Enum> SemanticAnalysis::as_enumeration(EntityIndex e) const
+Optional<sema::Enum> SemanticAnalysis::as_enumeration(sema::Declared d) const
 {
-    if (entity_table[e].kind != Entity::Kind::Enumeration)
+    if (!d.is_enumeration())
         return none_value;
-    /* const_cast: an Enum is a handle that reads the analysis; only its
-       declare, define and abandon write, called from analysis code that is
-       not const */
-    return sema::Enum(sema::indexed, e);
+    return sema::Enum(sema::indexed, d.index());
+}
+
+Optional<sema::Enum>
+SemanticAnalysis::as_enumeration(Optional<sema::Declared> d) const
+{
+    if (!d)
+        return none_value;
+    return as_enumeration(d.value());
+}
+
+Optional<sema::Enum> SemanticAnalysis::as_enumeration(sema::Scope s) const
+{
+    if (s.is_global())
+        return none_value;
+    return as_enumeration(s.declared());
 }
 
 Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
@@ -372,7 +384,7 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
     const struct Type &record = type_table[t.unqualified()];
     if (record.kind != Type::Kind::Enumeration)
         return none_value;
-    return as_enumeration(record.entity);
+    return as_enumeration(declared_or_none(record.entity));
 }
 
 Optional<sema::Enum> SemanticAnalysis::enumeration_of(QualifiedType t) const

@@ -50,6 +50,48 @@ inline bool Declared::names_type() const
     return k == Entity::Kind::TypedefName || k == Entity::Kind::ClassType ||
            k == Entity::Kind::Enumeration;
 }
+inline bool Declared::is_held_name() const
+{
+    return entity().kind == Entity::Kind::None;
+}
+inline bool Declared::is_enumerator() const
+{
+    return entity().kind == Entity::Kind::Enumerator;
+}
+inline bool Declared::is_enumeration() const
+{
+    return entity().kind == Entity::Kind::Enumeration;
+}
+inline bool Declared::is_class() const
+{
+    return entity().kind == Entity::Kind::ClassType;
+}
+inline bool Declared::is_typedef() const
+{
+    return entity().kind == Entity::Kind::TypedefName;
+}
+inline bool Declared::is_namespace() const
+{
+    return entity().kind == Entity::Kind::NamespaceEntity;
+}
+inline bool Declared::is_template() const
+{
+    return entity().kind == Entity::Kind::TemplateEntity;
+}
+inline bool Declared::hides_type_name() const
+{
+    const Entity::Kind k = entity().kind;
+    return k == Entity::Kind::Variable || k == Entity::Kind::Function ||
+           k == Entity::Kind::Enumerator;
+}
+inline Entity::Linkage Declared::linkage_of_name() const
+{
+    return entity().linkage_of_name;
+}
+inline Optional<Declared> Declared::hidden_type() const
+{
+    return current_analysis().declared_or_none(entity().details().hidden_type);
+}
 inline bool Declared::visible_local_class() const
 {
     return cplusplus::visible_local_class(current_analysis().entity_table, id);
@@ -86,15 +128,27 @@ template <typename Handle> inline void Declaring<Handle>::define() const
 {
     this->record().defined = true;
 }
+template <typename Handle>
+inline void Declaring<Handle>::declare_hidden_type(EntityIndex hidden) const
+{
+    writer->entity_table.set(this->record(), &EntityDetails::hidden_type,
+                             hidden);
+}
+template <typename Handle>
+inline void Declaring<Handle>::add_declaration(SyntaxRef node) const
+{
+    writer->entity_table.add_declaration(this->id, node);
+}
+template <typename Handle>
+inline void Declaring<Handle>::bind_in(Scope scope) const
+{
+    writer->entity_table.bind(scope.index(), this->name(), this->id);
+}
 
 inline void
 DeclaredDeclaration::declare_held_because(const char *subclause) const
 {
     writer->entity_table.set(record(), &EntityDetails::held_because, subclause);
-}
-inline void DeclaredDeclaration::declare_hidden_type(EntityIndex hidden) const
-{
-    writer->entity_table.set(record(), &EntityDetails::hidden_type, hidden);
 }
 inline void DeclaredDeclaration::declare_next_overload(EntityIndex next) const
 {
@@ -134,14 +188,6 @@ inline void DeclaredDeclaration::declare_automatic(bool automatic) const
 inline void DeclaredDeclaration::declare_c_language_linkage() const
 {
     writer->entity_table.give_c_linkage(id);
-}
-inline void DeclaredDeclaration::add_declaration(SyntaxRef node) const
-{
-    writer->entity_table.add_declaration(id, node);
-}
-inline void DeclaredDeclaration::bind_in(Scope scope) const
-{
-    writer->entity_table.bind(scope.index(), name(), id);
 }
 inline void DeclaredDeclaration::declare_held_by_template() const
 {

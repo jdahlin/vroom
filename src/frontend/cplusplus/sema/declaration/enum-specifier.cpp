@@ -71,7 +71,8 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
        followed by the name of an enumerator" would be a false error) */
     if (r != AnalysisResult::WellFormed && type &&
         type_table[type].kind == Type::Kind::Enumeration) {
-        auto enumeration = as_enumeration(type_table[type].entity).value();
+        auto enumeration =
+            as_enumeration(declared_or_none(type_table[type].entity)).value();
         if (!enumeration.defined())
             enumeration.abandon(*this);
     }
@@ -308,18 +309,17 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                enumerators or functions (which hide it); a class, namespace,
                template or alias of that name makes the program ill-formed
                (a typedef-name naming this enumeration is [dcl.typedef]'s) */
-            Entity::Kind other = entity_table[prior.other_entity.value()].kind;
+            const sema::Declared other = prior.other_entity.value();
             /* (the name of an earlier declaration that was ill-formed:
                this one is judged with that error already made) */
-            if (opaque && other == Entity::Kind::None)
+            if (opaque && other.is_held_name())
                 return ill_formed_at_token(name_at,
                                            "each redeclaration of an "
                                            "enumeration shall have the same "
                                            "enum-key and underlying type",
                                            "dcl.enum");
-            if (other != Entity::Kind::ClassType &&
-                other != Entity::Kind::NamespaceEntity &&
-                other != Entity::Kind::TemplateEntity)
+            if (!other.is_class() && !other.is_namespace() &&
+                !other.is_template())
                 return not_supported_because(
                     n, "basic.scope.declarative",
                     "an enum definition whose name is a typedef-name or "
@@ -701,8 +701,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
         bool complete_scope =
             !q.entity.is_global() &&
             (is_namespace(declared_or_none(q.entity)) ||
-             (entity_table[q.entity].kind == Entity::Kind::ClassType &&
-              entity_table[q.entity].defined &&
+             (q.entity.class_scope() && q.entity.declared().defined() &&
               !class_defined_with_errors(q.entity.to_class())));
         if (!found.ambiguous && !found.unknown && !found.entity &&
             !found.unknown_entity && complete_scope && !instantiation_depth &&

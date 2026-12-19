@@ -39,6 +39,7 @@ class DependentWrittenDeclaration;
 class Enumeration;
 class EnumerationDeclaration;
 class Enumerator;
+class EnumeratorDeclaration;
 class Field;
 class Function;
 class FunctionDeclaration;
@@ -110,6 +111,9 @@ class DependentEntity : public Node
     }
 };
 
+/* [basic.link]/2 */
+using Linkage = Entity::Linkage;
+
 /* what every declared entity has */
 class Declared : public Node
 {
@@ -146,6 +150,22 @@ class Declared : public Node
     /* [dcl.typedef]/1: a typedef-name, class or enumeration: what a type is
        named by */
     bool names_type() const;
+    /* what kind of declaration it is */
+    bool is_held_name() const;
+    bool is_enumerator() const;
+    bool is_enumeration() const;
+    bool is_class() const;
+    bool is_typedef() const;
+    bool is_namespace() const;
+    bool is_template() const;
+    /* [basic.scope.hiding]/2: a variable, function or enumerator: what
+       hides a class or enumeration name declared with it */
+    bool hides_type_name() const;
+    /* [basic.link]/2 */
+    Entity::Linkage linkage_of_name() const;
+    /* the class or enumeration this variable, function or enumerator
+       hides ([basic.scope.hiding]/2), none if it hides none */
+    Optional<Declared> hidden_type() const;
 
   protected:
     using Node::Node;
@@ -167,6 +187,13 @@ template <typename Handle> class Declaring : public Handle
     void declare_access(Access declared) const;
     void declare_linkage(Entity::Linkage declared) const;
     void define() const;
+    /* the class or enumeration a friend, block or enumerator declaration
+       hides ([basic.scope.hiding]/2) */
+    void declare_hidden_type(EntityIndex hidden) const;
+    /* one more declaration of it, at NODE */
+    void add_declaration(SyntaxRef node) const;
+    /* its name bound in SCOPE (the scope's one binding of the name) */
+    void bind_in(Scope scope) const;
 
   protected:
     Declaring(SemanticAnalysis &context, EntityIndex made)
@@ -185,8 +212,7 @@ class DeclaredDeclaration : public Declaring<Declared>
     void declare_held_because(const char *subclause) const;
     /* a name that member function templates hold: no entity of its own */
     void declare_held_by_template() const;
-    /* the entity a friend or block declaration hides, and its overload set */
-    void declare_hidden_type(EntityIndex hidden) const;
+    /* the overload set of a friend or block declaration's entity */
     void declare_next_overload(EntityIndex next) const;
     /* [basic.link]/4.3 */
     void declare_unnamed_type_linkage(bool unnamed) const;
@@ -201,10 +227,6 @@ class DeclaredDeclaration : public Declaring<Declared>
     void declare_automatic(bool automatic) const;
     /* [dcl.link]/5 */
     void declare_c_language_linkage() const;
-    /* one more declaration of it, at NODE */
-    void add_declaration(SyntaxRef node) const;
-    /* its name bound in SCOPE (the scope's one binding of the name) */
-    void bind_in(Scope scope) const;
 
   private:
     friend class cplusplus::SemanticAnalysis;

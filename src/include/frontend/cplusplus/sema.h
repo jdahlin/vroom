@@ -3282,6 +3282,10 @@ class SemanticAnalysis
     sema::FunctionDeclaration declaration_of(sema::Function f);
     sema::DeclaredDeclaration declaration_of(sema::Declared d);
     sema::ScopeDeclaration declaration_of(sema::Scope s);
+    /* e's name bound in scope (by a using-declaration with its access) */
+    void bind_name(sema::Scope scope, uint32_t name, sema::Declared e,
+                   bool by_using_declaration = false,
+                   Access using_access = Access::Public);
     sema::DeclaredDeclaration new_held_name(uint32_t name, sema::Scope scope);
     /* an entity of KIND, made in SCOPE, its facts recorded through the handle */
     sema::DeclaredDeclaration new_entity(Entity::Kind kind, uint32_t name,
@@ -3344,6 +3348,9 @@ class SemanticAnalysis
                                                         sema::Scope scope);
     sema::DependentWrittenDeclaration new_dependent_written(uint32_t name,
                                                             sema::Scope scope);
+    sema::EnumeratorDeclaration new_enumerator(uint32_t name,
+                                               sema::Scope scope);
+    sema::EnumeratorDeclaration declaration_of(sema::Enumerator e);
     Optional<sema::Enumerator> as_enumerator(EntityIndex e) const;
     sema::Enumerator enumerator_of(EntityIndex e) const;
     Optional<sema::StructuredBinding>
@@ -3428,8 +3435,11 @@ class SemanticAnalysis
     sema::Class class_of(QualifiedType t) const;
     /* class_or_none of the entity of type t: none when it has none */
     Optional<sema::Class> class_or_none(QualifiedType t) const;
-    /* e as an enumeration, none if it is no enumeration */
-    Optional<sema::Enum> as_enumeration(EntityIndex e) const;
+    /* d as an enumeration, none if it is no enumeration (a scope: none for
+       the global namespace) */
+    Optional<sema::Enum> as_enumeration(sema::Declared d) const;
+    Optional<sema::Enum> as_enumeration(Optional<sema::Declared> d) const;
+    Optional<sema::Enum> as_enumeration(sema::Scope s) const;
     /* the enumeration t is the type of, complete or not */
     Optional<sema::Enum> as_enumeration(QualifiedType t) const;
     /* the enumeration t, none if t is no complete enumeration */

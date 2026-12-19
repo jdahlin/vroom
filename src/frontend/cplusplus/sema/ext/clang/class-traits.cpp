@@ -1249,8 +1249,8 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
         y.kind == Type::Kind::Enumeration) {
         require_complete(declared_or_none(x.entity));
         require_complete(declared_or_none(y.entity));
-        return as_enumeration(x.entity)->underlying() ==
-               as_enumeration(y.entity)->underlying();
+        return as_enumeration(declared_or_none(x.entity))->underlying() ==
+               as_enumeration(declared_or_none(y.entity))->underlying();
     }
     if (x.kind != Type::Kind::ClassType || y.kind != Type::Kind::ClassType)
         return false;

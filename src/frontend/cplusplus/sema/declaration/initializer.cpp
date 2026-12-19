@@ -1712,7 +1712,8 @@ AnalysisResult SemanticAnalysis::scalar_list_initialization(
             return initialize_with(list, e, type,
                                    initialization_form(direct, true))
                 .into(result);
-        const EnumProperties &en = as_enumeration(target.entity)->properties();
+        const EnumProperties &en =
+            as_enumeration(declared_or_none(target.entity))->properties();
         if (!direct || !en.fixed_underlying ||
             en.underlying == FundamentalType::None)
             return initialize_with(list, e, type,
