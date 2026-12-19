@@ -4286,11 +4286,10 @@ AnalysisResult SemanticAnalysis::template_call(
             /* a non-template function: [dcl.fct.def.delete]/2 "If a
                function is overloaded, it is referenced only if the
                function is selected by overload resolution." */
-            EntityIndex c = index_of(candidates[chosen].function);
-            VTRY_SET(r, deleted_use(name, function_of(c)));
-            r = with_value(overloaded_callee, name, [&] {
-                return named_entity(name, declared_of(c), f);
-            });
+            sema::Function c = candidates[chosen].function.value();
+            VTRY_SET(r, deleted_use(name, c));
+            r = with_value(overloaded_callee, name,
+                           [&] { return named_entity(name, c, f); });
             return r;
         }
         const struct FunctionTemplate ft =
