@@ -289,7 +289,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
-    for (auto f = u.index() + 1; f.index() < entity_table.size(); f++) {
+    for (sema::Declared f : declared_after(u)) {
         const Entity &member = entity_table[f];
         if (member.enclosing == u && member.kind == Entity::Kind::Variable &&
             !member.nonstatic_member)
@@ -4694,7 +4694,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                          index_of(introduced));
         entity_table.set(entity_table[*e], &EntityDetails::member_templates,
                          index_of(templates));
-        entity_table.bind(c, name, e->index());
+        entity_table.bind(c, name, *e);
         /* the member function templates of the base's name */
         if (introduced && entity_table[*introduced].details().member_templates)
             introduce_member_templates(
@@ -5540,7 +5540,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                         .as<SemanticNode::Kind::BindReference>()
                         .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
-            const Entity &r2 = entity_table[semantics[bound].entity_a()];
+            const Entity &r2 = entity_table[semantics[bound].declared_a()];
             if (((r2.kind == Entity::Kind::Variable && !r2.automatic &&
                   !r2.c11_thread_local) ||
                  r2.kind == Entity::Kind::Function) &&

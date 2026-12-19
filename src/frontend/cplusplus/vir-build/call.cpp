@@ -13,7 +13,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     if (call_node.object() && !call_node.virtual_call() &&
         call_node.arguments_count() == 1 &&
         node(call_node.callee()).kind == SemanticNode::Kind::Entity &&
-        a.entity_table[node(call_node.callee()).entity_a()].trivial) {
+        a.entity_table[node(call_node.callee()).declared_a()].trivial) {
         SemanticIndex item = a.semantics.nodes(call_node.arguments_first())[0];
         Value from;
         if (call_node.right_first())
@@ -48,7 +48,8 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
             ConversionKind::FunctionToPointer)
         named = node(named).as<SemanticNode::Kind::Conversion>().operand();
     if (node(named).kind != SemanticNode::Kind::Entity ||
-        a.entity_table[node(named).entity_a()].kind != Entity::Kind::Function) {
+        a.entity_table[node(named).declared_a()].kind !=
+            Entity::Kind::Function) {
         if (call_node.object())
             return refused("a member call through a pointer");
         /* [expr.call]/1: a prvalue of function pointer type, evaluated
@@ -77,7 +78,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         return call_symbol(callee, function_type,
                            record(function_type).non_throwing, {}, items, into);
     }
-    EntityIndex e = node(named).entity_a();
+    sema::Declared e = node(named).declared_a();
     const Entity &f = a.entity_table[e];
     if (f.kind != Entity::Kind::Function || f.immediate) {
         /* [expr.const]/13: an immediate invocation is its value */
@@ -113,7 +114,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         Name called = {.text = called_name.data(),
                        .length = called_name.size()};
         if (called == "_setjmp" || called == "setjmp") {
-            SymbolIndex setjmp_symbol = r.unit.symbol_of(a.declared_of(e));
+            SymbolIndex setjmp_symbol = r.unit.symbol_of(e);
             if (call_node.arguments_count() != 1 || !setjmp_symbol)
                 return refused("a setjmp of another form");
             NodeList passed = a.semantics.nodes(call_node.arguments_first());
@@ -366,7 +367,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         }
     }
     if (!symbol)
-        symbol = r.unit.symbol_of(a.declared_of(e));
+        symbol = r.unit.symbol_of(e);
     if (!symbol)
         return refused("a callee without a symbol");
     /* [expr.call]/7: the object argument and the arguments are

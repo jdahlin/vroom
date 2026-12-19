@@ -90,7 +90,7 @@ CEmitter::DataAddress CEmitter::extended_member_data(sema::Declared e,
     int64_t offset = 0;
     for (SemanticIndex p = n.children()[0]; p != whole;
          p = node(p).children()[0]) {
-        EntityIndex member = node(p).entity_b();
+        sema::Declared member = node(p).declared_b();
         if (is_reference(analysis.entity_table[member].type)) {
             fail("a reference member of an extended temporary", n.at);
             return {};

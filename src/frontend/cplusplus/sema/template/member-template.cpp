@@ -249,32 +249,35 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
        overloads; a non-template member of the name too ([temp.mem]/2):
        the first of its chain keeps the templates' held name
        (entity::member_templates), and a call weighs them together */
-    EntityIndex prior = {};
+    Optional<sema::Declared> prior;
     if (!constructor)
-        prior = entity_table.find(c, name);
-    if (prior && entity_table[prior].enclosing == c &&
-        entity_table[prior].kind == Entity::Kind::Function &&
-        entity_table[prior].special == Entity::SpecialMember::None) {
-        EntityIndex head2 = prior;
-        prior = entity_table[head2].details().member_templates;
+        prior = declared_or_none(entity_table.find(c, name));
+    if (prior && entity_table[prior.value()].enclosing == c &&
+        entity_table[prior.value()].kind == Entity::Kind::Function &&
+        entity_table[prior.value()].special == Entity::SpecialMember::None) {
+        const sema::Declared head2 = prior.value();
+        prior =
+            declared_or_none(entity_table[head2].details().member_templates);
         if (!prior) {
             prior = make_held_name(name, c);
             entity_table.set(entity_table[head2],
-                             &EntityDetails::member_templates, prior);
+                             &EntityDetails::member_templates, prior.value());
         }
-    } else if (prior && entity_table[prior].enclosing != c) {
+    } else if (prior && entity_table[prior.value()].enclosing != c) {
         /* [namespace.udecl]/15, [temp.mem]/2: a name a using-declaration
            brought from a base class into c; shadow it in c so c's own
            member function templates join the overload set without mutating
            the base's bindings */
-        if (entity_table[prior].kind == Entity::Kind::Function &&
-            entity_table[prior].special == Entity::SpecialMember::None) {
-            Entity copy = entity_table[prior];
+        if (entity_table[prior.value()].kind == Entity::Kind::Function &&
+            entity_table[prior.value()].special ==
+                Entity::SpecialMember::None) {
+            Entity copy = entity_table[prior.value()];
             entity_table.set(copy, &EntityDetails::next_overload, 0);
-            entity_table.set(copy, &EntityDetails::using_shadow_of, prior);
+            entity_table.set(copy, &EntityDetails::using_shadow_of,
+                             prior.value());
             const sema::FunctionDeclaration shadow =
                 new_function(name, copy.enclosing);
-            EntityIndex held = make_held_name(name, c);
+            const sema::Declared held = make_held_name(name, c);
             entity_table.set(entity_table[held],
                              &EntityDetails::using_shadow_of,
                              copy.details().member_templates);
@@ -283,10 +286,11 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             /* each of the base's overloads, not only the first */
             OwnedArray<sema::Function> rest;
             overload_set(
-                function_or_none(entity_table[prior].details().next_overload),
+                function_or_none(
+                    entity_table[prior.value()].details().next_overload),
                 rest);
-            EntityIndex last = shadow;
-            for (EntityIndex introduced : rest) {
+            sema::Declared last = shadow;
+            for (sema::Function introduced : rest) {
                 Entity other = entity_table[introduced];
                 entity_table.set(other, &EntityDetails::next_overload, 0);
                 entity_table.set(other, &EntityDetails::using_shadow_of,
@@ -300,10 +304,10 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             }
             entity_table.bind(c, name, shadow);
             prior = held;
-        } else if (member_function_template_of(declared_or_none(prior))) {
-            EntityIndex held = make_held_name(name, c);
+        } else if (member_function_template_of(prior)) {
+            const sema::Declared held = make_held_name(name, c);
             entity_table.set(entity_table[held],
-                             &EntityDetails::using_shadow_of, prior);
+                             &EntityDetails::using_shadow_of, prior.value());
             entity_table.bind(c, name, held);
             prior = held;
         } else {
@@ -311,7 +315,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
                                          "a member template whose name was "
                                          "brought in from another class");
         }
-    } else if (prior && !member_function_template_of(declared_or_none(prior))) {
+    } else if (prior && !member_function_template_of(prior)) {
         /* [temp.mem]/8: a conversion function template beside a
            non-template conversion function (or a member of another kind):
            the best conversion function among them ([over.match.conv]) is
@@ -327,7 +331,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
            overloaded if any of them is a static member function template
            declaration" (judged when the return types are the same too) */
         OwnedArray<TemplateRef> group;
-        function_template_overloads(declared_or_none(prior), group);
+        function_template_overloads(prior, group);
         for (TemplateRef g : group) {
             const FunctionTemplate f = function_templates[g];
             if (entity_table[f.entity].explicit_object != explicit_object &&
@@ -402,15 +406,17 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
         t.special = Entity::SpecialMember::Constructor;
         t.explicit_ = s.explicit_;
         t.explicit_dependent = s.explicit_dependent;
-        prior = entity_table[c].details().constructor_templates;
+        prior =
+            declared_or_none(entity_table[c].details().constructor_templates);
         if (!prior) {
             prior = make_held_name(name, c);
             entity_table.set(entity_table[c],
-                             &EntityDetails::constructor_templates, prior);
+                             &EntityDetails::constructor_templates,
+                             prior.value());
         }
     }
     if (prior) {
-        record.name = prior;
+        record.name = index_of(prior);
         new_template(record);
     } else {
         hold_template_name(record, name, c);
@@ -594,19 +600,19 @@ void SemanticAnalysis::introduce_member_templates(sema::Class c,
                                                   sema::Function head,
                                                   sema::Declared from)
 {
-    EntityIndex held = entity_table[head].details().member_templates;
+    Optional<sema::Declared> held =
+        declared_or_none(entity_table[head].details().member_templates);
     if (!held) {
-        held =
-            entity_table.make(Entity::Kind::None, entity_table[head].name, c);
-        entity_table[held].held_by_template = true;
+        held = new_held_name(entity_table[head].name, c);
+        entity_table[held.value()].held_by_template = true;
         entity_table.set(entity_table[head], &EntityDetails::member_templates,
-                         held);
+                         held.value());
     }
     for (size_t i = 0, k = function_templates.size(); i < k; i++)
         if (function_templates.at_index(i).name == from &&
             !function_templates.at_index(i).unusable) {
             FunctionTemplate copy = function_templates.at_index(i);
-            copy.name = held;
+            copy.name = index_of(held);
             new_template(copy);
         }
 }

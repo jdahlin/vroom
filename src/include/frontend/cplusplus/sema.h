@@ -101,7 +101,9 @@ struct NodeSlot {
     }
 };
 
-/* an entity_index kept in a field that holds other things too */
+/* an entity_index kept in a field that holds other things too: the core
+   under SemanticAnalysis::declared_in_field and the node's typed accessors,
+   which are what sema reads */
 inline EntityIndex entity_index_in(uint64_t field)
 {
     return EntityIndex{static_cast<uint32_t>(field)};
@@ -223,6 +225,31 @@ struct Type {
     /* class, enumeration: the entity; pointer to member: the class's (0
        for a dependent class, whose type is bound) */
     EntityIndex entity = 0;
+    /* placeholder: how it is spelled, and what it is constrained by or
+       names ([dcl.spec.auto]/1, [dcl.type.class.deduct]).  The type table
+       keeps both in `entity`: the form in the low two bits, the number
+       above them; nothing outside these two functions reads them apart */
+    enum class PlaceholderForm : uint32_t {
+        Auto = 1,
+        DecltypeAuto = 2,
+        ClassTemplate = 3,
+    };
+    struct PlaceholderParts {
+        PlaceholderForm form;
+        /* the concept's slot among the placeholder constraints (0: none),
+           or the entity number of the class template named */
+        uint32_t number;
+    };
+    static EntityIndex placeholder_entity(PlaceholderParts parts)
+    {
+        return EntityIndex{parts.number << 2 |
+                           static_cast<uint32_t>(parts.form)};
+    }
+    PlaceholderParts placeholder() const
+    {
+        return {.form = static_cast<PlaceholderForm>(entity.index() & 3),
+                .number = entity.index() >> 2};
+    }
     /* [ext:clang_matrix_type] matrix: the non-type template-parameter the
        columns are (entity is the rows'), or 0 */
     EntityIndex second_entity;
@@ -1445,6 +1472,7 @@ struct Entity {
 } // namespace cplusplus
 
 #include "frontend/cplusplus/sema/declared-type.h"
+#include "frontend/cplusplus/sema/field-type.h"
 
 namespace cplusplus
 {
@@ -1531,6 +1559,13 @@ class Entities
     void bind(EntityIndex scope, uint32_t name, EntityIndex e,
               bool by_using_declaration = false,
               Access using_access = Access::Public);
+    void bind(sema::Scope scope, uint32_t name, sema::Declared e,
+              bool by_using_declaration = false,
+              Access using_access = Access::Public)
+    {
+        bind(EntityIndex(scope), name, EntityIndex(e), by_using_declaration,
+             using_access);
+    }
     /* whether the name is bound in the scope by a using-declaration
        ([namespace.udecl]) and not declared there */
     bool bound_by_using(EntityIndex scope, uint32_t name) const;
@@ -2100,7 +2135,8 @@ struct ConstantValue {
         Floating,
         LongDouble,
         /* [basic.compound]/3: a null pointer value, or an object's address
-           and an offset in it: designator is the entity, offset bytes */
+           and an offset in it: offset bytes, the object found through its
+       serial (stamp); designator stays none */
         Pointer,
         /* a glvalue: the object it designates, as pointer */
         Lvalue,
@@ -2110,23 +2146,25 @@ struct ConstantValue {
         ClassObject,
         UnionObject,
         /* [basic.compound]/1.8: a pointer to a member: designator is the
-           member, 0 for the null member pointer value */
+           member, none for the null member pointer value */
         MemberPointer,
     };
 
     /* (first, and the one-byte members last: 64 bytes, not 96) */
     common::UInt128 integer = 0;
     double floating = 0;
-    /* pointer and lvalue: the byte offset in the entity designated, and
-       that entity, 0 for a null pointer */
+    /* pointer and lvalue: the byte offset in the object designated.
+       designator: the class of a class_object or union_object, the member
+       (a field or a function) of a member_pointer, none for the null member
+       pointer value; no other kind sets it */
     uint64_t offset = 0;
-    EntityIndex designator = 0;
+    Optional<sema::Declared> designator;
     /* array, class_object, union_object: the values of the elements or
        members are elements[first .. first + count); union_object: count 1,
        member the active member, first its slot among those of all the
        members, elements[base .. base + extent) */
     uint32_t first = 0, count = 0;
-    EntityIndex member = 0;
+    Optional<sema::Field> member;
     /* pointer to an element of an array ([basic.compound]/3, [expr.add]/4):
        the array's elements are elements[base .. base + extent), offset the
        index of the element pointed to (extent: one past the last), first
@@ -2509,6 +2547,18 @@ class SemanticNode
     sema::Variable variable_a() const;
     sema::Function function_a() const;
     sema::Function function_b() const;
+    sema::Field field_a() const;
+    sema::Class class_a() const;
+    sema::Class class_b() const;
+    sema::Field field_b() const;
+    /* the same where the slot may be empty (entity 0) or another kind */
+    Optional<sema::Declared> declared_or_none_a() const;
+    Optional<sema::Declared> declared_or_none_b() const;
+    Optional<sema::Function> function_or_none_a() const;
+    Optional<sema::Function> function_or_none_b() const;
+    Optional<sema::Variable> variable_or_none_a() const;
+    Optional<sema::Field> field_or_none_a() const;
+    Optional<sema::Field> field_or_none_b() const;
     void set_entity_a(EntityIndex e)
     {
         check_payload(kind == Kind::None || holds_entity_a());
@@ -3181,6 +3231,16 @@ class SemanticAnalysis
     Optional<sema::Field> field_or_none(EntityIndex e) const;
     Optional<sema::TemplateName> template_name_or_none(EntityIndex e) const;
     Optional<sema::Declared> declared_or_none(EntityIndex e) const;
+    /* the entity a field holds (a NodeSlot's or a value's bits): none for 0 */
+    Optional<sema::Declared> declared_in_field(uint64_t field) const
+    {
+        return declared_or_none(entity_index_in(field));
+    }
+    /* ... which is known to hold one */
+    sema::Declared declared_of_field(uint64_t field) const
+    {
+        return declared_of(entity_index_in(field));
+    }
     /* the entity made number n, in the order the table holds them */
     Optional<sema::Declared> declared_numbered(size_t n) const
     {
@@ -3227,14 +3287,10 @@ class SemanticAnalysis
     sema::DeclaredDeclaration new_entity(Entity::Kind kind, uint32_t name,
                                          sema::Scope scope);
     /* the entity with C language linkage of that name and kind, 0 if none */
-    EntityIndex c_linkage_entity(uint32_t name, Entity::Kind kind) const
+    Optional<sema::Declared> c_linkage_entity(uint32_t name,
+                                              Entity::Kind kind) const
     {
-        return entity_table.find_c_linkage(name, kind);
-    }
-    /* how many entities the table holds (entities are numbered from 0) */
-    uint32_t entity_count() const
-    {
-        return entity_table.size();
+        return declared_or_none(entity_table.find_c_linkage(name, kind));
     }
     /* the entities created from a point on (a class's members declared since
        its body began): a mark, how many came after it, the i'th of them */
@@ -3253,11 +3309,78 @@ class SemanticAnalysis
     {
         return declared_of(EntityIndex{mark.first + i});
     }
+    /* whether any entity was created since the mark, whether d was */
+    bool entities_created_after(EntityMark mark) const
+    {
+        return entity_table.size() != mark.first;
+    }
+    bool created_since(EntityMark mark, sema::Declared d) const
+    {
+        return d.index().index() >= mark.first;
+    }
     /* the mark just after class c: what was created after it, its members
        included */
     EntityMark entity_mark_after(sema::Class c) const
     {
         return EntityMark{c.index().index() + 1};
+    }
+    /* the entities of numbers first, first + 1, ... up to the table's end as
+       it is when each is reached (entities made in the loop are visited) */
+    class DeclaredRange
+    {
+      public:
+        class Iterator
+        {
+          public:
+            sema::Declared operator*() const
+            {
+                return analysis->declared_numbered(number).value();
+            }
+            Iterator &operator++()
+            {
+                number++;
+                return *this;
+            }
+            bool operator!=(const Iterator &) const
+            {
+                return number < analysis->entity_table.size();
+            }
+
+          private:
+            friend class DeclaredRange;
+            const SemanticAnalysis *analysis;
+            uint32_t number;
+            Iterator(const SemanticAnalysis *a, uint32_t n)
+                : analysis(a), number(n)
+            {
+            }
+        };
+        Iterator begin() const
+        {
+            return Iterator(analysis, first);
+        }
+        Iterator end() const
+        {
+            return Iterator(analysis, first);
+        }
+
+      private:
+        friend class SemanticAnalysis;
+        const SemanticAnalysis *analysis;
+        uint32_t first;
+        DeclaredRange(const SemanticAnalysis *a, uint32_t f)
+            : analysis(a), first(f)
+        {
+        }
+    };
+    DeclaredRange declared_from(uint32_t first_number) const
+    {
+        return DeclaredRange(this, first_number);
+    }
+    DeclaredRange declared_after(sema::Declared d) const
+    {
+        const EntityIndex e = d;
+        return DeclaredRange(this, e.index() + 1);
     }
     sema::VariableDeclaration new_variable(uint32_t name, sema::Scope scope);
     sema::TypedefDeclaration new_typedef(uint32_t name, sema::Scope scope);
@@ -3316,6 +3439,8 @@ class SemanticAnalysis
     {
         return {sema::indexed, e};
     }
+    /* the scope a class or namespace entity is */
+    sema::Scope scope_at(sema::Declared d) const;
     /* the scope e is, none for no entity */
     Optional<sema::Scope> optional_scope(EntityIndex e) const
     {
@@ -3368,6 +3493,8 @@ class SemanticAnalysis
     Optional<sema::Class> class_or_none(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */
     Optional<sema::Enum> as_enumeration(EntityIndex e) const;
+    Optional<sema::Enum> as_enumeration(sema::Declared d) const;
+    Optional<sema::Enum> as_enumeration(Optional<sema::Declared> d) const;
     /* the enumeration t is the type of, complete or not */
     Optional<sema::Enum> as_enumeration(QualifiedType t) const;
     /* the enumeration t, none if t is no complete enumeration */
@@ -4498,7 +4625,7 @@ class SemanticAnalysis
        refused */
     void note_held(sema::Declared e);
     void note_unknown_scope(sema::Scope scope);
-    EntityIndex make_held_name(uint32_t name, sema::Scope scope);
+    sema::DeclaredDeclaration make_held_name(uint32_t name, sema::Scope scope);
     bool declared_by(sema::Declared e, SyntaxRef node) const;
     AnalysisResult declare_local(SyntaxRef declaration, TokenIndex id,
                                  Entity::Kind kind, QualifiedType type,
@@ -4507,7 +4634,7 @@ class SemanticAnalysis
     /* [basic.lookup.unqual]/1: the entity an unqualified name finds from
        the current scope out, 0 if none or if what it finds is not one
        entity analysis has (lookup_unqualified says which) */
-    EntityIndex lookup(uint32_t name) const;
+    Optional<sema::Declared> lookup(uint32_t name) const;
     /* ---- name lookup ([basic.lookup], basic/name-lookup.cpp) ---- */
     /* which declarations a lookup considers */
     /* what a lookup found */
@@ -4707,8 +4834,7 @@ class SemanticAnalysis
        elaborated_scanned */
     mutable OwnedArray<uint32_t> elaborated_first;
     mutable TokenIndex elaborated_scanned{1u};
-    void found_also(LookupResult &r, sema::Declared e,
-                    Optional<sema::Declared> in_declared) const;
+    void found_also(LookupResult &r, sema::Declared e, sema::Scope in) const;
     /* [basic.lookup.argdep]: the functions named name in the namespaces
        associated with arguments of these types, added to found (each
        once); false if one of those namespaces has a declaration of the
@@ -4958,9 +5084,10 @@ class SemanticAnalysis
     Optional<sema::Function>
     function_beside_template(sema::Declared name_declared, QualifiedType type,
                              Optional<sema::Scope> scope_scope = {}) const;
-    EntityIndex linked_function(Optional<sema::Function> first,
-                                sema::Scope space, uint32_t name,
-                                QualifiedType type, bool enable_if) const;
+    Optional<sema::Function> linked_function(Optional<sema::Function> first,
+                                             sema::Scope space, uint32_t name,
+                                             QualifiedType type,
+                                             bool enable_if) const;
     void declare_name(SyntaxRef declaration, sema::Declared entity,
                       TokenIndex id, QualifiedType type, bool claimable,
                       SyntaxRef outermost = {});
@@ -6125,15 +6252,18 @@ class SemanticAnalysis
                             const ExceptionSpecification &exceptions,
                             bool definition, uint32_t name, sema::Scope scope,
                             Entity::Linkage implied, bool const_object,
-                            EntityIndex overloads, EntityIndex held_name,
-                            EntityIndex using_tail, EntityIndex hides,
+                            Optional<sema::Declared> overloads,
+                            Optional<sema::Declared> held_name,
+                            Optional<sema::Declared> using_tail,
+                            Optional<sema::Declared> hides,
                             Optional<sema::Declared> &declared_entity);
     AnalysisResult declare_redeclaration(
         SyntaxRef declaration, TokenIndex id, Entity::Kind kind,
         QualifiedType &type, const Specified &s,
         const ExceptionSpecification &exceptions, bool definition,
-        sema::Declared prior, EntityIndex overloads, Entity::Linkage implied,
-        bool in_unnamed, Optional<sema::Declared> &declared_entity);
+        sema::Declared prior, Optional<sema::Declared> overloads,
+        Entity::Linkage implied, bool in_unnamed,
+        Optional<sema::Declared> &declared_entity);
     AnalysisResult find_prior_declaration(SyntaxRef declaration, TokenIndex id,
                                           Entity::Kind kind, QualifiedType type,
                                           const Specified &s, bool definition,
@@ -7354,7 +7484,7 @@ class SemanticAnalysis
         bool folding = false;
         /* the variables whose initializers a fold is reading: one read
            again from its own initializer is not folded (a = b, b = a) */
-        OwnedArray<EntityIndex> folding_reads;
+        OwnedArray<sema::Declared> folding_reads;
         /* [impl.clang] the folding of an enable_if or diagnose_if
            condition: a const variable is read as a constexpr one */
         bool reads_const = false;
@@ -7464,7 +7594,7 @@ class SemanticAnalysis
         uint32_t writing = 0, reading = 0;
         /* the variable whose own initializer is evaluated: a member of it
            is read as that evaluation goes on */
-        EntityIndex initialized_variable = 0;
+        Optional<sema::Declared> initialized_variable;
         /* evaluate_object for the object expression of a member call */
         bool member_call_object = false;
         /* a node whose object was evaluated already (E1 of E1.*E2, before
@@ -10331,7 +10461,7 @@ class SemanticAnalysis
                           uint32_t pack_element = 0);
     /* [temp.param]/4: a non-type parameter's dependent type
        (typename enable_if<B, int>::type) with the arguments before it */
-    EntityIndex dependent_value_entity(SyntaxElement written);
+    sema::DependentValue dependent_value_entity(SyntaxElement written);
     /* those with a structure (expression_structure, their name), chained by
        it */
     OwnedArray<sema::Declared> dependent_values;
@@ -10434,10 +10564,11 @@ class SemanticAnalysis
      * specialization keeps as its own is not one of these.  forwarded[i], if
      * not 0, is what parameter i's name is bound to instead.
      */
-    sema::Scope argument_scope(uint32_t first, uint32_t count,
-                               const TemplateArgument *arguments,
-                               Optional<sema::Declared> outer_declared,
-                               CheckedSpan<const EntityIndex> forwarded = {});
+    sema::Scope
+    argument_scope(uint32_t first, uint32_t count,
+                   const TemplateArgument *arguments,
+                   Optional<sema::Declared> outer_declared,
+                   CheckedSpan<const Optional<sema::Declared>> forwarded = {});
     struct ArgumentScopeRecord {
         /* its key: argument_scope_keys[first_word .. first_word + words) */
         uint32_t first_word = 0, words = 0, hash = 0;
@@ -11245,7 +11376,7 @@ class SemanticAnalysis
        function, in order, without a scan of them all (72 million entries
        visited in a V8 TU's 1470 calls) */
     RecordChains postponed_bodies_by_key;
-    static EntityIndex postponed_body_key(const PostponedBody &b);
+    static uint32_t postponed_body_key(const PostponedBody &b);
     void postponed_body_candidates(sema::Function f, size_t from,
                                    OwnedArray<uint32_t> &out);
     /* [temp.explicit]/10, /12: an explicit instantiation definition of a

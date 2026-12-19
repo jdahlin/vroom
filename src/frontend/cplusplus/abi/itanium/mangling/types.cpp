@@ -567,10 +567,11 @@ bool ItaniumMangler::placeholder_type(const struct Type &r)
         {Terminal::DaAutoType, Terminal::DcDecltypeAutoType},
         {Terminal::DkConstrainedAutoType,
          Terminal::DKConstrainedDecltypeAutoType}};
-    uint32_t at = r.entity.index() >> 2;
+    const Type::PlaceholderParts parts = r.placeholder();
+    const uint32_t at = parts.number;
     /* [impl.clang]: a placeholder for a deduced class type is mangled as
        the template's name (<class-enum-type>) */
-    if ((r.entity.index() & 3) == 3)
+    if (parts.form == Type::PlaceholderForm::ClassTemplate)
         return template_template_arg(
             analysis.declared_of(
                 analysis.deduced_template_name(EntityIndex{at})),
@@ -581,7 +582,8 @@ bool ItaniumMangler::placeholder_type(const struct Type &r)
     /* (a type-constraint with arguments or a qualifier: no rule yet) */
     if (at && !concept_entity)
         return false;
-    enc.write(codes[at != 0][(r.entity.index() & 3) == 2]);
+    enc.write(
+        codes[at != 0][parts.form == Type::PlaceholderForm::DecltypeAuto]);
     return !at || name(concept_entity.value());
 }
 

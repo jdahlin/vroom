@@ -30,7 +30,7 @@ Value Emitter::conversion(const SemanticNode &n)
         }
         const SemanticNode &object = node(read);
         if (this_value && object.kind == SemanticNode::Kind::Entity &&
-            a.declared_or_none(object.entity_a()) == this_entity)
+            object.declared_or_none_a() == this_entity)
             return this_value;
         if (object.kind == SemanticNode::Kind::Subscript &&
             bool_vector(
@@ -43,7 +43,8 @@ Value Emitter::conversion(const SemanticNode &n)
                 return refused("a read of this atomic");
             /* (a constexpr one is folded by the C lowering: not here) */
             if (object.kind == SemanticNode::Kind::Entity &&
-                a.entity_table[object.entity_a()].usable == Constness::Constant)
+                a.entity_table[object.declared_a()].usable ==
+                    Constness::Constant)
                 return refused("a read of a constant atomic");
             Address x;
             if (!address_of(read, x))
@@ -70,12 +71,12 @@ Value Emitter::conversion(const SemanticNode &n)
         QualifiedType referee;
         bool through_reference =
             object.kind == SemanticNode::Kind::Entity &&
-            referee_of(a.entity_table[object.entity_a()].type, referee);
+            referee_of(a.entity_table[object.declared_a()].type, referee);
         if (n.evaluation == Constness::Constant && to != Scalar::Ptr &&
             !data_member_pointer(n.type) && !through_reference)
             return constant(to, conversion_node.offset());
         if (object.kind == SemanticNode::Kind::Entity) {
-            const Entity &x = a.entity_table[object.entity_a()];
+            const Entity &x = a.entity_table[object.declared_a()];
             if (x.kind == Entity::Kind::Variable && !through_reference &&
                 !x.type.cv().has(cv_volatile)) {
                 /* [expr.const]: a constexpr pointer's or pointer to
@@ -154,7 +155,7 @@ Value Emitter::conversion(const SemanticNode &n)
     case ConversionKind::BaseToDerived: {
         /* [conv.ptr]/3, [expr.static.cast]/11: a non-virtual base's
            offset added or subtracted; a null pointer stays one */
-        const Entity &base = a.entity_table[n.entity_b()];
+        const Entity &base = a.entity_table[n.declared_b()];
         if (base.virtual_base &&
             n.conversion() == ConversionKind::DerivedToBase)
             return virtual_base_pointer(n);
@@ -371,7 +372,7 @@ Value Emitter::dynamic_cast_reference(const SemanticNode &n)
 Value Emitter::virtual_base_pointer(const SemanticNode &n)
 {
     auto conversion_node = n.as<SemanticNode::Kind::Conversion>();
-    const Entity &base = a.entity_table[n.entity_b()];
+    const Entity &base = a.entity_table[n.declared_b()];
     EntityIndex v = record(base.type).entity;
     Value object = value(conversion_node.operand());
     if (!object)
@@ -567,7 +568,7 @@ bool Emitter::holds_bit_field(SemanticIndex index) const
 {
     const SemanticNode &n = node(index);
     if (n.kind == SemanticNode::Kind::Member)
-        return a.entity_table[n.entity_b()].bit_field;
+        return a.entity_table[n.declared_b()].bit_field;
     if (n.kind != SemanticNode::Kind::Conditional ||
         n.category == ValueCategory::Prvalue)
         return false;
@@ -727,7 +728,7 @@ Value Emitter::virtual_call(const SemanticNode &n,
     if (node(call_node.callee()).kind != SemanticNode::Kind::Entity ||
         !call_node.object())
         return refused("a virtual call of what is not a named function");
-    const Entity &f = a.entity_table[node(call_node.callee()).entity_a()];
+    const Entity &f = a.entity_table[node(call_node.callee()).declared_a()];
     auto slot = static_cast<int64_t>(f.details().vtable_slot);
     Value object, callee;
     /* [expr.ass]/1: an assignment's right operand before its object */

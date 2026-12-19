@@ -126,7 +126,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
             /* (a reference names its object, not a value of its own: no
                entity, as named_entity leaves it) */
             if (x.kind == SemanticNode::Kind::Entity) {
-                const sema::Declared named = declared_of(x.entity_a());
+                const sema::Declared named = x.declared_a();
                 const Type::Kind declared =
                     type_table[entity_table[named].type.unqualified()].kind;
                 if (declared != Type::Kind::LvalueReference &&
@@ -365,6 +365,21 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(EntityIndex e) const
        declare, define and abandon write, called from analysis code that is
        not const */
     return sema::Enum(sema::indexed, e);
+}
+
+Optional<sema::Enum> SemanticAnalysis::as_enumeration(sema::Declared d) const
+{
+    if (d.entity().kind != Entity::Kind::Enumeration)
+        return none_value;
+    return sema::Enum(sema::indexed, d);
+}
+
+Optional<sema::Enum>
+SemanticAnalysis::as_enumeration(Optional<sema::Declared> d) const
+{
+    if (!d)
+        return none_value;
+    return as_enumeration(d.value());
 }
 
 Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const

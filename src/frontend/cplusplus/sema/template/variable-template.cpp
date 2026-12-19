@@ -76,7 +76,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     Qualifiers saved_cv = function_cv;
     RefQualifier saved_ref = function_ref;
     current_scope = scope;
-    ScopedValue<EntityIndex> member_scope(template_member_scope, scope);
+    ScopedValue member_scope(template_member_scope, scope);
     /* [class.access]/6, /7: the decl-specifier-seq and the qualified
        declarator-id of a member's definition outside its class (A::B<T>::m,
        with a private B) have the access of the class (the plain names

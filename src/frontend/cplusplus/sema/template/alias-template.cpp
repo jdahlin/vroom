@@ -480,13 +480,13 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
        is the dependent template-id itself ([temp.dep.type]/9), analysed
        again with the elements when the enclosing template is
        instantiated ([temp.variadic]/5) */
-    OwnedArray<EntityIndex> forwarded;
+    OwnedArray<Optional<sema::Declared>> forwarded;
     /* the dependent template-id, whose type-id with the patterns of the
        expansions in its place is only mangled */
     bool opaque = false;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         const TemplateArgument &a = arguments[i];
-        EntityIndex whole = {};
+        Optional<sema::Declared> whole;
         if (a.kind == TemplateArgument::KindT::Pack)
             for (const TemplateArgument &x :
                  pack_arguments.run(a.value, a.count)) {
@@ -517,7 +517,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                                                     arguments);
                     return AnalysisResult::WellFormed;
                 }
-                whole = index_of(x.template_entity);
+                whole = x.template_entity;
             }
         forwarded.append(whole);
     }
@@ -544,7 +544,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                        declared_or_none(entity_table[ft.entity].enclosing),
                        {forwarded.data(), forwarded.size()});
     sema::Scope saved_scope = scope_at(current_scope);
-    size_t entities_before = entity_table.size();
+    const EntityMark entities_before = entity_mark();
     size_t refusals_before = unsupported.size();
     Analysed<TypedefMeaning> expansion = [&] {
         ScopedValue in_scope(current_scope, scope);
@@ -612,7 +612,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     if (r == AnalysisResult::WellFormed &&
         type_table[t.unqualified()].kind == Type::Kind::ClassType) {
         const sema::Class c = class_of(t);
-        if (c.is_lambda() && c.index().index() >= entities_before) {
+        if (c.is_lambda() && created_since(entities_before, c)) {
             Optional<sema::Scope> fn = optional_scope(saved_scope);
             while (fn &&
                    entity_table[index_of(fn)].kind != Entity::Kind::Function)

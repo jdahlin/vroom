@@ -751,18 +751,18 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                        !entity_table.bound_by_using(outer, name))) &&
         !entity_table[prior].nonstatic_member) {
         overload_set(function_or_none(index_of(prior)), functions);
-        prior = declared_or_none(make_held_name(name, scope_at(outer)));
-        entity_table.bind(outer, name, index_of(prior));
+        prior = make_held_name(name, scope_at(outer));
+        entity_table.bind(outer, name, prior.value());
     }
-    size_t before = entity_table.size();
+    const EntityMark before = entity_mark();
     /* (another function template of the name, group, keeps it: the
        name's templates are overloaded, [temp.over]) */
     /* (an operator function template is followed: operator expressions
        find it, over.match.oper) */
     Optional<sema::Declared> held = scope_at(outer).bound(name);
     if (!held) {
-        held = declared_or_none(make_held_name(name, scope_at(outer)));
-        entity_table.bind(outer, name, index_of(held));
+        held = make_held_name(name, scope_at(outer));
+        entity_table.bind(outer, name, held.value());
     }
     record.name = index_of(held);
     bool overload = (!local.empty() || !functions.empty()) && own &&
@@ -777,7 +777,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         }
     for (TemplateRef g : local)
         function_templates[g].unusable = !overload;
-    if (!overload && (index_of(held).index() < before ||
+    if (!overload && (!held || !created_since(before, held.value()) ||
                       entity_table[held].kind != Entity::Kind::None)) {
         record.unusable = true;
         for (FunctionTemplate &other : function_templates)

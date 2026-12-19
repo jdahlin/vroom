@@ -218,8 +218,7 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
        entity's, not the closure member's, type */
     if (named && m.node && operand.is_token() && operand.is_identifier() &&
         semantics[m.node].kind == SemanticNode::Kind::Member) {
-        sema::Scope owner =
-            declared_of(semantics[m.node].entity_b()).enclosing();
+        sema::Scope owner = semantics[m.node].declared_b().enclosing();
         LookupResult found = lookup_unqualified(
             tokens.identifier(operand.token()), LookupFilter::Any);
         if (!owner.is_global() && entity_table[owner].details().lambda &&

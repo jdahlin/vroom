@@ -361,14 +361,15 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
 bool SemanticAnalysis::no_own_member_templates(sema::Class c,
                                                sema::Function head) const
 {
-    EntityIndex held = entity_table[head].details().member_templates;
+    const Optional<sema::Declared> held =
+        declared_or_none(entity_table[head].details().member_templates);
     if (!held)
         return true;
     const RecordChains &chains = held_templates();
-    for (uint32_t i = chains.first(held); i; i = chains.after(i)) {
+    for (uint32_t i = chains.first(index_of(held)); i; i = chains.after(i)) {
         const FunctionTemplate &t =
             function_templates[TemplateRef::from_number(i)];
-        if (t.name == held && entity_table[t.entity].enclosing == c)
+        if (t.name == index_of(held) && entity_table[t.entity].enclosing == c)
             return false;
     }
     return true;
@@ -671,7 +672,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 n, "namespace.udecl",
                 "a using of a template name already bound otherwise");
         if (!prior)
-            entity_table.bind(current_scope, name, index_of(held), true);
+            entity_table.bind(current_scope, name, held.value(), true);
         used(t, held);
         return AnalysisResult::WellFormed;
     }
@@ -730,54 +731,55 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         sema::Scope scope = current_scope;
         if (defining_class)
             scope = scope_of(defining_class);
-        EntityIndex prior = entity_table.find(scope, name);
+        Optional<sema::Declared> prior =
+            declared_or_none(entity_table.find(scope, name));
         if (!prior) {
             /* [namespace.udecl]/19: the base's member function templates
                are members of this class with the using-declaration's
                access (LLVM's ilist_detail::NodeAccess, whose protected
                static templates a derived class makes public) */
             if (class_base_template_using)
-                entity_table.bind(scope, name, index_of(held), true,
+                entity_table.bind(scope, name, held.value(), true,
                                   declaration_access);
             else
-                entity_table.bind(scope, name, index_of(held), true);
-        } else if (prior != index_of(held) && class_base_template_using &&
-                   entity_table[prior].kind == Entity::Kind::Function &&
-                   entity_table[prior].enclosing == scope &&
+                entity_table.bind(scope, name, held.value(), true);
+        } else if (prior != held && class_base_template_using &&
+                   entity_table[prior.value()].kind == Entity::Kind::Function &&
+                   entity_table[prior.value()].enclosing == scope &&
                    no_own_member_templates(scope.to_class(),
-                                           function_of(prior))) {
+                                           function_of(index_of(prior)))) {
             /* [namespace.udecl]/14: the base's member function templates
                beside the class's own functions of the name, which keep
                it (as one declared after the using-declaration,
                introduce_member_templates) */
-            introduce_member_templates(scope.to_class(), function_of(prior),
-                                       held.value());
-        } else if (prior != index_of(held)) {
+            introduce_member_templates(
+                scope.to_class(), function_of(index_of(prior)), held.value());
+        } else if (prior != held) {
             bool poisoned = false;
-            if (entity_table[prior].kind == Entity::Kind::Function) {
+            if (entity_table[prior.value()].kind == Entity::Kind::Function) {
                 /* (as function_template_definition holds the name of
                    functions declared before a template) */
                 OwnedArray<sema::Function> functions;
-                overload_set(function_or_none(prior), functions);
-                prior = entity_table.make(Entity::Kind::None, name, scope);
-                entity_table[prior].held_by_template = true;
-                entity_table.bind(scope, name, prior, true);
+                overload_set(function_or_none(index_of(prior)), functions);
+                prior = new_held_name(name, scope);
+                entity_table[prior.value()].held_by_template = true;
+                entity_table.bind(scope, name, prior.value(), true);
                 for (sema::Function f : functions)
                     template_name_functions.append(
-                        {.name = prior, .function = function_of(f)});
-            } else if (!entity_table[prior].held_by_template) {
+                        {.name = index_of(prior), .function = function_of(f)});
+            } else if (!entity_table[prior.value()].held_by_template) {
                 return not_supported_because(
                     n, "over",
                     "a template name using over a non-function declaration");
-            } else if (!function_template_of(declared_or_none(prior)) &&
-                       !member_function_template_of(declared_or_none(prior))) {
+            } else if (!function_template_of(prior) &&
+                       !member_function_template_of(prior)) {
                 /* a name whose function templates are all unusable (it
                    also names something calls of them cannot resolve)
                    stays so: what joins it is unusable too, and a call of
                    it is refused */
                 for (const FunctionTemplate &t3 : function_templates)
-                    if (t3.name == prior && !t3.is_class && !t3.is_alias &&
-                        !t3.is_variable)
+                    if (t3.name == index_of(prior) && !t3.is_class &&
+                        !t3.is_alias && !t3.is_variable)
                         poisoned = true;
                 if (!poisoned)
                     return not_supported_because(n, "over",
@@ -794,7 +796,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     continue;
                 bool present = false;
                 for (const FunctionTemplate &t2 : function_templates)
-                    if (t2.name == prior && t2.entity == imported.entity) {
+                    if (t2.name == index_of(prior) &&
+                        t2.entity == imported.entity) {
                         present = true;
                         break;
                     }
@@ -805,7 +808,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                    parameter-type-list, qualifiers and template-head */
                 if (class_base_template_using)
                     for (const FunctionTemplate &own : function_templates)
-                        if (own.name == prior && !own.unusable &&
+                        if (own.name == index_of(prior) && !own.unusable &&
                             entity_table[own.entity].enclosing == scope &&
                             entity_table[own.entity].same_qualifiers(
                                 entity_table[imported.entity]) &&
@@ -820,7 +823,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 if (present)
                     continue;
                 FunctionTemplate copy = imported;
-                copy.name = prior;
+                copy.name = index_of(prior);
                 copy.unusable = poisoned;
                 new_template(copy);
             }
@@ -831,13 +834,15 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     continue;
                 bool present = false;
                 for (const TemplateNameFunction &f : template_name_functions)
-                    if (f.name == prior && f.function == imported.function) {
+                    if (f.name == index_of(prior) &&
+                        f.function == imported.function) {
                         present = true;
                         break;
                     }
                 if (!present)
                     template_name_functions.append(
-                        {.name = prior, .function = imported.function});
+                        {.name = index_of(prior),
+                         .function = imported.function});
             }
         }
         used(t, held);
@@ -1082,7 +1087,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     last = s;
                 }
                 if (head) {
-                    EntityIndex templates = own;
+                    sema::Declared templates = own;
                     if (entity_table[own].enclosing != c) {
                         templates = make_held_name(name, c);
                         entity_table.set(entity_table[templates],

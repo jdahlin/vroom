@@ -340,7 +340,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     const struct Type record = type_table[to.unqualified()];
     bool reference = record.kind == Type::Kind::LvalueReference;
     const Optional<sema::Declared> target =
-        declared_or_none(entity_index_in(entity_table[parameter].value));
+        declared_in_field(entity_table[parameter].value);
     if (!target) {
         m.type = to;
         m.category = ValueCategory::Prvalue;

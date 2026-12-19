@@ -42,8 +42,8 @@ TokenIndex CEmitter::type_specifier_token(TokenIndex at) const
 
 /* the first token in [first, end) that declares parameter e: its name with
    what may follow a parameter's name; first if none */
-TokenIndex CEmitter::parameter_token(EntityIndex e, TokenIndex first,
-                                     TokenIndex end) const
+TokenIndex CEmitter::parameter_token(Optional<sema::Declared> e,
+                                     TokenIndex first, TokenIndex end) const
 {
     for (TokenIndex t = first; e && t < end; t++) {
         if (tokens.identifier(t) != analysis.entity_table[e].name)
@@ -111,7 +111,8 @@ void CEmitter::psabi_definition(sema::Declared e, uint32_t s,
          i < body.as<SemanticNode::Kind::FunctionBody>().parameters_count() &&
          i < parameters.size();
          i++) {
-        TokenIndex at = parameter_token(entity_index_in(items[i]), first, end);
+        TokenIndex at =
+            parameter_token(analysis.declared_in_field(items[i]), first, end);
         cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiParameter,
                                    parameters[i], tokens.location(at));
     }

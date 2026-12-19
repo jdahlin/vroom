@@ -1170,13 +1170,13 @@ bool Emitter::inline_call(const SemanticNode &n, sema::Function e,
     for (uint32_t i = 0;
          i < body.as<SemanticNode::Kind::FunctionBody>().parameters_count();
          i++) {
-        EntityIndex p = entity_index_in(entities[i]);
+        Optional<sema::Declared> p = a.declared_in_field(entities[i]);
         Local l;
         uint32_t k = i;
         if (with_this)
             k = i - 1;
         if ((i || !with_this) && parameters[k].aggregate) {
-            l.entity = a.declared_or_none(p);
+            l.entity = p;
             l.object = true;
             l.referee = types[k];
             l.place = {.address = values[k],
@@ -1185,12 +1185,14 @@ bool Emitter::inline_call(const SemanticNode &n, sema::Function e,
             locals.append(l);
             continue;
         }
-        QualifiedType held = a.entity_table[p].type;
+        QualifiedType held;
+        if (p)
+            held = a.entity_table[*p].type;
         /* (an unnamed parameter has no entity: its type is the
            function's) */
-        if (!p && !with_this)
+        else if (!with_this)
             held = parameters[i].type;
-        else if (!p && i)
+        else if (i)
             held = parameters[i - 1].type;
         if (!add_local(p, held, l))
             return true;

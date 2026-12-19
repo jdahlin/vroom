@@ -604,7 +604,9 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     /* [basic.scope.pdecl]/10: "The point of declaration of a structured
        binding is immediately after the identifier-list of the structured
        binding declaration." */
-    EntityIndex first_binding = 0;
+    Optional<sema::Declared> first_binding;
+    /* (the bindings are consecutive entities) */
+    uint32_t first_number = 0;
     for (TokenIndex t : names) {
         uint32_t name = tokens.identifier(t);
         /* a name the scope (or a block's conflicting scope) declares
@@ -616,7 +618,8 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
            entity, or all refer to functions and function templates": a
            name the identifier-list has twice (C++26's placeholder _,
            P2169, may be: not analysed) */
-        if (prior && first_binding && index_of(prior) >= first_binding &&
+        if (prior && first_binding &&
+            index_of(prior) >= index_of(first_binding) &&
             name != tokens.files.identifiers.intern("_", 1) + 1)
             return ill_formed_at_token(t,
                                        "declarations of the same name in a "
@@ -632,8 +635,10 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
         const sema::StructuredBindingDeclaration b =
             new_structured_binding(name, current_scope);
         entity_table.bind(current_scope, name, b);
-        if (!first_binding)
+        if (!first_binding) {
             first_binding = b;
+            first_number = index_of(first_binding).index();
+        }
     }
     auto count = names.size();
     /* anything not analysed: the names are of what analysis did not
@@ -641,8 +646,9 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     auto give_up = [&](AnalysisResult r) {
         if (r != AnalysisResult::WellFormed)
             for (uint32_t k = 0; k < count; k++) {
-                entity_table[first_binding + k].kind = Entity::Kind::None;
-                note_held(declared_of(first_binding + k));
+                entity_table[declared_numbered(first_number + k).value()].kind =
+                    Entity::Kind::None;
+                note_held(declared_numbered(first_number + k).value());
             }
         return r;
     };
@@ -721,7 +727,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     if (r != AnalysisResult::WellFormed)
         return give_up(r);
     entity_table.set(entity_table[e], &EntityDetails::first_binding,
-                     first_binding);
+                     index_of(first_binding));
     entity_table.set(entity_table[e], &EntityDetails::binding_count, count);
     /* "The type of the id-expression e is called E." */
     QualifiedType type = entity_table[e].type;
@@ -731,9 +737,10 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
         type = declared.operand;
     const struct Type object = type_table[type.unqualified()];
     for (uint32_t k = 0; k < count; k++) {
-        entity_table.set(entity_table[first_binding + k],
-                         &EntityDetails::binding_object, index_of(e));
-        entity_table[first_binding + k].field = k;
+        entity_table.set(
+            entity_table[declared_numbered(first_number + k).value()],
+            &EntityDetails::binding_object, index_of(e));
+        entity_table[declared_numbered(first_number + k).value()].field = k;
     }
     if (object.kind == Type::Kind::Array) {
         /* /3: "If E is an array type with element type T, the number of
@@ -790,9 +797,11 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                         false, InitForm::Copy, v);
                 if (r != AnalysisResult::WellFormed)
                     return give_up(r);
-                entity_table.set(entity_table[first_binding + k],
-                                 &EntityDetails::binding_target, index_of(v));
-                entity_table[first_binding + k].type = element;
+                entity_table.set(
+                    entity_table[declared_numbered(first_number + k).value()],
+                    &EntityDetails::binding_target, index_of(v));
+                entity_table[declared_numbered(first_number + k).value()].type =
+                    element;
             }
             return AnalysisResult::WellFormed;
         }
@@ -824,8 +833,9 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                     declaration, "dcl.struct.bind",
                     "static bindings of non-public members"));
             if (k < count)
-                entity_table.set(entity_table[first_binding + k],
-                                 &EntityDetails::binding_target, x);
+                entity_table.set(
+                    entity_table[declared_numbered(first_number + k).value()],
+                    &EntityDetails::binding_target, x);
             k++;
         }
         if (k != count)
@@ -839,7 +849,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     /* each binding's referenced type, the type of what it names (/5: "well-formed
        when named as e.name in the context of the structured binding") */
     for (uint32_t k = 0; k < count; k++) {
-        const sema::Declared b = declared_of(first_binding + k);
+        const sema::Declared b = declared_numbered(first_number + k).value();
         ExpressionMeaning use;
         r = structured_binding_use(names[k], b, use);
         if (r != AnalysisResult::WellFormed)

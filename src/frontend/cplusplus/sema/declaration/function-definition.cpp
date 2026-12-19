@@ -888,7 +888,7 @@ void SemanticAnalysis::require_parameter_destructors(const uint32_t *parameters,
     for (auto parameter : common::vspan(parameters, count)) {
         if (!parameter)
             continue;
-        QualifiedType t = entity_table[entity_index_in(parameter)].type;
+        QualifiedType t = entity_table[declared_of_field(parameter)].type;
         if (!depends_on_template_parameter(t) && destroyed_by_callee(t))
             require_destructor_definition(t);
     }

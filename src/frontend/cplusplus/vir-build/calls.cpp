@@ -547,9 +547,9 @@ Value Emitter::value(SemanticIndex index)
     case SemanticNode::Kind::MemberPointer: {
         if (!data_member_pointer(n.type))
             return refused("a pointer to member function");
-        return b->integer(::codegen::gen::scalar_type(s),
-                          static_cast<int64_t>(a.member_pointer_offset(
-                              a.field_of(n.entity_a()))));
+        return b->integer(
+            ::codegen::gen::scalar_type(s),
+            static_cast<int64_t>(a.member_pointer_offset(n.field_a())));
     }
     case SemanticNode::Kind::Unary: {
         auto unary_node = n.as<SemanticNode::Kind::Unary>();
@@ -732,7 +732,7 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
     case SemanticNode::Kind::Zero:
         return words(b->integer(vir::Type::Ptr, 0), 0);
     case SemanticNode::Kind::MemberPointer: {
-        const Entity &f = a.entity_table[n.entity_a()];
+        const Entity &f = a.entity_table[n.declared_a()];
         if (f.virtual_ && r.windows) {
             SymbolIndex thunk = r.unit.vcall_thunk_of(n.function_a());
             if (!thunk)
@@ -853,7 +853,7 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
             const SemanticNode &object =
                 node(n.as<SemanticNode::Kind::Conversion>().operand());
             if (object.kind == SemanticNode::Kind::Entity) {
-                const Entity &v = a.entity_table[object.entity_a()];
+                const Entity &v = a.entity_table[object.declared_a()];
                 if (v.kind == Entity::Kind::Variable && !v.automatic &&
                     v.usable == Constness::Constant)
                     return refuse("a read of a constant pointer variable");

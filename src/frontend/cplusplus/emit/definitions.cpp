@@ -41,8 +41,7 @@ bool CEmitter::definition_body(sema::Declared e, uint32_t s, int variant)
          i++) {
         uint32_t p = 0;
         if (items[i])
-            p = symbol(analysis.declared_of(entity_index_in(items[i])),
-                       body.at);
+            p = symbol(analysis.declared_of_field(items[i]), body.at);
         else if (i >= implicit)
             p = c_local(c, parameter_type(types[i - implicit], body.at));
         if (!p)
@@ -130,7 +129,7 @@ bool CEmitter::definition_body(sema::Declared e, uint32_t s, int variant)
    calls of the guarded initialization (the code itself is the builder's) */
 void CEmitter::static_local_symbols(const SemanticNode &n)
 {
-    EntityIndex e = n.entity_a();
+    sema::Declared e = n.declared_a();
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
     Optional<sema::Function> destructor = element_destructor(x.type, object);
@@ -140,7 +139,7 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
     SemanticIndex init =
         n.as<SemanticNode::Kind::DeclarationStatement>().initializer();
     bool constant = constants.static_initialized(e, init);
-    uint32_t s = symbol(analysis.declared_of(e), n.at);
+    uint32_t s = symbol(e, n.at);
     if (!s)
         return;
     if (init && constant && !raw_object(s, x.type, init, e)) {
@@ -1726,12 +1725,15 @@ bool CEmitter::translation_unit()
     }
     for (SemanticIndex i(1u); analysis.semantics.contains(i); i++) {
         const SemanticNode &x = analysis.semantics[i];
-        if (x.kind != SemanticNode::Kind::Entity || !x.entity_a())
+        if (x.kind != SemanticNode::Kind::Entity)
+            continue;
+        Optional<sema::Declared> mentioned = x.declared_or_none_a();
+        if (!mentioned)
             continue;
         if (operand[i])
-            named[x.entity_a()] = 1;
-        else if (named[x.entity_a()] == 0)
-            named[x.entity_a()] = 2;
+            named[*mentioned] = 1;
+        else if (named[*mentioned] == 0)
+            named[*mentioned] = 2;
     }
     for (EntityIndex k{1u}; k.index() < analysis.entity_table.size(); k++) {
         const Entity &t = analysis.entity_table[k];
