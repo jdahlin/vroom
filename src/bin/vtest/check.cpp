@@ -129,8 +129,10 @@ void judge_item(void *arg, size_t i)
             pool->threads.fetch_add(1) % static_cast<int>(pool->active.size());
     if (pool->live)
         pool->active[static_cast<size_t>(thread_index)].store(slot);
+    double began = port::clock_seconds();
     pool->verdicts[slot].why =
         pool->cases->judge(pool->cases->context, pool->picked[slot]);
+    pool->verdicts[slot].milliseconds = (port::clock_seconds() - began) * 1e3;
     pool->verdicts[slot].judged = true;
     if (pool->live) {
         while (pool->live_lock.test_and_set(std::memory_order_acquire)) {
@@ -139,7 +141,9 @@ void judge_item(void *arg, size_t i)
         pool->live_lock.clear(std::memory_order_release);
         pool->active[static_cast<size_t>(thread_index)].store(-1);
     }
-    if (pool->verdicts[slot].why && pool->first)
+    if (pool->verdicts[slot].why && pool->first &&
+        verdict_is_failure(pool->verdicts[slot].why) &&
+        pool_failure_reached(pool))
         pool->stop.store(true, std::memory_order_relaxed);
 }
 
@@ -149,6 +153,16 @@ bool matches(const Options &o, const char *name)
 }
 
 } // namespace
+
+bool verdict_is_failure(const char *why)
+{
+    return why && strncmp(why, unsupported_marker, strlen(unsupported_marker));
+}
+
+bool pool_failure_reached(Pool *pool)
+{
+    return pool->failures.fetch_add(1) + 1 >= pool->max_failures;
+}
 
 const char *marker_label(const char **why)
 {
@@ -197,6 +211,7 @@ int check_run(CheckCases *cases, const Options &o)
     Pool pool = {};
     pool.cases = cases;
     pool.first = o.first;
+    pool.max_failures = o.max_failures;
     pool.isolate =
         o.isolate ||
         !strcmp(o.compiler, "process"); /* a fresh worker for each case */
@@ -243,12 +258,14 @@ int check_run(CheckCases *cases, const Options &o)
                 printf("dropped %s\n", cases->skipped[i]);
         fprintf(stderr, "%s: %d collected, %d dropped\n", cases->suite,
                 pool.picked.n, cases->skipped.n);
+        if (!pool.picked.n)
+            return 5; /* pytest's: no tests were collected */
         return 0;
     }
     if (!pool.picked.n) {
         fprintf(stderr, "%s: no case collected (%d dropped)\n", cases->suite,
                 cases->skipped.n);
-        return 2;
+        return 5; /* pytest's: no tests were collected */
     }
     int width = std::max(1, std::min(o.jobs, pool.picked.n));
     if (o.replay)
@@ -298,8 +315,8 @@ int check_run(CheckCases *cases, const Options &o)
             pool.live = nullptr;
         }
     }
-    int failed = 0, not_run = 0;
-    Array<char *> selected, failed_now;
+    int failed = 0, not_run = 0, skipped = 0;
+    Array<char *> selected, failed_now, passed_now, skipped_now;
     for (int i = 0; i < pool.picked.n; i++) {
         const char *why = pool.verdicts[i].why;
         record_verdict(&pool, &record, i);
@@ -308,20 +325,65 @@ int check_run(CheckCases *cases, const Options &o)
             continue;
         }
         selected.add() = cases->names[pool.picked[i]];
-        if (!why)
+        if (!why) {
+            passed_now.add() = cases->names[pool.picked[i]];
             continue;
-        failed++;
-        failed_now.add() = cases->names[pool.picked[i]];
+        }
+        if (!verdict_is_failure(why)) {
+            skipped_now.add() = cases->names[pool.picked[i]];
+            skipped++;
+            /* UNSUPPORTED: a skip, as pytest's, not a failure */
+        } else {
+            failed++;
+            failed_now.add() = cases->names[pool.picked[i]];
+        }
         if (!o.quiet) {
             const char *label = marker_label(&why);
             printf("%s %s\n    %s\n", label, cases->names[pool.picked[i]], why);
         }
     }
+    /* -r LETTERS: pytest's short summary (f failed, s skipped, p passed, a all but passed, A all) */
+    if (o.report) {
+        bool all = strchr(o.report, 'A') != nullptr;
+        bool others = strchr(o.report, 'a') != nullptr;
+        if (all || others || strchr(o.report, 'f'))
+            for (char *n : failed_now)
+                printf("FAILED %s\n", n);
+        if (all || others || strchr(o.report, 's'))
+            for (char *n : skipped_now)
+                printf("SKIPPED %s\n", n);
+        if (all || strchr(o.report, 'p'))
+            for (char *n : passed_now)
+                printf("PASSED %s\n", n);
+    }
+    if (o.durations >= 0) {
+        Array<int> order;
+        for (int i = 0; i < pool.picked.n; i++)
+            if (pool.verdicts[i].judged)
+                order.add() = i;
+        std::sort(order.v, order.v + order.n, [&](int a, int b) {
+            return pool.verdicts[a].milliseconds >
+                   pool.verdicts[b].milliseconds;
+        });
+        int shown = order.n;
+        if (o.durations > 0 && o.durations < shown)
+            shown = o.durations;
+        if (shown)
+            printf("slowest %d durations\n", shown);
+        for (int i = 0; i < shown; i++)
+            printf("%9.2fs %s\n", pool.verdicts[order[i]].milliseconds / 1e3,
+                   cases->names[pool.picked[order[i]]]);
+    }
     failures_record(o, selected, failed_now);
     progress_finish();
-    printf("%s: %d passed, %d failed, %d not run, %d dropped  (%.2f s)\n",
-           cases->suite, pool.picked.n - failed - not_run, failed, not_run,
-           cases->skipped.n, port::clock_seconds() - t0);
+    std::array<char, 40> skipped_text = {};
+    if (skipped)
+        snprintf(skipped_text.data(), skipped_text.size(), ", %d skipped",
+                 skipped);
+    printf("%s: %d passed, %d failed%s, %d not run, %d dropped  (%.2f s)\n",
+           cases->suite, pool.picked.n - failed - not_run - skipped, failed,
+           skipped_text.data(), not_run, cases->skipped.n,
+           port::clock_seconds() - t0);
     bool archived = run_record_end(&record, true);
     return failed != 0 || not_run != 0 || !archived;
 }

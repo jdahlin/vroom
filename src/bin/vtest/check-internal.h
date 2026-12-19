@@ -20,6 +20,7 @@ struct Verdict {
         nullptr; /* CRASH or ERROR: the process died or never ran the case; else FAIL */
     bool recorded =
         false; /* its result is in the archive already (written when it ended, not at the end of the run) */
+    double milliseconds = 0; /* --durations: how long the judge took */
     bool judged =
         false; /* the case ran to a verdict, pass or fail (else it is NOT-RUN) */
 };
@@ -38,13 +39,20 @@ struct Pool {
         nullptr; /* shared memory, one int per slot: the worker that took it, -1 before */
     int deadline_milliseconds =
         0; /* a forked worker's case longer than this is killed: TIMEOUT (0: none) */
-    bool first = false;   /* -x */
+    bool first = false; /* -x or --maxfail: stop after max_failures failures */
+    int max_failures = 0;
+    std::atomic<int> failures{0};
     bool isolate = false; /* --isolate: one forked child per case */
     const char *journal_dir =
         nullptr; /* where worker-W.log is written on failure */
     std::atomic<bool> stop{
         false}; /* -x: a case failed, the rest are not judged */
 };
+
+/* a verdict text that counts as a failure (an UNSUPPORTED marker is a skip); null: a pass */
+bool verdict_is_failure(const char *why);
+/* one more failure: true when --maxfail is reached (stop judging) */
+bool pool_failure_reached(Pool *pool);
 
 /* the whole contents of a file, NUL-terminated */
 char *bytes_of(int fd, size_t *length);

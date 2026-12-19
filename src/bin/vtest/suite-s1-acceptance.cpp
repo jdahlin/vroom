@@ -463,7 +463,7 @@ char *judge_selection(Context *c)
         const char *arguments;
         const char *header;
     };
-    static constexpr std::array<Row, 6> rows = {
+    static constexpr std::array<Row, 7> rows = {
         {{.arguments = "probe-outcomes",
           .header = "probe-outcomes: 9 collected"},
          {.arguments = "probe-outcomes -k fail",
@@ -475,7 +475,9 @@ char *judge_selection(Context *c)
          {.arguments = "probe-params::transition",
           .header = "probe-params: 4 collected"},
          {.arguments = "probe-params::transition[legacy]",
-          .header = "probe-params: 1 collected"}}};
+          .header = "probe-params: 1 collected"},
+         {.arguments = "cxx-run -m directives",
+          .header = "cxx-run: 2 collected"}}};
     for (const Row &row : rows) {
         shell(text_format("cd '%s' && '%s' %s --collect-only > '%s' 2>&1",
                           c->host->source_root, self, row.arguments, list));
@@ -680,7 +682,7 @@ char *judge_cli(Context *c)
     }
     /* review of the PR: a directory that selects many suites, the fail-fast of isolated mode, `--replay`'s operand, one
        archive directory per suite of a session */
-    static constexpr std::array<Row, 18> rows = {
+    static constexpr std::array<Row, 25> rows = {
         {{.arguments = "--list-runs", .expected = "verify "},
          {.arguments = "diag --verify-each --collect-only",
           .expected = "diag: "},
@@ -704,6 +706,21 @@ char *judge_cli(Context *c)
          {.arguments = "probe-outcomes::fail --collect-only",
           .expected =
               "probe-outcomes: 0 collected"}, /* (an id, not a substring) */
+         {.arguments = "probe-params -k nonesuch; echo rc=$?",
+          .expected = "rc=5"}, /* (pytest's: no tests were collected) */
+         {.arguments = "probe-params",
+          .expected =
+              "3 passed, 0 failed, 1 skipped"}, /* (UNSUPPORTED is a skip) */
+         {.arguments = "probe-outcomes -j 1 --maxfail 2 --case-timeout 1000",
+          .expected = "3 passed, 2 failed, 4 not run"},
+         {.arguments = "probe-params --durations 1 -s",
+          .expected = "slowest 1 durations"},
+         {.arguments = "probe-params -rfs",
+          .expected = "SKIPPED transition[kind=range,target=a64]"},
+         {.arguments = "probe-params --durations 0",
+          .expected = "slowest 4 durations"},
+         {.arguments = "probe-params -m nonesuch; echo rc=$?",
+          .expected = "rc=5"},
          {.arguments = "probe-outcomes probe-params --collect-only",
           .expected = "--collect-only lists one SUITE"},
          {.arguments = "probe-outcomes -n 2 -k pass-1 --collect-only",

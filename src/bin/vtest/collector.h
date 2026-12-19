@@ -150,6 +150,9 @@ class Test
     Test &
     needs_process(); /* linked for the system's loader, run in a process of its own */
     Test &stdin_text(const char *text); /* what the program reads */
+    Test &
+    tag(const char
+            *word); /* a marker: -m EXPRESSION selects by it (`//% tags`) */
     Test &arguments(std::initializer_list<const char *>
                         argv); /* the program's arguments after argv[0] */
 

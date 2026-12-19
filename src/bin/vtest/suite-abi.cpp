@@ -93,6 +93,8 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
         flags_of(caller_source, &flags);
         directive_row_flags(caller_spec, 0, &flags);
         Test &test = collector.test(name).source(caller).native({});
+        for (char *tag : caller_spec.tags)
+            test.tag(tag);
         for (char *f : flags)
             test.native_flag(f);
         Array<char *> second;

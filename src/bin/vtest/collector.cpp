@@ -270,6 +270,12 @@ Test &Test::compile_only()
     return *this;
 }
 
+Test &Test::tag(const char *word)
+{
+    case_tag_add(name_, word);
+    return *this;
+}
+
 Test &Test::needs_process()
 {
     recipe_.needs_process = true;
@@ -547,7 +553,8 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
 {
     Array<char *> dropped;
     collector.expand(&run.instances, &dropped);
-    if (o.list && !carried_skips) /* (a list of names has nothing to expand) */
+    if (o.list && o.why &&
+        !carried_skips) /* (a list of names has nothing to expand; pytest lists ids only: --why adds the shape) */
         collector.describe(stdout);
     run.judge = judge;
     run.context = context;

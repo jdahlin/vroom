@@ -668,7 +668,8 @@ int all_main(int argc, char **argv)
     bool selecting =
         false; /* -k: a suite none of whose cases match is deselected, as pytest does, not skipped */
     for (int i = 0; i < passed_on.n; i++)
-        if (!strcmp(passed_on[i], "-k") || !strcmp(passed_on[i], "--node"))
+        if (!strcmp(passed_on[i], "-k") || !strcmp(passed_on[i], "-m") ||
+            !strcmp(passed_on[i], "--node"))
             selecting = true;
     double total_time = 0;
     for (int i = 0; i < suites.n; i++)
@@ -947,6 +948,8 @@ int all_main(int argc, char **argv)
     rule(tally, '=');
     printf("%d suites; cases: %d passed, %d failed, %d xfail, %d dropped\n",
            suites.n, cases_passed, cases_failed, cases_xfail, cases_dropped);
+    if (selecting && deselected && !passed && !failed && !skipped)
+        return 5; /* every suite collected nothing: pytest's no tests collected */
     return failed != 0;
 }
 
@@ -988,6 +991,12 @@ int suite_main(int argc, char **argv)
                 o.nodes.add() =
                     text_format("\x01%s/%s", suite->name, colons + 2);
             }
+        } else if (!strcmp(argv[i], "-m") && i + 1 < argc) {
+            if (const char *why = marker_error(argv[i + 1])) {
+                fprintf(stderr, "vtest: -m '%s': %s\n", argv[i + 1], why);
+                return 4;
+            }
+            o.markers = argv[++i];
         } else if (!strcmp(argv[i], "-k") && i + 1 < argc) {
             if (o.filters.n) {
                 fprintf(stderr, "vtest: one -k expression, as pytest's: "
@@ -1094,11 +1103,28 @@ int suite_main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "-q"))
             o.quiet = true;
-        else if (!strcmp(argv[i], "-x"))
+        else if (!strcmp(argv[i], "-x")) {
             o.first = true;
-        else if (!strcmp(argv[i], "--failed"))
+            o.max_failures = 1;
+        } else if (!strcmp(argv[i], "-r") && i + 1 < argc) {
+            o.report = argv[++i];
+        } else if (!strncmp(argv[i], "-r", 2) && argv[i][2]) {
+            o.report = argv[i] + 2;
+        } else if (!strcmp(argv[i], "-s")) {
+            /* pytest's no-capture: a suite's output is never captured */
+        } else if (!strcmp(argv[i], "--durations") && i + 1 < argc) {
+            o.durations = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--maxfail") && i + 1 < argc) {
+            o.max_failures = atoi(argv[++i]);
+            o.first = o.max_failures > 0;
+        } else if (!strcmp(argv[i], "--failed"))
             o.failed_only = true;
-        else {
+        else if (!strcmp(argv[i], "-m") || !strcmp(argv[i], "-r") ||
+                 !strcmp(argv[i], "--durations") ||
+                 !strcmp(argv[i], "--maxfail")) {
+            fprintf(stderr, "vtest: %s needs a value\n", argv[i]);
+            return 4;
+        } else {
             usage();
             return 2;
         }
@@ -1209,6 +1235,8 @@ int suite_main(int argc, char **argv)
                        all.dropped[i].why);
         fprintf(stderr, "%s: %d collected, %d dropped\n", suite->name, cases.n,
                 all.dropped.n);
+        if (!cases.n)
+            return 5; /* pytest's: no tests were collected */
         return 0;
     }
     if (!cases.n) {
@@ -1217,7 +1245,7 @@ int suite_main(int argc, char **argv)
             hint = "; `vtest collect --why` says why";
         fprintf(stderr, "%s: no case collected (%d dropped%s)\n", suite->name,
                 all.dropped.n, hint);
-        return 2;
+        return 5; /* pytest's: no tests were collected */
     }
     if (suite->snapshot)
         return snapshot_run(*suite, o, cases, all.dropped.n, t0);
@@ -1594,7 +1622,7 @@ int suite_main(int argc, char **argv)
         fail += !strcmp(r.kind, "fail");
         xfail += !strcmp(r.kind, "xfail");
         xpass += !strcmp(r.kind, "xpass");
-        if (!o.quiet && (!o.first || fail + xpass <= 1) &&
+        if (!o.quiet && (!o.first || fail + xpass <= o.max_failures) &&
             (!strcmp(r.kind, "fail") || !strcmp(r.kind, "xpass"))) {
             const char *label = "XPASS";
             if (!strcmp(r.kind, "fail"))

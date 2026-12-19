@@ -90,6 +90,8 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
         directive_row_flags(spec, 0, &flags);
         flags.add() = text_dup(file);
         Test &test = collector.test(file).source(path);
+        for (char *tag : spec.tags)
+            test.tag(tag);
         unsigned checks = check_exit_matches_errors;
         if (!cplusplus) /* (the C++ front end's diagnostics have no ids, JSON, SARIF or fix-its) */
             checks |= check_every_diagnostic_has_id;
