@@ -169,7 +169,8 @@ QualifiedType SemanticAnalysis::enclosing_capture_type(sema::Declared e,
             break;
         }
         bool declared_inside = false;
-        for (sema::Scope s = scope_at(owner); !s.is_global(); s = s.parent())
+        for (sema::Scope s = scope_at(index_of(owner)); !s.is_global();
+             s = s.parent())
             if (s == l.closure)
                 declared_inside = true;
         if (declared_inside)
@@ -201,7 +202,7 @@ QualifiedType SemanticAnalysis::enclosing_capture_type(sema::Declared e,
                 cv |= cv_const;
             return QualifiedType::make(t.unqualified(), cv);
         }
-        if (index_of(l.enclosing_function) == owner)
+        if (l.enclosing_function == owner)
             break;
     }
     return t;
@@ -408,9 +409,8 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
     /* a local entity of a function the lambda is not in: of a local
        class's member function's enclosing function */
     auto owner = declared_of(e).enclosing_function();
-    bool reachable = local_reachable(scope_at(owner));
-    if (!reachable ||
-        (owner != index_of(function_state.function) && !current_lambda()))
+    bool reachable = local_reachable(owner);
+    if (!reachable || (owner != function_state.function && !current_lambda()))
         return not_supported_because(
             n, "basic.def.odr",
             "a capture of a local that is not reachable from this lambda");
@@ -420,7 +420,7 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
        capture-default.  Checked here, before this lambda's body: clang
        reports it on the capture whatever the body holds. */
     Optional<LambdaContext &> outer = current_lambda();
-    if (outer && owner != index_of(function_state.function) &&
+    if (outer && owner != function_state.function &&
         outer->default_capture == CaptureDefault::None &&
         !captured_by_name(variable_or_binding_of(e))) {
         AnalysisResult reported =
@@ -721,7 +721,7 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t,
         return AnalysisResult::WellFormed;
     }
     auto owner = declared_of(e).enclosing_function();
-    bool reachable = local_reachable(scope_at(owner));
+    bool reachable = local_reachable(owner);
     if (!reachable)
         /* of a function enclosing a local class whose member function
            the lambda is in */
@@ -760,8 +760,10 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t,
  * specialization's body (analysed from wherever it is called) has no
  * lambda on the stack for.
  */
-bool SemanticAnalysis::local_reachable(sema::Scope owner) const
+bool SemanticAnalysis::local_reachable(
+    Optional<sema::Function> owner_function) const
 {
+    EntityIndex owner = index_of(owner_function);
     EntityIndex f = index_of(function_state.function);
     for (unsigned guard = 0; f && guard < 64; guard++) {
         if (f == owner)
@@ -1125,7 +1127,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                 if (captured)
                     continue;
                 auto owner = declared_of(e).enclosing_function();
-                bool reachable = local_reachable(scope_at(owner));
+                bool reachable = local_reachable(owner);
                 if (!reachable)
                     continue;
                 const struct Type kind = type_table[x.type.unqualified()];

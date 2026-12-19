@@ -6352,7 +6352,7 @@ class SemanticAnalysis
        ([expr.prim.lambda.capture]/15): an odr-use */
     bool forced_odr_use = false;
     AnalysisResult resolve_pending_uses(LambdaContext &l);
-    bool local_reachable(sema::Scope owner) const;
+    bool local_reachable(Optional<sema::Function> owner_function) const;
     AnalysisResult variable_capture(SyntaxRef n, LambdaContext &l,
                                     sema::Declared e_declared, TokenIndex name,
                                     bool by_reference);

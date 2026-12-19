@@ -129,8 +129,8 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
                unit) */
             if (declared_of(named).entity().kind == Entity::Kind::Variable &&
                 !declared_of(named).entity().automatic) {
-                Optional<sema::Scope> owner =
-                    optional_scope(declared_of(named).enclosing_function());
+                Optional<sema::Scope> owner = optional_scope(
+                    index_of(declared_of(named).enclosing_function()));
                 if (owner &&
                     !declared_of(index_of(owner)).entity().instantiation &&
                     (!declared_of(index_of(owner)).entity().inline_ ||
