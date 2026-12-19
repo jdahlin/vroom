@@ -3199,11 +3199,10 @@ bool SemanticAnalysis::member_definition_written(TokenIndex name,
 /* the class template whose specialization c declares f, f the only
    member named name (no overload, whose choice the definition might
    make); 0 otherwise */
-Optional<sema::Declared>
-SemanticAnalysis::sole_member_pattern(sema::Declared f_declared, sema::Class c,
-                                      TokenIndex name)
+Optional<sema::Declared> SemanticAnalysis::sole_member_pattern(sema::Declared f,
+                                                               sema::Class c,
+                                                               TokenIndex name)
 {
-    EntityIndex f = f_declared;
     EntityIndex found = entity_table.find(c, tokens.identifier(name));
     if (found != f || entity_table[f].details().next_overload)
         return {};

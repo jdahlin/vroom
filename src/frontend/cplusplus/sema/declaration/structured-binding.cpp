@@ -861,10 +861,10 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
  * a ... structured binding": the lvalue the binding b names, element i of
  * e (/3: built-in [expr.sub], *(e + i)), r_i (/4) or e.m_i (/5).
  */
-AnalysisResult SemanticAnalysis::structured_binding_use(
-    TokenIndex t, sema::Declared b_declared, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
+                                                        sema::Declared b,
+                                                        ExpressionMeaning &m)
 {
-    EntityIndex b = b_declared;
     const Entity x = entity_table[b];
     /* /2: "If the initializer refers to one of the names introduced by
        the structured binding declaration, the program is ill-formed." */

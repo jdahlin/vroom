@@ -2445,10 +2445,9 @@ bool SemanticAnalysis::accessible(sema::Declared member,
     return false;
 }
 
-bool SemanticAnalysis::accessible_here(sema::Declared member_declared,
+bool SemanticAnalysis::accessible_here(sema::Declared member,
                                        Optional<sema::Class> object_class) const
 {
-    EntityIndex member = member_declared;
     /* [namespace.udecl]/19: "A using-declarator that names a constructor
        does not create a synonym; instead, the additional constructors are
        accessible if they would be accessible when used to construct an

@@ -886,10 +886,8 @@ SemanticAnalysis::constraint_member_alias_type_id(Optional<sema::Class> members,
 /* whether template parameter entity p is a pack: its place among the
    template parameters is remembered (and checked), as a scan of them all at
    each call made the mangling quadratic in a large translation unit */
-bool SemanticAnalysis::template_parameter_entity_is_pack(
-    sema::Declared p_declared) const
+bool SemanticAnalysis::template_parameter_entity_is_pack(sema::Declared p) const
 {
-    EntityIndex p = p_declared;
     uint32_t last = 0;
     for (uint32_t k = first_parameter_slot(p); k;
          k = parameter_slot_next[k - 1])

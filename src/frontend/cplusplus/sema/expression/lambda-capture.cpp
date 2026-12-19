@@ -137,11 +137,10 @@ AnalysisResult SemanticAnalysis::capture_type(SyntaxRef at, QualifiedType t,
  * will (/7).  A reference captured by reference then refers to that
  * member.
  */
-QualifiedType
-SemanticAnalysis::enclosing_capture_type(sema::Declared e_declared,
-                                         size_t count, size_t end) const
+QualifiedType SemanticAnalysis::enclosing_capture_type(sema::Declared e,
+                                                       size_t count,
+                                                       size_t end) const
 {
-    EntityIndex e = e_declared;
     QualifiedType t = entity_table[e].type;
     EntityIndex owner = declared_of(e).enclosing_function();
     for (size_t k = count; k-- > 0;) {
@@ -372,11 +371,10 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
  * /12).
  */
 AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
-                                                  sema::Declared e_declared,
+                                                  sema::Declared e,
                                                   TokenIndex name,
                                                   bool by_reference)
 {
-    EntityIndex e = e_declared;
     /* [expr.prim.lambda.capture]/9: "A lambda-expression appearing in a
        default argument shall not implicitly or explicitly capture any local
        entity" */

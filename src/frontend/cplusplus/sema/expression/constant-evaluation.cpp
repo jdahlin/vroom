@@ -2044,9 +2044,8 @@ void SemanticAnalysis::pin_objects(ConstantEvaluation &state) const
 
 /* the object of entity e in the invocation being evaluated, or none */
 uint32_t SemanticAnalysis::frame_object(const ConstantEvaluation &state,
-                                        sema::Declared e_declared) const
+                                        sema::Declared e) const
 {
-    EntityIndex e = e_declared;
     if (!state.frame)
         return no_frame_object;
     for (size_t i = state.objects.size(); i-- > 0;)
@@ -10401,14 +10400,10 @@ Constness SemanticAnalysis::evaluate_memory_copy(ConstantEvaluation &state,
     return Constness::Constant;
 }
 
-Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
-                                                sema::Declared f_declared,
-                                                const ConstantValue &self,
-                                                uint32_t first, uint32_t count,
-                                                bool &returned,
-                                                ConstantValue &result)
+Constness SemanticAnalysis::evaluate_invocation(
+    ConstantEvaluation &state, sema::Declared f, const ConstantValue &self,
+    uint32_t first, uint32_t count, bool &returned, ConstantValue &result)
 {
-    EntityIndex f = f_declared;
     if (state.depth >= constexpr_invocation_limit) {
         if (!state.potential)
             return CONST_NOT_CONSTANT_RULE;
