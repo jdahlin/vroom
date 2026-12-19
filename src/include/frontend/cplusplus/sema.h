@@ -5636,7 +5636,7 @@ class SemanticAnalysis
     /* the entities made before the default argument was analysed are
        below this */
     EntityIndex default_argument_entities_from;
-    EntityIndex default_argument_param_scope;
+    Optional<sema::Scope> default_argument_param_scope;
     /* the scope an expression is in, a default argument's that of its
        function's declaration */
     EntityIndex expression_context() const
@@ -5655,7 +5655,7 @@ class SemanticAnalysis
        block_defaults_scope has its set emptied for that block (what the
        declarations of the block add is the set), and the set it had is
        put back where the block ends (block_defaults_restore) */
-    EntityIndex block_defaults_scope;
+    Optional<sema::Scope> block_defaults_scope;
     struct BlockDefaultSave {
         EntityIndex scope, function;
         uint32_t first = 0, count = 0;
