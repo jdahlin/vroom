@@ -372,7 +372,7 @@ bool Emitter::declares(SemanticIndex block, EntityIndex e) const
 {
     const SemanticNode &n = node(block);
     if (n.kind == SemanticNode::Kind::DeclarationStatement)
-        return n.entity_a() == e;
+        return n.declared_a() == e;
     if (n.kind != SemanticNode::Kind::Block &&
         n.kind != SemanticNode::Kind::Declarations)
         return false;
@@ -465,7 +465,7 @@ bool Emitter::build(vir::Function *f)
     for (uint32_t i = 0; i < parts.parameters_count(); i++) {
         if (with_this && i == 0) {
             Argument t;
-            t.type = a.entity_table[entity_index_in(items[0])].type;
+            t.type = a.entity_table[a.declared_of_field(items[0])].type;
             t.scalar = Scalar::Ptr;
             arguments.append(t);
         } else {
@@ -497,7 +497,7 @@ bool Emitter::build(vir::Function *f)
     }
     auto count = arguments.size();
     if (r.variant)
-        structor_this = a.declared_or_none(entity_index_in(items[0]));
+        structor_this = a.declared_in_field(items[0]);
     /* SPEC-vir.md 9.3: every param first */
     if (has_result && result_argument.aggregate &&
         result_argument.passing.kind == Passing::Kind::Result)
@@ -546,7 +546,7 @@ bool Emitter::build(vir::Function *f)
             Local l;
             stack_object = true;
             if (entities[i])
-                l.entity = a.declared_or_none(entity_index_in(entities[i]));
+                l.entity = a.declared_in_field(entities[i]);
             l.object = true;
             l.reference = true;
             l.referee = p.type;
@@ -578,12 +578,15 @@ bool Emitter::build(vir::Function *f)
         Local l;
         /* (the function type drops a parameter's top-level cv-qualifiers,
            [dcl.fct]/5; its entity keeps them) */
-        EntityIndex e = entity_index_in(entities[i]);
-        if (!add_local(e, a.entity_table[e].type, l))
+        Optional<sema::Declared> e = a.declared_in_field(entities[i]);
+        QualifiedType held;
+        if (e)
+            held = a.entity_table[*e].type;
+        if (!add_local(e, held, l))
             return false;
         b->store(l.place, v);
         if (with_this && i == 0)
-            this_entity = a.declared_or_none(e);
+            this_entity = e;
     }
     if (this_entity)
         for (const Local &l : locals)
@@ -751,8 +754,7 @@ bool Emitter::at_this(SemanticIndex n) const
     for (;;) {
         const SemanticNode &x = node(n);
         if (x.kind == SemanticNode::Kind::Entity)
-            return structor_this &&
-                   a.declared_or_none(x.entity_a()) == structor_this;
+            return structor_this && x.declared_or_none_a() == structor_this;
         if (x.kind == SemanticNode::Kind::Address)
             n = x.as<SemanticNode::Kind::Address>().operand();
         else if (x.kind == SemanticNode::Kind::Indirection)
@@ -770,18 +772,18 @@ Value Emitter::subobject_vtt(SemanticIndex index)
     if (!r.variant)
         return {};
     const SemanticNode &x = node(index);
-    EntityIndex base;
+    Optional<sema::Declared> base;
     if (x.kind == SemanticNode::Kind::Member &&
-        a.entity_table[x.entity_b()].base_subobject &&
+        a.entity_table[x.declared_b()].base_subobject &&
         at_this(x.as<SemanticNode::Kind::Member>().object()))
-        base = x.entity_b();
+        base = x.declared_b();
     else if (x.kind == SemanticNode::Kind::Indirection) {
         const SemanticNode &p =
             node(x.as<SemanticNode::Kind::Indirection>().operand());
         if (p.kind == SemanticNode::Kind::Conversion &&
             p.conversion() == ConversionKind::DerivedToBase &&
             at_this(p.as<SemanticNode::Kind::Conversion>().operand()))
-            base = p.entity_b();
+            base = p.declared_b();
         else if (r.variant == 2 && at_this(index))
             /* [class.base.init]/6: a delegation */
             return vtt_parameter;
@@ -790,7 +792,8 @@ Value Emitter::subobject_vtt(SemanticIndex index)
         return {};
     EntityIndex k = a.entity_table[r.function].enclosing;
     uint32_t at = UINT32_MAX;
-    if (!r.unit.sub_vtt(a.class_of(k), sema::Base{sema::indexed, base}, &at))
+    if (!r.unit.sub_vtt(a.class_of(k),
+                        sema::Base{sema::indexed, a.index_of(base)}, &at))
         return refused("a base without a sub-VTT");
     if (at == UINT32_MAX)
         return {};

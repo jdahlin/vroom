@@ -521,7 +521,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
                           const SemanticNode &body,
                           const OwnedArray<uint32_t> &parameters);
     TokenIndex type_specifier_token(TokenIndex at) const;
-    TokenIndex parameter_token(EntityIndex e, TokenIndex first,
+    TokenIndex parameter_token(Optional<sema::Declared> e, TokenIndex first,
                                TokenIndex end) const;
     TokenIndex call_site_at;
     Optional<sema::Declared> call_site_function;

@@ -12,11 +12,11 @@ namespace cplusplus::emission
    initialization ([impl.clang] as clang's -O0) */
 bool CEmitter::unreached_static(const SemanticNode &n)
 {
-    const Entity &x = analysis.entity_table[n.entity_a()];
+    const Entity &x = analysis.entity_table[n.declared_a()];
     if (x.automatic ||
         !n.as<SemanticNode::Kind::DeclarationStatement>().initializer() ||
         constants.static_initialized(
-            n.entity_a(),
+            n.declared_a(),
             n.as<SemanticNode::Kind::DeclarationStatement>().initializer()))
         return false;
     uint32_t s = symbol(n.declared_a(), n.at);

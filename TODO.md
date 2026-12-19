@@ -347,6 +347,30 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   record of its own (class instantiation analyses members directly): suppress
   only when another compared record accounts for it.
 
+## C++ front end: review findings of PR #1478 not fixed there
+
+- [temp.local]/9 at instantiation: "a member of a non-dependent base hides the
+  template parameter's name": `struct B { typedef char T; }; template<class T>
+  struct D : B { T x; }; static_assert(sizeof(D<long>) == 1);` (and `using enum T;`
+  with `enum T` in B, CodeRabbit on #1478) is valid; the instantiation looks the name
+  up as the parameter.  The definition-side check (dependent-using-enum.cpp)
+  resolves it by lookup in the non-dependent bases already.  Validated by the
+  program above in src/test/cxx/run.
+- [enum.udecl]/1: the definition check does not run for a member function
+  template defined outside its class (`struct S { template<class T> struct A{};
+  template<class T> int f(); }; template<class T> int S::f() { using enum A<T>; }`,
+  clang rejects: S::A is dependent), nor for a member of a class template
+  (`template<class T> int W<T>::f() { using enum T; }`); only namespace-scope
+  definitions are checked (CodeRabbit on #1478).  Validated by src/test/diag
+  with the lines.
+- [enum.udecl]/1: a member alias template of the template being defined
+  (`template<class U> using A = U; using enum A<T>;`) is not judged at the
+  definition (clang rejects it: the alias is T); the instantiation analyses it.
+  Validated by src/test/diag with the line.
+- An explicit specialization naming a member the specialization does not have
+  (`template<> struct X<int> { using enum X<int>::F; };`, F only in the primary)
+  is accepted; clang: unknown type name.  Validated by src/test/diag.
+
 ## C++ front end: review findings of PR #1469 not fixed there
 Each was checked against the code or the reviewer's trace; none was introduced by
 the typed-handle conversion, and each needs its own test (src/test/cxx/run or diag).

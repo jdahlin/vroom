@@ -170,7 +170,7 @@ bool Emitter::delete_object(const SemanticNode &n)
            in the slot after the complete object one, destroys and
            deallocates the most derived object */
         const Entity &d =
-            a.entity_table[node(deleted.destruction()).entity_b()];
+            a.entity_table[node(deleted.destruction()).declared_b()];
         auto slot = static_cast<int64_t>(d.details().vtable_slot) + 1;
         call_symbol(virtual_callee(p, slot), d.type, function_cannot_throw(d),
                     p, {});
@@ -180,7 +180,7 @@ bool Emitter::delete_object(const SemanticNode &n)
            the global deallocation function on the most derived object,
            whose offset to top is read first */
         const Entity &d =
-            a.entity_table[node(deleted.destruction()).entity_b()];
+            a.entity_table[node(deleted.destruction()).declared_b()];
         {
             Value table =
                 b->load({.address = p, .scalar = Scalar::Ptr, .align = 8});

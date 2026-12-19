@@ -267,7 +267,7 @@ bool Emitter::build_initializer(vir::Function *f)
         return refuse("a static of this type with dynamic initialization");
     StaticGuard g;
     SymbolIndex object_symbol = r.unit.symbol_of(a.declared_of(r.function));
-    if (!guard_of(r.function, &g) || !object_symbol)
+    if (!guard_of(a.declared_of(r.function), &g) || !object_symbol)
         return refuse("a static without a symbol");
     Signature signature;
     FunctionBuilder builder(f, r.target, r.symbol, signature, r.windows);

@@ -702,9 +702,10 @@ bool Emitter::lvalue_bound(SemanticIndex index, ObjectBound &bound,
     const SemanticNode &n = node(index);
     switch (n.kind) {
     case SemanticNode::Kind::Entity: {
-        if (n.op || a.entity_table[n.entity_a()].kind != Entity::Kind::Variable)
+        if (n.op ||
+            a.entity_table[n.declared_a()].kind != Entity::Kind::Variable)
             return false;
-        QualifiedType declared = a.entity_table[n.entity_a()].type;
+        QualifiedType declared = a.entity_table[n.declared_a()].type;
         QualifiedType to;
         if (referee_of(declared, to))
             return false;
@@ -720,13 +721,13 @@ bool Emitter::lvalue_bound(SemanticIndex index, ObjectBound &bound,
     }
     case SemanticNode::Kind::Member: {
         auto member_node = n.as<SemanticNode::Kind::Member>();
-        const Entity &m = a.entity_table[n.entity_b()];
+        const Entity &m = a.entity_table[n.declared_b()];
         QualifiedType referent;
         /* (a reference member designates its referent, not storage of the
            enclosing object) */
         if (m.bit_field || referee_of(m.type, referent))
             return false;
-        bool flexible = flexible_member(a.field_of(n.entity_b()));
+        bool flexible = flexible_member(n.field_b());
         uint64_t size = a.size_of_type(m.type);
         if (!lvalue_bound(member_node.object(), bound, mode, depth + 1)) {
             /* the array's declared bound does not depend on the unknown
@@ -812,7 +813,7 @@ bool Emitter::pointer_bound(SemanticIndex index, ObjectBound &bound,
            object */
         if (n.conversion() == ConversionKind::DerivedToBase ||
             n.conversion() == ConversionKind::BaseToDerived) {
-            const Entity &base = a.entity_table[n.entity_b()];
+            const Entity &base = a.entity_table[n.declared_b()];
             if (base.virtual_base)
                 return false;
             auto moved = static_cast<int64_t>(base.details().offset);
@@ -895,8 +896,8 @@ bool Emitter::designated_offset(SemanticIndex index, EntityIndex &root,
     switch (n.kind) {
     case SemanticNode::Kind::Entity:
         if (n.op ||
-            a.entity_table[n.entity_a()].kind != Entity::Kind::Variable ||
-            referee_of(a.entity_table[n.entity_a()].type, to))
+            a.entity_table[n.declared_a()].kind != Entity::Kind::Variable ||
+            referee_of(a.entity_table[n.declared_a()].type, to))
             return false;
         root = n.entity_a();
         offset = 0;
@@ -983,9 +984,9 @@ bool Emitter::object_remaining(SemanticIndex index, bool closest,
             x.kind == SemanticNode::Kind::Subscript)
             return member_remaining(object, closest, remaining);
         if (x.kind != SemanticNode::Kind::Entity || x.op ||
-            a.entity_table[x.entity_a()].kind != Entity::Kind::Variable)
+            a.entity_table[x.declared_a()].kind != Entity::Kind::Variable)
             return false;
-        QualifiedType declared = a.entity_table[x.entity_a()].type;
+        QualifiedType declared = a.entity_table[x.declared_a()].type;
         if (referee_of(declared, to))
             return false;
         /* (a pointer variable's own bytes are not what it points to) */

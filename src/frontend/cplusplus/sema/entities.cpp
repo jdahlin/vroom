@@ -246,6 +246,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     type_table.share_from(base.type_table);
     entity_table.share_from(base.entity_table);
     enum_records.clone_from(base.enum_records);
+    enumerator_lists.clone_from(base.enumerator_lists);
     local_entity_ordinals.clone_from(base.local_entity_ordinals);
     closure_entities.clone_from(base.closure_entities);
     wide_variables.clone_from(base.wide_variables);
@@ -551,6 +552,10 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
         base.late_specializations_by_entity);
     template_name_functions.clone_from(base.template_name_functions);
     using_hidden_types.clone_from(base.using_hidden_types);
+    using_hidden_latest.clone_from(base.using_hidden_latest);
+    using_enumerator_declarations.clone_from(
+        base.using_enumerator_declarations);
+    using_enumerator_latest.clone_from(base.using_enumerator_latest);
     block_function_scopes.clone_from(base.block_function_scopes);
     template_parameter_entities.clone_from(base.template_parameter_entities);
     parameter_slot_of_entity.clone_from(base.parameter_slot_of_entity);

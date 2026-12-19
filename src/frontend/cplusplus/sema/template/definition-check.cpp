@@ -701,7 +701,7 @@ bool SemanticAnalysis::names_current_instantiation(
  */
 void SemanticAnalysis::class_template_definition_checks(
     SyntaxRef n, SyntaxRef specifier, uint32_t name, sema::Scope outer_scope,
-    uint32_t first, uint32_t count)
+    sema::Scope parameter_scope, uint32_t first, uint32_t count)
 {
     Optional<sema::Scope> outer = optional_scope(outer_scope);
     if (instantiation_depth || substituting ||
@@ -734,6 +734,7 @@ void SemanticAnalysis::class_template_definition_checks(
     if (!members)
         return;
     atomic_function_qualifiers(members);
+    dependent_using_enum(members, parameter_scope, name, base_clause);
     for (SyntaxElement m : members.elements()) {
         /* [impl.clang] a member whose syntax error the parser reported:
            the class template's error, as a class's (class_specifier) */
@@ -1192,6 +1193,7 @@ void SemanticAnalysis::generic_lambdas_before_cxx14(SyntaxRef n)
  */
 void SemanticAnalysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
                                          SyntaxRef body,
+                                         sema::Scope parameter_scope,
                                          uint32_t first_parameter,
                                          uint32_t count)
 {
@@ -1206,6 +1208,7 @@ void SemanticAnalysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
         nontype_parameter_value_uses(body, value_parameters);
     template_template_argument_counts(body, first_parameter, count);
     generic_lambdas_before_cxx14(body);
+    dependent_using_enum(body, parameter_scope, 0, {});
     OwnedArray<uint32_t> objects;
     dependent_function_parameters(declarator, body, type_parameters, objects);
     if (!objects.empty() || !type_parameters.empty())

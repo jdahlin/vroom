@@ -894,8 +894,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                                        "temp.local");
         Optional<sema::Declared> e;
         if (form.template_template) {
-            e = declared_of(
-                entity_table.make(Entity::Kind::TemplateEntity, name, scope));
+            e = new_entity(Entity::Kind::TemplateEntity, name, scope);
             template_templates.append(static_cast<uint32_t>(i));
             set_template_parameter_entity(first + static_cast<uint32_t>(i), *e);
             VTRY(rr, template_template_record(
@@ -973,8 +972,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                     }
                 }
                 current_scope = saved;
-                e = declared_of(
-                    entity_table.make(Entity::Kind::None, name, scope));
+                e = new_held_name(name, scope);
                 entity_table[e].type = QualifiedType::make(
                     type_table.of_entity(Type::Kind::Dependent, index_of(e)),
                     cv_none);
@@ -1110,8 +1108,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                     last_unsupported_detail(why, strlen(why));
                     return refused;
                 }
-                e = declared_of(
-                    entity_table.make(Entity::Kind::None, name, scope));
+                e = new_held_name(name, scope);
                 /* /6: "the top-level cv-qualifiers on the template-parameter
                    are ignored when determining its type" */
                 entity_table[e].type =
@@ -2780,8 +2777,7 @@ SemanticAnalysis::new_template(uint32_t name, sema::Scope outer, SyntaxRef n,
                 entity_table[e].template_record = TemplateRef::at(index);
         }
     }
-    sema::Declared t = declared_of(
-        entity_table.make(Entity::Kind::TemplateEntity, name, outer));
+    sema::Declared t = new_entity(Entity::Kind::TemplateEntity, name, outer);
     entity_table[t].template_record = TemplateRef::at(index);
     entity_table[t].linkage_of_name = Entity::Linkage::External;
     if (outer.within_unnamed_namespace())
@@ -2800,10 +2796,9 @@ SemanticAnalysis::new_template(uint32_t name, sema::Scope outer, SyntaxRef n,
 void SemanticAnalysis::hold_template_name(FunctionTemplate &record,
                                           uint32_t name, sema::Scope outer)
 {
-    sema::Declared held =
-        declared_of(entity_table.make(Entity::Kind::None, name, outer));
+    sema::Declared held = new_held_name(name, outer);
     entity_table[held].held_by_template = true;
-    entity_table.bind(outer, name, held.index());
+    entity_table.bind(outer, name, held);
     record.name = held.index();
     new_template(record);
 }

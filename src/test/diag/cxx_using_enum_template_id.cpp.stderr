@@ -1,0 +1,10 @@
+cxx_using_enum_template_id.cpp:10:1: error: the type a using-enum-declaration names shall be an enumeration ([enum.udecl])
+   10 | using enum A<int>;
+      | ^
+cxx_using_enum_template_id.cpp:11:1: error: the type a using-enum-declaration names shall be an enumeration ([enum.udecl])
+   11 | using enum W<int>;
+      | ^
+cxx_using_enum_template_id.cpp:12:1: error: the enumeration a using-enum-declaration names shall have a reachable enum-specifier ([enum.udecl])
+   12 | using enum B<Opaque>;
+      | ^
+3 errors generated.

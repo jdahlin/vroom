@@ -676,20 +676,35 @@ bool SemanticAnalysis::names_template_argument(sema::Class c, uint32_t name,
 Optional<sema::Declared> SemanticAnalysis::class_member_lookup(
     sema::Class c, uint32_t name, bool &ambiguous, LookupFilter filter) const
 {
+    return class_member_found(c, name, ambiguous, filter).declared;
+}
+
+/* [class.member.lookup]: the declaration and the scope whose binding of the
+   name it is (c's own, or the one a base's lookup found it bound in) */
+SemanticAnalysis::MemberFound
+SemanticAnalysis::class_member_found(sema::Class c, uint32_t name,
+                                     bool &ambiguous, LookupFilter filter) const
+{
     require_complete(c);
     if (Optional<sema::Declared> e = c.scope().find(name, filter))
         if (!names_template_argument(c, name, e.value()))
-            return e;
-    return base_member_lookup(c, name, ambiguous, filter);
+            return {.declared = e, .bound_in = c.scope()};
+    return base_member_found(c, name, ambiguous, filter);
 }
 
 Optional<sema::Declared>
 SemanticAnalysis::base_member_lookup(sema::Class c, uint32_t name,
                                      bool &ambiguous, LookupFilter filter) const
 {
+    return base_member_found(c, name, ambiguous, filter).declared;
+}
+
+SemanticAnalysis::MemberFound
+SemanticAnalysis::base_member_found(sema::Class c, uint32_t name,
+                                    bool &ambiguous, LookupFilter filter) const
+{
     bool merged_ambiguous = false;
-    Optional<sema::Declared> found =
-        base_member_merge(c, name, merged_ambiguous, filter);
+    MemberFound found = base_member_merge(c, name, merged_ambiguous, filter);
     /* the merge compares the bases' results only: a declaration found
        through one base may hide what another base's lookup found
        ambiguous ([class.member.lookup]/6.1, Example 1's S(x,F)) */
@@ -697,7 +712,7 @@ SemanticAnalysis::base_member_lookup(sema::Class c, uint32_t name,
         bool proven = false;
         if (filter == LookupFilter::Any)
             if (Optional<sema::Declared> one = dominant_member(c, name, proven))
-                return one;
+                return {.declared = one, .bound_in = {}};
         ambiguous = true;
     }
     return found;
@@ -887,18 +902,23 @@ SemanticAnalysis::dominant_member(sema::Class c, uint32_t name, bool &proven,
     return found;
 }
 
-Optional<sema::Declared>
+SemanticAnalysis::MemberFound
 SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
                                     bool &ambiguous, LookupFilter filter) const
 {
     require_complete(c);
     const Entity &x = entity_table[c];
     Optional<sema::Declared> found;
+    Optional<sema::Scope> found_in;
+    Optional<sema::Scope> found_also_in;
     Optional<sema::Declared> found_of;
     for (sema::Base base_index : c.bases()) {
         const sema::Class of = base_index.cls();
-        Optional<sema::Declared> one =
-            class_member_lookup(of, name, ambiguous, filter);
+        const MemberFound seen =
+            class_member_found(of, name, ambiguous, filter);
+        Optional<sema::Declared> one = seen.declared;
+        Optional<sema::Scope> one_in = seen.bound_in;
+        Optional<sema::Scope> one_also_in = seen.reachable_in;
         /* [class.pre]/2: a base's injected-class-name is a member of it
            (not of a specialization's here: before '<' it is the
            template's, [temp.local]/1) */
@@ -948,13 +968,29 @@ SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
                        virtual_base_of(below.value(), above.value()) &&
                        !nonvirtual_subobjects(c, above.value());
             };
-            if (hides(found, one))
+            if (hides(found, one)) {
                 one = found;
-            else if (!hides(one, found))
+                one_in = found_in;
+            } else if (!hides(one, found))
                 ambiguous = true;
         }
-        if (one) {
+        /* the same declaration through another base: [class.member.lookup]/6
+           has the one set, and [class.access.base]/5.4 makes the name
+           accessible when it is by one of the paths, but [impl.clang]
+           clang keeps the binding of the first base that has it (D : A, B
+           with a private using-declaration in A is an error whichever
+           access B's has) */
+        if (one && found && one.value() == found.value()) {
+            /* (and the base it is reached through, if that path is the one
+               that is accessible) */
+            if (!found_also_in && one_in && one_in != found_in &&
+                one_in->class_scope() &&
+                accessible_named_in(c, one_in->to_class(), Access::Public))
+                found_also_in = one_in;
+        } else if (one) {
             found = one;
+            found_in = one_in;
+            found_also_in = one_also_in;
             found_of = sema::Declared(of);
         }
     }
@@ -965,9 +1001,10 @@ SemanticAnalysis::base_member_merge(sema::Class c, uint32_t name,
     if (found && found.value() != c && c.name() == name &&
         x.kind == Entity::Kind::ClassType && !c.instantiated()) {
         ambiguous = false;
-        return sema::Declared(c);
+        return {.declared = sema::Declared(c), .bound_in = {}};
     }
-    return found;
+    return {
+        .declared = found, .bound_in = found_in, .reachable_in = found_also_in};
 }
 
 /*

@@ -1,0 +1,7 @@
+cxx_base_member_binding_order.cpp:27:29: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   27 | static_assert(PrivateFirst::a == 1);
+      |                             ^
+cxx_base_member_binding_order.cpp:30:32: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   30 | static_assert(ThroughBaseLast::a == 1);
+      |                                ^
+2 errors generated.

@@ -20,7 +20,8 @@ namespace cplusplus
  * template-parameters' types, then per template-id (alias_template_type).
  */
 AnalysisResult
-SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
+SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias,
+                                            Access access)
 {
     sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
@@ -92,6 +93,10 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
     record.definition = alias;
     record.is_alias = true;
     hold_template_name(record, name, outer);
+    /* [class.access]/1: a member alias template has the access in force
+       where it is declared (its name is found as the held name) */
+    entity_table[record.entity].access = access;
+    entity_table[record.name].access = access;
     return AnalysisResult::WellFormed;
 }
 
@@ -480,13 +485,13 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
        is the dependent template-id itself ([temp.dep.type]/9), analysed
        again with the elements when the enclosing template is
        instantiated ([temp.variadic]/5) */
-    OwnedArray<EntityIndex> forwarded;
+    OwnedArray<Optional<sema::Declared>> forwarded;
     /* the dependent template-id, whose type-id with the patterns of the
        expansions in its place is only mangled */
     bool opaque = false;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         const TemplateArgument &a = arguments[i];
-        EntityIndex whole = {};
+        Optional<sema::Declared> whole;
         if (a.kind == TemplateArgument::KindT::Pack)
             for (const TemplateArgument &x :
                  pack_arguments.run(a.value, a.count)) {
@@ -517,7 +522,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                                                     arguments);
                     return AnalysisResult::WellFormed;
                 }
-                whole = index_of(x.template_entity);
+                whole = x.template_entity;
             }
         forwarded.append(whole);
     }

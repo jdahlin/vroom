@@ -340,11 +340,11 @@ class Emitter
     bool build_thread_wrapper(vir::Function *f);
     /* the guard of static variable e: the unit's dynamic initialization has
        its own */
-    bool guard_of(EntityIndex e, StaticGuard *out)
+    bool guard_of(sema::Declared e, StaticGuard *out)
     {
         if (r.global_guard)
-            return r.unit.global_guard(a.declared_of(e), out);
-        return r.unit.static_guard(a.declared_of(e), out);
+            return r.unit.global_guard(e, out);
+        return r.unit.static_guard(e, out);
     }
     bool build_initializer(vir::Function *f);
     /* the entry block that clears the conditional temporaries' flags (when
@@ -529,7 +529,7 @@ class Emitter
         {
             if (n.kind == SemanticNode::Kind::DefaultArgument && !outer_at) {
                 e.call_site_at = n.at;
-                e.call_site_function = e.a.declared_or_none(n.entity_b());
+                e.call_site_function = n.declared_or_none_b();
             }
         }
         CallSite(const CallSite &) = delete;
@@ -1003,7 +1003,7 @@ class Emitter
     bool selection(const SemanticNode &n);
     /* whether block's own declarations (not a nested block's) declare e */
     bool declares(SemanticIndex block, EntityIndex e) const;
-    bool add_local(EntityIndex e, QualifiedType t, Local &l);
+    bool add_local(Optional<sema::Declared> e, QualifiedType t, Local &l);
     /* -g: tell the debugger local l of the function's own body is at its
        slot */
     void describe(const Local &l);

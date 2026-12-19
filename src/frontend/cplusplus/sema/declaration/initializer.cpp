@@ -2457,7 +2457,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
                                      "no constructor chosen for the list");
     }
     const Optional<sema::Function> chosen_or_none =
-        function_or_none(semantics[result.node].entity_b());
+        semantics[result.node].function_or_none_b();
     if (!chosen_or_none)
         return not_supported_because(list, "over.match.list",
                                      "no constructor chosen for the list");

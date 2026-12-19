@@ -320,7 +320,14 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
             name_lookup_detail(t, found);
         return r;
     }
-    return named_entity(t, e.value(), m);
+    Optional<sema::Class> naming = {};
+    if (found.naming_class)
+        naming = found.naming_class->as_class();
+    return named_entity(t, e.value(), m, true,
+                        {.bound_in = found.bound_in,
+                         .naming = naming,
+                         .reachable_in = found.reachable_in,
+                         .found_in = found.found_in});
 }
 
 /*
@@ -340,7 +347,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     const struct Type record = type_table[to.unqualified()];
     bool reference = record.kind == Type::Kind::LvalueReference;
     const Optional<sema::Declared> target =
-        declared_or_none(entity_index_in(entity_table[parameter].value));
+        declared_in_field(entity_table[parameter].value);
     if (!target) {
         m.type = to;
         m.category = ValueCategory::Prvalue;
@@ -411,7 +418,7 @@ bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t,
 AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
                                               sema::Declared e_declared,
                                               ExpressionMeaning &m,
-                                              bool record_use)
+                                              bool record_use, FoundAs found_as)
 {
     sema::Declared e = e_declared;
     if (entity_table[e].kind == Entity::Kind::None)
@@ -443,7 +450,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
         record_use)
         used(t, e);
     if (entity_table[e].kind == Entity::Kind::Enumerator)
-        return enumerator_value(t, enumerator_of(e), m);
+        return enumerator_value(t, enumerator_of(e), m, found_as);
     if (contains_placeholder(entity_table[e].type)) {
         VTRY(r, undeduced_use(t, function_or_variable_of(e)));
     }
@@ -837,7 +844,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         }
         used(t, e);
         m = ExpressionMeaning();
-        return enumerator_value(t, enumerator_of(e.value()), m);
+        return enumerator_value(t, enumerator_of(e.value()), m, {});
     }
     if (t && t == overload_target_token) {
         if (is_namespace(declared_or_none(c)))
@@ -958,7 +965,8 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                 n, "basic.lookup.qual",
                 "a name not found in the nominated namespace");
         m = ExpressionMeaning();
-        return named_entity(t, e.value(), m);
+        return named_entity(t, e.value(), m, true,
+                            {.found_in = found.found_in});
     }
     if (!e && name == operator_name(PreprocessingOpOrPunc::Equal))
         /* [class.copy.assign]/2: the implicitly-declared assignment
@@ -983,7 +991,11 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
            has its access in the naming class */
         m = ExpressionMeaning();
-        return enumerator_value(t, enumerator_of(named), m, c.as_class());
+        return enumerator_value(t, enumerator_of(named), m,
+                                {.bound_in = found.bound_in,
+                                 .naming = c.as_class(),
+                                 .reachable_in = found.reachable_in,
+                                 .found_in = found.found_in});
     }
     const Entity &x = named.entity();
     if (x.details().member_templates)

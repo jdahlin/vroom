@@ -197,7 +197,7 @@ SemanticIndex Emitter::folded_wide(SemanticIndex object) const
     const SemanticNode &n = node(object);
     if (n.kind != SemanticNode::Kind::Entity)
         return {};
-    const Entity &x = a.entity_table[n.entity_a()];
+    const Entity &x = a.entity_table[n.declared_a()];
     if (x.kind != Entity::Kind::Variable || x.automatic || !x.constexpr_ ||
         x.linkage_of_name == Entity::Linkage::External ||
         x.type.cv().has(cv_volatile) || !wide(unqualified(x.type)) ||
@@ -215,7 +215,7 @@ bool Emitter::constexpr_member_read(SemanticIndex index) const
         base = node(base).as<SemanticNode::Kind::Member>().object();
     if (base == index || node(base).kind != SemanticNode::Kind::Entity)
         return false;
-    const Entity &x = a.entity_table[node(base).entity_a()];
+    const Entity &x = a.entity_table[node(base).declared_a()];
     return x.kind == Entity::Kind::Variable && !x.automatic && x.constexpr_ &&
            !x.type.cv().has(cv_volatile);
 }
@@ -240,7 +240,7 @@ bool Emitter::folded_comparison(SemanticIndex index, uint64_t &folded) const
             return true;
         if (o.kind != SemanticNode::Kind::Entity)
             return false;
-        const Entity &x = a.entity_table[o.entity_a()];
+        const Entity &x = a.entity_table[o.declared_a()];
         return x.kind == Entity::Kind::Enumerator ||
                (x.usable == Constness::Constant &&
                 !x.type.cv().has(cv_volatile));
@@ -416,7 +416,7 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
     }
     FundamentalType f = k.fundamental;
     if (k.kind == Type::Kind::Enumeration) {
-        Optional<sema::Enum> e = a.as_enumeration(t);
+        Optional<sema::Enumeration> e = a.as_enumeration(t);
         if (!e)
             return false;
         f = e->underlying();

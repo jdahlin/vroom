@@ -563,9 +563,10 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
 }
 
 /*
- * [temp.expl.spec]/1.7: "A member ... enumeration of a class template"
- * explicitly specialized for an implicit instantiation of the class
- * template, template<> enum A<int>::E : int {...};.  The instantiation
+ * [temp.expl.spec]/1 (the seventh item), /5: "A member function, ... a member
+ * enumeration, ... of a class template may be explicitly specialized for a
+ * class specialization that is implicitly instantiated", template<> enum
+ * A<int>::E : int {...};.  The instantiation
  * declared the member (opaque, its definition not yet instantiated); the
  * specialization defines it for that specialization only, as an
  * out-of-class definition of a member enumeration does.  /7: it shall be
@@ -653,7 +654,7 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
         }
         const EnumProperties &was =
             as_enumeration(index_of(member))->properties();
-        if (was.scoped != scoped || !was.fixed_underlying ||
+        if ((was.kind == EnumKind::Scoped) != scoped || !was.fixed_underlying ||
             was.underlying != fixed) {
             result = ill_formed_at_token(id,
                                          "each redeclaration of an "

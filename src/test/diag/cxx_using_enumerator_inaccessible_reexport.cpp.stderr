@@ -1,0 +1,7 @@
+cxx_using_enumerator_inaccessible_reexport.cpp:12:12: error: a using-declarator shall name only members that are accessible ([namespace.udecl])
+   12 |   using B::a;
+      |            ^
+cxx_using_enumerator_inaccessible_reexport.cpp:18:12: error: a using-declarator shall name only members that are accessible ([namespace.udecl])
+   18 |   using C::b;
+      |            ^
+2 errors generated.

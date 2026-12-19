@@ -228,7 +228,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
        scope: an alias template declared in the class's scope */
     if (inner.is(SyntaxKind::AliasDeclaration) && is_namespace(top)) {
         ScopedValue saved(current_scope, c);
-        return alias_template_definition(n, inner);
+        return alias_template_definition(n, inner, access);
     }
     /* [temp.class]/1: a member class template (template<...> struct X
        { ... };), a class template declared in the class's scope */

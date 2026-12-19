@@ -138,7 +138,8 @@ class CTypeTable
     void debug_scope(EntityIndex e, common::Buffer *out) const;
     void debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
                              TokenIndex at);
-    cc::AstQualifiedType debug_enum_type(sema::Enum enumeration, TokenIndex at);
+    cc::AstQualifiedType debug_enum_type(sema::Enumeration enumeration,
+                                         TokenIndex at);
     cc::AstQualifiedType debug_type(QualifiedType t, TokenIndex at);
     void debug_class_name(EntityIndex e, common::Buffer *out);
     void debug_type_name(QualifiedType t, common::Buffer *out);

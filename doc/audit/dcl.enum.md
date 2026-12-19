@@ -128,3 +128,78 @@ clang trunk's own test expects.
 
 vcc agrees with the standard on all four; each other compiler differs on at
 least one.
+
+## Status at PR #1478 (2026-12-19): every paragraph accounted for
+
+Rows were written from the code and the tests as they are; "spec" is the
+`cxx-spec` suite (the standard's own examples, `src/test/cxx/spec/n4861`),
+"sema" the `cxx-sema` suite (clang's own SemaCXX/CXX tests against clang's
+recorded verdicts).  Files are under `src/frontend/cplusplus/sema/`.
+
+| paragraph | basis | status | where | tests |
+|---|---|---|---|---|
+| dcl.enum/1 grammar, enum-name in its scope | standard | implemented | `declaration/enum-specifier.cpp` (`enum_specifier_rules`, `enum_head`, `declare_enumeration`) | spec, sema, `cxx/run/enum.udecl-*` |
+| /2 scoped and unscoped, enumerator values, attributes | standard; refused: an attribute that has an effect | implemented; an attribute that has an effect is refused with a reason | `enum_head`, `enumerator_syntax`, `EnumerationDefinition::next_value` / `converted_value` (`declaration/enumeration.cpp`) | spec, sema, `diag/cxx_enum_fixed_converted_constant`, `cxx/run/dcl.enum-fixed-converted-constant-class` |
+| /3 opaque-enum-declaration, redeclaration | standard; clang ([ext.gnu]): GNU `enum E;` | implemented; GNU `enum E;` redeclaration is [ext.gnu] | `EnumHeadMeaning::redeclaration_fault`, `EnumHeadMeaning::is_gnu_redeclaration_of`, `check_enumeration_redeclaration` (words the diagnostic) | spec, sema |
+| /4 qualified enum-head-name | standard; clang ([impl.clang]): a using-declared name of the enumeration is a conflict, not a redeclaration | implemented (decltype start, scope enclosing, inline namespaces) | `enumeration_previously_declared` (`declaration/enumeration.cpp`) | spec, sema |
+| /5 underlying type, enumerator types, constant expressions | standard | implemented; fixed: a converted constant expression ([expr.const]/10) by the conversion function [over.match.conv] chooses for the type; unfixed: an integral constant expression (class operands: the contextual conversion) | `enumerator_initializer` over `integral_constant_expression` / `converted_constant_expression` (`expression/constant-expression.cpp`: the class conversion, [dcl.enum]/6, the value), `converted_value` | `diag/cxx_enum_fixed_converted_constant`, `cxx/run/dcl.enum-fixed-converted-constant-class`, sema |
+| /6 complete after the enum-base or `}` | standard | implemented | `EnumerationDeclaration::declare_head`, `EnumerationDefinition::finish` | sema |
+| /7 underlying type not fixed, no type fits | standard; clang: -Wenum-too-large is a warning | implemented (clang's -Wenum-too-large is an extension warning) | `EnumerationDefinition::finish` / `choose_underlying` | sema |
+| /8 values of the enumeration | standard (no rule of its own) | implemented where it is used (bit-field widths, conversions); no rule of its own | `expression/constant-evaluation.cpp`, `standard-conversions.cpp` | sema |
+| /9 layout-compatible enumerations | not analysis (library traits) | not applicable to analysis (a definition for library traits); through `__is_layout_compatible` | `ext/clang/class-traits.cpp` | sema |
+| /10 promotion, no conversion to a scoped enumeration | standard | implemented | `expression/standard-conversions.cpp`, `overload/implicit-conversion-sequence.cpp` | spec, sema |
+| /11 scopes of names; hiding by enumerators in either order | standard; differs from clang where clang defers (table below) | implemented, also for names a using-declaration or using-enum-declaration brought; two declarations of one name where clang defers the conflict to the use (an enumerator declared after a using-declaration of another one) are rejected at the declaration | `EnumerationDefinition::check_name`, `Scope::prior_declaration`, `class/class-specifier.cpp`, `declaration/using-declaration.cpp` | `cxx/run/basic.scope.hiding-by-using-enumerator`, sema |
+| enum.udecl/1 not dependent, reachable enum-specifier; CWG2621 (typedef-name, simple-template-id naming an alias) | standard; clang ([impl.clang], CWG2621); refused: names not resolvable at the definition, member alias templates (below) | implemented: a typedef-name, an alias template's specialization (also a member's, a namespace-qualified one, with defaults and cv; a private or protected member alias template is access-checked, [class.access]/4) at namespace, class and block scope ([ext:clang_later_edition_features]: `enum nested-name-specifier_opt simple-template-id`); a type that is no enumeration or an incomplete one is an error as clang's; dependence is that of the type the name resolves to ([temp.dep.type]/9, /10, [temp.alias]/2), judged at the template's definition (class or function template) by `dependent_using_enum`: a template parameter (type, non-type, template), a typedef member by the type it names, a member enumeration or class and the injected-class-name, a specialization of a class template of a dependent argument, an alias template's specialization by the type it is equivalent to (`Always<T>` of `template<class> using Always = E;` is `E`, accepted), a member of a non-dependent base hiding a parameter ([temp.local]/9); each one is reported at clang's position. Not judged (left to the instantiation, `Unknown`): a name the definition does not resolve, and a member alias template of the template being defined (`template<class U> using A = U; using enum A<T>;`; clang rejects it) | `using_enum_declaration`, `elaborated_enum_type`, `enum_named_by_template_id`, `dependent_using_enum` (`template/dependent-using-enum.cpp`), parser `using_enum_declaration` | `diag/cxx_enum_elaborated_typedef`, `diag/cxx_using_enum_template_id`, `diag/cxx_using_enum_dependent_type`, `diag/cxx_using_enum_dependent_by_type`, `diag/cxx_using_enum_alias_template_access`, `diag/cxx_using_enum_refused_names_nothing`, `cxx/run/using-enum-alias-template-access`, `cxx/run/using-enum-in-template-not-dependent`, `cxx/run/enum.udecl-through-const-alias`, `cxx/run/enum.udecl-alias-template`, sema |
+| /2 as if by a using-declaration for each enumerator | standard | implemented | `using_enum_declaration`, `introduce_using` | `cxx/run/enum.udecl-unscoped`, `cxx/run/enum.udecl-class-scope` |
+| /3 (note) members of the class, with the access of the declaration | standard; clang: the first base's binding | implemented: access is judged from the binding lookup selected ([namespace.udecl]/17, /19; [class.access.base]/5) | `LookupResult::bound_in`, `NameBinding::accessible_from`, `enumerator_value` | `diag/cxx_using_enum_access_through_base`, `diag/cxx_using_enum_private_enumerators`, `diag/cxx_using_enumerator_inaccessible_reexport`, `cxx/run/enum.udecl-access-through-base`, `cxx/run/namespace.udecl-enumerator-access-binding` |
+| /4 (note) two using-enum-declarations of one name conflict | standard | implemented | `introduce_using` | `diag/cxx_using_enum_conflicts`, `diag/cxx_using_enum_repeated_*` |
+
+Intentional clang behaviour ([impl.clang]) the code follows, each marked in
+a comment where it is applied:
+
+- a using-declarator of an enumerator and a using-enum-declaration of its
+  enumeration are two declarations in a class (the standard has the second
+  one using-declaration per enumerator), and the last one of the enumerator
+  gives the binding its access (`introduce_using`);
+- two bases that introduce one enumerator: the access is that of the first
+  base's binding, the base path any accessible one (`base_member_merge`;
+  the standard, [class.access.base]/5.4, accepts when any path does);
+- a typedef-name or alias template specialization naming an enumeration is
+  an enum-name of a using-enum-declaration (CWG2621);
+- the later of two declarations of a name in one scope where clang reports
+  the conflict only at the use (an enumerator after a using-declaration of
+  a same-named one) is rejected here at the declaration.
+
+Where the code reads a rule: how a using-declarator that names an enumerator
+is introduced (namespace, class or block scope, the edition, the
+enumeration of a base) is `SemanticAnalysis::enumerator_use`; the enum-head's
+decisions (`is_gnu_redeclaration_of`, `redeclaration_fault`, `name_taken_by`)
+are `EnumHeadMeaning`'s; the previous enumerator is an `EnumeratorValue`;
+`EnumKind`, `EnumDeclarationKind` and `EnumPacking` replace the scoped, opaque
+and packed flags.  The enumerator's name stays a `uint32_t` (the identifier
+table's index): the front end has no typed identifier handle yet.
+
+Still different from clang (each probed against clang 23 on 2026-12-19; `we`
+is vcc, `clang` clang++-23 -std=c++20):
+
+| program | clang | we | why |
+|---|---|---|---|
+| `enum class E{a}; using enum E; struct S{}; enum F{a};` (an enumerator after one a using-enum-declaration imported) | accepts; the use is ambiguous | rejects at the declaration, [basic.scope.declarative]/4 | clang defers the conflict to the use; the standard has it at the declaration, and a deferred ambiguity needs an entity for the pair that nothing here has |
+| `namespace N{struct c{};} using N::c; int c;` | accepts (the variable hides the class) | refuses: a declaration conflicting with a name introduced elsewhere | `SemanticAnalysis::declare` (basic/translation-unit.cpp) has no record of a class a using-declaration brought; not a wrong accept |
+| `struct B{enum G{a};}; struct D:B{ struct a{}; using B::a; };` | accepts | refuses: a using of a name the class declares that is no plain function | refused, not judged |
+| `enum class E{a}; using enum E; struct a;` | accepts | refuses: a class declaration of a name bound by using | the elaborated-type-specifier path (`[basic.lookup.elab]`) does not know a using-bound enumerator hides it; refused, not a wrong accept |
+| `template<class T> void a(T); enum E1{a};` (the enumerator after the template; the other order and the variable in both are rejected by both) | accepts | rejects, [basic.scope.declarative]/4 | clang is lax here |
+| `enum E1{a}; template<class T> void a(T);` and the variable counterpart | rejects | rejects (was accepted before this change: `function_template_definition` now checks the name of a variable or enumerator) | `diag/cxx_function_template_enumerator_name` |
+
+Probed against clang 23 on 2026-12-19, a function template beside an
+enumerator or variable of its name: the variable in either order and the
+enumerator declared before the template are rejected by both; the enumerator
+declared after the template (first row of the function-template pair above) is
+the one order where we differ (clang accepts it, we follow
+[basic.scope.declarative]/4).
+
+The basis column: **standard** the rule is the standard's text and clang
+agrees; **clang** ([impl.clang], [ext.gnu]) where the code follows clang
+because it differs from the standard or the standard leaves it open, marked
+in a comment at the code; **refused** (an implementation limit) analysis stops
+with a reason and concludes nothing, never a wrong verdict.

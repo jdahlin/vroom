@@ -858,7 +858,7 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
             continue;
         case SemanticNode::Kind::Entity:
         case SemanticNode::Kind::MemberPointer:
-            f = declared_or_none(s.entity_a());
+            f = s.declared_or_none_a();
             continue;
         default:
             node = {};

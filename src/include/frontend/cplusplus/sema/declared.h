@@ -50,6 +50,66 @@ inline bool Declared::names_type() const
     return k == Entity::Kind::TypedefName || k == Entity::Kind::ClassType ||
            k == Entity::Kind::Enumeration;
 }
+inline bool Declared::unanalysed() const
+{
+    return entity().kind == Entity::Kind::None;
+}
+inline bool Declared::hides_type_name() const
+{
+    const Entity::Kind k = entity().kind;
+    if (k == Entity::Kind::None && entity().held_by_template)
+        /* the name of function templates (a name that is none of an
+           entity of its own, [temp.over]/1) */
+        return current_analysis().names_function_template(*this);
+    return k == Entity::Kind::Variable || k == Entity::Kind::Function ||
+           k == Entity::Kind::Enumerator;
+}
+inline NameOverlap Declared::overlap_with_enumerator() const
+{
+    if (hides_type_name() || entity().kind == Entity::Kind::StructuredBinding)
+        return NameOverlap::Conflict;
+    if (names_class_or_enumeration())
+        return NameOverlap::Hidden;
+    return NameOverlap::NotJudged;
+}
+inline Optional<Declared> Declared::hidden_type() const
+{
+    return current_analysis().declared_or_none(entity().details().hidden_type);
+}
+inline bool Declared::names_class_or_enumeration() const
+{
+    const Entity::Kind k = entity().kind;
+    return k == Entity::Kind::ClassType || k == Entity::Kind::Enumeration;
+}
+inline bool Declared::excludes_enumeration_name() const
+{
+    const Entity::Kind k = entity().kind;
+    return k == Entity::Kind::ClassType || k == Entity::Kind::NamespaceEntity ||
+           k == Entity::Kind::TemplateEntity;
+}
+inline bool Declared::names_enumeration_through_typedef() const
+{
+    const QualifiedType named = type();
+    return entity().kind == Entity::Kind::TypedefName &&
+           current_analysis().type_table[named.unqualified()].kind ==
+               Type::Kind::Enumeration;
+}
+inline bool Declared::names_other_kind_of_type() const
+{
+    const Entity::Kind k = entity().kind;
+    if (k == Entity::Kind::ClassType || k == Entity::Kind::TemplateEntity)
+        return true;
+    if (k != Entity::Kind::TypedefName)
+        return false;
+    const Type::Kind named =
+        current_analysis().type_table[type().unqualified()].kind;
+    return named == Type::Kind::Fundamental || named == Type::Kind::ClassType ||
+           named == Type::Kind::Pointer || named == Type::Kind::Array ||
+           named == Type::Kind::Function ||
+           named == Type::Kind::LvalueReference ||
+           named == Type::Kind::RvalueReference ||
+           named == Type::Kind::PointerToMember;
+}
 inline bool Declared::visible_local_class() const
 {
     return cplusplus::visible_local_class(current_analysis().entity_table, id);
@@ -85,6 +145,22 @@ inline void Declaring<Handle>::declare_linkage(Entity::Linkage declared) const
 template <typename Handle> inline void Declaring<Handle>::define() const
 {
     this->record().defined = true;
+}
+template <typename Handle>
+inline void Declaring<Handle>::add_declaration(SyntaxRef node) const
+{
+    writer->entity_table.add_declaration(this->id, node);
+}
+template <typename Handle>
+inline void Declaring<Handle>::bind_in(Scope scope) const
+{
+    writer->entity_table.bind(scope.index(), this->name(), this->id);
+}
+template <typename Handle>
+inline void Declaring<Handle>::declare_hidden_type(Declared hidden) const
+{
+    writer->entity_table.set(this->record(), &EntityDetails::hidden_type,
+                             hidden.index());
 }
 
 inline void
@@ -134,14 +210,6 @@ inline void DeclaredDeclaration::declare_automatic(bool automatic) const
 inline void DeclaredDeclaration::declare_c_language_linkage() const
 {
     writer->entity_table.give_c_linkage(id);
-}
-inline void DeclaredDeclaration::add_declaration(SyntaxRef node) const
-{
-    writer->entity_table.add_declaration(id, node);
-}
-inline void DeclaredDeclaration::bind_in(Scope scope) const
-{
-    writer->entity_table.bind(scope.index(), name(), id);
 }
 inline void DeclaredDeclaration::declare_held_by_template() const
 {

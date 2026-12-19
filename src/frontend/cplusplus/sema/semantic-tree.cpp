@@ -234,20 +234,20 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
     /* -fcxx-prefix-checked: the function named or called, evaluated or
        not, is one the file includes */
     if (tokens.pp.hides()) {
-        uint32_t named = 0;
+        Optional<sema::Declared> named_entity;
         bool overloaded_too = false;
         if (kind == SemanticNode::Kind::Entity ||
             kind == SemanticNode::Kind::MemberPointer)
-            named = a;
+            named_entity = declared_in_field(a);
         else if (kind == SemanticNode::Kind::BoundMemberFunction)
-            named = b;
+            named_entity = declared_in_field(b);
         else if (kind == SemanticNode::Kind::Construct ||
                  kind == SemanticNode::Kind::Destroy) {
-            named = b;
+            named_entity = declared_in_field(b);
             overloaded_too = true;
         }
-        if (named) {
-            const Entity &x = entity_table[entity_index_in(named)];
+        if (named_entity) {
+            const Entity &x = entity_table[named_entity.value()];
             /* (a variable template's specialization too) */
             bool variable = kind == SemanticNode::Kind::Entity &&
                             x.instantiation && x.kind == Entity::Kind::Variable;
@@ -255,11 +255,20 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                             kind == SemanticNode::Kind::BoundMemberFunction;
             if (overloaded_too || variable ||
                 (function && !x.details().next_overload))
-                note_chosen(declared_or_none(entity_index_in(named)));
+                note_chosen(named_entity);
         }
     }
     if (!unevaluated) {
         EntityIndex function = {};
+        Optional<sema::Declared> entity_a;
+        Optional<sema::Declared> entity_b;
+        if (kind == SemanticNode::Kind::Entity ||
+            kind == SemanticNode::Kind::MemberPointer)
+            entity_a = declared_in_field(a);
+        if (kind == SemanticNode::Kind::Construct ||
+            kind == SemanticNode::Kind::Destroy ||
+            kind == SemanticNode::Kind::BoundMemberFunction)
+            entity_b = declared_in_field(b);
         /* ([basic.def.odr]/4: an overload set of static or non-member
            functions named before overload resolution, C<T>::f, is no use
            of its first function either: the call's node of the one chosen
@@ -268,25 +277,25 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
            df_iterator<..., true>::end(const GraphT &)) */
         if ((kind == SemanticNode::Kind::Entity ||
              kind == SemanticNode::Kind::MemberPointer) &&
-            a &&
-            entity_table[entity_index_in(a)].kind == Entity::Kind::Function &&
+            entity_a &&
+            entity_table[entity_a.value()].kind == Entity::Kind::Function &&
             !(kind == SemanticNode::Kind::Entity &&
-              !entity_table[entity_index_in(a)].nonstatic_member &&
-              entity_table[entity_index_in(a)].details().next_overload))
-            function = entity_index_in(a);
-        else if (kind == SemanticNode::Kind::Construct ||
-                 kind == SemanticNode::Kind::Destroy)
-            function = entity_index_in(b);
+              !entity_table[entity_a.value()].nonstatic_member &&
+              entity_table[entity_a.value()].details().next_overload))
+            function = index_of(entity_a);
+        else if ((kind == SemanticNode::Kind::Construct ||
+                  kind == SemanticNode::Kind::Destroy) &&
+                 entity_b)
+            function = index_of(entity_b);
         /* ([basic.def.odr]/4: an overload set named before overload
            resolution is no use of its first function; the call's node
            of the one chosen is) */
-        else if (kind == SemanticNode::Kind::BoundMemberFunction && b &&
-                 !entity_table[entity_index_in(b)].details().next_overload)
-            function = entity_index_in(b);
-        else if ((kind == SemanticNode::Kind::Entity) && a &&
-                 entity_table[entity_index_in(a)].kind ==
-                     Entity::Kind::Variable)
-            function = entity_index_in(a);
+        else if (kind == SemanticNode::Kind::BoundMemberFunction && entity_b &&
+                 !entity_table[entity_b.value()].details().next_overload)
+            function = index_of(entity_b);
+        else if ((kind == SemanticNode::Kind::Entity) && entity_a &&
+                 entity_table[entity_a.value()].kind == Entity::Kind::Variable)
+            function = index_of(entity_a);
         /* [basic.def.odr]/7: a pure virtual function is odr-used only by a
            call through an explicitly qualified name, which the call marks
            (postfix_expression's call); a virtual call or a pointer to
@@ -319,15 +328,20 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                substituting == default_argument_substituting) {
         /* (a default argument's: needed by the call that uses it) */
         EntityIndex function = {};
-        if ((kind == SemanticNode::Kind::Entity ||
-             kind == SemanticNode::Kind::MemberPointer) &&
-            a &&
-            entity_table[entity_index_in(a)].kind == Entity::Kind::Function)
-            function = entity_index_in(a);
-        else if (kind == SemanticNode::Kind::Construct ||
-                 kind == SemanticNode::Kind::Destroy ||
-                 kind == SemanticNode::Kind::BoundMemberFunction)
-            function = entity_index_in(b);
+        Optional<sema::Declared> entity_a;
+        Optional<sema::Declared> entity_b;
+        if (kind == SemanticNode::Kind::Entity ||
+            kind == SemanticNode::Kind::MemberPointer)
+            entity_a = declared_in_field(a);
+        if (kind == SemanticNode::Kind::Construct ||
+            kind == SemanticNode::Kind::Destroy ||
+            kind == SemanticNode::Kind::BoundMemberFunction)
+            entity_b = declared_in_field(b);
+        if (entity_a &&
+            entity_table[entity_a.value()].kind == Entity::Kind::Function)
+            function = index_of(entity_a);
+        else if (entity_b)
+            function = index_of(entity_b);
         if (function)
             default_argument_needed.append(function_of(function));
         if (m.category == ValueCategory::Prvalue) {
@@ -383,7 +397,7 @@ SemanticIndex SemanticAnalysis::statement_node(SemanticNode::Kind kind,
 {
     if (kind == SemanticNode::Kind::DeclarationStatement)
         require_destructor_definition(
-            entity_table[entity_index_in(a.bits)].type);
+            entity_table[declared_of_field(a.bits)].type);
     SemanticNode n;
     n.kind = kind;
     n.at = at;

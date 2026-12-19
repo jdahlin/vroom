@@ -51,7 +51,7 @@ void predefined_name_data(const SemanticNode &n, StringLiteralData &out)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     OwnedBuffer text;
-    analysis.predefined_name_text(analysis.function_or_none(n.entity_b()),
+    analysis.predefined_name_text(n.function_or_none_b(),
                                   static_cast<PredefinedNameForm>(n.op), text,
                                   n.at);
     out.size = 1;

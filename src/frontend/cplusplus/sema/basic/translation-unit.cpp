@@ -1142,8 +1142,7 @@ AnalysisResult SemanticAnalysis::declare(
        enumeration name is hidden wherever the variable, data member, function,
        or enumerator name is visible." */
     EntityIndex hides = {};
-    if (prior && (prior.value().entity().kind == Entity::Kind::ClassType ||
-                  prior.value().entity().kind == Entity::Kind::Enumeration)) {
+    if (prior && prior->names_class_or_enumeration()) {
         /* [dcl.typedef]/6: a typedef-name declared again "to refer to the
            type to which it already refers" only; a class or enumeration
            of that name in the scope, and a typedef of a fundamental type,

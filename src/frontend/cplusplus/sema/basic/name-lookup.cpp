@@ -65,11 +65,31 @@ sema::Scope SemanticAnalysis::common_namespace(sema::Scope a,
 VNOINLINE Optional<sema::Declared>
 SemanticAnalysis::using_hidden_type_of(sema::Scope scope, uint32_t name) const
 {
-    Optional<sema::Declared> hidden = {};
-    for (const UsingHiddenType &u : using_hidden_types)
-        if (u.scope == scope && u.name == name)
-            hidden = u.hidden;
-    return hidden;
+    const size_t at_scope = scope.index().index();
+    if (at_scope >= using_hidden_latest.size())
+        return {};
+    /* the latest of the name wins */
+    for (uint32_t i = using_hidden_latest[at_scope]; i;
+         i = using_hidden_types[i - 1].previous_in_scope)
+        if (using_hidden_types[i - 1].name == name)
+            return using_hidden_types[i - 1].hidden;
+    return {};
+}
+
+void SemanticAnalysis::hide_type_by_using(sema::Scope scope, uint32_t name,
+                                          sema::Declared hidden)
+{
+    const size_t at_scope = scope.index().index();
+    uint32_t latest = 0;
+    if (at_scope < using_hidden_latest.size())
+        latest = using_hidden_latest[at_scope];
+    using_hidden_types.append({.scope = scope,
+                               .hidden = hidden,
+                               .name = name,
+                               .previous_in_scope = latest});
+    if (using_hidden_latest.size() <= at_scope)
+        using_hidden_latest.resize_zeroed(at_scope + 1);
+    using_hidden_latest[at_scope] = using_hidden_types.size();
 }
 
 Optional<sema::Declared>
@@ -798,15 +818,27 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                included: [temp.local]) */
             require_complete(declared_or_none(s));
             EntityIndex e = index_of(s.find(name, filter));
-            if (!e)
-                e = index_of(
-                    base_member_lookup(s.to_class(), name, ambiguous, filter));
+            Optional<sema::Scope> bound_in = {};
+            Optional<sema::Scope> reachable_in = {};
+            if (e)
+                bound_in = s;
+            else {
+                const MemberFound base =
+                    base_member_found(s.to_class(), name, ambiguous, filter);
+                e = index_of(base.declared);
+                bound_in = base.bound_in;
+                reachable_in = base.reachable_in;
+            }
             /* (a member alias template named as a template of an
                enclosing scope, or of a base, in its own type-id) */
             if (e && locus && declared_of(e).entity().enclosing == s &&
-                declaring_token(declared_of(e)) >= substituted_alias.first)
-                e = index_of(
-                    base_member_lookup(s.to_class(), name, ambiguous, filter));
+                declaring_token(declared_of(e)) >= substituted_alias.first) {
+                const MemberFound base =
+                    base_member_found(s.to_class(), name, ambiguous, filter);
+                e = index_of(base.declared);
+                bound_in = base.bound_in;
+                reachable_in = base.reachable_in;
+            }
             /* [temp.dep]/3: a dependent base is not examined in a template
                definition or its instantiation, but an explicit specialization
                of a member (specialized_member) is neither. */
@@ -842,8 +874,11 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     in = e;
                 if (scope_at(in).bound(name) == declared_or_none(e))
                     e = index_of(scope_at(in).find(name, filter));
-                if (e && !r.entity)
+                if (e && !r.entity) {
                     r.naming_class = declared_or_none(s);
+                    r.bound_in = bound_in;
+                    r.reachable_in = reachable_in;
+                }
                 if (e)
                     found_also(r, declared_of(e), declared_or_none(in));
             }
@@ -1069,8 +1104,9 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
     if (scope.entity().kind == Entity::Kind::ClassType) {
         bool ambiguous = false;
         const sema::Class scope_class = scope.to_class();
-        EntityIndex e =
-            index_of(class_member_lookup(scope_class, name, ambiguous, filter));
+        const MemberFound member =
+            class_member_found(scope_class, name, ambiguous, filter);
+        EntityIndex e = index_of(member.declared);
         if (ambiguous && proven_member_ambiguity(scope_class, name, filter)) {
             r.ambiguous = true;
             r.naming_class = declared_or_none(scope);
@@ -1113,8 +1149,11 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
         EntityIndex in = declared_of(e).entity().enclosing;
         if (scope_at(in).bound(name) == declared_or_none(e))
             e = index_of(scope_at(in).find(name, filter));
-        if (e)
+        if (e) {
             found_also(r, declared_of(e), declared_or_none(in));
+            r.bound_in = member.bound_in;
+            r.reachable_in = member.reachable_in;
+        }
     } else {
         const Optional<sema::Declared> e = scope.find(name, filter);
         if (e)
