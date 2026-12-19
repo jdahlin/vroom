@@ -4033,7 +4033,7 @@ AnalysisResult
 SemanticAnalysis::inherit_specialization(SyntaxRef at, sema::Class c,
                                          Optional<sema::Declared> &chosen)
 {
-    EntityIndex owner = entity_table[chosen].enclosing;
+    sema::Scope owner = scope_at(entity_table[chosen].enclosing);
     /* the direct base that has it: its own, or one that inherits it */
     EntityIndex through = {};
     for (const InheritingDeclaration &d : inheriting) {
