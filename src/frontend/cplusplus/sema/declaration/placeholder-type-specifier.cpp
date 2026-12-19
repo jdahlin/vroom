@@ -1279,8 +1279,8 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         ScopedValue<Optional<sema::Class>> around(function_state.this_class,
                                                   function_state.this_class);
         ScopedValue<bool> body(function_state.active, function_state.active);
-        ScopedValue<EntityIndex> own(function_state.this_entity,
-                                     function_state.this_entity);
+        ScopedValue<Optional<sema::Declared>> own(function_state.this_entity,
+                                                  function_state.this_entity);
         EntityIndex member_of = {};
         /* (a specialization's declarator is analysed again wherever it is
            named, in another function's body) */
@@ -1294,7 +1294,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
             function_state.this_class = defining_class;
         if (member_of) {
             function_state.active = false;
-            function_state.this_entity = 0;
+            function_state.this_entity = {};
             function_state.this_class = class_or_none(member_of);
             declarator_this = QualifiedType::make(
                 type_table.pointer_to(QualifiedType::make(

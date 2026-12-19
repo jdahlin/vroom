@@ -1613,14 +1613,14 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     ScopedValue<Optional<sema::Class>> around(function_state.this_class,
                                               function_state.this_class);
-    ScopedValue<EntityIndex> not_the_callers(function_state.this_entity,
-                                             function_state.this_entity);
+    ScopedValue<Optional<sema::Declared>> not_the_callers(
+        function_state.this_entity, function_state.this_entity);
     const Entity member = entity_table[ft.entity];
     /* (a generic lambda's clause sees the this around the lambda, not its
        closure's) */
     if (is_trailing && member.nonstatic_member &&
         !entity_table[member.enclosing].details().lambda) {
-        function_state.this_entity = 0;
+        function_state.this_entity = {};
         const sema::Class owner = member.enclosing.to_class();
         function_state.this_class = owner;
         Qualifiers cv = type_table[member.type.unqualified()].function_cv |

@@ -6332,7 +6332,7 @@ class SemanticAnalysis
         size_t lambda_depth = 0;
         /* the call operator's this parameter, which the access is made
            through after the body */
-        EntityIndex this_entity = 0;
+        Optional<sema::Declared> this_entity;
         bool read = false;
         /* [basic.def.odr]/9: named in function `function` (a local
            class's member), where the variable is not odr-usable: an
@@ -8983,7 +8983,7 @@ class SemanticAnalysis
         OwnedArray<CaseRange> case_values;
         /* a non-static member function's `this` ([class.this]): the
            variable lowering makes its first parameter */
-        EntityIndex this_entity = 0;
+        Optional<sema::Declared> this_entity;
         /* with this_entity and no function: the class whose
            complete-class context this is ([class.mem]/6: an aggregate's
            default member initializer, member_default_in_aggregate) */
