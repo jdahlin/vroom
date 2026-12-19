@@ -112,7 +112,11 @@ bool directives_parse(const char *source, const char *path, DirectiveSpec *out,
     int number = 0;
     for (const char *at = source; *at;) {
         Line line = {.text = at, .length = strcspn(at, "\n")};
+        if (line.length && at[line.length - 1] == '\r')
+            line.length--; /* CRLF: the CR is not part of the directive */
         at += line.length;
+        if (*at == '\r')
+            at++;
         if (*at == '\n')
             at++;
         number++;
