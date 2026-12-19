@@ -342,7 +342,7 @@ bool ItaniumMangler::explicit_head(sema::Class c) const
     EntityIndex call = table[c].details().call_operator;
     if (table[call].kind != Entity::Kind::TemplateEntity)
         return false;
-    if (analysis.template_parameter_count(call) !=
+    if (analysis.template_parameter_count(analysis.declared_of(call)) !=
         analysis.invented_parameter_count(table[c].details().lambda))
         return true;
     bool trailing = false;
@@ -385,7 +385,7 @@ bool ItaniumMangler::closure_type_name(sema::Class c)
     if (table[call].kind == Entity::Kind::TemplateEntity) {
         /* ([impl.clang] the invented ones of an auto parameter have none) */
         uint32_t explicit_count =
-            analysis.template_parameter_count(call) -
+            analysis.template_parameter_count(analysis.declared_of(call)) -
             analysis.invented_parameter_count(table[c].details().lambda);
         /* the template-param-decls: Ty or Tk and the concept, Tn and the
            type, Tp before a pack's */
