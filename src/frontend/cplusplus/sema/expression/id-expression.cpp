@@ -339,8 +339,9 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     QualifiedType to = entity_table[parameter].type;
     const struct Type record = type_table[to.unqualified()];
     bool reference = record.kind == Type::Kind::LvalueReference;
-    EntityIndex e = entity_index_in(entity_table[parameter].value);
-    if (!e) {
+    const Optional<sema::Declared> target =
+        declared_or_none(entity_index_in(entity_table[parameter].value));
+    if (!target) {
         m.type = to;
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::Constant;
@@ -348,6 +349,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
         m.node = expression_node(SemanticNode::Kind::Constant, m, t, 0);
         return AnalysisResult::WellFormed;
     }
+    const sema::Declared e = target.value();
     used(t, e);
     QualifiedType object = entity_table[e].type;
     const struct Type declared = type_table[object.unqualified()];
@@ -355,7 +357,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     if (reference)
         m.type = record.operand;
     m.category = ValueCategory::Lvalue;
-    m.entity = declared_or_none(e);
+    m.entity = e;
     m.evaluation = Constness::Constant;
     m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
     if (reference) {
@@ -411,7 +413,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
                                               ExpressionMeaning &m,
                                               bool record_use)
 {
-    EntityIndex e = e_declared;
+    sema::Declared e = e_declared;
     if (entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(
             current_declaration,
@@ -433,7 +435,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
     /* [over.over]: the function target_expression chose for the name */
     bool chosen = t && t == overload_target_token;
     if (chosen)
-        e = overload_target_choice;
+        e = declared_of(overload_target_choice);
     /* [over.over]/1 (below): an overload set's name names no one function */
     if ((entity_table[e].kind != Entity::Kind::Function ||
          !entity_table[e].details().next_overload || t == overloaded_callee ||
@@ -815,8 +817,8 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (auto enumeration = as_enumeration(c)) {
         /* an unscoped enumeration's enumerators are bound in it as well as
            in its enclosing scope (enum_specifier) */
-        EntityIndex e = entity_table.find(c, name);
-        if (!e || entity_table[e].kind != Entity::Kind::Enumerator) {
+        const Optional<sema::Declared> e = find_declared(c, name);
+        if (!e || entity_table[e.value()].kind != Entity::Kind::Enumerator) {
             /* (incomplete without a fixed underlying type: in its own
                enumerator-list, where the enumerators declared so far are
                all bound, [basic.scope.pdecl]/7) */
@@ -834,7 +836,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         }
         used(t, e);
         m = ExpressionMeaning();
-        return enumerator_value(t, enumerator_of(e), m);
+        return enumerator_value(t, enumerator_of(e.value()), m);
     }
     if (t && t == overload_target_token) {
         if (is_namespace(declared_or_none(c)))
@@ -850,11 +852,11 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (!is_namespace(declared_or_none(c)) &&
         entity_table[c].kind == Entity::Kind::ClassType) {
         /* (0: another instantiation named one through its class here) */
-        EntityIndex naming;
+        Optional<sema::Scope> naming = {};
         if (entity_table.bound_by_using(c, name))
             naming = c;
         if (naming || using_naming_class(t))
-            using_named_members.append({.at = t, .naming = naming});
+            using_named_members.append({.at = t, .naming = index_of(naming)});
     }
     if (found.ambiguous && found.naming_class)
         return ambiguous_member_name(t);
@@ -1056,18 +1058,18 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
             "a qualified template-id in a scope that is not a class");
     LookupResult x =
         lookup_qualified(scope.entity, tokens.identifier(t), LookupFilter::Any);
-    EntityIndex held = {};
+    Optional<sema::Declared> held = {};
     if (x.unknown && !x.entity && !x.ambiguous) {
         if (TemplateRef vt = variable_template_of(x.unknown_entity))
             return variable_template_id_of(id, vt, m);
         if (member_function_template_of(x.unknown_entity))
-            held = index_of(x.unknown_entity);
+            held = x.unknown_entity;
     } else if (x.entity && !x.ambiguous &&
                entity_table[x.entity].details().member_templates)
-        held = member_templates_of(x.entity);
+        held = declared_or_none(member_templates_of(x.entity));
     OwnedArray<TemplateRef> group;
     if (held)
-        function_template_overloads(declared_or_none(held), group);
+        function_template_overloads(held, group);
     /* ([namespace.memdef]/3: a friend declaration is not found by an
        unqualified lookup) */
     OwnedArray<TemplateRef> found_templates;
@@ -1388,7 +1390,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
         return not_supported_because(n, "class.conv.fct",
                                      "a qualified conversion function name "
                                      "in a class with conversion templates");
-    EntityIndex found;
+    Optional<sema::Function> found = {};
     for (sema::Function f : functions) {
         if (signature(f).result() != target)
             continue;
@@ -1403,8 +1405,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
                           "a qualified name shall name a member of the "
                           "class its nested-name-specifier nominates",
                           "basic.lookup.qual");
-    return class_member_value(n, conversion.first_token(), declared_of(found),
-                              c, m);
+    return class_member_value(n, conversion.first_token(), found.value(), c, m);
 }
 
 } // namespace cplusplus

@@ -1941,7 +1941,8 @@ Constness SemanticAnalysis::destroy_object(ConstantEvaluation &state,
                                            uint32_t place, QualifiedType type)
 {
     QualifiedType element;
-    EntityIndex destructor = index_of(element_destructor(type, element));
+    const Optional<sema::Function> destructor =
+        element_destructor(type, element);
     if (!destructor)
         return Constness::Constant;
     const struct Type record = type_table[type.unqualified()];
@@ -1965,8 +1966,8 @@ Constness SemanticAnalysis::destroy_object(ConstantEvaluation &state,
         self.stamp = state.objects[place].serial;
     bool returned = false;
     ConstantValue result;
-    return evaluate_invocation(state, declared_of(destructor), self, 0, 0,
-                               returned, result);
+    return evaluate_invocation(state, destructor.value(), self, 0, 0, returned,
+                               result);
 }
 
 /* [intro.execution]/5: the end of a full-expression: the temporaries it
@@ -4776,13 +4777,14 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
     if (!(object & element_place) && state.objects[object].opaque) {
         /* (an empty class's copy reads nothing, as above: the object a
            reference parameter designates) */
-        EntityIndex copied = type_table[x.type.unqualified()].entity;
-        if (tk == Type::Kind::ClassType &&
-            copy_reads_nothing(class_of(copied)) &&
-            (!entity_table[copied].details().lambda ||
+        const Optional<sema::Class> copied_class =
+            as_class(type_table[x.type.unqualified()].entity);
+        if (tk == Type::Kind::ClassType && copied_class &&
+            copy_reads_nothing(copied_class.value()) &&
+            (!entity_table[copied_class.value()].details().lambda ||
              tokens.files.behavior.edition >= StandardEdition::Cplusplus17)) {
-            if (empty_class(class_of(copied)) &&
-                !entity_table[copied].member_count) {
+            const sema::Class copied = copied_class.value();
+            if (empty_class(copied) && !entity_table[copied].member_count) {
                 v = ConstantValue();
                 v.kind = ConstantValue::Kind::ClassObject;
                 return Constness::Constant;
@@ -4982,9 +4984,9 @@ Constness SemanticAnalysis::base_subobject_place(
     ConstantEvaluation &state, uint32_t place, Optional<sema::Field> base_field,
     uint32_t &out, QualifiedType pointer_type, TokenIndex at)
 {
-    EntityIndex base = index_of(base_field);
-    if (!base)
+    if (!base_field)
         return CONST_UNKNOWN;
+    const sema::Field base = base_field.value();
     /* an inherited member function called on a variable that is no
        constant (Highway's st.LanesPerKey()): its object has no value, and
        nothing of it is read through the base either */
@@ -5115,9 +5117,9 @@ Constness SemanticAnalysis::derived_object_place(
     const ConstantEvaluation &state, uint32_t place,
     Optional<sema::Field> base_field, uint32_t &out) const
 {
-    EntityIndex base = index_of(base_field);
-    if (!base)
+    if (!base_field)
         return CONST_UNKNOWN;
+    const sema::Field base = base_field.value();
     /* [intro.object]/9: an empty base the object of its class stands for
        (base_subobject_place) */
     if (place < state.objects.size() || (place & element_place)) {
@@ -7808,16 +7810,16 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             if (!(root & element_place))
                 stamp = state.objects[root].serial;
             const ConstantValue &most_derived = place_value(state, root);
-            EntityIndex dyn_class;
+            Optional<sema::Class> dyn_class = {};
             if (most_derived.kind == ConstantValue::Kind::ClassObject &&
                 most_derived.designator)
-                dyn_class = most_derived.designator;
+                dyn_class = as_class(most_derived.designator);
             else if (!(root & element_place) && state.objects[root].entity) {
                 const auto &ro = state.objects[root];
                 QualifiedType rt = entity_table[ro.entity.value()].type;
                 rt = referenced_type(rt);
                 if (type_table[rt.unqualified()].kind == Type::Kind::ClassType)
-                    dyn_class = type_table[rt.unqualified()].entity;
+                    dyn_class = as_class(type_table[rt.unqualified()].entity);
             }
             if (!dyn_class)
                 return CONST_UNKNOWN;
@@ -7875,40 +7877,39 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 }
                 from = parent;
             }
-            if (public_to_root && dyn_class == dst) {
+            if (public_to_root && dyn_class.value() == dst) {
                 v = make_root_ptr();
                 return Constness::Constant;
             }
             if (public_to_root &&
-                base_subobjects(class_of(dyn_class), dst) == 1) {
-                EntityIndex base_member;
-                auto find_member = [&](auto &self, EntityIndex c_ent) -> void {
+                base_subobjects(dyn_class.value(), dst) == 1) {
+                Optional<sema::Field> base_member = {};
+                auto find_member = [&](auto &self,
+                                       sema::Class walked_class) -> void {
                     /* (bases(): the members leave the empty ones out) */
-                    const auto walked_class = class_of(c_ent);
                     for (sema::Base m : walked_class.bases()) {
                         if (base_member)
                             return;
                         if (m.access() != Access::Public)
                             continue;
-                        EntityIndex bc_ent =
-                            type_table[m.type().unqualified()].entity;
-                        if (bc_ent == dst) {
-                            base_member = m;
+                        const Optional<sema::Class> bc_ent =
+                            as_class(type_table[m.type().unqualified()].entity);
+                        if (bc_ent && bc_ent.value() == dst) {
+                            base_member = field_or_none(m);
                             return;
                         }
                         if (bc_ent)
-                            self(self, bc_ent);
+                            self(self, bc_ent.value());
                     }
                 };
-                find_member(find_member, dyn_class);
+                find_member(find_member, dyn_class.value());
                 /* an empty base has no place of its own here */
                 if (base_member && empty_class(dst))
                     return CONST_UNKNOWN;
                 if (base_member) {
                     uint32_t sub = 0;
                     Constness bc = base_subobject_place(
-                        state, root, field_or_none(base_member), sub, to_ptr,
-                        x.at);
+                        state, root, base_member, sub, to_ptr, x.at);
                     if (bc != Constness::Constant)
                         return bc;
                     v = ConstantValue();
@@ -9341,17 +9342,20 @@ SemanticIndex SemanticAnalysis::std_identity_argument(SemanticIndex node) const
             semantics[callee].as<SemanticNode::Kind::Conversion>().operand();
     if (semantics[callee].kind != SemanticNode::Kind::Entity)
         return {};
-    EntityIndex f = semantics[callee].entity_a();
+    const Optional<sema::Function> callee_function =
+        as_function(semantics[callee].entity_a());
     /* (a declaration that is not constexpr stays a call of a function
        that is not constexpr, [expr.const]/5.3; [impl.clang] as clang has it) */
-    if (entity_table[f].kind != Entity::Kind::Function ||
-        !entity_table[f].instantiation || !entity_table[f].constexpr_)
+    if (!callee_function ||
+        !entity_table[callee_function.value()].instantiation ||
+        !entity_table[callee_function.value()].constexpr_)
         return {};
+    const sema::Function f = callee_function.value();
     static const auto names = std::to_array<const char *const>(
         {"move", "move_if_noexcept", "forward", "forward_like", "as_const"});
     bool found = false;
     for (const char *name : names)
-        if (named(declared_of(f), name))
+        if (named(f, name))
             found = true;
     if (!found)
         return {};
@@ -11381,12 +11385,11 @@ SemanticIndex SemanticAnalysis::empty_base_pointer_tree(
         return {};
     /* the base entities from the variable's class down to the target,
        found depth first; a second path makes it ambiguous */
-    OwnedArray<EntityIndex> path, found;
+    OwnedArray<sema::Base> path, found;
     int paths = 0;
-    auto search = [&](auto &self, EntityIndex c) -> void {
+    auto search = [&](auto &self, sema::Class walked_class) -> void {
         if (paths > 1)
             return;
-        const auto walked_class = class_of(c);
         for (sema::Base b : walked_class.bases()) {
             sema::Scope bc = scope_at(b.cls());
             path.append(b);
@@ -11394,19 +11397,19 @@ SemanticIndex SemanticAnalysis::empty_base_pointer_tree(
                 paths++;
                 if (!b.is_virtual() && paths == 1) {
                     found.resize(0);
-                    for (EntityIndex step : path)
+                    for (sema::Base step : path)
                         found.append(step);
                 }
             } else if (is_class_entity(bc)) {
-                self(self, bc);
+                self(self, bc.to_class());
             }
             path.resize(path.size() - 1);
         }
     };
-    search(search, whole.entity);
+    search(search, class_of(whole.entity));
     if (paths != 1 || found.empty())
         return {};
-    for (EntityIndex step : found)
+    for (sema::Base step : found)
         if (entity_table[step].virtual_base)
             return {};
     ExpressionMeaning am;
@@ -11424,8 +11427,9 @@ SemanticIndex SemanticAnalysis::empty_base_pointer_tree(
                     entity_table[found[i]].type.unqualified(),
                     pointer.operand.cv())),
                 cv_none);
-        node = expression_node(SemanticNode::Kind::Conversion, am, at, node,
-                               found[i].index(), ConversionKind::DerivedToBase);
+        node =
+            expression_node(SemanticNode::Kind::Conversion, am, at, node,
+                            found[i].number(), ConversionKind::DerivedToBase);
     }
     return node;
 }
@@ -11998,10 +12002,11 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
     if (v.kind == ConstantValue::Kind::MemberPointer) {
         if (!v.designator)
             return {};
-        EntityIndex target = type_table[t.unqualified()].entity;
+        const Optional<sema::Class> target =
+            as_class(type_table[t.unqualified()].entity);
         const sema::Class owner =
             entity_table[v.designator].enclosing.to_class();
-        if (target == owner)
+        if (target && target.value() == owner)
             return expression_node(SemanticNode::Kind::MemberPointer, m, at,
                                    v.designator.index());
         /* [conv.mem]/2, [expr.static.cast]/12: one converted to a base's
@@ -12009,17 +12014,17 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
            path ([abi:data-member-pointers]: the offsets of its steps) */
         if (!target)
             return {};
-        bool to_base = base_subobjects(owner, declared_or_none(target)) == 1;
-        EntityIndex derived = owner, base = target;
+        bool to_base = base_subobjects(owner, target.value()) == 1;
+        sema::Class derived = owner, base = target.value();
         if (!to_base) {
-            if (base_subobjects(class_of(target), owner) != 1)
+            if (base_subobjects(target.value(), owner) != 1)
                 return {};
-            derived = target;
+            derived = target.value();
             base = owner;
         }
         OwnedArray<sema::Field> steps;
-        if (accessible_path(at, class_of(derived), class_of(base), false,
-                            "conv.mem", steps) != AnalysisResult::WellFormed)
+        if (accessible_path(at, derived, base, false, "conv.mem", steps) !=
+            AnalysisResult::WellFormed)
             return {};
         uint64_t offset = 0;
         for (sema::Field step : steps)

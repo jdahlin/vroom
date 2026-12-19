@@ -477,8 +477,7 @@ AnalysisResult SemanticAnalysis::pack_capture(SyntaxRef n, LambdaContext &l,
     auto first = static_cast<uint32_t>(entity_table[pack].value);
     for (auto &pack_element :
          pack_elements.run(first, entity_table[pack].member_count)) {
-        EntityIndex e = pack_element;
-        VTRY(r, variable_capture(n, l, declared_of(e), name, by_reference));
+        VTRY(r, variable_capture(n, l, pack_element, name, by_reference));
     }
     return AnalysisResult::WellFormed;
 }
@@ -763,13 +762,13 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t,
 bool SemanticAnalysis::local_reachable(
     Optional<sema::Function> owner_function) const
 {
-    EntityIndex owner = index_of(owner_function);
-    EntityIndex f = index_of(function_state.function);
-    for (unsigned guard = 0; f && guard < 64; guard++) {
+    const sema::Scope owner = scope_at(index_of(owner_function));
+    sema::Scope f = scope_at(index_of(function_state.function));
+    for (unsigned guard = 0; !f.is_global() && guard < 64; guard++) {
         if (f == owner)
             return true;
         for (size_t k = lambdas.size(); k-- > 0;)
-            if (index_of(lambdas[k].enclosing_function) == owner)
+            if (owner == index_of(lambdas[k].enclosing_function))
                 return true;
         sema::Scope c = scope_at(entity_table[f].enclosing);
         while (!c.is_global() &&
@@ -879,13 +878,13 @@ AnalysisResult SemanticAnalysis::resolve_pending_uses(LambdaContext &l)
         ExpressionMeaning access;
         Optional<sema::Declared> outer_this = function_state.this_entity;
         function_state.this_entity = u.this_entity;
-        EntityIndex member = {};
+        Optional<sema::Field> member;
         for (size_t k = l.first_capture; k < lambda_captures.size(); k++)
             if (lambda_captures[k].variable == u.variable)
-                member = lambda_captures[k].member;
+                member = field_or_none(lambda_captures[k].member);
         AnalysisResult r = AnalysisResult::WellFormed;
         if (member)
-            r = closure_member(u.at, field_of(member), access);
+            r = closure_member(u.at, *member, access);
         else
             r = capture_variable(l, u.at, variable_or_binding_of(u.variable),
                                  access);
@@ -1055,7 +1054,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
             if (skip)
                 continue;
             LookupResult found = lookup_unqualified(name, LookupFilter::Any);
-            EntityIndex e = index_of(found.entity);
+            const Optional<sema::Declared> e = found.entity;
             /* a non-static member function template, named alone or with
                template arguments (GetArg<Ops, ops.value>()): the class holds
                it as the name's unknown entity */
@@ -1077,20 +1076,21 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                         static_cast<uint32_t>(entity_table[pack].value);
                     for (uint32_t i = 0; i < entity_table[pack].member_count;
                          i++) {
-                        EntityIndex element = pack_elements[pack_first + i];
+                        const sema::Declared element =
+                            pack_elements[pack_first + i];
                         const Entity &y = entity_table[element];
                         if (!y.automatic_variable())
                             continue;
                         bool held = false;
                         for (size_t k = l.first_capture;
                              k < lambda_captures.size(); k++)
-                            held = held ||
-                                   (lambda_captures[k].variable == element &&
-                                    !lambda_captures[k].init_capture);
+                            held = held || (lambda_captures[k].variable ==
+                                                element.index() &&
+                                            !lambda_captures[k].init_capture);
                         if (held)
                             continue;
                         VTRY(r,
-                             variable_capture(n, l, declared_of(element), t,
+                             variable_capture(n, l, element, t,
                                               l.default_capture ==
                                                   CaptureDefault::Reference));
                     }
@@ -1101,10 +1101,11 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                 continue;
             if (member_template) {
                 names_this = true;
-            } else if (entity_table[e].nonstatic_member) {
+            } else if (entity_table[*e].nonstatic_member) {
                 names_this = true;
             } else {
-                const Entity &x = entity_table[e];
+                const sema::Declared named = *e;
+                const Entity &x = entity_table[named];
                 bool binding =
                     x.kind == Entity::Kind::StructuredBinding &&
                     x.details().binding_object &&
@@ -1123,11 +1124,12 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                 bool captured = false;
                 for (size_t k = l.first_capture; k < lambda_captures.size();
                      k++)
-                    captured = captured || (lambda_captures[k].variable == e &&
-                                            !lambda_captures[k].init_capture);
+                    captured = captured ||
+                               (lambda_captures[k].variable == named.index() &&
+                                !lambda_captures[k].init_capture);
                 if (captured)
                     continue;
-                auto owner = declared_of(e).enclosing_function();
+                auto owner = named.enclosing_function();
                 bool reachable = local_reachable(owner);
                 if (!reachable)
                     continue;
@@ -1137,21 +1139,21 @@ AnalysisResult SemanticAnalysis::implicit_captures(
                      kind.kind == Type::Kind::Enumeration) &&
                     !odr_use_in_statement(t, first, end, parameters))
                     continue;
-                record.variable = e;
+                record.variable = named.index();
                 record.at = t;
                 record.by_reference =
                     l.default_capture == CaptureDefault::Reference;
                 QualifiedType captured_type = x.type;
                 if (record.by_reference)
                     captured_type = enclosing_capture_type(
-                        declared_of(e), lambdas.size(), l.first_capture);
+                        named, lambdas.size(), l.first_capture);
                 QualifiedType member_type;
                 VTRY(r, capture_type(n, captured_type, record.by_reference,
                                      member_type));
                 record.member = make_data_member(l.closure, 0, member_type);
                 entity_table[record.member].captures_object =
                     record.by_reference &&
-                    !reference_entity(variable_or_binding_of(e));
+                    !reference_entity(variable_or_binding_of(named.index()));
                 lambda_captures.append(record);
                 continue;
             }
@@ -1184,11 +1186,11 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
                                                ExpressionMeaning &m)
 {
     LambdaContext &l = *current_lambda();
-    EntityIndex member = {};
+    Optional<sema::Field> member;
     bool star = false;
     for (size_t i = l.first_capture; i < lambda_captures.size(); i++)
         if (!lambda_captures[i].variable && !lambda_captures[i].init_capture) {
-            member = lambda_captures[i].member;
+            member = field_or_none(lambda_captures[i].member);
             star = lambda_captures[i].star_this;
         }
     if (!member) {
@@ -1225,9 +1227,9 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
         record.at = t;
         record.member = make_data_member(l.closure, 0, l.enclosing_this);
         lambda_captures.append(record);
-        member = record.member;
+        member = field_or_none(record.member);
     }
-    VTRY(r, closure_member(t, field_of(member), m));
+    VTRY(r, closure_member(t, *member, m));
     if (!star) {
         QualifiedType variable = m.type;
         VTRY_SET(r, operand_value(current_declaration, m));

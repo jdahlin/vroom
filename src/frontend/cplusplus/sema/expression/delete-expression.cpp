@@ -198,7 +198,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        destroying operator delete, all deallocation functions that are not
        destroying operator deletes are eliminated"; /6: it is the function
        that destroys the object, no destructor is invoked */
-    EntityIndex destroying = {};
+    Optional<sema::Function> destroying = {};
     bool destroying_virtual = false;
     if (c && !global && !array) {
         OwnedArray<sema::Function> set;
@@ -224,7 +224,8 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                 n, "expr.delete",
                 "a destroying operator delete with a size or alignment "
                 "parameter");
-        if (destroying && entity_table[destroying].enclosing != c->scope())
+        if (destroying &&
+            entity_table[destroying.value()].enclosing != c->scope())
             /* a base class's: the first argument's conversion to the
                base and its access are not followed */
             return not_supported_because(
@@ -241,7 +242,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     }
     if (destroying) {
         ExpressionMeaning tag;
-        tag.type = signature(destroying).parameters()[1];
+        tag.type = signature(destroying.value()).parameters()[1];
         tag.category = ValueCategory::Prvalue;
         tag.evaluation = Constness::NotConstant;
         tag.node = expression_node(SemanticNode::Kind::Zero, tag, at);
@@ -249,8 +250,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         arguments.append(deleted);
         arguments.append(tag);
         ExpressionMeaning call;
-        VTRY_SET(
-            r, call_function(n, at, function_of(destroying), arguments, call));
+        VTRY_SET(r, call_function(n, at, destroying.value(), arguments, call));
         m = ExpressionMeaning();
         m.type = QualifiedType::make(
             type_table.fundamental(FundamentalType::Void), cv_none);
@@ -471,7 +471,8 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
        not declared: see implicit_allocation_functions) */
     QualifiedType size_type = QualifiedType::make(
         type_table.fundamental(size_fundamental_type()), cv_none);
-    EntityIndex unsized = 0, sized = 0;
+    Optional<sema::Function> unsized = {};
+    Optional<sema::Function> sized = {};
     bool other = false;
     /* a destroying delete's first parameter is the class, not void*
        ([basic.stc.dynamic.deallocation]/2): not followed */
@@ -507,7 +508,8 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
     QualifiedType align_type;
     bool have_align = align_val_type(align_type);
     for (int pass = 0; pass < 2; pass++) {
-        unsized = sized = 0;
+        unsized = {};
+        sized = {};
         other = false;
         bool any = false;
         for (sema::Function f : set) {
@@ -539,7 +541,8 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
         if (pass == 0 && (unsized || sized))
             break;
         if (pass == 1 && !any) {
-            unsized = sized = 0;
+            unsized = {};
+            sized = {};
         }
     }
     if (how.has(Deallocation::ClassComplete) && in_class && other && !unsized &&
@@ -563,12 +566,17 @@ AnalysisResult SemanticAnalysis::usual_deallocation(
        parameter of type std::size_t is selected."  [impl.clang] As clang: the
        sized one for a single object and an array with a cookie, the unsized one
        for another array. */
-    function = declared_or_none(unsized);
+    function = {};
+    if (unsized)
+        function = sema::Declared(unsized.value());
     if (!how.has(Deallocation::UnsizedOnly) &&
         (!unsized ||
-         (sized && !in_class && (!array || how.has(Deallocation::Cookie)))))
-        function = declared_or_none(sized);
-    is_sized = function && index_of(function) == sized;
+         (sized && !in_class && (!array || how.has(Deallocation::Cookie))))) {
+        function = {};
+        if (sized)
+            function = sema::Declared(sized.value());
+    }
+    is_sized = function && sized && function.value() == sized.value();
     /* [class.dtor]/13, [expr.delete]/6: a deleting destructor of a class with
        a destroying operator delete calls that function in place of the
        destructor and the deallocation function ([abi:mangling-special-ctor-dtor]

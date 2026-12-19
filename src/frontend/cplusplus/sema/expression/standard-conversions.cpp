@@ -126,12 +126,12 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
             /* (a reference names its object, not a value of its own: no
                entity, as named_entity leaves it) */
             if (x.kind == SemanticNode::Kind::Entity) {
-                EntityIndex named = x.entity_a();
+                const sema::Declared named = declared_of(x.entity_a());
                 const Type::Kind declared =
                     type_table[entity_table[named].type.unqualified()].kind;
                 if (declared != Type::Kind::LvalueReference &&
                     declared != Type::Kind::RvalueReference)
-                    arm.entity = declared_or_none(named);
+                    arm.entity = named;
             }
             VTRY(read, operand_value(at, arm));
             values[i] = arm.node;
@@ -1342,8 +1342,8 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
            functions yields what converts to the pointer */
         if (fc.kind == Type::Kind::ClassType && fc.entity) {
             bool several = false, cannot_tell = false;
-            EntityIndex found = index_of(
-                conversion_function_for(m, to, false, several, cannot_tell));
+            const auto found =
+                conversion_function_for(m, to, false, several, cannot_tell);
             if (!found && !several && !cannot_tell)
                 return ill_formed(at, rule, "dcl.init");
         }

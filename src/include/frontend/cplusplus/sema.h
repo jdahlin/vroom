@@ -4372,7 +4372,7 @@ class SemanticAnalysis
                                 unsigned keywords, TypeIndex &type);
 
     /* std::type_info as the first typeid expression found it */
-    EntityIndex typeid_class = 0;
+    Optional<sema::Class> typeid_class = {};
 
     /* [dcl.meaning]: the type a declarator gives its declarator-id */
     struct DeclaratorMeaning : GnuAttributeSet {
@@ -4646,7 +4646,7 @@ class SemanticAnalysis
     bool callee_through_using = false;
     /* ... the function (the first of its overloads) the callee's own
        lookup found */
-    EntityIndex callee_found;
+    Optional<sema::Declared> callee_found = {};
     bool callee_using_scope_of(SyntaxElement callee,
                                Optional<sema::Declared> &scope,
                                Optional<sema::Declared> &found) const;
@@ -6508,9 +6508,9 @@ class SemanticAnalysis
        ill-formed for any other */
     AnalysisResult immediate_escalation(SyntaxRef n, const char *rule,
                                         const char *label);
-    AnalysisResult
-    closure_conversion(sema::Class c, sema::Function call, SyntaxRef n,
-                       Optional<EntityIndex &> out_conversion = {});
+    AnalysisResult closure_conversion(
+        sema::Class c, sema::Function call, SyntaxRef n,
+        Optional<Optional<sema::Declared> &> out_conversion = {});
     AnalysisResult generic_closure_conversion(sema::Class c, QualifiedType to,
                                               SyntaxRef at,
                                               ExpressionMeaning &m);
@@ -12479,7 +12479,7 @@ class SemanticAnalysis
     bool declared_past_horizon(sema::Function e, sema::Scope space) const;
     /* the namespace whose functions declared after the template are late
        candidates (overload_candidate::late) of the call being resolved */
-    EntityIndex late_candidates_in = 0;
+    Optional<sema::Scope> late_candidates_in = {};
     /* [over.call.func]: the token of the name a call's postfix-expression
        is, and the call's callee f made the best viable function of the
        set (its implied object argument's address object, 0 if none) */
@@ -12794,12 +12794,12 @@ class SemanticAnalysis
        class c (0: none; in_class) or else in the global scope;
        class_complete: at c's closing }, whose members (and its bases') are
        all analysed */
-    AnalysisResult allocation_functions(SyntaxRef n, AllocationFunction kind,
-                                        Optional<sema::Class> c,
-                                        OwnedArray<sema::Function> &set,
-                                        bool &in_class,
-                                        bool class_complete = false,
-                                        Optional<EntityIndex &> templates = {});
+    AnalysisResult
+    allocation_functions(SyntaxRef n, AllocationFunction kind,
+                         Optional<sema::Class> c,
+                         OwnedArray<sema::Function> &set, bool &in_class,
+                         bool class_complete = false,
+                         Optional<Optional<sema::Declared> &> templates = {});
 
     /* [expr.new] and [expr.delete]: the expressions */
     AnalysisResult new_expression(NewExpression n, ExpressionMeaning &m);

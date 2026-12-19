@@ -42,9 +42,8 @@ void SemanticAnalysis::function_candidates(
         c.function = f;
         c.type = entity_table[f].type;
         c.member = member;
-        c.late =
-            late_candidates_in &&
-            declared_past_horizon(function_of(f), scope_at(late_candidates_in));
+        c.late = late_candidates_in &&
+                 declared_past_horizon(f, late_candidates_in.value());
         candidates.append(c);
         if (first_arguments)
             first_arguments.value().append(0);

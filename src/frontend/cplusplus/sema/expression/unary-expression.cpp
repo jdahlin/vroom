@@ -334,13 +334,14 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         operand = e.type;
         /* [ext:gnu_attributes] __alignof__ of a data member: the
            alignment of the member, which packed and aligned change */
-        EntityIndex field = {};
+        Optional<sema::Declared> field = {};
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Member)
-            field = semantics[e.node].entity_b();
-        if (field && entity_table[field].kind == Entity::Kind::Variable &&
-            entity_table[field].nonstatic_member) {
-            const Entity &f = entity_table[field];
+            field = declared_or_none(semantics[e.node].entity_b());
+        if (field &&
+            entity_table[field.value()].kind == Entity::Kind::Variable &&
+            entity_table[field.value()].nonstatic_member) {
+            const Entity &f = entity_table[field.value()];
             bool packed = f.gnu_flags.has(GnuFlag::Packed);
             if (packed)
                 typedef_alignment = 1;
@@ -352,11 +353,12 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
            alignment, which alignas and aligned give it ([dcl.align]) */
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Entity) {
-            EntityIndex v = semantics[e.node].entity_a();
-            if (v && entity_table[v].kind == Entity::Kind::Variable &&
-                !entity_table[v].nonstatic_member &&
-                entity_table[v].details().alignment)
-                typedef_alignment = entity_table[v].details().alignment;
+            const Optional<sema::Declared> v =
+                declared_or_none(semantics[e.node].entity_a());
+            if (v && entity_table[v.value()].kind == Entity::Kind::Variable &&
+                !entity_table[v.value()].nonstatic_member &&
+                entity_table[v.value()].details().alignment)
+                typedef_alignment = entity_table[v.value()].details().alignment;
         }
     } else if (!alignment && n.size() == 5 &&
                first_element(n.elements(1))
@@ -624,9 +626,9 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
        function may be the meaning */
     {
         Type::Kind operand_kind = type_table[m.type.unqualified()].kind;
-        EntityIndex operand_class;
+        Optional<sema::Class> operand_class = {};
         if (operand_kind == Type::Kind::ClassType)
-            operand_class = type_table[m.type.unqualified()].entity;
+            operand_class = as_class(type_table[m.type.unqualified()].entity);
         /* [impl.clang] a class that lost a member to an error clang
            reported (an operator function it keeps, invalid): the use is a
            follow-on it does not report; in a constexpr function it makes
@@ -635,7 +637,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
             function_state.active && function_state.function &&
             function_state.function.value().constexpr_function();
         if (!substituting && operand_class &&
-            entity_table[operand_class].member_ill_formed) {
+            entity_table[operand_class.value()].member_ill_formed) {
             if (in_constexpr)
                 return not_supported_because(
                     n, "over.match.oper",
@@ -663,7 +665,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
            class without conversion functions converts to) */
         if (operand_kind == Type::Kind::Enumeration ||
             (operand_class &&
-             !has_implicit_conversion_functions(class_of(operand_class))))
+             !has_implicit_conversion_functions(operand_class.value())))
             return ill_formed(n,
                               "the type of the operand shall be an arithmetic "
                               "type other than cv bool, or a pointer to a "
@@ -1061,7 +1063,8 @@ uint64_t SemanticAnalysis::member_pointer_offset(sema::Field member) const
          entity_table[c].details().anonymous_object &&
          entity_table[entity_table[c].details().anonymous_object]
              .nonstatic_member;) {
-        EntityIndex object = entity_table[c].details().anonymous_object;
+        const sema::Declared object =
+            declared_of(entity_table[c].details().anonymous_object);
         offset += entity_table[object].details().offset;
         c = entity_table[object].enclosing;
     }
@@ -1205,8 +1208,8 @@ bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
     if (k.kind != Type::Kind::ClassType)
         return false;
     /* each class once: a hierarchy repeats them exponentially often */
-    OwnedArray<EntityIndex> classes;
-    classes.append(k.entity);
+    OwnedArray<sema::Class> classes;
+    classes.append(class_of(k.entity));
     for (size_t i = 0; i < classes.size(); i++) {
         const Entity &x = entity_table[classes[i]];
         if (x.kind != Entity::Kind::ClassType)
@@ -1214,7 +1217,7 @@ bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
         if (x.defaulted_member_throws)
             return true;
         OwnedArray<sema::Class> subobjects;
-        subobject_classes(class_of(classes[i]), subobjects);
+        subobject_classes(classes[i], subobjects);
         for (sema::Class c : subobjects)
             if (std::find(classes.begin(), classes.end(), c) == classes.end())
                 classes.append(c);

@@ -213,16 +213,16 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                           "shall be of class type",
                           "expr.ref");
     }
-    EntityIndex c = {};
+    Optional<sema::Class> c = {};
     if (!scalar) {
-        c = object.entity;
-        require_complete(declared_or_none(c));
-        if (entity_table[c].kind != Entity::Kind::ClassType)
+        require_complete(declared_or_none(object.entity));
+        c = as_class(object.entity);
+        if (!c)
             /* a class whose definition was not analysed */
             return not_supported_because(n, "class.pre",
                                          "a destructor call on a class type "
                                          "whose entity is not a class");
-        if (!entity_table[c].details().size)
+        if (!entity_table[*c].details().size)
             return ill_formed(n,
                               "the class type shall be complete unless the "
                               "class member access appears in the "
@@ -297,7 +297,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                                            qualifier, cv));
                     break;
                 }
-                EntityIndex next = index_of(x.entity);
+                sema::Declared next = x.entity.value();
                 if (entity_table[next].kind == Entity::Kind::TypedefName) {
                     const struct Type &synonym =
                         type_table[entity_table[next].type.unqualified()];
@@ -305,7 +305,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                         return not_supported_because(
                             n, "basic.lookup.qual",
                             "a typedef before :: ~ that does not name a class");
-                    next = synonym.entity;
+                    next = declared_of(synonym.entity);
                 }
                 if (!is_namespace(declared_or_none(next)) &&
                     entity_table[next].kind != Entity::Kind::ClassType)
@@ -320,8 +320,11 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             scalar_qualifier_allowed = true;
             /* (p->template Y<int>::~Y<int>(): a member template of the
                object's class, [basic.lookup.classref]/4) */
-            Analysed<NominatedScope> analysed = nested_name_specifier(
-                specifier, false, false, optional_scope(c));
+            Optional<sema::Scope> c_scope = {};
+            if (c)
+                c_scope = c->scope();
+            Analysed<NominatedScope> analysed =
+                nested_name_specifier(specifier, false, false, c_scope);
             scalar_qualifier_allowed = false;
             VTRY_VALUE(nominated, analysed);
             if (nominated.scalar) {
@@ -359,7 +362,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             const struct Type &base = type_table[qualifier];
             bool ambiguous = false;
             if (base.kind != Type::Kind::ClassType || !c ||
-                !base_step(class_or_none(c), class_of(base.entity), ambiguous))
+                !base_step(c, class_of(base.entity), ambiguous))
                 return not_supported_because(
                     n, "expr.ref",
                     "a destructor name that does not match the object's "
@@ -372,15 +375,15 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             VTRY(rb, to_base(at, class_of(base.entity), m));
             arrow = false;
             object_type = qualifier;
-            c = base.entity;
-            require_complete(declared_or_none(c));
+            c = class_of(base.entity);
+            require_complete(*c);
         }
     } else {
         bool matches = false;
         bool ambiguous = false;
         if (c) {
-            VTRY(r4, destructor_type_name(n, name, true, scope_at(c), named,
-                                          found));
+            VTRY(r4,
+                 destructor_type_name(n, name, true, c->scope(), named, found));
             matches = found && named == object_type;
             ambiguous = found && !named;
         }
@@ -415,7 +418,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     result.evaluation = Constness::NotConstant;
     Optional<sema::Declared> destructor;
     if (c) {
-        VTRY(r2, called_destructor(at, class_of(c), destructor));
+        VTRY(r2, called_destructor(at, *c, destructor));
     }
     if (!destructor) {
         /* a pseudo-destructor, a trivial destructor: the object expression

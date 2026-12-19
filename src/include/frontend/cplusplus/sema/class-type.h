@@ -107,6 +107,11 @@ class Base
     {
         return id;
     }
+    /* the number of its entity, for a node's raw operand */
+    uint32_t number() const
+    {
+        return id.index();
+    }
     /* its class; a dependent base names none to ask for */
     Class cls() const;
     bool is_virtual() const;

@@ -559,7 +559,8 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
         m.type.unqualified() == to.unqualified() ||
         qualification_convertible(m.type, to))
         return implicit_conversion(at, m, to, true);
-    EntityIndex d = source.entity, b = target.entity;
+    const sema::Declared d = declared_of(source.entity),
+                         b = declared_of(target.entity);
     if (source.operand.unqualified() != target.operand.unqualified() ||
         source.operand.cv().without(target.operand.cv()) || d == b ||
         entity_table[d].kind != Entity::Kind::ClassType ||
@@ -567,20 +568,18 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
         return not_supported_because(
             at, "expr.static.cast",
             "a member pointer cast that also changes the member type or cv");
-    require_complete(declared_or_none(b));
-    require_complete(declared_or_none(d));
+    require_complete(b);
+    require_complete(d);
     const sema::Class source_class = class_of(d), target_class = class_of(b);
-    if (source_class.complete() &&
-        base_subobjects(source_class, declared_or_none(b)) == 0 &&
-        target_class.complete() &&
-        base_subobjects(target_class, declared_or_none(d))) {
+    if (source_class.complete() && base_subobjects(source_class, b) == 0 &&
+        target_class.complete() && base_subobjects(target_class, d)) {
         /* [conv.mem]/2; [expr.cast]/4: "a pointer to member of an
            unambiguous non-virtual base class type may be explicitly
            converted to ... a pointer to member of a derived class type"
            even if the base class is inaccessible */
         if (kinds == CastKind::Static)
             return implicit_conversion(at, m, to, true);
-        if (base_subobjects(target_class, declared_or_none(d)) != 1 ||
+        if (base_subobjects(target_class, d) != 1 ||
             !nonvirtual_subobjects(target_class, source_class))
             return ill_formed(at,
                               "if B is an ambiguous or virtual base class of "
@@ -597,12 +596,11 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
             member_pointer_qualification(m, to);
         return r;
     }
-    if (!source_class.complete() ||
-        !base_subobjects(source_class, declared_or_none(b)))
+    if (!source_class.complete() || !base_subobjects(source_class, b))
         return not_supported_because(at, "expr.static.cast",
                                      "a member pointer cast between classes "
                                      "not related as derived and base");
-    if (base_subobjects(source_class, declared_or_none(b)) != 1 ||
+    if (base_subobjects(source_class, b) != 1 ||
         !nonvirtual_subobjects(source_class, target_class))
         return ill_formed(at,
                           "if no valid standard conversion from \"pointer to "
@@ -835,20 +833,22 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
        static_cast or the reinterpret_cast interpretation is used"
        ([impl.clang]: the reinterpret_cast's); a static_cast alone needs
        complete classes ([expr.static.cast]/11, [conv.ptr]/3) */
-    require_complete(declared_or_none(fp.entity));
-    require_complete(declared_or_none(tp.entity));
+    const sema::Declared from_class = declared_of(fp.entity);
+    const sema::Declared to_class = declared_of(tp.entity);
+    require_complete(from_class);
+    require_complete(to_class);
     /* a class whose definition was not analysed may derive from the
        other: no cast is ruled out */
-    const auto both = std::to_array<const EntityIndex>({fp.entity, tp.entity});
-    for (EntityIndex c : both)
+    const auto both = std::to_array<sema::Declared>({from_class, to_class});
+    for (sema::Declared c : both)
         if (entity_table[c].kind != Entity::Kind::ClassType) {
             handled = true;
             return not_supported_because(
                 at, "expr.static.cast",
                 "a cast of a class whose definition was not analysed");
         }
-    if (!entity_table[fp.entity].details().size ||
-        !entity_table[tp.entity].details().size)
+    if (!entity_table[from_class].details().size ||
+        !entity_table[to_class].details().size)
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
     const sema::Class tp_class = class_of(target_pointee);

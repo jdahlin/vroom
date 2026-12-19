@@ -361,11 +361,11 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
        operator.  An assignment operator that is not trivial is
        binary_operator_function's. */
     if (right.type.unqualified() != left.type.unqualified()) {
-        EntityIndex derived;
+        Optional<sema::Class> derived = {};
         if (type_table[right.type.unqualified()].kind == Type::Kind::ClassType)
-            derived = type_table[right.type.unqualified()].entity;
+            derived = as_class(type_table[right.type.unqualified()].entity);
         if (right.category != ValueCategory::Prvalue && derived &&
-            derived_from(class_of(derived), c)) {
+            derived_from(derived.value(), c)) {
             /* [dcl.init.ref]/5: the parameter binds the base subobject of a
                derived glvalue; no copy is made */
             VTRY(r, to_base(n.first_token(), c, right));

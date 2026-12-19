@@ -148,7 +148,7 @@ bool SemanticAnalysis::parenthesized_array_type_id(SyntaxElement n,
 AnalysisResult SemanticAnalysis::allocation_functions(
     SyntaxRef n, AllocationFunction kind, Optional<sema::Class> c,
     OwnedArray<sema::Function> &set, bool &in_class, bool class_complete,
-    Optional<EntityIndex &> templates)
+    Optional<Optional<sema::Declared> &> templates)
 {
     implicit_allocation_functions();
     uint32_t name = allocation_function_name(kind);
@@ -169,7 +169,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
             member_function_template_of(found.unknown_entity)) {
             /* only member function templates of the name: [class.free]/1,
                candidates by deduction ([expr.new]/21) */
-            templates.value() = index_of(found.unknown_entity);
+            templates.value() = found.unknown_entity;
             in_class = true;
             return AnalysisResult::WellFormed;
         }
@@ -196,7 +196,8 @@ AnalysisResult SemanticAnalysis::allocation_functions(
                    a template is never a usual deallocation function
                    ([basic.stc.dynamic.deallocation]/3) */
                 if (templates)
-                    templates.value() = member_templates_of(found.entity);
+                    templates.value() =
+                        declared_or_none(member_templates_of(found.entity));
             }
             overload_set(function_or_none(index_of(found.entity)), set);
             /* [impl.clang] one whose declaration was in error takes no
@@ -225,7 +226,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
         function_template_of(found.unknown_entity)) {
         inline_set_functions(found.unknown_entity.value(), set);
         if (templates)
-            templates.value() = index_of(found.unknown_entity);
+            templates.value() = found.unknown_entity;
         if (set.empty() && !templates)
             return not_supported_because(
                 n, "basic.stc.dynamic",
@@ -264,7 +265,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
         kind = AllocationFunction::DeleteArray;
     OwnedArray<sema::Function> set;
     bool in_class = false;
-    EntityIndex templates;
+    Optional<sema::Declared> templates = {};
     VTRY(r, allocation_functions(n, kind, scope.as_class(), set, in_class, true,
                                  templates));
     TypeIndex wanted = entity_table[allocation].type.unqualified();
@@ -282,7 +283,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
                 return false;
         return true;
     };
-    OwnedArray<EntityIndex> found;
+    OwnedArray<sema::Function> found;
     for (sema::Function f : set)
         if (matches(entity_table[f].type))
             found.append(f);
@@ -329,12 +330,12 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
         OwnedArray<TemplateArgument> all;
         if (in_class)
             VTRY_SET(r, member_template_candidates(
-                            n, declared_of(templates), false,
+                            n, templates.value(), false,
                             {arguments.data(), arguments.size()}, candidates,
                             first_arguments, all));
         else {
             OwnedArray<TemplateRef> group;
-            function_template_overloads(declared_or_none(templates), group);
+            function_template_overloads(templates, group);
             VTRY_SET(r, template_candidates(
                             n, group, {arguments.data(), arguments.size()},
                             candidates, first_arguments, all));
@@ -369,7 +370,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
                           "the placement deallocation function that matches "
                           "the allocation function is a deleted function",
                           "expr.new");
-    matched = declared_or_none(found[0]);
+    matched = found[0];
     return AnalysisResult::WellFormed;
 }
 
@@ -814,7 +815,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     sema::Scope scope = scope_of(c);
     if (global)
         scope = global_scope();
-    EntityIndex templates = 0;
+    Optional<sema::Declared> templates = {};
     VTRY_SET(r, allocation_functions(n, kind, scope.as_class(), set, in_class,
                                      false, templates));
     OwnedArray<OverloadCandidate> candidates;
@@ -854,12 +855,12 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            [static] candidates without an object */
         if (templates && in_class)
             VTRY_SET(r, member_template_candidates(
-                            n, declared_of(templates), false,
+                            n, templates.value(), false,
                             {arguments.data(), arguments.size()}, candidates,
                             first_arguments, all));
         else if (templates) {
             OwnedArray<TemplateRef> group;
-            function_template_overloads(declared_or_none(templates), group);
+            function_template_overloads(templates, group);
             VTRY_SET(r, template_candidates(
                             n, group, {arguments.data(), arguments.size()},
                             candidates, first_arguments, all));
@@ -925,11 +926,11 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             /* with an unsized usual deallocation function in the class, the
                (void*, std::size_t) one is the placement form (clang) */
             bool unsized_usual = false;
-            for (EntityIndex f : deallocations)
+            for (sema::Function f : deallocations)
                 if (signature(f).parameter_count() == 1)
                     unsized_usual = true;
             if (in_class_delete && !unsized_usual)
-                for (EntityIndex f : deallocations) {
+                for (sema::Function f : deallocations) {
                     const sema::FunctionType ft = signature(f);
                     auto parameters = signature(f).parameters();
                     if (!ft.variadic() && ft.parameter_count() == 2 &&

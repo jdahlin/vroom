@@ -254,7 +254,7 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
     constexpr size_t max_levels = 16;
     std::array<Qualifiers, max_levels + 1> c3{};
     std::array<bool, max_levels + 1> differs{};
-    std::array<EntityIndex, max_levels + 1> member_of{};
+    std::array<Optional<sema::Class>, max_levels + 1> member_of{};
     size_t n = 0;
     QualifiedType px = x, py = y;
     for (;;) {
@@ -265,15 +265,15 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
         if (n == max_levels)
             return Similarity::Unknown;
         n++;
-        member_of[n] = EntityIndex{};
+        member_of[n] = {};
         if (members) {
             const sema::Class cx = class_of(px);
-            EntityIndex cy = type_table[py.unqualified()].entity;
+            const sema::Class cy =
+                class_of(type_table[py.unqualified()].entity);
             bool complete = cx.complete() && entity_table[cy].details().size;
-            if (cx == cy ||
-                (complete && base_subobjects(cx, declared_or_none(cy))))
+            if (cx == cy || (complete && base_subobjects(cx, cy)))
                 member_of[n] = cx;
-            else if (complete && base_subobjects(class_of(cy), cx))
+            else if (complete && base_subobjects(cy, cx))
                 member_of[n] = cy;
             else if (complete)
                 return Similarity::No;
@@ -309,7 +309,7 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
             outer = c3[i - 1];
         if (member_of[i])
             t = QualifiedType::make(
-                type_table.pointer_to_member(member_of[i], t), outer);
+                type_table.pointer_to_member(member_of[i].value(), t), outer);
         else
             t = QualifiedType::make(type_table.pointer_to(t), outer);
     }
@@ -669,7 +669,7 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
                           "expr.spaceship");
     }
     const Optional<sema::Scope> std_ = std_scope();
-    EntityIndex category = {};
+    Optional<sema::Declared> category = {};
     if (std_) {
         /* (a name of an inline namespace of std too, [namespace.def]/5) */
         LookupResult found =
@@ -682,21 +682,22 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
             return not_supported_because(
                 n, "namespace.qual",
                 "an ambiguous lookup of a comparison category type in std");
-        category = index_of(found.entity);
+        category = found.entity;
     }
-    require_complete(declared_or_none(category));
-    if (!category || entity_table[category].kind != Entity::Kind::ClassType ||
-        !entity_table[category].details().size)
+    require_complete(category);
+    if (!category ||
+        entity_table[category.value()].kind != Entity::Kind::ClassType ||
+        !entity_table[category.value()].details().size)
         return ill_formed(n,
                           "the header <compare> shall be included before a "
                           "use of the built-in three-way comparison",
                           "expr.spaceship");
     /* (the category's values, computed here once: the evaluator and the
        lowering read them) */
-    ordering_values(class_of(category));
+    ordering_values(class_of(category.value().index()));
     m = ExpressionMeaning();
-    m.type =
-        QualifiedType::make(entity_table[category].type.unqualified(), cv_none);
+    m.type = QualifiedType::make(
+        entity_table[category.value()].type.unqualified(), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::Unknown;
     return AnalysisResult::WellFormed;
