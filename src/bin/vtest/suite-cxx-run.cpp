@@ -304,11 +304,20 @@ void add_program(const Host &h, const Options &o, Collector &collector,
     const char *cxx_library = nullptr;
     if (hosted) { /* exceptions: libstdc++'s run time (the unwinder, __cxa_throw), the system's loader */
         cxx_library = cxx_library_find(h);
-        if (!cxx_library) {
-            collector.drop(
-                text_format("%s: needs libstdc++.so.6 (exceptions)", name));
-            free(source);
-            return;
+        if (!cxx_library) { /* only the rows that need it are dropped */
+            bool any_left = false;
+            for (int row = 0; row < row_hosted.n; row++) {
+                if (row_hosted[row])
+                    collector.drop(
+                        text_format("%s%s: needs libstdc++.so.6 (exceptions)",
+                                    name, directive_row_suffix(spec, row)));
+                else
+                    any_left = true;
+            }
+            if (!any_left) {
+                free(source);
+                return;
+            }
         }
     }
     /* (the headers of intrinsics are a system's, found on Linux alone: a
@@ -358,6 +367,8 @@ void add_program(const Host &h, const Options &o, Collector &collector,
         free(needs);
     }
     for (int row = 0; row < std::max(spec.rows(), 1); row++) {
+        if (row_hosted[row] && !cxx_library)
+            continue;
         const RunContext ctx = {.h = &h,
                                 .o = &o,
                                 .name = name,

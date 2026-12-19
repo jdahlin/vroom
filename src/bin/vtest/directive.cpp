@@ -323,7 +323,7 @@ void directive_row_flags(const DirectiveSpec &spec, int row, Array<char *> *out)
 {
     /* one pass over each token: a value that contains "${name}" is not scanned again */
     for (char *token : spec.flags) {
-        char *text = text_dup("");
+        Array<char> text;
         for (const char *at = token; *at;) {
             const char *value = nullptr;
             size_t name_length = 0;
@@ -334,18 +334,20 @@ void directive_row_flags(const DirectiveSpec &spec, int row, Array<char *> *out)
                     for (int c = 0; c < spec.columns.n; c++)
                         if (strlen(spec.columns[c]) == name_length &&
                             !strncmp(spec.columns[c], at + 2, name_length))
-                            value = spec.cells[row * spec.columns.n + c];
+                            if (!value) /* a repeated column name: the first cell */
+                                value = spec.cells[row * spec.columns.n + c];
                 }
             }
             if (value) {
-                text = text_format("%s%s", text, value);
+                for (const char *v = value; *v; v++)
+                    text.add() = *v;
                 at += name_length + 3;
             } else {
-                text = text_format("%s%c", text, *at);
-                at++;
+                text.add() = *at++;
             }
         }
-        out->add() = text;
+        text.add() = 0;
+        out->add() = text_dup(text.v);
     }
 }
 

@@ -6,6 +6,7 @@
 #include "check.h"
 #include "collector.h"
 #include "directive.h"
+#include <port/fd.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -79,7 +80,8 @@ char *judge(void *context, const Instance &instance)
         if (!f)
             return text_format("%s: cannot write", expect_path);
         bool wrote = fputs(got, f) >= 0;
-        if (fclose(f) != 0 || !wrote || rename(temporary, expect_path) != 0) {
+        if (fclose(f) != 0 || !wrote ||
+            port::path_rename(temporary, expect_path) != 0) {
             remove(temporary);
             return text_format("%s: cannot write", expect_path);
         }

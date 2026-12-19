@@ -1,6 +1,7 @@
 #include "collector.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 
 namespace vtest_suite
@@ -29,13 +30,37 @@ bool matches(const Array<Binding> &have, const Array<Binding> &pattern)
     return all;
 }
 
-/* ids must be unique across the product and the rows of a test: replay addresses a case by its id */
-void id_claim(const char *test, Array<char *> *seen, const char *id)
+/* ids must be unique across the product and the rows of a test: replay addresses a case by its id
+   (a hash set: the noop suite has 20000 values) */
+struct IdSet {
+    Array<char *> slots;
+    size_t mask = 0;
+};
+
+void id_set_make(IdSet *set, size_t expected)
 {
-    for (const char *other : *seen)
-        if (!strcmp(other, id))
+    size_t size = 16;
+    while (size < 2 * expected)
+        size *= 2;
+    for (size_t i = 0; i < size; i++)
+        set->slots.add() = nullptr;
+    set->mask = size - 1;
+}
+
+void id_claim(const char *test, IdSet *set, const char *id)
+{
+    uint64_t h = 1469598103934665603ULL;
+    for (const char *p = id; *p; p++)
+        h = (h ^ static_cast<unsigned char>(*p)) * 1099511628211ULL;
+    for (size_t i = h & set->mask;; i = (i + 1) & set->mask) {
+        char *&slot = set->slots[static_cast<int>(i)];
+        if (!slot) {
+            slot = text_dup(id);
+            return;
+        }
+        if (!strcmp(slot, id))
             collection_error(test, text_format("two cases are named %s", id));
-    seen->add() = text_dup(id);
+    }
 }
 
 } // namespace
@@ -298,7 +323,11 @@ void Collector::expand(Array<Instance> *instances, Array<char *> *dropped)
     for (char *why : suite_drops_)
         dropped->add() = why;
     for (Test *t : tests_) {
-        Array<char *> seen_ids;
+        IdSet seen_ids;
+        size_t id_count = static_cast<size_t>(t->rows_.n) + 1;
+        for (const Test::Axis &a : t->axes_)
+            id_count *= static_cast<size_t>(a.values.n);
+        id_set_make(&seen_ids, id_count);
         /* a row binds every axis, each to a declared value */
         for (const Test::Row &r : t->rows_) {
             for (const Test::Axis &a : t->axes_) {
@@ -594,7 +623,7 @@ namespace vtest_suite
 static char *axis_substitute(const char *text, const Instance &instance)
 {
     /* one pass over the original: a value that contains "{axis}" is not scanned again */
-    char *out = text_dup("");
+    Array<char> out;
     for (const char *at = text; *at;) {
         const Binding *found = nullptr;
         size_t name_length = 0;
@@ -609,14 +638,15 @@ static char *axis_substitute(const char *text, const Instance &instance)
             }
         }
         if (found) {
-            out = text_format("%s%s", out, found->value);
+            for (const char *v = found->value; *v; v++)
+                out.add() = *v;
             at += name_length + 2;
         } else {
-            out = text_format("%s%c", out, *at);
-            at++;
+            out.add() = *at++;
         }
     }
-    return out;
+    out.add() = 0;
+    return text_dup(out.v);
 }
 
 int collector_cases(const char *suite, Collector &collector, const Host &host,

@@ -567,6 +567,20 @@ namespace vtest_suite
 
 bool case_selected(const Options &o, const char *name)
 {
+    if (o.replay) { /* the exact ids of the replay file (a rerun of one recorded case) */
+        size_t length = 0;
+        char *text = file_text(o.replay, &length);
+        bool listed = false;
+        for (char *rest = text, *line = nullptr;
+             text && (line = strsep(&rest, "\n"));) {
+            size_t n = strlen(line);
+            while (n && (line[n - 1] == '\r' || line[n - 1] == ' '))
+                line[--n] = 0;
+            listed |= *line && !strcmp(line, name);
+        }
+        free(text);
+        return listed;
+    }
     if (o.failed_only) {
         bool known = false;
         for (int i = 0; i < o.failed_names.n; i++)

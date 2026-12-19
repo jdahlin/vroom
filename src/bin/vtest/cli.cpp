@@ -248,7 +248,7 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
                 *exit_code = 4;
                 return nullptr;
             }
-            if (rest_count) {
+            if (rest_count || collect_only) {
                 fprintf(stderr,
                         "vtest: options before %s are not used by it: put "
                         "them after it (vtest --help)\n",
