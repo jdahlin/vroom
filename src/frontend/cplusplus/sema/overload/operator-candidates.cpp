@@ -72,13 +72,13 @@ bool SemanticAnalysis::converts_to_non_class(sema::Class c,
 /* whether an unqualified lookup is unknown only because it found functions
    of several namespaces (declared: what it collected) */
 bool SemanticAnalysis::functions_of_several_namespaces(
-    const LookupResult &found, const OwnedArray<EntityIndex> &declared) const
+    const LookupResult &found, const OwnedArray<sema::Declared> &declared) const
 {
     if (!found.unknown || found.ambiguous || found.unknown_entity ||
         declared.empty())
         return false;
     bool apart = false;
-    for (EntityIndex d : declared) {
+    for (sema::Declared d : declared) {
         if (entity_table[d].kind != Entity::Kind::Function ||
             !is_namespace(declared_or_none(entity_table[d].enclosing)))
             return false;
@@ -348,7 +348,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     return true;
             return false;
         };
-        OwnedArray<EntityIndex> declared;
+        OwnedArray<sema::Declared> declared;
         collected_names = declared;
         LookupResult found = lookup_unqualified(name, LookupFilter::NonMembers);
         collected_names = none_value;
@@ -371,7 +371,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         }
         OwnedArray<sema::Function> set;
         if (several) {
-            for (EntityIndex d : declared) {
+            for (sema::Declared d : declared) {
                 bool present = false;
                 for (sema::Function have : set)
                     present = present || have == d;
@@ -403,7 +403,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            are one overload set: the lookup is unknown for the template, but
            the functions it collected are candidates too */
         if (!held_names.empty()) {
-            for (EntityIndex d : declared) {
+            for (sema::Declared d : declared) {
                 if (entity_table[d].kind != Entity::Kind::Function ||
                     !is_namespace(declared_or_none(entity_table[d].enclosing)))
                     continue;

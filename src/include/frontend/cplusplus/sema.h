@@ -4575,10 +4575,10 @@ class SemanticAnalysis
                                                LookupFilter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in
        namespaces: the overload set of functions of several */
-    mutable Optional<OwnedArray<EntityIndex> &> collected_names;
+    mutable Optional<OwnedArray<sema::Declared> &> collected_names;
     bool functions_of_several_namespaces(
         const LookupResult &found,
-        const OwnedArray<EntityIndex> &declared) const;
+        const OwnedArray<sema::Declared> &declared) const;
     /* [namespace.udir]/6: template_call's further non-template candidates,
        found in other namespaces than its template */
     OwnedArray<sema::Function> using_directive_functions;

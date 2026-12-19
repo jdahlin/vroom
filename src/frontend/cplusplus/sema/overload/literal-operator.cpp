@@ -207,7 +207,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             current_declaration, "lex.ext",
             "a user-defined literal with an empty suffix");
     uint32_t name = literal_operator_name(suffix.data(), suffix.size());
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Declared> declared;
     LookupResult found = with_value(collected_names, declared, [&] {
         return lookup_unqualified(name, LookupFilter::Any);
     });
@@ -222,7 +222,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     bool several =
         !lookup_horizon && functions_of_several_namespaces(found, declared);
     if (several) {
-        for (EntityIndex d : declared)
+        for (sema::Declared d : declared)
             overload_set(function_or_none(d), set);
         /* [over.match.best]/3: two functions of the same parameters (of
            different namespaces) are equally good for every literal: the

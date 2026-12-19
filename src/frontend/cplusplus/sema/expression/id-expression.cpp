@@ -898,7 +898,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         /* [namespace.qual]/2, [namespace.udir]/6: the called name's
            functions in several namespaces the using-directives nominate
            are one overload set: the call's candidates (call_function) */
-        OwnedArray<EntityIndex> declared;
+        OwnedArray<sema::Declared> declared;
         LookupResult again = with_value(collected_names, declared, [&] {
             return lookup_qualified(scope_at(c), name, LookupFilter::Any);
         });

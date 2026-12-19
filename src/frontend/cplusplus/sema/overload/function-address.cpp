@@ -75,7 +75,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
         return qualifier_chain_function_set(names.data(), count, at, out);
     }
     out.at = at;
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Declared> declared;
     LookupResult found = with_value(collected_names, declared, [&] {
         return lookup_unqualified(tokens.identifier(at), LookupFilter::Any);
     });
@@ -85,7 +85,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
        using-directives) are one overload set; those declared after the
        template being instantiated are told apart only for a call */
     if (!lookup_horizon && functions_of_several_namespaces(found, declared)) {
-        for (EntityIndex d : declared)
+        for (sema::Declared d : declared)
             overload_set(function_or_none(d), out.functions);
         return true;
     }
@@ -110,7 +110,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
         /* [namespace.udir]/6: the functions of the name in the scope and in
            a namespace a using-directive nominates stand beside a template
            of the other (lookup leaves none in found when one is unknown) */
-        for (EntityIndex d : declared)
+        for (sema::Declared d : declared)
             if (entity_table[d].kind == Entity::Kind::Function)
                 overload_set(function_or_none(d), out.functions);
         return true;

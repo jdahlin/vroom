@@ -2526,7 +2526,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
            Y." */
         TokenIndex t = adl_token;
         uint32_t name = adl_name;
-        OwnedArray<EntityIndex> declared;
+        OwnedArray<sema::Declared> declared;
         collected_names = declared;
         LookupResult x = lookup_unqualified(name, LookupFilter::Any);
         collected_names = none_value;
@@ -2538,7 +2538,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
            later ones is not told apart */
         if (several && lookup_horizon) {
             OwnedArray<EntityIndex> earlier;
-            for (EntityIndex d : declared) {
+            for (sema::Declared d : declared) {
                 bool late = false, before = false;
                 for (sema::Declared o : overloads_of(d)) {
                     DeclarationIndex at = entity_table[o].first_declaration;
@@ -2557,7 +2557,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             if (several) {
                 declared.resize(0);
                 for (EntityIndex d : earlier)
-                    declared.append(d);
+                    declared.append(declared_of(d));
             }
         }
         /* ([lex.name]/3 reserves __builtin_x to the implementation: a
@@ -2586,7 +2586,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             if (x.entity)
                 set.append(function_of(index_of(x.entity)));
             if (several)
-                for (EntityIndex d : declared)
+                for (sema::Declared d : declared)
                     if (Optional<sema::Function> member = as_function(d))
                         set.append(member.value());
             if (!argument_dependent_lookup(name, types, set) || set.empty() ||
@@ -2647,7 +2647,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             if (x.entity)
                 set.append(function_of(index_of(x.entity)));
             if (several)
-                for (EntityIndex d : declared)
+                for (sema::Declared d : declared)
                     if (Optional<sema::Function> member = as_function(d))
                         set.append(member.value());
             OwnedArray<EntityIndex> held;
@@ -2721,7 +2721,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                         using_directive_functions.append(
                             function_of(index_of(x.entity)));
                     if (several)
-                        for (EntityIndex d : declared)
+                        for (sema::Declared d : declared)
                             using_directive_functions.append(function_of(d));
                     ScopedValue<EntityIndex> late(late_candidates_in,
                                                   late_associated);
@@ -3467,14 +3467,14 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
            ELF::encodeCrel<Is64, RelocsTy, F> under using namespace
            llvm::ELF): each takes the explicit arguments */
         if (!qualified && group.size() == 1) {
-            OwnedArray<EntityIndex> declared;
+            OwnedArray<sema::Declared> declared;
             size_t uses_before = name_uses.size();
             {
                 ScopedValue collecting(collected_names, declared);
                 lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
             }
             name_uses.resize(uses_before);
-            for (EntityIndex held : declared) {
+            for (sema::Declared held : declared) {
                 OwnedArray<TemplateRef> extra;
                 function_template_overloads(declared_or_none(held), extra);
                 for (TemplateRef g : extra)
@@ -4078,14 +4078,14 @@ AnalysisResult SemanticAnalysis::template_call(
        namespace (an unnamed one's, beside the one lookup found first) has
        are overloads with it */
     if (!qualified) {
-        OwnedArray<EntityIndex> declared;
+        OwnedArray<sema::Declared> declared;
         size_t uses_before = name_uses.size();
         {
             ScopedValue collecting(collected_names, declared);
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
         }
         name_uses.resize(uses_before);
-        for (EntityIndex held : declared) {
+        for (sema::Declared held : declared) {
             OwnedArray<TemplateRef> extra;
             function_template_overloads(declared_or_none(held), extra);
             for (TemplateRef g : extra) {
@@ -4190,14 +4190,14 @@ AnalysisResult SemanticAnalysis::template_call(
        of a using-directive's namespace, an unnamed one's, are overloads
        with it) */
     if (!template_id && !qualified && directed.empty()) {
-        OwnedArray<EntityIndex> declared;
+        OwnedArray<sema::Declared> declared;
         size_t uses_before = name_uses.size();
         {
             ScopedValue collecting(collected_names, declared);
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
         }
         name_uses.resize(uses_before);
-        for (EntityIndex d : declared) {
+        for (sema::Declared d : declared) {
             if (entity_table[d].kind == Entity::Kind::Function &&
                 is_namespace(declared_or_none(entity_table[d].enclosing)))
                 others.append(function_of(d));

@@ -753,7 +753,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             if (e)
                 found_also(r, declared_of(e), declared_or_none(s));
             if (e && collected_names)
-                collected_names->append(e);
+                collected_names->append(declared_of(e));
             for (const VisibleNamespace &v : visible) {
                 if (v.appears_in != s)
                     continue;
@@ -772,7 +772,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                     e = EntityIndex();
                 }
                 if (e && collected_names)
-                    collected_names->append(e);
+                    collected_names->append(declared_of(e));
                 if (e)
                     found_also(r, declared_of(e),
                                declared_or_none(v.nominated));
@@ -1001,7 +1001,7 @@ SemanticAnalysis::lookup_in_namespace(sema::Scope n, uint32_t name,
             }
             found_also(r, e.value(), declared_or_none(searched[i]));
             if (collected_names)
-                collected_names->append(index_of(e));
+                collected_names->append(e.value());
             found = true;
         }
         if (found)
