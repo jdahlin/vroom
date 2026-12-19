@@ -727,7 +727,7 @@ bool Emitter::lvalue_bound(SemanticIndex index, ObjectBound &bound,
            enclosing object) */
         if (m.bit_field || referee_of(m.type, referent))
             return false;
-        bool flexible = flexible_member(a.field_of(n.entity_b()));
+        bool flexible = flexible_member(n.field_b());
         uint64_t size = a.size_of_type(m.type);
         if (!lvalue_bound(member_node.object(), bound, mode, depth + 1)) {
             /* the array's declared bound does not depend on the unknown

@@ -2522,12 +2522,18 @@ class SemanticNode
     sema::Variable variable_a() const;
     sema::Function function_a() const;
     sema::Function function_b() const;
+    sema::Field field_a() const;
+    sema::Class class_a() const;
+    sema::Class class_b() const;
+    sema::Field field_b() const;
     /* the same where the slot may be empty (entity 0) or another kind */
     Optional<sema::Declared> declared_or_none_a() const;
     Optional<sema::Declared> declared_or_none_b() const;
     Optional<sema::Function> function_or_none_a() const;
     Optional<sema::Function> function_or_none_b() const;
     Optional<sema::Variable> variable_or_none_a() const;
+    Optional<sema::Field> field_or_none_a() const;
+    Optional<sema::Field> field_or_none_b() const;
     void set_entity_a(EntityIndex e)
     {
         check_payload(kind == Kind::None || holds_entity_a());

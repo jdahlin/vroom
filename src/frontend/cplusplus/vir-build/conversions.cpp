@@ -30,7 +30,7 @@ Value Emitter::conversion(const SemanticNode &n)
         }
         const SemanticNode &object = node(read);
         if (this_value && object.kind == SemanticNode::Kind::Entity &&
-            a.declared_or_none(object.entity_a()) == this_entity)
+            object.declared_or_none_a() == this_entity)
             return this_value;
         if (object.kind == SemanticNode::Kind::Subscript &&
             bool_vector(

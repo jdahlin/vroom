@@ -16,7 +16,7 @@ bool CEmitter::unreached_static(const SemanticNode &n)
     if (x.automatic ||
         !n.as<SemanticNode::Kind::DeclarationStatement>().initializer() ||
         constants.static_initialized(
-            n.entity_a(),
+            n.declared_a(),
             n.as<SemanticNode::Kind::DeclarationStatement>().initializer()))
         return false;
     uint32_t s = symbol(n.declared_a(), n.at);
