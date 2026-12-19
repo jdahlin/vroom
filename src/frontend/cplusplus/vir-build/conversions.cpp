@@ -487,9 +487,16 @@ Value Emitter::binary(const SemanticNode &n)
     Value x = value(binary_node.left());
     if (!x)
         return {};
+    /* (the left operand's value across an await in the right) */
+    bool awaits = contains_await(binary_node.right());
+    Address held;
+    if (awaits)
+        held = await_spill(x, left);
     Value y = value(binary_node.right());
     if (!y)
         return {};
+    if (awaits)
+        x = await_reload(held, left);
     auto op = preprocessing_op_or_punc_primary(n.operator_token());
     /* (pointers compare as addresses, unsigned) */
     bool is_signed = ::codegen::gen::scalar_is_signed(left);

@@ -1217,6 +1217,12 @@ class Emitter
     /* an await expression: up to the point where the coroutine goes on, the
        awaited value (its await_resume call) is then the expression's */
     bool await_begin(const SemanticNode &n);
+    /* a value computed before an await expression of the same full
+       expression is held in the frame across the suspension: whether the
+       expression has one, and the value put there and read back after */
+    bool contains_await(SemanticIndex index) const;
+    Address await_spill(Value v, Scalar s);
+    Value await_reload(const Address &at, Scalar s);
     bool await_suspend_call(SemanticIndex suspend, Label suspended,
                             Label resume_now, bool resume_function);
     bool coroutine_return(const SemanticNode &n);

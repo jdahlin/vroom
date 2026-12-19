@@ -279,6 +279,44 @@ bool Emitter::await_suspend_call(SemanticIndex suspend, Label suspended,
     return true;
 }
 
+/* whether the expression awaits: a node of the tree below it is an await
+   expression (a lambda's or a local class's body is a function of its own) */
+bool Emitter::contains_await(SemanticIndex index) const
+{
+    if (!in_coroutine || !index)
+        return false;
+    const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::Await)
+        return true;
+    for (SemanticIndex child : n.children())
+        if (contains_await(child))
+            return true;
+    uint32_t count = n.list_count();
+    if (count) {
+        NodeList items = a.semantics.nodes(n.list_first());
+        for (uint32_t i = 0; i < count; i++)
+            if (contains_await(items[i]))
+                return true;
+    }
+    return false;
+}
+
+/* [expr.await]/5: what a value computed earlier in the expression is
+   after the suspension: the register it was in is not the resumed
+   function's, so it goes through the frame */
+Address Emitter::await_spill(Value v, Scalar s)
+{
+    uint32_t size = ::codegen::gen::scalar_size(s);
+    Address at = {.at = b->slot(size, size, -1), .align = size};
+    b->store({.address = at.at, .scalar = s, .align = size}, v);
+    return at;
+}
+
+Value Emitter::await_reload(const Address &at, Scalar s)
+{
+    return b->load({.address = at.at, .scalar = s, .align = at.align});
+}
+
 /* [expr.await]/5: the awaiter, await_ready and, if not ready, the state, the
    suspension and the return; the point the coroutine goes on from is a
    state of the resume function's switch */
