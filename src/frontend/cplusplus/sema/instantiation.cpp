@@ -2807,7 +2807,7 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
     c.initialized_member = initialized_member;
     c.dmi_enclosing_function = dmi_enclosing_function;
     initialized_member = {};
-    dmi_enclosing_function = EntityIndex();
+    dmi_enclosing_function = {};
     /* [expr.prim.lambda.closure]/1: each lambda-expression of the
        instantiated definition is its own, not the one of the declaration
        or deduction whose initializer asked for it: a closure kept for that
