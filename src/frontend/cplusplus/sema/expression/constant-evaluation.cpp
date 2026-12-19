@@ -6310,10 +6310,10 @@ bool SemanticAnalysis::declaration_well_formed(SyntaxRef node) const
    in it and the size of the elements p steps over (the variable's own
    size for a pointer to it).  0 for any other object (a temporary, a
    literal, an array that is a member) */
-EntityIndex SemanticAnalysis::pointed_variable(const ConstantEvaluation &state,
-                                               const ConstantValue &p,
-                                               uint64_t &offset,
-                                               uint64_t &step) const
+Optional<sema::Variable>
+SemanticAnalysis::pointed_variable(const ConstantEvaluation &state,
+                                   const ConstantValue &p, uint64_t &offset,
+                                   uint64_t &step) const
 {
     if (p.kind != ConstantValue::Kind::Pointer || !p.count || p.literal)
         return {};
@@ -6344,7 +6344,7 @@ EntityIndex SemanticAnalysis::pointed_variable(const ConstantEvaluation &state,
     offset = p.offset * step;
     if (!step)
         return {};
-    return e;
+    return variable_or_none(e);
 }
 
 /* a pointer operand, the conversions that keep its address taken off */

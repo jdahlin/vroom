@@ -7767,9 +7767,10 @@ class SemanticAnalysis
     bool weak_address(const ConstantEvaluation &state,
                       const ConstantValue &pointer) const;
     bool declaration_well_formed(SyntaxRef node) const;
-    EntityIndex pointed_variable(const ConstantEvaluation &state,
-                                 const ConstantValue &p, uint64_t &offset,
-                                 uint64_t &step) const;
+    Optional<sema::Variable> pointed_variable(const ConstantEvaluation &state,
+                                              const ConstantValue &p,
+                                              uint64_t &offset,
+                                              uint64_t &step) const;
     SemanticIndex without_address_casts(SemanticIndex node) const;
     Constness evaluate_pointer_binary(ConstantEvaluation &state,
                                       SemanticIndex node, ConstantValue &v);
