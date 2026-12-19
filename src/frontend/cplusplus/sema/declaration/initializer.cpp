@@ -3301,7 +3301,7 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
             const Entity &sub = entity_table[record.entity];
             bool binds = false;
             if (sub.member_count) {
-                EntityIndex first = class_members[sub.first_member];
+                sema::Field first = class_members[sub.first_member];
                 Type::Kind k =
                     type_table[entity_table[first].type.unqualified()].kind;
                 binds = k == Type::Kind::LvalueReference ||
