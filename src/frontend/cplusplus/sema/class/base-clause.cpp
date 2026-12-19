@@ -429,7 +429,7 @@ AnalysisResult SemanticAnalysis::base_clause(sema::Class c, BaseClause n,
             entity_table[v].defined = true;
             entity_table[v].field = UINT32_MAX;
         }
-        class_virtual_bases.append(v);
+        class_virtual_bases.append(sema::Base{sema::indexed, v});
     }
     entity_table.set(entity_table[c], &EntityDetails::first_virtual_base,
                      first);

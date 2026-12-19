@@ -662,14 +662,14 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
                                          "dcl.enum");
             return true;
         }
-        explicitly_specialized_enumerations.append(member);
+        explicitly_specialized_enumerations.append(declared_of(member));
         result = AnalysisResult::WellFormed;
         return true;
     }
     FlagSet exempt(explicit_declaration_names, true);
     result = simple_declaration(first_element(n.elements(3)));
     if (result == AnalysisResult::WellFormed)
-        explicitly_specialized_enumerations.append(member);
+        explicitly_specialized_enumerations.append(declared_of(member));
     return true;
 }
 

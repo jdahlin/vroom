@@ -2130,7 +2130,8 @@ SemanticAnalysis::dependent_pack_element(SyntaxElement pattern)
                     Type::Kind::Dependent &&
                 entity_table[type_table[structured.unqualified()].entity]
                         .kind == Entity::Kind::DependentMember)
-                non_deduced_pack_patterns.append(v.template_entity);
+                non_deduced_pack_patterns.append(
+                    declared_of(v.template_entity));
             unsupported.resize(unsupported_before);
             (void)undo_substitution(mark);
         }
