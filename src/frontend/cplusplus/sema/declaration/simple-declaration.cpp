@@ -865,7 +865,7 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
             owner = scope_of(qualifier_class(nested));
         if (!owner || tokens[last].kind != TokenKind::Identifier)
             return named;
-        named.scope = owner;
+        named.scope = scope_at(owner);
         named.name = tokens.identifier(last);
         return named;
     }

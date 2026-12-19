@@ -1348,7 +1348,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 ill_formed_instantiated_members.append(
                     UnparsedRange{.first = declaration.first_token(),
                                   .end = declaration.end_token(),
-                                  .scope = cls,
+                                  .scope = cls.scope(),
                                   .erroneous = true});
             /* [impl.clang] a member-declaration in error is an invalid
                member of a class clang goes on with: the class is
@@ -2520,10 +2520,11 @@ bool SemanticAnalysis::accessible_here(sema::Declared member,
        class template belongs to the befriended entity */
     if (friend_head.name)
         for (const FriendRecord &f : friends)
-            if ((friend_names_class(f, scope_at(friend_head.scope),
+            if ((friend_names_class(f, friend_head.scope.value(),
                                     friend_head.name) ||
-                 friend_names(f, declared_or_none(entity_table.find(
-                                     friend_head.scope, friend_head.name))) ||
+                 friend_names(
+                     f, declared_or_none(entity_table.find(
+                            index_of(friend_head.scope), friend_head.name))) ||
                  /* [impl.clang] and a friend class of the template's name
                     in another class's scope, which clang takes it to maybe
                     be (a friend of a namespace's is that entity only) */
@@ -2544,7 +2545,7 @@ bool SemanticAnalysis::accessible_here(sema::Declared member,
                 named = index_of(f.template_entity);
             /* (one not declared before is recorded by its name) */
             if (!named) {
-                if (friend_names_class(f, scope_at(friend_function_head.scope),
+                if (friend_names_class(f, friend_function_head.scope.value(),
                                        friend_function_head.name) &&
                     as_member_of(f.granting))
                     return true;

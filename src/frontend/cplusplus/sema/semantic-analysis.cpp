@@ -203,18 +203,18 @@ bool SemanticAnalysis::unparsed_may_declare_visible(
     uint32_t name, const OwnedArray<sema::Scope> &spaces) const
 {
     sema::Scope here = current_scope.innermost_namespace();
-    auto visible = [&](EntityIndex scope) {
-        return unparsed_scope_reaches(scope_at(scope), here) ||
-               std::any_of(spaces.begin(), spaces.end(), [&](sema::Scope s) {
-                   return scope_at(scope).encloses(s);
-               });
+    auto visible = [&](sema::Scope scope) {
+        return unparsed_scope_reaches(scope, here) ||
+               std::any_of(spaces.begin(), spaces.end(),
+                           [&](sema::Scope s) { return scope.encloses(s); });
     };
-    return std::any_of(
-        unparsed_declarations.begin(), unparsed_declarations.end(),
-        [&](const UnparsedRange &u) {
-            return visible(u.scope) && range_may_declare(tokens, syntax_parser,
-                                                         u.first, u.end, name);
-        });
+    return std::any_of(unparsed_declarations.begin(),
+                       unparsed_declarations.end(),
+                       [&](const UnparsedRange &u) {
+                           return visible(u.scope.value()) &&
+                                  range_may_declare(tokens, syntax_parser,
+                                                    u.first, u.end, name);
+                       });
 }
 
 bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
@@ -226,7 +226,7 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
     if (!is_namespace(declared_or_none(target)))
         target = target.innermost_namespace();
     for (const UnparsedRange &u : unparsed_declarations) {
-        if (!unparsed_scope_reaches(scope_at(u.scope), target) ||
+        if (!unparsed_scope_reaches(u.scope.value(), target) ||
             !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
             continue;
         /* [namespace.memdef]/2: a declaration of an enclosing namespace
@@ -234,16 +234,16 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
            definition, or target reaches its own namespace by a
            using-directive (X::X() at the global scope declares no X of
            N::N) */
-        bool strictly_enclosing = is_namespace(declared_or_none(u.scope)) &&
-                                  u.scope != target &&
-                                  scope_at(u.scope).encloses(target);
+        bool strictly_enclosing =
+            is_namespace(declared_or_none(index_of(u.scope))) &&
+            u.scope != target && u.scope.value().encloses(target);
         if (!strictly_enclosing)
             return true;
         /* ([namespace.qual]/2: the directives qualified lookup in target
            follows are those of target, or of a namespace inline in it) */
         for (const UsingDirectiveRecord &d : using_directives)
             if (target.encloses(d.scope) &&
-                scope_at(u.scope).encloses(d.nominated))
+                u.scope.value().encloses(d.nominated))
                 return true;
         for (TokenIndex t = u.first; t < u.end; t++)
             if (tokens[t].kind == TokenKind::Keyword &&

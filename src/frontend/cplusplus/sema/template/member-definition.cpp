@@ -2136,8 +2136,7 @@ void SemanticAnalysis::bind_renamed_parameters(const FunctionTemplate &f,
             continue;
         for (uint32_t i = 0; i < x.argument_count; i++)
             bind_template_argument(
-                scope_at(x.scope),
-                template_parameter_entities[first + i].value(),
+                x.scope.value(), template_parameter_entities[first + i].value(),
                 template_arguments[x.first_argument + i]);
     }
 }

@@ -8834,7 +8834,7 @@ class SemanticAnalysis
        class template of that name is the befriended entity, whose head may
        use the granting class's private names */
     struct ClassHeadContext {
-        EntityIndex scope = 0;
+        Optional<sema::Scope> scope;
         uint32_t name = 0;
         /* the head of a function template's declaration: only a friend
            template of the name is its friend */
@@ -8919,7 +8919,7 @@ class SemanticAnalysis
     /* a point of a function body: the innermost scope there, and a token
        at it (later tokens are later points) */
     struct JumpPoint {
-        EntityIndex scope = 0;
+        Optional<sema::Scope> scope;
         TokenIndex at = 0;
         /* [except.handle]/2: the try-block or handler it is in (1-based
            into semantic_analysis::jump_region_parents, 0 none) */
@@ -9128,7 +9128,7 @@ class SemanticAnalysis
            names name the arguments in, whether its definition is
            instantiated, waits (pending_definitions) or is being
            analysed */
-        EntityIndex scope = 0;
+        Optional<sema::Scope> scope;
         /* ... and the declaration's own: where the definition renamed the
            template parameters ([temp.local]/1), a name of the definition
            (a member template's T beside the class's T) is not one the
@@ -12523,7 +12523,7 @@ class SemanticAnalysis
     struct UnparsedRange {
         TokenIndex first, end;
         /* the scope it appears in */
-        EntityIndex scope;
+        Optional<sema::Scope> scope;
         /* its syntax error was reported and nothing in it is unparsed */
         bool erroneous = false;
         /* the declaration (a refusal of a name it may declare is held by
