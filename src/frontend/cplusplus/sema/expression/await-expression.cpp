@@ -167,12 +167,55 @@ AnalysisResult SemanticAnalysis::await_awaiter(SyntaxRef n, TokenIndex at,
         return not_supported_because(n, "expr.await",
                                      "an awaiter that is no class object");
     require_complete(awaiter.type);
-    uint32_t resume = tokens.files.identifiers.intern("await_resume", 12) + 1;
-    ExpressionMeaning value;
-    VTRY_SET(r, range_call(n, at, awaiter, resume, true, value));
+    /* /3.4: e is the awaiter, auto&& e = o: a variable of the coroutine's
+       frame, a prvalue operand materialized as one */
+    SemanticIndex declaration = {};
+    ExpressionMeaning variable;
+    ExpressionMeaning source = awaiter;
+    VTRY_SET(r, exposition_variable(
+                    n, at, source,
+                    QualifiedType::make(
+                        type_table.rvalue_reference_to(placeholder_type(false)),
+                        cv_none),
+                    false, declaration, variable));
+    auto intern = [&](const char *name) {
+        return tokens.files.identifiers.intern(name, strlen(name)) + 1;
+    };
+    /* /3.5: await_suspend's argument, "a handle to the current coroutine":
+       std::coroutine_handle<P>, whose one pointer is the frame's address */
+    ExpressionMeaning promise;
+    VTRY_SET(r, coroutine_promise(n, promise));
+    TemplateRef handle_template = 0;
+    VTRY_SET(r, std_class_template(n, "coroutine_handle", handle_template));
+    if (!handle_template)
+        return not_supported_because(n, "support.coroutine",
+                                     "std::coroutine_handle is not declared");
+    TemplateArgument argument;
+    argument.kind = TemplateArgument::KindT::Type;
+    argument.type = promise.type;
+    Optional<sema::Declared> handle_class;
+    VTRY_SET(r,
+             instantiate_class(n, handle_template, &argument, 1, handle_class));
+    ExpressionMeaning handle;
+    handle.type = entity_table[handle_class].type;
+    require_complete(handle.type);
+    handle.category = ValueCategory::Prvalue;
+    handle.evaluation = Constness::NotConstant;
+    handle.node =
+        expression_node(SemanticNode::Kind::CoroutineHandle, handle, at);
+    ExpressionMeaning ready, suspend, value;
+    VTRY_SET(r,
+             range_call(n, at, variable, intern("await_ready"), true, ready));
+    VTRY_SET(r, range_call(n, at, variable, intern("await_suspend"), true,
+                           suspend, handle));
+    VTRY_SET(r,
+             range_call(n, at, variable, intern("await_resume"), true, value));
     m = value;
-    m.node = expression_node(SemanticNode::Kind::Await, m, at, awaiter.node,
-                             value.node);
+    NodeOperands operands;
+    operands.c = suspend.node;
+    operands.d = value.node;
+    m.node = expression_node(SemanticNode::Kind::Await, m, at, declaration,
+                             ready.node, 0, &operands);
     return AnalysisResult::WellFormed;
 }
 

@@ -2,7 +2,9 @@
 /* diag-differs: vcc has no coroutine lowering yet: a function with a co_await is refused, not compiled as if it never suspended */
 namespace std {
 template <class R, class... A> struct coroutine_traits { using promise_type = typename R::promise_type; };
-template <class P = void> struct coroutine_handle { };
+template <class P = void> struct coroutine_handle;
+template <> struct coroutine_handle<void> { void *frame; };
+template <class P> struct coroutine_handle { void *frame; operator coroutine_handle<void>() const { return {frame}; } };
 }
 struct aw {
     bool await_ready() const noexcept { return false; }

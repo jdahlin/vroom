@@ -150,10 +150,17 @@ SEMANTIC_KIND(ThrowException, "throw_exception")
 /* [expr.await]: a: the awaiter (the operand, or what its operator co_await returned), b: the call of
    its await_resume, the expression's value.  A suspend point: lowering has no coroutines yet and
    refuses a function with one */
+/* [expr.await]/3: declaration: the awaiter's variable; ready: its
+   await_ready() call, suspend: its await_suspend(handle), resume: its
+   await_resume(), the value */
 SEMANTIC_KIND(Await, "await_")
 /* [dcl.fct.def.coroutine]/5: the promise object of the coroutine being defined, an lvalue of the
    node's type (the class std::coroutine_traits<...>::promise_type names) */
 SEMANTIC_KIND(CoroutinePromise, "coroutine_promise")
+/* [expr.await]/3.5: the handle to the current coroutine, a prvalue of the
+   std::coroutine_handle<P> type of the node whose one pointer is the
+   frame's address */
+SEMANTIC_KIND(CoroutineHandle, "coroutine_handle")
 /* [except.handle]/10: an lvalue of the handler's exception object, of the node's type: what a
    handler's variable is initialized from */
 SEMANTIC_KIND(ExceptionObject, "exception_object")
