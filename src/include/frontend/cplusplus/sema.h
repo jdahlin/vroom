@@ -3381,11 +3381,11 @@ class SemanticAnalysis
         };
         Iterator begin() const
         {
-            return Iterator(analysis, first);
+            return {analysis, first};
         }
         Iterator end() const
         {
-            return Iterator(analysis, first);
+            return {analysis, first};
         }
 
       private:
@@ -3399,12 +3399,12 @@ class SemanticAnalysis
     };
     DeclaredRange declared_from(uint32_t first_number) const
     {
-        return DeclaredRange(this, first_number);
+        return {this, first_number};
     }
     DeclaredRange declared_after(sema::Declared d) const
     {
         const EntityIndex e = d;
-        return DeclaredRange(this, e.index() + 1);
+        return {this, e.index() + 1};
     }
     sema::VariableDeclaration new_variable(uint32_t name, sema::Scope scope);
     sema::TypedefDeclaration new_typedef(uint32_t name, sema::Scope scope);
