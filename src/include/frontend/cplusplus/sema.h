@@ -6803,9 +6803,9 @@ class SemanticAnalysis
            makes it one the unit emits */
         WithoutExplicitDefinitions,
     };
-    bool inert_here(EntityIndex f) const
+    bool inert_here(sema::Declared f) const
     {
-        if (f.index() >= emitted_inert.size())
+        if (f.index().index() >= emitted_inert.size())
             return false;
         Inert inert = emitted_inert[f];
         if (inert == Inert::No || !entity_table.unchanged_in_base(f))
@@ -9336,7 +9336,7 @@ class SemanticAnalysis
     OwnedArray<LateSpecialization> late_specializations;
     mutable RecordChains instantiations_by_specialization,
         late_specializations_by_entity;
-    void set_instantiation_specialization(uint32_t index, EntityIndex e)
+    void set_instantiation_specialization(uint32_t index, sema::Declared e)
     {
         instantiations.at_index(index).specialization = e;
         late_specializations.append({.specialization = e, .index = index});
@@ -9420,12 +9420,12 @@ class SemanticAnalysis
        set_template_parameter_entity */
     OwnedArray<uint32_t, EntityIndex> parameter_slot_of_entity;
     OwnedArray<uint32_t> parameter_slot_next;
-    void set_template_parameter_entity(uint32_t slot, EntityIndex e)
+    void set_template_parameter_entity(uint32_t slot, sema::Declared e)
     {
         if (template_parameter_entities[slot] == declared_or_none(e))
             return;
         template_parameter_entities[slot] = declared_or_none(e);
-        while (parameter_slot_of_entity.size() <= e.index())
+        while (parameter_slot_of_entity.size() <= e.index().index())
             parameter_slot_of_entity.append(0);
         while (parameter_slot_next.size() <= slot)
             parameter_slot_next.append(0);

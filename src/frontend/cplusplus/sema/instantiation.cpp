@@ -1040,7 +1040,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
         entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, index_of(c)), cv_none);
         entity_table[c].instantiation = InstantiationRef::at(index);
-        set_instantiation_specialization(index, index_of(c));
+        set_instantiation_specialization(index, c.value());
         instantiations.at_index(index).named_before_definition = !defined_by;
         /* (declared while the specializations of a class are declared:
            the use that needs it complete defines it) */
@@ -2602,7 +2602,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
         entity_table[e].inline_ = false;
     entity_table[e].instantiation = InstantiationRef::at(index);
     entity_table.add_declaration(e, declaration);
-    set_instantiation_specialization(index, e);
+    set_instantiation_specialization(index, declared_of(e));
     declare_name(declaration, e, 0, type, false);
     declared_entity = e;
     return AnalysisResult::WellFormed;
