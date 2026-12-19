@@ -192,7 +192,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
         object = semantics[f.node]
                      .as<SemanticNode::Kind::BoundMemberFunction>()
                      .object();
-        chosen = function_or_none(semantics[f.node].entity_b());
+        chosen = semantics[f.node].function_or_none_b();
         overload_set(chosen, set);
     } else {
         /* "where begin and end are looked up in the associated namespaces
@@ -275,7 +275,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     if (set.size() > 1) {
         VTRY_SET(r, resolve_call(n, arguments, early, set, object, f));
         if (member)
-            chosen = function_or_none(semantics[f.node].entity_b());
+            chosen = semantics[f.node].function_or_none_b();
     }
     return call_with(n, f, f.type, object, chosen, arguments, early, m);
 }

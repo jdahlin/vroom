@@ -3072,7 +3072,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                         .as<SemanticNode::Kind::BindReference>()
                         .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
-            sema::Declared referent = declared_of(semantics[bound].entity_a());
+            sema::Declared referent = semantics[bound].declared_a();
             const Entity &r2 = entity_table[referent];
             if (r2.kind == Entity::Kind::Variable && !r2.automatic &&
                 !r2.c11_thread_local &&

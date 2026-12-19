@@ -331,7 +331,7 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
     const SemanticNode &left = node(assignment_node.left());
     /* a bit-field member's initialization is a store of its bits */
     bool bits = left.kind == SemanticNode::Kind::Member &&
-                a.entity_table[left.entity_b()].bit_field;
+                a.entity_table[left.declared_b()].bit_field;
     auto assigned = preprocessing_op_or_punc_primary(n.operator_token());
     if (volatile_wide(target) &&
         !(assignment_node.initializes() || assignment_node.member_store()) &&

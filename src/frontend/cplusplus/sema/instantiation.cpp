@@ -2723,7 +2723,7 @@ bool SemanticAnalysis::specialization_template_name(
     /* (a dependent one names no template yet) */
     if (!a.template_entity && a.type.unqualified())
         return false;
-    named = declared_or_none(entity_index_in(a.value));
+    named = declared_in_field(a.value);
     if (a.template_entity) {
         named = declared_or_none(index_of(a.template_entity));
         parameter = static_cast<uint32_t>(a.value) + 1;
@@ -2754,7 +2754,7 @@ bool SemanticAnalysis::specialization_address(sema::Declared e, uint32_t i,
     if (a.kind != TemplateArgument::KindT::Value || a.template_entity ||
         !a.value || !address_parameter_type(a.type))
         return false;
-    object = declared_or_none(entity_index_in(a.value));
+    object = declared_in_field(a.value);
     reference =
         type_table[a.type.unqualified()].kind == Type::Kind::LvalueReference;
     return true;

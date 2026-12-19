@@ -9467,7 +9467,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        or a .* operand's) */
     SemanticIndex self_node = x.as<SemanticNode::Kind::Call>().object();
     if (semantics[callee].kind == SemanticNode::Kind::Entity) {
-        called = declared_or_none(semantics[callee].entity_a());
+        called = semantics[callee].declared_or_none_a();
     } else if (semantics[callee].kind ==
                SemanticNode::Kind::MemberPointerAccess) {
         /* [expr.mptr.oper]/6: (E1.*E2)(args) calls the member function E2
@@ -10745,7 +10745,7 @@ Constness SemanticAnalysis::evaluate_invocation(
     size_t saved_elements = state.elements.size();
     if (with_this) {
         ConstantEvaluation::Object o;
-        o.entity = declared_or_none(entity_index_in(parameters(0)));
+        o.entity = declared_in_field(parameters(0));
         o.frame = frame;
         o.value = self_value;
         append_object(state, o);
@@ -10753,7 +10753,7 @@ Constness SemanticAnalysis::evaluate_invocation(
     for (uint32_t i = 0; i < bound && arguments == Constness::Constant; i++) {
         ConstantEvaluation::Object o;
         o.value = values[i];
-        o.entity = declared_or_none(entity_index_in(parameters(i + with_this)));
+        o.entity = declared_in_field(parameters(i + with_this));
         o.frame = frame;
         append_object(state, o);
         /* [expr.call]/8: a parameter of a class type with a destructor is
@@ -12631,7 +12631,7 @@ Constness SemanticAnalysis::potential_constant(SemanticIndex body)
     for (uint32_t i = 0;
          i < b.as<SemanticNode::Kind::FunctionBody>().parameters_count(); i++) {
         ConstantEvaluation::Object o;
-        o.entity = declared_or_none(entity_index_in(parameters[i]));
+        o.entity = declared_in_field(parameters[i]);
         o.frame = state.frame;
         o.opaque = true;
         append_object(state, o);

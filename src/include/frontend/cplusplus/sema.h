@@ -101,7 +101,9 @@ struct NodeSlot {
     }
 };
 
-/* an entity_index kept in a field that holds other things too */
+/* an entity_index kept in a field that holds other things too: the core
+   under SemanticAnalysis::declared_in_field and the node's typed accessors,
+   which are what sema reads */
 inline EntityIndex entity_index_in(uint64_t field)
 {
     return EntityIndex{static_cast<uint32_t>(field)};
@@ -2520,6 +2522,12 @@ class SemanticNode
     sema::Variable variable_a() const;
     sema::Function function_a() const;
     sema::Function function_b() const;
+    /* the same where the slot may be empty (entity 0) or another kind */
+    Optional<sema::Declared> declared_or_none_a() const;
+    Optional<sema::Declared> declared_or_none_b() const;
+    Optional<sema::Function> function_or_none_a() const;
+    Optional<sema::Function> function_or_none_b() const;
+    Optional<sema::Variable> variable_or_none_a() const;
     void set_entity_a(EntityIndex e)
     {
         check_payload(kind == Kind::None || holds_entity_a());
@@ -3192,6 +3200,16 @@ class SemanticAnalysis
     Optional<sema::Field> field_or_none(EntityIndex e) const;
     Optional<sema::TemplateName> template_name_or_none(EntityIndex e) const;
     Optional<sema::Declared> declared_or_none(EntityIndex e) const;
+    /* the entity a field holds (a NodeSlot's or a value's bits): none for 0 */
+    Optional<sema::Declared> declared_in_field(uint64_t field) const
+    {
+        return declared_or_none(entity_index_in(field));
+    }
+    /* ... which is known to hold one */
+    sema::Declared declared_of_field(uint64_t field) const
+    {
+        return declared_of(entity_index_in(field));
+    }
     /* the entity made number n, in the order the table holds them */
     Optional<sema::Declared> declared_numbered(size_t n) const
     {

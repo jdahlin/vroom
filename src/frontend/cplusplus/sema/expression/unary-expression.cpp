@@ -337,7 +337,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         Optional<sema::Declared> field = {};
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Member)
-            field = declared_or_none(semantics[e.node].entity_b());
+            field = semantics[e.node].declared_or_none_b();
         if (field &&
             entity_table[field.value()].kind == Entity::Kind::Variable &&
             entity_table[field.value()].nonstatic_member) {
@@ -354,7 +354,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Entity) {
             const Optional<sema::Declared> v =
-                declared_or_none(semantics[e.node].entity_a());
+                semantics[e.node].declared_or_none_a();
             if (v && entity_table[v.value()].kind == Entity::Kind::Variable &&
                 !entity_table[v.value()].nonstatic_member &&
                 entity_table[v.value()].details().alignment)

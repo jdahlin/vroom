@@ -176,7 +176,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
             if (x.kind == TemplateArgument::KindT::Value &&
                 type_table[x.type.unqualified()].kind ==
                     Type::Kind::ClassType) {
-                elements.append(declared_of(entity_index_in(x.value)));
+                elements.append(declared_of_field(x.value));
                 continue;
             }
             if (x.kind == TemplateArgument::KindT::Value) {

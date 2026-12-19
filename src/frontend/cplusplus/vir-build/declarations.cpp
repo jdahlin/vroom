@@ -558,7 +558,7 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
 bool Emitter::guarded_static(const SemanticNode &n)
 {
     auto declared = n.as<SemanticNode::Kind::DeclarationStatement>();
-    const Entity &x = a.entity_table[n.entity_a()];
+    const Entity &x = a.entity_table[n.declared_a()];
     QualifiedType element, referee;
     Optional<sema::Function> destructor = a.emitted_destructor(x.type, element);
     /* [impl.clang] no_destroy: no registration of the destructor */
@@ -649,7 +649,7 @@ bool Emitter::declaration(const SemanticNode &n)
 {
     if (!declared_variable(n))
         return false;
-    const Entity &x = a.entity_table[n.entity_a()];
+    const Entity &x = a.entity_table[n.declared_a()];
     if (!x.automatic_variable() || !x.details().gnu_cleanup)
         return true;
     return attribute_cleanup(n.variable_a(),
@@ -659,7 +659,7 @@ bool Emitter::declaration(const SemanticNode &n)
 bool Emitter::declared_variable(const SemanticNode &n)
 {
     auto declared = n.as<SemanticNode::Kind::DeclarationStatement>();
-    const Entity &x = a.entity_table[n.entity_a()];
+    const Entity &x = a.entity_table[n.declared_a()];
     /* [ext:clang_vla] a typedef or alias of a variably modified type
        evaluates its bounds here */
     if (x.kind == Entity::Kind::TypedefName)
