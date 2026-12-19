@@ -1201,7 +1201,7 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
                     note_held(e);
                 } else if (auto enumeration = as_enumeration(index_of(found))) {
                     if (!enumeration->defined())
-                        enumeration->abandon(*this);
+                        declaring(enumeration.value()).abandon();
                 }
             }
         }

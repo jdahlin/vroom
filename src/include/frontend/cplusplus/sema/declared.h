@@ -50,6 +50,54 @@ inline bool Declared::names_type() const
     return k == Entity::Kind::TypedefName || k == Entity::Kind::ClassType ||
            k == Entity::Kind::Enumeration;
 }
+inline bool Declared::unanalysed() const
+{
+    return entity().kind == Entity::Kind::None;
+}
+inline bool Declared::hides_type_name() const
+{
+    const Entity::Kind k = entity().kind;
+    return k == Entity::Kind::Variable || k == Entity::Kind::Function ||
+           k == Entity::Kind::Enumerator;
+}
+inline Optional<Declared> Declared::hidden_type() const
+{
+    return current_analysis().declared_or_none(entity().details().hidden_type);
+}
+inline bool Declared::names_class_or_enumeration() const
+{
+    const Entity::Kind k = entity().kind;
+    return k == Entity::Kind::ClassType || k == Entity::Kind::Enumeration;
+}
+inline bool Declared::excludes_enumeration_name() const
+{
+    const Entity::Kind k = entity().kind;
+    return k == Entity::Kind::ClassType || k == Entity::Kind::NamespaceEntity ||
+           k == Entity::Kind::TemplateEntity;
+}
+inline bool Declared::names_enumeration_through_typedef() const
+{
+    const QualifiedType named = type();
+    return entity().kind == Entity::Kind::TypedefName && !named.cv() &&
+           current_analysis().type_table[named.unqualified()].kind ==
+               Type::Kind::Enumeration;
+}
+inline bool Declared::names_other_kind_of_type() const
+{
+    const Entity::Kind k = entity().kind;
+    if (k == Entity::Kind::ClassType || k == Entity::Kind::TemplateEntity)
+        return true;
+    if (k != Entity::Kind::TypedefName)
+        return false;
+    const Type::Kind named =
+        current_analysis().type_table[type().unqualified()].kind;
+    return named == Type::Kind::Fundamental || named == Type::Kind::ClassType ||
+           named == Type::Kind::Pointer || named == Type::Kind::Array ||
+           named == Type::Kind::Function ||
+           named == Type::Kind::LvalueReference ||
+           named == Type::Kind::RvalueReference ||
+           named == Type::Kind::PointerToMember;
+}
 inline bool Declared::visible_local_class() const
 {
     return cplusplus::visible_local_class(current_analysis().entity_table, id);

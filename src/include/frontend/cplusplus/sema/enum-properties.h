@@ -1,7 +1,7 @@
 /*
  * sema/enum-properties.h: what an enumeration's declarations determine
- * (sema/enum.h's Enum reads and writes it; semantic_analysis keeps the
- * records).
+ * (sema/enum.h's Enumeration reads it, its declaration and definition write
+ * it; semantic_analysis keeps the records).
  */
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_ENUM_PROPERTIES_H
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_ENUM_PROPERTIES_H
@@ -15,7 +15,7 @@ namespace cplusplus
 /*
  * [dcl.enum]: what an enumeration's declarations determine.  Its
  * enum-specifier (enum-specifier.cpp) works a record out and
- * sema::Enumeration publishes it whole at two points: the enum-head
+ * sema::EnumerationDeclaration publishes it whole at two points: the enum-head
  * (enum-key, enum-base) and the closing brace; nothing else writes one, and
  * a published record is never changed (a copy of the entity, an
  * instantiation's, keeps it).  semantic_analysis::properties(e) reads it.
@@ -38,6 +38,10 @@ struct EnumProperties {
     /* a definition analysis gave up in: incomplete because its values are
        not known, not because the program left it so */
     bool abandoned = false;
+    /* its enumerators ([dcl.enum]/2), in the order they were declared: a run
+       of the analysis's enumerator_lists, empty until its enumerator-list is
+       analysed */
+    uint32_t first_enumerator = 0, enumerator_count = 0;
 
     /* [dcl.enum]/6: complete once its underlying type is known */
     bool complete() const

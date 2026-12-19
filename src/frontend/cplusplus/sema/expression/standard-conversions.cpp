@@ -357,17 +357,16 @@ SemanticAnalysis::integral_promotion(const ExpressionMeaning &m) const
     return to;
 }
 
-Optional<sema::Enum> SemanticAnalysis::as_enumeration(EntityIndex e) const
+Optional<sema::Enumeration>
+SemanticAnalysis::as_enumeration(EntityIndex e) const
 {
     if (entity_table[e].kind != Entity::Kind::Enumeration)
         return none_value;
-    /* const_cast: an Enum is a handle that reads the analysis; only its
-       declare, define and abandon write, called from analysis code that is
-       not const */
-    return sema::Enum(sema::indexed, e);
+    return sema::Enumeration(sema::indexed, e);
 }
 
-Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
+Optional<sema::Enumeration>
+SemanticAnalysis::as_enumeration(QualifiedType t) const
 {
     const struct Type &record = type_table[t.unqualified()];
     if (record.kind != Type::Kind::Enumeration)
@@ -375,7 +374,8 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
     return as_enumeration(record.entity);
 }
 
-Optional<sema::Enum> SemanticAnalysis::enumeration_of(QualifiedType t) const
+Optional<sema::Enumeration>
+SemanticAnalysis::enumeration_of(QualifiedType t) const
 {
     auto found = as_enumeration(t);
     if (found && !found->complete())
@@ -443,7 +443,8 @@ void SemanticAnalysis::enumeration_operands(ExpressionMeaning &a,
                                             ExpressionMeaning &b,
                                             bool comparison)
 {
-    Optional<sema::Enum> x = enumeration_of(a.type), y = enumeration_of(b.type);
+    Optional<sema::Enumeration> x = enumeration_of(a.type),
+                                y = enumeration_of(b.type);
     if (comparison && x && x == y && scoped_enumeration(a.type)) {
         enumeration_as_underlying(a);
         enumeration_as_underlying(b);

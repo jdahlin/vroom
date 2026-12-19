@@ -416,7 +416,7 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
     }
     FundamentalType f = k.fundamental;
     if (k.kind == Type::Kind::Enumeration) {
-        Optional<sema::Enum> e = a.as_enumeration(t);
+        Optional<sema::Enumeration> e = a.as_enumeration(t);
         if (!e)
             return false;
         f = e->underlying();

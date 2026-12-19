@@ -32,6 +32,8 @@ enum class LookupFilter : uint8_t {
 namespace sema
 {
 
+struct PriorDeclaration;
+
 /* [basic.scope]: a namespace, class, function or block whose names are
    looked up; index 0 is the global namespace */
 class Scope : public Node
@@ -79,6 +81,9 @@ class Scope : public Node
     Optional<Declared> bound(uint32_t name) const;
     /* NAME is bound here by a using-declaration, not declared here */
     bool bound_by_using(uint32_t name) const;
+    /* [basic.scope.hiding]/2: what NAME is in this scope as a type name,
+       and what hides it */
+    PriorDeclaration prior_declaration(uint32_t name) const;
     /* what NAME is bound to in this scope itself, as the filter sees it
        (none if nothing; [basic.lookup]) */
     Optional<Declared> find(uint32_t name, LookupFilter filter) const;

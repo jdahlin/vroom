@@ -38,6 +38,7 @@ class DependentWritten;
 class DependentWrittenDeclaration;
 class Enumeration;
 class EnumerationDeclaration;
+class EnumerationDefinition;
 class Enumerator;
 class Field;
 class Function;
@@ -146,6 +147,28 @@ class Declared : public Node
     /* [dcl.typedef]/1: a typedef-name, class or enumeration: what a type is
        named by */
     bool names_type() const;
+    /* the enumeration it is, none for any other entity */
+    Optional<Enumeration> as_enumeration() const;
+    /* a declaration analysis did not follow holds the name */
+    bool unanalysed() const;
+    /* [basic.scope.hiding]/2: a variable, data member, function or
+       enumerator: what hides a class or enumeration name declared in the
+       same declarative region */
+    bool hides_type_name() const;
+    /* the class or enumeration name it hides, none when it hides none */
+    Optional<Declared> hidden_type() const;
+    /* [basic.scope.declarative]/4: a class or enumeration name that is no
+       typedef-name */
+    bool names_class_or_enumeration() const;
+    /* [basic.scope.declarative]/4: a class, namespace or class template name,
+       which no enumeration name of the same region may share */
+    bool excludes_enumeration_name() const;
+    /* [enum.udecl]/1: a typedef-name of an enumeration type (CWG2621,
+       [impl.clang]) */
+    bool names_enumeration_through_typedef() const;
+    /* [dcl.type.elab]/3: a class, class template or typedef-name of a type
+       that is no enumeration: what the enum keyword cannot elaborate */
+    bool names_other_kind_of_type() const;
 
   protected:
     using Node::Node;
@@ -175,6 +198,13 @@ template <typename Handle> class Declaring : public Handle
     }
     Entity &record() const;
     SemanticAnalysis *writer{};
+};
+
+/* what a name stands for in a scope as a type name ([basic.scope.hiding]/2):
+   the class or enumeration declared with it, and the variable, data member,
+   function or enumerator of the same region that hides it */
+struct PriorDeclaration {
+    Optional<Declared> type_name, hider;
 };
 
 /* a held name or another declared entity whose reasons are recorded */

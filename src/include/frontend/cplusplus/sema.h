@@ -409,9 +409,10 @@ class Types
    whose scope is a class. */
 
 class SemanticAnalysis;
+struct EnumHeadMeaning;
+struct EnumeratorSyntax;
 namespace sema
 {
-class Enum;
 class Class;
 struct SubobjectSteps;
 struct BaseSteps;
@@ -419,7 +420,7 @@ struct MemberSteps;
 struct ConstructorSteps;
 struct DataMemberSteps;
 struct BaseClassSteps;
-struct PriorDeclaration;
+struct EnumeratorValue;
 } // namespace sema
 
 /* whether an evaluation is a constant expression ([expr.const]/11) with a
@@ -3002,6 +3003,7 @@ struct MemberTail {
 #include "frontend/cplusplus/sema/variable-type.h"
 #include "frontend/cplusplus/sema/field-type.h"
 #include "frontend/cplusplus/sema/compound-type.h"
+#include "frontend/cplusplus/sema/enumerator-type.h"
 
 namespace cplusplus
 {
@@ -3123,7 +3125,9 @@ class SemanticAnalysis
     SemanticAnalysis &operator=(const SemanticAnalysis &) = delete;
     /* the per-subclause analyses read the rest of the analysis (as clang's
        SemaBase classes read Sema) */
-    friend class sema::Enum;
+    friend class sema::Enumeration;
+    friend class sema::EnumerationDeclaration;
+    friend class sema::EnumerationDefinition;
     friend class sema::Scope;
     friend class sema::Function;
     friend class sema::Class;
@@ -3196,8 +3200,11 @@ class SemanticAnalysis
 
     Types type_table;
     Entities entity_table;
-    /* the EnumProperties of the enumerations (sema::Enum) */
+    /* the EnumProperties of the enumerations (sema::Enumeration) */
     StableArray<EnumProperties> enum_records;
+    /* the enumerators of every enumeration, each one's in a run of this array
+       (EnumProperties::first_enumerator, enumerator_count) */
+    OwnedArray<sema::Enumerator> enumerator_lists;
     /* e as a class, none if it is no class */
     Optional<sema::Class> as_class(EntityIndex e) const;
     /* e, which is known to be a class (checked) */
@@ -3340,6 +3347,9 @@ class SemanticAnalysis
     sema::PackDeclaration new_pack(uint32_t name, sema::Scope scope);
     sema::EnumerationDeclaration new_enumeration(uint32_t name,
                                                  sema::Scope scope);
+    /* an enumeration whose declaration is recorded again: a redeclaration,
+       its head, a definition analysis gave up in */
+    sema::EnumerationDeclaration declaring(sema::Enumeration enumeration);
     sema::DependentValueDeclaration new_dependent_value(uint32_t name,
                                                         sema::Scope scope);
     sema::DependentWrittenDeclaration new_dependent_written(uint32_t name,
@@ -3429,11 +3439,11 @@ class SemanticAnalysis
     /* class_or_none of the entity of type t: none when it has none */
     Optional<sema::Class> class_or_none(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */
-    Optional<sema::Enum> as_enumeration(EntityIndex e) const;
+    Optional<sema::Enumeration> as_enumeration(EntityIndex e) const;
     /* the enumeration t is the type of, complete or not */
-    Optional<sema::Enum> as_enumeration(QualifiedType t) const;
+    Optional<sema::Enumeration> as_enumeration(QualifiedType t) const;
     /* the enumeration t, none if t is no complete enumeration */
-    Optional<sema::Enum> enumeration_of(QualifiedType t) const;
+    Optional<sema::Enumeration> enumeration_of(QualifiedType t) const;
     /* whether t is a scoped, or an unscoped, enumeration type
        ([dcl.enum]/2), complete or not */
     bool scoped_enumeration(QualifiedType t) const;
@@ -8307,11 +8317,8 @@ class SemanticAnalysis
                                        bool allow_placeholder = false);
     /* [dcl.enum]: an enum-specifier, the enumeration's type */
     AnalysisResult enum_specifier(SyntaxRef n, TypeIndex &type);
-    sema::Enum make_enumeration(uint32_t name, sema::Scope scope,
-                                Optional<sema::Declared> hider_declared);
-    /* the enumeration (or other entity) a name is declared as in scope */
-    sema::PriorDeclaration find_prior_declaration(sema::Scope scope,
-                                                  uint32_t name);
+    sema::Enumeration make_enumeration(uint32_t name, sema::Scope scope,
+                                       Optional<sema::Declared> hider_declared);
     /* [class.access]: an error for a member named without access */
     AnalysisResult member_access_allowed(TokenIndex t, sema::Declared e,
                                          Optional<sema::Class> through = {});
@@ -8319,12 +8326,48 @@ class SemanticAnalysis
     AnalysisResult elaborated_enum_type(SyntaxRef n,
                                         Optional<sema::Declared> e_declared,
                                         TypeIndex &type);
+    /* [dcl.enum]/1: the steps of an enum-specifier: its enum-head, the
+       enumeration it declares and its enumerator-list */
     AnalysisResult enum_specifier_rules(SyntaxRef n, TypeIndex &type);
+    void enum_head_elements(SyntaxRef n, OwnedArray<SyntaxElement> &head,
+                            OwnedArray<SyntaxElement> &braced, bool &brace);
+    AnalysisResult enum_head(SyntaxRef n, EnumHeadMeaning &head);
+    /* [dcl.enum]/5: the underlying type of the enum-base, or the fixed one of
+       a scoped enumeration */
+    AnalysisResult enum_base(SyntaxRef n, EnumHeadMeaning &head);
+    /* [dcl.enum]/3, /4, /11: the scope the enumeration is declared in */
+    AnalysisResult enum_declaration_scope(const EnumHeadMeaning &head,
+                                          sema::Scope &home);
+    AnalysisResult check_enumeration_redeclaration(const EnumHeadMeaning &head,
+                                                   sema::Enumeration previous);
+    AnalysisResult enumeration_name_taken(SyntaxRef n,
+                                          const EnumHeadMeaning &head,
+                                          sema::Declared taken);
+    /* [dcl.enum]/3, /6: the enumeration the enum-head declares, a new one or
+       redeclared, and its type */
+    AnalysisResult declare_enumeration(SyntaxRef n, const EnumHeadMeaning &head,
+                                       sema::Enumeration &enumeration,
+                                       bool &redeclared, TypeIndex &type);
+    /* [temp.inst]/3: whether a scoped member enumeration's enumerator-list
+       waits to be needed (DeferredMemberEnum) */
+    bool defer_enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
+                               sema::Enumeration enumeration, bool redeclared);
+    /* [dcl.enum]/1: the enumerator-list and its closing brace */
+    AnalysisResult enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
+                                   sema::Enumeration enumeration);
+    AnalysisResult enumerator_syntax(SyntaxRef n, SyntaxElement definition,
+                                     EnumeratorSyntax &syntax);
+    AnalysisResult enumerator_initializer(SyntaxRef n, SyntaxElement init,
+                                          common::Int128 &value,
+                                          FundamentalType &type);
+    Analysed<sema::EnumeratorValue>
+    enumerator_value(SyntaxRef n, sema::EnumerationDefinition &definition,
+                     const EnumeratorSyntax &syntax);
     /* [dcl.enum]/4: the enumeration a qualified enum-head-name refers to */
     AnalysisResult
     enumeration_previously_declared(NestedNameSpecifier nested_name_specifier,
                                     uint32_t identifier, TokenIndex at,
-                                    Optional<sema::Declared> &scope);
+                                    sema::Scope &scope);
     /* [dcl.type.elab]: enum identifier, the enumeration's type */
     AnalysisResult elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                              TypeIndex &type);

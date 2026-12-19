@@ -31,6 +31,17 @@ inline Optional<Declared> Scope::bound(uint32_t name) const
     return current_analysis().declared_or_none(
         current_analysis().entity_table.find(index(), name));
 }
+inline PriorDeclaration Scope::prior_declaration(uint32_t name) const
+{
+    PriorDeclaration found;
+    found.type_name = bound(name);
+    if (found.type_name && found.type_name->enclosing() == *this &&
+        found.type_name->hides_type_name()) {
+        found.hider = found.type_name;
+        found.type_name = found.hider->hidden_type();
+    }
+    return found;
+}
 inline Optional<Declared> Scope::find(uint32_t name, LookupFilter filter) const
 {
     return current_analysis().declared_in(*this, name, filter);

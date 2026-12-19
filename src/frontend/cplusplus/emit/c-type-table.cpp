@@ -688,7 +688,7 @@ void CTypeTable::gather_enumerators()
 }
 
 /* the enumeration as -g describes it (made once) */
-cc::AstQualifiedType CTypeTable::debug_enum_type(sema::Enum enumeration,
+cc::AstQualifiedType CTypeTable::debug_enum_type(sema::Enumeration enumeration,
                                                  TokenIndex at)
 {
     EntityIndex e = enumeration.index();

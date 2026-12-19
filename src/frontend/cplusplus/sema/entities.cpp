@@ -246,6 +246,7 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     type_table.share_from(base.type_table);
     entity_table.share_from(base.entity_table);
     enum_records.clone_from(base.enum_records);
+    enumerator_lists.clone_from(base.enumerator_lists);
     local_entity_ordinals.clone_from(base.local_entity_ordinals);
     closure_entities.clone_from(base.closure_entities);
     wide_variables.clone_from(base.wide_variables);
