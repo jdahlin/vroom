@@ -1,0 +1,7 @@
+cxx_enum_elaborated_typedef.cpp:8:1: error: an elaborated-type-specifier shall not name a typedef-name ([dcl.type.elab])
+    8 | enum A x;
+      | ^
+cxx_enum_elaborated_typedef.cpp:9:1: error: an elaborated-type-specifier shall not name a typedef-name ([dcl.type.elab])
+    9 | enum B y;
+      | ^
+2 errors generated.

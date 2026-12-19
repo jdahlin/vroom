@@ -228,7 +228,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
        scope: an alias template declared in the class's scope */
     if (inner.is(SyntaxKind::AliasDeclaration) && is_namespace(top)) {
         ScopedValue saved(current_scope, c);
-        return alias_template_definition(n, inner);
+        return alias_template_definition(n, inner, access);
     }
     /* [temp.class]/1: a member class template (template<...> struct X
        { ... };), a class template declared in the class's scope */
@@ -2437,8 +2437,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         Optional<sema::Declared> found =
             c.scope().find(name, LookupFilter::Any);
         if (!found)
-            found = declared_or_none(
-                with_value(current_scope, c, [&] { return lookup(name); }));
+            found = with_value(current_scope, c, [&] { return lookup(name); });
         if (found &&
             entity_table[found.value()].kind == Entity::Kind::TypedefName) {
             const struct Type &alias =
@@ -2620,13 +2619,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 if (!base) {
                     if (!found_name) {
                         /* [class.base.init]/2: skip the parameter scope. */
-                        found_name = declared_or_none(with_value(
-                            current_scope, c, [&] { return lookup(name); }));
+                        found_name = with_value(current_scope, c,
+                                                [&] { return lookup(name); });
                         /* a constructor template's own type parameter
                            ([temp.local]), which no class scope holds */
                         Optional<sema::Declared> own;
                         if (!found_name)
-                            own = declared_or_none(lookup(name));
+                            own = lookup(name);
                         if (own && entity_table[*own].kind ==
                                        Entity::Kind::TypedefName)
                             found_name = own;
@@ -3946,7 +3945,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(sema::Class c,
             Optional<sema::Declared> to = declared_or_none(
                 entity_table[c].details().constructor_templates);
             if (!to) {
-                to = declared_of(make_held_name(c.name(), c));
+                to = make_held_name(c.name(), c);
                 entity_table.set(entity_table[c],
                                  &EntityDetails::constructor_templates,
                                  to->index());

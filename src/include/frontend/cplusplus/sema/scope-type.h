@@ -32,6 +32,10 @@ enum class LookupFilter : uint8_t {
 namespace sema
 {
 
+struct PriorDeclaration;
+class NameBinding;
+class Enumeration;
+
 /* [basic.scope]: a namespace, class, function or block whose names are
    looked up; index 0 is the global namespace */
 class Scope : public Node
@@ -63,6 +67,8 @@ class Scope : public Node
     Class to_class() const;
     /* the class it is, none for a namespace */
     Optional<Class> as_class() const;
+    /* the enumeration whose scope it is, none for another ([basic.scope.enum]) */
+    Optional<Enumeration> as_enumeration() const;
     /* this namespace scope, or the innermost namespace enclosing it */
     Scope innermost_namespace() const;
     /* [namespace.def]/7: this scope, or where it is an inline namespace the
@@ -79,6 +85,17 @@ class Scope : public Node
     Optional<Declared> bound(uint32_t name) const;
     /* NAME is bound here by a using-declaration, not declared here */
     bool bound_by_using(uint32_t name) const;
+    /* what NAME is bound to here and how: the declaration, the type name it
+       hides, its access and whether a using-declaration introduced it */
+    Optional<NameBinding> binding(uint32_t name) const;
+    /* [basic.scope.hiding]/2: what NAME is in this scope as a type name,
+       and what hides it */
+    PriorDeclaration prior_declaration(uint32_t name) const;
+    /* [basic.scope.hiding]/2: the class or enumeration name of this scope
+       (declared in it, not through a using-declaration) that a variable,
+       data member, function or enumerator of the name declared in this
+       scope hides, in either order of the two declarations */
+    Optional<Declared> hideable_type_name(uint32_t name) const;
     /* what NAME is bound to in this scope itself, as the filter sees it
        (none if nothing; [basic.lookup]) */
     Optional<Declared> find(uint32_t name, LookupFilter filter) const;

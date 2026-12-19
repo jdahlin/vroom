@@ -758,7 +758,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
            the <expr-primary> below, L <type> 0 E */
         enc.write(Terminal::XTemplateArgExpression);
         enc.write(ItaniumOperator::AdAddressOf);
-        if (!expr_primary_external(analysis.declared_of(entity_index_in(v))))
+        if (!expr_primary_external(analysis.declared_of_field(v)))
             return false;
         enc.write(Terminal::EEnd);
         return true;

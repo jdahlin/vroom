@@ -1,0 +1,7 @@
+cxx_enum_declared_over_using.cpp:14:6: error: an enumeration declaration conflicts with the target of a using-declaration in its scope ([basic.scope.declarative])
+   14 | enum E : int { a };
+      |      ^
+cxx_enum_declared_over_using.cpp:17:6: error: an enumeration declaration conflicts with the target of a using-declaration in its scope ([basic.scope.declarative])
+   17 | enum F : int;
+      |      ^
+2 errors generated.

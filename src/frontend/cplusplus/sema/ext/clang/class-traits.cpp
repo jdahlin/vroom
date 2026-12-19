@@ -884,7 +884,7 @@ bool SemanticAnalysis::selected_equality(sema::Class c,
     for (int depth = 0; k && depth < 8; depth++) {
         const SemanticNode s = semantics[k];
         if (s.kind == SemanticNode::Kind::Entity) {
-            f = declared_or_none(s.entity_a());
+            f = s.declared_or_none_a();
             return true;
         }
         if (s.kind == SemanticNode::Kind::Call ||
@@ -1561,7 +1561,7 @@ SemanticAnalysis::returned_variable(SemanticIndex operand) const
         x.type.unqualified() != n.type.unqualified() || x.type.cv() ||
         entity_table[x.enclosing].parameter_scope)
         return {};
-    return variable_or_none(named.entity_a());
+    return named.variable_or_none_a();
 }
 
 /* [class.copy.elision]/1.1 as clang applies it: every return statement

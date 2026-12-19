@@ -119,7 +119,7 @@ bool Emitter::is_noreturn_call_statement(SemanticIndex index)
     if (node(callee).kind == SemanticNode::Kind::Conversion)
         callee = node(callee).as<SemanticNode::Kind::Conversion>().operand();
     return node(callee).kind == SemanticNode::Kind::Entity &&
-           a.entity_table[node(callee).entity_a()].gnu_flags.has(
+           a.entity_table[node(callee).declared_a()].gnu_flags.has(
                GnuFlag::Noreturn);
 }
 

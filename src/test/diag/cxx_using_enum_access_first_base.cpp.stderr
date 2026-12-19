@@ -1,0 +1,4 @@
+cxx_using_enum_access_first_base.cpp:15:13: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   15 | auto x = D::a;
+      |             ^
+1 error generated.

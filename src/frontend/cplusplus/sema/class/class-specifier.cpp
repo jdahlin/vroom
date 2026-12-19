@@ -289,7 +289,7 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
-    for (auto f = u.index() + 1; f.index() < entity_table.size(); f++) {
+    for (sema::Declared f : declared_after(u)) {
         const Entity &member = entity_table[f];
         if (member.enclosing == u && member.kind == Entity::Kind::Variable &&
             !member.nonstatic_member)
@@ -579,6 +579,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        base-clause ([class.pre]/1's grammar: class-head: class-key
        attribute-specifier-seq_opt base-clause_opt) */
     bool unnamed = head_count == 1 || head_children[1].base_clause();
+    /* a using-declaration's variable, function or enumerator hides the class */
+    bool using_hider = false;
     /* class-head-name: nested-name-specifier_opt class-name */
     TokenIndex head_name = 0;
     SyntaxRef head_qualifier = 0;
@@ -985,10 +987,31 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         id = head_name;
         name = tokens.identifier(id);
         c = entity_table.find(scope, name);
+        /* [basic.scope.hiding]/2: a variable, function or enumerator a
+           using-declaration brought into the scope hides the class defined
+           here (in either order, clang): the class is the one the name
+           hides, if there is one already */
+        if (c && entity_table.bound_by_using(scope, name) &&
+            (entity_table[c].kind == Entity::Kind::Variable ||
+             entity_table[c].kind == Entity::Kind::Function ||
+             entity_table[c].kind == Entity::Kind::Enumerator)) {
+            if (Optional<sema::Declared> hidden =
+                    using_hidden_type_of(scope, name)) {
+                using_hider = true;
+                c = index_of(hidden);
+            } else if (!entity_table[c].details().hidden_type) {
+                /* the name brought hides no class: the class defined is the
+                   first of the name, hidden in turn */
+                using_hider = true;
+                c = 0;
+            }
+        }
         /* a name a using-declaration brought into the scope: the class
            defined would conflict with it or, as a Microsoft extension,
            define the class it names */
-        if (c && entity_table.bound_by_using(scope, name)) {
+        /* (not when the hider was resolved to the class it hides, declared
+           in this scope: that class is the one defined) */
+        if (c && !using_hider && entity_table.bound_by_using(scope, name)) {
             if (entity_table[c].kind == Entity::Kind::ClassType &&
                 tokens.files.behavior.microsoft_extensions) {
                 abandon(class_of(c));
@@ -1108,6 +1131,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         if (hider)
             entity_table.set(entity_table[hider], &EntityDetails::hidden_type,
                              c);
+        else if (using_hider)
+            hide_type_by_using(scope, name, declared_of(c));
         else
             entity_table.bind(scope, name, c);
     }
@@ -2804,6 +2829,30 @@ SemanticAnalysis::access_start_scopes(bool default_argument) const
         starts[4] = scope_at(index_of(default_argument_function));
     return starts;
 }
+
+} // namespace cplusplus
+
+namespace cplusplus::sema
+{
+
+bool NameBinding::accessible_from(Optional<Class> naming,
+                                  Optional<Scope> reachable_in) const
+{
+    const SemanticAnalysis &analysis = current_analysis();
+    const Class bound_in = scope().to_class();
+    const Class named_in = naming.value_or(bound_in);
+    if (analysis.accessible_named_in(named_in, bound_in, access()))
+        return true;
+    /* [impl.clang] the access of the binding found first, the base class
+       of another path that is accessible */
+    return reachable_in && analysis.accessible_named_in(
+                               named_in, reachable_in->to_class(), access());
+}
+
+} // namespace cplusplus::sema
+
+namespace cplusplus
+{
 
 bool SemanticAnalysis::accessible_at_here(sema::Class naming,
                                           Access access) const
@@ -4694,7 +4743,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                          index_of(introduced));
         entity_table.set(entity_table[*e], &EntityDetails::member_templates,
                          index_of(templates));
-        entity_table.bind(c, name, e->index());
+        entity_table.bind(c, name, *e);
         /* the member function templates of the base's name */
         if (introduced && entity_table[*introduced].details().member_templates)
             introduce_member_templates(
@@ -5540,7 +5589,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                         .as<SemanticNode::Kind::BindReference>()
                         .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
-            const Entity &r2 = entity_table[semantics[bound].entity_a()];
+            const Entity &r2 = entity_table[semantics[bound].declared_a()];
             if (((r2.kind == Entity::Kind::Variable && !r2.automatic &&
                   !r2.c11_thread_local) ||
                  r2.kind == Entity::Kind::Function) &&

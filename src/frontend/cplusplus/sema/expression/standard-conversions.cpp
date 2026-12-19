@@ -126,7 +126,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
             /* (a reference names its object, not a value of its own: no
                entity, as named_entity leaves it) */
             if (x.kind == SemanticNode::Kind::Entity) {
-                const sema::Declared named = declared_of(x.entity_a());
+                const sema::Declared named = x.declared_a();
                 const Type::Kind declared =
                     type_table[entity_table[named].type.unqualified()].kind;
                 if (declared != Type::Kind::LvalueReference &&
@@ -357,17 +357,32 @@ SemanticAnalysis::integral_promotion(const ExpressionMeaning &m) const
     return to;
 }
 
-Optional<sema::Enum> SemanticAnalysis::as_enumeration(EntityIndex e) const
+Optional<sema::Enumeration>
+SemanticAnalysis::as_enumeration(EntityIndex e) const
 {
     if (entity_table[e].kind != Entity::Kind::Enumeration)
         return none_value;
-    /* const_cast: an Enum is a handle that reads the analysis; only its
-       declare, define and abandon write, called from analysis code that is
-       not const */
-    return sema::Enum(sema::indexed, e);
+    return sema::Enumeration(sema::indexed, e);
 }
 
-Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
+Optional<sema::Enumeration>
+SemanticAnalysis::as_enumeration(sema::Declared d) const
+{
+    if (d.entity().kind != Entity::Kind::Enumeration)
+        return none_value;
+    return sema::Enumeration(sema::indexed, d);
+}
+
+Optional<sema::Enumeration>
+SemanticAnalysis::as_enumeration(Optional<sema::Declared> d) const
+{
+    if (!d)
+        return none_value;
+    return as_enumeration(d.value());
+}
+
+Optional<sema::Enumeration>
+SemanticAnalysis::as_enumeration(QualifiedType t) const
 {
     const struct Type &record = type_table[t.unqualified()];
     if (record.kind != Type::Kind::Enumeration)
@@ -375,7 +390,8 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
     return as_enumeration(record.entity);
 }
 
-Optional<sema::Enum> SemanticAnalysis::enumeration_of(QualifiedType t) const
+Optional<sema::Enumeration>
+SemanticAnalysis::enumeration_of(QualifiedType t) const
 {
     auto found = as_enumeration(t);
     if (found && !found->complete())
@@ -428,7 +444,7 @@ bool SemanticAnalysis::promote_enumeration(ExpressionMeaning &m)
     if (!enumeration)
         return false;
     const EnumProperties &p = enumeration->properties();
-    if (p.scoped)
+    if (p.kind == EnumKind::Scoped)
         return false;
     enumeration_as_underlying(m);
     /* (a fixed one's bit-field promotes as [conv.prom]/5 says) */
@@ -443,7 +459,8 @@ void SemanticAnalysis::enumeration_operands(ExpressionMeaning &a,
                                             ExpressionMeaning &b,
                                             bool comparison)
 {
-    Optional<sema::Enum> x = enumeration_of(a.type), y = enumeration_of(b.type);
+    Optional<sema::Enumeration> x = enumeration_of(a.type),
+                                y = enumeration_of(b.type);
     if (comparison && x && x == y && scoped_enumeration(a.type)) {
         enumeration_as_underlying(a);
         enumeration_as_underlying(b);

@@ -1,0 +1,5 @@
+cxx_class_defined_over_using_variable.cpp:11:1: error: the rules of [namespace.udecl] are not implemented yet: a class definition of a name bound by a using-declaration
+   11 | struct A {};
+      | ^ refused by vcc's frontend/cplusplus/sema/class/class-specifier.cpp:1032 (class_definition_body)
+cxx_class_defined_over_using_variable.cpp:11:1: note: refused by vcc's frontend/cplusplus/sema/class/class-specifier.cpp:1032 (class_definition_body)
+1 error generated.

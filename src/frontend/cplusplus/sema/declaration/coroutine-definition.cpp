@@ -102,13 +102,12 @@ AnalysisResult SemanticAnalysis::coroutine_member_call(
     SemanticIndex bound = semantics[f.node]
                               .as<SemanticNode::Kind::BoundMemberFunction>()
                               .object();
-    Optional<sema::Function> chosen =
-        function_or_none(semantics[f.node].entity_b());
+    Optional<sema::Function> chosen = semantics[f.node].function_or_none_b();
     OwnedArray<sema::Function> set;
     overload_set(chosen, set);
     if (set.size() > 1) {
         VTRY(resolved, resolve_call(n, arguments, early, set, bound, f));
-        chosen = function_or_none(semantics[f.node].entity_b());
+        chosen = semantics[f.node].function_or_none_b();
     }
     return call_with(n, f, f.type, bound, chosen, arguments, early, m);
 }
@@ -776,9 +775,9 @@ Optional<bool> SemanticAnalysis::call_may_throw(SemanticIndex node) const
             semantics[callee].as<SemanticNode::Kind::Conversion>().operand();
     Optional<sema::Declared> f;
     if (semantics[callee].kind == SemanticNode::Kind::Entity)
-        f = declared_or_none(semantics[callee].entity_a());
+        f = semantics[callee].declared_or_none_a();
     else if (semantics[callee].kind == SemanticNode::Kind::BoundMemberFunction)
-        f = declared_or_none(semantics[callee].entity_b());
+        f = semantics[callee].declared_or_none_b();
     if (!f || entity_table[f.value()].kind != Entity::Kind::Function)
         return {};
     const Entity &x = entity_table[f.value()];

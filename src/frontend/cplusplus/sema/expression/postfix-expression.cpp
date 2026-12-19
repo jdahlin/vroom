@@ -259,7 +259,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     } else {
         ExpressionMeaning e;
         SubstitutionMark before = mark_substitution();
-        size_t entities_before = entity_table.size();
+        const EntityMark entities_before = entity_mark();
         unevaluated++;
         unevaluated_operator++;
         AnalysisResult r = AnalysisResult::WellFormed;
@@ -288,7 +288,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                analysed again, which would double per level: its node
                says what noexcept asks) */
             if (outermost) {
-                if (entity_table.size() != entities_before ||
+                if (entities_created_after(entities_before) ||
                     !undo_substitution(before))
                     return not_supported_because(
                         n, "expr.typeid",
@@ -2937,7 +2937,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         object = semantics[f.node]
                      .as<SemanticNode::Kind::BoundMemberFunction>()
                      .object();
-        member = function_or_none(semantics[f.node].entity_b());
+        member = semantics[f.node].function_or_none_b();
     } else if (f.node &&
                semantics[f.node].kind ==
                    SemanticNode::Kind::MemberPointerAccess &&
@@ -3032,12 +3032,12 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             object = semantics[f.node]
                          .as<SemanticNode::Kind::BoundMemberFunction>()
                          .object();
-            member = function_or_none(semantics[f.node].entity_b());
+            member = semantics[f.node].function_or_none_b();
         }
         if (member) {
             if (semantics[f.node].kind ==
                 SemanticNode::Kind::BoundMemberFunction) {
-                member = function_or_none(semantics[f.node].entity_b());
+                member = semantics[f.node].function_or_none_b();
                 /* the object of a set from several bases is the derived
                    class's (member_access): the base subobject of the
                    function chosen, [class.derived]/1 */

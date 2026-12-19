@@ -32,7 +32,7 @@ bool Emitter::asm_constant(SemanticIndex index, int64_t &out) const
     }
     if (n.kind != SemanticNode::Kind::Entity)
         return false;
-    const Entity &v = a.entity_table[n.entity_a()];
+    const Entity &v = a.entity_table[n.declared_a()];
     /* (a reference's entity keeps no value of the object it is bound to) */
     QualifiedType referee;
     if (v.kind != Entity::Kind::Variable || v.usable != Constness::Constant ||
@@ -311,11 +311,11 @@ bool Emitter::asm_statement(const SemanticNode &n)
                 node(v).conversion() == ConversionKind::LvalueToRvalue)
                 v = node(v).as<SemanticNode::Kind::Conversion>().operand();
             if (node(v).kind == SemanticNode::Kind::Entity &&
-                a.entity_table[node(v).entity_a()].automatic &&
-                a.entity_table[node(v).entity_a()].details().asm_label) {
+                a.entity_table[node(v).declared_a()].automatic &&
+                a.entity_table[node(v).declared_a()].details().asm_label) {
                 OwnedBuffer spelled;
                 a.token_spelling(
-                    a.entity_table[node(v).entity_a()].details().asm_label,
+                    a.entity_table[node(v).declared_a()].details().asm_label,
                     spelled.get());
                 int number = gnu_register_variable_number(
                     x64, spelled.data() + 1, spelled.size() - 2);

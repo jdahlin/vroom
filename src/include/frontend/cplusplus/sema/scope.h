@@ -31,6 +31,58 @@ inline Optional<Declared> Scope::bound(uint32_t name) const
     return current_analysis().declared_or_none(
         current_analysis().entity_table.find(index(), name));
 }
+inline Optional<NameBinding> Scope::binding(uint32_t name) const
+{
+    const Optional<Declared> held = bound(name);
+    if (!held)
+        return {};
+    const bool by_using = bound_by_using(name);
+    Access access = held->access();
+    if (by_using)
+        current_analysis().entity_table.bound_by_using_access(index(), name,
+                                                              access);
+    /* [basic.scope.hiding]/2: a hider declared here keeps the type name it
+       hides; one a using-declaration introduced has it recorded beside
+       (using_hidden_types) */
+    Optional<Declared> hidden = {};
+    bool hider = false;
+    if (held->enclosing() == *this && held->hides_type_name()) {
+        hider = true;
+        hidden = held->hidden_type();
+    } else {
+        hidden = current_analysis().using_hidden_type_of(*this, name);
+        hider = static_cast<bool>(hidden);
+    }
+    return NameBinding(*this, held.value(), hider, hidden, access, by_using);
+}
+inline PriorDeclaration Scope::prior_declaration(uint32_t name) const
+{
+    PriorDeclaration found;
+    const Optional<NameBinding> held = binding(name);
+    if (!held)
+        return found;
+    found.type_name = held->declaration();
+    if (held->hides_type_name()) {
+        found.hider = held->declaration();
+        found.type_name = held->hidden_type();
+    } else if (held->introduced_by_using() &&
+               held->declaration().hides_type_name()) {
+        /* a variable, function or enumerator a using-declaration brought
+           here hides the class or enumeration declared next
+           ([basic.scope.hiding]/2) */
+        found.hider = held->declaration();
+        found.type_name = {};
+    }
+    return found;
+}
+inline Optional<Declared> Scope::hideable_type_name(uint32_t name) const
+{
+    const Optional<Declared> held = bound(name);
+    if (held && held->enclosing() == *this &&
+        held->names_class_or_enumeration() && !bound_by_using(name))
+        return held;
+    return {};
+}
 inline Optional<Declared> Scope::find(uint32_t name, LookupFilter filter) const
 {
     return current_analysis().declared_in(*this, name, filter);

@@ -1,0 +1,7 @@
+cxx_function_template_enumerator_name.cpp:7:1: error: a function template shall not be declared in a scope that declares the name of a variable or enumerator ([basic.scope.declarative])
+    7 | template <class T> void a(T);
+      | ^
+cxx_function_template_enumerator_name.cpp:9:1: error: a function template shall not be declared in a scope that declares the name of a variable or enumerator ([basic.scope.declarative])
+    9 | template <class T> void b(T);
+      | ^
+2 errors generated.

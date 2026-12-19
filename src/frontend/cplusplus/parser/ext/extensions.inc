@@ -119,7 +119,8 @@ EXTENSION(ClangLaterEditionFeatures, "clang_later_edition_features", Clang,
           "#warning (C++23), omitted variable arguments (C++20), variadic macros (C++11); "
           "an alias-declaration as an init-statement (P2360R0, C++23); explicit ( constant-expression ) "
           "(P0892R2, C++20); static lambdas (P1169R4), explicit object member functions (P0847R7) and "
-          "[[assume]] (P1774R8), all C++23")
+          "[[assume]] (P1774R8), all C++23; a using-enum-declaration naming an enumeration through "
+          "a simple-template-id (CWG2621)")
 EXTENSION(ClangImportDirective, "clang_import_directive", Clang, "Objective-C's #import, an include done once")
 EXTENSION(ClangEmbed, "clang_embed", Clang,
           "C23 6.10.4 #embed and __has_embed (C++26's [cpp.embed], P1967R14) in C++")

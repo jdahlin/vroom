@@ -38,6 +38,8 @@ class DependentWritten;
 class DependentWrittenDeclaration;
 class Enumeration;
 class EnumerationDeclaration;
+class EnumeratorDeclaration;
+class EnumerationDefinition;
 class Enumerator;
 class Field;
 class Function;
@@ -110,6 +112,20 @@ class DependentEntity : public Node
     }
 };
 
+/* what an enumerator declared in the region of an earlier declaration of its
+   name comes to ([basic.scope.declarative]/4, [basic.scope.hiding]/2) */
+enum class NameOverlap : uint8_t {
+    /* the program is ill-formed: the earlier one is a variable, function,
+       function template or another enumerator */
+    Conflict,
+    /* the earlier one is a class or enumeration name, which the enumerator
+       hides wherever its name is visible */
+    Hidden,
+    /* the earlier one is another kind of declaration (a typedef-name, a
+       namespace, a class template, one analysis did not follow ...) */
+    NotJudged,
+};
+
 /* what every declared entity has */
 class Declared : public Node
 {
@@ -146,6 +162,34 @@ class Declared : public Node
     /* [dcl.typedef]/1: a typedef-name, class or enumeration: what a type is
        named by */
     bool names_type() const;
+    /* the enumeration it is, none for any other entity */
+    Optional<Enumeration> as_enumeration() const;
+    /* the enumerator it is, none for any other entity */
+    Optional<Enumerator> as_enumerator() const;
+    /* a declaration analysis did not follow holds the name */
+    bool unanalysed() const;
+    /* [basic.scope.hiding]/2: a variable, data member, function (a function
+       template's name too) or enumerator: what hides a class or enumeration
+       name declared in the same declarative region */
+    bool hides_type_name() const;
+    /* [basic.scope.declarative]/4, [basic.scope.hiding]/2: what an
+       enumerator of this name declared beside this declaration, in the same
+       declarative region, comes to */
+    NameOverlap overlap_with_enumerator() const;
+    /* the class or enumeration name it hides, none when it hides none */
+    Optional<Declared> hidden_type() const;
+    /* [basic.scope.declarative]/4: a class or enumeration name that is no
+       typedef-name */
+    bool names_class_or_enumeration() const;
+    /* [basic.scope.declarative]/4: a class, namespace or class template name,
+       which no enumeration name of the same region may share */
+    bool excludes_enumeration_name() const;
+    /* [enum.udecl]/1: a typedef-name of an enumeration type, cv-qualified or
+       not (CWG2621, [impl.clang]) */
+    bool names_enumeration_through_typedef() const;
+    /* [dcl.type.elab]/3: a class, class template or typedef-name of a type
+       that is no enumeration: what the enum keyword cannot elaborate */
+    bool names_other_kind_of_type() const;
 
   protected:
     using Node::Node;
@@ -167,6 +211,12 @@ template <typename Handle> class Declaring : public Handle
     void declare_access(Access declared) const;
     void declare_linkage(Entity::Linkage declared) const;
     void define() const;
+    /* one more declaration of it, at NODE */
+    void add_declaration(SyntaxRef node) const;
+    /* its name bound in SCOPE (the scope's one binding of the name) */
+    void bind_in(Scope scope) const;
+    /* [basic.scope.hiding]/2: the class or enumeration name it hides */
+    void declare_hidden_type(Declared hidden) const;
 
   protected:
     Declaring(SemanticAnalysis &context, EntityIndex made)
@@ -175,6 +225,75 @@ template <typename Handle> class Declaring : public Handle
     }
     Entity &record() const;
     SemanticAnalysis *writer{};
+};
+
+/* what a name is bound to in one scope: a declaration and its binding have
+   different properties.  The declaration is the entity the name refers to;
+   the binding says how: the class or enumeration name it hides there
+   ([basic.scope.hiding]/2), the access it has as a member of the scope
+   (of a using-declaration's synonym, that of the using-declaration,
+   [namespace.udecl]/19) and whether a using-declaration introduced it
+   ([namespace.udecl]/1) */
+class NameBinding
+{
+  public:
+    NameBinding() = default;
+    NameBinding(Scope in, Declared declaration, bool hider,
+                Optional<Declared> hidden, Access access, bool by_using)
+        : home(in), declared(declaration), hides(hider), hidden(hidden),
+          member_access(access), using_introduced(by_using)
+    {
+    }
+    /* the scope the name is bound in */
+    Scope scope() const
+    {
+        return home;
+    }
+    Declared declaration() const
+    {
+        return declared;
+    }
+    /* the declaration is a variable, data member, function or enumerator
+       that hides a class or enumeration name of the scope, if there is one
+       ([basic.scope.hiding]/2) */
+    bool hides_type_name() const
+    {
+        return hides;
+    }
+    /* the class or enumeration the name hides in the scope, declared there
+       or (when a using-declaration introduced the hider) beside it */
+    Optional<Declared> hidden_type() const
+    {
+        return hidden;
+    }
+    Access access() const
+    {
+        return member_access;
+    }
+    bool introduced_by_using() const
+    {
+        return using_introduced;
+    }
+    /* [class.access.base]/5: whether the binding, named in the class naming
+       (the class it is bound in when none), is accessible here;
+       reachable_in is the base another path found it in ([impl.clang]) */
+    bool accessible_from(Optional<Class> naming,
+                         Optional<Scope> reachable_in = {}) const;
+
+  private:
+    Scope home;
+    Declared declared;
+    bool hides = false;
+    Optional<Declared> hidden;
+    Access member_access = Access::Public;
+    bool using_introduced = false;
+};
+
+/* what a name stands for in a scope as a type name ([basic.scope.hiding]/2):
+   the class or enumeration declared with it, and the variable, data member,
+   function or enumerator of the same region that hides it */
+struct PriorDeclaration {
+    Optional<Declared> type_name, hider;
 };
 
 /* a held name or another declared entity whose reasons are recorded */
@@ -201,10 +320,7 @@ class DeclaredDeclaration : public Declaring<Declared>
     void declare_automatic(bool automatic) const;
     /* [dcl.link]/5 */
     void declare_c_language_linkage() const;
-    /* one more declaration of it, at NODE */
-    void add_declaration(SyntaxRef node) const;
-    /* its name bound in SCOPE (the scope's one binding of the name) */
-    void bind_in(Scope scope) const;
+    using Declaring::declare_hidden_type;
 
   private:
     friend class cplusplus::SemanticAnalysis;

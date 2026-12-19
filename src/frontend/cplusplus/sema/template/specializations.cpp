@@ -2670,7 +2670,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
 void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
                                                             sema::Class c)
 {
-    for (EntityIndex e{1u}; e.index() < entity_table.size(); e++) {
+    for (sema::Declared e : declared_from(1)) {
         if (entity_table[e].enclosing != c ||
             entity_table[e].kind != Entity::Kind::Variable ||
             entity_table[e].nonstatic_member || !entity_table[e].name)
@@ -2680,8 +2680,8 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
         if (entity_table[e].gnu_flags.has(
                 GnuFlag::ExcludeFromExplicitInstantiation))
             continue;
-        mark_explicit_instantiation(declared_of(e), false);
-        declare_name(n, declared_of(e), 0, entity_table[e].type, false, n);
+        mark_explicit_instantiation(e, false);
+        declare_name(n, e, 0, entity_table[e].type, false, n);
     }
 }
 

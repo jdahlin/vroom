@@ -17,7 +17,7 @@ bool Emitter::discard(SemanticIndex index)
         if (n.kind == SemanticNode::Kind::Entity &&
             a.entity_table[r.function].linkage_of_name ==
                 Entity::Linkage::External) {
-            const Entity &named = a.entity_table[n.entity_a()];
+            const Entity &named = a.entity_table[n.declared_a()];
             if (named.kind == Entity::Kind::Variable && !named.automatic &&
                 (named.details().typeinfo_of ||
                  named.linkage_of_name == Entity::Linkage::Internal)) {
@@ -192,11 +192,11 @@ bool Emitter::place(SemanticIndex index, Place &p)
     Address x;
     bool is_volatile = n.type.cv().has(cv_volatile);
     if (n.kind == SemanticNode::Kind::Member &&
-        a.entity_table[n.entity_b()].bit_field) {
+        a.entity_table[n.declared_b()].bit_field) {
         bits_wanted = true;
         if (!member(n, x))
             return false;
-        if (!bit_field_place(a.field_of(n.entity_b()), x, s, is_volatile, p))
+        if (!bit_field_place(n.field_b(), x, s, is_volatile, p))
             return refuse("a bit-field of an odd shape");
         return true;
     }
@@ -371,10 +371,10 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
     }
     switch (n.kind) {
     case SemanticNode::Kind::Entity: {
-        EntityIndex e = n.entity_a();
+        sema::Declared e = n.declared_a();
         for (size_t i = locals.size(); i-- > 0;) {
             const Local &l = locals[i];
-            if (l.entity != a.declared_or_none(e))
+            if (l.entity != e)
                 continue;
             if (!l.reference || l.object) {
                 x = {.at = l.place.address, .align = l.place.align};
@@ -648,7 +648,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
 bool Emitter::member(const SemanticNode &n, Address &x)
 {
     auto member_node = n.as<SemanticNode::Kind::Member>();
-    const Entity &m = a.entity_table[n.entity_b()];
+    const Entity &m = a.entity_table[n.declared_b()];
     if (m.bit_field && !bits_wanted)
         return refuse("a bit-field");
     bits_wanted = false;

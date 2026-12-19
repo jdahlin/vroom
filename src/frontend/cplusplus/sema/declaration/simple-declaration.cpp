@@ -773,13 +773,13 @@ SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
             r = lookup_unqualified(name, LookupFilter::Scopes);
         if (r.ambiguous || r.unknown || !r.entity)
             return {};
-        EntityIndex e = index_of(r.entity);
+        sema::Declared e = r.entity.value();
         if (entity_table[e].kind == Entity::Kind::TypedefName) {
             const struct Type &named =
                 type_table[entity_table[e].type.unqualified()];
             if (named.kind != Type::Kind::ClassType)
                 return {};
-            e = named.entity;
+            e = declared_of(named.entity);
         }
         if (entity_table[e].kind != Entity::Kind::ClassType &&
             entity_table[e].kind != Entity::Kind::NamespaceEntity)
@@ -858,12 +858,12 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
            member function's name, in its class */
         auto nested = id.qualified_id().nested_name_specifier();
         TokenIndex last = id.end_token() - 1;
-        EntityIndex owner = {};
+        Optional<sema::Class> owner;
         if (nested)
-            owner = scope_of(qualifier_class(nested));
+            owner = qualifier_class(nested);
         if (!owner || tokens[last].kind != TokenKind::Identifier)
             return named;
-        named.scope = scope_at(owner);
+        named.scope = scope_of(owner);
         named.name = tokens.identifier(last);
         return named;
     }
@@ -3072,7 +3072,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                         .as<SemanticNode::Kind::BindReference>()
                         .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
-            sema::Declared referent = declared_of(semantics[bound].entity_a());
+            sema::Declared referent = semantics[bound].declared_a();
             const Entity &r2 = entity_table[referent];
             if (r2.kind == Entity::Kind::Variable && !r2.automatic &&
                 !r2.c11_thread_local &&

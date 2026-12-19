@@ -1,0 +1,13 @@
+cxx_using_enum_conflict_binds_rest.cpp:9:1: error: the target of a using-declaration conflicts with a declaration of the name in its scope ([basic.scope.declarative])
+    9 | using enum E1;
+      | ^
+cxx_using_enum_conflict_binds_rest.cpp:10:1: error: the target of a using-declaration conflicts with a declaration of the name in its scope ([basic.scope.declarative])
+   10 | using enum E2;
+      | ^
+cxx_using_enum_conflict_binds_rest.cpp:11:7: error: a standard conversion sequence converts the initializer expression to the cv-unqualified destination type, else the initialization is ill-formed ([dcl.init])
+   11 | int x = a;
+      |       ^
+cxx_using_enum_conflict_binds_rest.cpp:12:7: error: a standard conversion sequence converts the initializer expression to the cv-unqualified destination type, else the initialization is ill-formed ([dcl.init])
+   12 | int y = c;
+      |       ^
+4 errors generated.
