@@ -178,15 +178,15 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "target type chooses no specialization",
                                    "over.over");
     if (!e && !found.unknown)
-        e = library_builtin(name);
+        e = index_of(library_builtin(name));
     /* [lex.name]/3: a name spelled __builtin_ is the implementation's; a
        scope with names analysis did not follow (found.unknown with no
        entity) does not declare it */
     if (!e && !found.ambiguous && found.unknown && !found.unknown_entity &&
         builtin_spelled(name))
-        e = library_builtin(name);
+        e = index_of(library_builtin(name));
     if (!e)
-        e = allocation_builtin(name);
+        e = index_of(allocation_builtin(name));
     /* [basic.lookup.unqual]/1: the scopes were searched in order and none
        has the name (no scope had names analysis did not follow); a call's
        argument-dependent lookup ([basic.lookup.argdep]/1) found nothing
@@ -953,7 +953,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
             /* [lex.name]/3: a name spelled __builtin_ is the
                implementation's, declared at global namespace scope as
                [impl.clang] clang does, so ::__builtin_copysignl names it */
-            e = library_builtin(name);
+            e = index_of(library_builtin(name));
         if (!e)
             return not_supported_because(
                 n, "basic.lookup.qual",

@@ -5567,26 +5567,27 @@ class SemanticAnalysis
     bool declares_unnamed_class(SyntaxRef seq) const;
     /* [ext:gnu_library_builtins] the function __builtin_NAME (an
        identifier) declares at its first use, 0 if it is not one */
-    EntityIndex library_builtin(uint32_t name);
-    EntityIndex allocation_builtin(uint32_t name);
+    Optional<sema::Declared> library_builtin(uint32_t name);
+    Optional<sema::Declared> allocation_builtin(uint32_t name);
     /* whether f is a usual global allocation (or deallocation) function,
        one __builtin_operator_new (or _delete) may call */
     bool usual_global_allocation(sema::Function f, bool deallocation);
     bool named_in_std(TypeIndex t, Entity::Kind kind, const char *name) const;
     bool builtin_letter_type(char letter, QualifiedType &t);
     bool builtin_signature_next(const char *&s, QualifiedType &t);
-    EntityIndex compiler_builtin(uint32_t name, const char *spelling,
-                                 size_t length);
-    EntityIndex declare_builtin(uint32_t name, uint32_t symbol,
-                                QualifiedType result,
-                                CheckedSpan<const QualifiedType> parameters,
-                                bool variadic, GnuFlags flags,
-                                bool non_throwing = false);
+    Optional<sema::Declared>
+    compiler_builtin(uint32_t name, const char *spelling, size_t length);
+    sema::Function declare_builtin(uint32_t name, uint32_t symbol,
+                                   QualifiedType result,
+                                   CheckedSpan<const QualifiedType> parameters,
+                                   bool variadic, GnuFlags flags,
+                                   bool non_throwing = false);
     QualifiedType builtin_pointer(FundamentalType f, Qualifiers pointee_cv);
     QualifiedType builtin_scalar(FundamentalType f);
     bool library_type(const char *&p, QualifiedType &t);
-    EntityIndex library_function_builtin(uint32_t name, const char *spelling,
-                                         size_t length);
+    Optional<sema::Declared> library_function_builtin(uint32_t name,
+                                                      const char *spelling,
+                                                      size_t length);
     /* the parameters of the function declarator analysed last: a function
        definition's, with the types they have in its body ([dcl.fct]/5's
        adjustment, top-level cv-qualifiers kept) */
