@@ -10327,7 +10327,8 @@ class SemanticAnalysis
         bool &failed);
     /* [temp.arg.template]/1: the name of the class or alias template a
        template_name argument gives, or none */
-    EntityIndex template_name_of_argument(const TemplateArgument &a) const;
+    Optional<sema::Declared>
+    template_name_of_argument(const TemplateArgument &a) const;
     /* a template-parameter's name in scope, as the argument: a
        typedef-name of the type, or a constant of the value */
     void bind_template_argument(sema::Scope scope, sema::Declared parameter,
