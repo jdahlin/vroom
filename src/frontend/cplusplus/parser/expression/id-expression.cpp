@@ -289,7 +289,12 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                    kind == NameKind::TemplateName) {
             *known = false; /* an enumeration, a typedef-name, a
                                specialization */
-            if (found_dependent || arguments_dependent)
+            /* [temp.dep.type]/9: an alias template's specialization whose
+               arguments depend on nothing is not dependent, whatever the
+               alias template's definition is (lam<int>::fn<>) */
+            if (kind == NameKind::TemplateName && arguments)
+                qualifier_dependent |= arguments_dependent;
+            else if (found_dependent || arguments_dependent)
                 qualifier_dependent = true;
         } else if ((kind == NameKind::NotDeclared && (in_class || member)) ||
                    template_keyword) {

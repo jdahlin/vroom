@@ -205,7 +205,10 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                     (!found_dependent || p.names.encloses_current(found));
                 if (class_known)
                     scope = found;
-                dependent = dependent || (found_dependent && !class_known);
+                /* [temp.dep.type]/9: an alias template's specialization
+                   is as dependent as its arguments are */
+                if (kind != NameKind::TemplateName || !arguments)
+                    dependent = dependent || (found_dependent && !class_known);
             } else if (kind == NameKind::NotDeclared &&
                        (template_keyword || (class_name && dependent) ||
                         (member_type_template && arguments) ||
