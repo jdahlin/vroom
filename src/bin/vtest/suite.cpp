@@ -1104,6 +1104,10 @@ int suite_main(int argc, char **argv)
         else if (!strcmp(argv[i], "-x")) {
             o.first = true;
             o.max_failures = 1;
+        } else if (!strcmp(argv[i], "-s")) {
+            /* pytest's no-capture: a suite's output is never captured */
+        } else if (!strcmp(argv[i], "--durations") && i + 1 < argc) {
+            o.durations = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "--maxfail") && i + 1 < argc) {
             o.max_failures = atoi(argv[++i]);
             o.first = o.max_failures > 0;

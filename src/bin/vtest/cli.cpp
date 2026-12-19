@@ -39,7 +39,7 @@ constexpr std::array<Retired, 13> retired = {{
 }};
 
 /* options that take the next argument as their value: it is never a suite name */
-constexpr std::array<const char *, 24> value_options = {
+constexpr std::array<const char *, 25> value_options = {
     "-j",          "-n",         "-O",
     "-k",          "--vflags",   "--order",
     "--program",   "--compiler", "--record",
@@ -47,7 +47,8 @@ constexpr std::array<const char *, 24> value_options = {
     "--cpu-claim", "--break",    "--msvc-root",
     "--timeout",   "--coverage", "--case-timeout",
     "--progress",  "--set",      "--replay",
-    "--node",      "--maxfail",  "-m"};
+    "--node",      "--maxfail",  "-m",
+    "--durations"};
 
 /* tools: the option names the part and takes its operand; the rest of the line is the part's */
 struct Tool {

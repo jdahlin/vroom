@@ -739,9 +739,9 @@ from the implementations. Keep exact case IDs usable without expression parsing.
 
 The command line is meant to behave as pytest's.  Done: no subcommands, `PATH`, `PATH::ID`, `SUITE::ID` (exact, with
 `[rows]`), `-k` and `-m` expressions (`and`, `or`, `not`, parentheses; `-m` words are `//% tags`, exact), `-x`,
-`--maxfail N`, `--lf`, `--co`, `-v`, `-q`, `-n`; exit codes 0 passed, 1 failed, 2 interrupted or a collection error,
+`--maxfail N`, `--durations N`, `-s` (accepted: output is never captured), `--lf`, `--co`, `-v`, `-q`, `-n`; exit codes 0 passed, 1 failed, 2 interrupted or a collection error,
 4 usage, 5 no tests collected; UNSUPPORTED is a skip (counted as skipped, not failed, and not toward `-x`).
-Left, in this order: `--durations N`; `-s`/`--capture`; `-r` summary letters and the `=== N failed, M passed in Xs ===`
+Left, in this order: `--capture`; `-r` summary letters and the `=== N failed, M passed in Xs ===`
 banner per run (the per-suite lines are still `NAME: N passed, ...`); `--co` as pytest's tree and count line; `--setup-plan`,
 `--fixtures`; `--tb`; `-p`/plugins and `conftest` have no counterpart (fixtures are typed C++).
 

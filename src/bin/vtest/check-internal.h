@@ -20,6 +20,7 @@ struct Verdict {
         nullptr; /* CRASH or ERROR: the process died or never ran the case; else FAIL */
     bool recorded =
         false; /* its result is in the archive already (written when it ended, not at the end of the run) */
+    double milliseconds = 0; /* --durations: how long the judge took */
     bool judged =
         false; /* the case ran to a verdict, pass or fail (else it is NOT-RUN) */
 };

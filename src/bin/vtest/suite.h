@@ -264,6 +264,8 @@ struct Options {
         nullptr; /* --record DIR: the run archive, DIR/run.jsonl (run-record.h) */
     /* --msvc-root: on x86-64 Linux, build for the Windows target against this msvc-wine install, run by Wine */
     const char *msvc_root = nullptr;
+    int durations =
+        -1; /* --durations N: the N slowest cases (0: all); -1: none */
     int max_failures =
         0; /* --maxfail N (-x is 1): stop judging after N failures */
     bool first =

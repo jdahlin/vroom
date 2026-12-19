@@ -129,8 +129,10 @@ void judge_item(void *arg, size_t i)
             pool->threads.fetch_add(1) % static_cast<int>(pool->active.size());
     if (pool->live)
         pool->active[static_cast<size_t>(thread_index)].store(slot);
+    double began = port::clock_seconds();
     pool->verdicts[slot].why =
         pool->cases->judge(pool->cases->context, pool->picked[slot]);
+    pool->verdicts[slot].milliseconds = (port::clock_seconds() - began) * 1e3;
     pool->verdicts[slot].judged = true;
     if (pool->live) {
         while (pool->live_lock.test_and_set(std::memory_order_acquire)) {
@@ -333,6 +335,24 @@ int check_run(CheckCases *cases, const Options &o)
             const char *label = marker_label(&why);
             printf("%s %s\n    %s\n", label, cases->names[pool.picked[i]], why);
         }
+    }
+    if (o.durations >= 0) {
+        Array<int> order;
+        for (int i = 0; i < pool.picked.n; i++)
+            if (pool.verdicts[i].judged)
+                order.add() = i;
+        std::sort(order.v, order.v + order.n, [&](int a, int b) {
+            return pool.verdicts[a].milliseconds >
+                   pool.verdicts[b].milliseconds;
+        });
+        int shown = order.n;
+        if (o.durations > 0 && o.durations < shown)
+            shown = o.durations;
+        if (shown)
+            printf("slowest %d durations\n", shown);
+        for (int i = 0; i < shown; i++)
+            printf("%9.2fs %s\n", pool.verdicts[order[i]].milliseconds / 1e3,
+                   cases->names[pool.picked[order[i]]]);
     }
     failures_record(o, selected, failed_now);
     progress_finish();

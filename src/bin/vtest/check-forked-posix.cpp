@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <bit>
 #include "port/fault.h"
+#include "port/clock.h"
 #include <dlfcn.h>
 #include <signal.h>
 #include <time.h>
@@ -186,7 +187,8 @@ struct Worker {
 struct VerdictRecord {
     int slot;
     uint32_t length;
-    uint32_t failed; /* 0: the case passed (length 0), 1: why follows */
+    uint32_t failed;     /* 0: the case passed (length 0), 1: why follows */
+    double milliseconds; /* the judge's time */
 };
 
 bool write_all(int fd, const void *data, size_t n)
@@ -280,10 +282,14 @@ char *fault_evidence(const SharedState *shared, int worker_id)
         const char *name = c->names[index];
         write_all(journal_fd, name, strlen(name));
         write_all(journal_fd, "\n", 1);
+        double began = port::clock_seconds();
         char *why = c->judge(c->context, index);
         /* a pass is a record too: a slot with none was never judged */
-        VerdictRecord rec = {
-            .slot = slot, .length = 0, .failed = why != nullptr};
+        VerdictRecord rec = {.slot = slot,
+                             .length = 0,
+                             .failed = why != nullptr,
+                             .milliseconds =
+                                 (port::clock_seconds() - began) * 1e3};
         if (why)
             rec.length = static_cast<uint32_t>(strlen(why));
         if (!write_all(verdict_fd, &rec, sizeof rec) ||
@@ -348,6 +354,7 @@ bool worker_read_verdicts(Pool *pool, int fd)
             break;
         if (rec.slot >= 0 && rec.slot < pool->picked.n) {
             pool->verdicts[rec.slot].judged = true;
+            pool->verdicts[rec.slot].milliseconds = rec.milliseconds;
             if (rec.failed) {
                 char *why = static_cast<char *>(malloc(rec.length + 1));
                 memcpy(why, buf + pos, rec.length);
