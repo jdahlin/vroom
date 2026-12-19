@@ -338,7 +338,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     EntityIndex closure_owner = deducing_variable;
     if (!closure_owner && initializing_variable &&
         entity_table[initializing_variable].instantiation)
-        closure_owner = initializing_variable;
+        closure_owner = index_of(initializing_variable);
     if (!function_state.active && closure_owner &&
         (entity_table[closure_owner].inline_ ||
          entity_table[closure_owner].instantiation))
