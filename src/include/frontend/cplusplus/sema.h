@@ -3128,6 +3128,7 @@ class SemanticAnalysis
     friend class sema::Enumeration;
     friend class sema::EnumerationDeclaration;
     friend class sema::EnumerationDefinition;
+    friend class sema::EnumeratorDeclaration;
     friend class sema::Scope;
     friend class sema::Function;
     friend class sema::Class;
@@ -3350,6 +3351,10 @@ class SemanticAnalysis
     /* an enumeration whose declaration is recorded again: a redeclaration,
        its head, a definition analysis gave up in */
     sema::EnumerationDeclaration declaring(sema::Enumeration enumeration);
+    /* a new enumerator, and one whose record is written again */
+    sema::EnumeratorDeclaration new_enumerator(uint32_t name,
+                                               sema::Scope scope);
+    sema::EnumeratorDeclaration declaring(sema::Enumerator enumerator);
     sema::DependentValueDeclaration new_dependent_value(uint32_t name,
                                                         sema::Scope scope);
     sema::DependentWrittenDeclaration new_dependent_written(uint32_t name,
@@ -8340,8 +8345,6 @@ class SemanticAnalysis
     /* [dcl.enum]/1: the steps of an enum-specifier: its enum-head, the
        enumeration it declares and its enumerator-list */
     AnalysisResult enum_specifier_rules(SyntaxRef n, TypeIndex &type);
-    void enum_head_elements(SyntaxRef n, OwnedArray<SyntaxElement> &head,
-                            OwnedArray<SyntaxElement> &braced, bool &brace);
     AnalysisResult enum_head(SyntaxRef n, EnumHeadMeaning &head);
     /* [dcl.enum]/5: the underlying type of the enum-base, or the fixed one of
        a scoped enumeration */

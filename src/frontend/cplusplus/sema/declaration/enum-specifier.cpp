@@ -20,6 +20,7 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
+#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
 {
@@ -34,10 +35,10 @@ struct EnumHeadMeaning {
        nested-name-specifier */
     uint32_t name = 0;
     TokenIndex name_at;
-    SyntaxRef qualifier = 0;
+    NestedNameSpecifier qualifier;
     /* its enum-base, and the underlying type that is fixed ([dcl.enum]/5)
        (fixed is none for another) */
-    SyntaxRef base = 0;
+    EnumBase base;
     bool is_fixed = false;
     FundamentalType fixed = FundamentalType::None;
     /* [ext:gnu_attributes] packed */
@@ -122,36 +123,6 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     return enumerator_list(n, head, enumeration);
 }
 
-/* the parts of an enum-head, an opaque-enum-declaration's being its own, and
-   what follows the enum-specifier's { */
-void SemanticAnalysis::enum_head_elements(SyntaxRef n,
-                                          OwnedArray<SyntaxElement> &head,
-                                          OwnedArray<SyntaxElement> &braced,
-                                          bool &brace)
-{
-    bool headed = false;
-    for (SyntaxElement c : n.elements()) {
-        if (brace) {
-            braced.append(c);
-            continue;
-        }
-        if (c.is(PreprocessingOpOrPunc::LeftBrace)) {
-            brace = true;
-            continue;
-        }
-        /* an enum-head not followed by its { */
-        if (headed)
-            break;
-        if (EnumHead h = c.enum_head()) {
-            for (SyntaxElement part : h.elements())
-                head.append(part);
-            headed = true;
-            continue;
-        }
-        head.append(c);
-    }
-}
-
 /*
  * [dcl.enum]/1: enum-head: enum-key attribute-specifier-seq_opt
  * enum-head-name_opt enum-base_opt.  What analysis has rules for: an
@@ -160,71 +131,32 @@ void SemanticAnalysis::enum_head_elements(SyntaxRef n,
  */
 AnalysisResult SemanticAnalysis::enum_head(SyntaxRef n, EnumHeadMeaning &head)
 {
+    const EnumParts parts = enum_parts_of(n);
     /* [dcl.enum]/3: "An opaque-enum-declaration is either a redeclaration
        of an enumeration in the current scope or a declaration of a new
        enumeration": its head and no enumerator-list */
-    head.opaque = n.is(SyntaxKind::OpaqueEnumDeclaration);
+    head.opaque = parts.opaque;
+    head.scoped = parts.scoped;
+    head.base = parts.base;
+    head.qualifier = parts.qualifier;
     head.name_at = n.first_token();
-    OwnedArray<SyntaxElement> parts;
-    OwnedArray<SyntaxElement> braced;
-    bool brace = false;
-    enum_head_elements(n, parts, braced, brace);
-    for (SyntaxElement c : parts) {
-        if (c.is(SyntaxKind::EnumKey)) {
-            head.scoped = true;
-            continue;
-        }
-        if (c.is(SyntaxKind::EnumBase)) {
-            head.base = c;
-            continue;
-        }
-        if (c.is_token() && c.keyword() == StandardKeyword::Enum)
-            continue;
-        if (head.opaque && c.is(PreprocessingOpOrPunc::Semicolon))
-            continue;
-        if (c.is_identifier()) {
-            head.name = tokens.identifier(c.token());
-            head.name_at = c.token();
-            continue;
-        }
-        /* enum-head-name with a nested-name-specifier */
-        if (EnumHeadName named = c.enum_head_name(); !head.opaque && named) {
-            SyntaxElement identifier = named.identifier();
-            if (NestedNameSpecifier q = named.nested_name_specifier();
-                q && identifier) {
-                head.qualifier = q;
-                head.name = tokens.identifier(identifier.token());
-                head.name_at = identifier.token();
-                continue;
-            }
-        }
-        /* [dcl.enum]/1's attribute-specifier-seq, one that changes nothing
-           generated ([[maybe_unused]], [[deprecated]]) */
-        if (c.is(SyntaxKind::AttributeSpecifierSeq,
-                 SyntaxKind::AttributeSpecifier, SyntaxKind::AlignmentSpecifier,
-                 SyntaxKind::GnuAttributeSpecifier)) {
-            VTRY(r, enum_head_attributes(c, head.packed));
-            continue;
-        }
-        /* another enum-head-name */
+    if (parts.identifier) {
+        head.name = tokens.identifier(parts.identifier.token());
+        head.name_at = parts.identifier.token();
+    }
+    /* [dcl.enum]/1's attribute-specifier-seq, one that changes nothing
+       generated ([[maybe_unused]], [[deprecated]]) */
+    for (SyntaxElement attributes : parts.attributes) {
+        VTRY(r, enum_head_attributes(attributes, head.packed));
+    }
+    if (parts.unexpected)
         return not_supported_because(n, "dcl.enum",
                                      "an unexpected part in an enum-head");
-    }
-    if (!head.opaque && !brace)
+    if (!head.opaque && !parts.braced)
         return not_supported_because(
             n, "dcl.enum", "an enum-specifier with no enumerator braces");
-    for (SyntaxElement c : braced) {
-        if (c.is(SyntaxKind::EnumeratorList)) {
-            for (SyntaxElement item : c.elements())
-                if (!item.is(PreprocessingOpOrPunc::Comma))
-                    head.enumerators.append(item);
-            continue;
-        }
-        if (c.is(PreprocessingOpOrPunc::Comma,
-                 PreprocessingOpOrPunc::RightBrace))
-            continue;
-        head.enumerators.append(c);
-    }
+    for (SyntaxElement enumerator : parts.enumerators)
+        head.enumerators.append(enumerator);
     return AnalysisResult::WellFormed;
 }
 
@@ -239,7 +171,7 @@ AnalysisResult SemanticAnalysis::enum_base(SyntaxRef n, EnumHeadMeaning &head)
     if (head.scoped)
         head.fixed = FundamentalType::Int;
     if (head.base) {
-        TypeSpecifierSeq seq = EnumBase(head.base).type_specifier_seq();
+        TypeSpecifierSeq seq = head.base.type_specifier_seq();
         if (head.base.size() != 2 || !seq)
             return not_supported_because(n, "dcl.enum",
                                          "an enum-base of an unexpected shape");
@@ -293,8 +225,7 @@ SemanticAnalysis::enum_declaration_scope(const EnumHeadMeaning &head,
         home = scope_of(defining_class);
     if (head.qualifier) {
         VTRY(previously, enumeration_previously_declared(
-                             NestedNameSpecifier(head.qualifier), head.name,
-                             head.name_at, home));
+                             head.qualifier, head.name, head.name_at, home));
     }
     return AnalysisResult::WellFormed;
 }

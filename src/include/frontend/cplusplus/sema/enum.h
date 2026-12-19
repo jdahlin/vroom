@@ -261,7 +261,7 @@ EnumerationDeclaration::publish(const EnumProperties &replacement) const
 }
 inline void EnumerationDeclaration::redeclare() const
 {
-    writer->entity_table.add_declaration(id, writer->current_declaration);
+    add_declaration(writer->current_declaration);
 }
 inline void
 EnumerationDeclaration::declare_linkage_in(Scope scope,
@@ -272,19 +272,17 @@ EnumerationDeclaration::declare_linkage_in(Scope scope,
         if (scope.within_unnamed_namespace())
             declare_linkage(Entity::Linkage::Internal);
     } else if (defining) {
-        declare_linkage(
-            writer->entity_table[writer->scope_of(defining)].linkage_of_name);
+        declare_linkage(defining.value().linkage_of_name());
     }
 }
 inline void EnumerationDeclaration::declare_in(Scope scope, SyntaxRef node,
                                                Optional<Declared> hider) const
 {
-    auto &entities = writer->entity_table;
-    entities.add_declaration(id, node);
+    add_declaration(node);
     if (hider)
-        entities.set(entities[hider.value()], &EntityDetails::hidden_type, id);
+        writer->declaration_of(hider.value()).declare_hidden_type(*this);
     else if (name())
-        entities.bind(scope, name(), id);
+        bind_in(scope);
 }
 
 } // namespace cplusplus::sema

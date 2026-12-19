@@ -42,6 +42,14 @@ inline PriorDeclaration Scope::prior_declaration(uint32_t name) const
     }
     return found;
 }
+inline Optional<Declared> Scope::hideable_type_name(uint32_t name) const
+{
+    const Optional<Declared> held = bound(name);
+    if (held && held->enclosing() == *this &&
+        held->names_class_or_enumeration() && !bound_by_using(name))
+        return held;
+    return {};
+}
 inline Optional<Declared> Scope::find(uint32_t name, LookupFilter filter) const
 {
     return current_analysis().declared_in(*this, name, filter);

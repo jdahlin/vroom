@@ -114,6 +114,105 @@ inline BinaryParts binary_of(SyntaxElement e)
     }
 }
 
+/*
+ * [dcl.enum]/1: the parts of an enum-specifier or opaque-enum-declaration,
+ * whichever way the parser nested them (the enum-head node, or its parts
+ * directly; an enumerator-list node, or the one enumerator):
+ *
+ *     enum-head: enum-key attribute-specifier-seq_opt enum-head-name_opt
+ *                enum-base_opt
+ *     enum-head-name: nested-name-specifier_opt identifier
+ *     enumerator-list: enumerator-definition
+ *                      enumerator-list , enumerator-definition
+ */
+struct EnumParts {
+    /* an opaque-enum-declaration: no enumerator-list */
+    bool opaque = false;
+    /* an enum-key of enum class or enum struct */
+    bool scoped = false;
+    /* the enum-head-name's identifier and nested-name-specifier, or none */
+    SyntaxElement identifier;
+    NestedNameSpecifier qualifier;
+    EnumBase base;
+    /* the attribute-specifiers of the head, in order */
+    OwnedArray<SyntaxElement> attributes;
+    /* the { of an enum-specifier (an opaque-enum-declaration has none) */
+    bool braced = false;
+    /* the enumerator-definitions, without their commas */
+    OwnedArray<SyntaxElement> enumerators;
+    /* a part of the head that is none of the above */
+    bool unexpected = false;
+};
+
+inline EnumParts enum_parts_of(SyntaxRef n)
+{
+    EnumParts parts;
+    parts.opaque = n.is(SyntaxKind::OpaqueEnumDeclaration);
+    OwnedArray<SyntaxElement> head;
+    bool headed = false;
+    for (SyntaxElement c : n.elements()) {
+        if (parts.braced) {
+            if (c.is(SyntaxKind::EnumeratorList)) {
+                for (SyntaxElement item : c.elements())
+                    if (!item.is(PreprocessingOpOrPunc::Comma))
+                        parts.enumerators.append(item);
+            } else if (!c.is(PreprocessingOpOrPunc::Comma,
+                             PreprocessingOpOrPunc::RightBrace)) {
+                parts.enumerators.append(c);
+            }
+            continue;
+        }
+        if (c.is(PreprocessingOpOrPunc::LeftBrace)) {
+            parts.braced = true;
+            continue;
+        }
+        /* an enum-head not followed by its { */
+        if (headed)
+            break;
+        if (EnumHead h = c.enum_head()) {
+            for (SyntaxElement part : h.elements())
+                head.append(part);
+            headed = true;
+            continue;
+        }
+        head.append(c);
+    }
+    for (SyntaxElement c : head) {
+        const bool keyword =
+            c.is_token() && c.keyword() == StandardKeyword::Enum;
+        const bool terminator =
+            parts.opaque && c.is(PreprocessingOpOrPunc::Semicolon);
+        if (keyword || terminator)
+            continue;
+        if (c.is(SyntaxKind::EnumKey)) {
+            parts.scoped = true;
+            continue;
+        }
+        if (c.is(SyntaxKind::EnumBase)) {
+            parts.base = EnumBase(c);
+            continue;
+        }
+        if (c.is_identifier()) {
+            parts.identifier = c;
+            continue;
+        }
+        if (EnumHeadName named = c.enum_head_name();
+            !parts.opaque && named && named.nested_name_specifier() &&
+            named.identifier()) {
+            parts.qualifier = named.nested_name_specifier();
+            parts.identifier = named.identifier();
+            continue;
+        }
+        if (c.is(SyntaxKind::AttributeSpecifierSeq,
+                 SyntaxKind::AttributeSpecifier, SyntaxKind::AlignmentSpecifier,
+                 SyntaxKind::GnuAttributeSpecifier))
+            parts.attributes.append(c);
+        else
+            parts.unexpected = true;
+    }
+    return parts;
+}
+
 } // namespace cplusplus
 
 #endif

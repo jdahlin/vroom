@@ -84,6 +84,11 @@ class Scope : public Node
     /* [basic.scope.hiding]/2: what NAME is in this scope as a type name,
        and what hides it */
     PriorDeclaration prior_declaration(uint32_t name) const;
+    /* [basic.scope.hiding]/2: the class or enumeration name of this scope
+       (declared in it, not through a using-declaration) that a variable,
+       data member, function or enumerator of the name declared in this
+       scope hides, in either order of the two declarations */
+    Optional<Declared> hideable_type_name(uint32_t name) const;
     /* what NAME is bound to in this scope itself, as the filter sees it
        (none if nothing; [basic.lookup]) */
     Optional<Declared> find(uint32_t name, LookupFilter filter) const;

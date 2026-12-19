@@ -763,19 +763,15 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     /* [basic.scope.hiding]/2: a class or enumeration name of the scope
        and a function template's name declared in it, in either order: the
        template's name hides it, as a function's does */
-    Optional<sema::Declared> hidden = {};
-    if (held && held->enclosing() == scope_at(outer) &&
-        held->names_class_or_enumeration() &&
-        !entity_table.bound_by_using(outer, name)) {
-        hidden = held;
+    const Optional<sema::Declared> hidden =
+        scope_at(outer).hideable_type_name(name);
+    if (hidden)
         held = {};
-    }
     if (!held) {
         held = declared_or_none(make_held_name(name, scope_at(outer)));
         entity_table.bind(outer, name, held.value());
         if (hidden)
-            entity_table.set(entity_table[held], &EntityDetails::hidden_type,
-                             hidden->index());
+            declaration_of(held.value()).declare_hidden_type(hidden.value());
     }
     record.name = index_of(held);
     bool overload = (!local.empty() || !functions.empty()) && own &&

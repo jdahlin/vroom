@@ -38,6 +38,7 @@ class DependentWritten;
 class DependentWrittenDeclaration;
 class Enumeration;
 class EnumerationDeclaration;
+class EnumeratorDeclaration;
 class EnumerationDefinition;
 class Enumerator;
 class Field;
@@ -208,6 +209,12 @@ template <typename Handle> class Declaring : public Handle
     void declare_access(Access declared) const;
     void declare_linkage(Entity::Linkage declared) const;
     void define() const;
+    /* one more declaration of it, at NODE */
+    void add_declaration(SyntaxRef node) const;
+    /* its name bound in SCOPE (the scope's one binding of the name) */
+    void bind_in(Scope scope) const;
+    /* [basic.scope.hiding]/2: the class or enumeration name it hides */
+    void declare_hidden_type(Declared hidden) const;
 
   protected:
     Declaring(SemanticAnalysis &context, EntityIndex made)
@@ -249,10 +256,7 @@ class DeclaredDeclaration : public Declaring<Declared>
     void declare_automatic(bool automatic) const;
     /* [dcl.link]/5 */
     void declare_c_language_linkage() const;
-    /* one more declaration of it, at NODE */
-    void add_declaration(SyntaxRef node) const;
-    /* its name bound in SCOPE (the scope's one binding of the name) */
-    void bind_in(Scope scope) const;
+    using Declaring::declare_hidden_type;
 
   private:
     friend class cplusplus::SemanticAnalysis;

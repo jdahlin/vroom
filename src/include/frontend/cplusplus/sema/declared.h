@@ -146,6 +146,22 @@ template <typename Handle> inline void Declaring<Handle>::define() const
 {
     this->record().defined = true;
 }
+template <typename Handle>
+inline void Declaring<Handle>::add_declaration(SyntaxRef node) const
+{
+    writer->entity_table.add_declaration(this->id, node);
+}
+template <typename Handle>
+inline void Declaring<Handle>::bind_in(Scope scope) const
+{
+    writer->entity_table.bind(scope.index(), this->name(), this->id);
+}
+template <typename Handle>
+inline void Declaring<Handle>::declare_hidden_type(Declared hidden) const
+{
+    writer->entity_table.set(this->record(), &EntityDetails::hidden_type,
+                             hidden.index());
+}
 
 inline void
 DeclaredDeclaration::declare_held_because(const char *subclause) const
@@ -194,14 +210,6 @@ inline void DeclaredDeclaration::declare_automatic(bool automatic) const
 inline void DeclaredDeclaration::declare_c_language_linkage() const
 {
     writer->entity_table.give_c_linkage(id);
-}
-inline void DeclaredDeclaration::add_declaration(SyntaxRef node) const
-{
-    writer->entity_table.add_declaration(id, node);
-}
-inline void DeclaredDeclaration::bind_in(Scope scope) const
-{
-    writer->entity_table.bind(scope.index(), name(), id);
 }
 inline void DeclaredDeclaration::declare_held_by_template() const
 {

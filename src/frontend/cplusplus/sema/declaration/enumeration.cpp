@@ -232,22 +232,21 @@ EnumerationDefinition::make_enumerator(uint32_t name,
                                        const EnumeratorValue &value,
                                        Optional<Declared> hidden) const
 {
-    auto &entities = analysis.entity_table;
-    Enumerator made = analysis.enumerator_of(entities.make(
-        Entity::Kind::Enumerator, name, enumeration.enumerator_home()));
-    Entity &y = entities[made];
-    y.type = QualifiedType::make(analysis.type_table.fundamental(value.type),
-                                 cv_none);
-    y.value = integer_wrap(analysis.tokens.files.behavior, value.type,
-                           static_cast<common::UInt128>(value.value));
-    y.usable = Constness::Constant;
+    EnumeratorDeclaration made =
+        analysis.new_enumerator(name, enumeration.enumerator_home());
+    made.declare_type(QualifiedType::make(
+        analysis.type_table.fundamental(value.type), cv_none));
+    Constness usable = Constness::Constant;
     if (value.unknown)
-        y.usable = Constness::Unknown;
-    y.defined = true;
-    y.access = enumeration.access();
+        usable = Constness::Unknown;
+    made.declare_value(integer_wrap(analysis.tokens.files.behavior, value.type,
+                                    static_cast<common::UInt128>(value.value)),
+                       usable);
+    made.define();
+    made.declare_access(enumeration.access());
     if (hidden)
-        entities.set(y, &EntityDetails::hidden_type, hidden->index());
-    entities.add_declaration(made, analysis.current_declaration);
+        made.declare_hidden_type(hidden.value());
+    made.add_declaration(analysis.current_declaration);
     /* [basic.scope.pdecl]/5: "The point of declaration for an enumerator is
        immediately after its enumerator-definition."  [dcl.enum]/11: an
        unscoped enumerator is declared in the scope that contains the
@@ -255,8 +254,8 @@ EnumerationDefinition::make_enumerator(uint32_t name,
        [expr.prim.id.qual]/4: an unscoped enumerator is also named by a
        qualified-id of its enumeration */
     if (!enumeration.scoped())
-        entities.bind(enumeration.enumerator_home(), name, made);
-    entities.bind(enumeration.index(), name, made);
+        made.bind_in(enumeration.enumerator_home());
+    made.bind_in(enumeration.scope());
     return made;
 }
 
@@ -280,17 +279,17 @@ AnalysisResult EnumerationDefinition::declare(SyntaxRef n, TokenIndex at,
 void EnumerationDefinition::type_enumerators() const
 {
     for (Enumerator enumerator : declared)
-        analysis.entity_table[enumerator].type = enumeration.type();
+        analysis.declaring(enumerator).declare_type(enumeration.type());
 }
 
 void EnumerationDefinition::wrap_value(Enumerator enumerator,
                                        FundamentalType into) const
 {
     const ImplementationDefinedBehavior &b = analysis.tokens.files.behavior;
-    Entity &constant = analysis.entity_table[enumerator];
     common::Int128 value = integer_value(
-        b, analysis.fundamental_of(constant.type), constant.value);
-    constant.value = integer_wrap(b, into, static_cast<common::UInt128>(value));
+        b, analysis.fundamental_of(enumerator.type()), enumerator.value());
+    analysis.declaring(enumerator)
+        .wrap_value(integer_wrap(b, into, static_cast<common::UInt128>(value)));
 }
 
 /* [dcl.enum]/7: "If the underlying type is not fixed, the type of each
