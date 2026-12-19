@@ -551,86 +551,13 @@ SemanticAnalysis::enumerator_syntax(SyntaxRef n, SyntaxElement definition)
  * converted constant expression of it, which the definition checks), its
  * value and the type it has.
  */
-Analysed<sema::EnumeratorValue>
+Analysed<IntegralConstant>
 SemanticAnalysis::enumerator_initializer(SyntaxRef n, SyntaxElement init,
                                          Optional<FundamentalType> fixed)
 {
-    const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    ExpressionMeaning m;
-    AnalysisResult r = expression(init, m);
-    if (r != AnalysisResult::WellFormed)
-        return r;
-    r = operand_value(node_of(init), m);
-    if (r != AnalysisResult::WellFormed)
-        return r;
-    /* "If the expression has unscoped enumeration type, the enumerator has
-       the underlying type of that enumeration type" */
-    /* [conv]/5, [expr.const]/8 of C++14: an expression of class type where an
-       integral constant expression is required is contextually implicitly
-       converted to an integral or unscoped enumeration type (a converted
-       constant expression of a fixed underlying type takes the same
-       user-defined conversion) */
-    if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
-        /* [expr.const]/10: a converted constant expression of the fixed
-           underlying type is implicitly converted to it: the conversion
-           function [over.match.conv] chooses for that type, among all
-           of them */
-        bool converted = false;
-        if (fixed) {
-            if (const AnalysisResult c =
-                    conversion_function_call(
-                        n, m,
-                        QualifiedType::make(type_table.fundamental(*fixed),
-                                            cv_none),
-                        false)
-                        .into(converted);
-                c != AnalysisResult::WellFormed)
-                return c;
-        }
-        if (!converted) {
-            r = switch_class_condition(n, m);
-            if (r != AnalysisResult::WellFormed)
-                return r;
-        }
-    }
-    /* [dcl.enum]/6: the enumeration is incomplete in its own enumerator-list
-       unless its underlying type is fixed */
-    if (auto own = as_enumeration(m.type); own && own->known_incomplete())
-        return ill_formed_at_token(first_token(init),
-                                   "an expression of an incomplete "
-                                   "enumeration type is no integral constant "
-                                   "expression",
-                                   "dcl.enum");
-    if (enumeration_of(m.type) && unscoped_enumeration(m.type))
-        enumeration_as_underlying(m);
-    if (!is_integral(m.type)) {
-        Type::Kind kind = type_table[m.type.unqualified()].kind;
-        if (kind == Type::Kind::Dependent ||
-            kind == Type::Kind::TemplateParameter ||
-            kind == Type::Kind::Placeholder ||
-            kind == Type::Kind::PackExpansion || kind == Type::Kind::None ||
-            (kind == Type::Kind::Enumeration && !scoped_enumeration(m.type)))
-            return not_supported_because(
-                n, "dcl.enum",
-                "an enumerator value of a dependent type or of an "
-                "enumeration with no known underlying type");
-        /* (a scoped enumeration's value converts to no integer type
-           implicitly, [conv.integral]/1) */
-        return ill_formed_at_token(first_token(init),
-                                   "the constant-expression shall be an "
-                                   "integral constant expression",
-                                   "dcl.enum");
-    }
-    bool constant = false;
-    r = integral_constant_expression(n, m, constant);
-    if (r != AnalysisResult::WellFormed)
-        return r;
-    fold_reinterpreted_integer(m, constant);
-    if (!constant)
-        return not_a_constant_expression(n);
-    const FundamentalType type = fundamental_of(m.type);
-    return sema::EnumeratorValue{.value = integer_value(b, type, m.value),
-                                 .type = type};
+    if (fixed)
+        return converted_constant_expression(n, init, *fixed);
+    return integral_constant_expression(n, init);
 }
 
 /*
@@ -647,7 +574,7 @@ SemanticAnalysis::enumerator_value(SyntaxRef n,
     if (!syntax.initializer)
         return definition.next_value(syntax.at);
     const SyntaxElement initializer = syntax.initializer.value();
-    const Analysed<sema::EnumeratorValue> given =
+    const Analysed<IntegralConstant> given =
         enumerator_initializer(n, initializer, definition.fixed_underlying());
     if (given.result() == AnalysisResult::Unsupported)
         return definition.unknown_value();

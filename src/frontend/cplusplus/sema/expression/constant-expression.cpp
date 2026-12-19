@@ -292,6 +292,86 @@ AnalysisResult SemanticAnalysis::integral_constant_expression(
 }
 
 /*
+ * [expr.const]/8, [expr.const]/10: the operand of an integral or converted
+ * constant expression written as init, its value and type.  A class type's
+ * operand is "contextually implicitly converted" ([conv]/5, [expr.const]/8
+ * of C++14): by the conversion function [over.match.conv] chooses for the
+ * fixed type to, else by a switch condition's ([stmt.switch]/2).  An
+ * enumeration still incomplete (an enumerator-list of an enumeration with
+ * no fixed type, [dcl.enum]/6) is no integral constant expression.
+ */
+Analysed<IntegralConstant>
+SemanticAnalysis::integral_constant_operand(SyntaxRef at, SyntaxElement init,
+                                            Optional<FundamentalType> to)
+{
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
+    ExpressionMeaning m;
+    VTRY(r, expression(init, m));
+    VTRY_SET(r, operand_value(node_of(init), m));
+    if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
+        Analysed<bool> converted = false;
+        if (to)
+            converted = conversion_function_call(
+                at, m,
+                QualifiedType::make(type_table.fundamental(*to), cv_none),
+                false);
+        if (converted.result() != AnalysisResult::WellFormed)
+            return converted.result();
+        if (!converted.value()) {
+            VTRY_SET(r, switch_class_condition(at, m));
+        }
+    }
+    if (auto own = as_enumeration(m.type); own && own->known_incomplete())
+        return ill_formed_at_token(first_token(init),
+                                   "an expression of an incomplete "
+                                   "enumeration type is no integral constant "
+                                   "expression",
+                                   "dcl.enum");
+    /* "If the expression has unscoped enumeration type, the enumerator has
+       the underlying type of that enumeration type" ([dcl.enum]/5) */
+    if (enumeration_of(m.type) && unscoped_enumeration(m.type))
+        enumeration_as_underlying(m);
+    if (!is_integral(m.type)) {
+        Type::Kind kind = type_table[m.type.unqualified()].kind;
+        if (kind == Type::Kind::Dependent ||
+            kind == Type::Kind::TemplateParameter ||
+            kind == Type::Kind::Placeholder ||
+            kind == Type::Kind::PackExpansion || kind == Type::Kind::None ||
+            (kind == Type::Kind::Enumeration && !scoped_enumeration(m.type)))
+            return not_supported_because(
+                at, "dcl.enum",
+                "an enumerator value of a dependent type or of an "
+                "enumeration with no known underlying type");
+        /* (a scoped enumeration's value converts to no integer type
+           implicitly, [conv.integral]/1) */
+        return ill_formed_at_token(first_token(init),
+                                   "the constant-expression shall be an "
+                                   "integral constant expression",
+                                   "dcl.enum");
+    }
+    bool constant = false;
+    VTRY_SET(r, integral_constant_expression(at, m, constant));
+    fold_reinterpreted_integer(m, constant);
+    if (!constant)
+        return not_a_constant_expression(at);
+    const FundamentalType type = fundamental_of(m.type);
+    return IntegralConstant{.value = integer_value(b, type, m.value),
+                            .type = type};
+}
+
+Analysed<IntegralConstant>
+SemanticAnalysis::integral_constant_expression(SyntaxRef at, SyntaxElement init)
+{
+    return integral_constant_operand(at, init, {});
+}
+
+Analysed<IntegralConstant> SemanticAnalysis::converted_constant_expression(
+    SyntaxRef at, SyntaxElement init, FundamentalType to)
+{
+    return integral_constant_operand(at, init, to);
+}
+
+/*
  * [expr.const]/10: "A converted constant expression of type T is an
  * expression, implicitly converted to type T, where the converted
  * expression is a constant expression and the implicit conversion sequence

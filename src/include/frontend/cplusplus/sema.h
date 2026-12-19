@@ -2128,6 +2128,12 @@ struct DeclaredName {
 
 /* ---- values of constant expressions (constant-expression.cpp) ---- */
 
+/* an integral constant expression's value and the integer type it has */
+struct IntegralConstant {
+    common::Int128 value = 0;
+    FundamentalType type = FundamentalType::Int;
+};
+
 struct ConstantValue {
     /* [expr.const]/11: the value a constant expression's evaluation gives, as
        the evaluator of the semantic tree (expression/constant-evaluation.cpp)
@@ -7313,6 +7319,22 @@ class SemanticAnalysis
     AnalysisResult integral_constant_expression(SyntaxRef at,
                                                 ExpressionMeaning &m,
                                                 bool &constant);
+    /* [expr.const]/8: the integral constant expression the syntax init is:
+       its operand (a class type's by the conversion function of
+       [stmt.switch]/2's contextual conversion), checked, its value */
+    Analysed<IntegralConstant> integral_constant_expression(SyntaxRef at,
+                                                            SyntaxElement init);
+    /* [expr.const]/10: the same with a fixed type to (a class type's
+       operand by the conversion function [over.match.conv] chooses for
+       it); the value is converted, narrowing checked, by the caller that
+       knows the type's enumeration */
+    Analysed<IntegralConstant>
+    converted_constant_expression(SyntaxRef at, SyntaxElement init,
+                                  FundamentalType to);
+    /* ... their operand: the class conversion, the type, the value */
+    Analysed<IntegralConstant>
+    integral_constant_operand(SyntaxRef at, SyntaxElement init,
+                              Optional<FundamentalType> to);
     /* [expr.const]/10, of the integer type to: m converted to it */
     AnalysisResult converted_constant_expression(SyntaxRef at,
                                                  ExpressionMeaning &m,
@@ -8426,7 +8448,7 @@ class SemanticAnalysis
                                    sema::Enumeration enumeration);
     Analysed<EnumeratorSyntax> enumerator_syntax(SyntaxRef n,
                                                  SyntaxElement definition);
-    Analysed<sema::EnumeratorValue>
+    Analysed<IntegralConstant>
     enumerator_initializer(SyntaxRef n, SyntaxElement init,
                            Optional<FundamentalType> fixed);
     Analysed<sema::EnumeratorValue>
