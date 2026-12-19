@@ -1688,6 +1688,15 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
     if (member.is(SyntaxKind::OperatorFunctionId)) {
         OperatorFunctionId id = member.operator_function_id();
         SyntaxElement symbol = id.symbol();
+        /* e.operator co_await: dt <expression> on aw */
+        if (symbol.is(StandardKeyword::CoAwait)) {
+            member_access();
+            if (!expression_of_written(access.object()))
+                return written_form(false);
+            enc.write(Terminal::OnOperatorFunctionId);
+            enc.write(ItaniumOperator::AwCoAwait);
+            return written_form(true);
+        }
         if (id.is_array_form() ||
             symbol.is(PreprocessingOpOrPunc::LeftParenthesis) ||
             symbol.is(PreprocessingOpOrPunc::LeftBracket))
