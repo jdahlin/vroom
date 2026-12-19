@@ -620,12 +620,12 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         aggregate_object = enclosing;
         return ok;
     }
-    EntityIndex complete = list_complete;
+    Optional<sema::Class> complete = list_complete;
     uint64_t at_offset = list_offset;
     list_complete = {};
     list_offset = 0;
     if (!complete) {
-        complete = k.entity;
+        complete = a.class_of(k.entity);
         at_offset = 0;
     }
     uint32_t i = 0;
@@ -668,7 +668,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         built_element(member.type, at.at);
     }
     if (c.details().dynamic &&
-        !constant_table_pointer(x, a.class_of(k.entity), a.class_of(complete),
+        !constant_table_pointer(x, a.class_of(k.entity), complete.value(),
                                 at_offset))
         return false;
     aggregate_object = enclosing;

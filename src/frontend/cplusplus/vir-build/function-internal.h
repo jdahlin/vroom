@@ -752,7 +752,7 @@ class Emitter
     Value aggregate_object;
     /* the complete object whose base subobject the next list is, and the
        subobject's offset in it; no entity: a complete object's */
-    EntityIndex list_complete;
+    Optional<sema::Class> list_complete;
     uint64_t list_offset = 0;
     /* ... and an array's element count (ArrayCount nodes), an i64 */
     Value array_count;
