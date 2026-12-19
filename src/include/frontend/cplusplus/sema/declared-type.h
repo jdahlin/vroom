@@ -164,6 +164,8 @@ class Declared : public Node
     bool names_type() const;
     /* the enumeration it is, none for any other entity */
     Optional<Enumeration> as_enumeration() const;
+    /* the enumerator it is, none for any other entity */
+    Optional<Enumerator> as_enumerator() const;
     /* a declaration analysis did not follow holds the name */
     bool unanalysed() const;
     /* [basic.scope.hiding]/2: a variable, data member, function (a function
@@ -272,6 +274,11 @@ class NameBinding
     {
         return using_introduced;
     }
+    /* [class.access.base]/5: whether the binding, named in the class naming
+       (the class it is bound in when none), is accessible here;
+       reachable_in is the base another path found it in ([impl.clang]) */
+    bool accessible_from(Optional<Class> naming,
+                         Optional<Scope> reachable_in = {}) const;
 
   private:
     Scope home;

@@ -232,6 +232,17 @@ inline Optional<Enumeration> Declared::as_enumeration() const
     return current_analysis().as_enumeration(id);
 }
 
+inline Optional<Enumerator> Declared::as_enumerator() const
+{
+    return current_analysis().as_enumerator(id);
+}
+inline Optional<Enumeration> Scope::as_enumeration() const
+{
+    if (is_global())
+        return {};
+    return declared().as_enumeration();
+}
+
 inline const EnumProperties &Enumeration::properties() const
 {
     const SemanticAnalysis &analysis = current_analysis();

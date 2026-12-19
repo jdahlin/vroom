@@ -3127,6 +3127,7 @@ class SemanticAnalysis
     SemanticAnalysis &operator=(const SemanticAnalysis &) = delete;
     /* the per-subclause analyses read the rest of the analysis (as clang's
        SemaBase classes read Sema) */
+    friend class sema::NameBinding;
     friend class sema::Enumeration;
     friend class sema::EnumerationDeclaration;
     friend class sema::EnumerationDefinition;
@@ -5386,6 +5387,20 @@ class SemanticAnalysis
        introduced into the declaration's scope */
     AnalysisResult using_enumerator(UsingDeclarator n, TokenIndex t,
                                     sema::Enumerator e);
+    /* what a using-declarator that names an enumerator comes to, by what its
+       nested-name-specifier nominates, the edition and whether a class is
+       being defined ([namespace.udecl]/3, /8, [enum.udecl], P1099R5) */
+    enum class EnumeratorUse : uint8_t {
+        /* the rules of every other member decide */
+        Generic,
+        /* introduced into the scope of the declaration */
+        Introduce,
+        /* the same, with clang's warning that it is a C++20 extension */
+        IntroduceAsExtension,
+        /* ill-formed: a class member's name at namespace or block scope */
+        ClassMemberOutsideClass,
+    };
+    EnumeratorUse enumerator_use(sema::Scope nominated);
     AnalysisResult using_join_chains(UsingDeclarator n, TokenIndex t,
                                      sema::Scope c, uint32_t name,
                                      sema::Function head, sema::Function e);
@@ -8416,11 +8431,6 @@ class SemanticAnalysis
     /* [dcl.enum]: an enumerator named by an id-expression */
     AnalysisResult enumerator_value(TokenIndex t, sema::Enumerator e,
                                     ExpressionMeaning &m, FoundAs found_as);
-    /* [class.access.base]/5: whether the binding lookup selected, named in
-       class naming (its own class when none), is accessible here */
-    bool binding_accessible(const sema::NameBinding &binding,
-                            Optional<sema::Class> naming,
-                            Optional<sema::Scope> reachable_in = {}) const;
     /* [dcl.type.elab]: class-key identifier, the class's type */
     AnalysisResult elaborated_type_specifier(ElaboratedTypeSpecifier n,
                                              TypeIndex &type);

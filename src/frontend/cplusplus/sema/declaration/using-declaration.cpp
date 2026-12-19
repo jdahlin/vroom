@@ -320,8 +320,8 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
     QualifiedType type;
     VTRY(r, conversion_type(id, type));
     bool ambiguous = false;
-    if (!defining_class || is_namespace(declared_or_none(q.entity)) ||
-        entity_table[q.entity].kind != Entity::Kind::ClassType ||
+    if (!defining_class || q.entity.namespace_scope() ||
+        !q.entity.class_scope() ||
         !base_step(defining_class, q.entity.to_class(), ambiguous))
         return not_supported_because(
             n, "namespace.udecl",
@@ -486,6 +486,48 @@ AnalysisResult SemanticAnalysis::introduce_using(SyntaxRef n, sema::Scope scope,
     return AnalysisResult::WellFormed;
 }
 
+/*
+ * [namespace.udecl]/3: "In a using-declaration used as a member-declaration,
+ * each using-declarator shall either name an enumerator or have a
+ * nested-name-specifier naming a base class of the class being defined", /8
+ * (before C++20) "A using-declaration that names a class member shall be a
+ * member-declaration" with no exception for an enumerator, and from C++20
+ * [enum.udecl] and P1099R5: an enumerator is named through its enumeration
+ * (and, in a class, "a base class's enumeration" is allowed earlier by
+ * [impl.clang]: clang's C++20 extension warning).
+ */
+SemanticAnalysis::EnumeratorUse
+SemanticAnalysis::enumerator_use(sema::Scope nominated)
+{
+    const bool cxx20 =
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus20;
+    if (const Optional<sema::Enumeration> enumeration =
+            nominated.as_enumeration()) {
+        const sema::Scope home = enumeration->enclosing();
+        if (cxx20)
+            return EnumeratorUse::Introduce;
+        if (defining_class) {
+            /* [ext:clang_later_edition_features] the enumeration of a base
+               of the class being defined */
+            if (home.class_scope() && home != scope_of(defining_class) &&
+                derived_from(defining_class.value(), home.to_class()))
+                return EnumeratorUse::Introduce;
+            return EnumeratorUse::Generic;
+        }
+        if (home.class_scope())
+            return EnumeratorUse::ClassMemberOutsideClass;
+        return EnumeratorUse::IntroduceAsExtension;
+    }
+    if (!cxx20)
+        return EnumeratorUse::Generic;
+    /* the enumerator of a namespace's, or (outside a class definition) of a
+       class's, member */
+    if ((nominated.namespace_scope() && defining_class) ||
+        (nominated.class_scope() && !defining_class))
+        return EnumeratorUse::Introduce;
+    return EnumeratorUse::Generic;
+}
+
 /* [namespace.udecl]/1: the using-declarator at t names the enumerator e, in
    the scope of the declaration (the class being defined, or the current
    one) */
@@ -526,18 +568,17 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
     {
         VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
         uint32_t name = tokens.identifier(first_element(n.elements(2)).token());
-        if (is_namespace(declared_or_none(current_scope)))
+        if (current_scope.namespace_scope())
             using_sites.append(
                 {.name = name,
                  .location =
                      tokens[first_element(n.elements(2)).token()].location});
         LookupResult found;
         bool definite = false;
-        if (!q.entity.is_global() && is_namespace(declared_or_none(q.entity))) {
+        if (!q.entity.is_global() && q.entity.namespace_scope()) {
             found = lookup_in_namespace(q.entity, name, LookupFilter::Any);
             definite = true;
-        } else if (!q.entity.is_global() &&
-                   entity_table[q.entity].kind == Entity::Kind::ClassType &&
+        } else if (!q.entity.is_global() && q.entity.class_scope() &&
                    entity_table[q.entity].details().size &&
                    !depends_on_template_parameter(
                        entity_table[q.entity].type)) {
@@ -564,13 +605,10 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
                 n, "namespace.udecl",
                 "an instantiated using typename naming nothing, whose "
                 "attributes (using_if_exists) are not seen");
-        class_member = !q.entity.is_global() &&
-                       !is_namespace(declared_or_none(q.entity)) &&
-                       entity_table[q.entity].kind == Entity::Kind::ClassType;
+        class_member = q.entity.class_scope();
         if (found.entity && !q.entity.is_global() &&
-            is_namespace(declared_or_none(q.entity)) &&
-            (entity_table[found.entity].kind == Entity::Kind::ClassType ||
-             entity_table[found.entity].kind == Entity::Kind::Enumeration))
+            q.entity.namespace_scope() &&
+            found.entity->names_class_or_enumeration())
             imported = found.entity;
     }
     VTRY(r, typename_type(n, type, cv));
@@ -651,12 +689,12 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     }
     VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
     uint32_t name = tokens.identifier(t);
-    if (is_namespace(declared_or_none(current_scope)))
+    if (current_scope.namespace_scope())
         using_sites.append({.name = name, .location = tokens[t].location});
     /* [class.qual]/2: the name of the class in its own scope names its
        constructors: [namespace.udecl]/3 inheriting constructors */
-    if (defining_class && !is_namespace(declared_or_none(q.entity)) &&
-        entity_table[q.entity].kind == Entity::Kind::ClassType) {
+    if (defining_class && !q.entity.namespace_scope() &&
+        q.entity.class_scope()) {
         if (name == entity_table[q.entity].name)
             return inheriting_using(n, t, q.entity.to_class());
         /* [class.qual]/2.2: "in a using-declarator of a using-declaration
@@ -704,9 +742,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        ([impl.clang] "dependent using declaration resolved to type without
        'typename'") */
     if (instantiation_depth && found.entity && !found.ambiguous &&
-        (entity_table[found.entity].kind == Entity::Kind::TypedefName ||
-         entity_table[found.entity].kind == Entity::Kind::ClassType ||
-         entity_table[found.entity].kind == Entity::Kind::Enumeration)) {
+        found.entity->names_type()) {
         SyntaxRef qualifier = n.nested_name_specifier();
         bool bound = false;
         for (TokenIndex u = qualifier.first_token(); u < qualifier.end_token();
@@ -737,8 +773,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        by its entity as a function template's is) is a synonym for it
        here: the same entity bound in this scope */
     if (found.unknown && !found.ambiguous && held && !defining_class &&
-        is_namespace(declared_or_none(q.entity)) &&
-        !function_template_of(held) &&
+        q.entity.namespace_scope() && !function_template_of(held) &&
         (class_template_of(held) || alias_template_of(held) ||
          variable_template_of(held))) {
         Optional<sema::Declared> prior = find_declared(current_scope, name);
@@ -766,8 +801,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        named in a class is a synonym for it in the class (LLVM's
        TrailingObjects: using ParentType::OverloadToken) */
     if (found.unknown && !found.ambiguous && held && defining_class &&
-        !is_namespace(declared_or_none(q.entity)) &&
-        entity_table[q.entity].kind == Entity::Kind::ClassType &&
+        !q.entity.namespace_scope() && q.entity.class_scope() &&
         !function_template_of(held) &&
         (class_template_of(held) || alias_template_of(held))) {
         bool amb = false;
@@ -802,8 +836,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     }
     bool class_base_template_using = false;
     if (found.unknown && !found.ambiguous && held && defining_class &&
-        !is_namespace(declared_or_none(q.entity)) &&
-        entity_table[q.entity].kind == Entity::Kind::ClassType &&
+        !q.entity.namespace_scope() && q.entity.class_scope() &&
         member_function_template_of(held)) {
         bool amb = false;
         if (base_step((scope_of(defining_class)).as_class(),
@@ -811,7 +844,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             class_base_template_using = true;
     }
     if (found.unknown && !found.ambiguous && held &&
-        ((!defining_class && is_namespace(declared_or_none(q.entity)) &&
+        ((!defining_class && q.entity.namespace_scope() &&
           function_template_of(held)) ||
          class_base_template_using)) {
         sema::Scope scope = current_scope;
@@ -934,7 +967,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         used(t, held);
         return AnalysisResult::WellFormed;
     }
-    if (found.unknown && is_namespace(declared_or_none(q.entity)) &&
+    if (found.unknown && q.entity.namespace_scope() &&
         entity_table[current_scope].kind != Entity::Kind::ClassType &&
         !strcmp(found.unknown_because, "namespace.udir")) {
         /* [namespace.udecl]/1, [namespace.udir]/6: the functions of
@@ -976,9 +1009,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         return AnalysisResult::WellFormed;
     /* [namespace.udecl], [class.member.lookup]: a class's members are all
        declared, so a name it does not have is none */
-    if (!found.ambiguous && !found.entity &&
-        !is_namespace(declared_or_none(q.entity)) &&
-        entity_table[q.entity].kind == Entity::Kind::ClassType)
+    if (!found.ambiguous && !found.entity && !q.entity.namespace_scope() &&
+        q.entity.class_scope())
         return ill_formed(n, "a using-declarator names no member of the class",
                           "namespace.udecl");
     /* the declarations found in more than one namespace, or none (which
@@ -998,70 +1030,44 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                           "namespace.udecl");
     const sema::Declared e = found.entity.value();
     Entity::Kind kind = entity_table[e].kind;
-    bool names_class_member =
-        !is_namespace(declared_or_none(q.entity)) &&
-        entity_table[q.entity].kind == Entity::Kind::ClassType;
-    /* [namespace.udecl]/17: "all members of the set of introduced
-       declarations shall be accessible": the binding lookup selected, named
-       in the class before the :: ([class.access.base]/5) */
-    if (names_class_member && kind == Entity::Kind::Enumerator &&
-        found.bound_in && found.bound_in->class_scope()) {
-        const Optional<sema::NameBinding> binding =
-            found.bound_in->binding(entity_table[e].name);
-        if (binding && !binding_accessible(*binding, q.entity.as_class(),
-                                           found.reachable_in)) {
-            VTRY(denied,
-                 access_error(t,
-                              "a using-declarator shall name only members "
-                              "that are accessible",
-                              "namespace.udecl"));
+    const bool names_class_member = q.entity.class_scope();
+    if (const Optional<sema::Enumerator> enumerator = e.as_enumerator()) {
+        /* [namespace.udecl]/17: "all members of the set of introduced
+           declarations shall be accessible": the binding lookup selected,
+           named in the class before the :: ([class.access.base]/5) */
+        if (names_class_member && found.bound_in &&
+            found.bound_in->class_scope()) {
+            const Optional<sema::NameBinding> binding =
+                found.bound_in->binding(enumerator->name());
+            if (binding && !binding->accessible_from(q.entity.to_class(),
+                                                     found.reachable_in)) {
+                VTRY(denied,
+                     access_error(t,
+                                  "a using-declarator shall name only members "
+                                  "that are accessible",
+                                  "namespace.udecl"));
+            }
+        }
+        switch (enumerator_use(q.entity)) {
+        case EnumeratorUse::Introduce:
+            return using_enumerator(n, t, *enumerator);
+        case EnumeratorUse::IntroduceAsExtension: {
+            /* [ext:clang_later_edition_features] */
+            VTRY(ext, recoverable_extension_used(
+                          DiagnosticId::SemaUsingScopedEnumerator, t));
+            return using_enumerator(n, t, *enumerator);
+        }
+        case EnumeratorUse::ClassMemberOutsideClass:
+            /* [namespace.udecl]/8 (before C++20) */
+            return ill_formed(n,
+                              "a using-declaration at namespace or block "
+                              "scope cannot refer to a class member",
+                              "namespace.udecl");
+        case EnumeratorUse::Generic:
+            break;
         }
     }
-    /* ([ext:clang_later_edition_features] before C++20 too, in a class
-       whose base declares the enumeration: clang's "a C++20 extension") */
-    bool base_enumeration =
-        !is_namespace(declared_or_none(q.entity)) && defining_class &&
-        entity_table[q.entity].kind == Entity::Kind::Enumeration &&
-        entity_table[entity_table[q.entity].enclosing].kind ==
-            Entity::Kind::ClassType &&
-        entity_table[q.entity].enclosing != scope_of(defining_class) &&
-        derived_from(defining_class.value(),
-                     entity_table[q.entity].enclosing.to_class());
-    if (!is_namespace(declared_or_none(q.entity)) &&
-        entity_table[q.entity].kind == Entity::Kind::Enumeration &&
-        kind == Entity::Kind::Enumerator && !found.ambiguous &&
-        (tokens.files.behavior.edition >= StandardEdition::Cplusplus20 ||
-         base_enumeration)) {
-        /* [namespace.udecl]/3, [enum.udecl]: "each using-declarator shall
-           either name an enumerator" (C++20: through its enumeration), the
-           name introduced in the scope the declaration is in */
-        return using_enumerator(n, t, enumerator_of(e));
-    }
-    /* [namespace.udecl]/8: an enumerator of a member enumeration is a
-       class member, named outside a class definition */
-    if (!is_namespace(declared_or_none(q.entity)) && !names_class_member &&
-        !defining_class &&
-        entity_table[q.entity].kind == Entity::Kind::Enumeration &&
-        !is_namespace(declared_or_none(entity_table[q.entity].enclosing)) &&
-        entity_table[entity_table[q.entity].enclosing].kind ==
-            Entity::Kind::ClassType &&
-        tokens.files.behavior.edition < StandardEdition::Cplusplus20)
-        return ill_formed(n,
-                          "a using-declaration at namespace or block scope "
-                          "cannot refer to a class member",
-                          "namespace.udecl");
-    /* [ext:clang_later_edition_features] an enumerator named through its
-       scoped enumeration, before C++20: clang's extension warning */
-    if (!is_namespace(declared_or_none(q.entity)) && !names_class_member &&
-        !defining_class &&
-        entity_table[q.entity].kind == Entity::Kind::Enumeration &&
-        kind == Entity::Kind::Enumerator && !found.ambiguous &&
-        tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
-        VTRY(ext, recoverable_extension_used(
-                      DiagnosticId::SemaUsingScopedEnumerator, t));
-        return using_enumerator(n, t, enumerator_of(e));
-    }
-    if (!is_namespace(declared_or_none(q.entity)) && !names_class_member)
+    if (q.entity.as_enumeration())
         /* an enumerator named through its enumeration (C++20) */
         return not_supported_because(
             n, "namespace.udecl",
@@ -1072,17 +1078,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            member-declaration, each using-declarator shall either name an
            enumerator or have a nested-name-specifier naming a base class
            of the class being defined." */
-        /* (an enumerator of a namespace's enumeration: C++20) */
-        /* (C++20: an enumerator, P1099R5's [namespace.udecl]/3) */
-        if (is_namespace(declared_or_none(q.entity)) &&
-            kind == Entity::Kind::Enumerator &&
-            tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
-            return using_enumerator(n, t, enumerator_of(e));
-        if (is_namespace(declared_or_none(q.entity)) &&
-            kind == Entity::Kind::None)
+        if (q.entity.namespace_scope() && kind == Entity::Kind::None)
             return not_supported_because(n, "namespace.udecl",
                                          "a held name in a class using");
-        if (is_namespace(declared_or_none(q.entity)))
+        if (q.entity.namespace_scope())
             return ill_formed_at_token(t,
                                        "in a using-declaration used as a "
                                        "member-declaration, each "
@@ -1096,8 +1095,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             if (entity_table[base_index].dependent_base)
                 dependent_bases = true;
         if (!base_step(c, q.entity.to_class(), ambiguous) && !dependent_bases &&
-            entity_table[q.entity].kind == Entity::Kind::ClassType &&
-            entity_table[q.entity].defined)
+            q.entity.class_scope() && entity_table[q.entity].defined)
             return ill_formed_at_token(
                 t,
                 "in a using-declaration used as a member-declaration, each "
@@ -1246,11 +1244,6 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     if (names_class_member) {
         /* [namespace.udecl]/7: "A using-declaration that names a class
            member other than an enumerator shall be a member-declaration." */
-        /* (before C++20 [namespace.udecl]/8 had no exception for an
-           enumerator) */
-        if (kind == Entity::Kind::Enumerator &&
-            tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
-            return using_enumerator(n, t, enumerator_of(e));
         if (kind == Entity::Kind::None)
             return not_supported_because(
                 n, "namespace.udecl",
@@ -1286,8 +1279,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     Entity::Kind prior_kind = entity_table[prior].kind;
     if (prior_kind == Entity::Kind::None) {
         if (kind == Entity::Kind::Function &&
-            entity_table[prior].held_by_template &&
-            is_namespace(declared_or_none(scope)) &&
+            entity_table[prior].held_by_template && scope.namespace_scope() &&
             function_template_of(prior)) {
             OwnedArray<sema::Function> functions;
             overload_set(function_or_none(e), functions);
@@ -1315,9 +1307,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            declarations are allowed." */
         /* (in a block too: clang, as CWG issue 36 was resolved; also over
            a block's own declaration of the same function or variable) */
-        if (is_namespace(declared_or_none(scope)) ||
-            entity_table.bound_by_using(scope, name) ||
-            entity_table[scope].kind != Entity::Kind::ClassType) {
+        if (scope.namespace_scope() ||
+            entity_table.bound_by_using(scope, name) || !scope.class_scope()) {
             used(t, e);
             return AnalysisResult::WellFormed;
         }
@@ -1331,7 +1322,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        typedef-name may name the same type */
     if (kind == Entity::Kind::Function &&
         prior_kind == Entity::Kind::Function) {
-        if (is_namespace(declared_or_none(scope))) {
+        if (scope.namespace_scope()) {
             if (entity_table[prior].enclosing != scope)
                 return using_join_chains(n, t, scope, name, function_of(prior),
                                          function_of(e));
@@ -1366,11 +1357,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     /* [basic.scope.hiding]/2: a variable or function a using-declaration
        names hides the class or enumeration the name has in the block: kept
        for the lookups that ignore non-type names */
-    if ((prior_kind == Entity::Kind::ClassType ||
-         prior_kind == Entity::Kind::Enumeration) &&
-        (kind == Entity::Kind::Variable || kind == Entity::Kind::Function ||
-         kind == Entity::Kind::Enumerator) &&
-        !entity_table[e].details().hidden_type &&
+    if (prior.names_class_or_enumeration() && e.hides_type_name() &&
+        !e.hidden_type() &&
         (entity_table.bound_by_using(scope, name) ||
          entity_table[prior].enclosing == scope)) {
         UsingHiddenType h;
@@ -1385,13 +1373,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     /* [basic.scope.hiding]/2: the class or enumeration a using-declaration
        names is hidden by the variable, function or enumerator the scope has
        already ([impl.clang] accepts either order) */
-    if ((kind == Entity::Kind::ClassType ||
-         kind == Entity::Kind::Enumeration) &&
-        (prior_kind == Entity::Kind::Variable ||
-         prior_kind == Entity::Kind::Function ||
-         prior_kind == Entity::Kind::Enumerator) &&
-        !entity_table[prior].details().hidden_type &&
-        !using_hidden_type_of(scope, name)) {
+    if (e.names_class_or_enumeration() && prior.hides_type_name() &&
+        !prior.hidden_type() && !using_hidden_type_of(scope, name)) {
         if (entity_table[prior].enclosing == scope)
             entity_table.set(entity_table[prior], &EntityDetails::hidden_type,
                              e);
@@ -1405,16 +1388,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        that denotes the same type as the one declared here is no conflict
        (cwg101's using X::size_t beside an equal typedef, cwg407's class
        beside a typedef of it) [impl.clang] */
-    auto type_named = [&](sema::Declared x) {
-        const Entity &y = entity_table[x];
-        if (y.kind == Entity::Kind::TypedefName)
-            return y.type.unqualified();
-        if (y.kind == Entity::Kind::ClassType ||
-            y.kind == Entity::Kind::Enumeration)
-            return y.type.unqualified();
-        return TypeIndex{};
-    };
-    if (type_named(e) && type_named(e) == type_named(prior) &&
+    if (e.names_type() && prior.names_type() &&
+        e.type().unqualified() == prior.type().unqualified() &&
         entity_table[prior].type.cv() == entity_table[e].type.cv() &&
         !depends_on_template_parameter(entity_table[e].type)) {
         /* (a class replaces the typedef-name: an elaborated-type-specifier
@@ -1429,32 +1404,22 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         return AnalysisResult::WellFormed;
     }
     /* (an enumerator conflicts as a variable does) */
-    bool plain =
-        (kind == Entity::Kind::Variable || kind == Entity::Kind::Function ||
-         kind == Entity::Kind::Enumerator) &&
-        (prior_kind == Entity::Kind::Variable ||
-         prior_kind == Entity::Kind::Function ||
-         prior_kind == Entity::Kind::Enumerator);
+    bool plain = e.hides_type_name() && prior.hides_type_name();
     /* (two classes or enumerations: neither hides the other) */
-    bool types = (kind == Entity::Kind::ClassType ||
-                  kind == Entity::Kind::Enumeration) &&
-                 (prior_kind == Entity::Kind::ClassType ||
-                  prior_kind == Entity::Kind::Enumeration) &&
-                 prior != e;
+    bool types = e.names_class_or_enumeration() &&
+                 prior.names_class_or_enumeration() && prior != e;
     /* [basic.scope.declarative]/4.2 (C++98 [basic.scope.hiding]/2): a
        variable that hides the class a using-declaration brought before
        (the target's namespace declared it since) is bound over it, the
        class still the variable's hidden type */
-    if (is_namespace(declared_or_none(scope)) &&
-        kind == Entity::Kind::Variable &&
+    if (scope.namespace_scope() && kind == Entity::Kind::Variable &&
         entity_table[e].details().hidden_type == prior &&
         entity_table.bound_by_using(scope, name)) {
         entity_table.bind(scope, name, e, true);
         used(t, e);
         return AnalysisResult::WellFormed;
     }
-    if ((!plain && !types) || entity_table[e].details().hidden_type ||
-        entity_table[prior].details().hidden_type)
+    if ((!plain && !types) || e.hidden_type() || prior.hidden_type())
         return not_supported_because(
             n, "namespace.udecl",
             "a using that conflicts with a declaration of the name");

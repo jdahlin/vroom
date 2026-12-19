@@ -2821,20 +2821,29 @@ SemanticAnalysis::access_start_scopes(bool default_argument) const
     return starts;
 }
 
-bool SemanticAnalysis::binding_accessible(
-    const sema::NameBinding &binding, Optional<sema::Class> naming,
-    Optional<sema::Scope> reachable_in) const
+} // namespace cplusplus
+
+namespace cplusplus::sema
 {
-    const sema::Class declared = binding.scope().to_class();
-    const sema::Class named_in = naming.value_or(declared);
-    if (accessible_named_in(named_in, declared, binding.access()))
+
+bool NameBinding::accessible_from(Optional<Class> naming,
+                                  Optional<Scope> reachable_in) const
+{
+    const SemanticAnalysis &analysis = current_analysis();
+    const Class bound_in = scope().to_class();
+    const Class named_in = naming.value_or(bound_in);
+    if (analysis.accessible_named_in(named_in, bound_in, access()))
         return true;
     /* [impl.clang] the access of the binding found first, the base class
        of another path that is accessible */
-    return reachable_in &&
-           accessible_named_in(named_in, reachable_in->to_class(),
-                               binding.access());
+    return reachable_in && analysis.accessible_named_in(
+                               named_in, reachable_in->to_class(), access());
 }
+
+} // namespace cplusplus::sema
+
+namespace cplusplus
+{
 
 bool SemanticAnalysis::accessible_at_here(sema::Class naming,
                                           Access access) const

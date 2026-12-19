@@ -34,6 +34,7 @@ namespace sema
 
 struct PriorDeclaration;
 class NameBinding;
+class Enumeration;
 
 /* [basic.scope]: a namespace, class, function or block whose names are
    looked up; index 0 is the global namespace */
@@ -66,6 +67,8 @@ class Scope : public Node
     Class to_class() const;
     /* the class it is, none for a namespace */
     Optional<Class> as_class() const;
+    /* the enumeration whose scope it is, none for another ([basic.scope.enum]) */
+    Optional<Enumeration> as_enumeration() const;
     /* this namespace scope, or the innermost namespace enclosing it */
     Scope innermost_namespace() const;
     /* [namespace.def]/7: this scope, or where it is an inline namespace the

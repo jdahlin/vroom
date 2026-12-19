@@ -617,8 +617,8 @@ AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t,
     if (found_as.bound_in && found_as.bound_in->class_scope()) {
         const Optional<sema::NameBinding> binding =
             found_as.bound_in->binding(e.name());
-        if (binding && !binding_accessible(*binding, found_as.naming,
-                                           found_as.reachable_in)) {
+        if (binding &&
+            !binding->accessible_from(found_as.naming, found_as.reachable_in)) {
             if (const AnalysisResult denied =
                     access_error(t,
                                  "a private or protected member's name can "
