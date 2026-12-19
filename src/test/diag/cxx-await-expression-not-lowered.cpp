@@ -17,7 +17,7 @@ struct task {
         aw initial_suspend() { return {}; }
         aw final_suspend() noexcept { return {}; }
         void return_void() {}
-        void unhandled_exception() {}
+        static void unhandled_exception() {}
         aw await_transform(int) { return {}; }
         aw await_transform(aw a) { return a; }
         aw await_transform(aw2) { return {}; }

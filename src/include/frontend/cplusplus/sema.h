@@ -3646,6 +3646,19 @@ class SemanticAnalysis
         EntityIndex entity = 0;
     };
     OwnedArray<DefinitionRecord> definitions;
+    /* [dcl.fct.def.coroutine]/5: the calls a coroutine's ramp and final
+       suspend make, the promise's: get_return_object(), the awaits of
+       initial_suspend() and final_suspend(), unhandled_exception() (0:
+       none), return_void() for a body that ends without a co_return (0:
+       none); the promise's type */
+    struct CoroutineRecord {
+        EntityIndex function = 0;
+        QualifiedType promise;
+        SemanticIndex get_return_object, initial_suspend, final_suspend;
+        SemanticIndex unhandled_exception, return_void;
+    };
+    OwnedArray<CoroutineRecord> coroutine_records;
+    AnalysisResult coroutine_parts(SyntaxRef n, EntityIndex f);
     /* the static data members a constexpr declaration at namespace scope
        defines or redeclares ([depr.static.constexpr]/1): emitted weak,
        whether used or not */

@@ -589,6 +589,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                       "function may be inaccessible"));
         }
     }
+    if (entity_table[f].coroutine && result == AnalysisResult::WellFormed)
+        result = worse(result, coroutine_parts(definition, f));
     /* the function's semantic tree: its outermost block and parameters */
     SemanticIndex body =
         statement_node(SemanticNode::Kind::FunctionBody, first_token(compound),

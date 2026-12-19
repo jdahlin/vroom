@@ -11,6 +11,8 @@
  * where the expression may appear ([expr.await]/2).
  */
 #include "../../cplusplus-internal.h"
+#include <array>
+
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus
@@ -171,6 +173,68 @@ AnalysisResult SemanticAnalysis::await_awaiter(SyntaxRef n, TokenIndex at,
     m = value;
     m.node = expression_node(SemanticNode::Kind::Await, m, at, awaiter.node,
                              value.node);
+    return AnalysisResult::WellFormed;
+}
+
+/*
+ * [dcl.fct.def.coroutine]/5: the calls of the coroutine f the ramp and the
+ * final suspend make on its promise: p.get_return_object(), the awaits of
+ * p.initial_suspend() and p.final_suspend(), p.unhandled_exception() if the
+ * promise has it, and for a body that can end without a co_return
+ * ([stmt.return.coroutine]/3) p.return_void() if it has it.  Whether the body
+ * ends without one is not told: return_void is made when the promise has it.
+ */
+AnalysisResult SemanticAnalysis::coroutine_parts(SyntaxRef n, EntityIndex f)
+{
+    CoroutineRecord record;
+    record.function = f;
+    ExpressionMeaning promise;
+    VTRY(r, coroutine_promise(n, promise));
+    record.promise = promise.type;
+    TokenIndex at = n.first_token();
+    auto intern = [&](const char *name) {
+        return tokens.files.identifiers.intern(name, strlen(name)) + 1;
+    };
+    auto has = [&](const char *name) {
+        bool ambiguous = false;
+        return class_member_lookup(class_of(promise.type), intern(name),
+                                   ambiguous) &&
+               !ambiguous;
+    };
+    ExpressionMeaning call;
+    if (!has("get_return_object"))
+        return not_supported_because(n, "dcl.fct.def.coroutine",
+                                     "a promise with no get_return_object");
+    VTRY_SET(
+        r, range_call(n, at, promise, intern("get_return_object"), true, call));
+    record.get_return_object = call.node;
+    const std::array<const char *, 2> suspends = {"initial_suspend",
+                                                  "final_suspend"};
+    const std::array<SemanticIndex *, 2> nodes = {&record.initial_suspend,
+                                                  &record.final_suspend};
+    for (int i = 0; i < 2; i++) {
+        ExpressionMeaning suspend;
+        if (!has(suspends[i]))
+            return not_supported_because(n, "dcl.fct.def.coroutine",
+                                         "a promise with no initial_suspend "
+                                         "or final_suspend");
+        VTRY_SET(
+            r, range_call(n, at, promise, intern(suspends[i]), true, suspend));
+        ExpressionMeaning awaited;
+        VTRY_SET(r, await_awaiter(n, at, suspend, awaited));
+        *nodes[i] = awaited.node;
+    }
+    if (has("unhandled_exception")) {
+        VTRY_SET(r, range_call(n, at, promise, intern("unhandled_exception"),
+                               true, call));
+        record.unhandled_exception = call.node;
+    }
+    if (has("return_void")) {
+        VTRY_SET(r,
+                 range_call(n, at, promise, intern("return_void"), true, call));
+        record.return_void = call.node;
+    }
+    coroutine_records.append(record);
     return AnalysisResult::WellFormed;
 }
 

@@ -18627,6 +18627,13 @@ E	1944:19-1944:32	lvalue	const float
 E	1944:19-1944:39	prvalue	bool
 E	1944:30-1944:31	prvalue	int	1
 E	1944:36-1944:39	prvalue	double	f0x1.0000000000000p+1
+E	1967:21-1967:22	lvalue	const int
+E	1967:21-1967:28	prvalue	bool	1
+E	1967:26-1967:28	prvalue	int	42
+E	1968:21-1968:27	prvalue	int
+E	1968:21-1968:33	prvalue	bool
+E	1968:23-1968:24	-
+E	1968:31-1968:33	prvalue	int	42
 E	2011:49-2011:52	lvalue	int *
 E	2026:19-2026:48	prvalue	int
 E	2026:19-2026:54	prvalue	bool
@@ -21742,6 +21749,13 @@ E	1944:19-1944:32	lvalue	const float
 E	1944:19-1944:39	prvalue	bool
 E	1944:30-1944:31	prvalue	int	1
 E	1944:36-1944:39	prvalue	double	f0x1.0000000000000p+1
+E	1967:21-1967:22	lvalue	const int
+E	1967:21-1967:28	prvalue	bool	1
+E	1967:26-1967:28	prvalue	int	42
+E	1968:21-1968:27	prvalue	int
+E	1968:21-1968:33	prvalue	bool
+E	1968:23-1968:24	-
+E	1968:31-1968:33	prvalue	int	42
 E	2026:19-2026:48	prvalue	int
 E	2026:19-2026:54	prvalue	bool
 E	2026:52-2026:54	prvalue	int	15
@@ -24843,6 +24857,13 @@ E	1944:19-1944:32	lvalue	const float
 E	1944:19-1944:39	prvalue	bool
 E	1944:30-1944:31	prvalue	int	1
 E	1944:36-1944:39	prvalue	double	f0x1.0000000000000p+1
+E	1967:21-1967:22	lvalue	const int
+E	1967:21-1967:28	prvalue	bool	1
+E	1967:26-1967:28	prvalue	int	42
+E	1968:21-1968:27	prvalue	int
+E	1968:21-1968:33	prvalue	bool
+E	1968:23-1968:24	-
+E	1968:31-1968:33	prvalue	int	42
 E	2026:19-2026:48	prvalue	int
 E	2026:19-2026:54	prvalue	bool
 E	2026:52-2026:54	prvalue	int	15
