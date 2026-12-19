@@ -4955,7 +4955,7 @@ class SemanticAnalysis
     /* the scope unqualified lookup goes to after s: its enclosing one, or
        for a friend function defined in a class, the class
        ([basic.lookup.unqual]/1) */
-    EntityIndex lexical_parent(sema::Declared s) const;
+    sema::Scope lexical_parent(sema::Declared s) const;
     /* [class.compare.default]: = default; the class of the defaulted
        comparison function whose body function_body makes */
     /* records on c that f, its operator== , is defaulted */
