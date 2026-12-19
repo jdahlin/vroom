@@ -913,7 +913,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     changed.type = callee.type;
                 });
     }
-    ScopedValue<EntityIndex> callee_scope(explicit_object_callee, index_of(f));
+    ScopedValue<Optional<sema::Function>> callee_scope(
+        explicit_object_callee, as_function(index_of(f)));
     VTRY_SET(r, call_with(n, callee, entity_table[f].type, object,
                           function_or_none(member), call_syntax, call_arguments,
                           m, true));

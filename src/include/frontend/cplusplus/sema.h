@@ -4154,7 +4154,7 @@ class SemanticAnalysis
        specialization, defined outside the class template
        (template<class T> template<class U> struct S<T>::X<U*> {...}),
        is analysed for: its nested-name-specifier names it */
-    EntityIndex member_partial_class = 0;
+    Optional<sema::Class> member_partial_class;
     AnalysisResult deduction_guide(DeductionGuide n);
     AnalysisResult deduction_guide(TemplateDeclaration t, DeductionGuide n);
     /* [over.match.class.deduct]/1.3: a guide declared with no template-head,
@@ -4525,7 +4525,7 @@ class SemanticAnalysis
     /* [impl.clang] the class whose scope an
        unqualified lookup of swap_hack_name skips: a std class's member swap,
        in its own exception specification */
-    EntityIndex swap_hack_class;
+    Optional<sema::Class> swap_hack_class;
     uint32_t swap_hack_name = 0;
     LookupResult unqualified_found(uint32_t name, LookupFilter filter) const;
     LookupResult qualified_found(sema::Scope scope, uint32_t name,
@@ -5728,7 +5728,7 @@ class SemanticAnalysis
        the entity called (explicit_object_pending: the call of member
        templates that does; call_with checks the function it calls) */
     bool explicit_object_pending = false;
-    EntityIndex explicit_object_callee;
+    Optional<sema::Function> explicit_object_callee;
     /* ... and its exception specification ([except.spec]/1), which the
        declarator takes into its meaning (declarator_meaning::exceptions) */
     ExceptionSpecification function_exceptions;
@@ -5881,7 +5881,7 @@ class SemanticAnalysis
                                       QualifiedType &replacement);
     /* [dcl.type.auto.deduct]/4: the invented type template parameter U
        (its typedef-name entity, made once) */
-    EntityIndex invented_parameter = 0;
+    Optional<sema::Declared> invented_parameter;
     /* t with its placeholder replaced by by */
     QualifiedType replace_placeholder(QualifiedType t, QualifiedType by);
     /* a, with the part that the placeholder of p stands for replaced by

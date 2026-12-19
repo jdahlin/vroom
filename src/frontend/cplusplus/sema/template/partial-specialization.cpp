@@ -771,7 +771,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     if (nested_part) {
         NominatedScope ns;
         if (member_partial_class)
-            ns.entity = scope_at(member_partial_class);
+            ns.entity = member_partial_class.value().scope();
         else {
             AnalysisResult nr = nested_name_specifier(nested_part).into(ns);
             if (nr != AnalysisResult::WellFormed)
