@@ -404,7 +404,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
         return r;
     MemberFriend f;
     f.granting = c;
-    f.template_entity = function_templates[ct].entity;
+    f.template_entity = declared_or_none(function_templates[ct].entity);
     f.declaration = n;
     f.member = declaration;
     f.first_parameter = first;
@@ -427,7 +427,8 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
     auto added = (member_friends.size() - 1);
     for (uint32_t i = 0; i < instantiations.size(); i++) {
         EntityIndex s = instantiations.at_index(i).specialization;
-        if (instantiations.at_index(i).template_entity == f.template_entity &&
+        if (instantiations.at_index(i).template_entity ==
+                index_of(f.template_entity) &&
             s && entity_table[s].kind == Entity::Kind::ClassType &&
             entity_table[s].defined)
             befriend_member(added, class_of(s));
@@ -449,7 +450,7 @@ void SemanticAnalysis::member_friends_of(sema::Class s, bool complete)
     EntityIndex t =
         instantiations[InstantiationRef::from_number(i)].template_entity;
     for (uint32_t k = 0; k < member_friends.size(); k++)
-        if (member_friends[k].template_entity == t &&
+        if (index_of(member_friends[k].template_entity) == t &&
             member_friends[k].member.is(SyntaxKind::ElaboratedTypeSpecifier) !=
                 complete)
             befriend_member(k, s);

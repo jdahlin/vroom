@@ -4840,7 +4840,7 @@ class SemanticAnalysis
        template_parameter_entities[first_parameter .. + parameter_count) */
     struct MemberFriend {
         sema::Class granting;
-        EntityIndex template_entity = 0;
+        Optional<sema::Declared> template_entity;
         TemplateDeclaration declaration;
         /* the elaborated-type-specifier, or the function's
            member-declaration */
@@ -11173,7 +11173,7 @@ class SemanticAnalysis
        body_failures[failure - 1]), which the declaration takes at the end
        of the unit (instantiate_pending) */
     struct ExplicitInstantiationUnit {
-        EntityIndex entity = 0;
+        Optional<sema::Declared> entity;
         SyntaxRef declaration = 0;
         AnalysisResult verdict = AnalysisResult::WellFormed;
         uint32_t failure = 0;

@@ -2033,7 +2033,7 @@ void SemanticAnalysis::explicit_instantiation_verdict(sema::Declared e_declared,
     if (r == AnalysisResult::WellFormed)
         return;
     for (ExplicitInstantiationUnit &x : explicit_instantiations) {
-        if (x.entity != e || x.verdict == AnalysisResult::IllFormed)
+        if (index_of(x.entity) != e || x.verdict == AnalysisResult::IllFormed)
             continue;
         if (r == AnalysisResult::IllFormed) {
             x.verdict = r;
