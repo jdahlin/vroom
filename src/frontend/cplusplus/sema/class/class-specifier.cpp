@@ -2088,9 +2088,9 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
     if (sole && defining_class) {
         /* [class.nest]: a nested class declared; one declared before in
            the class is named again */
-        EntityIndex e4 = entity_table.find(scope_of(defining_class), name);
+        Optional<sema::Declared> e4 = scope_of(defining_class).bound(name);
         if (e4 && entity_table[e4].details().hidden_type)
-            e4 = entity_table[e4].details().hidden_type;
+            e4 = declared_or_none(entity_table[e4].details().hidden_type);
         if (!e4) {
             /* [class.nest]/3: "If class X is defined in a namespace scope,
                a nested class Y may be declared in class X and later defined
@@ -2109,7 +2109,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             return not_supported_because(
                 n, "class.nest",
                 "a nested class declaration of a name bound to something else");
-        c = e4;
+        c = index_of(e4);
     } else if (sole) {
         /* [basic.scope.pdecl]/7.1: only the scope that contains the
            declaration is searched: a class of an enclosing scope is not
