@@ -154,21 +154,12 @@ enum. I4–I6 and the [shared patterns](#shared-patterns-found-outside-the-type-
 are demand-driven. Land only the infrastructure a clause needs before
 implementing its design.
 
-The clause tables name **work units and dependencies**. Each arrow gives
-the proposed order, numbered left to right (D1, D2, ...). Start with one
-sketch per coherent operation, even when it spans several units. Use the
-following PR split for larger designs.
-
-| PR | Review boundary |
-|---|---|
-| Design | Clause sketch, example traces and mapping to existing code. For a small change, include this in the implementation PR description. |
-| Support | One missing shared contract and its tests per PR. Skip where existing operations suffice. |
-| Integration | One complete observable behavior with its tests. Group all related call sites. Split by independent language cases if needed. |
-| Retirement | Remove remaining adapters and enable boundary checks when the final consumer moves. Fold into integration whenever possible. |
-
-Record the relevant step IDs on each PR. Keep correctness fixes separate
-from mechanical moves. The example lists are acceptance criteria, not a
-queue of individual replacements.
+Use one issue per substantial piece of work under #1480. Read arrows
+left to right, numbering each series from 1 (D1, D2, ...). The step IDs
+below describe dependencies. Group related steps in one PR when they
+share a coherent goal. Sketch the rule in the PR, link the tests and
+update the progress row. Handle review fixes directly on the branch.
+Split independent changes when that makes review easier.
 
 ### Shared work with a first consumer
 
@@ -233,7 +224,7 @@ to owning designs and inherit those clause prerequisites.
 | TY15b | Remaining queries in enum-specifier.cpp, including atomic bases and fixed conversion targets. | Fixed and unfixed initializers retain their conversion rules. |
 | TY15c | Finish enumeration.cpp and enable TY14 for both files. | Enum audit and diagnostic cases pass with no direct type storage access. |
 | Y1 | Move basic/fundamental-types callers to TY3. | Preserve classification of incomplete and dependent types. |
-| Y2 | Introduce one compound factory per PR before migrating callers of that family. | Interning the same type twice returns the same identity. |
+| Y2 | Introduce compound factories by family before migrating callers of that family. | Interning the same type twice returns the same identity. |
 | V1a | Object-pointer classification in standard-conversions.cpp using TY5. | Example 2. Include void, function and incomplete object pointers. |
 | V2 | Member-pointer conversions using TY9. | Preserve inaccessible and ambiguous base diagnostics. |
 | J4a | Array bounds in reference initialization using TY7. | Example 4. Preserve the location of the diagnostic. |
@@ -423,7 +414,7 @@ contain 780 occurrences of `semantics[` and 407 of `function_templates[`.
 A table access inside its owner is expected. Review what the caller must
 know before counting a use as a migration target.
 
-Each numbered row in this section is a separate infrastructure PR. Start
+Each numbered row describes a shared interface. Start
 after the listed prerequisites. Reuse an existing interface if it covers
 the examples. Use the cases below to review the owning clause sketch.
 Apply the prerequisites only to the paths that need them. A shared PR must not sweep its consumers. When
@@ -602,9 +593,7 @@ language rules through the same interfaces as their standard callers.
 
 ## Review and verification for every PR
 
-For a design-only PR, verify the paragraph references, traces and proposed
-dependencies. Build and execution checks apply when code changes. For an
-integration PR, link the sketch and explain any changes to its decisions.
+For code changes, include the sketch and verification in the PR.
 
 1. Pick a stable clause label and paragraph from the local draft. Trace the
    grammar, lookup, judgment, publication and recovery for one input. List
@@ -640,10 +629,10 @@ integration PR, link the sketch and explain any changes to its decisions.
 
 | Step | State | Next action |
 |---|---|---|
-| I2 | In review | #1482: `qualified_type_name` returns `Analysed<QualifiedType>`. |
-| I3 | In review | #1482: typed read and writer were already on main (#1478); one caller migrated, class-specifier.cpp `bound_by_using_access` callers left. |
-| I1 | In review | Inventory in [audit/sema-infrastructure.md](audit/sema-infrastructure.md), base d6e5d49ce1, #1478 merged, #1476 closed. Not re-traced: I7-I14 rows, ADL, untyped output parameters. |
+| I1 | In review | #1482 [inventory](audit/sema-infrastructure.md) covers the clause baseline, I7–I14 samples and ADL outputs. |
+| I2 | In review | #1482 returns `Analysed<QualifiedType>` from `qualified_type_name` and tests cv preservation in dependent casts. |
+| I3 | In review | #1482 reuses the #1478 binding query and writer and diagnoses ambiguous imported enumerators. |
 | B3 | Design pilot | Sketch qualified lookup before changing its callers. Trace a hidden type, an ambiguous lookup and an inaccessible binding. |
-| I7–I14 | Proposed | Add the eight shared patterns to I1. Track each example under its owning clause. |
+| I7–I14 | Proposed | Use the I1 examples when the owning clause needs each interface. |
 | TY1 | Proposed | Classify the type table accesses in I1 and identify reusable views. |
 | E1–E4 | Review findings | Reproduce against the landed enum code before scheduling fixes. |
