@@ -1769,12 +1769,6 @@ D	30:18	const int
 D	31:18	const int
 D	35:14	const int
 D	53:15	const int
-E	51:15-51:24	lvalue	const int
-E	51:15-51:29	prvalue	bool	1
-E	51:28-51:29	prvalue	int	0
-E	53:27-53:44	prvalue	int	0
-E	53:28-53:43	prvalue	int	0
-E	53:42-53:43	prvalue	int	0
 @	CXX/class/class.static/class.static.data/p3.cpp	-std=c++1z
 D	9:24	const int
 D	10:24	const int
@@ -1794,12 +1788,6 @@ D	30:18	const int
 D	31:18	const int
 D	35:14	const int
 D	53:15	const int
-E	51:15-51:24	lvalue	const int
-E	51:15-51:29	prvalue	bool	1
-E	51:28-51:29	prvalue	int	0
-E	53:27-53:44	prvalue	int	0
-E	53:28-53:43	prvalue	int	0
-E	53:42-53:43	prvalue	int	0
 @	CXX/class/class.static/class.static.data/p4.cpp	-std=gnu++17
 D	3:20	const int
 D	5:35	const int
@@ -6017,10 +6005,6 @@ E	182:33-182:34	prvalue	int	3
 E	189:17-189:18	lvalue	int
 E	190:41-190:42	lvalue	const int
 E	192:34-192:35	lvalue	const int
-E	204:26-204:37	-
-E	204:49-204:63	-
-E	205:13-205:39	lvalue	int
-E	206:15-206:38	lvalue	float
 @	CXX/dcl.decl/dcl.init/dcl.init.list/p7-cxx11-nowarn.cpp	-std=c++11 -Wno-error=narrowing
 D	7:6	void ()
 D	8:7	int
@@ -6185,10 +6169,6 @@ E	182:33-182:34	prvalue	int	3
 E	189:17-189:18	lvalue	int
 E	190:41-190:42	lvalue	const int
 E	192:34-192:35	lvalue	const int
-E	204:26-204:37	-
-E	204:49-204:63	-
-E	205:13-205:39	lvalue	int
-E	206:15-206:38	lvalue	float
 @	CXX/dcl.decl/dcl.init/dcl.init.ref/basic.cpp	-std=gnu++17
 D	17:6	void ()
 @	CXX/dcl.decl/dcl.init/dcl.init.ref/p1.cpp	-std=c++11
@@ -38990,7 +38970,25 @@ E	158:18-158:19	-
 E	159:15-159:24	lvalue	bool ()
 E	159:15-159:26	prvalue	bool
 E	159:17-159:18	-
+E	171:15-171:21	prvalue	bool	1
+E	171:16-171:21	prvalue	bool	0
+E	171:19-171:20	prvalue	int	0
+E	177:15-177:20	prvalue	bool	1
+E	177:18-177:19	prvalue	int	1
 E	187:10-189:4	prvalue	bool	1
+E	197:15-197:34	prvalue	bool
+E	197:16-197:34	prvalue	bool
+E	197:30-197:31	-
+E	198:15-198:33	prvalue	bool
+E	198:29-198:30	-
+E	217:15-217:30	lvalue	int ()
+E	217:15-217:32	prvalue	int
+E	217:15-217:37	prvalue	bool
+E	217:36-217:37	prvalue	int	1
+E	218:15-218:28	lvalue	int ()
+E	218:15-218:30	prvalue	int
+E	218:15-218:35	prvalue	bool
+E	218:34-218:35	prvalue	int	2
 @	CXX/expr/expr.prim/expr.prim.req/type-requirement.cpp	-std=c++2a
 D	3:7	int
 D	12:23	int
@@ -40611,7 +40609,6 @@ E	8:21-8:24	prvalue	int (*)(int)
 E	8:22-8:24	lvalue	int (int)
 E	9:25-9:28	prvalue	float (*)(float)
 E	9:26-9:28	lvalue	float (float)
-E	18:21-18:23	lvalue	<dependent type>
 E	19:25-19:27	lvalue	float (float)
 @	CXX/special/class.copy/implicit-move-def.cpp	-std=c++11
 D	27:6	void ()

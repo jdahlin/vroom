@@ -13177,6 +13177,7 @@ class SemanticAnalysis
     AnalysisResult new_expression(NewExpression n, ExpressionMeaning &m);
     AnalysisResult delete_expression(DeleteExpression n, ExpressionMeaning &m);
     AnalysisResult throw_expression(ThrowExpression n, ExpressionMeaning &m);
+    AnalysisResult await_expression(AwaitExpression n, ExpressionMeaning &m);
     /* what selects the usual deallocation function ([expr.delete]/9-11):
        ::delete, delete[], a complete class, an array cookie, an
        over-aligned type, a destructor's definition, an incomplete type

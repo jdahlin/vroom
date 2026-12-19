@@ -57639,13 +57639,8 @@
 841:39	840:61
 849:17	840:28
 @	SemaCXX/constexpr-x86-avx-builtins.cpp	-std=c++20 -isystem @RESOURCE@
-9:27	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:2186:1
-9:43	8:19
 13:22	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:2186:1
 13:38	12:19
-24:27	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:282:53
-24:41	22:18
-24:44	23:18
 27:24	27:24
 29:22	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:282:53
 29:36	27:18
@@ -57657,9 +57652,6 @@
 41:22	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:282:53
 41:36	39:18
 41:39	40:18
-50:27	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:242:53
-50:41	48:18
-50:44	49:18
 54:36	27:24
 55:22	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:242:53
 55:36	53:18
@@ -57668,9 +57660,6 @@
 61:22	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:242:53
 61:36	59:18
 61:39	60:18
-70:28	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:263:1
-70:42	68:19
-70:45	69:19
 73:25	73:25
 75:23	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:263:1
 75:37	73:19
@@ -57682,9 +57671,6 @@
 87:23	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:263:1
 87:37	85:19
 87:40	86:19
-96:28	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:223:1
-96:42	94:19
-96:45	95:19
 100:30	73:25
 101:23	/usr/lib/llvm-23/lib/clang/23/include/avxintrin.h:223:1
 101:37	99:19
@@ -57694,19 +57680,10 @@
 107:37	105:19
 107:40	106:19
 @	SemaCXX/constexpr-x86-avx512f-builtins.cpp	-std=c++20 -isystem @RESOURCE@
-11:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:8622:1
-11:45	8:18
-11:55	9:18
-11:58	10:19
-17:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:8622:1
-17:45	14:18
-17:55	15:18
-17:58	16:19
 23:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:8622:1
 23:40	20:18
 23:50	21:18
 23:53	22:19
-24:27	23:18
 30:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:8622:1
 30:40	27:18
 30:50	28:18
@@ -57725,15 +57702,6 @@
 57:40	54:18
 57:50	55:18
 57:53	56:19
-68:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:8630:1
-68:51	66:18
-68:54	67:19
-73:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:8630:1
-73:51	71:18
-73:54	72:19
-78:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:8630:1
-78:51	76:18
-78:54	77:19
 82:29	38:29
 83:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:8630:1
 83:46	81:18
@@ -57742,24 +57710,10 @@
 91:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:8630:1
 91:46	89:18
 91:49	90:19
-101:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3480:37
-101:43	100:19
 105:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3480:37
 105:38	104:19
-116:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3487:1
-116:48	114:18
-116:59	115:19
-121:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3487:1
-121:48	119:18
-121:65	120:19
 125:60	38:29
-126:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3487:1
-126:48	124:18
-126:59	125:19
 130:60	47:29
-131:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3487:1
-131:48	129:18
-131:59	130:19
 135:47	38:29
 136:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3487:1
 136:43	134:18
@@ -57768,35 +57722,16 @@
 144:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3487:1
 144:43	142:18
 144:54	143:19
-154:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3495:1
-154:55	153:19
-158:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3495:1
-158:61	157:19
 161:60	38:29
-162:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3495:1
-162:55	161:19
 165:60	47:29
-166:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3495:1
-166:55	165:19
 169:47	38:29
 170:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3495:1
 170:50	169:19
 176:47	47:29
 177:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3495:1
 177:50	176:19
-187:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3503:1
-187:45	186:19
-196:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3510:1
-196:50	193:18
-196:60	195:19
 201:41	38:29
-202:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3510:1
-202:50	199:18
-202:60	201:19
 207:47	47:29
-208:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3510:1
-208:50	205:18
-208:60	207:19
 213:41	38:29
 214:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:3510:1
 214:45	211:18
@@ -57806,13 +57741,9 @@
 224:45	221:18
 224:55	223:19
 236:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1207:1
-237:27	236:18
 241:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:991:1
-242:27	241:18
 246:28	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1243:1
-247:28	246:19
 251:28	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1027:1
-252:28	251:19
 256:39	256:39
 259:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1207:1
 259:43	258:18
@@ -57829,17 +57760,11 @@
 273:51	270:18
 273:54	271:18
 276:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1216:1
-277:27	276:18
 281:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1000:1
-282:27	281:18
 286:28	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1252:1
-287:28	286:19
 291:28	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1036:1
-292:28	291:19
 296:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1216:1
-297:27	296:18
 301:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1207:1
-302:27	301:18
 306:39	256:39
 308:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1216:1
 308:47	306:18
@@ -57874,21 +57799,25 @@
 357:86	355:18
 357:97	356:18
 357:105	232:15
+358:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 358:26	357:18
 365:75	362:18
 365:86	363:18
 365:97	364:18
 365:105	232:15
+366:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 366:26	365:18
 373:75	370:18
 373:86	371:18
 373:97	372:18
 373:105	232:15
+374:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 374:26	373:18
 381:75	378:18
 381:86	379:18
 381:97	380:18
 381:105	232:15
+382:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 382:26	381:18
 386:39	256:39
 389:75	386:18
@@ -57936,21 +57865,25 @@
 453:88	451:19
 453:99	452:19
 453:107	232:15
+454:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 454:27	453:19
 461:77	458:19
 461:88	459:19
 461:99	460:19
 461:107	232:15
+462:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 462:27	461:19
 469:77	466:19
 469:88	467:19
 469:99	468:19
 469:107	232:15
+470:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 470:27	469:19
 477:77	474:19
 477:88	475:19
 477:99	476:19
 477:107	232:15
+478:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 478:27	477:19
 482:41	47:29
 485:77	482:19
@@ -57982,21 +57915,37 @@
 520:88	518:19
 520:99	519:19
 520:107	232:15
+528:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 528:26	527:18
+535:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 535:26	534:18
+543:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 543:26	542:18
+550:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 550:26	549:18
+558:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 558:27	557:19
+565:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 565:27	564:19
+573:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 573:27	572:19
+580:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 580:27	579:19
+588:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 588:26	587:18
+595:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 595:26	594:18
+603:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 603:26	602:18
+610:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 610:26	609:18
+618:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 618:27	617:19
+625:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 625:27	624:19
+633:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 633:27	632:19
+640:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 640:27	639:19
 670:39	256:39
 677:39	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:9154:44
@@ -58005,18 +57954,22 @@
 698:27	/usr/lib/llvm-23/lib/clang/23/include/xmmintrin.h:344:55
 698:38	696:18
 698:41	697:18
+699:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 699:26	698:18
 705:27	/usr/lib/llvm-23/lib/clang/23/include/xmmintrin.h:388:55
 705:38	703:18
 705:41	704:18
+706:15	../CodeGen/X86/builtin_test_helpers.h:51:16
 706:26	705:18
 712:28	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:282:56
 712:39	710:19
 712:42	711:19
+713:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 713:27	712:19
 719:28	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:328:56
 719:39	717:19
 719:42	718:19
+720:15	../CodeGen/X86/builtin_test_helpers.h:56:16
 720:27	719:19
 724:39	256:39
 726:27	/usr/lib/llvm-23/lib/clang/23/include/xmmintrin.h:344:55
@@ -58034,9 +57987,6 @@
 744:28	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:328:56
 744:39	742:19
 744:42	743:19
-751:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1187:37
-751:41	749:18
-751:44	750:18
 754:24	256:39
 756:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1187:37
 756:36	754:18
@@ -58048,9 +57998,6 @@
 768:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1187:37
 768:36	766:18
 768:39	767:18
-777:27	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:971:37
-777:41	775:18
-777:44	776:18
 781:38	256:39
 782:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:971:37
 782:36	780:18
@@ -58059,9 +58006,6 @@
 788:22	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:971:37
 788:36	786:18
 788:39	787:18
-806:28	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1153:37
-806:42	804:19
-806:45	805:19
 809:25	47:29
 811:23	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1153:37
 811:37	809:19
@@ -58073,9 +58017,6 @@
 823:23	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:1153:37
 823:37	821:19
 823:40	822:19
-850:28	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:937:37
-850:42	848:19
-850:45	849:19
 854:30	47:29
 855:23	/usr/lib/llvm-23/lib/clang/23/include/avx512fintrin.h:937:37
 855:37	853:19
@@ -58086,15 +58027,6 @@
 861:40	860:19
 @	SemaCXX/constexpr-x86-avx512fp16-builtins.cpp	-std=c++20 -isystem @RESOURCE@
 @	SemaCXX/constexpr-x86-avx512vl-builtins.cpp	-std=c++20 -isystem @RESOURCE@
-10:27	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1795:1
-10:45	8:18
-10:55	9:19
-15:27	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1795:1
-15:45	13:18
-15:55	14:19
-20:27	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1795:1
-20:45	18:18
-20:55	19:19
 25:22	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1795:1
 25:40	23:18
 25:50	24:19
@@ -58106,19 +58038,12 @@
 41:22	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1795:1
 41:40	39:18
 41:50	40:19
-51:27	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1802:1
-51:51	50:19
-55:27	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1802:1
-55:51	54:19
 58:35	32:35
 59:22	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1802:1
 59:46	58:19
 65:35	40:35
 66:22	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1802:1
 66:46	65:19
-77:27	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1810:1
-77:48	75:18
-77:58	76:19
 81:41	32:35
 82:22	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1810:1
 82:43	80:18
@@ -58127,8 +58052,6 @@
 91:22	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1810:1
 91:43	89:18
 91:53	90:19
-102:27	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1817:1
-102:54	101:19
 105:41	32:35
 106:22	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1817:1
 106:49	105:19
@@ -58136,9 +58059,6 @@
 114:22	/usr/lib/llvm-23/lib/clang/23/include/avx512vlintrin.h:1817:1
 114:49	113:19
 @	SemaCXX/constexpr-x86-sse2-builtins.cpp	-std=c++20 -isystem @RESOURCE@
-10:27	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:1388:1
-10:40	8:18
-10:43	9:19
 15:22	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:1388:1
 15:35	13:18
 15:38	14:19
@@ -58153,8 +58073,6 @@
 39:22	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:1388:1
 39:35	37:18
 39:38	38:19
-49:27	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:1282:1
-49:40	48:19
 53:22	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:1282:1
 53:35	52:19
 59:25	22:25
@@ -58165,9 +58083,6 @@
 67:35	66:19
 74:22	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:1282:1
 74:35	73:19
-85:27	/usr/lib/llvm-23/lib/clang/23/include/xmmintrin.h:364:55
-85:38	83:18
-85:41	84:18
 88:24	88:24
 90:22	/usr/lib/llvm-23/lib/clang/23/include/xmmintrin.h:364:55
 90:33	88:18
@@ -58179,9 +58094,6 @@
 102:22	/usr/lib/llvm-23/lib/clang/23/include/xmmintrin.h:364:55
 102:33	100:18
 102:36	101:18
-111:27	/usr/lib/llvm-23/lib/clang/23/include/xmmintrin.h:408:55
-111:38	109:18
-111:41	110:18
 115:30	88:24
 116:22	/usr/lib/llvm-23/lib/clang/23/include/xmmintrin.h:408:55
 116:33	114:18
@@ -58190,9 +58102,6 @@
 122:22	/usr/lib/llvm-23/lib/clang/23/include/xmmintrin.h:408:55
 122:33	120:18
 122:36	121:18
-131:28	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:303:56
-131:39	129:19
-131:42	130:19
 134:25	30:25
 136:23	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:303:56
 136:34	134:19
@@ -58215,9 +58124,6 @@
 166:23	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:303:56
 166:34	164:19
 166:37	165:19
-175:28	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:349:56
-175:39	173:19
-175:42	174:19
 178:25	30:25
 180:23	/usr/lib/llvm-23/lib/clang/23/include/emmintrin.h:349:56
 180:34	178:19
@@ -60572,27 +60478,9 @@
 @	SemaCXX/crash-GH67914.cpp	-std=c++14
 !none
 @	SemaCXX/crash-GH67914.cpp	-std=c++17
-34:8	34:8	34:8	34:8
-41:6	49:19	62:19
-41:12	40:32	40:32	40:32
-45:8	53:10	45:8
-45:37	44:33
-46:33	44:33	44:33
-50:36	49:30
-66:8	66:8
-73:34	71:33
-77:28	40:6
+!none
 @	SemaCXX/crash-GH67914.cpp	-std=c++20
-34:8	34:8	34:8	34:8
-41:6	49:19	62:19
-41:12	40:32	40:32	40:32
-45:8	53:10	45:8
-45:37	44:33
-46:33	44:33	44:33
-50:36	49:30
-66:8	66:8
-73:34	71:33
-77:28	40:6
+!none
 @	SemaCXX/crash-GH67914.cpp	-std=c++23
 34:8	34:8	34:8	34:8
 41:6	49:19	62:19

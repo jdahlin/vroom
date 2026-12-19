@@ -1506,6 +1506,44 @@ template <> class SemanticEdit<SemanticNode::Kind::ThrowException>
     [[maybe_unused]] SemanticNode &n;
 };
 
+template <> class SemanticView<SemanticNode::Kind::Await>
+{
+  public:
+    explicit SemanticView(const SemanticNode &node) : n(node)
+    {
+    }
+    SemanticIndex awaiter() const
+    {
+        return SemanticIndex(n.a);
+    }
+    SemanticIndex resume() const
+    {
+        return SemanticIndex(n.b);
+    }
+
+  private:
+    [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::Await>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_awaiter(SemanticIndex v) const
+    {
+        n.a = v.index();
+    }
+    void set_resume(SemanticIndex v) const
+    {
+        n.b = v.index();
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::ExceptionObject>
 {
   public:
@@ -2926,7 +2964,7 @@ template <> class SemanticEdit<SemanticNode::Kind::FunctionBody>
 };
 
 /* per kind with a view: bit 0 to 3, its a to d is a child node */
-inline constexpr std::array<uint8_t, 74> semantic_child_mask = {
+inline constexpr std::array<uint8_t, 75> semantic_child_mask = {
     0, /* None */
     0, /* Constant */
     0, /* StringLiteral */
@@ -2965,6 +3003,7 @@ inline constexpr std::array<uint8_t, 74> semantic_child_mask = {
     0, /* ArrayIndex */
     7, /* DeleteObject */
     1, /* ThrowException */
+    3, /* Await */
     0, /* ExceptionObject */
     1, /* VaArg */
     0, /* LabelAddress */
@@ -3004,7 +3043,7 @@ inline constexpr std::array<uint8_t, 74> semantic_child_mask = {
 };
 
 /* where a kind keeps its list: 0 none, 1 in c and d, 2 in value */
-inline constexpr std::array<uint8_t, 74> semantic_list_place = {
+inline constexpr std::array<uint8_t, 75> semantic_list_place = {
     0, /* None */
     0, /* Constant */
     0, /* StringLiteral */
@@ -3043,6 +3082,7 @@ inline constexpr std::array<uint8_t, 74> semantic_list_place = {
     0, /* ArrayIndex */
     0, /* DeleteObject */
     0, /* ThrowException */
+    0, /* Await */
     0, /* ExceptionObject */
     0, /* VaArg */
     0, /* LabelAddress */

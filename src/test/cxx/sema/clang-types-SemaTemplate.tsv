@@ -302,7 +302,6 @@ D	128:12	void *
 D	133:12	char *
 D	142:23	void *
 D	166:7	void
-E	103:15-103:40	prvalue	bool	?
 E	109:15-109:42	prvalue	unsigned long	6
 E	109:15-109:60	prvalue	bool	1
 E	109:39-109:41	prvalue	int	42
@@ -2513,8 +2512,6 @@ D	5:27	short
 D	11:7	int
 E	5:12-5:25	-
 E	5:18-5:24	-
-E	11:11-11:22	prvalue	int
-E	11:20-11:21	prvalue	int	0
 @	SemaTemplate/extern-templates.cpp	-std=gnu++17 -DMS
 D	79:7	int[3]
 E	33:3-33:7	prvalue	<bound member function type>
@@ -3494,6 +3491,11 @@ E	20:9-20:10	prvalue	int	0
 @	SemaTemplate/instantiate-overloaded-arrow.cpp	-std=gnu++17
 D	18:6	void ()
 E	19:3-19:13	prvalue	void
+@	SemaTemplate/instantiate-partial-spec.cpp	-std=c++1y
+D	22:5	int[1]
+D	23:5	int[1]
+E	22:13-22:31	-
+E	23:13-23:31	-
 @	SemaTemplate/instantiate-pure-virtual-function.cpp	-std=gnu++17 -Wundefined-func-template
 D	15:8	void ()
 D	34:8	void ()
@@ -5598,6 +5600,7 @@ E	67:17-67:56	prvalue	bool	1
 E	67:18-67:56	lvalue	const bool
 E	75:14-75:48	lvalue	int
 E	75:30-75:47	lvalue	void () noexcept
+E	76:16-76:50	lvalue	float
 E	76:32-76:49	lvalue	void ()
 E	85:20-85:21	-
 E	85:26-85:27	lvalue	void ()
@@ -5626,6 +5629,7 @@ E	67:17-67:56	prvalue	bool	1
 E	67:18-67:56	lvalue	const bool
 E	75:14-75:48	lvalue	int
 E	75:30-75:47	lvalue	void () noexcept
+E	76:16-76:50	lvalue	float
 E	76:32-76:49	lvalue	void ()
 E	85:20-85:21	-
 E	85:26-85:27	lvalue	void ()

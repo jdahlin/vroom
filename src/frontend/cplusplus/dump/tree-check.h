@@ -548,6 +548,12 @@ struct TreeChecker {
                 node.as<SemanticNode::Kind::ThrowException>().initialization(),
                 TreeSort::Initializer, true, "initialization");
             break;
+        case SemanticNode::Kind::Await:
+            child(n, node.as<SemanticNode::Kind::Await>().awaiter(),
+                  TreeSort::Expression, false, "awaiter");
+            child(n, node.as<SemanticNode::Kind::Await>().resume(),
+                  TreeSort::Expression, false, "resume");
+            break;
         case SemanticNode::Kind::ExceptionObject:
             break;
         case SemanticNode::Kind::TryStatement:

@@ -147,6 +147,10 @@ SEMANTIC_KIND(DeleteObject, "delete_object")
    the operand), of *allocated, a pointer to the memory the lowering makes (0: none, a rethrow);
    computation: the exception object's type */
 SEMANTIC_KIND(ThrowException, "throw_exception")
+/* [expr.await]: a: the awaiter (the operand, or what its operator co_await returned), b: the call of
+   its await_resume, the expression's value.  A suspend point: lowering has no coroutines yet and
+   refuses a function with one */
+SEMANTIC_KIND(Await, "await_")
 /* [except.handle]/10: an lvalue of the handler's exception object, of the node's type: what a
    handler's variable is initialized from */
 SEMANTIC_KIND(ExceptionObject, "exception_object")
