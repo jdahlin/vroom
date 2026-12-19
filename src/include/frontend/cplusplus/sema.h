@@ -3309,6 +3309,15 @@ class SemanticAnalysis
     {
         return declared_of(EntityIndex{mark.first + i});
     }
+    /* whether any entity was created since the mark, whether d was */
+    bool entities_created_after(EntityMark mark) const
+    {
+        return entity_table.size() != mark.first;
+    }
+    bool created_since(EntityMark mark, sema::Declared d) const
+    {
+        return d.index().index() >= mark.first;
+    }
     /* the mark just after class c: what was created after it, its members
        included */
     EntityMark entity_mark_after(sema::Class c) const
@@ -3484,6 +3493,8 @@ class SemanticAnalysis
     Optional<sema::Class> class_or_none(QualifiedType t) const;
     /* e as an enumeration, none if it is no enumeration */
     Optional<sema::Enum> as_enumeration(EntityIndex e) const;
+    Optional<sema::Enum> as_enumeration(sema::Declared d) const;
+    Optional<sema::Enum> as_enumeration(Optional<sema::Declared> d) const;
     /* the enumeration t is the type of, complete or not */
     Optional<sema::Enum> as_enumeration(QualifiedType t) const;
     /* the enumeration t, none if t is no complete enumeration */
@@ -7473,7 +7484,7 @@ class SemanticAnalysis
         bool folding = false;
         /* the variables whose initializers a fold is reading: one read
            again from its own initializer is not folded (a = b, b = a) */
-        OwnedArray<EntityIndex> folding_reads;
+        OwnedArray<sema::Declared> folding_reads;
         /* [impl.clang] the folding of an enable_if or diagnose_if
            condition: a const variable is read as a constexpr one */
         bool reads_const = false;
@@ -7583,7 +7594,7 @@ class SemanticAnalysis
         uint32_t writing = 0, reading = 0;
         /* the variable whose own initializer is evaluated: a member of it
            is read as that evaluation goes on */
-        EntityIndex initialized_variable = 0;
+        Optional<sema::Declared> initialized_variable;
         /* evaluate_object for the object expression of a member call */
         bool member_call_object = false;
         /* a node whose object was evaluated already (E1 of E1.*E2, before
@@ -11365,7 +11376,7 @@ class SemanticAnalysis
        function, in order, without a scan of them all (72 million entries
        visited in a V8 TU's 1470 calls) */
     RecordChains postponed_bodies_by_key;
-    static EntityIndex postponed_body_key(const PostponedBody &b);
+    static uint32_t postponed_body_key(const PostponedBody &b);
     void postponed_body_candidates(sema::Function f, size_t from,
                                    OwnedArray<uint32_t> &out);
     /* [temp.explicit]/10, /12: an explicit instantiation definition of a

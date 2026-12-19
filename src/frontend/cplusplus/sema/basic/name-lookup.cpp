@@ -352,16 +352,18 @@ Optional<sema::Declared>
 SemanticAnalysis::renamed_parameter(Optional<sema::Class> s_class,
                                     uint32_t name, LookupFilter filter) const
 {
-    EntityIndex s = index_of(s_class);
+    if (!s_class)
+        return none_value;
+    const sema::Class s = s_class.value();
     renamed_by_class.update(
         renamed_member_definitions,
         [](const RenamedMemberDefinition &d) { return d.member_of; });
-    for (uint32_t r = renamed_by_class.first(s); r;
+    for (uint32_t r = renamed_by_class.first(s.index()); r;
          r = renamed_by_class.after(r)) {
         const RenamedMemberDefinition &d = renamed_member_definitions[r - 1];
         /* (the current declaration is the definition, its
            template-declaration or a part of it) */
-        if (d.member_of != s ||
+        if (d.member_of != s.index() ||
             current_declaration.first_token() >= d.definition.end_token() ||
             current_declaration.end_token() <= d.definition.first_token())
             continue;
@@ -375,7 +377,7 @@ SemanticAnalysis::renamed_parameter(Optional<sema::Class> s_class,
                     .value()
                     .name() == name)
                 class_parameter = true;
-        if (class_parameter || !scope_at(s).bound(name))
+        if (class_parameter || !scope_at(s.index()).bound(name))
             return own;
     }
     return {};

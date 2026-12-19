@@ -1199,7 +1199,7 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
                     sema::Declared e = new_held_name(name, current_scope);
                     entity_table.bind(current_scope, name, e);
                     note_held(e);
-                } else if (auto enumeration = as_enumeration(index_of(found))) {
+                } else if (auto enumeration = as_enumeration(found)) {
                     if (!enumeration->defined())
                         enumeration->abandon(*this);
                 }

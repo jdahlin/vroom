@@ -60,13 +60,14 @@ enum : uint8_t { JumpNone, JumpBreak, JumpContinue };
    duration is constant-initialized and potentially-constant, so usable in
    constant expressions (C++11 on; C++03's [expr.const]/1 has only const
    integral variables): the variable it designates, else none */
-EntityIndex usable_referent(const ImplementationDefinedBehavior &b,
-                            const Entity &e)
+Optional<sema::Declared> usable_referent(const ImplementationDefinedBehavior &b,
+                                         const Entity &e)
 {
     if (e.kind != Entity::Kind::Variable ||
         !b.has(LanguageFeature::GeneralizedConstantExpressions))
         return {};
-    return e.details().constant_referent;
+    return sema::current_analysis().declared_or_none(
+        e.details().constant_referent);
 }
 
 /* [expr.const]/3: from C++11 a reference of static storage duration is
@@ -294,6 +295,23 @@ constexpr uint32_t literal_version = 0x80000000u;
 constexpr uint32_t opaque_element_key = 0xe0000000u;
 constexpr uint64_t opaque_array_limit = 0xf0000000u;
 
+/* the entity a part key numbers, none for an opaque element's key */
+Optional<sema::Declared> part_entity(uint32_t key)
+{
+    if (key >= opaque_element_key)
+        return {};
+    return sema::current_analysis().declared_numbered(key);
+}
+
+/* ... which is a data member (or none) */
+Optional<sema::Field> part_field(uint32_t key)
+{
+    Optional<sema::Declared> d = part_entity(key);
+    if (!d)
+        return {};
+    return sema::current_analysis().as_field(d.value());
+}
+
 /* a read of an indeterminate value ([basic.indet]/2) or of a volatile
    object ([expr.const]/5.8): not constant, but the check of a body for a
    potential constant expression does not count it, [impl.clang] as clang does
@@ -513,12 +531,13 @@ bool long_double_decode(uint8_t fraction_bits, common::UInt128 bits, double &d)
    it runs; held is false where that variable's initializer is already being
    read, which clang's fold finds not constant */
 struct FoldingRead {
-    OwnedArray<EntityIndex> &reads;
+    OwnedArray<sema::Declared> &reads;
     bool held = false;
-    FoldingRead(OwnedArray<EntityIndex> &in_progress, EntityIndex variable)
+    FoldingRead(OwnedArray<sema::Declared> &in_progress,
+                sema::Declared variable)
         : reads(in_progress)
     {
-        for (EntityIndex read : reads)
+        for (sema::Declared read : reads)
             if (read == variable)
                 return;
         reads.append(variable);
@@ -1508,13 +1527,13 @@ bool SemanticAnalysis::null_based_address(ConstantEvaluation &state,
             false);
     if (lvalue && x.kind == SemanticNode::Kind::Member) {
         auto member_node = x.as<SemanticNode::Kind::Member>();
-        EntityIndex m = member_node.member();
-        if (!m || !entity_table[m].nonstatic_member ||
-            entity_table[m].bit_field ||
-            entity_table[m].kind != Entity::Kind::Variable ||
+        Optional<sema::Declared> m = declared_or_none(member_node.member());
+        if (!m || !entity_table[m.value()].nonstatic_member ||
+            entity_table[m.value()].bit_field ||
+            entity_table[m.value()].kind != Entity::Kind::Variable ||
             !null_based_address(state, member_node.object(), offset, true))
             return false;
-        offset += entity_table[m].details().offset;
+        offset += entity_table[m.value()].details().offset;
         return true;
     }
     /* (an element of such an array member, at a constant index) */
@@ -1636,14 +1655,13 @@ Constness SemanticAnalysis::evaluate_reference_binding(
     SemanticIndex node, bool automatic,
     Optional<sema::Variable> variable_handle)
 {
-    EntityIndex variable = index_of(variable_handle);
     if (semantics[node].kind != SemanticNode::Kind::BindReference)
         return Constness::Unknown;
     SemanticIndex root =
         semantics[node].as<SemanticNode::Kind::BindReference>().operand();
     if (!root)
         return Constness::Unknown;
-    auto evaluate_bound = [&](EntityIndex init_var,
+    auto evaluate_bound = [&](Optional<sema::Declared> init_var,
                               bool check_heap) -> Constness {
         ConstantEvaluation state;
         state.initialized_variable = init_var;
@@ -1679,8 +1697,10 @@ Constness SemanticAnalysis::evaluate_reference_binding(
        function): [expr.const]/4 */
     /* [basic.life]/1: the reference bound to itself is bound to nothing
        (constexpr int &r = r;) */
-    if (variable && semantics[root].kind == SemanticNode::Kind::Entity &&
-        semantics[root].as<SemanticNode::Kind::Entity>().entity() == variable)
+    if (variable_handle && semantics[root].kind == SemanticNode::Kind::Entity &&
+        declared_or_none(
+            semantics[root].as<SemanticNode::Kind::Entity>().entity()) ==
+            as_declared(variable_handle))
         return CONST_NOT_CONSTANT_NOTE(rule_note::reference_outside_lifetime);
     /* (not a reference, whose binding may be dynamic: int &x = ff();) */
     if (semantics[root].kind == SemanticNode::Kind::Entity &&
@@ -1791,7 +1811,7 @@ Constness SemanticAnalysis::evaluate_reference_binding(
         return CONST_NOT_CONSTANT_RULE;
     /* the evaluation: a glvalue designating an object of static storage
        duration, a constant ([expr.const]/13) */
-    return evaluate_bound(variable, false);
+    return evaluate_bound(as_declared(variable_handle), false);
 }
 
 AnalysisResult SemanticAnalysis::evaluate_constant(SyntaxRef at,
@@ -2900,8 +2920,8 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
         /* (up through base class links only: a data member is an object
            of its own, with its own offset in the whole) */
         while (state.objects[root].static_part &&
-               state.objects[root].part_key < opaque_element_key &&
-               entity_table[EntityIndex{state.objects[root].part_key}]
+               part_entity(state.objects[root].part_key) &&
+               entity_table[part_entity(state.objects[root].part_key).value()]
                    .base_subobject)
             root = state.objects[root].part_of;
         Optional<sema::Declared> variable = state.objects[root].entity;
@@ -2997,12 +3017,12 @@ Constness SemanticAnalysis::evaluate_discarded(ConstantEvaluation &state,
         semantics[node].kind == SemanticNode::Kind::Entity &&
         semantics[node].as<SemanticNode::Kind::Entity>().entity() &&
         semantics[node].category != ValueCategory::Prvalue) {
-        EntityIndex named = semantics[node].entity_a();
+        Optional<sema::Declared> named = semantics[node].declared_or_none_a();
         if (state.initialized_variable && named == state.initialized_variable)
             return Constness::Constant;
         /* (or its initializer evaluated again where it is read) */
         for (const auto &o : state.objects)
-            if (index_of(o.entity) == named && !o.frame &&
+            if (o.entity == named && !o.frame &&
                 o.value.kind == ConstantValue::Kind::None && !o.opaque)
                 return Constness::Constant;
     }
@@ -3168,13 +3188,15 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         const Entity &e = entity_table[entity_node.entity()];
         /* a reference usable in constant expressions designates the
            variable it is bound to ([expr.type]/1) */
-        if (EntityIndex referent = usable_referent(tokens.files.behavior, e)) {
+        if (Optional<sema::Declared> referent =
+                usable_referent(tokens.files.behavior, e)) {
             ExpressionMeaning named;
             named.category = ValueCategory::Lvalue;
-            named.type = entity_table[referent].type;
+            named.type = entity_table[referent.value()].type;
             named.evaluation = Constness::Unknown;
-            SemanticIndex referent_tree = expression_node(
-                SemanticNode::Kind::Entity, named, x.at, referent.index());
+            SemanticIndex referent_tree =
+                expression_node(SemanticNode::Kind::Entity, named, x.at,
+                                referent->index().index());
             return evaluate_object(state, referent_tree, object);
         }
         Type::Kind tk = type_table[e.type.unqualified()].kind;
@@ -3268,7 +3290,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                    expression where it appeared (recurse2 = recurse1, defined
                    later: "variable length array folded to constant array") */
                 FoldingRead folding_read(state.folding_reads,
-                                         entity_node.entity());
+                                         declared_of(entity_node.entity()));
                 if (!folding_read.held)
                     return CONST_NOT_CONSTANT;
                 object = state.objects.size();
@@ -3419,7 +3441,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             /* [basic.life]/7: the variable named in its own initializer
                is the object being initialized */
             if (state.initialized_variable &&
-                entity_node.entity() == state.initialized_variable &&
+                declared_or_none(entity_node.entity()) ==
+                    state.initialized_variable &&
                 (tk == Type::Kind::Array ||
                  (tk == Type::Kind::ClassType &&
                   is_aggregate(class_of(e.type)) &&
@@ -3578,7 +3601,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         /* [basic.life]/1: the reference variable named in its own
            initializer is bound to nothing yet (constexpr int &r = r;) */
         if (state.initialized_variable &&
-            entity_node.entity() == state.initialized_variable &&
+            declared_or_none(entity_node.entity()) ==
+                state.initialized_variable &&
             (tk == Type::Kind::LvalueReference ||
              tk == Type::Kind::RvalueReference) &&
             !state.potential)
@@ -3821,7 +3845,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                                     root_entity->index().index());
                 for (size_t i = keys.size(); i-- > 0;) {
                     ExpressionMeaning step;
-                    step.type = entity_table[EntityIndex{keys[i]}].type;
+                    step.type = entity_table[part_entity(keys[i]).value()].type;
                     step.category = ValueCategory::Lvalue;
                     step.evaluation = Constness::Unknown;
                     named_tree =
@@ -4662,7 +4686,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             !e.gnu_flags.has(GnuFlag::Weak) && !e.automatic && e.definition &&
             e.type.cv().has(cv_const) && !e.type.cv().has(cv_volatile) &&
             is_integral(e.type)) {
-            FoldingRead folding_read(state.folding_reads, x.entity_a());
+            FoldingRead folding_read(state.folding_reads, x.declared_a());
             if (!folding_read.held)
                 return CONST_NOT_CONSTANT;
             auto object = state.objects.size();
@@ -4681,7 +4705,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             if (state.folding && !e.gnu_flags.has(GnuFlag::Weak) &&
                 e.type.cv().has(cv_const) && is_floating(e.type) &&
                 e.definition) {
-                FoldingRead folding_read(state.folding_reads, x.entity_a());
+                FoldingRead folding_read(state.folding_reads, x.declared_a());
                 if (!folding_read.held)
                     return CONST_NOT_CONSTANT;
                 ConstantValue folded;
@@ -4868,7 +4892,7 @@ bool SemanticAnalysis::designate_static_part(ConstantEvaluation &state,
     if (!w.static_part && !w.mutable_temporary &&
         !(w.entity && !entity_table[w.entity].automatic &&
           !entity_table[w.entity].constexpr_ &&
-          index_of(w.entity) != state.initialized_variable &&
+          w.entity != state.initialized_variable &&
           !entity_table[w.entity].nonstatic_member))
         return false;
     for (size_t i = 0; i < state.objects.size(); i++)
@@ -4936,7 +4960,7 @@ bool SemanticAnalysis::initialized_static_object(
     if (place != 0 || state.objects.empty() || state.objects[0].frame ||
         !state.initialized_variable)
         return false;
-    const Entity &variable = entity_table[state.initialized_variable];
+    const Entity &variable = entity_table[state.initialized_variable.value()];
     return variable.kind == Entity::Kind::Variable && !variable.automatic &&
            !variable.nonstatic_member &&
            !variable.gnu_flags.has(GnuFlag::Weak) && !variable.c11_thread_local;
@@ -4964,7 +4988,7 @@ uint32_t SemanticAnalysis::empty_base_target(ConstantEvaluation &state,
         if (!initialized_static_object(state, place))
             return place;
         const struct Type &whole =
-            type_table[entity_table[state.initialized_variable]
+            type_table[entity_table[state.initialized_variable.value()]
                            .type.unqualified()];
         if (whole.kind != Type::Kind::ClassType || whole.entity == r.entity)
             return place;
@@ -5430,21 +5454,21 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
     const VtableGroup &first = vtable_groups[d->first_group];
     const VtableGroup &last =
         vtable_groups[d->first_group + d->group_count - 1];
-    EntityIndex found = {};
+    Optional<sema::Function> found;
     for (uint32_t k = first.first_slot; k < last.first_slot + last.slot_count;
          k++) {
-        EntityIndex slot = vtable_slots[k];
-        if (slot == f || overrides_function(function_of(slot), f)) {
+        sema::Function slot = vtable_slots[k];
+        if (slot == f || overrides_function(slot, f)) {
             found = slot;
             break;
         }
     }
-    if (!found || entity_table[found].pure ||
-        entity_table[found].kind != Entity::Kind::Function)
+    if (!found || entity_table[found.value()].pure ||
+        entity_table[found.value()].kind != Entity::Kind::Function)
         return CONST_UNKNOWN;
     uint32_t sub = 0;
-    if (!subobject_of_class(state, top,
-                            entity_table[found].enclosing.to_class(), sub))
+    if (!subobject_of_class(
+            state, top, entity_table[found.value()].enclosing.to_class(), sub))
         return CONST_UNKNOWN;
     adjusted = ConstantValue();
     adjusted.kind = ConstantValue::Kind::Pointer;
@@ -5452,7 +5476,7 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
     adjusted.first = sub;
     if (!(sub & element_place))
         adjusted.stamp = state.objects[sub].serial;
-    g = declared_or_none(found);
+    g = as_declared(found);
     return Constness::Constant;
 }
 
@@ -5589,8 +5613,7 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
                     return CONST_UNKNOWN_HELD(e);
                 if (!o.static_part && o.entity &&
                     e.kind == Entity::Kind::Variable && !e.constexpr_ &&
-                    !e.automatic &&
-                    index_of(o.entity) != state.initialized_variable &&
+                    !e.automatic && o.entity != state.initialized_variable &&
                     type_table[e.type.unqualified()].kind ==
                         Type::Kind::Array) {
                     if (type_table[e.type.unqualified()].operand.cv().has(
@@ -5657,8 +5680,7 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
         if (depth > 0 &&
             place_value(state, cur).kind == ConstantValue::Kind::UnionObject &&
             place_value(state, cur).member ==
-                field_or_none(
-                    EntityIndex{state.objects[chain[depth - 1]].part_key})) {
+                part_field(state.objects[chain[depth - 1]].part_key)) {
             uint32_t live = element_place | place_value(state, cur).first;
             bool ok = true;
             for (uint32_t i = depth - 1; i-- > 0;) {
@@ -5669,7 +5691,7 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
                 }
                 const Entity &k = entity_table[cv.designator];
                 const sema::Field m =
-                    field_of(EntityIndex{state.objects[chain[i]].part_key});
+                    part_field(state.objects[chain[i]].part_key).value();
                 uint32_t found = ~0u;
                 for (uint32_t j = 0; j < k.member_count; j++)
                     if (class_members[k.first_member + j] == m) {
@@ -5833,14 +5855,15 @@ Constness SemanticAnalysis::evaluate_source_location(ConstantEvaluation &state,
                                                      ConstantValue &v)
 {
     TokenIndex at = x.at;
-    EntityIndex function = x.entity_b();
+    Optional<sema::Function> function = x.function_or_none_b();
     auto which = static_cast<SourceLocationBuiltin>(x.op);
     if (which == SourceLocationBuiltin::PlacedObject)
-        return source_location_object(state, at, function_or_none(function),
-                                      x.type, v);
+        return source_location_object(state, at, function, x.type, v);
     if (state.call_site_at) {
         at = state.call_site_at;
-        function = index_of(state.call_site_function);
+        function = {};
+        if (state.call_site_function)
+            function = as_function(state.call_site_function.value());
     }
     SourcePosition p = tokens.position(at);
     if (which == SourceLocationBuiltin::Line ||
@@ -5856,15 +5879,14 @@ Constness SemanticAnalysis::evaluate_source_location(ConstantEvaluation &state,
     }
     OwnedBuffer text;
     if (which == SourceLocationBuiltin::Function) {
-        if (function && entity_table[function].name) {
+        if (function && entity_table[function.value()].name) {
             size_t length = 0;
             const char *name = tokens.files.identifiers.spelling(
-                entity_table[function].name - 1, &length);
+                entity_table[function.value()].name - 1, &length);
             common::buffer_append(text.get(), name, length);
         }
     } else if (which == SourceLocationBuiltin::Object) {
-        return source_location_object(state, at, function_or_none(function),
-                                      x.type, v);
+        return source_location_object(state, at, function, x.type, v);
     } else {
         const char *name = "";
         if (p.file_name)
@@ -6940,13 +6962,13 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
         for (size_t c = 0; c < 2 && !has_vbase; c++)
             for (size_t k = 0; k + 1 < chains[c].size(); k++) {
                 uint32_t key = state.objects[chains[c][k]].part_key;
-                if (key < opaque_element_key &&
-                    entity_table[EntityIndex(key)].virtual_base) {
+                Optional<sema::Declared> part = part_entity(key);
+                if (part && entity_table[part.value()].virtual_base) {
                     has_vbase = true;
                     break;
                 }
             }
-        EntityIndex root_class{};
+        Optional<sema::Class> root_class;
         if (has_vbase) {
             if (state.objects[root].unknown_referent ||
                 !state.objects[root].entity)
@@ -6956,7 +6978,7 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
             if (type_table[rt].kind != Type::Kind::ClassType ||
                 !type_table[rt].entity)
                 return CONST_UNKNOWN;
-            root_class = type_table[rt].entity;
+            root_class = as_class(type_table[rt].entity);
         }
         std::array<uint64_t, 2> offsets = {};
         std::array<size_t, 2> depths = {i, j};
@@ -6967,15 +6989,16 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
         for (size_t c = 0; c < 2; c++)
             for (size_t k = 0; k + 1 < depths[c]; k++) {
                 uint32_t key = state.objects[chains[c][k]].part_key;
-                if (key >= opaque_element_key)
+                Optional<sema::Declared> part = part_entity(key);
+                if (!part)
                     return CONST_UNKNOWN;
-                const Entity &m = entity_table[EntityIndex(key)];
+                const Entity &m = entity_table[part.value()];
                 if (m.bit_field)
                     return CONST_UNKNOWN;
                 if (m.virtual_base) {
                     bool found = false;
                     TypeIndex vt = m.type.unqualified();
-                    const auto walked_class = class_of(root_class);
+                    const auto walked_class = root_class.value();
                     for (sema::Base vbi : walked_class.virtual_bases()) {
                         const Entity &vb = entity_table[vbi];
                         if (vb.type.unqualified() == vt) {
@@ -7010,8 +7033,18 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
     }
     if (ka >= opaque_element_key || kb >= opaque_element_key)
         return CONST_UNKNOWN;
-    const Entity &ma = entity_table[EntityIndex(ka)];
-    const Entity &mb = entity_table[EntityIndex(kb)];
+    Optional<sema::Declared> part_a = part_entity(ka);
+    Optional<sema::Declared> part_b = part_entity(kb);
+    if (!part_a || !part_b) {
+        if (relational && !state.potential)
+            return CONST_NOT_CONSTANT_NOTE(
+                rule_note::compare_unrelated_pointers);
+        return CONST_UNKNOWN;
+    }
+    const sema::Declared da = part_a.value();
+    const sema::Declared db = part_b.value();
+    const Entity &ma = entity_table[da];
+    const Entity &mb = entity_table[db];
     /* [expr.rel]/4.2: "If two pointers point to different non-static data
        members of the same object, or to subobjects of such members,
        recursively, the pointer to the later declared member is required to
@@ -7023,11 +7056,11 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
         !entity_table[ma.enclosing].union_) {
         const sema::Class held_class = ma.enclosing.to_class();
         for (sema::Field m : held_class.members()) {
-            if (m == EntityIndex(ka)) {
+            if (m == da) {
                 order = -1;
                 return Constness::Constant;
             }
-            if (m == EntityIndex(kb)) {
+            if (m == db) {
                 order = 1;
                 return Constness::Constant;
             }
@@ -9026,7 +9059,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 state.objects[where.first].part_key) {
                 uint32_t u_place = state.objects[where.first].part_of;
                 const sema::Field m =
-                    field_of(EntityIndex{state.objects[where.first].part_key});
+                    part_field(state.objects[where.first].part_key).value();
                 if (place_value(state, u_place).kind ==
                         ConstantValue::Kind::UnionObject &&
                     place_value(state, u_place).member != m) {
@@ -9880,13 +9913,13 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
  * evaluation"), unless a class is being defined, whose completeness the
  * wait was for.
  */
-EntityIndex SemanticAnalysis::postponed_body_key(const PostponedBody &b)
+uint32_t SemanticAnalysis::postponed_body_key(const PostponedBody &b)
 {
     if (b.function)
-        return index_of(b.function);
+        return index_of(b.function).index();
     if (b.member_definition || b.implicit)
-        return index_of(b.c);
-    return {};
+        return index_of(b.c).index();
+    return 0;
 }
 
 /* the indexes of the postponed bodies from index from on that may be f's
@@ -9897,12 +9930,13 @@ void SemanticAnalysis::postponed_body_candidates(sema::Function f, size_t from,
     out.clear();
     postponed_bodies_by_key.update(postponed_bodies, postponed_body_key);
     /* (a friend's defaulted comparison waits with its class's bodies) */
-    EntityIndex owner = {};
+    uint32_t owner = 0;
     if (entity_table[entity_table[f].enclosing].kind !=
             Entity::Kind::ClassType &&
         function_of(f).defaulted_as_declared())
-        owner = scope_of(defaulted_comparison_class(f));
-    EntityIndex keys[4] = {f, entity_table[f].enclosing, owner, {}};
+        owner = scope_of(defaulted_comparison_class(f)).index().index();
+    uint32_t keys[4] = {f.index().index(),
+                        entity_table[f].enclosing.index().index(), owner, 0};
     for (size_t k = 0; k < 4; k++) {
         if (k == 1 && keys[1] == keys[0])
             continue;
@@ -10146,7 +10180,7 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
         if (o.entity)
             target = entity_table[o.entity.value()].type;
         else if (o.inactive_union && o.part_key)
-            target = entity_table[EntityIndex{o.part_key}].type;
+            target = entity_table[part_entity(o.part_key).value()].type;
         else
             target = o.allocated_type;
         target = referenced_type(target);
@@ -10460,13 +10494,13 @@ Constness SemanticAnalysis::evaluate_invocation(
     bool call_operator = false;
     if (!e.enclosing.is_global() &&
         entity_table[e.enclosing].details().lambda) {
-        EntityIndex declared =
-            entity_table[e.enclosing].details().call_operator;
+        Optional<sema::Declared> declared =
+            declared_or_none(entity_table[e.enclosing].details().call_operator);
         /* (before C++17 no lambda's is constexpr) */
         call_operator =
-            (declared == f ||
+            (declared == sema::Declared(f) ||
              (e.instantiation &&
-              index_of(instantiations[e.instantiation].template_entity) ==
+              as_declared(instantiations[e.instantiation].template_entity) ==
                   declared)) &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
     }
@@ -11123,10 +11157,9 @@ SemanticAnalysis::evaluate_variable(QualifiedType t, SemanticIndex init,
                                     TokenIndex at, SemanticIndex &value,
                                     Optional<sema::Variable> variable_handle)
 {
-    EntityIndex variable = index_of(variable_handle);
     value = {};
     ConstantEvaluation state;
-    state.initialized_variable = variable;
+    state.initialized_variable = as_declared(variable_handle);
     ConstantEvaluation::Object o;
     append_object(state, o);
     Constness c = evaluate_initialization(state, t, init, false, 0);
@@ -11534,13 +11567,14 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             return o.tree;
         /* the variable under initialization: `this` in its constructor */
         if (initialized_static_object(state, v.first)) {
-            base_node = entity_object(declared_of(state.initialized_variable),
-                                      base_type);
+            base_node =
+                entity_object(state.initialized_variable.value(), base_type);
             if (!base_node)
                 return {};
             if (base_type.unqualified() != pointee.unqualified())
                 return empty_base_pointer_tree(
-                    t, variable_of(state.initialized_variable), base_node, at);
+                    t, variable_of(state.initialized_variable.value()),
+                    base_node, at);
             return expression_node(SemanticNode::Kind::Address, m, at,
                                    base_node);
         }
@@ -11745,12 +11779,12 @@ SemanticIndex SemanticAnalysis::static_subobject_tree(
         const ConstantEvaluation::Object &o = state.objects[i];
         /* (the variable under initialization is the first object: a
            member referring to another member of it) */
-        EntityIndex named = index_of(o.entity);
+        Optional<sema::Declared> named = o.entity;
         if (!named && i == 0)
             named = state.initialized_variable;
         if (o.frame || !named)
             continue;
-        const Entity &x = entity_table[named];
+        const Entity &x = entity_table[named.value()];
         if (x.kind != Entity::Kind::Variable || x.automatic ||
             x.nonstatic_member || x.gnu_flags.has(GnuFlag::Weak) ||
             x.c11_thread_local)
@@ -11766,9 +11800,9 @@ SemanticIndex SemanticAnalysis::static_subobject_tree(
         ExpressionMeaning em;
         em.type = x.type;
         em.category = ValueCategory::Lvalue;
-        em.entity = declared_or_none(named);
-        SemanticIndex variable =
-            expression_node(SemanticNode::Kind::Entity, em, at, named.index());
+        em.entity = named;
+        SemanticIndex variable = expression_node(SemanticNode::Kind::Entity, em,
+                                                 at, named->index().index());
         /* whether the value has the part sought, asked before any node is
            made: an element that has not makes none */
         auto has = [&](auto &self, const ConstantValue &value,

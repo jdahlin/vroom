@@ -978,12 +978,12 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
             if (!aliased)
                 continue;
             Optional<sema::Declared> before_scope = rebind_scope;
-            size_t before_entities = entity_table.size();
+            const EntityMark before_entities = entity_mark();
             constraint_rebind(t, aliased, depth + 1, rebind_scope);
             /* (one that names nothing of the class template's stays; a
                declarator's is not analysed here) */
             if ((rebind_scope == before_scope &&
-                 entity_table.size() == before_entities) ||
+                 !entities_created_after(before_entities)) ||
                 !aliased.is(SyntaxKind::DefiningTypeId) || aliased.size() != 1)
                 continue;
             Specified spelled;
