@@ -2412,10 +2412,16 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                 auto position = arguments.size();
                 common::keep_min(position, pack);
                 /* too many: clang's "too many template arguments" */
-                if (position >= count)
+                if (position >= count) {
+                    /* [temp.deduct]/8: the arguments a pack expansion gives
+                       a template that takes fewer fail the substitution
+                       (Mp11's mp_valid); written ones are an error */
+                    if (substituting && expansion[w])
+                        return AnalysisResult::IllFormed;
                     return not_supported_because(id, "temp.arg",
                                                  "more template arguments than "
                                                  "the template has parameters");
+                }
                 TemplateArgument v;
                 AnalysisResult r = AnalysisResult::WellFormed;
                 SubstitutionMark mark = mark_substitution();
