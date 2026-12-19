@@ -13,7 +13,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     if (call_node.object() && !call_node.virtual_call() &&
         call_node.arguments_count() == 1 &&
         node(call_node.callee()).kind == SemanticNode::Kind::Entity &&
-        a.entity_table[node(call_node.callee()).entity_a()].trivial) {
+        a.entity_table[node(call_node.callee()).declared_a()].trivial) {
         SemanticIndex item = a.semantics.nodes(call_node.arguments_first())[0];
         Value from;
         if (call_node.right_first())
@@ -48,7 +48,8 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
             ConversionKind::FunctionToPointer)
         named = node(named).as<SemanticNode::Kind::Conversion>().operand();
     if (node(named).kind != SemanticNode::Kind::Entity ||
-        a.entity_table[node(named).entity_a()].kind != Entity::Kind::Function) {
+        a.entity_table[node(named).declared_a()].kind !=
+            Entity::Kind::Function) {
         if (call_node.object())
             return refused("a member call through a pointer");
         /* [expr.call]/1: a prvalue of function pointer type, evaluated

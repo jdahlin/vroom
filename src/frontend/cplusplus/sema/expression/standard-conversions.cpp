@@ -126,7 +126,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
             /* (a reference names its object, not a value of its own: no
                entity, as named_entity leaves it) */
             if (x.kind == SemanticNode::Kind::Entity) {
-                const sema::Declared named = declared_of(x.entity_a());
+                const sema::Declared named = x.declared_a();
                 const Type::Kind declared =
                     type_table[entity_table[named].type.unqualified()].kind;
                 if (declared != Type::Kind::LvalueReference &&

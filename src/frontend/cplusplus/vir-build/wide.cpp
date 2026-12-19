@@ -780,7 +780,7 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
             break;
         /* [basic.def.odr]/4: a constant's value, as the C lowering's read */
         const Entity &v =
-            a.entity_table[node(conversion_node.operand()).entity_a()];
+            a.entity_table[node(conversion_node.operand()).declared_a()];
         if (v.kind != Entity::Kind::Variable)
             break;
         if (v.usable == Constness::Constant) {
@@ -802,7 +802,7 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
         }
         if (v.wide_value) {
             common::UInt128 held = a.wide_variable_value(
-                a.variable_of(node(conversion_node.operand()).entity_a()));
+                node(conversion_node.operand()).variable_a());
             store_words(x, word(static_cast<uint64_t>(held)),
                         word(static_cast<uint64_t>(held >> 64)));
             return true;

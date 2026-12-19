@@ -5540,7 +5540,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                         .as<SemanticNode::Kind::BindReference>()
                         .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
-            const Entity &r2 = entity_table[semantics[bound].entity_a()];
+            const Entity &r2 = entity_table[semantics[bound].declared_a()];
             if (((r2.kind == Entity::Kind::Variable && !r2.automatic &&
                   !r2.c11_thread_local) ||
                  r2.kind == Entity::Kind::Function) &&

@@ -178,8 +178,8 @@ SemanticAnalysis::defaulted_secondary(TokenIndex at,
         if (of_class && k == 0)
             r = this_object(at, sides[k]);
         else
-            r = named_entity(at, declared_of(entity_index_in(parameters[k])),
-                             sides[k], false);
+            r = named_entity(at, declared_of_field(parameters[k]), sides[k],
+                             false);
         VTRY(r2, r);
     }
     AnalysisResult compared = AnalysisResult::WellFormed;
@@ -220,7 +220,7 @@ SemanticAnalysis::defaulted_secondary(TokenIndex at,
     bool literal = true;
     for (size_t k = 0; k < parameters.size(); k++)
         if (!(of_class && k == 0) &&
-            literal_type(entity_table[entity_index_in(parameters[k])].type) !=
+            literal_type(entity_table[declared_of_field(parameters[k])].type) !=
                 Constness::Constant)
             literal = false;
     VTRY(c2, constexpr_compatible(current_declaration,
@@ -588,7 +588,7 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
     bool literal = constant;
     for (size_t k = 0; k < parameters.size(); k++)
         if (!(of_class && k == 0) &&
-            literal_type(entity_table[entity_index_in(parameters[k])].type) !=
+            literal_type(entity_table[declared_of_field(parameters[k])].type) !=
                 Constness::Constant)
             literal = false;
     VTRY(c3, constexpr_compatible(current_declaration,
@@ -840,9 +840,8 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             if (of_class && k == 0)
                 r = this_object(at, sides[k]);
             else
-                r = named_entity(at,
-                                 declared_of(entity_index_in(parameters[k])),
-                                 sides[k], false);
+                r = named_entity(at, declared_of_field(parameters[k]), sides[k],
+                                 false);
             if (r == AnalysisResult::WellFormed && is_base)
                 r = to_base(at, base_class_of(e), sides[k]);
             else if (r == AnalysisResult::WellFormed)
@@ -906,7 +905,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
     bool literal = true;
     for (size_t k = 0; k < parameters.size(); k++)
         if (!(of_class && k == 0) &&
-            literal_type(entity_table[entity_index_in(parameters[k])].type) !=
+            literal_type(entity_table[declared_of_field(parameters[k])].type) !=
                 Constness::Constant)
             literal = false;
     VTRY(c1, constexpr_compatible(current_declaration,

@@ -772,7 +772,7 @@ Value Emitter::subobject_vtt(SemanticIndex index)
     const SemanticNode &x = node(index);
     EntityIndex base;
     if (x.kind == SemanticNode::Kind::Member &&
-        a.entity_table[x.entity_b()].base_subobject &&
+        a.entity_table[x.declared_b()].base_subobject &&
         at_this(x.as<SemanticNode::Kind::Member>().object()))
         base = x.entity_b();
     else if (x.kind == SemanticNode::Kind::Indirection) {

@@ -357,7 +357,7 @@ bool SemanticAnalysis::specialization_parameter_object(
         !a.value ||
         type_table[a.type.unqualified()].kind != Type::Kind::ClassType)
         return false;
-    object = declared_or_none(entity_index_in(a.value));
+    object = declared_in_field(a.value);
     return true;
 }
 

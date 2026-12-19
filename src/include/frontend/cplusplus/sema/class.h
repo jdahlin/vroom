@@ -264,6 +264,26 @@ inline sema::Function SemanticNode::function_b() const
 {
     return sema::current_analysis().function_of(entity_b());
 }
+inline Optional<sema::Declared> SemanticNode::declared_or_none_a() const
+{
+    return sema::current_analysis().declared_or_none(entity_a());
+}
+inline Optional<sema::Declared> SemanticNode::declared_or_none_b() const
+{
+    return sema::current_analysis().declared_or_none(entity_b());
+}
+inline Optional<sema::Function> SemanticNode::function_or_none_a() const
+{
+    return sema::current_analysis().function_or_none(entity_a());
+}
+inline Optional<sema::Function> SemanticNode::function_or_none_b() const
+{
+    return sema::current_analysis().function_or_none(entity_b());
+}
+inline Optional<sema::Variable> SemanticNode::variable_or_none_a() const
+{
+    return sema::current_analysis().variable_or_none(entity_a());
+}
 
 inline sema::Declared OverloadSteps::value(const Source &, Position at)
 {
