@@ -3557,6 +3557,14 @@ class SemanticAnalysis
     {
         return declared_or_none(entity_table.find(scope, name));
     }
+    OverloadChain overloads_of(sema::Declared first) const
+    {
+        return overloads_of(first.index());
+    }
+    OverloadChain overloads_of(Optional<sema::Declared> first) const
+    {
+        return overloads_of(index_of(first));
+    }
     OverloadChain overloads_of(EntityIndex first) const
     {
         return {entity_table, first, EntityIndex{}};

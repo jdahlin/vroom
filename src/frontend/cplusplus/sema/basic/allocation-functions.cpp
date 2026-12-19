@@ -119,7 +119,7 @@ void SemanticAnalysis::declare_implicit_allocation_function(
        unrecorded */
     if (!allocation)
         e.declare_nothrow();
-    EntityIndex first = global_scope().bound(name);
+    EntityIndex first = index_of(global_scope().bound(name));
     if (!first) {
         e.bind_in(global_scope());
         return;
@@ -218,7 +218,8 @@ Optional<sema::Declared> SemanticAnalysis::allocation_builtin(uint32_t name)
         return {};
     implicit_allocation_functions();
     implicit_aligned_allocation_functions();
-    EntityIndex found = global_scope().bound(allocation_function_name(kind));
+    EntityIndex found =
+        index_of(global_scope().bound(allocation_function_name(kind)));
     /* a name a global allocation function template holds (LLVM's
        operator new(size_t, BumpPtrAllocatorImpl<...> &)): its functions,
        the replaceable ones among them, are template_name_functions' */

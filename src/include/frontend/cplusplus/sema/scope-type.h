@@ -76,7 +76,7 @@ class Scope : public Node
     /* [namespace.std]/1: namespace std of the global namespace */
     bool std_namespace() const;
     /* the entity bound to NAME directly in this scope, 0 when none */
-    EntityIndex bound(uint32_t name) const;
+    Optional<Declared> bound(uint32_t name) const;
     /* NAME is bound here by a using-declaration, not declared here */
     bool bound_by_using(uint32_t name) const;
     /* what NAME is bound to in this scope itself, as the filter sees it
