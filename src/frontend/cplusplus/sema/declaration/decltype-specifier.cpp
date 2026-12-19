@@ -968,8 +968,8 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         first_element(head.elements()).is_identifier()) {
         LookupResult named = lookup_unqualified(
             tokens.identifier(head.first_token()), LookupFilter::Any);
-        if (named.unknown_entity &&
-            !names_function_template(index_of(named.unknown_entity))) {
+        if (named.unknown_entity && !names_function_template(declared_or_none(
+                                        index_of(named.unknown_entity)))) {
             size_t unsupported_before = unsupported.size();
             TypeIndex made = 0;
             AnalysisResult r = template_type(head, {}, false, made);

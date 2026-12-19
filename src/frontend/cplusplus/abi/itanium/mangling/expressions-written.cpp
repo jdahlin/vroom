@@ -1474,7 +1474,8 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
             if (target && all_namespaces &&
                 analysis.entity_table[target].kind == Entity::Kind::Function &&
                 !analysis.entity_table[target].details().next_overload &&
-                !analysis.names_function_template(target))
+                !analysis.names_function_template(
+                    analysis.declared_or_none(target)))
                 return written_form(
                     expr_primary_external(analysis.declared_of(target)));
             /* ns::f as a callee: [gs] sr <source-name of ns>+ E

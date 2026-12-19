@@ -1369,7 +1369,7 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
        encloses the template's (clang's "not in a namespace enclosing") */
     bool specialization = !strcmp(rule, "temp.expl.spec");
     if (!scope.is_global() && is_namespace(declared_or_none(scope)) &&
-        names_variable_template(index_of(x.unknown_entity)) &&
+        names_variable_template(declared_or_none(index_of(x.unknown_entity))) &&
         (specialization ||
          tokens.files.behavior.has(LanguageFeature::RvalueReferences))) {
         EntityIndex s = entity_table[x.unknown_entity].enclosing;
@@ -1386,8 +1386,8 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
        function's names a variable template's specialization: a name that
        only function templates have names none ([impl.clang] "no variable
        template matches specialization") */
-    if (names_function_template(index_of(x.unknown_entity)) &&
-        !names_variable_template(index_of(x.unknown_entity)))
+    if (names_function_template(declared_or_none(index_of(x.unknown_entity))) &&
+        !names_variable_template(declared_or_none(index_of(x.unknown_entity))))
         return ill_formed(n,
                           "a variable's template-id names no variable "
                           "template",
