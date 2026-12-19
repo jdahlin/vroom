@@ -519,7 +519,7 @@ class Emitter
     /* [ext:clang_source_location] inside a default argument, the call it
        belongs to */
     TokenIndex call_site_at;
-    EntityIndex call_site_function;
+    Optional<sema::Declared> call_site_function;
     class CallSite
     {
       public:
@@ -529,7 +529,7 @@ class Emitter
         {
             if (n.kind == SemanticNode::Kind::DefaultArgument && !outer_at) {
                 e.call_site_at = n.at;
-                e.call_site_function = n.entity_b();
+                e.call_site_function = e.a.declared_or_none(n.entity_b());
             }
         }
         CallSite(const CallSite &) = delete;
@@ -543,7 +543,7 @@ class Emitter
       private:
         Emitter &emitter;
         TokenIndex outer_at;
-        EntityIndex outer_function;
+        Optional<sema::Declared> outer_function;
     };
     /* the flags of conditional temporaries, cleared at entry */
     OwnedArray<Value> temporary_flags;

@@ -622,7 +622,8 @@ Value Emitter::value(SemanticIndex index)
     }
     case SemanticNode::Kind::SourceLocation: {
         SourceLocationValue made;
-        if (!r.unit.source_location(n, call_site_at, call_site_function, &made))
+        if (!r.unit.source_location(n, call_site_at,
+                                    a.index_of(call_site_function), &made))
             return refused("SourceLocation");
         if (!made.reference)
             return constant(s, made.number);

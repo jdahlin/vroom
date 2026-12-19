@@ -5818,7 +5818,7 @@ Constness SemanticAnalysis::evaluate_source_location(ConstantEvaluation &state,
                                       x.type, v);
     if (state.call_site_at) {
         at = state.call_site_at;
-        function = state.call_site_function;
+        function = index_of(state.call_site_function);
     }
     SourcePosition p = tokens.position(at);
     if (which == SourceLocationBuiltin::Line ||
@@ -9223,10 +9223,11 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         auto default_argument_node =
             x.as<SemanticNode::Kind::DefaultArgument>();
         TokenIndex outer_at = state.call_site_at;
-        EntityIndex outer_function = state.call_site_function;
+        Optional<sema::Declared> outer_function = state.call_site_function;
         if (!outer_at) {
             state.call_site_at = x.at;
-            state.call_site_function = default_argument_node.function();
+            state.call_site_function =
+                declared_or_none(default_argument_node.function());
         }
         Constness argument =
             evaluate_node(state, default_argument_node.initializer(), v);
@@ -10758,7 +10759,8 @@ Constness SemanticAnalysis::evaluate_invocation(ConstantEvaluation &state,
     state.function = f;
     /* (the body's own default arguments have their own call sites) */
     TokenIndex caller_call_site = state.call_site_at;
-    EntityIndex caller_call_site_function = state.call_site_function;
+    Optional<sema::Declared> caller_call_site_function =
+        state.call_site_function;
     state.call_site_at = {};
     state.call_site_function = {};
     /* [class.cdtor]/4: the object whose constructor or destructor runs */

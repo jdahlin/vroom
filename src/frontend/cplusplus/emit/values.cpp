@@ -30,7 +30,7 @@ bool CEmitter::source_location(const SemanticNode &n)
     /* (a constant value's object stays where it was made) */
     if (call_site_at && which != SourceLocationBuiltin::PlacedObject) {
         at = call_site_at;
-        function = call_site_function;
+        function = analysis.index_of(call_site_function);
     }
     SourcePosition p = tokens.position(at);
     /* (a line or a column is a number: no object) */
