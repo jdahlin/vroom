@@ -1073,7 +1073,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         SyntaxRef nested = out_of_class_nested(definition, none_value);
         deeper = !nested || nested.size() != 2;
     }
-    if ((enum_nested || pattern || deeper) &&
+    if ((enum_nested || deeper) &&
         parameter_names_after_declarator(definition, after_declarator_id, first,
                                          of.first_parameter, mine_count))
         return not_supported_because(
