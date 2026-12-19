@@ -994,7 +994,7 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 
 /* the scope the nested-name-specifier q nominates, from scope (its names
    looked up as members, through inline namespaces), scope if unknown */
-EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
+sema::Scope SemanticAnalysis::constraint_qualifier(sema::Scope scope,
                                                    SyntaxElement q)
 {
     Optional<sema::Scope> from = {};
@@ -1015,7 +1015,7 @@ EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
     }
     if (!from)
         return scope;
-    return index_of(from);
+    return from.value();
 }
 
 Optional<sema::Declared>
