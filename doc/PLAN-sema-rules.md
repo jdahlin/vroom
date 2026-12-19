@@ -74,7 +74,9 @@ review.
 
 ## How to schedule the work
 
-Start with I1–I3, then B1–B3. Run TY1–TY3 alongside lookup.
+Start with I1–I3, then B1–B3. Run the TY infrastructure
+series alongside lookup. Migrate enum first, then move type access one
+rule at a time in the clause series below.
 Use B3 as the first review of the approach
 outside enum. I4–I6 are independent, demand-driven infrastructure. Take
 them when the first consumer needs them. Avoid a front-end-wide API change
@@ -103,40 +105,73 @@ moves so each change can be reviewed and reverted independently.
 
 ### TY — type table cleanup
 
-Start TY1 with the results of I1. After I2, land TY2 and TY3 before growing the
-interface. Run the pointer and named-type work in parallel from there.
-Each row is one PR with a real caller. The clause series migrate the
-remaining callers as they reach them. Avoid a second sweep of the same files.
+#### Phase 1 — shared infrastructure
+
+TY1–TY13 cover the inventory, queries and factories. TY14 prepares the check
+in parallel. Keep these PRs in the type layer and its tests. Existing
+callers continue through compatible entry points. Use the five examples
+below to design and test the interfaces without editing five unrelated
+rule files. If an existing view already meets the contract, record its
+tests and skip that implementation PR.
 
 On the main baseline, sema .cpp files contain 1,751 occurrences of
 `type_table[`, including storage code. Count direct reads separately from
 construction, interning and mutation. A low count alone says little if
 a helper still hands the caller a generic Type record.
 
-| PR | Needs | Change and first consumer | Check |
+| PR | Needs | Infrastructure only | Contract to test |
 |---|---|---|---|
-| TY1 | I1 inventory | Classify access by operation and file. Map existing as_pointer_type, as_array_type, as_enumeration and similar helpers to consumers. | Account for storage exemptions and identify a caller for each missing operation. |
-| TY2 | TY1, I2 | Pilot one read-only query on a qualified type. Decide between SEP-1 context and a short-lived view bound to Types. | Preserve packed 32-bit QualifiedType, canonical TypeIndex identity and isolation between analyses. Check empty handles and prefix reuse. |
-| TY3 | TY2 | Move fundamental and object classification behind predicates in basic/fundamental-types. | Cover cv void, function, reference, incomplete object and dependent input. Preserve the existing treatment of unresolved types. |
-| TY4 | TY3 | Project a named enum or class to its typed declaration. Migrate enum error recovery (example 1). | Missing type, unrelated type, unfinished definition and completed redeclaration. |
-| TY5 | TY3 | Reuse PointerType for object-pointer classification (example 2). | Function and void pointers fail, pointers to incomplete objects succeed. |
-| TY6 | TY5 | Add the placeholder query and migrate paired pointer deduction (example 3). | Equal and unequal depth, including deduction of a pointer as auto itself. |
-| TY7 | TY3 | Reuse ArrayType for known bounds in reference initialization (example 4). | Known, unknown and dependent bounds. Preserve the diagnostic location. |
-| TY8 | TY5 | Project a reference and its referred type in declaration/initializer. | Lvalue and rvalue references, cv on the referent and reference collapsing. |
-| TY9 | TY5 | Project a member pointer to its class and member type in pointer-to-member-conversions. | Data and function members, ambiguous base and inaccessible base. |
-| TY10 | TY5 | Expose function result and a typed parameter range for one call candidate. | Variadic function, repeated parameter types and no dangling range after interning. |
-| TY11 | TY10 | Project the dependent noexcept parameter and its position for deduction (example 5). | Missing parameter, fixed noexcept and explicit argument count on either side of the parameter position. |
-| TY12 | TY6 | Expose dependent types and pack patterns for template/variadic-template. | Empty pack, dependent pattern and unresolved placeholder stay distinct. |
-| TY13 | TY4 | Put named-type interning behind a typed factory. Migrate enum construction. | Opaque declaration and definition share identity. Qualifiers stay outside the interned record. |
-| TY14 | TY13, TY5 | Finish both enum rule files, including atomic bases, dependent cases and fixed conversion targets. | No direct type table reads or construction in either file. Run the enum audit and diagnostic cases. |
-| TY15 | TY14, I6 | Extend the existing boundary check to type storage. Add each subsequent clause when its last caller moves. | Catch raw record access in a migrated rule while allowing types.cpp to implement canonicalization. |
+| TY1 | I1 | Inventory reads, writes and factories by owning clause. Map existing views and assign each caller to a clause step. | Separate storage exemptions from outstanding migrations. |
+| TY2 | TY1, I2 | Choose the SEP-1 context or a short-lived view bound to Types. Pilot one read-only projection. | Packed 32-bit QualifiedType, canonical identity, empty handles, prefix reuse and isolation between analyses. |
+| TY3 | TY2 | Add fundamental, object, atomic and dependent classification queries. | cv void, function, reference, incomplete object and unresolved input. |
+| TY4 | TY3 | Project named enum and class types to typed declarations. | Empty TypeIndex, wrong kind, forward declaration and completed definition. |
+| TY5 | TY3 | Reuse PointerType for pointee and object-pointer queries. | Void, function and incomplete object pointees. |
+| TY6 | TY5 | Expose placeholder classification through the same view. | Distinguish auto from a pointer to auto. |
+| TY7 | TY3 | Reuse ArrayType for element and bound queries. | Zero, unknown and dependent bounds stay distinct. |
+| TY8 | TY5 | Project a reference and its referred type. | Both reference kinds and cv on the referent. |
+| TY9 | TY5 | Project a member pointer to its class and member type. | Data and function members. |
+| TY10 | TY5 | Expose function result and a typed parameter range. | Variadic functions, repeated types and range lifetime across interning. |
+| TY11 | TY10 | Expose the dependent noexcept parameter and its position. | Absent parameter, fixed noexcept and parameter at position zero. |
+| TY12 | TY6 | Expose pack patterns and their dependency. | Empty pack, dependent pattern and unresolved placeholder. |
+| TY13 | TY4 | Put named-type interning behind a typed factory. | Opaque declaration and definition share identity. Qualifiers stay outside the interned record. |
+| TY14 | TY1, I6 | Prepare the type storage check with an initially empty set of migrated files. | A fixture catches a raw record read in a rule and permits canonicalization in types.cpp. |
 
 Keep read-only projections separate from operations that intern or allocate.
 Reuse existing handles and keep the backing table private. Reacquire records
 after growth. The view must preserve the qualifiers of a pointee, element
 or referred type even when the outer type is inspected without its cv.
-For each remaining compound type family, Y2 moves its construction and
-Q4 retires the corresponding adapter. Q5 reconciles TY1 with the final tree.
+
+#### Phase 2 — enum first, then one rule per PR
+
+Start TY15a after TY1–TY14. Land TY15b and TY15c in order. Other
+series can continue unrelated work during phase 1. Defer their type
+access changes until TY15c. Each row below
+identifies the PR that owns a caller change. Rows that name a clause step
+are part of that step's work and inherit its prerequisites. Split large
+steps into lettered PRs as shown for V1, J4 and R1.
+
+| PR | Caller and boundary | Acceptance case |
+|---|---|---|
+| TY15a | Enum recovery and named-type construction only, using TY4 and TY13. | Example 1. Abandon only unfinished definitions. Preserve identity across redeclarations. |
+| TY15b | Remaining queries in enum-specifier.cpp, including atomic bases and fixed conversion targets. | Fixed and unfixed initializers retain their conversion rules. |
+| TY15c | Finish enumeration.cpp and enable TY14 for both files. | Enum audit and diagnostic cases pass with no direct type storage access. |
+| Y1 | Move basic/fundamental-types callers to TY3. | Preserve classification of incomplete and dependent types. |
+| Y2 | Introduce one compound factory per PR before migrating callers of that family. | Interning the same type twice returns the same identity. |
+| V1a | Object-pointer classification in standard-conversions.cpp using TY5. | Example 2. Include void, function and incomplete object pointers. |
+| V2 | Member-pointer conversions using TY9. | Preserve inaccessible and ambiguous base diagnostics. |
+| J4a | Array bounds in reference initialization using TY7. | Example 4. Preserve the location of the diagnostic. |
+| J4b | Referred types in reference initialization using TY8. | Reference collapsing and cv preservation. |
+| T6 | Pack patterns in variadic-template using TY12. | Empty expansion and unresolved pattern. |
+| R1a | Paired pointer deduction using TY6. | Example 3. Cover unequal pointer depths in both directions. |
+| R1b | Deduction of noexcept using TY11. | Example 5. Exercise both sides of the explicit argument count. |
+
+For every other caller, take its TY1 assignment when the owning rule comes
+up. Replace the direct accesses in that rule, check its positive and
+negative cases, and mark the rule complete in the inventory. Enable the
+file check only after the last rule in that file moves. If a query is
+missing, land the small shared operation first. Keep unrelated callers
+out of that PR. Q4 removes forwarding adapters as their last callers move.
+Q5 reconciles TY1 against the final tree.
 
 #### Five acceptance examples
 
@@ -318,8 +353,8 @@ the infrastructure work. Keep each with its own regression.
 | B — basic/name-lookup | I3 | B1 direct scope lookup → B2 hidden type lookup → B3 qualified lookup → B4 unqualified lookup → B5 lookup through using-directives | Hidden class in both declaration orders, inline namespace, block shadowing and ambiguity |
 | U — declaration/using-declaration | B3 | U1 namespace imports → U2 individual class imports → U3 overload sets → U4 repeated imports and conflicts | Variable after imported class, class after using enum, derived class hiding an imported enumerator, conflicting imports |
 | N — basic/translation-unit and declaration/namespace-definition | B5 | N1 local declaration → N2 namespace redeclaration → N3 namespace reopening → N4 linkage-specification | Block extern, unnamed namespace and conflicting linkage |
-| Y — types.cpp and basic | TY3 | Y1 remaining fundamental-type callers → Y2 compound type construction by family after its TY projection → Y3 cv and reference normalization → Y4 literal-types | Type identity, reference collapsing and incomplete class |
-| D — declaration | Y3, B3, TY10 | D1 simple-type-specifier → D2 decltype-specifier → D3 type-id → D4 decl-specifier → D5 declarator-meaning → D6 parameter-declaration-clause | Parenthesized id, pointer to array, parameter adjustment and redeclared parameter |
+| Y — types.cpp and basic | TY15c | Y1 fundamental-type callers → Y2 compound factories by family → Y3 cv and reference normalization → Y4 literal-types | Type identity, reference collapsing and incomplete class |
+| D — declaration | Y3, B3 | D1 simple-type-specifier → D2 decltype-specifier → D3 type-id → D4 decl-specifier → D5 declarator-meaning → D6 parameter-declaration-clause | Parenthesized id, pointer to array, parameter adjustment and redeclared parameter |
 | S — declaration | D6, N2 | S1 simple-declaration → S2 placeholder-type-specifier → S3 structured-binding → S4 attribute-specifier | Point of declaration, auto deduction, tuple binding and attribute placement |
 
 After B3, Y and N can progress independently of U. Finish U before
@@ -335,10 +370,10 @@ the new interfaces only. Existing behavior remains available throughout.
 | Series | Start after | PRs in order | Witnesses |
 |---|---|---|---|
 | C — class | C1 needs U2 and D6. C2 also needs U4. | C1 class-specifier and class completion → C2 base-clause lookup merge → C3 access paths → C4 friend → C5 bit-field → C6 class layout queries in class.cpp | Incomplete class, virtual diamond, inaccessible base, friend and zero-width field |
-| X — expression | B5, Y3 | X1 expression dispatch and meaning → X2 primary-expression → X3 id-expression → X4 member-access after C3 → X5 pointer-to-member-operator after TY9 | Value category, qualified name, object access and ambiguous base |
-| V — expression and overload | X3, Y3 | V1 standard-conversions by conversion family → V2 pointer-to-member-conversions after TY9 → V3 implicit-conversion-sequence → V4 conversion-ranking | Promotion vs conversion, qualification, reference binding and ties |
+| X — expression | B5, Y3 | X1 expression dispatch and meaning → X2 primary-expression → X3 id-expression → X4 member-access after C3 → X5 pointer-to-member-operator | Value category, qualified name, object access and ambiguous base |
+| V — expression and overload | X3, Y3 | V1 standard-conversions by conversion family → V2 pointer-to-member-conversions → V3 implicit-conversion-sequence → V4 conversion-ranking | Promotion vs conversion, qualification, reference binding and ties |
 | O — overload | V4, C3 | O1 call-candidates → O2 operator-candidates → O3 builtin-candidates → O4 overload-resolution → O5 function-address → O6 operator-function → O7 literal-operator | ADL, hidden friend, deleted best candidate, address of overload and suffix lookup |
-| J — class and overload | O4 | J1 conversion-function → J2 user-defined-conversion → J3 constructor selection → J4 declaration/initializer by initialization form after TY7 and TY8 → J5 default-argument | Explicit conversion, narrowing, list initialization and default argument visibility |
+| J — class and overload | O4 | J1 conversion-function → J2 user-defined-conversion → J3 constructor selection → J4 declaration/initializer by initialization form → J5 default-argument | Explicit conversion, narrowing, list initialization and default argument visibility |
 | K — expression | J2 | K1 constant-expression judgments → K2 converted constant expressions with enum as first caller → K3 constant-evaluation by node family → K4 folding | Fixed and unfixed enum, overflow, short circuit and lifetime end |
 | M — class | J4, K1 | M1 special-members → M2 deleted-special-members → M3 implicit-assignment → M4 triviality → M5 virtual-function → M6 defaulted-comparison | Suppressed move, deleted copy, triviality, final overrider and comparison category |
 | P — expression | O4, J4 | P1 postfix-expression by operation → P2 unary-expression → P3 binary-expression → P4 assignment-expression → P5 cast-expression by cast kind → P6 destructor-call | Candidate selection, sequencing, compound assignment, invalid cast and lifetime |
@@ -357,8 +392,8 @@ families before migrating template declarations.
 
 | Series | Start after | PRs in order | Witnesses |
 |---|---|---|---|
-| T — template names | D3, B3 | T1 declared-templates → T2 template-argument → T3 alias-template → T4 typename-specifier and dependency → T5 definition-check → T6 variadic-template after TY12 → T7 template-parameter-object | Alias defaults, dependent member, uninstantiated error, empty pack and object identity |
-| R — template selection | T6, V4, TY11 | R1 argument-deduction by context → R2 partial-ordering → R3 constraints by operation → R4 partial-specialization → R5 specializations → R6 deduction-guide | Substitution failure, ambiguous ordering, short-circuit constraint and CTAD |
+| T — template names | D3, B3 | T1 declared-templates → T2 template-argument → T3 alias-template → T4 typename-specifier and dependency → T5 definition-check → T6 variadic-template → T7 template-parameter-object | Alias defaults, dependent member, uninstantiated error, empty pack and object identity |
+| R — template selection | T6, V4 | R1 argument-deduction by context → R2 partial-ordering → R3 constraints by operation → R4 partial-specialization → R5 specializations → R6 deduction-guide | Substitution failure, ambiguous ordering, short-circuit constraint and CTAD |
 | G — template definitions | T5, C3 | G1 class-template → G2 function-template → G3 variable-template → G4 member-template → G5 friend-template → G6 member-definition → G7 instantiation.cpp by deferred operation | Conflicting function template, dependent friend, deferred enum and repeated instantiation |
 | F — functions and statement | D6, J4 | F1 function-definition → F2 deleted-definition → F3 statement dispatch → F4 compound-statement → F5 declaration-statement → F6 expression-statement → F7 selection-statement → F8 iteration-statement → F9 labeled-statement → F10 jump-statement | Parameter scope, deleted function, switch labels, range-for and jump across initialization |
 | L — expression | F5, C1 | L1 lambda-capture → L2 closure-type → L3 lambda-expression | Capture defaults, init-capture and generic call operator |
