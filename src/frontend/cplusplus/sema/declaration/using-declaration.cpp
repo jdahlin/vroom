@@ -717,7 +717,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     if (found.unknown && !found.ambiguous && held && defining_class &&
         !is_namespace(declared_or_none(q.entity)) &&
         entity_table[q.entity].kind == Entity::Kind::ClassType &&
-        member_function_template_of(held)) {
+        member_function_template_of(declared_of(held))) {
         bool amb = false;
         if (base_step((scope_of(defining_class)).as_class(),
                       q.entity.to_class(), amb))
@@ -769,7 +769,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     n, "over",
                     "a template name using over a non-function declaration");
             } else if (!function_template_of(declared_or_none(prior)) &&
-                       !member_function_template_of(prior)) {
+                       !member_function_template_of(declared_of(prior))) {
                 /* a name whose function templates are all unusable (it
                    also names something calls of them cannot resolve)
                    stays so: what joins it is unusable too, and a call of
@@ -1050,7 +1050,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             if (kind == Entity::Kind::Function &&
                 entity_table[e].special == Entity::SpecialMember::None &&
                 entity_table[own].kind == Entity::Kind::None &&
-                member_function_template_of(own)) {
+                member_function_template_of(declared_of(own))) {
                 /* [namespace.udecl]/15, [temp.mem]/2: the class already has
                    member function templates of this name; shadow the base's
                    functions so the templates join the overload set without

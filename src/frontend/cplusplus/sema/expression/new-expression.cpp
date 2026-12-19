@@ -166,7 +166,8 @@ AnalysisResult SemanticAnalysis::allocation_functions(
         LookupResult found =
             lookup_qualified(scope_at(index_of(c)), name, LookupFilter::Any);
         if (templates && found.unknown && !found.ambiguous && !found.entity &&
-            member_function_template_of(index_of(found.unknown_entity))) {
+            member_function_template_of(
+                declared_of(index_of(found.unknown_entity)))) {
             /* only member function templates of the name: [class.free]/1,
                candidates by deduction ([expr.new]/21) */
             templates.value() = index_of(found.unknown_entity);

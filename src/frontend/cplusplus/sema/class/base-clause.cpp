@@ -860,7 +860,7 @@ EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
            name, is a declaration of its own: LLVM's PassManagerInternal.h
            Checker<T> : CheckerBase, T, taking &Checker<T>::invalidate) */
         bool own_template = d.kind == Entity::Kind::None && !designated &&
-                            member_function_template_of(e);
+                            member_function_template_of(declared_of(e));
         bool type_declaration = !designated && !d.held_by_template &&
                                 (d.kind == Entity::Kind::TypedefName ||
                                  d.kind == Entity::Kind::ClassType ||

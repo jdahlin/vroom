@@ -245,7 +245,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 found = LookupResult{};
             EntityIndex templates = {};
             if (found.unknown && !found.ambiguous && !found.entity &&
-                member_function_template_of(index_of(found.unknown_entity)))
+                member_function_template_of(
+                    declared_of(index_of(found.unknown_entity))))
                 templates = index_of(found.unknown_entity);
             else if (found.entity && !found.ambiguous)
                 templates = member_templates_of(found.entity);

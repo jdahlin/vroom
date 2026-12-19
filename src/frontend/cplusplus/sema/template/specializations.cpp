@@ -804,14 +804,14 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     /* (one of a deduced return type is not followed here) */
     if (entity_table[e].defined &&
         !contains_placeholder(entity_table[e].type) &&
-        !defined_by_class_pattern(e))
+        !defined_by_class_pattern(declared_of(e)))
         /* [basic.def.odr]/1: a second definition */
         return ill_formed(n,
                           "an explicit specialization shall not be defined "
                           "twice",
                           "basic.def.odr");
     if (entity_table[e].defined) {
-        if (!defined_by_class_pattern(e))
+        if (!defined_by_class_pattern(declared_of(e)))
             return not_supported_because(
                 n, "basic.def.odr",
                 "a second definition of an explicit specialization");
@@ -2142,7 +2142,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
                 held = member_templates_of(declared_or_none(held));
         }
         if (held)
-            ft = member_function_template_of(held);
+            ft = member_function_template_of(declared_of(held));
     } else if (m.qualified_namespace) {
         owner_scope = m.namespace_qualifier;
         /* [temp.explicit]/3: in an enclosing namespace of the template */
@@ -3433,7 +3433,7 @@ SemanticAnalysis::class_explicitly_instantiated(const Entity &x) const
 /* whether e's definition is one a class template's definition gives its
    members (a class-scope explicit specialization of a member template),
    which an explicit specialization for the class replaces */
-bool SemanticAnalysis::defined_by_class_pattern(EntityIndex e) const
+bool SemanticAnalysis::defined_by_class_pattern(sema::Declared e) const
 {
     const DeclarationIndex first = entity_table[e].first_declaration;
     const Entity &owner = entity_table[entity_table[e].enclosing];

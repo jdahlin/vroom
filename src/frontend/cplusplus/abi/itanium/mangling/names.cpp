@@ -349,7 +349,7 @@ TokenIndex ItaniumMangler::class_abi_tag(QualifiedType t)
         EntityIndex c = record(t).entity;
         if (analysis.entity_table[c].abi_tag)
             return analysis.entity_table[c].abi_tag;
-        return analysis.template_abi_tag(c);
+        return analysis.template_abi_tag(analysis.declared_of(c));
     }
     return TokenIndex{};
 }

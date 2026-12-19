@@ -112,7 +112,7 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
     EntityIndex head = entity_table.find(c, name);
     if (head && entity_table[head].kind == Entity::Kind::None &&
         entity_table[head].enclosing == c &&
-        member_function_template_of(head)) {
+        member_function_template_of(declared_of(head))) {
         /* [temp.mem]/2: member function templates of the name are
            overloaded with it: it heads the name's chain and keeps their
            held name (as a declared one does, class-specifier.cpp) */

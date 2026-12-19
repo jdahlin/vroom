@@ -321,7 +321,8 @@ bool SemanticAnalysis::scoped_function_set(Optional<sema::Declared> c_declared,
     out.at = at;
     if (found.unknown) {
         if (!function_template_of(found.unknown_entity) &&
-            !member_function_template_of(index_of(found.unknown_entity)))
+            !member_function_template_of(
+                declared_of(index_of(found.unknown_entity))))
             return false;
         function_template_overloads(found.unknown_entity, out.templates);
         inline_set_functions(declared_of(index_of(found.unknown_entity)),
