@@ -169,7 +169,7 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
         }
         for (uint32_t i = 0; i < group.slot_count; i++) {
             uint32_t slot = group.first_slot + i;
-            EntityIndex f = analysis.vtable_slots[slot];
+            sema::Function f = analysis.vtable_slots[slot];
             int64_t adjustment = analysis.vtable_adjustments[slot];
             /* [abi:mangling-special-thunks]: an overrider outside the
                virtual base whose table this is: its virtual thunk */
