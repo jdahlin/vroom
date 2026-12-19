@@ -1,0 +1,4 @@
+cxx-ptrauth-discriminator-range.cpp:5:40: error: invalid custom discrimination ([ext.clang])
+    5 |                                        4294967296)]] A {
+      |                                        ^
+1 error generated.

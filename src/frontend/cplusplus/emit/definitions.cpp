@@ -311,7 +311,8 @@ void CEmitter::define_static_locals_in(SemanticIndex n)
     }
 }
 
-bool CEmitter::direct_declined(sema::Declared e, const char *why, TokenIndex at)
+bool CEmitter::direct_declined(Optional<sema::Declared> e, const char *why,
+                               TokenIndex at)
 {
     const cc::Options *o = cc::ast_builder_options(c);
     /* (a failure path that did not say why: an internal defect to find) */
@@ -320,7 +321,8 @@ bool CEmitter::direct_declined(sema::Declared e, const char *why, TokenIndex at)
     if (o->vir_aid.report) {
         /* -fvir-report: why the C lowering compiles it */
         OwnedBuffer name;
-        spelling(e, name);
+        if (e)
+            spelling(e.value(), name);
         fprintf(stderr, "vir: %.*s: not prebuilt: %s\n",
                 static_cast<int>(name.size()), name.data(), why);
     }
@@ -1103,7 +1105,7 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         target = vir::Target::A64Darwin;
     else if (o->target != pp::PpLinuxAarch64)
         return direct_declined(
-            analysis.declared_of(e),
+            analysis.declared_or_none(e),
             "a target other than arm64, x86-64 and Windows x64, Apple arm64",
             at);
     ::codegen::gen::NamedBlocks named_blocks;
@@ -1158,7 +1160,7 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f, named_blocks);
         return true;
     }
-    return direct_declined(analysis.declared_of(e), why, at);
+    return direct_declined(analysis.declared_or_none(e), why, at);
 }
 
 bool CEmitter::function_definition_or_drop(sema::Declared e)

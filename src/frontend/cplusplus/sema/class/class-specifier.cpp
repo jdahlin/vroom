@@ -507,6 +507,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     uint32_t ptrauth_policies = 0;
     /* the class-key first, then what follows it */
     for (auto c : head.elements()) {
+        /* (a policy beside other attributes in one specifier: checked here,
+           the rest by the branches below) */
+        if (c.is_node() && !head_list.empty() && !ptrauth_vtable_specifier(c)) {
+            VTRY(r, ptrauth_vtable_attributes(c, ptrauth_policies));
+        }
         if (head_list.empty()) {
             head_list.append(c);
         } else if (alignment_attribute_seq(c)) {

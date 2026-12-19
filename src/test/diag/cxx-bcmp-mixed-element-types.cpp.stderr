@@ -1,0 +1,4 @@
+cxx-bcmp-mixed-element-types.cpp:6:1: error: the expression is not a constant expression: the evaluation applies a rule of [expr.const]/5 ([expr.const])
+    6 | static_assert(__builtin_bcmp(a, b, 2) != 0);
+      | ^
+1 error generated.

@@ -948,7 +948,9 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
  */
 AnalysisResult SemanticAnalysis::export_declaration(SyntaxRef d)
 {
-    if (!module_keyword_seen() || !module_interface_found)
+    if (!module_keyword_seen() || !module_interface_found ||
+        d.first_token() < module_interface_at ||
+        (module_private_found && module_private_at < d.first_token()))
         return ill_formed(d,
                           "an export-declaration shall appear in the "
                           "purview of a module interface unit",
@@ -993,7 +995,7 @@ AnalysisResult SemanticAnalysis::export_declaration(SyntaxRef d)
            ([basic.link]/3.1); a qualified name or a name the scope already
            declares is a redeclaration (/6) or a member's, not followed */
         bool redeclares = false, internal = false;
-        unsigned angle = 0;
+        unsigned angle = 0, nested = 0;
         for (TokenIndex t = inner.first_token(); t < inner.end_token(); t++) {
             const Token &k = tokens[t];
             if (k.kind == TokenKind::OperatorOrPunctuator) {
@@ -1003,6 +1005,16 @@ AnalysisResult SemanticAnalysis::export_declaration(SyntaxRef d)
                     angle++;
                 else if (op == PreprocessingOpOrPunc::Greater && angle)
                     angle--;
+                else if (angle &&
+                         (op == PreprocessingOpOrPunc::LeftBrace ||
+                          op == PreprocessingOpOrPunc::LeftParenthesis ||
+                          op == PreprocessingOpOrPunc::LeftBracket))
+                    nested++;
+                else if (angle && nested &&
+                         (op == PreprocessingOpOrPunc::RightBrace ||
+                          op == PreprocessingOpOrPunc::RightParenthesis ||
+                          op == PreprocessingOpOrPunc::RightBracket))
+                    nested--;
                 else if (op == PreprocessingOpOrPunc::ColonColon)
                     redeclares = true;
                 else if (!angle &&
@@ -1014,7 +1026,8 @@ AnalysisResult SemanticAnalysis::export_declaration(SyntaxRef d)
                     break;
                 continue;
             }
-            if (syntax_parser.keyword_of(k) == StandardKeyword::Static)
+            if (syntax_parser.keyword_of(k) == StandardKeyword::Static &&
+                !nested)
                 internal = true;
             if (k.kind == TokenKind::Identifier && !angle &&
                 entity_table.find(current_scope, tokens.identifier(t)))
@@ -1059,8 +1072,27 @@ bool SemanticAnalysis::module_keyword_seen()
     bool after_export = false;
     for (TokenIndex t = {}; !tokens.at_end(t); t++) {
         if (after_export && tokens[t].kind == TokenKind::Identifier &&
-            tokens.identifier(t) == name)
+            tokens.identifier(t) == name) {
             module_interface_found = true;
+            module_interface_at = t;
+        }
+        /* module :private; */
+        if (tokens[t].kind == TokenKind::Identifier &&
+            tokens.identifier(t) == name && !module_private_found) {
+            TokenIndex colon = t, word = t;
+            colon++;
+            word++;
+            word++;
+            if (!tokens.at_end(word) &&
+                tokens[colon].kind == TokenKind::OperatorOrPunctuator &&
+                preprocessing_op_or_punc_primary(tokens[colon].op_or_punc) ==
+                    PreprocessingOpOrPunc::Colon &&
+                syntax_parser.keyword_of(tokens[word]) ==
+                    StandardKeyword::Private) {
+                module_private_found = true;
+                module_private_at = t;
+            }
+        }
         after_export =
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Export;
     }

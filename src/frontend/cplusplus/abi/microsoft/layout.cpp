@@ -803,8 +803,8 @@ static bool class_layout_general(sema::Class index, MicrosoftLayout &out,
            empty member is placed as any member (cl.exe: E e after a base E is
            at 0, two empty members at 0 and 1) */
         const Type &mt = analysis.type_table[member.type.unqualified()];
-        bool empty_member =
-            mt.entity && empty_record(analysis.class_of(mt.entity));
+        bool empty_member = mt.kind == Type::Kind::ClassType && mt.entity &&
+                            empty_record(analysis.class_of(mt.entity));
         /* (a zero-length array: its placement is the first path's) */
         if (!field.size && !empty_member)
             return false;

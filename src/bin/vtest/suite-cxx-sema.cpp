@@ -60,6 +60,8 @@ struct LayoutRecord {
 struct Slot {
     Array<char *> failed, accepted;
     bool ran = false; /* --by-std: judged (not an edition vcc lacks) */
+    int executed =
+        0; /* --by-std: how often (a replay file may repeat a case) */
     int agree = 0, unsupported = 0, we_reject = 0, we_accept = 0,
         not_parsed = 0; /* --by-std: the run's declarations by verdict */
 };
@@ -1104,6 +1106,7 @@ char *judge_sema(void *, const Instance &instance)
     if (sema.by_std) {
         tally = &sema.slots.v[index];
         tally->ran = true;
+        tally->executed++;
     }
     Array<char *> failed;
     if (status != 0 && status != 1) {
@@ -1340,7 +1343,14 @@ char *judge_sema(void *, const Instance &instance)
 /* the run's -std, gnu++ as c++ and an old name as its edition's ("default" without one) */
 char *std_mode(const char *opts)
 {
+    /* (the last one wins: the driver applies them in order) */
     const char *p = strstr(opts, "-std=");
+    while (p) {
+        const char *later = strstr(p + 5, "-std=");
+        if (!later)
+            break;
+        p = later;
+    }
     if (!p)
         return text_dup("default");
     p += 5;
@@ -1392,7 +1402,7 @@ void by_std_print()
             runs.add() = 0;
         }
         Slot &t = totals.v[k];
-        runs.v[k]++;
+        runs.v[k] += s.executed;
         t.agree += s.agree;
         t.unsupported += s.unsupported;
         t.we_reject += s.we_reject;
