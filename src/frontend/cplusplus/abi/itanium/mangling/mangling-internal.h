@@ -585,17 +585,17 @@ class ItaniumMangler
     bool expr_primary_of_integer_literal(TokenIndex token);
 
     /* ---- expressions-constraint.cpp: a requires-clause ---- */
-    bool expression_of_constraint(EntityIndex t, SyntaxElement c);
-    bool constraint_written_type(EntityIndex t, SyntaxElement written);
-    bool compound_requirement(EntityIndex t, SyntaxElement req);
+    bool expression_of_constraint(sema::Declared t, SyntaxElement c);
+    bool constraint_written_type(sema::Declared t, SyntaxElement written);
+    bool compound_requirement(sema::Declared t, SyntaxElement req);
     bool simple_id_of_written(SyntaxElement id, bool &dependent);
     EntityIndex constraint_callee(SyntaxElement callee) const;
-    bool type_argument_of_constraint(EntityIndex t, SyntaxElement written);
-    bool template_args_of_constraint(EntityIndex t, SyntaxElement c);
-    bool constraint_namespace(EntityIndex t, SyntaxElement qualifier,
+    bool type_argument_of_constraint(sema::Declared t, SyntaxElement written);
+    bool template_args_of_constraint(sema::Declared t, SyntaxElement c);
+    bool constraint_namespace(sema::Declared t, SyntaxElement qualifier,
                               EntityIndex &scope) const;
-    uint64_t constraint_level(EntityIndex t) const;
-    bool type_constraint(EntityIndex t, SyntaxElement q);
+    uint64_t constraint_level(sema::Declared t) const;
+    bool type_constraint(sema::Declared t, SyntaxElement q);
     bool template_param_of_constraint(EntityIndex t, sema::Declared parameter);
     bool template_param_of_written(sema::Declared parameter);
 

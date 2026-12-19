@@ -420,7 +420,8 @@ bool ItaniumMangler::closure_type_name(sema::Class c)
             analysis.lambda_constraint(table[c].details().lambda, trailing);
         if (constraint && !trailing) {
             enc.write(Terminal::QRequiresClause);
-            if (!expression_of_constraint(call, constraint))
+            if (!expression_of_constraint(analysis.declared_of(call),
+                                          constraint))
                 return false;
         }
     }

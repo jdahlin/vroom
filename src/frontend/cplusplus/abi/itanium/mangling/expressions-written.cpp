@@ -255,7 +255,8 @@ bool ItaniumMangler::type_of_written_operand(
 bool ItaniumMangler::type_operand_of_written(SyntaxElement a)
 {
     if (in_constraint())
-        return type_argument_of_constraint(encoding_template, a);
+        return type_argument_of_constraint(
+            analysis.declared_of(encoding_template), a);
     QualifiedType t;
     FundamentalType keyword_type = FundamentalType::None;
     if (!type_of_written_operand(a, t, keyword_type))
@@ -446,7 +447,8 @@ bool ItaniumMangler::template_args_of_written(SyntaxElement id, bool &dependent)
 {
     if (in_constraint()) {
         dependent = true;
-        return template_args_of_constraint(encoding_template, id);
+        return template_args_of_constraint(
+            analysis.declared_of(encoding_template), id);
     }
     bool saved_dependent = operand_dependent;
     operand_dependent = false;
@@ -672,7 +674,8 @@ ItaniumMangler::vendor_type_trait_of_written(SyntaxElement expression)
         enc.source_name(name.data(), name.size());
         for (SyntaxElement a : arguments) {
             if (in_constraint()) {
-                if (!type_argument_of_constraint(encoding_template, a))
+                if (!type_argument_of_constraint(
+                        analysis.declared_of(encoding_template), a))
                     return written_form(false);
                 continue;
             }
@@ -1337,7 +1340,8 @@ ItaniumMangler::Form ItaniumMangler::unresolved_name_as_written(
             enc.write(Terminal::NNestedName);
         bool written = false;
         if (in_constraint())
-            written = type_argument_of_constraint(t, names[0]);
+            written =
+                type_argument_of_constraint(analysis.declared_of(t), names[0]);
         else if (parameter)
             written = type(analysis.entity_table[parameter].type);
         else
