@@ -53,7 +53,7 @@ operations, never a whole file.
 |---|---|---|
 | `entities.cpp` | the binding table (`Entities::binding`, `bind`), table growth | `Entities::bind` probes `slots`, may grow `scopes_by_name`, and rewrites an existing binding in place.  Indexing and growth must stay with the table; callers must not hold a `Binding &` across it. |
 | `types.cpp` | canonical type identity | `Types::intern` hashes, deduplicates and appends, and fills inherited records; a caller never writes a `Type`. |
-| `semantic-tree.cpp` | node creation and the tree's index stability (32 `semantics[` uses) | `semantics[node].at` in the node factories reads the position of an operand the factory just checked; the tree owns its growth, so a view must be reacquired after any creation. |
+| `semantic-tree.cpp` | node creation and the tree's index stability; two literal `semantics[` matches (L120, L391), matching the core total above | L391 (`expression_node(Kind::Conversion, m, semantics[m.node].at, ...)`) reads the position of the operand node being wrapped: the conversion node takes its source position and is created by the owner, so no caller needs the record.  L120 is a visibility check (`tokens.pp.hidden(tokens[semantics[node].at].location)`) of a node the caller passed: a candidate for a typed position query, not an owner operation. |
 
 ## Families
 
@@ -68,9 +68,9 @@ re-traced here.
 | Enum recovery | `declaration/enum-specifier.cpp` (~L161, *sample*): `as_enumeration(type_table[type].entity)` then `declaring(enumeration).abandon()` | R, W | `Type::entity`, `as_enumeration(EntityIndex/Declared/Optional)`, `Enumeration` | read the enumeration from a `QualifiedType` projection instead of `type_table[..].entity`; keep zero, unrelated, incomplete and completed types distinct | I2/TY2, E1-E4 | `src/test/cxx/sema`, `doc/audit/dcl.enum/` |
 | Using-declaration lookup | `basic/name-lookup.cpp` (horizon, ~L712-760, *sample*) | L | `LookupResult{entity, found_in, bound_in, past_horizon}` | the point of the using-declaration (`u.at`) versus the original declaration's `declaring_token` stays two values; a typed binding with provenance | I3, B1-B4 | `doc/audit/dcl.enum/`, `cxx-sema` |
 | Binding table | `Entities::binding` / `bind` | R / W | `Optional<const Binding &>`, `bind(scope,name,e,by_using,access)` | scope-level writer named for what it declares; no borrowed `Binding &` across growth | I3 | `cxx-sema` |
-| ADL output | `basic/name-lookup.cpp` (~L1356, *not re-traced*) | L | output collection, optional template output, held declaration | three outputs classified separately; algorithm untouched | B5/O-series | `cxx-sema` |
+| ADL output | `basic/name-lookup.cpp` `argument_dependent_lookup` (L1399; sampled below) | L | `OwnedArray<Function> &found`, `Optional<OwnedArray<Declared> &> templates`, `Optional<Optional<Declared> &> held_by`, `bool` result | three outputs and a bool carry one outcome; algorithm untouched | B5, O-series | `cxx-sema`, `cxx-run` (ADL calls) |
 | Type interning | `Types::intern` | C | `TypeIndex`, `QualifiedType` | callers reading `type_table[t]` fields (1748) get a projection per field family | TY1-TY2 | `cxx-sema` layouts/types |
-| Semantic nodes | `semantic-tree.cpp`, `expression/*` (472 uses) | R, C | `node.as<Kind::X>()` views | checked optional child projections (I11) | I11, P1 | `cxx-run` |
+| Semantic nodes | `semantic-tree.cpp`, `expression/*` (472 `semantics[` in expression/) | R, C | `node.as<Kind::X>()` views | checked optional child projections (I11) | I11, P1 | `cxx-run` |
 | Template records | `template/*` (274 uses) | R, W | handles on `FunctionTemplate` | I9/I10 | I9, I10 | `cxx-sema` |
 | Class members | `class/*` (1015 entity reads) | R, W | `sema::Class`, properties | I7: `Node` to `EntityIndex` conversion | I7 | `cxx-run` |
 
@@ -89,11 +89,33 @@ re-traced here.
 
 Line numbers in the roadmap are for `675ae08ab8`; relocate them before use.
 
-### Untyped output parameters
+### Untyped output parameters (one sampled family)
 
-Not inventoried yet.  A mutable reference alone is not evidence; the I2 PR
-inspects one real signature (below) and this section grows from that, one
-sampled signature at a time.
+`bool argument_dependent_lookup(name, arguments, OwnedArray<Function> &found,
+Optional<Declared> known_declared, Optional<OwnedArray<Declared> &> templates,
+Optional<Optional<Declared> &> held_by) const` ([basic.lookup.argdep]).  Read
+in code at `name-lookup.cpp` L1399-1480; a mutable reference alone is not the
+criterion: each output below is *written* by the function.
+
+| Output | Written when | Callers and what they consume |
+|---|---|---|
+| `found` (in/out: callers may pre-fill it) | a function bound in an associated namespace or a friend, each once | `postfix-expression.cpp` L2597 (`set` pre-filled with the ordinary-lookup functions, then `overload_set`), L2659, L4058; `operator-candidates.cpp` L439; `iteration-statement.cpp` L205 (begin/end) |
+| `templates` (optional) | a function template's held name, each once; absent means a template makes the lookup unknown (`return false`) | L4058 (`adl_templates`), `operator-candidates.cpp` (`held_names`, also read before the call as `known`), `iteration-statement.cpp` |
+| `held_by` (optional) | the held declaration that made the answer unknown | `operator-candidates.cpp` L439 only, passed on to `last_unsupported_held_by` |
+| result `bool` | `false` = unknown (a declaration analysis did not follow) | every caller turns `false` into `not_supported_because(.., "basic.lookup.argdep", ..)` |
+
+Missing contract: one outcome type that says *found*, *found with templates* or
+*unknown, held by D*, so that a caller cannot read `found` after `false`.
+Witness: the ADL calls in `src/test/cxx/run` and `cxx-sema`.  Next: B5 and the
+O-series; the algorithm stays as it is.  Two of the callers pre-fill the
+outputs, so a return-by-value design must keep an in/out form for them.
+
+Also sampled, uncovered by any suite: `declaration/decltype-specifier.cpp`
+L655-670 (the `braced.size() == 2` branch of a dependent `T{}`-style cast,
+where `qualified_type_name` is called speculatively).  Forcing its result to
+fail leaves `cxx-sema`, `cxx-run` and `cxx-mangle-unit` green; two
+tests tried (a cv-qualified alias and `N::W<T>{}` in a signature) did not
+reach it either.  Treat it as unwitnessed until a test reaches it.
 
 ## Trace: enum recovery and a using-declaration (*sample, one path*)
 
@@ -112,12 +134,24 @@ through a using-declaration is hidden by the using-declaration's token
 
 ## Cases to exercise (I3), status on this base
 
-Not yet run: imported name, explicit qualification bypassing a hidden name,
-inaccessible re-export, two bases introducing an enumerator.  Check against
-`doc/audit/dcl.enum/` and `src/test/cxx/sema` when I2/I3 start.
+Probed with `v++ -x c++ -std=c++20 -fsyntax-only`; no change made.
+
+| Case | Input | Result |
+|---|---|---|
+| imported name | `namespace N { enum E { a }; } using N::a; int f() { return a; }` | accepted |
+| qualification bypasses a hidden name | `namespace N { int x; } namespace M { int x; namespace In { int x; } using namespace N; } int g() { int x = 0; return x + ::M::x + M::In::x; }` | accepted |
+| inaccessible re-export | `struct B { enum E { e }; }; struct D : B { private: using B::e; }; int h() { return D::e; }` | rejected, [class.access] |
+| two bases, different enumerators, same spelling | `struct A { enum E { a }; }; struct C { enum F { a }; }; struct D : A, C {}; int k() { return D::a; }` | rejected, ambiguous ([class.member.lookup]) |
+| two bases, the same enumerator | `struct E0 { enum E { a }; }; struct B1 : E0 {}; struct B2 : E0 {}; struct D : B1, B2 {}; int k() { return D::a; }`; also two public bases and two virtual bases of one `S` | accepted (an enumerator is not a subobject-ambiguous member), matches the standard and clang |
+
+No pre-existing difference found.  Only the private-base member template
+call has a test added in this PR (`namespace.udecl-private-base-member-template.cpp`).
 
 ## Status
 
-I1 is this document.  I2 (one fallible type-name lookup) and I3 (one binding
-read and writer) are not started; the families above that were not re-traced
-are the next reading, not findings.
+I1 is this document.  I2 and I3 are in the same PR (#1482; #1483 and #1484
+were closed as superseded).  #1481 stays open: not re-traced are the I7-I14
+families and the other untyped output parameters (ADL is the one sampled),
+and four `bound_by_using_access` callers in `class-specifier.cpp` remain
+for I3.  The mutation of I3's test (forcing `by_using` false) shows the test
+reaches the path; it is not a base/head comparison.

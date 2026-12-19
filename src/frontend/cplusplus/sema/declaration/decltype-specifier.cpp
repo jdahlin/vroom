@@ -650,23 +650,16 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             unevaluated--;
             t = m.type;
         } else if (braced.size() == 2) {
-            TypeIndex q = 0;
-            Qualifiers cv = cv_none;
             if (made_type.is(SyntaxKind::SimpleTemplateId)) {
+                TypeIndex q = 0;
                 ok = template_type(made_type, {}, false, q) ==
                      AnalysisResult::WellFormed;
+                t = QualifiedType::make(q, cv_none);
             } else {
-                QualifiedType qualified;
-                if (qualified_type_name(made_type).into(qualified) ==
-                    AnalysisResult::WellFormed) {
-                    q = qualified.unqualified();
-                    cv = qualified.cv();
-                    ok = true;
-                } else
-                    ok = false;
+                ok = qualified_type_name(made_type).into(t) ==
+                     AnalysisResult::WellFormed;
             }
-            ok = ok && q;
-            t = QualifiedType::make(q, cv);
+            ok = ok && t.unqualified();
         }
         unsupported.resize(unsupported_before);
         if (ok) {

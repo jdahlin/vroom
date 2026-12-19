@@ -1306,8 +1306,10 @@ SemanticAnalysis::qualified_type_name(SyntaxRef n, bool allow_placeholder)
                 return not_supported_because(
                     n, "temp.names",
                     "a template-id qualified by neither namespace nor class");
-            VTRY(made, template_type(last_element(n.elements()), scope.entity,
-                                     true, type, cv));
+            const AnalysisResult made = template_type(
+                last_element(n.elements()), scope.entity, true, type, cv);
+            if (made != AnalysisResult::WellFormed)
+                return made;
             return QualifiedType::make(type, cv);
         }
         return not_supported_because(
@@ -1406,9 +1408,11 @@ SemanticAnalysis::qualified_type_name(SyntaxRef n, bool allow_placeholder)
             }
         }
     }
-    VTRY(named,
-         named_member_type(n, t, e, "basic.lookup.qual", type, cv,
-                           allow_placeholder, declared_or_none(scope.entity)));
+    const AnalysisResult named =
+        named_member_type(n, t, e, "basic.lookup.qual", type, cv,
+                          allow_placeholder, declared_or_none(scope.entity));
+    if (named != AnalysisResult::WellFormed)
+        return named;
     return QualifiedType::make(type, cv);
 }
 
