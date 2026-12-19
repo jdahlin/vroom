@@ -18,6 +18,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
 {
@@ -378,40 +379,76 @@ bool SemanticAnalysis::no_own_member_templates(sema::Class c,
 /*
  * [namespace.udecl]/1: a using-declarator naming the enumerator e "introduces
  * a set of declarations into the declarative region in which the
- * using-declaration appears".  [basic.scope.declarative]/4: another
- * declaration of the name there that is a variable, function or other
- * enumerator conflicts; a class or enumeration name is hidden by it.
+ * using-declaration appears", and [enum.udecl]/2 has a using-enum-declaration
+ * do the same "as if by a using-declaration for each enumerator"; this is
+ * that, for one enumerator, in the scope the declaration is in (n for a
+ * refusal, at for a diagnostic).
+ *
+ * [namespace.udecl]/9: "A using-declaration is a declaration and can
+ * therefore be used repeatedly where (and only where) multiple declarations
+ * are allowed": not twice in a class.  /12: "the restrictions on
+ * declarations of the same name in the same declarative region also apply to
+ * using-declarations", [basic.scope.declarative]/4: a variable, function or
+ * another enumerator of the name conflicts, and [basic.scope.hiding]/2: a
+ * class or enumeration name is hidden by the enumerator.
  */
-AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
-                                                  TokenIndex t,
-                                                  sema::Enumerator e,
-                                                  uint32_t name)
+AnalysisResult SemanticAnalysis::introduce_using(SyntaxRef n, sema::Scope scope,
+                                                 sema::Enumerator e,
+                                                 TokenIndex at)
 {
-    sema::Scope scope = current_scope;
-    if (defining_class)
-        scope = scope_of(defining_class);
-    Optional<sema::Declared> prior = find_declared(scope, name);
-    if (prior && prior != e && entity_table[prior].enclosing == scope) {
-        Entity::Kind kind = entity_table[prior].kind;
-        if (kind == Entity::Kind::Variable || kind == Entity::Kind::Function ||
-            kind == Entity::Kind::Enumerator ||
-            kind == Entity::Kind::StructuredBinding)
-            return ill_formed_at_token(t,
+    const Optional<sema::Declared> prior = scope.bound(e.name());
+    if (prior && e.is_same_constant_as(prior.value())) {
+        if (scope.class_scope() && scope.bound_by_using(e.name()))
+            return ill_formed_at_token(at,
+                                       "a using-declaration shall not be "
+                                       "repeated where multiple declarations "
+                                       "are not allowed, in a class",
+                                       "namespace.udecl");
+        return AnalysisResult::WellFormed;
+    }
+    if (prior) {
+        switch (prior->overlap_with_enumerator()) {
+        case sema::NameOverlap::Conflict:
+            return ill_formed_at_token(at,
                                        "the target of a using-declaration "
                                        "conflicts with a declaration of the "
                                        "name in its scope",
                                        "basic.scope.declarative");
+        case sema::NameOverlap::Hidden:
+            /* (an enumerator that hides a class of its own scope too keeps
+               the one hidden type its entity has) */
+            if (e.hidden_type())
+                return not_supported_because(
+                    n, "namespace.udecl",
+                    "a using of an enumerator that hides a name in its own "
+                    "scope beside a class or enumeration of the name");
+            using_hidden_types.append(
+                {.scope = scope, .hidden = prior.value(), .name = e.name()});
+            break;
+        case sema::NameOverlap::NotJudged:
+            return not_supported_because(
+                n, "namespace.udecl",
+                "a using of an enumerator beside a declaration of the name");
+        }
     }
-    if (prior && prior != e)
-        return not_supported_because(
-            n, "namespace.udecl",
-            "a using of an enumerator beside a declaration of the name");
-    if (!prior) {
-        if (defining_class)
-            entity_table.bind(scope, name, e, true, declaration_access);
-        else
-            entity_table.bind(scope, name, e, true);
-    }
+    if (scope.class_scope())
+        entity_table.bind(scope, e.name(), e, true, declaration_access);
+    else
+        entity_table.bind(scope, e.name(), e, true);
+    return AnalysisResult::WellFormed;
+}
+
+/* [namespace.udecl]/1: the using-declarator at t names the enumerator e, in
+   the scope of the declaration (the class being defined, or the current
+   one) */
+AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
+                                                  TokenIndex t,
+                                                  sema::Enumerator e)
+{
+    sema::Scope scope = current_scope;
+    if (defining_class)
+        scope = scope_of(defining_class);
+    VTRY(introduced, introduce_using(n, scope, e, t));
     used(t, e);
     return AnalysisResult::WellFormed;
 }
@@ -933,7 +970,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         /* [namespace.udecl]/3, [enum.udecl]: "each using-declarator shall
            either name an enumerator" (C++20: through its enumeration), the
            name introduced in the scope the declaration is in */
-        return using_enumerator(n, t, enumerator_of(e), name);
+        return using_enumerator(n, t, enumerator_of(e));
     }
     /* [namespace.udecl]/8: an enumerator of a member enumeration is a
        class member, named outside a class definition */
@@ -957,7 +994,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
         VTRY(ext, recoverable_extension_used(
                       DiagnosticId::SemaUsingScopedEnumerator, t));
-        return using_enumerator(n, t, enumerator_of(e), name);
+        return using_enumerator(n, t, enumerator_of(e));
     }
     if (!is_namespace(declared_or_none(q.entity)) && !names_class_member)
         /* an enumerator named through its enumeration (C++20) */
@@ -975,7 +1012,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         if (is_namespace(declared_or_none(q.entity)) &&
             kind == Entity::Kind::Enumerator &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
-            return using_enumerator(n, t, enumerator_of(e), name);
+            return using_enumerator(n, t, enumerator_of(e));
         if (is_namespace(declared_or_none(q.entity)) &&
             kind == Entity::Kind::None)
             return not_supported_because(n, "namespace.udecl",
@@ -1148,7 +1185,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            enumerator) */
         if (kind == Entity::Kind::Enumerator &&
             tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
-            return using_enumerator(n, t, enumerator_of(e), name);
+            return using_enumerator(n, t, enumerator_of(e));
         if (kind == Entity::Kind::None)
             return not_supported_because(
                 n, "namespace.udecl",

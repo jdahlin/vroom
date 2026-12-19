@@ -5357,10 +5357,14 @@ class SemanticAnalysis
        the chain of name in class c, which `head` (the name's binding in c)
        begins and which already has functions of another base: the class's
        chain links copies of them (entity::using_shadow_of) */
-    /* [namespace.udecl]/1: the enumerator e introduced by a using-declarator
-       into the current scope */
+    /* [namespace.udecl]/1, [enum.udecl]/2: the enumerator e introduced into
+       scope as by a using-declaration (n: the declaration, at: its token) */
+    AnalysisResult introduce_using(SyntaxRef n, sema::Scope scope,
+                                   sema::Enumerator e, TokenIndex at);
+    /* [namespace.udecl]/1: the enumerator e a using-declarator at t names,
+       introduced into the declaration's scope */
     AnalysisResult using_enumerator(UsingDeclarator n, TokenIndex t,
-                                    sema::Enumerator e, uint32_t name);
+                                    sema::Enumerator e);
     AnalysisResult using_join_chains(UsingDeclarator n, TokenIndex t,
                                      sema::Scope c, uint32_t name,
                                      sema::Function head, sema::Function e);
@@ -8322,10 +8326,17 @@ class SemanticAnalysis
     /* [class.access]: an error for a member named without access */
     AnalysisResult member_access_allowed(TokenIndex t, sema::Declared e,
                                          Optional<sema::Class> through = {});
+    /* where an elaborated-enum-specifier is written: [dcl.type.elab]/2
+       refuses a typedef-name of an enumeration there, [enum.udecl]/1
+       (CWG2621) takes it */
+    enum class ElaboratedEnumUse : uint8_t {
+        TypeSpecifier,
+        UsingEnumDeclaration
+    };
     /* [dcl.type.elab]: the enumeration type (or a typedef-name's) e names */
     AnalysisResult elaborated_enum_type(SyntaxRef n,
                                         Optional<sema::Declared> e_declared,
-                                        TypeIndex &type);
+                                        ElaboratedEnumUse use, TypeIndex &type);
     /* [dcl.enum]/1: the steps of an enum-specifier: its enum-head, the
        enumeration it declares and its enumerator-list */
     AnalysisResult enum_specifier_rules(SyntaxRef n, TypeIndex &type);
@@ -8370,6 +8381,7 @@ class SemanticAnalysis
                                     sema::Scope &scope);
     /* [dcl.type.elab]: enum identifier, the enumeration's type */
     AnalysisResult elaborated_enum_specifier(ElaboratedEnumSpecifier n,
+                                             ElaboratedEnumUse use,
                                              TypeIndex &type);
     /* [dcl.enum]: an enumerator named by an id-expression */
     AnalysisResult enumerator_value(TokenIndex t, sema::Enumerator e,

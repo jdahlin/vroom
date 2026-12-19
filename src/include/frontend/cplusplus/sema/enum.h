@@ -64,12 +64,18 @@ class Enumeration : public Declared
        that holds every enumerator value ([expr.static.cast]/10); every value
        of one whose underlying type is fixed or that is not defined */
     bool holds(common::Int128 n) const;
+    /* [dcl.enum]/4: whether it was declared directly in the class or
+       namespace, or in an element of its inline namespace set: neither
+       inherited nor introduced by a using-declaration, as found_in, the scope
+       a lookup found its name bound in, shows */
+    bool declared_directly_in(Scope class_or_namespace, Scope found_in) const
+    {
+        return found_in == enclosing() &&
+               enclosing().in_inline_namespace_set_of(class_or_namespace);
+    }
     /* its enumerators ([dcl.enum]/2), in the order they were declared */
     TableRun<const OwnedArray<Enumerator>, const Enumerator>
     enumerators() const;
-    /* [enum.udecl]/2: its enumerators' names brought into scope */
-    AnalysisResult introduce_enumerators(SemanticAnalysis &analysis,
-                                         SyntaxRef n, Scope scope) const;
     /* its enumerator-list begins ([dcl.enum]/2) */
     EnumerationDefinition begin_definition(SemanticAnalysis &analysis) const;
 
@@ -201,6 +207,21 @@ class EnumerationDefinition
     bool recorded = false;
     unsigned positive_bits = 0, negative_bits = 0;
 };
+
+inline Optional<Enumeration> Enumerator::enumeration() const
+{
+    return current_analysis().as_enumeration(type());
+}
+inline bool Enumerator::is_same_constant_as(Declared other) const
+{
+    if (other == *this)
+        return true;
+    const Optional<Enumerator> held =
+        current_analysis().as_enumerator(other.index());
+    const Optional<Enumeration> mine = enumeration();
+    return held && mine && held->enumeration() &&
+           held->enumeration().value() == mine.value();
+}
 
 inline Optional<Enumeration> Declared::as_enumeration() const
 {

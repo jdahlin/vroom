@@ -563,9 +563,10 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
 }
 
 /*
- * [temp.expl.spec]/1.7: "A member ... enumeration of a class template"
- * explicitly specialized for an implicit instantiation of the class
- * template, template<> enum A<int>::E : int {...};.  The instantiation
+ * [temp.expl.spec]/1 (the seventh item), /5: "A member function, ... a member
+ * enumeration, ... of a class template may be explicitly specialized for a
+ * class specialization that is implicitly instantiated", template<> enum
+ * A<int>::E : int {...};.  The instantiation
  * declared the member (opaque, its definition not yet instantiated); the
  * specialization defines it for that specialization only, as an
  * out-of-class definition of a member enumeration does.  /7: it shall be

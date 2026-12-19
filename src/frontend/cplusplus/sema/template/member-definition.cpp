@@ -486,6 +486,10 @@ void SemanticAnalysis::written_enum_head(TokenIndex name,
         out.keyword_base = FundamentalType::Int;
 }
 
+/* [dcl.enum]/3: "each redeclaration shall include an enum-base specifying
+   the same underlying type as in the original declaration": a definition
+   outside the class template, which [temp.mem.enum]/1 allows, redeclares the
+   member enumeration */
 SemanticAnalysis::EnumHeadMatch
 SemanticAnalysis::member_enum_head_match(SyntaxRef class_definition,
                                          TokenIndex name) const
@@ -1044,8 +1048,10 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         case EnumHeadMatch::Same:
             break;
         case EnumHeadMatch::Different:
-            /* [dcl.enum]/3: "the enum-key and the underlying type shall be
-               the same" */
+            /* [dcl.enum]/3: "A scoped enumeration shall not be later
+               redeclared as unscoped or with a different underlying type.
+               An unscoped enumeration shall not be later redeclared as
+               scoped" */
             return ill_formed(n,
                               "each redeclaration of an enumeration shall "
                               "have the same enum-key and underlying type",

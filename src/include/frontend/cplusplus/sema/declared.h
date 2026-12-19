@@ -57,8 +57,20 @@ inline bool Declared::unanalysed() const
 inline bool Declared::hides_type_name() const
 {
     const Entity::Kind k = entity().kind;
+    if (k == Entity::Kind::None && entity().held_by_template)
+        /* the name of function templates (a name that is none of an
+           entity of its own, [temp.over]/1) */
+        return current_analysis().names_function_template(*this);
     return k == Entity::Kind::Variable || k == Entity::Kind::Function ||
            k == Entity::Kind::Enumerator;
+}
+inline NameOverlap Declared::overlap_with_enumerator() const
+{
+    if (hides_type_name() || entity().kind == Entity::Kind::StructuredBinding)
+        return NameOverlap::Conflict;
+    if (names_class_or_enumeration())
+        return NameOverlap::Hidden;
+    return NameOverlap::NotJudged;
 }
 inline Optional<Declared> Declared::hidden_type() const
 {
@@ -78,7 +90,7 @@ inline bool Declared::excludes_enumeration_name() const
 inline bool Declared::names_enumeration_through_typedef() const
 {
     const QualifiedType named = type();
-    return entity().kind == Entity::Kind::TypedefName && !named.cv() &&
+    return entity().kind == Entity::Kind::TypedefName &&
            current_analysis().type_table[named.unqualified()].kind ==
                Type::Kind::Enumeration;
 }

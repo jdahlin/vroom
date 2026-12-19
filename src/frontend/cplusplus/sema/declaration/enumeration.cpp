@@ -196,37 +196,35 @@ EnumeratorValue EnumerationDefinition::unknown_value()
     return none;
 }
 
-/* [basic.scope.declarative]/4, [basic.scope.hiding]/2 */
+/*
+ * [basic.scope.declarative]/4, [basic.scope.hiding]/2: the enumerator's name
+ * beside what the scope of [dcl.enum]/11 declares of it already: "they shall
+ * all refer to the same entity" is a conflict, a class or enumeration name is
+ * hidden by the enumerator (hidden is that name).
+ */
 AnalysisResult
 EnumerationDefinition::check_name(SyntaxRef n, TokenIndex at, uint32_t name,
                                   Optional<Declared> &hidden) const
 {
-    Optional<Declared> conflict = enumeration.enumerator_home().bound(name);
-    if (!conflict)
+    Optional<Declared> prior = enumeration.enumerator_home().bound(name);
+    if (!prior)
         return AnalysisResult::WellFormed;
-    Declared found = conflict.value();
-    if (found.unanalysed())
-        return analysis.not_supported_because(
-            n, "basic.scope.declarative",
-            "an enumerator name held by an unanalysed declaration");
-    /* "Given a set of declarations in a single declarative region, each of
-       which specifies the same unqualified name, they shall all refer to the
-       same entity" */
-    if (found.hides_type_name())
+    switch (prior->overlap_with_enumerator()) {
+    case NameOverlap::Conflict:
         return analysis.ill_formed_at_token(at,
                                             "the enumerator's name is "
                                             "declared in the scope "
                                             "already",
                                             "basic.scope.declarative");
-    /* a class or enumeration name and an enumerator "declared in the same
-       declarative region (in any order) with the same name": the class or
-       enumeration name is hidden wherever the enumerator's is visible */
-    if (!found.names_class_or_enumeration())
-        return analysis.not_supported_because(
-            n, "basic.scope.declarative",
-            "an enumerator name that conflicts with a declaration");
-    hidden = found;
-    return AnalysisResult::WellFormed;
+    case NameOverlap::Hidden:
+        hidden = prior;
+        return AnalysisResult::WellFormed;
+    case NameOverlap::NotJudged:
+        break;
+    }
+    return analysis.not_supported_because(
+        n, "basic.scope.declarative",
+        "an enumerator name beside a declaration of another kind");
 }
 
 Enumerator
@@ -390,60 +388,6 @@ AnalysisResult EnumerationDefinition::finish(bool packed, TokenIndex name_at)
     return AnalysisResult::WellFormed;
 }
 
-AnalysisResult Enumeration::introduce_enumerators(SemanticAnalysis &analysis,
-                                                  SyntaxRef n,
-                                                  Scope scope) const
-{
-    TypeIndex own = type().unqualified();
-    bool any = false, seen = false;
-    for (Enumerator enumerator : enumerators()) {
-        Optional<Declared> prior = scope.bound(enumerator.name());
-        /* [enum.udecl]/2: "as if by a using-declaration for each
-           enumerator": [namespace.udecl]/12 an enumerator of another
-           enumeration conflicts */
-        seen = true;
-        /* [namespace.udecl]/9: outside a class a using-declaration may
-           name what the scope already declares (the enumeration's own scope
-           or an earlier using enum of it, CWG2877) */
-        if (prior && prior.value() == enumerator) {
-            if (!scope.class_scope())
-                any = true;
-            continue;
-        }
-        Optional<Enumerator> clash;
-        if (prior)
-            clash = analysis.as_enumerator(prior.value());
-        /* (the same enumeration's enumerator, held by another entity of
-           it: an explicit specialization's member enumeration, named
-           through a base's typedef in V8's regexp BytecodeOperands) */
-        if (clash && clash->type().unqualified() == own) {
-            any = true;
-            continue;
-        }
-        if (clash && clash->enclosing() != this->scope())
-            return analysis.ill_formed(
-                n,
-                "a using-enum-declaration introduces the enumerator names as "
-                "if by a using-declaration for each, which conflicts with an "
-                "enumerator of another enumeration in the scope",
-                "enum.udecl");
-        if (prior)
-            return analysis.not_supported_because(
-                n, "enum.udecl",
-                "a using enum whose enumerator name is already in the scope");
-        analysis.entity_table.bind(scope, enumerator.name(), enumerator, true,
-                                   analysis.declaration_access);
-        any = true;
-    }
-    /* (a defined enumeration with no enumerators brings in none: V8's
-       enum class Operand {}; using enum Operand; of a bytecode without
-       operands) */
-    if (!any && (seen || !defined()))
-        return analysis.not_supported_because(
-            n, "enum.udecl", "a using enum that brings in no enumerators");
-    return AnalysisResult::WellFormed;
-}
-
 } // namespace cplusplus::sema
 
 namespace cplusplus
@@ -486,17 +430,9 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
     Optional<sema::Enumeration> enumeration;
     if (found.entity)
         enumeration = found.entity->as_enumeration();
-    bool refers_to_enumeration = enumeration.has_value();
-
-    /* "previously declared directly in the class or namespace ..., or in
-       an element of the inline namespace set of that namespace": bound
-       where it was declared (no using-declaration's binding), and declared
-       in class_or_namespace (no base class's member) */
-    bool introduced_by_using_declaration =
-        refers_to_enumeration && found.found_in != enumeration->enclosing();
     bool declared_directly =
-        refers_to_enumeration && !introduced_by_using_declaration &&
-        declared_in_scope_of(enumeration.value(), class_or_namespace);
+        enumeration &&
+        enumeration->declared_directly_in(class_or_namespace, found.found_in);
     if (!declared_directly)
         return ill_formed_at_token(
             at,
@@ -547,19 +483,26 @@ SemanticAnalysis::member_access_allowed(TokenIndex t, sema::Declared e,
     return AnalysisResult::WellFormed;
 }
 
-AnalysisResult SemanticAnalysis::elaborated_enum_type(
-    SyntaxRef n, Optional<sema::Declared> e_declared, TypeIndex &type)
+AnalysisResult
+SemanticAnalysis::elaborated_enum_type(SyntaxRef n,
+                                       Optional<sema::Declared> e_declared,
+                                       ElaboratedEnumUse use, TypeIndex &type)
 {
     if (!e_declared)
         return not_supported_because(
             n, "basic.lookup.elab",
             "an elaborated enum name that finds no enumeration");
     sema::Declared e = e_declared.value();
-    /* [enum.udecl]/1: "The elaborated-enum-specifier shall not name a
-       dependent type and the type shall have a reachable enum-specifier": a
-       typedef-name of an enumeration type is one the using-enum-declaration
-       takes (CWG2621, [impl.clang]; n4861's [dcl.type.elab]/2 refuses it) */
     if (e.names_enumeration_through_typedef()) {
+        /* [dcl.type.elab]/2: "If the identifier or simple-template-id
+           resolves to a typedef-name, the elaborated-type-specifier is
+           ill-formed"; [enum.udecl]/1's elaborated-enum-specifier takes one
+           (CWG2621, [impl.clang]), also of a cv-qualified enumeration */
+        if (use == ElaboratedEnumUse::TypeSpecifier)
+            return ill_formed(n,
+                              "an elaborated-type-specifier shall not name a "
+                              "typedef-name",
+                              "dcl.type.elab");
         type = e.type().unqualified();
         return AnalysisResult::WellFormed;
     }
@@ -585,12 +528,11 @@ AnalysisResult SemanticAnalysis::elaborated_enum_type(
 
 /*
  * [enum.udecl]/1: "The enum-name in a using-enum-declaration shall name a
- * non-dependent previously declared enumeration type", /2: the declaration
- * "introduces the enumerator names of the named enumeration as if by a
- * using-declaration for each enumerator".  A scoped enumeration's
- * enumerators are the entities enclosed by it, introduced into scope (a
- * class, or the current block or namespace); a name the scope has already
- * is not analysed.
+ * non-dependent previously declared enumeration type" with "a reachable
+ * enum-specifier", /2: the declaration "introduces the enumerator names of
+ * the named enumeration as if by a using-declaration for each enumerator".
+ * [enum.udecl]/3: in a class the enumerators become its members, with the
+ * access in force.
  */
 AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
                                                         sema::Scope scope)
@@ -602,7 +544,8 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
             "a using enum without an elaborated-enum-specifier");
     TypeIndex type;
     VTRY(r, elaborated_enum_specifier(
-                ElaboratedEnumSpecifier(first_element(n.elements(1))), type));
+                ElaboratedEnumSpecifier(first_element(n.elements(1))),
+                ElaboratedEnumUse::UsingEnumDeclaration, type));
     const struct Type &t = type_table[type];
     if (t.kind != Type::Kind::Enumeration || !t.entity)
         return not_supported_because(
@@ -612,15 +555,23 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
     /* [temp.inst]/3: a scoped member enumeration of a specialization,
        defined where its enumerators are named */
     VTRY(defined, define_member_enumeration(enumeration));
-    /* [enum.udecl]/1 (C++20 as amended): "the type shall have a reachable
-       enum-specifier": an enumeration declared only opaquely is not
-       (clang's "is incomplete") */
+    /* "the type shall have a reachable enum-specifier": an enumeration
+       declared only opaquely has not (clang's "is incomplete") */
     if (!enumeration.defined() && !enumeration.properties().abandoned)
         return ill_formed(n,
                           "the enumeration a using-enum-declaration names "
                           "shall have a reachable enum-specifier",
                           "enum.udecl");
-    return enumeration.introduce_enumerators(*this, n, scope);
+    /* (a definition analysis gave up in: its enumerators are not all known) */
+    if (!enumeration.defined())
+        return not_supported_because(
+            n, "enum.udecl",
+            "a using enum of an enumeration whose definition was not analysed");
+    for (sema::Enumerator enumerator : enumeration.enumerators()) {
+        VTRY(introduced,
+             introduce_using(n, scope, enumerator, n.first_token()));
+    }
+    return AnalysisResult::WellFormed;
 }
 
 /*

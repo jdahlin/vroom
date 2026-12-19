@@ -760,9 +760,22 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     /* (an operator function template is followed: operator expressions
        find it, over.match.oper) */
     Optional<sema::Declared> held = scope_at(outer).bound(name);
+    /* [basic.scope.hiding]/2: a class or enumeration name of the scope
+       and a function template's name declared in it, in either order: the
+       template's name hides it, as a function's does */
+    Optional<sema::Declared> hidden = {};
+    if (held && held->enclosing() == scope_at(outer) &&
+        held->names_class_or_enumeration() &&
+        !entity_table.bound_by_using(outer, name)) {
+        hidden = held;
+        held = {};
+    }
     if (!held) {
         held = declared_or_none(make_held_name(name, scope_at(outer)));
         entity_table.bind(outer, name, held.value());
+        if (hidden)
+            entity_table.set(entity_table[held], &EntityDetails::hidden_type,
+                             hidden->index());
     }
     record.name = index_of(held);
     bool overload = (!local.empty() || !functions.empty()) && own &&

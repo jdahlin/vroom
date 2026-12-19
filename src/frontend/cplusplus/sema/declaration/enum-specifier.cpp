@@ -14,7 +14,7 @@
  * enumerators."  [dcl.enum]/11: "Each enum-name and each unscoped
  * enumerator is declared in the scope that immediately contains the
  * enum-specifier.  Each scoped enumerator is declared in the scope of the
- * enumeration", which declared_names does not keep.
+ * enumeration."
  */
 #include "common/int128.h"
 #include "../../cplusplus-internal.h"
@@ -64,12 +64,12 @@ struct EnumeratorSyntax {
  *
  * The rules are the steps of enum_specifier_rules: the enum-head, the
  * enumeration declared in its scope ([dcl.enum]/3, /4), its enumerator-list
- * (sema::EnumerationDefinition) and the closing brace.  The underlying type of an enumeration whose underlying type is
- * not fixed is clang's ([dcl.enum]/7, "implementation-defined"): unsigned
- * int, unsigned long or unsigned long long when no enumerator is negative,
- * else int, long or long long, the first that holds every value, and the
- * promoted type of such an enumeration ([conv.prom]/4) is int when every
- * value fits in it.
+ * (sema::EnumerationDefinition) and the closing brace.  The underlying type of
+ * an enumeration whose underlying type is not fixed is clang's ([dcl.enum]/7,
+ * "implementation-defined"): unsigned int, unsigned long or unsigned long long
+ * when no enumerator is negative, else int, long or long long, the first that
+ * holds every value, and the promoted type of such an enumeration
+ * ([conv.prom]/3) is int when every value fits in it.
  */
 AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
 {
@@ -678,9 +678,8 @@ AnalysisResult SemanticAnalysis::enumerator_list(SyntaxRef n,
  * declaration to which the name in the elaborated-type-specifier refers":
  * an enumeration not declared yet is not declared by it.
  */
-AnalysisResult
-SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
-                                            TypeIndex &type)
+AnalysisResult SemanticAnalysis::elaborated_enum_specifier(
+    ElaboratedEnumSpecifier n, ElaboratedEnumUse use, TypeIndex &type)
 {
     Optional<sema::Declared> e = {};
     /* the parts an enum-head-name in a decl-specifier-seq, beside each
@@ -753,7 +752,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             n, "dcl.type.elab",
             "an elaborated enum specifier that is no plain name");
     }
-    return elaborated_enum_type(n, e, type);
+    return elaborated_enum_type(n, e, use, type);
 }
 
 } // namespace cplusplus

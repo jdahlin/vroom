@@ -1,0 +1,4 @@
+cxx_using_enum_repeated_in_class.cpp:7:3: error: a using-declaration shall not be repeated where multiple declarations are not allowed, in a class ([namespace.udecl])
+    7 |   using enum E;
+      |   ^
+1 error generated.

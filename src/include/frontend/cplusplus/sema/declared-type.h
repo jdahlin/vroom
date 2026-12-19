@@ -111,6 +111,20 @@ class DependentEntity : public Node
     }
 };
 
+/* what an enumerator declared in the region of an earlier declaration of its
+   name comes to ([basic.scope.declarative]/4, [basic.scope.hiding]/2) */
+enum class NameOverlap : uint8_t {
+    /* the program is ill-formed: the earlier one is a variable, function,
+       function template or another enumerator */
+    Conflict,
+    /* the earlier one is a class or enumeration name, which the enumerator
+       hides wherever its name is visible */
+    Hidden,
+    /* the earlier one is another kind of declaration (a typedef-name, a
+       namespace, a class template, one analysis did not follow ...) */
+    NotJudged,
+};
+
 /* what every declared entity has */
 class Declared : public Node
 {
@@ -151,10 +165,14 @@ class Declared : public Node
     Optional<Enumeration> as_enumeration() const;
     /* a declaration analysis did not follow holds the name */
     bool unanalysed() const;
-    /* [basic.scope.hiding]/2: a variable, data member, function or
-       enumerator: what hides a class or enumeration name declared in the
-       same declarative region */
+    /* [basic.scope.hiding]/2: a variable, data member, function (a function
+       template's name too) or enumerator: what hides a class or enumeration
+       name declared in the same declarative region */
     bool hides_type_name() const;
+    /* [basic.scope.declarative]/4, [basic.scope.hiding]/2: what an
+       enumerator of this name declared beside this declaration, in the same
+       declarative region, comes to */
+    NameOverlap overlap_with_enumerator() const;
     /* the class or enumeration name it hides, none when it hides none */
     Optional<Declared> hidden_type() const;
     /* [basic.scope.declarative]/4: a class or enumeration name that is no
@@ -163,8 +181,8 @@ class Declared : public Node
     /* [basic.scope.declarative]/4: a class, namespace or class template name,
        which no enumeration name of the same region may share */
     bool excludes_enumeration_name() const;
-    /* [enum.udecl]/1: a typedef-name of an enumeration type (CWG2621,
-       [impl.clang]) */
+    /* [enum.udecl]/1: a typedef-name of an enumeration type, cv-qualified or
+       not (CWG2621, [impl.clang]) */
     bool names_enumeration_through_typedef() const;
     /* [dcl.type.elab]/3: a class, class template or typedef-name of a type
        that is no enumeration: what the enum keyword cannot elaborate */

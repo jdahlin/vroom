@@ -355,7 +355,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 r = enum_specifier(c, class_type);
                 declares_enumeration = true;
             } else if (c.is(SyntaxKind::ElaboratedEnumSpecifier))
-                r = elaborated_enum_specifier(c, class_type);
+                r = elaborated_enum_specifier(
+                    c, ElaboratedEnumUse::TypeSpecifier, class_type);
             else if (c.is(SyntaxKind::SimpleTemplateId)) {
                 Qualifiers named_cv = cv_none;
                 r = template_type(c, {}, false, class_type, named_cv);
