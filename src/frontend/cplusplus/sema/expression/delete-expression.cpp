@@ -217,8 +217,9 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                 sized_destroying = true;
         }
         /* (/10's choice among destroying ones by size and alignment is
-           not followed) */
-        if (sized_destroying)
+           not followed: the one without them is taken, so a sized one is
+           refused only when it is all there is) */
+        if (sized_destroying && !destroying)
             return not_supported_because(
                 n, "expr.delete",
                 "a destroying operator delete with a size or alignment "

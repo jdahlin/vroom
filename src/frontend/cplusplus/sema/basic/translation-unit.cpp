@@ -1384,8 +1384,8 @@ AnalysisResult SemanticAnalysis::declare(
                external linkage have a language linkage": a function with
                internal linkage has none */
             for (sema::Declared o : overloads_of(index_of(prior)))
-                if (c_language && !s.static_ && !in_unnamed &&
-                    !s.gnu_flags.has(GnuFlag::Overloadable) &&
+                if (c_language && implied != Entity::Linkage::Internal &&
+                    !in_unnamed && !s.gnu_flags.has(GnuFlag::Overloadable) &&
                     declared_of(o).entity().c_language_linkage &&
                     declared_of(o).entity().linkage_of_name !=
                         Entity::Linkage::Internal)

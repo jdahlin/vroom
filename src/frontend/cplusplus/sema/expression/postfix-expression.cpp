@@ -1481,10 +1481,10 @@ SemanticAnalysis::aggregate_candidate(SyntaxRef n, TemplateRef ct,
         if (!member.is(SyntaxKind::MemberDeclaration,
                        SyntaxKind::SimpleDeclaration,
                        SyntaxKind::FunctionDefinition)) {
+            /* (a member alias or using-declaration may name the type of an
+               element: not followed) */
             if (!member.is(SyntaxKind::TemplateDeclaration,
                            SyntaxKind::StaticAssertDeclaration,
-                           SyntaxKind::AliasDeclaration,
-                           SyntaxKind::UsingDeclaration,
                            SyntaxKind::EmptyDeclaration))
                 result = AggregateDeduction::Unknown;
             continue;
@@ -2134,8 +2134,9 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
            expression-list ([dcl.init]/17.6.2.2) */
         const bool aggregate_form =
             parts.braced_list() ||
-            tokens.files.behavior.has(
-                LanguageFeature::ParenthesizedAggregateInitialization);
+            (parts.form == InitializerParts::SyntaxForm::Parenthesized &&
+             tokens.files.behavior.has(
+                 LanguageFeature::ParenthesizedAggregateInitialization));
         if (!has_constructor && aggregate_form && !arguments.empty() &&
             !through_alias) {
             OwnedArray<TemplateArgument> values;
