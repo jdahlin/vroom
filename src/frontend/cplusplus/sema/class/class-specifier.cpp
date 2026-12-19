@@ -1427,7 +1427,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         OwnedArray<DeferredClassInstantiation> ready;
         for (const DeferredClassInstantiation &d :
              deferred_class_instantiations) {
-            if (d.owner == cls)
+            if (d.owner && d.owner.value() == cls)
                 ready.append(d);
             else
                 remaining.append(d);
