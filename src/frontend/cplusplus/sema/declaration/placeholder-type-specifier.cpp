@@ -1090,7 +1090,7 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t,
     const Entity &x2 = entity_table[e];
     bool undeduced = false;
     if (x2.kind == Entity::Kind::Variable)
-        undeduced = e == deducing_variable;
+        undeduced = e == index_of(deducing_variable);
     else if (x2.kind == Entity::Kind::Function)
         undeduced = !x2.defined || (function_state.active &&
                                     index_of(function_state.function) == e);

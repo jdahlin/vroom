@@ -5900,7 +5900,7 @@ class SemanticAnalysis
     bool placeholder_group = false;
     /* the variable whose initializer deduces its type now (saved and
        restored around the deduction) */
-    EntityIndex deducing_variable = 0;
+    Optional<sema::Variable> deducing_variable;
     Optional<sema::Variable> initializing_variable;
     /* the non-static data member whose default member initializer is
        analysed (in a constructor), 0 elsewhere */
@@ -9052,7 +9052,8 @@ class SemanticAnalysis
         FunctionContext function;
         OwnedArray<sema::Declared> block_variables;
         FunctionDeclarator declarator;
-        EntityIndex scope = 0, last_declared = 0, deducing_variable = 0;
+        EntityIndex scope = 0, last_declared = 0;
+        Optional<sema::Variable> deducing_variable;
         SyntaxRef declaration = 0;
         TokenIndex claim_place = 0;
         EntityIndex claim_scope = 0;

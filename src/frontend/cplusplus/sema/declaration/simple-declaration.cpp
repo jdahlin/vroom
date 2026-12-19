@@ -2612,8 +2612,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (supplied) {
         /* an initializer analysis made, "= E" ([stmt.ranged]/1) */
         ExpressionMeaning given = supplied.value();
-        ScopedValue<EntityIndex> deducing(deducing_variable,
-                                          index_of(declared_entity));
+        ScopedValue<Optional<sema::Variable>> deducing(
+            deducing_variable, as_variable(index_of(declared_entity)));
         if (placeholder)
             r = deduced_initialization(
                 declaration, given, false, InitForm::Copy,
@@ -2622,8 +2622,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             r = initialize_with(declaration, given, type, InitForm::Copy)
                     .into(value);
     } else if (placeholder) {
-        ScopedValue<EntityIndex> deducing(deducing_variable,
-                                          index_of(declared_entity));
+        ScopedValue<Optional<sema::Variable>> deducing(
+            deducing_variable, as_variable(index_of(declared_entity)));
         r = deduced_initializer(init, variable_of(index_of(declared_entity)),
                                 type, value);
     }

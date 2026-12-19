@@ -335,7 +335,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         type_table.of_entity(Type::Kind::ClassType, c), cv_none);
     entity_table.set(entity_table[c], &EntityDetails::lambda, n);
     closure_entities.append(c);
-    EntityIndex closure_owner = deducing_variable;
+    EntityIndex closure_owner = index_of(deducing_variable);
     if (!closure_owner && initializing_variable &&
         entity_table[initializing_variable].instantiation)
         closure_owner = index_of(initializing_variable);
@@ -870,7 +870,7 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     saved.in_condition = in_condition;
     declaration_deduced = QualifiedType();
     placeholder_group = false;
-    deducing_variable = 0;
+    deducing_variable = {};
     in_condition = false;
     saved.declarator = save_function_declarator();
     function_parameters =

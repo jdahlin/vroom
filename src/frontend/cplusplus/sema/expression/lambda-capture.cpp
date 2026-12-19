@@ -567,7 +567,7 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
         size_t own_end = lambda_captures.size();
         {
             ScopedValue deduced(declaration_deduced, QualifiedType());
-            ScopedValue variable(deducing_variable, v);
+            ScopedValue variable(deducing_variable, as_variable(v));
             ExpansionScope scope(*this, pack, k);
             /* ([dcl.fct.default]/7: the initializer is in the default
                argument, not in the lambda's body) */
