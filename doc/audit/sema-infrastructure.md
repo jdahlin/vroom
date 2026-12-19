@@ -110,12 +110,13 @@ Witness: the ADL calls in `src/test/cxx/run` and `cxx-sema`.  Next: B5 and the
 O-series; the algorithm stays as it is.  Two of the callers pre-fill the
 outputs, so a return-by-value design must keep an in/out form for them.
 
-Also sampled, uncovered by any suite: `declaration/decltype-specifier.cpp`
-L655-670 (the `braced.size() == 2` branch of a dependent `T{}`-style cast,
-where `qualified_type_name` is called speculatively).  Forcing its result to
-fail leaves `cxx-sema`, `cxx-run` and `cxx-mangle-unit` green; two
-tests tried (a cv-qualified alias and `N::W<T>{}` in a signature) did not
-reach it either.  Treat it as unwitnessed until a test reaches it.
+In `collect_written_casts`, the dependent braced cast in
+`decltype(N::A<T>{})` passes the qualified name to `qualified_type_name`.
+The lookup returns one `Analysed<QualifiedType>`. Only a successful result
+with a nonzero type is recorded, and the speculative unsupported diagnostics
+are discarded. The `cxx-run` test `abi.mangle-qualified-braced-cast` checks
+the emitted symbols for both a class template and its const alias. Dropping
+cv at this call site removes the K from the alias case and fails the test.
 
 ## Trace: enum recovery and a using-declaration (*sample, one path*)
 
@@ -144,8 +145,8 @@ Probed with `v++ -x c++ -std=c++20 -fsyntax-only`; no change made.
 | two bases, different enumerators, same spelling | `struct A { enum E { a }; }; struct C { enum F { a }; }; struct D : A, C {}; int k() { return D::a; }` | rejected, ambiguous ([class.member.lookup]) |
 | two bases, the same enumerator | `struct E0 { enum E { a }; }; struct B1 : E0 {}; struct B2 : E0 {}; struct D : B1, B2 {}; int k() { return D::a; }`; also two public bases and two virtual bases of one `S` | accepted (an enumerator is not a subobject-ambiguous member), matches the standard and clang |
 
-No pre-existing difference found.  Only the private-base member template
-call has a test added in this PR (`namespace.udecl-private-base-member-template.cpp`).
+No pre-existing difference found.  The private-base member template
+call has a dedicated regression test (`namespace.udecl-private-base-member-template.cpp`).
 
 ## Status
 

@@ -1298,7 +1298,10 @@ SemanticAnalysis::qualified_type_name(SyntaxRef n, bool allow_placeholder)
              written.first.is(SyntaxKind::NestedNameSpecifier) &&
              written.second.is(StandardKeyword::Template) &&
              written.third.is(SyntaxKind::SimpleTemplateId))) {
-            VTRY_VALUE(scope, nested_name_specifier(written.first));
+            const auto qualifier = nested_name_specifier(written.first);
+            if (qualifier.result() != AnalysisResult::WellFormed)
+                return qualifier.result();
+            const NominatedScope &scope = qualifier.value();
             /* a namespace's member template or a class's (a member
                alias template, member_template_declaration) */
             if (!is_namespace(declared_or_none(scope.entity)) &&
@@ -1316,7 +1319,10 @@ SemanticAnalysis::qualified_type_name(SyntaxRef n, bool allow_placeholder)
             n, "dcl.type.simple",
             "a qualified type specifier that is no name or template-id");
     }
-    VTRY_VALUE(scope, nested_name_specifier(written.first, true));
+    const auto qualifier = nested_name_specifier(written.first, true);
+    if (qualifier.result() != AnalysisResult::WellFormed)
+        return qualifier.result();
+    const NominatedScope &scope = qualifier.value();
     TokenIndex t = written.second.token();
     if (scope.dependent) {
         /* [temp.res]/5: a qualified name in a context the parser assumes
