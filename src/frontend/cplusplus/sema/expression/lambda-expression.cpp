@@ -529,7 +529,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     if (l.enclosing_function) {
         BlockFunction b;
         b.call = f;
-        b.outer = index_of(l.enclosing_function);
+        b.outer = l.enclosing_function.value();
         block_functions.append(b);
     }
     /* ([dcl.fct.default]/3: the parameters' default arguments, as a

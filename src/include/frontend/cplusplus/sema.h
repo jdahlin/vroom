@@ -5687,7 +5687,8 @@ class SemanticAnalysis
     /* [dcl.fct.default]/4: the other namespace whose declarations gave a
        function its present set */
     struct DefaultArgumentScope {
-        EntityIndex function, scope;
+        sema::Function function;
+        sema::Scope scope;
     };
     OwnedArray<DefaultArgumentScope> default_argument_scopes;
     /* in typeid's first analysis of an operand, which only asks its type:
@@ -9387,7 +9388,8 @@ class SemanticAnalysis
        variable or function hides in a scope, which a lookup that ignores
        non-type names finds (declared_in) */
     struct UsingHiddenType {
-        EntityIndex scope, hidden;
+        sema::Scope scope;
+        sema::Declared hidden;
         uint32_t name = 0;
     };
     OwnedArray<UsingHiddenType> using_hidden_types;
@@ -11442,7 +11444,8 @@ class SemanticAnalysis
     /* [ext.clang] blocks: a block literal's call operator and the function around
        the block, whose name __func__ in the block is built from */
     struct BlockFunction {
-        EntityIndex call, outer;
+        sema::Function call;
+        sema::Function outer;
     };
     OwnedArray<BlockFunction> block_functions;
     /* the function around the blocks f is in; no entity when f is none */

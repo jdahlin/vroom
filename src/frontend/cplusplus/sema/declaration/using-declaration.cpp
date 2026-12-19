@@ -1267,7 +1267,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         UsingHiddenType h;
         h.scope = scope;
         h.name = name;
-        h.hidden = prior;
+        h.hidden = declared_of(prior);
         using_hidden_types.append(h);
         entity_table.bind(scope, name, e, true);
         used(t, e);
