@@ -291,7 +291,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
             vtable_groups[d->first_group + d->group_count - 1];
         for (uint32_t k = first.first_slot;
              k < last.first_slot + last.slot_count; k++) {
-            EntityIndex g = vtable_slots[k];
+            sema::Function g = vtable_slots[k];
             if (entity_table[e].explicit_object) {
                 /* [class.virtual]/? (CWG2553, C++23): an explicit object
                    member function with the name and the other
@@ -604,14 +604,14 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
  * bases' groups for v (other than v itself); v's own function if none
  * overrides it, ambiguous when two bases have different overriders.
  */
-EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
-                                                     sema::Class v,
-                                                     const VtableGroup &bg,
-                                                     uint32_t k,
-                                                     bool &ambiguous) const
+sema::Function SemanticAnalysis::virtual_base_overrider(sema::Class c,
+                                                        sema::Class v,
+                                                        const VtableGroup &bg,
+                                                        uint32_t k,
+                                                        bool &ambiguous) const
 {
-    EntityIndex own = vtable_slots[bg.first_slot + k];
-    EntityIndex found = own;
+    sema::Function own = vtable_slots[bg.first_slot + k];
+    sema::Function found = own;
     for (sema::Class b : c.base_classes()) {
         Optional<const DynamicClass &> bd = dynamic_of(b);
         if (b == v || !bd)
@@ -622,7 +622,7 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(sema::Class c,
                 h.offset_in_virtual != bg.offset ||
                 h.subobject_class != bg.subobject_class)
                 continue;
-            EntityIndex f = vtable_slots[h.first_slot + k];
+            sema::Function f = vtable_slots[h.first_slot + k];
             if (f == own || f == found)
                 continue;
             if (found != own)
@@ -1009,7 +1009,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             group.virtual_primary = virtual_class && g == 0;
             for (uint32_t k = 0; k < bg.slot_count; k++) {
                 copy(bg.first_slot + k);
-                EntityIndex own = vtable_slots.back();
+                sema::Function own = vtable_slots.back();
                 bool ambiguous = false;
                 if (virtual_class) {
                     /* [class.virtual]/2: the final overrider another base
@@ -1018,7 +1018,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
                         cls, virtual_class.value(), bg, k, ambiguous);
                 }
                 for (const DeclaredVirtual &v : declared_virtuals)
-                    if (v.c == c && overrides_function(v.f, function_of(own))) {
+                    if (v.c == c && overrides_function(v.f, own)) {
                         vtable_slots.back() = v.f;
                         vtable_own.back() = !virtual_class;
                         ambiguous = false;

@@ -108,7 +108,7 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
                 out.append(0);
                 continue;
             }
-            EntityIndex f = analysis.vtable_slots[g.first_slot + e.slot];
+            sema::Function f = analysis.vtable_slots[g.first_slot + e.slot];
             /* not overridden: the virtual base itself, which may be
                one of several subobjects of its class */
             if (f ==
@@ -189,7 +189,7 @@ void VtableLayout::vcall_functions(sema::Class v,
         if (vg.in_virtual_base)
             continue;
         for (uint32_t k = 0; k < vg.slot_count; k++) {
-            EntityIndex f = analysis.vtable_slots[vg.first_slot + k];
+            sema::Function f = analysis.vtable_slots[vg.first_slot + k];
             bool repeated = false;
             for (const VcallEntry &e : out)
                 repeated =
@@ -274,7 +274,7 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
         Optional<const DynamicClass &> ad = analysis.dynamic_of(a.value());
         if (i >= ad->slot_count)
             return 0;
-        EntityIndex own = analysis.vtable_slots[ad->first_slot + i];
+        sema::Function own = analysis.vtable_slots[ad->first_slot + i];
         if (own == analysis.vtable_slots[g.first_slot + i])
             return 0;
         OwnedArray<VcallEntry> entries;

@@ -3484,7 +3484,7 @@ class SemanticAnalysis
     /* by entity, 1 for a dynamic class: a walk over every entity asks this
        first, without reading the entity's records */
     OwnedArray<uint8_t, EntityIndex> dynamic_marks;
-    OwnedArray<EntityIndex> vtable_slots;
+    OwnedArray<sema::Function> vtable_slots;
     OwnedArray<int64_t> vtable_adjustments;
     /* per slot, for a function returning a pointer or reference to a
        class: the class its callers through this slot expect (0: another
@@ -6007,9 +6007,9 @@ class SemanticAnalysis
                                      Optional<sema::Field> primary_field) const;
     AnalysisResult dynamic_class_record(sema::Class c, SyntaxRef n);
     Optional<sema::Field> primary_base_choice(sema::Class c) const;
-    EntityIndex virtual_base_overrider(sema::Class c, sema::Class v,
-                                       const VtableGroup &bg, uint32_t k,
-                                       bool &ambiguous) const;
+    sema::Function virtual_base_overrider(sema::Class c, sema::Class v,
+                                          const VtableGroup &bg, uint32_t k,
+                                          bool &ambiguous) const;
     AnalysisResult virtual_member(sema::Class c, sema::Function e,
                                   SyntaxRef declaration, TokenIndex id,
                                   bool virtual_specified);
