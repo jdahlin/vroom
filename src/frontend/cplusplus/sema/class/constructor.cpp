@@ -2829,7 +2829,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                            non-copy/move constructor initializes via its
                            implicit copy/move constructor from {a, b} */
                         use_list = true;
-                        for (EntityIndex cf : constructors_of(class_of(type))) {
+                        for (sema::Declared cf :
+                             constructors_of(class_of(type))) {
                             if (entity_table[cf].implicit)
                                 continue;
                             uint32_t np = signature(cf).parameter_count();
