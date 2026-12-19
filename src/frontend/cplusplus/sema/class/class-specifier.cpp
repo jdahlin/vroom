@@ -5128,7 +5128,7 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
         return ill_formed(declaration,
                           "a typedef declarator cannot be qualified",
                           "dcl.meaning");
-    EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
+    auto e = qualifier.scope().bound(tokens.identifier(id));
     /* [dcl.meaning]/1: a name the class does not declare at all (nor a
        declaration not parsed may) is no previously declared member */
     if (!e && qualifier.defined() &&
@@ -5165,16 +5165,14 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
         /* C++11 [dcl.constexpr]/8: the in-class declaration's constexpr
            made it const; the definition's own constexpr does as well (a
            static member function is not) */
-        o = overload_of_type(declared_or_none(e), type, function_cv | cv_const,
-                             function_ref);
+        o = overload_of_type(e, type, function_cv | cv_const, function_ref);
         if (o && entity_table[o].nonstatic_member)
             function_cv |= cv_const;
         else
             o = 0;
     }
     if (!o)
-        o = overload_of_type(declared_or_none(e), type, function_cv,
-                             function_ref);
+        o = overload_of_type(e, type, function_cv, function_ref);
     /* an explicit specialization's member, the most constrained of its
        type (specialized_member) */
     if (o && specialized_member &&
@@ -5213,7 +5211,7 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
                 "declaration's");
     }
     if (o)
-        e = o;
+        e = declared_or_none(o);
     /* (a member a declaration not parsed may declare is not judged) */
     if (!e && unparsed_may_declare_in(tokens.identifier(id), qualifier))
         return not_supported_because(declaration, "dcl.meaning",
@@ -5227,7 +5225,7 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
-    return defines_member(declaration, id, function_of(e),
+    return defines_member(declaration, id, function_of(index_of(e)),
                           resolved_exceptions(exceptions, type, s.gnu_flags),
                           s.constexpr_, s.inline_);
 }
@@ -5603,7 +5601,7 @@ AnalysisResult SemanticAnalysis::static_member_definition(
             declaration,
             "a static data member definition declared static or extern",
             "class.static.data");
-    EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
+    auto e = qualifier.scope().bound(tokens.identifier(id));
     if (e && entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(declaration, "class.static.data",
                                      "a static data member definition of a "
@@ -5647,13 +5645,13 @@ AnalysisResult SemanticAnalysis::static_member_definition(
             entity_table[e].inline_ = true;
         entity_table[e].constexpr_ |= s.constexpr_;
     }
-    entity_table.add_declaration(e, declaration);
+    entity_table.add_declaration(index_of(e), declaration);
     /* the specialization is a declaration of its own, not a redeclaration
        of the template's member: its chain starts here */
     if (specialization_declares_member)
         entity_table[e].first_declaration = entity_table[e].last_declaration;
-    declared_entity = declared_or_none(e);
-    declare_name(declaration, declared_of(e), id, type, declarations_claimable);
+    declared_entity = e;
+    declare_name(declaration, e.value(), id, type, declarations_claimable);
     return AnalysisResult::WellFormed;
 }
 
