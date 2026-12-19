@@ -203,7 +203,7 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
  * for the forms the program declares, such as std::align_val_t's); a class's
  * own operator is not considered.  The name of any other spelling is 0.
  */
-EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
+Optional<sema::Declared> SemanticAnalysis::allocation_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return {};
@@ -230,7 +230,7 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
             return {};
         return functions[0];
     }
-    return found;
+    return declared_or_none(found);
 }
 
 /* whether the type t is the class or enumeration of that kind and NAME in
