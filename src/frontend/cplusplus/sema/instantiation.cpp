@@ -2906,7 +2906,7 @@ void SemanticAnalysis::instantiations_specializing(
         [](const InstantiationRecord &x) { return x.specialization; });
     late_specializations_by_entity.update(
         late_specializations,
-        [](const LateSpecialization &l) { return l.specialization; });
+        [](const LateSpecialization &l) { return index_of(l.specialization); });
     for (uint32_t i = instantiations_by_specialization.first(f.index()); i;
          i = instantiations_by_specialization.after(i))
         out.append(i - 1);
