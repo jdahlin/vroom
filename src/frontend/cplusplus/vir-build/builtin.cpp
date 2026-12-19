@@ -1176,7 +1176,7 @@ bool Emitter::inline_call(const SemanticNode &n, sema::Function e,
         if (with_this)
             k = i - 1;
         if ((i || !with_this) && parameters[k].aggregate) {
-            l.entity = p;
+            l.entity = a.declared_or_none(p);
             l.object = true;
             l.referee = types[k];
             l.place = {.address = values[k],

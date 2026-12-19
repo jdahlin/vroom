@@ -40,7 +40,7 @@ using ::codegen::gen::Value;
 struct AsmOperand;
 
 struct Local {
-    EntityIndex entity;
+    Optional<sema::Declared> entity;
     Place place;
     bool reference = false;
     /* a class or array object: the slot is the object */

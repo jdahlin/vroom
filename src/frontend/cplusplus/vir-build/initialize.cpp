@@ -475,7 +475,7 @@ bool Emitter::bind_aggregate_this(const SemanticNode &n)
     if (!aggregate_object)
         return refuse("a default member initializer with no aggregate object");
     Local self;
-    self.entity = n.entity_b();
+    self.entity = a.declared_or_none(n.entity_b());
     self.place = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
     b->store(self.place, aggregate_object);
     locals.append(self);
