@@ -339,10 +339,15 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
                     path_text[length] = 0;
                 char *path = path_normalize(path_text);
                 int matched = paths_select(path, suites, &suite_count);
+                Array<char *> found;
+                path_nodes(
+                    path,
+                    &found); /* (a missing test input is refused here, also for PATH::ID) */
                 if (colons)
                     nodes.add() = text_dup(colons + 2);
                 else
-                    path_nodes(path, &nodes);
+                    for (char *node : found)
+                        nodes.add() = node;
                 if (matched == 0) {
                     fprintf(stderr, "vtest: no suite covers '%s'\n", a);
                     *exit_code = 4;
@@ -368,8 +373,8 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
                 *exit_code = 4;
                 return nullptr;
             }
-            if (colons)
-                nodes.add() = text_dup(colons + 2);
+            if (colons) /* (bound to its suite: the suite process keeps only its own) */
+                nodes.add() = text_dup(a);
             suites[suite_count] = argv[i];
             suites[suite_count][length] =
                 0; /* (the argument is ours: SUITE::TEXT is cut at the colons) */

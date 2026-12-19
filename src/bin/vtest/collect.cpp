@@ -705,6 +705,12 @@ bool select_matches(const char *expression, const char *name)
 /* a pytest node id selects a case named NODE or NODE[params], whatever suite or directory comes before it */
 static bool node_matches(const char *node, const char *name)
 {
+    if (node[0] ==
+        '\x01') { /* SUITE::ID: the whole id, with or without the suite's own directory before it */
+        size_t whole = strlen(node + 1);
+        return !strncmp(name, node + 1, whole) &&
+               (name[whole] == 0 || name[whole] == '[');
+    }
     size_t length = strlen(node);
     for (const char *at = name; *at; at++) {
         if (at != name && at[-1] != '/')

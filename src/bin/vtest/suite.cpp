@@ -976,9 +976,19 @@ int suite_main(int argc, char **argv)
             progress_file_set(argv[++i]);
         else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             o.jobs = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--node") && i + 1 < argc)
-            o.nodes.add() = argv[++i];
-        else if (!strcmp(argv[i], "-k") && i + 1 < argc) {
+        else if (!strcmp(argv[i], "--node") && i + 1 < argc) {
+            /* SUITE::ID names one suite's case: another suite's is not this one's, and an id is matched whole */
+            char *node = argv[++i];
+            char *colons = strstr(node, "::");
+            if (!colons)
+                o.nodes.add() = node;
+            else if (!strncmp(node, suite->name, strlen(suite->name)) &&
+                     colons == node + strlen(suite->name)) {
+                o.nodes.add() = text_format("\x01%s", colons + 2);
+                o.nodes.add() =
+                    text_format("\x01%s/%s", suite->name, colons + 2);
+            }
+        } else if (!strcmp(argv[i], "-k") && i + 1 < argc) {
             if (o.filters.n) {
                 fprintf(stderr, "vtest: one -k expression, as pytest's: "
                                 "-k 'a or b'\n");
