@@ -1199,6 +1199,28 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
             if (!pack && !pf.variadic && !af.variadic &&
                 pf.parameter_count != af.parameter_count)
                 return false;
+            /* (no conversion changes a function pointer's parameter or
+               return types, whatever they name: R (*)(B1) deduced as
+               void (*)(long) against long (*)(long), boost's
+               bind<void>(f_1, _1); only plain types and parameters, a
+               non-deduced context is another matter) */
+            if (!pack && !pf.variadic && !af.variadic) {
+                bool plain = true;
+                OwnedArray<QualifiedType> parts;
+                parts.append(pf.operand);
+                for (QualifiedType x :
+                     table.parameters(pr.operand.unqualified()))
+                    parts.append(x);
+                for (QualifiedType x : parts) {
+                    const Type::Kind xk = table[x.unqualified()].kind;
+                    plain = plain && (xk == Type::Kind::TemplateParameter ||
+                                      xk == Type::Kind::Fundamental ||
+                                      xk == Type::Kind::ClassType ||
+                                      xk == Type::Kind::Enumeration);
+                }
+                if (plain)
+                    return false;
+            }
             /* ([conv.fctptr]/1 converts only noexcept to potentially
                throwing: a pointer to a noexcept function P never takes a
                throwing function, boost::bind's noexcept overloads) */
