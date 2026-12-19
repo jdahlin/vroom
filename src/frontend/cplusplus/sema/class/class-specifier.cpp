@@ -999,6 +999,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                     using_hidden_type_of(scope, name)) {
                 using_hider = true;
                 c = index_of(hidden);
+            } else if (!entity_table[c].details().hidden_type) {
+                /* the name brought hides no class: the class defined is the
+                   first of the name, hidden in turn */
+                using_hider = true;
+                c = 0;
             }
         }
         /* a name a using-declaration brought into the scope: the class
