@@ -56,8 +56,9 @@ bool SemanticAnalysis::structural_member_type(QualifiedType t) const
 
 /* the template parameter object of type that written, one name, denotes:
    0 where it is something else */
-EntityIndex SemanticAnalysis::named_parameter_object(SyntaxElement written,
-                                                     QualifiedType type)
+Optional<sema::Declared>
+SemanticAnalysis::named_parameter_object(SyntaxElement written,
+                                         QualifiedType type)
 {
     TokenIndex first{}, end{};
     if (written.is_token()) {
@@ -69,12 +70,14 @@ EntityIndex SemanticAnalysis::named_parameter_object(SyntaxElement written,
     }
     if (end != first + 1 || tokens[first].kind != TokenKind::Identifier)
         return {};
-    EntityIndex e = index_of(
-        lookup_unqualified(tokens.identifier(first), LookupFilter::Any).entity);
-    if (e && entity_table[e].details().template_parameter_object &&
-        entity_table[e].type.unqualified() == type.unqualified())
-        return e;
-    return {};
+    Optional<sema::Declared> e =
+        lookup_unqualified(tokens.identifier(first), LookupFilter::Any).entity;
+    if (!e)
+        return {};
+    if (!e->entity().details().template_parameter_object ||
+        e->entity().type.unqualified() != type.unqualified())
+        return {};
+    return e;
 }
 
 /*
@@ -95,10 +98,11 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
             "a parameter of a class type that is not structural");
     /* [temp.arg.nontype]: an argument that names a template parameter
        object of the type is that object, not copied again [impl.clang] */
-    if (EntityIndex named = named_parameter_object(written, type)) {
+    if (Optional<sema::Declared> named =
+            named_parameter_object(written, type)) {
         out.kind = TemplateArgument::KindT::Value;
         out.type = type;
-        out.value = named.index();
+        out.value = named->index().index();
         return AnalysisResult::WellFormed;
     }
     InitializedValue value;
