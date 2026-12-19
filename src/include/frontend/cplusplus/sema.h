@@ -10260,8 +10260,8 @@ class SemanticAnalysis
     /* template-parameter-object.cpp: a class type's, its members' */
     bool structural_class(sema::Class c) const;
     bool structural_member_type(QualifiedType t) const;
-    EntityIndex named_parameter_object(SyntaxElement written,
-                                       QualifiedType type);
+    Optional<sema::Declared> named_parameter_object(SyntaxElement written,
+                                                    QualifiedType type);
     AnalysisResult class_argument(SyntaxRef at, QualifiedType to,
                                   SyntaxElement written, TemplateArgument &out);
     SemanticIndex parameter_object_node(const ConstantEvaluation &state,
