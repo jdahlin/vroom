@@ -11355,7 +11355,7 @@ class SemanticAnalysis
         SemanticAnalysis &self;
         FunctionContext enclosing_function;
         OwnedArray<sema::Declared> enclosing_block_variables;
-        EntityIndex enclosing_scope;
+        Optional<sema::Scope> enclosing_scope;
         SyntaxRef enclosing_declaration;
         explicit FunctionScope(SemanticAnalysis &s)
             : self(s), enclosing_function(std::move(s.function_state)),
@@ -11375,7 +11375,7 @@ class SemanticAnalysis
             self.function_state = std::move(enclosing_function);
             self.block_variables = static_cast<OwnedArray<sema::Declared> &&>(
                 enclosing_block_variables);
-            self.current_scope = self.scope_at(enclosing_scope);
+            self.current_scope = enclosing_scope.value();
             self.current_declaration = enclosing_declaration;
         }
     };
