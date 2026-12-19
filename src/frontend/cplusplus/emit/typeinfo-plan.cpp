@@ -23,7 +23,7 @@ struct SeenBases {
     }
 };
 
-uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
+uint32_t vmi_flags(const SemanticAnalysis &analysis, sema::Base base,
                    SeenBases &seen)
 {
     const Entity &b = analysis.entity_table[base];
@@ -46,8 +46,8 @@ uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
                 flags |= vmi_non_diamond_repeat;
         }
     }
-    const Entity &x = analysis.entity_table[of];
-    for (sema::Base base_index : analysis.bases_of(x))
+    const sema::Class described = analysis.class_of(of);
+    for (sema::Base base_index : described.bases())
         flags |= vmi_flags(analysis, base_index, seen);
     return flags;
 }
@@ -82,7 +82,7 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
             out.refusal = "the std::type_info object of an incomplete class";
             return;
         }
-        d = analysis.dynamic_of(k);
+        d = analysis.dynamic_of(analysis.class_of(k));
         const Entity &x = analysis.entity_table[k];
         if (x.details().base_count) {
             /* [impl.clang]: one public non-virtual base, dynamic as
@@ -94,7 +94,8 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
                         [analysis.class_bases[x.details().first_base]];
                 EntityIndex be =
                     analysis.type_table[b.type.unqualified()].entity;
-                bool base_dynamic = static_cast<bool>(analysis.dynamic_of(be));
+                bool base_dynamic = static_cast<bool>(
+                    analysis.dynamic_of(analysis.class_of(be)));
                 bool is_dynamic = static_cast<bool>(d);
                 single = !b.virtual_base && b.access == Access::Public &&
                          (analysis.empty_class(analysis.class_of(be)) ||
@@ -143,7 +144,8 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
     } else if (d && d->key_function &&
                !analysis.entity_table[d->key_function].inline_ &&
                (!analysis.entity_table[r.entity].instantiation ||
-                analysis.is_explicit_specialization(r.entity))) {
+                analysis.is_explicit_specialization(
+                    analysis.class_of(r.entity)))) {
         out.storage = Storage::Strong;
         if (!analysis.entity_table[d->key_function].defined) {
             out.storage = Storage::Declared;
@@ -196,7 +198,8 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
         } else if (x.details().base_count) {
             SeenBases seen;
             uint32_t vmi = 0;
-            for (sema::Base base : analysis.bases_of(x))
+            const sema::Class derived = analysis.class_of(k);
+            for (sema::Base base : derived.bases())
                 vmi |= vmi_flags(analysis, base, seen);
             integer(
                 2, vmi | (static_cast<uint64_t>(x.details().base_count) << 32));
@@ -218,10 +221,10 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
                     offset = 0;
                     EntityIndex of =
                         analysis.type_table[b.type.unqualified()].entity;
-                    offset =
-                        -8 *
-                        static_cast<int64_t>(
-                            VtableLayout{analysis}.vbase_offset_index(k, of));
+                    offset = -8 * static_cast<int64_t>(
+                                      VtableLayout{analysis}.vbase_offset_index(
+                                          analysis.class_of(k),
+                                          analysis.class_of(of)));
                 }
                 bits |= static_cast<uint64_t>(offset) << 8;
                 integer(4 + 2 * i, bits);

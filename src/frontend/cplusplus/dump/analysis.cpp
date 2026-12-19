@@ -702,7 +702,8 @@ static void dump_layout_claims(TokenStream &tokens, common::Buffer *out)
               static_cast<unsigned long long>(x.details().data_size), "\t",
               x.details().alignment, "\n");
         bool nameable = true;
-        Optional<const DynamicClass &> d = analysis.dynamic_of(c);
+        Optional<const DynamicClass &> d =
+            analysis.dynamic_of(analysis.class_of(c));
         if (d && !d->primary_base)
             /* [abi:class-types] I: the virtual table pointer */
             common::buffer_string_append(lines.get(), "vptr\t0\n");
@@ -710,7 +711,8 @@ static void dump_layout_claims(TokenStream &tokens, common::Buffer *out)
            ones (clang's dump sorts them: a primary base declared after
            another base comes first) */
         OwnedArray<EntityIndex> bases;
-        for (sema::Base e : analysis.bases_of(x)) {
+        const sema::Class walked = analysis.class_of(c);
+        for (sema::Base e : walked.bases()) {
             if (analysis.entity_table[e].virtual_base)
                 continue;
             size_t at_slot = bases.size();
@@ -735,7 +737,8 @@ static void dump_layout_claims(TokenStream &tokens, common::Buffer *out)
             common::buffer_append(lines.get(), name.data(), name.size());
             common::buffer_string_append(lines.get(), "\n");
         }
-        for (sema::Field member : analysis.members_of(x)) {
+        const sema::Class owner = analysis.class_of(c);
+        for (sema::Field member : owner.members()) {
             const Entity &m = analysis.entity_table[member];
             if (m.base_subobject)
                 continue;
@@ -791,7 +794,7 @@ static void dump_microsoft_layout_claims(TokenStream &tokens,
         if (!layout_class_name(tokens, c, false, false, name.get()))
             continue;
         MicrosoftLayout layout;
-        if (!microsoft_class_layout(c, layout)) {
+        if (!microsoft_class_layout(analysis.class_of(c), layout)) {
             print(out, "unsupported\t");
             common::buffer_append(out, name.data(), name.size());
             print(out, "\n");

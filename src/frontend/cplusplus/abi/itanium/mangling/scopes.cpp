@@ -133,7 +133,7 @@ void ItaniumMangler::local_class_discriminator(EntityIndex c,
 
 /* [abi:mangling-scope]: Z <function encoding> E, the scope of a
    <local-name>; main's encoding is its name alone (local_name) */
-bool ItaniumMangler::local_name_scope(EntityIndex function)
+bool ItaniumMangler::local_name_scope(sema::Function function)
 {
     const Entity &f = analysis.entity_table[function];
     size_t length = 0;
@@ -167,7 +167,7 @@ bool ItaniumMangler::local_name_scope(EntityIndex function)
  * here are the function's static local variables, the only local entities
  * with a symbol in S1.
  */
-bool ItaniumMangler::local_name(EntityIndex e, EntityIndex function)
+bool ItaniumMangler::local_name(sema::Declared e, sema::Function function)
 {
     const Entities &table = analysis.entity_table;
     const Entity &x = table[e];
@@ -178,14 +178,14 @@ bool ItaniumMangler::local_name(EntityIndex e, EntityIndex function)
     if (!unqualified_name(e))
         return false;
     uint64_t earlier = 0;
-    if (e.index() < analysis.local_entity_ordinals.size() &&
-        analysis.local_entity_ordinals[e.index()]) {
-        earlier = analysis.local_entity_ordinals[e.index()] - 1;
+    if (e.index().index() < analysis.local_entity_ordinals.size() &&
+        analysis.local_entity_ordinals[e.index().index()]) {
+        earlier = analysis.local_entity_ordinals[e.index().index()] - 1;
     } else {
         /* those of the name alone: a scan of every entity made since the
            function was quadratic in a large translation unit */
-        for (uint32_t i = table.first_named(x.name); i && i - 1 < e.index();
-             i = table.after_named(i)) {
+        for (uint32_t i = table.first_named(x.name);
+             i && i - 1 < e.index().index(); i = table.after_named(i)) {
             EntityIndex other{i - 1};
             if (function < other &&
                 table[other].kind == Entity::Kind::Variable &&
@@ -271,7 +271,7 @@ bool ItaniumMangler::translation_unit_number(EntityIndex c)
             n++;
     }
     if (!seen)
-        analysis.unnumbered_closures.append(c);
+        analysis.unnumbered_closures.append(analysis.declared_of(c));
     OwnedBuffer written;
     print(written.get(), "$_", static_cast<unsigned long long>(n));
     enc.source_name(written.data(), written.size());
@@ -336,13 +336,13 @@ static bool same_lambda_signature(TypeIndex a, TypeIndex b)
 
 /* whether closure type c's lambda has template-param-decls or a
    requires-clause of its own in its <lambda-sig> */
-bool ItaniumMangler::explicit_head(EntityIndex c) const
+bool ItaniumMangler::explicit_head(sema::Class c) const
 {
     const Entities &table = analysis.entity_table;
     EntityIndex call = table[c].details().call_operator;
     if (table[call].kind != Entity::Kind::TemplateEntity)
         return false;
-    if (analysis.template_parameter_count(call) !=
+    if (analysis.template_parameter_count(analysis.declared_of(call)) !=
         analysis.invented_parameter_count(table[c].details().lambda))
         return true;
     bool trailing = false;
@@ -350,7 +350,7 @@ bool ItaniumMangler::explicit_head(EntityIndex c) const
         analysis.lambda_constraint(table[c].details().lambda, trailing));
 }
 
-bool ItaniumMangler::closure_type_name(EntityIndex c)
+bool ItaniumMangler::closure_type_name(sema::Class c)
 {
     const Entities &table = analysis.entity_table;
     EntityIndex call = table[c].details().call_operator;
@@ -368,7 +368,7 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
         /* [impl.clang] a variable template's specialization: its arguments
            after the name */
         if (table[variable].instantiation) {
-            add_candidate(analysis.specialized_template(variable));
+            add_candidate(analysis.specialized_template(variable).value());
             if (!template_args(variable))
                 return false;
         }
@@ -385,7 +385,7 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
     if (table[call].kind == Entity::Kind::TemplateEntity) {
         /* ([impl.clang] the invented ones of an auto parameter have none) */
         uint32_t explicit_count =
-            analysis.template_parameter_count(call) -
+            analysis.template_parameter_count(analysis.declared_of(call)) -
             analysis.invented_parameter_count(table[c].details().lambda);
         /* the template-param-decls: Ty or Tk and the concept, Tn and the
            type, Tp before a pack's */
@@ -402,7 +402,7 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
             if (pack)
                 enc.write(Terminal::TpPackParameterDecl);
             if (q) {
-                if (!constrained_parameter_decl(call, q))
+                if (!constrained_parameter_decl(analysis.declared_of(call), q))
                     return false;
             } else if (kind ==
                        SemanticAnalysis::TemplateParameterFormKind::Type) {
@@ -420,7 +420,8 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
             analysis.lambda_constraint(table[c].details().lambda, trailing);
         if (constraint && !trailing) {
             enc.write(Terminal::QRequiresClause);
-            if (!expression_of_constraint(call, constraint))
+            if (!expression_of_constraint(analysis.declared_of(call),
+                                          constraint))
                 return false;
         }
     }
@@ -451,7 +452,8 @@ bool ItaniumMangler::closure_type_name(EntityIndex c)
         /* (a template-head of its own, template-param-decls or a
            requires-clause, is part of the <lambda-sig>: only lambdas
            without one are alike by their parameters' positions) */
-        bool positional = !explicit_head(c) && !explicit_head(other);
+        bool positional =
+            !explicit_head(c) && !explicit_head(analysis.class_of(other));
         bool alike = false;
         if (positional)
             alike = same_lambda_signature(

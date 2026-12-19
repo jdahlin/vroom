@@ -9,11 +9,11 @@ namespace cplusplus::emission
 /* [abi:vtable-components]: the array of class k's virtual table: the
    offset to top, the RTTI pointer (null with -fno-rtti), then a
    function pointer per slot */
-cc::AstQualifiedType CEmitter::vtable_type(EntityIndex k)
+cc::AstQualifiedType CEmitter::vtable_type(sema::Class k)
 {
     TableSpec t;
     t.k = k;
-    t.layout = k;
+    t.layout = t.k;
     return cc::ast_builder_type_array(c, pointer_to(void_type),
                                       vtable_layout.table_length(t), true);
 }
@@ -22,7 +22,7 @@ cc::AstQualifiedType CEmitter::vtable_type(EntityIndex k)
    VTT and type_info of a class that an explicit instantiation declaration
    names (or a member class of one) are the unit's with the definition, with
    or without a key function */
-bool CEmitter::tables_elsewhere(EntityIndex k) const
+bool CEmitter::tables_elsewhere(sema::Class k) const
 {
     if (class_internal(k))
         return false;
@@ -44,7 +44,7 @@ bool CEmitter::tables_elsewhere(EntityIndex k) const
  * that they link as one, in a COMDAT group (as an inline function's,
  * symbol_linkage).  A class without linkage has a local one.
  */
-uint32_t CEmitter::vtable(EntityIndex k, TokenIndex at)
+uint32_t CEmitter::vtable(sema::Class k, TokenIndex at)
 {
     if (vtables[k])
         return vtables[k];
@@ -87,7 +87,7 @@ uint32_t CEmitter::vtable(EntityIndex k, TokenIndex at)
     if (here) {
         TableSpec t;
         t.k = k;
-        t.layout = k;
+        t.layout = t.k;
         if (!table_definition(t, s, at))
             return 0;
     }
@@ -169,7 +169,7 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
         }
         for (uint32_t i = 0; i < group.slot_count; i++) {
             uint32_t slot = group.first_slot + i;
-            EntityIndex f = analysis.vtable_slots[slot];
+            sema::Function f = analysis.vtable_slots[slot];
             int64_t adjustment = analysis.vtable_adjustments[slot];
             /* [abi:mangling-special-thunks]: an overrider outside the
                virtual base whose table this is: its virtual thunk */
@@ -205,7 +205,8 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                     cc::ast_builder_toplevel(c, pure_virtual);
                 }
                 target = pure_virtual;
-            } else if (deleting && !deleting_destructor(f, at, false)) {
+            } else if (deleting && !deleting_destructor(analysis.declared_of(f),
+                                                        at, false)) {
                 return false;
             } else if (vcall || adjustment || result) {
                 int variant = 2;
@@ -215,18 +216,19 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                    where it is, as when its slot is called directly */
                 uint32_t body = 0;
                 if (destructor)
-                    body = special_callee(f, at);
+                    body = special_callee(analysis.declared_of(f), at);
                 else
-                    body = symbol(f, at);
+                    body = symbol(analysis.declared_of(f), at);
                 if (!body)
                     return false;
-                target = thunk(f, adjustment, at, vcall, variant, result);
+                target = thunk(analysis.function_of(f), adjustment, at, vcall,
+                               variant, result);
             } else if (deleting) {
                 target = deleting_symbols[f];
             } else if (destructor) {
-                target = special_callee(f, at);
+                target = special_callee(analysis.declared_of(f), at);
             } else {
-                target = symbol(f, at);
+                target = symbol(analysis.declared_of(f), at);
             }
             if (!target)
                 return false;
@@ -250,7 +252,7 @@ bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
  * table", and the VTT with them, with the virtual table's linkage
  * ([impl.clang]: _ZTT <type>, _ZTC <type> <offset> _ <base type>).
  */
-uint32_t CEmitter::vtt(EntityIndex k, TokenIndex at)
+uint32_t CEmitter::vtt(sema::Class k, TokenIndex at)
 {
     if (!vtable(k, at))
         return 0;
@@ -260,7 +262,7 @@ uint32_t CEmitter::vtt(EntityIndex k, TokenIndex at)
     return vtts[k];
 }
 
-uint32_t CEmitter::vtt_define(EntityIndex k, uint32_t table, int storage,
+uint32_t CEmitter::vtt_define(sema::Class k, uint32_t table, int storage,
                               uint32_t flags, TokenIndex at)
 {
     OwnedBuffer name;

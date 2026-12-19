@@ -198,7 +198,7 @@ SemanticAnalysis::template_parameter_kind(sema::TemplateName t, uint32_t i,
     uint32_t index =
         function_templates[entity_table[t].template_record].first_parameter + i;
     pack = template_parameter_is_pack(index);
-    EntityIndex e = template_parameter_entities[index];
+    Optional<sema::Declared> e = template_parameter_entities[index];
     value_type = QualifiedType();
     if (entity_table[e].kind == Entity::Kind::TypedefName)
         return TemplateParameterFormKind::Type;
@@ -213,7 +213,7 @@ bool SemanticAnalysis::template_argument_declaration(
     Optional<sema::Declared> &declared) const
 {
     declared = {};
-    EntityIndex parameter = template_parameter_entities
+    Optional<sema::Declared> parameter = template_parameter_entities
         [function_templates[entity_table[t].template_record].first_parameter +
          i];
     const Entity &p = entity_table[parameter];
@@ -221,14 +221,14 @@ bool SemanticAnalysis::template_argument_declaration(
     if (p.kind != Entity::Kind::TemplateEntity || !p.template_record ||
         a.kind != Entity::Kind::TemplateEntity || !a.template_record)
         return false;
-    uint32_t count = template_parameter_count(parameter);
+    uint32_t count = template_parameter_count(parameter.value());
     bool same = count == template_parameter_count(named);
     bool types_only = true;
     for (uint32_t k = 0; k < count; k++) {
         bool pack = false;
         QualifiedType value_type;
         TemplateParameterFormKind kind = template_parameter_kind(
-            template_name_of(parameter), k, pack, value_type);
+            template_name_of(index_of(parameter)), k, pack, value_type);
         types_only = types_only && kind == TemplateParameterFormKind::Type;
         if (!same || k >= template_parameter_count(named))
             continue;
@@ -245,7 +245,7 @@ bool SemanticAnalysis::template_argument_declaration(
         return true;
     if (!types_only)
         return false;
-    declared = declared_or_none(parameter);
+    declared = parameter;
     return true;
 }
 
@@ -319,7 +319,7 @@ SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
 
 Optional<sema::Pack>
 SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
-                                  CheckedSpan<const EntityIndex> elements)
+                                  CheckedSpan<const sema::Declared> elements)
 {
     auto count = elements.size();
     EntityIndex e = new_pack(name, scope);
@@ -328,7 +328,7 @@ SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
     entity_table[e].defined = true;
     /* (its elements are an instantiation's arguments) */
     entity_table[e].argument_bound = true;
-    for (EntityIndex element : elements)
+    for (sema::Declared element : elements)
         pack_elements.append(element);
     entity_table.bind(scope, name, e);
     return pack_or_none(e);
@@ -343,21 +343,20 @@ Optional<sema::Pack> SemanticAnalysis::find_pack(uint32_t name) const
     /* (a member class template's specialization, defined in its enclosing
        class's scope: the specialization's own scope holds its parameters'
        packs, as lookup_unqualified) */
-    for (EntityIndex s = scope_of(defining_class);
-         s && !is_namespace(declared_or_none(start));
+    for (sema::Scope s = scope_of(defining_class);
+         !s.is_global() && !is_namespace(declared_or_none(start));
          s = entity_table[s].enclosing)
         if (entity_table[s].enclosing == start) {
             start = scope_of(defining_class);
             break;
         }
     for (sema::Scope s = start;; s = s.parent()) {
-        EntityIndex e = entity_table.find(s, name);
-        if (e) {
-            if (entity_table[e].kind != Entity::Kind::Pack)
+        if (Optional<sema::Declared> e = s.bound(name)) {
+            if (entity_table[e.value()].kind != Entity::Kind::Pack)
                 return {};
-            if (entity_table[e].argument_bound)
+            if (entity_table[e.value()].argument_bound)
                 argument_named = true;
-            return pack_or_none(e);
+            return pack_or_none(index_of(e));
         }
         if (s.is_global())
             return {};

@@ -31,7 +31,7 @@ bool Emitter::goto_statement(const SemanticNode &n)
         if (!leave(target.depth, false))
             return false;
         if (named_destroyed && !target.named &&
-            !destroy(named_object.at, named_destructor, {}))
+            !destroy(named_object.at, named_destructor.value(), {}))
             return false;
         b->branch(target.label);
         return true;
@@ -89,7 +89,7 @@ bool Emitter::identifier_label(const SemanticNode &n)
         if (!left)
             return false;
         if (g.named && !l.named &&
-            !destroy(named_object.at, named_destructor, {}))
+            !destroy(named_object.at, named_destructor.value(), {}))
             return false;
         b->branch(l.label);
     }
@@ -504,7 +504,8 @@ bool Emitter::statement(SemanticIndex index)
         if (!operand)
             return refuse("a return without a value");
         if (result_argument.aggregate && named_return &&
-            a.index_of(a.returned_variable(operand)) == named_return)
+            a.index_of(a.returned_variable(operand)) ==
+                a.index_of(named_return))
             return return_named();
         if (result_argument.aggregate)
             return return_object(operand);

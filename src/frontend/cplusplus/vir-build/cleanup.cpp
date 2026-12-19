@@ -4,9 +4,9 @@
 namespace cplusplus::codegen::virbuild
 {
 
-bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
+bool Emitter::destroy(Value object, sema::Function destructor, Value vtt)
 {
-    if (a.elided_destructor(a.function_of(destructor)))
+    if (a.elided_destructor(destructor))
         return true;
     SymbolIndex symbol;
     if (vtt.id)
@@ -31,7 +31,7 @@ bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
 bool Emitter::cleanup_of(QualifiedType t, Value object, Cleanup &c) const
 {
     QualifiedType element;
-    EntityIndex d = a.index_of(a.emitted_destructor(t, element));
+    Optional<sema::Function> d = a.emitted_destructor(t, element);
     if (!d)
         return false;
     c = {.object = object, .destructor = d};
@@ -103,7 +103,7 @@ bool Emitter::run(const Cleanup &c)
         b->store(flag, b->integer(vir::Type::I32, 0));
     }
     if (!c.step) {
-        if (!destroy(c.object, c.destructor, c.vtt))
+        if (!destroy(c.object, c.destructor.value(), c.vtt))
             return false;
     } else {
         /* where a throwing element's destructor unwinds to; without it the
@@ -137,7 +137,7 @@ bool Emitter::run(const Cleanup &c)
                       false, false);
         cleanup_pad = to;
         cleanup_pad_set = padded;
-        if (!destroy(b->offset(c.object, offset), c.destructor, {}))
+        if (!destroy(b->offset(c.object, offset), c.destructor.value(), {}))
             return false;
         b->branch(head);
         b->place(end);
@@ -164,7 +164,7 @@ bool Emitter::may_throw(const Cleanup &c) const
         return c.function_throws;
     if (c.deallocation || !c.destructor)
         return false;
-    return !function_cannot_throw(a.entity_table[c.destructor]);
+    return !function_cannot_throw(a.entity_table[c.destructor.value()]);
 }
 
 bool Emitter::exit_cleanup(size_t i)
@@ -335,7 +335,7 @@ bool Emitter::unwind_pad(Label &pad)
         return false;
     b->personality(personality);
     if (filtered() && !unexpected_symbol &&
-        !r.unit.filter_symbols(r.function, filter_types.data(),
+        !r.unit.filter_symbols(a.function_of(r.function), filter_types.data(),
                                static_cast<uint32_t>(filter_types.size()),
                                &filter_count, &unexpected_symbol))
         return false;

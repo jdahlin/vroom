@@ -21,14 +21,14 @@ bool Emitter::discard(SemanticIndex index)
             if (named.kind == Entity::Kind::Variable && !named.automatic &&
                 (named.details().typeinfo_of ||
                  named.linkage_of_name == Entity::Linkage::Internal)) {
-                SymbolIndex symbol = r.unit.symbol_of(n.entity_a());
+                SymbolIndex symbol = r.unit.symbol_of(n.declared_a());
                 if (symbol)
                     r.unit.keep_symbol(symbol);
             }
             /* (and a function template's specialization, used, is
                defined) */
             if (named.kind == Entity::Kind::Function && named.instantiation) {
-                SymbolIndex symbol = r.unit.symbol_of(n.entity_a());
+                SymbolIndex symbol = r.unit.symbol_of(n.declared_a());
                 if (symbol)
                     r.unit.keep_symbol(symbol);
             }
@@ -87,7 +87,7 @@ bool Emitter::discard(SemanticIndex index)
         if (!address_of(n.as<SemanticNode::Kind::Destroy>().object(), x))
             return false;
         Value vtt = subobject_vtt(n.as<SemanticNode::Kind::Destroy>().object());
-        return !*why && destroy(x.at, n.entity_b(), vtt);
+        return !*why && destroy(x.at, n.function_b(), vtt);
     }
     if ((vector(n.type) || wide(n.type) ||
          record(n.type).kind == Type::Kind::Complex) &&
@@ -196,7 +196,7 @@ bool Emitter::place(SemanticIndex index, Place &p)
         bits_wanted = true;
         if (!member(n, x))
             return false;
-        if (!bit_field_place(n.entity_b(), x, s, is_volatile, p))
+        if (!bit_field_place(a.field_of(n.entity_b()), x, s, is_volatile, p))
             return refuse("a bit-field of an odd shape");
         return true;
     }
@@ -211,7 +211,7 @@ bool Emitter::place(SemanticIndex index, Place &p)
 
 /* [class.bit] the place of bit-field m, held as an s, at x, its first byte;
    false: a shape not built */
-bool Emitter::bit_field_place(EntityIndex m, const Address &x, Scalar s,
+bool Emitter::bit_field_place(sema::Field m, const Address &x, Scalar s,
                               bool is_volatile, Place &p)
 {
     const Entity &f = a.entity_table[m];
@@ -247,11 +247,12 @@ bool Emitter::bit_field_place(EntityIndex m, const Address &x, Scalar s,
    bit-field is accessed in: on AAPCS64 its declared type's aligned container
    where no member that is not a bit-field lies in it; else the run of
    adjacent bit-fields ([intro.memory]/3) if that is an integer's size */
-void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
+void Emitter::volatile_unit(sema::Field m, Scalar s, uint64_t &start,
                             uint64_t &bytes) const
 {
     const Entity &f = a.entity_table[m];
-    const Entity &c = a.entity_table[f.enclosing];
+    const sema::Class cls = f.enclosing.to_class();
+    const Entity &c = a.entity_table[cls];
     uint64_t at = f.details().bit_offset;
     uint64_t end = at + f.details().bit_width;
     if (r.target == vir::Target::A64Linux && !c.details().dynamic) {
@@ -259,7 +260,7 @@ void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
         uint64_t first = at / (size * 8) * size;
         bool fits =
             end <= (first + size) * 8 && first + size <= a.size_of_type(c.type);
-        for (sema::Field other : a.members_of(c)) {
+        for (sema::Field other : cls.members()) {
             const Entity &o = a.entity_table[other];
             if (!o.bit_field && o.details().offset < first + size &&
                 o.details().offset + a.size_of_type(o.type) > first)
@@ -286,7 +287,7 @@ void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
     }
     uint64_t low = 0, high = 0;
     bool found = false;
-    for (sema::Field other : a.members_of(c)) {
+    for (sema::Field other : cls.members()) {
         const Entity &o = a.entity_table[other];
         if (!o.bit_field || !o.details().bit_width) {
             if (found)
@@ -318,10 +319,10 @@ uint64_t Emitter::copy_size(QualifiedType t) const
     return a.entity_table[k.entity].details().data_size;
 }
 
-bool Emitter::thread_object(EntityIndex e, Value &at, bool &wrapped)
+bool Emitter::thread_object(sema::Variable e, Value &at, bool &wrapped)
 {
     ThreadAccess access;
-    if (!r.unit.thread_access(e, &access))
+    if (!r.unit.thread_access(a.declared_of(e), &access))
         return refuse("a thread-local variable without a symbol");
     wrapped = access.wrapper != 0;
     if (!access.wrapper) {
@@ -373,7 +374,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         EntityIndex e = n.entity_a();
         for (size_t i = locals.size(); i-- > 0;) {
             const Local &l = locals[i];
-            if (l.entity != e)
+            if (l.entity != a.declared_or_none(e))
                 continue;
             if (!l.reference || l.object) {
                 x = {.at = l.place.address, .align = l.place.align};
@@ -399,11 +400,11 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         bool wrapped = false;
         if (v.kind == Entity::Kind::Variable &&
             (v.c11_thread_local || v.cxx_thread_local)) {
-            if (!thread_object(e, x.at, wrapped))
+            if (!thread_object(a.variable_of(e), x.at, wrapped))
                 return false;
             x.align = std::max(align_of(v.type), v.details().alignment);
         } else {
-            SymbolIndex symbol = r.unit.symbol_of(e);
+            SymbolIndex symbol = r.unit.symbol_of(a.declared_of(e));
             if (!symbol)
                 return refuse("a variable without a symbol");
             x = {.at = b->symbol_address(symbol.index),

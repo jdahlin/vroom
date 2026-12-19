@@ -40,7 +40,7 @@ using ::codegen::gen::Value;
 struct AsmOperand;
 
 struct Local {
-    EntityIndex entity;
+    Optional<sema::Declared> entity;
     Place place;
     bool reference = false;
     /* a class or array object: the slot is the object */
@@ -66,7 +66,7 @@ struct Saved {
    ([stmt.dcl]/2, [except.ctor]/3) */
 struct Cleanup {
     Value object;
-    EntityIndex destructor;
+    Optional<sema::Function> destructor;
     /* a base subobject's sub-VTT, none for a complete object */
     Value vtt;
     /* ... or the deallocation of a new-expression's storage
@@ -343,8 +343,8 @@ class Emitter
     bool guard_of(EntityIndex e, StaticGuard *out)
     {
         if (r.global_guard)
-            return r.unit.global_guard(e, out);
-        return r.unit.static_guard(e, out);
+            return r.unit.global_guard(a.declared_of(e), out);
+        return r.unit.static_guard(a.declared_of(e), out);
     }
     bool build_initializer(vir::Function *f);
     /* the entry block that clears the conditional temporaries' flags (when
@@ -519,7 +519,7 @@ class Emitter
     /* [ext:clang_source_location] inside a default argument, the call it
        belongs to */
     TokenIndex call_site_at;
-    EntityIndex call_site_function;
+    Optional<sema::Declared> call_site_function;
     class CallSite
     {
       public:
@@ -529,7 +529,7 @@ class Emitter
         {
             if (n.kind == SemanticNode::Kind::DefaultArgument && !outer_at) {
                 e.call_site_at = n.at;
-                e.call_site_function = n.entity_b();
+                e.call_site_function = e.a.declared_or_none(n.entity_b());
             }
         }
         CallSite(const CallSite &) = delete;
@@ -543,7 +543,7 @@ class Emitter
       private:
         Emitter &emitter;
         TokenIndex outer_at;
-        EntityIndex outer_function;
+        Optional<sema::Declared> outer_function;
     };
     /* the flags of conditional temporaries, cleared at entry */
     OwnedArray<Value> temporary_flags;
@@ -619,7 +619,7 @@ class Emitter
     bool asm_address_constant(SemanticIndex index) const;
     bool asm_register_operand(SemanticIndex index, AsmOperand &made);
     bool jump_allowed();
-    bool variable_array(EntityIndex e, QualifiedType t);
+    bool variable_array(sema::Variable e, QualifiedType t);
     Value variable_size(const SemanticNode &n);
     bool evaluate_bounds(QualifiedType t);
     Value bytes_of(QualifiedType t);
@@ -733,7 +733,7 @@ class Emitter
         bool storage = false;
         QualifiedType storage_type;
     };
-    bool flexible_member(EntityIndex member) const;
+    bool flexible_member(sema::Field member) const;
     static bool scaled_offset(uint64_t count, uint64_t step, int64_t &offset);
     bool lvalue_bound(SemanticIndex index, ObjectBound &bound, unsigned mode,
                       unsigned depth) const;
@@ -752,7 +752,7 @@ class Emitter
     Value aggregate_object;
     /* the complete object whose base subobject the next list is, and the
        subobject's offset in it; no entity: a complete object's */
-    EntityIndex list_complete;
+    Optional<sema::Class> list_complete;
     uint64_t list_offset = 0;
     /* ... and an array's element count (ArrayCount nodes), an i64 */
     Value array_count;
@@ -765,13 +765,13 @@ class Emitter
     OwnedArray<Inlined> inlined;
     /* false: the call is to be made as any other; true: its value is in
        out, or it was refused */
-    bool inline_call(const SemanticNode &n, EntityIndex e,
+    bool inline_call(const SemanticNode &n, sema::Function e,
                      Optional<const Address &> into, Value &out);
     bool inline_return(const SemanticNode &n);
     /* [class.copy.elision]/1.1 (clang's NRVO): the variable every return
        statement returns, built in the result object (named_object: the
        caller's, or the slot its pieces are returned from) */
-    EntityIndex named_return;
+    Optional<sema::Variable> named_return;
     Address named_object;
     /* it is declared and has a destructor (named_destructor) */
     bool named_destroyed = false;
@@ -809,7 +809,7 @@ class Emitter
        length array's storage is released too */
     bool run_pad_cleanups(const Pad &p, bool handled);
     void clear_pad_flag(Value normal);
-    EntityIndex named_destructor;
+    Optional<sema::Function> named_destructor;
 
     /* every refusal goes through here: the first reason is kept */
     bool refuse(const char *reason)
@@ -1025,14 +1025,14 @@ class Emitter
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
     bool initialize(const Address &x, QualifiedType t, SemanticIndex init);
-    bool bit_field_place(EntityIndex m, const Address &x, Scalar s,
+    bool bit_field_place(sema::Field m, const Address &x, Scalar s,
                          bool is_volatile, Place &p);
-    void volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
+    void volatile_unit(sema::Field m, Scalar s, uint64_t &start,
                        uint64_t &bytes) const;
-    bool constant_table_pointer(const Address &x, EntityIndex k,
-                                EntityIndex complete, uint64_t offset);
+    bool constant_table_pointer(const Address &x, sema::Class k,
+                                sema::Class complete, uint64_t offset);
     bool construct(const SemanticNode &n, Value object, Value vtt = {});
-    bool destroy(Value object, EntityIndex destructor, Value vtt = {});
+    bool destroy(Value object, sema::Function destructor, Value vtt = {});
     bool is_noreturn_call_statement(SemanticIndex index);
     /* the destructor calls of cleanups[mark ..], last first; pop: and
        forget them */
@@ -1057,11 +1057,11 @@ class Emitter
                       Optional<const Address &> into = {}, Value vtt = {});
     /* [class.cdtor]: a constructor's or destructor's object (its `this`)
        and the VTT a base object variant was given */
-    EntityIndex structor_this;
+    Optional<sema::Declared> structor_this;
     /* a member function's this, loaded once from its slot after the parameters are
        stored, as clang's -O0 (this1 = load this.addr): every read of this is that value
        (it cannot change, [expr.prim.this]/2: a prvalue) */
-    EntityIndex this_entity;
+    Optional<sema::Declared> this_entity;
     Value this_value;
     Value vtt_parameter;
     /* [ext:clang_musttail] the objects the caller made for the parameters
@@ -1079,7 +1079,7 @@ class Emitter
     bool complete_destructor(const SemanticNode &body);
     /* object moved to its virtual base v by the vbase offset the virtual
        table of class k has */
-    Value vbase_adjusted(Value object, EntityIndex k, EntityIndex v);
+    Value vbase_adjusted(Value object, sema::Class k, sema::Class v);
     /* a class argument's group values: its pieces, or the address of its
        bytes or of the temporary */
     bool class_argument(const Argument &p, SemanticIndex item,
@@ -1100,7 +1100,7 @@ class Emitter
     bool statement(SemanticIndex index);
     bool declaration(const SemanticNode &n);
     bool declared_variable(const SemanticNode &n);
-    bool attribute_cleanup(EntityIndex variable, EntityIndex function);
+    bool attribute_cleanup(sema::Variable variable, sema::Function function);
     bool guarded_static(const SemanticNode &n);
     /* [class.temporary]/6 of the static being initialized: its guard (none
        elsewhere), the symbols taken, the initializer whose bindings extend,
@@ -1114,14 +1114,14 @@ class Emitter
     void collect_static_literals(SemanticIndex init);
     Value next_static_temporary(uint32_t &destroyer, SemanticIndex n,
                                 bool backing);
-    EntityIndex static_variable;
+    Optional<sema::Variable> static_variable;
     Value static_bound(SemanticIndex bound);
     bool static_reference(SemanticIndex init, Value object);
     /* the characters of an asm's string-literal, 0-terminated; false: more
        than room */
     /* a call of e is an instruction, not a call (x86-64's _mm_pause and
        kin, declared and never defined) */
-    bool instruction_call(EntityIndex e, uint32_t arguments) const
+    bool instruction_call(sema::Function e, uint32_t arguments) const
     {
         const Entity &f = a.entity_table[e];
         if (!f.c_language_linkage || f.defined || !f.name)
@@ -1148,14 +1148,15 @@ class Emitter
        static's initializer (a list of lists has several), each made once
        where it is met */
     OwnedArray<SemanticIndex> static_literals;
-    bool static_object(EntityIndex variable, SemanticIndex init,
+    bool static_object(sema::Variable variable, SemanticIndex init,
                        const StaticGuard &g, Value object, Value aborted,
-                       bool constant, EntityIndex destructor, Scalar s);
+                       bool constant, Optional<sema::Function> destructor,
+                       Scalar s);
     bool thread_static(const SemanticNode &n, const StaticGuard &g,
                        uint32_t object_symbol, bool constant,
-                       EntityIndex destructor, Scalar s);
+                       Optional<sema::Function> destructor, Scalar s);
     /* the address of this thread's object of variable e */
-    bool thread_object(EntityIndex e, Value &at, bool &wrapped);
+    bool thread_object(sema::Variable e, Value &at, bool &wrapped);
     bool condition(SemanticIndex index, Label if_true, Label if_false);
     bool logical_condition(SemanticIndex index, Label if_true, Label if_false);
     bool branch_on(SemanticIndex index, Label if_true, Label if_false);

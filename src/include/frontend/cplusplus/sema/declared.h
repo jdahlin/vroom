@@ -39,9 +39,10 @@ inline DeclarationIndex Declared::first_declaration() const
 {
     return entity().first_declaration;
 }
-inline EntityIndex Declared::enclosing_function() const
+inline Optional<Function> Declared::enclosing_function() const
 {
-    return cplusplus::enclosing_function(current_analysis().entity_table, id);
+    return current_analysis().function_or_none(
+        cplusplus::enclosing_function(current_analysis().entity_table, id));
 }
 inline bool Declared::names_type() const
 {

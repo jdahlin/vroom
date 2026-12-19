@@ -1,0 +1,4 @@
+cxx-default-argument-ill-formed-class.cpp:13:1: error: a call needs a default argument whose instantiation is ill-formed ([temp.inst])
+   13 | D<1> d;
+      | ^
+1 error generated.

@@ -85,10 +85,10 @@ bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
             d.function = function_of(e);
             d.first_parameter = diagnose_if_parameters.size();
             for (const ParameterMeaning &p : function_parameters) {
-                EntityIndex named = {};
+                Optional<sema::Declared> named;
                 if (p.id)
-                    named = entity_table.find(scope, tokens.identifier(p.id));
-                diagnose_if_parameters.append(declared_or_none(named));
+                    named = scope.bound(tokens.identifier(p.id));
+                diagnose_if_parameters.append(named);
                 d.parameter_count++;
             }
         }

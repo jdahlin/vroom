@@ -47,16 +47,16 @@ uint64_t align_up(uint64_t n, uint64_t alignment)
 }
 
 /* the class a base class subobject or a data member is an object of,
-   through any array bounds; 0 for a member that is no class object */
-EntityIndex class_of_component(const Entity &m)
+   through any array bounds; none for a member that is no class object */
+Optional<sema::Class> class_of_component(const Entity &m)
 {
     const SemanticAnalysis &a = sema::current_analysis();
     QualifiedType t = m.type;
     while (a.type_table[t.unqualified()].kind == Type::Kind::Array)
         t = a.type_table[t.unqualified()].operand;
     if (a.type_table[t.unqualified()].kind != Type::Kind::ClassType)
-        return 0;
-    return a.type_table[t.unqualified()].entity;
+        return {};
+    return a.as_class(t);
 }
 
 /*
@@ -78,7 +78,7 @@ bool potentially_overlapping_class(const Entity &m)
  * A base class that is not empty is among the class's members
  * (entity::base_subobject).
  */
-bool empty_class(EntityIndex c)
+bool empty_class(sema::Class c)
 {
     const SemanticAnalysis &a = sema::current_analysis();
     const Entity &x = a.entity_table[c];
@@ -86,16 +86,16 @@ bool empty_class(EntityIndex c)
        pointer */
     if (x.details().dynamic)
         return false;
-    for (sema::Field member_index : a.members_of(x)) {
+    for (sema::Field member_index : c.members()) {
         const Entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.details().bit_width)
             continue;
-        if (m.base_subobject && empty_class(class_of_component(m)))
+        if (m.base_subobject && empty_class(class_of_component(m).value()))
             continue;
         /* [impl.clang] [dcl.attr.nouniqueaddr]: a potentially-overlapping
            member of an empty class's type takes no bytes of its own */
         if (m.no_unique_address && potentially_overlapping_class(m) &&
-            empty_class(class_of_component(m)))
+            empty_class(class_of_component(m).value()))
             continue;
         return false;
     }
@@ -121,22 +121,22 @@ static bool keeps_pod(EntityIndex f)
     return x.implicit || x.deleted || a.function_of(f).defaulted_as_declared();
 }
 
-bool pod_for_layout(EntityIndex c)
+bool pod_for_layout(sema::Class c)
 {
     const SemanticAnalysis &a = sema::current_analysis();
     const Entity &x = a.entity_table[c];
     if ((x.details().destructor && !keeps_pod(x.details().destructor)) ||
-        x.details().base_count ||
-        a.user_provided_copy_assignment(a.class_of(c)) || x.details().dynamic)
+        x.details().base_count || a.user_provided_copy_assignment(c) ||
+        x.details().dynamic)
         return false;
     /* a constructor template is a user-declared constructor (unless deleted
        on its first declaration, as the constructors) */
-    if (a.has_user_constructor_template(a.class_of(c)))
+    if (a.has_user_constructor_template(c))
         return false;
     for (sema::Function k : a.constructors_of(x))
         if (!keeps_pod(k))
             return false;
-    for (sema::Field member_index : a.members_of(x)) {
+    for (sema::Field member_index : c.members()) {
         const Entity &m = a.entity_table[member_index];
         if (m.bit_field && !m.name)
             continue;
@@ -150,8 +150,8 @@ bool pod_for_layout(EntityIndex c)
         if (kind == Type::Kind::LvalueReference ||
             kind == Type::Kind::RvalueReference)
             return false;
-        EntityIndex of = class_of_component(m);
-        if (of && !pod_for_layout(of))
+        Optional<sema::Class> of = class_of_component(m);
+        if (of && !pod_for_layout(of.value()))
             return false;
     }
     return true;
@@ -160,7 +160,7 @@ bool pod_for_layout(EntityIndex c)
 /* an empty subobject placed in the class being laid out: its class and
    offset ([abi:class-types] II's component type conflicts) */
 struct EmptySubobject {
-    EntityIndex of;
+    sema::Class of;
     uint64_t offset;
 };
 
@@ -174,7 +174,7 @@ constexpr uint64_t most_recorded_elements = 4096;
 class ClassLayout
 {
   public:
-    ClassLayout(SemanticAnalysis &analysis, EntityIndex c)
+    ClassLayout(SemanticAnalysis &analysis, sema::Class c)
         : analysis(analysis), table(analysis.entity_table), c(c)
     {
     }
@@ -186,20 +186,21 @@ class ClassLayout
        base class subobject (an indirect primary base), at the offset of
        that subobject: within c (anchor 0) or within virtual base anchor */
     struct PrimaryClaim {
-        EntityIndex virtual_class, anchor;
+        sema::Class virtual_class;
+        Optional<sema::Class> anchor;
         uint64_t offset;
     };
-    void indirect_primary_bases(EntityIndex of, EntityIndex anchor,
+    void indirect_primary_bases(sema::Class of, Optional<sema::Class> anchor,
                                 uint64_t offset,
                                 OwnedArray<PrimaryClaim> &claims,
-                                OwnedArray<EntityIndex> &visited) const;
+                                OwnedArray<sema::Class> &visited) const;
     const char *finalization();
-    bool zero_size_members_only(const Entity &x) const;
+    bool zero_size_members_only() const;
 
   private:
     SemanticAnalysis &analysis;
     Entities &table;
-    EntityIndex c;
+    sema::Class c;
     /* sizeof(C) and align(C) so far, in bytes */
     uint64_t size = 0;
     uint32_t alignment = 1;
@@ -227,7 +228,7 @@ class ClassLayout
        subobjects count as the base's: BaseSubobjectInfo's
        PrimaryVirtualBaseInfo) */
     OwnedArray<EmptySubobject> placed_with_base;
-    bool conflicts_with_placed(EntityIndex of, uint64_t at)
+    bool conflicts_with_placed(sema::Class of, uint64_t at)
     {
         bool found = conflicts(of, at, false);
         for (const EmptySubobject &k : placed_with_base)
@@ -238,31 +239,31 @@ class ClassLayout
     bool too_many = false;
 
     /* whether class `of` or any of its subobjects is an empty class */
-    bool has_empty_subobject(EntityIndex of, bool complete) const
+    bool has_empty_subobject(sema::Class of, bool complete) const
     {
         if (empty_class(of))
             return true;
         const Entity &x = table[of];
-        for (sema::Base base : analysis.bases_of(x)) {
+        for (sema::Base base : of.bases()) {
             const Entity &b = table[base];
             if (b.virtual_base)
                 continue;
-            if (has_empty_subobject(class_of_component(b), false))
+            if (has_empty_subobject(class_of_component(b).value(), false))
                 return true;
         }
         for (uint32_t i = 0; complete && i < x.details().virtual_base_count;
              i++) {
             const Entity &b = table[analysis.class_virtual_bases
                                         [x.details().first_virtual_base + i]];
-            if (has_empty_subobject(class_of_component(b), false))
+            if (has_empty_subobject(class_of_component(b).value(), false))
                 return true;
         }
-        for (sema::Field member : analysis.members_of(x)) {
+        for (sema::Field member : of.members()) {
             const Entity &m = table[member];
-            EntityIndex inner = class_of_component(m);
+            Optional<sema::Class> inner = class_of_component(m);
             if (!inner || m.base_subobject)
                 continue;
-            if (has_empty_subobject(inner, true))
+            if (has_empty_subobject(inner.value(), true))
                 return true;
         }
         return false;
@@ -271,10 +272,10 @@ class ClassLayout
     /* f(class, offset) for every subobject of class `of` at `at`, itself
        included, while it returns true */
     template <typename F>
-    bool each_subobject(EntityIndex of, uint64_t at, bool complete, F &&f);
+    bool each_subobject(sema::Class of, uint64_t at, bool complete, F &&f);
     /* the objects of class `of` a member of that class type (or an array
        of them) is, at most most_recorded_elements (too_many past it) */
-    uint64_t elements(const Entity &m, EntityIndex of)
+    uint64_t elements(const Entity &m, sema::Class of)
     {
         uint64_t element = table[of].object_size();
         uint64_t count = 1;
@@ -286,9 +287,9 @@ class ClassLayout
         }
         return count;
     }
-    bool conflicts(EntityIndex of, uint64_t at, bool complete);
-    void record(EntityIndex of, uint64_t at, bool complete);
-    bool elements_conflict(EntityIndex of, uint64_t at, uint64_t element,
+    bool conflicts(sema::Class of, uint64_t at, bool complete);
+    void record(sema::Class of, uint64_t at, bool complete);
+    bool elements_conflict(sema::Class of, uint64_t at, uint64_t element,
                            uint64_t count)
     {
         for (uint64_t k = 0; k < count; k++)
@@ -299,7 +300,7 @@ class ClassLayout
     const char *base(Entity &b);
     void bit_field(Entity &m, bool packed = false);
     const char *data_member(Entity &m);
-    void potentially_overlapping_member(Entity &m, EntityIndex of,
+    void potentially_overlapping_member(Entity &m, sema::Class of,
                                         uint64_t member_alignment);
 };
 
@@ -311,19 +312,19 @@ class ClassLayout
  * when f does.
  */
 template <typename F>
-bool ClassLayout::each_subobject(EntityIndex of, uint64_t at, bool complete,
+bool ClassLayout::each_subobject(sema::Class of, uint64_t at, bool complete,
                                  F &&f)
 {
     if (!f(of, at))
         return false;
     const Entity &x = table[of];
-    for (sema::Base base_index : analysis.bases_of(x)) {
+    for (sema::Base base_index : of.bases()) {
         const Entity &b = table[base_index];
         /* a virtual base is placed by the most derived class (III) */
         if (b.virtual_base)
             continue;
-        if (!each_subobject(class_of_component(b), at + b.details().offset,
-                            false, f))
+        if (!each_subobject(class_of_component(b).value(),
+                            at + b.details().offset, false, f))
             return false;
     }
     /* a complete object (a member's) has its virtual bases too */
@@ -331,15 +332,17 @@ bool ClassLayout::each_subobject(EntityIndex of, uint64_t at, bool complete,
         const Entity &b =
             table[analysis
                       .class_virtual_bases[x.details().first_virtual_base + i]];
-        if (!each_subobject(class_of_component(b), at + b.details().offset,
-                            false, f))
+        if (!each_subobject(class_of_component(b).value(),
+                            at + b.details().offset, false, f))
             return false;
     }
-    for (sema::Field member_index : analysis.members_of(x)) {
+    for (sema::Field member_index : of.members()) {
         const Entity &m = table[member_index];
-        EntityIndex inner = class_of_component(m);
-        if (!inner || m.base_subobject || !has_empty_subobject(inner, true))
+        Optional<sema::Class> found = class_of_component(m);
+        if (!found || m.base_subobject ||
+            !has_empty_subobject(found.value(), true))
             continue;
+        const sema::Class inner = found.value();
         uint64_t element = table[inner].object_size();
         uint64_t count = elements(m, inner);
         for (uint64_t k = 0; k < count; k++)
@@ -357,10 +360,10 @@ bool ClassLayout::each_subobject(EntityIndex of, uint64_t at, bool complete,
  * same type have distinct addresses.  A subobject that is not empty
  * occupies bytes no other component of the class shares.
  */
-bool ClassLayout::conflicts(EntityIndex of, uint64_t at, bool complete)
+bool ClassLayout::conflicts(sema::Class of, uint64_t at, bool complete)
 {
     bool found = false;
-    each_subobject(of, at, complete, [&](EntityIndex d, uint64_t offset) {
+    each_subobject(of, at, complete, [&](sema::Class d, uint64_t offset) {
         if (!empty_class(d))
             return true;
         for (auto &empty_subobject : empty_subobjects)
@@ -374,9 +377,9 @@ bool ClassLayout::conflicts(EntityIndex of, uint64_t at, bool complete)
 }
 
 /* the empty subobjects of a component placed at `at` */
-void ClassLayout::record(EntityIndex of, uint64_t at, bool complete)
+void ClassLayout::record(sema::Class of, uint64_t at, bool complete)
 {
-    each_subobject(of, at, complete, [&](EntityIndex d, uint64_t offset) {
+    each_subobject(of, at, complete, [&](sema::Class d, uint64_t offset) {
         if (empty_class(d))
             empty_subobjects.append(EmptySubobject{.of = d, .offset = offset});
         return true;
@@ -423,18 +426,18 @@ const char *ClassLayout::initialization()
  * bases takes its nvsize, its virtual bases being the most derived
  * class's ([abi:class-types] III).
  */
-static uint64_t nonvirtual_size(SemanticAnalysis &analysis, EntityIndex of)
+static uint64_t nonvirtual_size(SemanticAnalysis &analysis, sema::Class of)
 {
     const Entities &table = analysis.entity_table;
     const Entity &d = table[of];
     uint64_t end = d.details().data_size;
     if (d.details().virtual_base_count)
         end = d.details().nv_size;
-    for (sema::Base base_index : analysis.bases_of(d)) {
+    for (sema::Base base_index : of.bases()) {
         const Entity &b = table[base_index];
         if (b.virtual_base)
             continue;
-        EntityIndex bc = class_of_component(b);
+        const sema::Class bc = class_of_component(b).value();
         uint64_t to = b.details().offset + table[bc].object_size();
         if (!empty_class(bc))
             to = b.details().offset + nonvirtual_size(analysis, bc);
@@ -455,7 +458,7 @@ static uint64_t nonvirtual_size(SemanticAnalysis &analysis, EntityIndex of)
  */
 const char *ClassLayout::base(Entity &b)
 {
-    EntityIndex of = class_of_component(b);
+    const sema::Class of = class_of_component(b).value();
     const Entity &d = table[of];
     uint64_t base_alignment = d.details().alignment;
     if (d.details().virtual_base_count)
@@ -560,7 +563,7 @@ void ClassLayout::bit_field(Entity &m, bool packed)
  * its size: a later member may use its tail padding (a POD for the
  * purpose of layout, [abi:pod], has none, its data size being its size).
  */
-void ClassLayout::potentially_overlapping_member(Entity &m, EntityIndex of,
+void ClassLayout::potentially_overlapping_member(Entity &m, sema::Class of,
                                                  uint64_t member_alignment)
 {
     if (empty_class(of)) {
@@ -616,9 +619,9 @@ const char *ClassLayout::data_member(Entity &m)
         /* (an array of such a class stays packed, and so does every field
            on Darwin, as in clang) */
         kind == Type::Kind::ClassType && !analysis.packs_non_pod_fields()) {
-        EntityIndex of = class_of_component(m);
-        if (of && !pod_for_layout(of)) {
-            if (!table[of].gnu_flags.has(GnuFlag::Packed))
+        Optional<sema::Class> of = class_of_component(m);
+        if (of && !pod_for_layout(of.value())) {
+            if (!table[of.value()].gnu_flags.has(GnuFlag::Packed))
                 m.gnu_flags -= GnuFlag::Packed;
         }
     }
@@ -649,24 +652,25 @@ const char *ClassLayout::data_member(Entity &m)
     } else {
         /* [abi:class-types] II: a member of class type (each element of
            an array of them) that conflicts moves by its alignment */
-        EntityIndex of = class_of_component(m);
+        Optional<sema::Class> of = class_of_component(m);
         if (potentially_overlapping_class(m)) {
-            potentially_overlapping_member(m, of, member_alignment);
+            potentially_overlapping_member(m, of.value(), member_alignment);
             if (too_many)
                 return "class.derived";
             return "";
         }
         uint64_t element = 0, count = 0;
-        if (of && has_empty_subobject(of, true)) {
-            element = table[of].object_size();
-            count = elements(m, of);
+        if (of && has_empty_subobject(of.value(), true)) {
+            element = table[of.value()].object_size();
+            count = elements(m, of.value());
         }
         table.set(m, &EntityDetails::offset,
                   align_up(data_size(), member_alignment));
-        while (elements_conflict(of, m.details().offset, element, count))
+        while (of && elements_conflict(of.value(), m.details().offset, element,
+                                       count))
             table.edit(m).offset += member_alignment;
-        for (uint64_t k = 0; k < count; k++)
-            record(of, m.details().offset + k * element, true);
+        for (uint64_t k = 0; of && k < count; k++)
+            record(of.value(), m.details().offset + k * element, true);
         data_bits = (m.details().offset + member_size) * 8;
     }
     raise_size(data_size());
@@ -705,7 +709,7 @@ const char *ClassLayout::allocation_of_members()
         if (rule[0])
             return rule;
     }
-    for (sema::Base specifier : analysis.bases_of(x)) {
+    for (sema::Base specifier : c.bases()) {
         Entity &b = table[specifier];
         if (b.virtual_base || (dyn && dyn->primary_base == specifier))
             continue;
@@ -713,7 +717,7 @@ const char *ClassLayout::allocation_of_members()
         if (rule[0])
             return rule;
     }
-    for (sema::Field member : analysis.members_of(x)) {
+    for (sema::Field member : c.members()) {
         Entity &m = table[member];
         if (m.base_subobject)
             continue;
@@ -757,10 +761,11 @@ const char *ClassLayout::allocation_of_members()
  * virtual base once), that has it as its primary base (clang's and GCC's
  * choice when several do).
  */
-void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
+void ClassLayout::indirect_primary_bases(sema::Class of,
+                                         Optional<sema::Class> anchor,
                                          uint64_t offset,
                                          OwnedArray<PrimaryClaim> &claims,
-                                         OwnedArray<EntityIndex> &visited) const
+                                         OwnedArray<sema::Class> &visited) const
 {
     Optional<const DynamicClass &> dyn = analysis.dynamic_of(of);
     if (dyn && dyn->primary_base && dyn->primary_is_virtual) {
@@ -772,17 +777,16 @@ void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
             claims.append(PrimaryClaim{
                 .virtual_class = p, .anchor = anchor, .offset = offset});
     }
-    const Entity &x = table[of];
-    for (sema::Base base_index : analysis.bases_of(x)) {
+    for (sema::Base base_index : of.bases()) {
         const Entity &b = table[base_index];
-        EntityIndex k = class_of_component(b);
+        const sema::Class k = class_of_component(b).value();
         if (!b.virtual_base) {
             indirect_primary_bases(k, anchor, offset + b.details().offset,
                                    claims, visited);
             continue;
         }
         bool seen = false;
-        for (EntityIndex v : visited)
+        for (sema::Class v : visited)
             seen = seen || v == k;
         if (seen)
             continue;
@@ -798,28 +802,27 @@ const char *ClassLayout::virtual_base_allocation()
     table.set(x, &EntityDetails::nv_alignment, alignment);
     if (!x.details().virtual_base_count)
         return "";
-    const sema::Class cls = analysis.class_of(c);
     OwnedArray<sema::Class> order;
-    analysis.virtual_bases_in_graph_order(cls, order);
+    analysis.virtual_bases_in_graph_order(c, order);
     /* the virtual base class subobject of class v */
-    auto subobject_of = [&](EntityIndex v) -> Entity & {
-        return table[analysis.virtual_base_of(cls, analysis.class_of(v))];
+    auto subobject_of = [&](sema::Class v) -> Entity & {
+        return table[analysis.virtual_base_of(c, v)];
     };
     Optional<const DynamicClass &> dyn = analysis.dynamic_of(c);
     OwnedArray<PrimaryClaim> claims;
-    OwnedArray<EntityIndex> visited, placed, work;
+    OwnedArray<sema::Class> visited, placed, work;
     indirect_primary_bases(c, {}, 0, claims, visited);
     /* v placed: the indirect primary bases of its subobjects with it */
-    auto place_with = [&](EntityIndex v) {
+    auto place_with = [&](sema::Class v) {
         placed.append(v);
         work.clear();
         work.append(v);
         while (!work.empty()) {
-            EntityIndex a = work.back();
+            sema::Class a = work.back();
             work.resize(work.size() - 1);
             uint64_t at = subobject_of(a).details().offset;
             for (const PrimaryClaim &k : claims) {
-                if (k.anchor != a)
+                if (!k.anchor || k.anchor.value() != a)
                     continue;
                 table.set(subobject_of(k.virtual_class), &EntityDetails::offset,
                           at + k.offset);
@@ -834,7 +837,7 @@ const char *ClassLayout::virtual_base_allocation()
     auto with_primary_chain = [&](sema::Class v) {
         if (!dyn || !dyn->primary_base)
             return false;
-        Entity &b = subobject_of(v.index());
+        Entity &b = subobject_of(v);
         /* allocated with the primary base chain: at the offset of the
            primary base and of the virtual base within it */
         const Entity &pb = table[dyn->primary_base];
@@ -849,17 +852,17 @@ const char *ClassLayout::virtual_base_allocation()
         } else {
             return false;
         }
-        record(v.index(), b.details().offset, false);
-        place_with(v.index());
+        record(v, b.details().offset, false);
+        place_with(v);
         return true;
     };
     for (sema::Class v : order)
         with_primary_chain(v);
     for (sema::Class virtual_base : order) {
-        EntityIndex v = virtual_base.index();
+        const sema::Class v = virtual_base;
         Entity &b = subobject_of(v);
         bool done = false;
-        for (EntityIndex p : placed)
+        for (sema::Class p : placed)
             done = done || p == v;
         if (done)
             continue;
@@ -888,12 +891,12 @@ const char *ClassLayout::virtual_base_allocation()
         OwnedArray<uint64_t> work_offsets;
         work_offsets.append(0);
         while (!work.empty()) {
-            EntityIndex a = work.back();
+            sema::Class a = work.back();
             uint64_t base_offset = work_offsets.back();
             work.resize(work.size() - 1);
             work_offsets.resize(work_offsets.size() - 1);
             for (const PrimaryClaim &k : claims)
-                if (k.anchor == a) {
+                if (k.anchor && k.anchor.value() == a) {
                     placed_with_base.append(
                         EmptySubobject{.of = k.virtual_class,
                                        .offset = base_offset + k.offset});
@@ -910,9 +913,9 @@ const char *ClassLayout::virtual_base_allocation()
     /* (an indirect primary base whose subobject was never placed: as any
        virtual base) */
     for (sema::Class virtual_base : order) {
-        EntityIndex v = virtual_base.index();
+        const sema::Class v = virtual_base;
         bool done = false;
-        for (EntityIndex p : placed)
+        for (sema::Class p : placed)
             done = done || p == v;
         if (done)
             continue;
@@ -932,13 +935,14 @@ const char *ClassLayout::virtual_base_allocation()
  * size for a POD for the purpose of layout ([abi:pod]), whose tail
  * padding is not reused.
  */
-bool ClassLayout::zero_size_members_only(const Entity &x) const
+bool ClassLayout::zero_size_members_only() const
 {
+    const Entity &x = table[c];
     if (x.details().dynamic || x.details().base_count ||
         x.details().virtual_base_count)
         return false;
     bool any = false;
-    for (sema::Field member : analysis.members_of(x)) {
+    for (sema::Field member : c.members()) {
         const Entity &m = table[member];
         if (m.bit_field && !m.details().bit_width)
             continue;
@@ -959,7 +963,7 @@ const char *ClassLayout::finalization()
        zero elements or of unknown bound (flexible), or classes of such,
        with no base class or virtual table pointer, takes no bytes
        (clang's and GCC's) */
-    x.no_bytes = !x.details().size && zero_size_members_only(x);
+    x.no_bytes = !x.details().size && zero_size_members_only();
     if (!x.details().size)
         table.set(x, &EntityDetails::size, alignment);
     table.set(x, &EntityDetails::data_size, data_size());
@@ -974,7 +978,7 @@ const char *ClassLayout::finalization()
 
 } // namespace
 
-const char *itanium_class_layout(SemanticAnalysis &analysis, EntityIndex c)
+const char *itanium_class_layout(SemanticAnalysis &analysis, sema::Class c)
 {
     ClassLayout layout(analysis, c);
     const char *rule = layout.initialization();

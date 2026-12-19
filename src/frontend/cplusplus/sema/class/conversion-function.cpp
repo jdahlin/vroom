@@ -254,16 +254,17 @@ SyntaxRef SemanticAnalysis::conversion_function_id_of(SyntaxRef n) const
     return id;
 }
 
-EntityIndex SemanticAnalysis::own_conversion_functions(sema::Class c) const
+Optional<sema::Declared>
+SemanticAnalysis::own_conversion_functions(sema::Class c) const
 {
-    return entity_table.find(c, conversion_function_name());
+    return c.scope().bound(conversion_function_name());
 }
 
 Optional<sema::Function>
 SemanticAnalysis::conversion_function_declared_by(sema::Class c,
                                                   SyntaxRef definition)
 {
-    for (EntityIndex overload : overloads_of(own_conversion_functions(c)))
+    for (sema::Declared overload : overloads_of(own_conversion_functions(c)))
         if (declared_by(declared_of(overload), definition))
             return function_or_none(overload);
     return {};
@@ -286,7 +287,7 @@ bool SemanticAnalysis::conversion_ignores_value_category(sema::Class c) const
         if (!conversion_ignores_value_category(base.cls()))
             return false;
     return std::ranges::none_of(
-        overloads_of(own_conversion_functions(c)), [&](EntityIndex f) {
+        overloads_of(own_conversion_functions(c)), [&](sema::Declared f) {
             return entity_table[f].member_ref != RefQualifier::None;
         });
 }
@@ -347,13 +348,13 @@ SemanticAnalysis::conversion_function_result(sema::Function f) const
  */
 bool SemanticAnalysis::visible_conversion_functions(
     sema::Class c, OwnedArray<sema::Function> &out,
-    Optional<OwnedArray<EntityIndex> &> templates)
+    Optional<OwnedArray<sema::Declared> &> templates)
 {
     size_t first = out.size();
     size_t templates_first = 0;
     if (templates)
         templates_first = templates.value().size();
-    for (EntityIndex overload : overloads_of(own_conversion_functions(c))) {
+    for (sema::Declared overload : overloads_of(own_conversion_functions(c))) {
         /* [temp.mem]/1: a conversion function template, held under the
            name, needs [temp.deduct.conv] */
         if (!entity_table[overload].conversion_function) {
@@ -362,9 +363,12 @@ bool SemanticAnalysis::visible_conversion_functions(
             templates.value().append(overload);
             continue;
         }
-        if (templates && entity_table[overload].details().member_templates)
-            templates.value().append(
+        if (templates) {
+            const Optional<sema::Declared> held = declared_or_none(
                 entity_table[overload].details().member_templates);
+            if (held)
+                templates.value().append(held.value());
+        }
         out.append(function_of(overload));
     }
     /* [namespace.udecl]/1, [class.member.lookup]/2: a using-declaration's
@@ -386,8 +390,7 @@ bool SemanticAnalysis::visible_conversion_functions(
     OwnedArray<TemplateRef> own_templates;
     if (templates)
         for (size_t k = templates_first; k < templates_own_end; k++)
-            function_template_overloads(declared_or_none(templates.value()[k]),
-                                        own_templates);
+            function_template_overloads(templates.value()[k], own_templates);
     for (sema::Base base_index : c.bases()) {
         const sema::Class b = base_index.cls();
         if (entity_table[b].kind != Entity::Kind::ClassType)
@@ -403,11 +406,11 @@ bool SemanticAnalysis::visible_conversion_functions(
            signature once the template parameters are matched
            ([temp.over.link]) */
         if (templates && !own_templates.empty()) {
-            OwnedArray<EntityIndex> &all = templates.value();
+            OwnedArray<sema::Declared> &all = templates.value();
             size_t kept = templates_before;
             for (size_t k = templates_before; k < all.size(); k++) {
                 OwnedArray<TemplateRef> group;
-                function_template_overloads(declared_or_none(all[k]), group);
+                function_template_overloads(all[k], group);
                 bool hidden = false;
                 for (TemplateRef g : group)
                     for (TemplateRef own : own_templates) {
@@ -508,7 +511,7 @@ QualifiedType SemanticAnalysis::qualification_deduced_argument(QualifiedType p,
 }
 
 bool SemanticAnalysis::deduce_conversion_templates(
-    const OwnedArray<EntityIndex> &conv_templates, QualifiedType to,
+    const OwnedArray<sema::Declared> &conv_templates, QualifiedType to,
     OwnedArray<sema::Function> &candidates, bool implicit_only)
 {
     /* [temp.deduct.conv]/1: "Template argument deduction is done by
@@ -526,9 +529,9 @@ bool SemanticAnalysis::deduce_conversion_templates(
         referenced = type_table[to.unqualified()].operand;
     const QualifiedType plain =
         QualifiedType::make(referenced.unqualified(), cv_none);
-    for (EntityIndex held : conv_templates) {
+    for (sema::Declared held : conv_templates) {
         OwnedArray<TemplateRef> group;
-        function_template_overloads(declared_or_none(held), group);
+        function_template_overloads(held, group);
         for (TemplateRef g : group) {
             /* (an explicit one's default template arguments, substituted
                here, may need what the type converted to has not: llvm-libc's
@@ -602,7 +605,8 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 bool defaulted = false;
                 for (bool s : set)
                     defaulted |= !s;
-                const EntityIndex owner = entity_table[ft.entity].enclosing;
+                const sema::Scope owner =
+                    scope_at(entity_table[ft.entity].enclosing);
                 if (defaulted && instantiation_depth &&
                     entity_table[owner].kind == Entity::Kind::ClassType &&
                     !entity_table[owner].details().size)
@@ -765,8 +769,8 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
                                                           bool direct)
 {
     bool ambiguous = false, unknown = false;
-    EntityIndex f =
-        index_of(conversion_function_for(m, to, direct, ambiguous, unknown));
+    const Optional<sema::Function> f =
+        conversion_function_for(m, to, direct, ambiguous, unknown);
     if (unknown)
         return not_supported_because(at, "over.match.conv",
                                      "a conversion for which the choice of "
@@ -788,7 +792,7 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
             "standard conversion sequences are not compared)");
     if (!f)
         return false;
-    AnalysisResult r = call_conversion_function(at, m, function_of(f), direct);
+    AnalysisResult r = call_conversion_function(at, m, f.value(), direct);
     if (r != AnalysisResult::WellFormed)
         return r;
     return true;
@@ -863,12 +867,12 @@ AnalysisResult SemanticAnalysis::call_conversion_function(SyntaxRef at,
             /* (their partial ordering, [temp.func.order], is not trusted
                to find an ambiguity here) */
             OwnedArray<sema::Function> functions;
-            OwnedArray<EntityIndex> templates;
+            OwnedArray<sema::Declared> templates;
             OwnedArray<TemplateRef> group;
             bool all = visible_conversion_functions(c.to_class(), functions,
                                                     templates);
-            for (EntityIndex held : templates)
-                function_template_overloads(declared_or_none(held), group);
+            for (sema::Declared held : templates)
+                function_template_overloads(held, group);
             if (!all || group.size() > 1)
                 why = "an aggregate prvalue, one of several conversion "
                       "function templates";

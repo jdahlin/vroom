@@ -63,7 +63,7 @@ SemanticAnalysis::operation_triviality(SemanticIndex node) const
         }
         case SemanticNode::Kind::Construct:
             /* (a trivial one that is not public is a call, for its access) */
-            if (!entity_table[s.entity_b()].trivial)
+            if (!s.declared_b().entity().trivial)
                 return Triviality::NotTrivial;
             break;
         case SemanticNode::Kind::Call:
@@ -217,7 +217,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                the explicit conversion functions, which the binding does
                not */
             QualifiedType target_referred = type_table[t.unqualified()].operand;
-            for (EntityIndex overload :
+            for (sema::Declared overload :
                  overloads_of(own_conversion_functions(uc))) {
                 if (which != 2 && entity_table[overload].explicit_) {
                     QualifiedType ret = signature(overload).result();

@@ -723,7 +723,7 @@ void SemanticAnalysis::class_template_definition_checks(
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(first, count))) {
         packs = packs || template_parameter_is_pack(first + i);
-        EntityIndex p = parameter;
+        Optional<sema::Declared> p = parameter;
         if (p)
             parameters.append(entity_table[p].name);
     }
@@ -934,10 +934,10 @@ bool SemanticAnalysis::ambiguous_injected_base(
         return false;
     /* the name a class template's ([temp.local]/1: its specializations'
        injected-class-names) */
-    EntityIndex s = outer;
-    while (s && !entity_table.find(s, name))
-        s = entity_table[s].enclosing;
-    if (!class_template_of(declared_or_none(entity_table.find(s, name))))
+    sema::Scope s = outer;
+    while (!s.is_global() && !s.bound(name))
+        s = s.parent();
+    if (!class_template_of(s.bound(name)))
         return false;
     /* no member of the class of the name: each use of it in the members
        follows :: */
@@ -1034,7 +1034,7 @@ void SemanticAnalysis::value_parameter_names(
          enumerate(template_parameter_entities.run(first_parameter, count))) {
         if (template_parameter_is_pack(first_parameter + i))
             continue;
-        EntityIndex p = parameter;
+        Optional<sema::Declared> p = parameter;
         if (!p || entity_table[p].kind != Entity::Kind::None)
             continue;
         switch (type_table[entity_table[p].type.unqualified()].kind) {
@@ -1065,12 +1065,12 @@ void SemanticAnalysis::template_template_argument_counts(SyntaxRef n,
 {
     if (instantiation_depth || substituting || !n)
         return;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     for (uint32_t i = 0; i < count; i++) {
-        EntityIndex p = template_parameter_entities[first + i];
+        Optional<sema::Declared> p = template_parameter_entities[first + i];
         if (entity_table[p].kind == Entity::Kind::TemplateEntity &&
             entity_table[p].template_record && entity_table[p].name)
-            templates.append(p);
+            templates.append(*p);
     }
     if (templates.empty())
         return;
@@ -1092,8 +1092,8 @@ void SemanticAnalysis::template_template_argument_counts(SyntaxRef n,
         SyntaxElement name = first_element(x.elements());
         if (!name.is_identifier())
             continue;
-        EntityIndex named = {};
-        for (EntityIndex p : templates)
+        Optional<sema::Declared> named;
+        for (sema::Declared p : templates)
             if (entity_table[p].name == tokens.identifier(name.token()))
                 named = p;
         if (!named)

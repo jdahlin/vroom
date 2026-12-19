@@ -8,7 +8,7 @@
 namespace cplusplus::emission
 {
 
-bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
+bool CEmitter::definition_body(sema::Declared e, uint32_t s, int variant)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
@@ -41,7 +41,8 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
          i++) {
         uint32_t p = 0;
         if (items[i])
-            p = symbol(entity_index_in(items[i]), body.at);
+            p = symbol(analysis.declared_of(entity_index_in(items[i])),
+                       body.at);
         else if (i >= implicit)
             p = c_local(c, parameter_type(types[i - implicit], body.at));
         if (!p)
@@ -53,11 +54,9 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
         parameters.append(p);
     }
     structor_variant = variant;
-    structor_class = {};
     structor_this = {};
     vtt_parameter = 0;
     if (variant) {
-        structor_class = x.enclosing;
         structor_this = entity_index_in(items[0]);
     }
     if (variant == 2) {
@@ -119,7 +118,6 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
     in_function = false;
     defining_symbol = 0;
     structor_variant = 0;
-    structor_class = {};
     structor_this = {};
     vtt_parameter = 0;
     /* -Wpsabi of the definition: its sites, not its statements */
@@ -135,14 +133,14 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
     EntityIndex e = n.entity_a();
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
-    EntityIndex destructor = element_destructor(x.type, object);
+    Optional<sema::Function> destructor = element_destructor(x.type, object);
     /* [impl.clang] no_destroy: no registration of the destructor */
     if (x.gnu_flags.has(GnuFlag::NoDestroy))
         destructor = {};
     SemanticIndex init =
         n.as<SemanticNode::Kind::DeclarationStatement>().initializer();
     bool constant = constants.static_initialized(e, init);
-    uint32_t s = symbol(e, n.at);
+    uint32_t s = symbol(analysis.declared_of(e), n.at);
     if (!s)
         return;
     if (init && constant && !raw_object(s, x.type, init, e)) {
@@ -163,11 +161,11 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
         if (destructor) {
             /* (its destroying function and registration symbols are made
                as the statements are) */
-            static_destruction(e, n.at);
+            static_destruction(analysis.declared_of(e), n.at);
             if (*failure.what)
                 return;
         }
-        guarded_static_symbols(e);
+        guarded_static_symbols(analysis.declared_of(e));
         return;
     }
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
@@ -313,7 +311,8 @@ void CEmitter::define_static_locals_in(SemanticIndex n)
     }
 }
 
-bool CEmitter::direct_declined(EntityIndex e, const char *why, TokenIndex at)
+bool CEmitter::direct_declined(Optional<sema::Declared> e, const char *why,
+                               TokenIndex at)
 {
     const cc::Options *o = cc::ast_builder_options(c);
     /* (a failure path that did not say why: an internal defect to find) */
@@ -322,7 +321,8 @@ bool CEmitter::direct_declined(EntityIndex e, const char *why, TokenIndex at)
     if (o->vir_aid.report) {
         /* -fvir-report: why the C lowering compiles it */
         OwnedBuffer name;
-        spelling(e, name);
+        if (e)
+            spelling(e.value(), name);
         fprintf(stderr, "vir: %.*s: not prebuilt: %s\n",
                 static_cast<int>(name.size()), name.data(), why);
     }
@@ -336,7 +336,7 @@ uint32_t CEmitter::location_of(TokenIndex at)
     return this->tokens.location(at);
 }
 
-uint32_t CEmitter::variable_of(EntityIndex e)
+uint32_t CEmitter::variable_of(sema::Declared e)
 {
     CEmitter *l = this;
     if (l->symbols[e])
@@ -345,7 +345,7 @@ uint32_t CEmitter::variable_of(EntityIndex e)
     return l->symbol(e, TokenIndex());
 }
 
-codegen::SymbolIndex CEmitter::symbol_of(EntityIndex e)
+codegen::SymbolIndex CEmitter::symbol_of(sema::Declared e)
 {
     CEmitter *l = this;
     return {.index = l->symbol(e, TokenIndex())};
@@ -356,12 +356,12 @@ void CEmitter::keep_symbol(codegen::SymbolIndex s)
     cc::ast_builder_symbol_keep(c, s.index);
 }
 
-codegen::SymbolIndex CEmitter::vcall_thunk_of(EntityIndex f)
+codegen::SymbolIndex CEmitter::vcall_thunk_of(sema::Function f)
 {
     return {.index = vcall_thunk(f, TokenIndex())};
 }
 
-codegen::SymbolIndex CEmitter::special_symbol_of(EntityIndex e)
+codegen::SymbolIndex CEmitter::special_symbol_of(sema::Function e)
 {
     CEmitter *l = this;
     return {.index = l->special_callee(e, TokenIndex())};
@@ -419,10 +419,10 @@ bool CEmitter::throw_symbols(Optional<const SemanticNode &> n,
             n->as<SemanticNode::Kind::ThrowException>().thrown().unqualified(),
             n->at);
     QualifiedType element;
-    EntityIndex destructor = l->element_destructor(
+    Optional<sema::Function> destructor = l->element_destructor(
         n->as<SemanticNode::Kind::ThrowException>().thrown(), element);
     if (destructor) {
-        out->destructor = l->special_callee(destructor, n->at);
+        out->destructor = l->special_callee(destructor.value(), n->at);
         if (!out->destructor)
             return false;
         cc::ast_builder_symbol_flags_add(l->c, out->destructor,
@@ -485,7 +485,7 @@ bool CEmitter::asm_statement(const SemanticNode &n, uint32_t *index)
     return true;
 }
 
-bool CEmitter::filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
+bool CEmitter::filter_symbols(sema::Function e, uint32_t *types, uint32_t room,
                               uint32_t *count, uint32_t *unexpected)
 {
     CEmitter *l = this;
@@ -522,7 +522,8 @@ bool CEmitter::instrument_symbols(uint32_t *enter, uint32_t *exit)
     return *enter && *exit;
 }
 
-void CEmitter::static_temporaries_of(EntityIndex e, codegen::StaticGuard *out)
+void CEmitter::static_temporaries_of(sema::Declared e,
+                                     codegen::StaticGuard *out)
 {
     guard_temporaries.clear();
     for (const StaticStorage &made : static_storage) {
@@ -539,7 +540,7 @@ void CEmitter::static_temporaries_of(EntityIndex e, codegen::StaticGuard *out)
     out->temporary_model = thread_model(true);
 }
 
-bool CEmitter::global_guard(EntityIndex e, codegen::StaticGuard *out)
+bool CEmitter::global_guard(sema::Declared e, codegen::StaticGuard *out)
 {
     CEmitter *l = this;
     l->declare_atexit(l->analysis.entity_table[e].c11_thread_local);
@@ -571,7 +572,7 @@ bool CEmitter::direct_destroy_array(uint32_t s, uint32_t object,
                                     bool per_thread)
 {
     QualifiedType element;
-    EntityIndex destructor = element_destructor(type, element);
+    Optional<sema::Function> destructor = element_destructor(type, element);
     return direct_function(EntityIndex(), s, at, 0,
                            {.kind = codegen::Synthesis::Kind::DestroyArray,
                             .destructor = destructor,
@@ -794,7 +795,7 @@ BuiltinOperands builtin_operands(const SemanticNode &n)
 
 } // namespace
 
-bool CEmitter::stencil(const SemanticNode &n, EntityIndex e,
+bool CEmitter::stencil(const SemanticNode &n, sema::Function e,
                        codegen::Stencil *out)
 {
     CEmitter *l = this;
@@ -854,7 +855,7 @@ bool CEmitter::generic_stencil(const SemanticNode &n, codegen::Stencil *out)
     return ::codegen::x64_stencil_operands(l->c, out->record, &out->in_block);
 }
 
-bool CEmitter::thread_access(EntityIndex e, codegen::ThreadAccess *out)
+bool CEmitter::thread_access(sema::Declared e, codegen::ThreadAccess *out)
 {
     CEmitter *l = this;
     if (l->needs_thread_wrapper(e)) {
@@ -878,7 +879,7 @@ bool CEmitter::thread_access(EntityIndex e, codegen::ThreadAccess *out)
 /* the next object of static storage of owner's initialization, made when
    the direct builder asks for it: _ZGR<owner>_<n>, and for an array with
    destructors the function that destroys its elements */
-bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
+bool CEmitter::static_temporary(sema::Declared owner, SemanticIndex n,
                                 bool backing, uint32_t taken,
                                 codegen::StaticTemporary *out)
 {
@@ -889,7 +890,7 @@ bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
             return true;
         }
     const SemanticNode &x = l->node(n);
-    EntityIndex outer_owner = l->static_owner;
+    Optional<sema::Declared> outer_owner = l->static_owner;
     uint32_t outer_count = l->static_temporaries;
     l->static_owner = owner;
     l->static_temporaries = taken;
@@ -926,7 +927,7 @@ bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
     return true;
 }
 
-bool CEmitter::static_guard(EntityIndex e, codegen::StaticGuard *out)
+bool CEmitter::static_guard(sema::Declared e, codegen::StaticGuard *out)
 {
     CEmitter *l = this;
     for (size_t i = 0; i < l->guarded_entities.size(); i++)
@@ -991,14 +992,15 @@ uint32_t CEmitter::string_of(SemanticIndex node)
 }
 
 bool CEmitter::source_location(const SemanticNode &n, TokenIndex at,
-                               EntityIndex function,
+                               Optional<sema::Function> function,
                                codegen::SourceLocationValue *out)
 {
     CEmitter *l = this;
     TokenIndex outer_at = l->call_site_at;
-    EntityIndex outer_function = l->call_site_function;
+    Optional<sema::Declared> outer_function = l->call_site_function;
     l->call_site_at = at;
-    l->call_site_function = function;
+    l->call_site_function =
+        analysis.declared_or_none(analysis.index_of(function));
     l->location_reference = 0;
     uint32_t made = l->source_location(n);
     l->call_site_at = outer_at;
@@ -1030,7 +1032,7 @@ bool CEmitter::integer_value(SemanticIndex node, uint64_t *value)
     return l->evaluator.integer_constant(node, *value);
 }
 
-codegen::SymbolIndex CEmitter::base_symbol_of(EntityIndex e)
+codegen::SymbolIndex CEmitter::base_symbol_of(sema::Function e)
 {
     CEmitter *l = this;
     uint32_t s = l->symbol(e, TokenIndex(), 2);
@@ -1039,22 +1041,22 @@ codegen::SymbolIndex CEmitter::base_symbol_of(EntityIndex e)
     return {.index = s};
 }
 
-codegen::SymbolIndex CEmitter::vtt_symbol_of(EntityIndex k)
+codegen::SymbolIndex CEmitter::vtt_symbol_of(sema::Class k)
 {
     return {.index = this->vtt(k, TokenIndex())};
 }
 
-bool CEmitter::sub_vtt(EntityIndex k, EntityIndex b, uint32_t *index)
+bool CEmitter::sub_vtt(sema::Class k, sema::Base b, uint32_t *index)
 {
     return this->base_sub_vtt(k, b, *index);
 }
 
-uint32_t CEmitter::vtt_group(EntityIndex k, uint32_t group)
+uint32_t CEmitter::vtt_group(sema::Class k, uint32_t group)
 {
     return this->vtt_group_index(k, group);
 }
 
-codegen::SymbolIndex CEmitter::address_point(EntityIndex k, uint32_t group,
+codegen::SymbolIndex CEmitter::address_point(sema::Class k, uint32_t group,
                                              int64_t *offset)
 {
     CEmitter *l = this;
@@ -1063,7 +1065,7 @@ codegen::SymbolIndex CEmitter::address_point(EntityIndex k, uint32_t group,
         return {};
     TableSpec t;
     t.k = k;
-    t.layout = k;
+    t.layout = t.k;
     TableShape sh;
     l->vtable_layout.table_shape(t, sh);
     cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
@@ -1103,7 +1105,8 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         target = vir::Target::A64Darwin;
     else if (o->target != pp::PpLinuxAarch64)
         return direct_declined(
-            e, "a target other than arm64, x86-64 and Windows x64, Apple arm64",
+            analysis.declared_or_none(e),
+            "a target other than arm64, x86-64 and Windows x64, Apple arm64",
             at);
     ::codegen::gen::NamedBlocks named_blocks;
     codegen::FunctionRequest request{.analysis = analysis,
@@ -1157,10 +1160,10 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f, named_blocks);
         return true;
     }
-    return direct_declined(e, why, at);
+    return direct_declined(analysis.declared_or_none(e), why, at);
 }
 
-bool CEmitter::function_definition_or_drop(EntityIndex e)
+bool CEmitter::function_definition_or_drop(sema::Declared e)
 {
     switch (definition_policy(e)) {
     case DefinitionPolicy::None:
@@ -1195,7 +1198,7 @@ bool CEmitter::function_definition_or_drop(EntityIndex e)
     return true;
 }
 
-bool CEmitter::function_definition(EntityIndex e)
+bool CEmitter::function_definition(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
@@ -1237,7 +1240,7 @@ bool CEmitter::function_definition(EntityIndex e)
         } else if (!complete_variant(e)) {
             return false;
         }
-        if (x.virtual_ && !thunk_definitions(e, body.at))
+        if (x.virtual_ && !thunk_definitions(analysis.function_of(e), body.at))
             return false;
         return !(x.virtual_ && x.special == Entity::SpecialMember::Destructor &&
                  !deleting_destructor(e, body.at, true));
@@ -1245,7 +1248,7 @@ bool CEmitter::function_definition(EntityIndex e)
     uint32_t s = symbol(e, body.at);
     if (!s || !definition_body(e, s, 0))
         return false;
-    if (x.virtual_ && !thunk_definitions(e, body.at))
+    if (x.virtual_ && !thunk_definitions(analysis.function_of(e), body.at))
         return false;
     if (x.virtual_ && x.special == Entity::SpecialMember::Destructor &&
         !deleting_destructor(e, body.at, true))
@@ -1318,7 +1321,7 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
         uint32_t sym = 0;
         int64_t extra_addend = 0;
         if (r.target.kind == RawObjectTarget::Kind::VirtualTable) {
-            sym = vtable(r.target.entity, r.target.at);
+            sym = vtable(analysis.class_of(r.target.entity), r.target.at);
             if (!sym)
                 return false;
             cc::ast_builder_symbol_flags_add(c, sym, cc::AstSymbolFlagUsed);
@@ -1340,22 +1343,24 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
             EntityIndex owner = r.target.entity;
             /* (a member of the temporary: its offset is part of the address) */
             DataAddress made = extended_temporary_data(
-                owner, analysis.entity_table[owner].definition);
+                analysis.declared_of(owner),
+                analysis.entity_table[owner].definition);
             if (!made.symbol)
                 return false;
             sym = made.symbol;
             extra_addend = made.addend;
         } else if (r.target.kind == RawObjectTarget::Kind::VcallThunk) {
-            sym = vcall_thunk(r.target.entity, r.target.at);
+            sym =
+                vcall_thunk(analysis.function_of(r.target.entity), r.target.at);
             if (!sym)
                 return false;
         } else if (r.target.kind == RawObjectTarget::Kind::Function) {
-            sym = symbol(r.target.entity, r.target.at);
+            sym = symbol(analysis.declared_of(r.target.entity), r.target.at);
             if (!sym)
                 return false;
             cc::ast_builder_symbol_flags_add(c, sym, cc::AstSymbolFlagUsed);
         } else {
-            sym = symbol(r.target.entity, r.target.at);
+            sym = symbol(analysis.declared_of(r.target.entity), r.target.at);
             if (!sym)
                 return false;
             cc::ast_builder_symbol_flags_add(
@@ -1412,7 +1417,7 @@ bool CEmitter::initializer_pure(SemanticIndex i)
     }
 }
 
-bool CEmitter::variable_definition(EntityIndex e)
+bool CEmitter::variable_definition(sema::Declared e)
 {
     const Entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, {});
@@ -1421,13 +1426,13 @@ bool CEmitter::variable_definition(EntityIndex e)
     if (!static_zero_initialization(e, s, {}))
         return false;
     QualifiedType object;
-    EntityIndex destructor = element_destructor(x.type, object);
+    Optional<sema::Function> destructor = element_destructor(x.type, object);
     /* [impl.clang] no_destroy: no registration of the destructor */
     if (x.gnu_flags.has(GnuFlag::NoDestroy))
         destructor = {};
     analysis.warn_static_storage(
         e, x.definition && !constants.static_initialized(e, x.definition),
-        destructor != 0);
+        destructor.has_value());
     /* a thread's object is made and destroyed by no code yet, whether or
        not it has an initializer */
     if (x.c11_thread_local && !x.cxx_thread_local && destructor) {
@@ -1548,7 +1553,7 @@ bool CEmitter::explicit_instantiations_complete()
                 EntityDetails::InstantiationKind::Definition)
             continue;
         /* (the refusal a use of it would report) */
-        if (!symbol(f, TokenIndex{}))
+        if (!symbol(analysis.declared_of(f), TokenIndex{}))
             return false;
     }
     return true;
@@ -1650,8 +1655,7 @@ bool CEmitter::translation_unit()
         if (!x.defined || x.instantiation) {
             OwnedBuffer probe;
             analysis.number_closures = false;
-            bool mangled =
-                abi().symbol(analysis.index_of(d.entity), probe.get(), 0);
+            bool mangled = abi().symbol(d.entity.value(), probe.get(), 0);
             analysis.number_closures = true;
             if (!mangled)
                 continue;
@@ -1664,7 +1668,8 @@ bool CEmitter::translation_unit()
             names_unanalysed_class(x.type))
             continue;
         declaring_symbols = true;
-        bool made = symbol(analysis.index_of(d.entity), {});
+        bool made =
+            symbol(analysis.declared_of(analysis.index_of(d.entity)), {});
         declaring_symbols = false;
         if (!made)
             return false;
@@ -1732,8 +1737,8 @@ bool CEmitter::translation_unit()
         const Entity &t = analysis.entity_table[k];
         if (t.kind == Entity::Kind::Variable && t.c11_thread_local &&
             !t.automatic && (t.defined || named[k]) &&
-            needs_thread_wrapper(k) &&
-            thread_entry(k, TokenIndex()) == SIZE_MAX)
+            needs_thread_wrapper(analysis.declared_of(k)) &&
+            thread_entry(analysis.declared_of(k), TokenIndex()) == SIZE_MAX)
             return false;
     }
     /* by entity: those of declared_names seen */
@@ -1767,10 +1772,12 @@ bool CEmitter::translation_unit()
             continue;
         done[analysis.index_of(d.entity)] = 1;
         if (x.kind == Entity::Kind::Function) {
-            if (!function_definition_or_drop(analysis.index_of(d.entity)))
+            if (!function_definition_or_drop(
+                    analysis.declared_of(analysis.index_of(d.entity))))
                 return false;
         } else if (x.kind == Entity::Kind::Variable) {
-            if (!variable_definition(analysis.index_of(d.entity)))
+            if (!variable_definition(
+                    analysis.declared_of(analysis.index_of(d.entity))))
                 return false;
         }
     }
@@ -1785,9 +1792,13 @@ bool CEmitter::translation_unit()
     /* [abi:vague-vtable]: the virtual table of each class whose key
        function this translation unit defines */
     for (EntityIndex k{1u}; k.index() < analysis.entity_table.size(); k++) {
-        Optional<const DynamicClass &> d = analysis.dynamic_of(k);
+        Optional<sema::Class> klass = analysis.as_class(k);
+        if (!klass)
+            continue;
+        Optional<const DynamicClass &> d = analysis.dynamic_of(klass.value());
         if (d && d->key_function &&
-            analysis.entity_table[d->key_function].defined && !vtable(k, {}))
+            analysis.entity_table[d->key_function].defined &&
+            !vtable(klass.value(), {}))
             return false;
         /* [temp.explicit]/10, [impl.clang]: an explicit instantiation
            definition of a polymorphic class emits its virtual table, though
@@ -1795,7 +1806,7 @@ bool CEmitter::translation_unit()
            instantiation, libc++'s _LIBCPP_HIDE_FROM_ABI ones) uses it */
         if (d && analysis.entity_table[k].details().explicitly_instantiated ==
                      EntityDetails::InstantiationKind::Definition) {
-            uint32_t table = vtable(k, {});
+            uint32_t table = vtable(klass.value(), {});
             if (!table)
                 return false;
             cc::ast_builder_symbol_keep(c, table);
@@ -1829,7 +1840,7 @@ bool CEmitter::translation_unit()
         if (analysis.explicitly_instantiated(analysis.declared_of(d.entity)) ==
             EntityDetails::InstantiationKind::Declaration)
             continue;
-        if (!function_definition_or_drop(d.entity))
+        if (!function_definition_or_drop(analysis.declared_of(d.entity)))
             return false;
     }
     /* a complete object variant uses virtual tables, and so functions that
@@ -1849,13 +1860,14 @@ bool CEmitter::translation_unit()
     return !*failure.what;
 }
 
-void CEmitter::note_call_may_throw(EntityIndex callee,
+void CEmitter::note_call_may_throw(Optional<sema::Function> callee,
                                    QualifiedType function_type)
 {
     if (record(function_type).non_throwing)
         return;
-    if (callee && analysis.entity_table[callee].kind == Entity::Kind::Function)
-        throwing_callees.append(callee);
+    if (callee &&
+        analysis.entity_table[callee.value()].kind == Entity::Kind::Function)
+        throwing_callees.append(callee.value());
     else
         body_may_throw = true;
 }
@@ -1885,8 +1897,9 @@ void CEmitter::non_throwing_inference()
 bool CEmitter::lower_waiting_functions()
 {
     ScopedValue<bool> waiting(lowering_waiting, true);
-    return worklist.drain_waiting(
-        [&](EntityIndex e) { return function_definition_or_drop(e); });
+    return worklist.drain_waiting([&](EntityIndex e) {
+        return function_definition_or_drop(analysis.declared_of(e));
+    });
 }
 
 } // namespace cplusplus::emission

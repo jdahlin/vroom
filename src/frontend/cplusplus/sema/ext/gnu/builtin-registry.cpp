@@ -121,6 +121,11 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
     ROW("__builtin_wcslen", Library, 5, String),
     ROW("__builtin_wmemcmp", Library, 6, String),
     ROW("__builtin_wmemchr", Library, 7, String),
+    ROW("__builtin_bcmp", Library, 3, String),
+    ROW("__builtin_wcscmp", Library, 8, String),
+    ROW("__builtin_wcsncmp", Library, 9, String),
+    ROW("__builtin_strchr", Library, 10, String),
+    ROW("__builtin_wcschr", Library, 11, String),
     ROW("__builtin_classify_type", Generic, 0, ClassifyType),
 /* AArch64's spellings of integer operations: the C front end's table
        maps them to its nodes of the operation */

@@ -80,23 +80,23 @@ class CSymbolTable : public CTypeTable
                                                TokenIndex at) = 0;
     virtual bool with_virtual_bases(EntityIndex e) const = 0;
     /* a call in the body being lowered whose callee may throw */
-    virtual void note_call_may_throw(EntityIndex callee,
+    virtual void note_call_may_throw(Optional<sema::Function> callee,
                                      QualifiedType function_type) = 0;
 
-    uint32_t symbol(EntityIndex e, TokenIndex at, int variant = 2);
+    uint32_t symbol(sema::Declared e, TokenIndex at, int variant = 2);
     cc::AstQualifiedType writable_type(QualifiedType t, TokenIndex at);
     bool typeinfo_in_runtime(TypeIndex t) const;
-    void symbol_linkage(EntityIndex e, int &storage, uint32_t &flags) const;
-    void gnu_attributes(EntityIndex e, uint32_t s);
+    void symbol_linkage(sema::Declared e, int &storage, uint32_t &flags) const;
+    void gnu_attributes(sema::Declared e, uint32_t s);
     void qualified_entity_name(EntityIndex e, common::Buffer *out) const;
-    void describe_entity(EntityIndex e, const char *lead,
+    void describe_entity(sema::Declared e, const char *lead,
                          const OwnedBuffer &why);
-    uint32_t parameter_object_symbol(EntityIndex e, const OwnedBuffer &name,
+    uint32_t parameter_object_symbol(sema::Declared e, const OwnedBuffer &name,
                                      cc::AstQualifiedType t, TokenIndex at);
     /* entity e's symbol s: its visibility attribute, the class's and
        namespace's around it, -fvisibility-inlines-hidden, its template
        arguments' (and its classes'); s's visibility when one decides */
-    void symbol_visibility(EntityIndex e, uint32_t s);
+    void symbol_visibility(sema::Declared e, uint32_t s);
     /* class k's virtual table, VTT or type_info object s: the class's */
     void class_symbol_visibility(TypeIndex t, uint32_t s);
     void apply_visibility(Optional<SymbolVisibility> v, uint32_t s);

@@ -177,7 +177,7 @@ bool SemanticAnalysis::library_type(const char *&p, QualifiedType &t)
 
 /* the function name names, declared at its first use with C language
    linkage and the GNU flags given */
-EntityIndex SemanticAnalysis::declare_builtin(
+sema::Function SemanticAnalysis::declare_builtin(
     uint32_t name, uint32_t symbol, QualifiedType result,
     CheckedSpan<const QualifiedType> parameters, bool variadic, GnuFlags flags,
     bool non_throwing)
@@ -190,7 +190,7 @@ EntityIndex SemanticAnalysis::declare_builtin(
     entity_table.give_c_linkage(e);
     entity_table[e].gnu_flags = flags;
     entity_table.bind(0, name, e);
-    return e;
+    return function_of(e);
 }
 
 /* the scalar letters of the C front end's builtin signatures and their
@@ -355,9 +355,9 @@ bool SemanticAnalysis::builtin_signature_next(const char *&s, QualifiedType &t)
    with arguments of any type is checked.  A signature with a parameter
    this front end has no type for (a vector, a va_list) is declared as a
    function of the form `unsupported`: a call is refused naming it. */
-EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
-                                               const char *spelling,
-                                               size_t length)
+Optional<sema::Declared>
+SemanticAnalysis::compiler_builtin(uint32_t name, const char *spelling,
+                                   size_t length)
 {
     /* (an x86 builtin elsewhere: undeclared, as clang) */
     bool foreign = length > 15 && !memcmp(spelling, "__builtin_ia32_", 15) &&
@@ -380,7 +380,7 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
     QualifiedType void_type = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
     GnuFlags flags = GnuFlag::CompilerBuiltin;
-    EntityIndex e = {};
+    Optional<sema::Function> e = {};
     BuiltinForm form = BuiltinForm::Signature;
     if (registered)
         form = registered->form;
@@ -454,9 +454,9 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
             e = declare_builtin(name, symbol, types_of[0],
                                 {types_of.data() + 1, types_of.size() - 1},
                                 variadic, GnuFlag::LibraryFunction, true);
-            entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row,
-                             row);
-            return e;
+            entity_table.set(entity_table[e.value()],
+                             &EntityDetails::gnu_builtin_row, row);
+            return e.value();
         }
         if (known && !types_of.empty()) {
             e = declare_builtin(name, name, types_of[0],
@@ -469,8 +469,9 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
     }
     if (form == BuiltinForm::Unsupported)
         row = gnu_builtin_unsupported_row;
-    entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row, row);
-    return e;
+    entity_table.set(entity_table[e.value()], &EntityDetails::gnu_builtin_row,
+                     row);
+    return e.value();
 }
 
 bool SemanticAnalysis::builtin_spelled(uint32_t name) const
@@ -489,9 +490,9 @@ bool SemanticAnalysis::builtin_spelled(uint32_t name) const
  * front end has no types for is declared as a function of the form
  * `unsupported`.
  */
-EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
-                                                       const char *spelling,
-                                                       size_t length)
+Optional<sema::Declared>
+SemanticAnalysis::library_function_builtin(uint32_t name, const char *spelling,
+                                           size_t length)
 {
     const char *signature = "", *symbol = "";
     bool clang_encoding = false;
@@ -517,7 +518,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
             types_of.append(t);
     }
     if (!known || types_of.empty()) {
-        EntityIndex e =
+        sema::Function e =
             declare_builtin(name, name, builtin_scalar(FundamentalType::Void),
                             {}, true, GnuFlag::CompilerBuiltin);
         entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row,
@@ -573,15 +574,15 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
     }
     /* bound under its __builtin_ name: the program's own declaration of the
        library function is another */
-    EntityIndex e = declare_builtin(name, library, types_of[0],
-                                    {types_of.data() + 1, types_of.size() - 1},
-                                    variadic, flags, true);
+    sema::Function e = declare_builtin(
+        name, library, types_of[0], {types_of.data() + 1, types_of.size() - 1},
+        variadic, flags, true);
     if (has_row)
         entity_table.set(entity_table[e], &EntityDetails::gnu_builtin_row, row);
     return e;
 }
 
-EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
+Optional<sema::Declared> SemanticAnalysis::library_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return {};
@@ -632,7 +633,7 @@ EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
                                    GnuFlag::CoroutineBuiltin);
         }
     }
-    if (EntityIndex e = compiler_builtin(name, spelling, length))
+    if (Optional<sema::Declared> e = compiler_builtin(name, spelling, length))
         return e;
     return library_function_builtin(name, spelling, length);
 }
@@ -1547,7 +1548,8 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
     }
     if (pointer && x[0].kind == ConstantValue::Kind::Pointer && x[0].count) {
         uint64_t offset = 0, step = 0;
-        EntityIndex e = pointed_variable(state, x[0], offset, step);
+        Optional<sema::Variable> e =
+            pointed_variable(state, x[0], offset, step);
         if (!e) {
             if (!(x[0].first & element_place) &&
                 x[0].first < state.objects.size() &&
@@ -2628,10 +2630,10 @@ bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
     const Entity &x = entity_table[f];
     if (x.kind != Entity::Kind::Function || !x.instantiation)
         return false;
-    EntityIndex t = specialized_template(f);
+    Optional<sema::Declared> t = specialized_template(f);
     /* (std itself or an inline namespace of it, libc++'s std::__1) */
-    EntityIndex around = entity_table[t].enclosing;
-    while (around && entity_table[around].inline_)
+    sema::Scope around = scope_at(entity_table[t].enclosing);
+    while (!around.is_global() && entity_table[around].inline_)
         around = entity_table[around].enclosing;
     if (!scope_at(around).std_namespace())
         return false;
@@ -2641,7 +2643,7 @@ bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
     /* std::forward<T &>(an rvalue), the overload of an rvalue reference
        parameter for an lvalue reference: clang calls the function (whose
        definition [forward]/3 has diagnose it) */
-    if (named(declared_of(t), "forward") &&
+    if (named(t.value(), "forward") &&
         type_table[shape.operand.unqualified()].kind ==
             Type::Kind::LvalueReference &&
         type_table[type_table.parameters(x.type.unqualified())[0].unqualified()]
@@ -2651,7 +2653,7 @@ bool SemanticAnalysis::cxx_library_builtin(sema::FunctionOrVariable f) const
         {"move", "move_if_noexcept", "forward", "forward_like", "as_const",
          "addressof", "__addressof"});
     for (const char *name : names)
-        if (named(declared_of(t), name))
+        if (named(t.value(), name))
             return true;
     return false;
 }

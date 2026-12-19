@@ -39,7 +39,7 @@ bool type_without_linkage(QualifiedType t)
     }
 }
 
-SymbolLinkage symbol_linkage_of(EntityIndex e)
+SymbolLinkage symbol_linkage_of(sema::Declared e)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
@@ -91,7 +91,7 @@ SymbolLinkage symbol_linkage_of(EntityIndex e)
     /* [depr.static.constexpr]/1, [dcl.constexpr]/1 [impl.clang]: an inline
        member's redeclaration at namespace scope, and a definition there
        that adds constexpr, emitted here, weak (weak_odr) */
-    for (EntityIndex member : analysis.weak_static_members)
+    for (sema::Variable member : analysis.weak_static_members)
         if (member == e) {
             out.linkonce = false;
             out.weak = true;

@@ -38,7 +38,7 @@ struct SymbolAttributes {
     uint32_t alignment = 0;
 };
 
-SymbolAttributes symbol_attributes_of(EntityIndex e);
+SymbolAttributes symbol_attributes_of(sema::Declared e);
 
 } // namespace cplusplus
 

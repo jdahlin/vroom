@@ -8,6 +8,12 @@
 namespace cplusplus
 {
 
+struct InheritedCall {
+    EntityIndex base = 0;
+    sema::Function constructor;
+    const OwnedArray<sema::Variable> &parameters;
+};
+
 inline Optional<sema::Function>
 SemanticAnalysis::function_or_none(EntityIndex e) const
 {

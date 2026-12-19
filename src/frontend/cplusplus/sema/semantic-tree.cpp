@@ -133,7 +133,7 @@ void SemanticAnalysis::default_argument_used(SemanticIndex node)
                         /* (a copy: the append may move the elements) */
                         EntityIndex needed =
                             default_argument_needed[r.first + i];
-                        default_argument_needed.append(needed);
+                        default_argument_needed.append(function_of(needed));
                     }
         return;
     }
@@ -329,7 +329,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                  kind == SemanticNode::Kind::BoundMemberFunction)
             function = entity_index_in(b);
         if (function)
-            default_argument_needed.append(function);
+            default_argument_needed.append(function_of(function));
         if (m.category == ValueCategory::Prvalue) {
             QualifiedType object = m.type;
             object = element_type(object);
@@ -340,8 +340,8 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             const struct Type &record = type_table[object.unqualified()];
             if (record.kind == Type::Kind::ClassType &&
                 entity_table[record.entity].details().destructor)
-                default_argument_needed.append(
-                    entity_table[record.entity].details().destructor);
+                default_argument_needed.append(function_of(
+                    entity_table[record.entity].details().destructor));
         }
     }
     SemanticNode n;

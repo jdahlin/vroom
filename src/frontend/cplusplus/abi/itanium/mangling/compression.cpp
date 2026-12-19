@@ -20,15 +20,16 @@ bool ItaniumMangler::is_std_class_of_char(QualifiedType t, const char *name,
     EntityIndex c = r.entity;
     const Entity &x = analysis.entity_table[c];
     if (!x.instantiation || !x.name || !is_std(x.enclosing) ||
-        in_inline_namespace(c))
+        in_inline_namespace(analysis.declared_of(c)))
         return false;
     size_t length = 0;
     const char *identifier = spelling(x.name, &length);
     if (length != n || memcmp(identifier, name, n) ||
-        analysis.specialization_argument_count(c) != 1 ||
-        analysis.specialization_pack(c, 0))
+        analysis.specialization_argument_count(analysis.declared_of(c)) != 1 ||
+        analysis.specialization_pack(analysis.declared_of(c), 0))
         return false;
-    QualifiedType a = analysis.specialization_argument(c, 0);
+    QualifiedType a =
+        analysis.specialization_argument(analysis.declared_of(c), 0);
     const struct Type &ar = record(a);
     return !a.cv() && ar.kind == Type::Kind::Fundamental &&
            ar.fundamental == FundamentalType::Char;
@@ -41,7 +42,7 @@ Terminal ItaniumMangler::std_substitution(EntityIndex c) const
 {
     const Entity &x = analysis.entity_table[c];
     if (!is_class_entity(c) || !x.instantiation || !x.name ||
-        !is_std(x.enclosing) || in_inline_namespace(c))
+        !is_std(x.enclosing) || in_inline_namespace(analysis.declared_of(c)))
         return Terminal::EEnd;
     size_t length = 0;
     const char *identifier = spelling(x.name, &length);
@@ -63,20 +64,24 @@ Terminal ItaniumMangler::std_substitution(EntityIndex c) const
     };
     for (const auto &w : whole) {
         if (length != strlen(w.name) || memcmp(identifier, w.name, length) ||
-            analysis.specialization_argument_count(c) != w.arguments)
+            analysis.specialization_argument_count(analysis.declared_of(c)) !=
+                w.arguments)
             continue;
         for (uint32_t i = 0; i < w.arguments; i++)
-            if (analysis.specialization_pack(c, i))
+            if (analysis.specialization_pack(analysis.declared_of(c), i))
                 return Terminal::EEnd;
-        QualifiedType first = analysis.specialization_argument(c, 0);
+        QualifiedType first =
+            analysis.specialization_argument(analysis.declared_of(c), 0);
         const struct Type &fr = record(first);
         if (first.cv() || fr.kind != Type::Kind::Fundamental ||
             fr.fundamental != FundamentalType::Char ||
-            !is_std_class_of_char(analysis.specialization_argument(c, 1),
-                                  "char_traits", 11) ||
+            !is_std_class_of_char(
+                analysis.specialization_argument(analysis.declared_of(c), 1),
+                "char_traits", 11) ||
             (w.arguments == 3 &&
-             !is_std_class_of_char(analysis.specialization_argument(c, 2),
-                                   "allocator", 9)))
+             !is_std_class_of_char(
+                 analysis.specialization_argument(analysis.declared_of(c), 2),
+                 "allocator", 9)))
             return Terminal::EEnd;
         return w.code;
     }
@@ -135,8 +140,10 @@ bool ItaniumMangler::same_candidate(QualifiedType a, QualifiedType b) const
                template that takes the closure) */
             return analysis.entity_table[x.entity].value ==
                        analysis.entity_table[y.entity].value &&
-                   analysis.template_parameter_pack(x.entity) ==
-                       analysis.template_parameter_pack(y.entity);
+                   analysis.template_parameter_pack(
+                       analysis.declared_of(x.entity)) ==
+                       analysis.template_parameter_pack(
+                           analysis.declared_of(y.entity));
         case Type::Kind::Pointer:
         case Type::Kind::LvalueReference:
         case Type::Kind::RvalueReference:
@@ -151,9 +158,15 @@ bool ItaniumMangler::same_candidate(QualifiedType a, QualifiedType b) const
 }
 
 /* a namespace seen as a prefix before */
-bool ItaniumMangler::substitution(EntityIndex scope)
+bool ItaniumMangler::substitution(sema::Declared scope)
 {
-    size_t i = candidate_of(scope);
+    return substitution_of_scope(scope);
+}
+
+/* (the builtin template's candidate has no entity: a scope of its own) */
+bool ItaniumMangler::substitution_of_scope(EntityIndex scope)
+{
+    size_t i = candidate_at_scope(scope);
     if (i == no_candidate)
         return false;
     enc.substitution(i);
@@ -163,7 +176,12 @@ bool ItaniumMangler::substitution(EntityIndex scope)
 /* the candidate a namespace or template seen as a prefix before is;
    no_candidate for one not seen.  A template template-parameter named by its
    level (TL0__) is that candidate only inside its constraint */
-size_t ItaniumMangler::candidate_of(EntityIndex scope) const
+size_t ItaniumMangler::candidate_of(sema::Declared scope) const
+{
+    return candidate_at_scope(scope);
+}
+
+size_t ItaniumMangler::candidate_at_scope(EntityIndex scope) const
 {
     for (size_t i = 0; i < enc.candidate_count(); i++)
         if (enc.candidate_at(i).scope == scope &&

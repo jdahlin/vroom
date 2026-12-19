@@ -51,7 +51,7 @@ struct ConstructorSteps {
     static Position step(const Source &s, Position at);
 };
 
-/* those of members_of and Class::members: class_members, the base
+/* those of Class::members: class_members, the base
    subobjects among them */
 struct MemberSteps : RunSteps {
     using Source = SemanticAnalysis;
@@ -106,6 +106,11 @@ class Base
     operator EntityIndex() const
     {
         return id;
+    }
+    /* the number of its entity, for a node's raw operand */
+    uint32_t number() const
+    {
+        return id.index();
     }
     /* its class; a dependent base names none to ask for */
     Class cls() const;

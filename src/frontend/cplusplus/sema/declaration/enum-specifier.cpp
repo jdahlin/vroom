@@ -308,7 +308,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                enumerators or functions (which hide it); a class, namespace,
                template or alias of that name makes the program ill-formed
                (a typedef-name naming this enumeration is [dcl.typedef]'s) */
-            Entity::Kind other = entity_table[prior.other_entity].kind;
+            Entity::Kind other = entity_table[prior.other_entity.value()].kind;
             /* (the name of an earlier declaration that was ill-formed:
                this one is judged with that error already made) */
             if (opaque && other == Entity::Kind::None)
@@ -353,8 +353,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (redeclared)
         enumeration = redeclaration.value();
     else
-        enumeration = make_enumeration(name, scope_at(index_of(scope)),
-                                       declared_or_none(prior.hider));
+        enumeration =
+            make_enumeration(name, scope_at(index_of(scope)), prior.hider);
     type = enumeration.type().unqualified();
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
@@ -380,21 +380,13 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
 
-    OwnedArray<EntityIndex> enumerators_declared;
+    OwnedArray<sema::Enumerator> enumerators_declared;
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier, each
        enumerator has the type of its enumeration", so a claim placed after
        the declaration about an expression of the enumerator-list would be
        about another type: none is made (the scope claims are placed in is
        no scope while the list is analysed) */
-    struct ClaimsOff {
-        EntityIndex &scope;
-        EntityIndex saved;
-        ~ClaimsOff()
-        {
-            scope = saved;
-        }
-    } no_claims = {.scope = claim_scope, .saved = claim_scope};
-    claim_scope = EntityIndex{UINT32_MAX};
+    ScopedValue no_claims(claim_scope, no_claim_scope());
     common::Int128 previous = -1;
     FundamentalType previous_type = FundamentalType::Int;
     if (is_fixed)
@@ -617,7 +609,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         any = true;
         previous = value;
         previous_type = value_type;
-        EntityIndex enumerator;
+        sema::Enumerator enumerator;
         VTRY(added, enumeration.add_enumerator(*this, n, at, value_type, value,
                                                value_unknown, enumerator));
         enumerators_declared.append(enumerator);
@@ -694,7 +686,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                        "an elaborated enum name shall find a "
                                        "previously declared enumeration",
                                        "basic.lookup.elab");
-        e = declared_or_none(index_of(found.entity));
+        e = found.entity;
     } else if (identifier) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
            name lookup "ignoring any non-type names" */
@@ -723,8 +715,8 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             return not_supported_because(
                 n, "basic.lookup.elab",
                 "a qualified elaborated enum name that was not found");
-        e = declared_or_none(index_of(found.entity));
-        VTRY(allowed, member_access_allowed(t, declared_of(index_of(e))));
+        e = found.entity;
+        VTRY(allowed, member_access_allowed(t, e.value()));
     } else {
         return not_supported_because(
             n, "dcl.type.elab",

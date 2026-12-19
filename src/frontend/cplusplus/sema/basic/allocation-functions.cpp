@@ -84,7 +84,7 @@ static bool find_declared_overload(const SemanticAnalysis &analysis,
                                    EntityIndex &last)
 {
     const QualifiedType type = analysis.declared_of(e).type();
-    for (EntityIndex overload : analysis.overloads_of(first)) {
+    for (sema::Declared overload : analysis.overloads_of(first)) {
         last = overload;
         if (overload != e && analysis.declared_of(overload).type() == type)
             return true;
@@ -119,7 +119,7 @@ void SemanticAnalysis::declare_implicit_allocation_function(
        unrecorded */
     if (!allocation)
         e.declare_nothrow();
-    EntityIndex first = global_scope().bound(name);
+    EntityIndex first = index_of(global_scope().bound(name));
     if (!first) {
         e.bind_in(global_scope());
         return;
@@ -203,7 +203,7 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
  * for the forms the program declares, such as std::align_val_t's); a class's
  * own operator is not considered.  The name of any other spelling is 0.
  */
-EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
+Optional<sema::Declared> SemanticAnalysis::allocation_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return {};
@@ -218,7 +218,8 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
         return {};
     implicit_allocation_functions();
     implicit_aligned_allocation_functions();
-    EntityIndex found = global_scope().bound(allocation_function_name(kind));
+    EntityIndex found =
+        index_of(global_scope().bound(allocation_function_name(kind)));
     /* a name a global allocation function template holds (LLVM's
        operator new(size_t, BumpPtrAllocatorImpl<...> &)): its functions,
        the replaceable ones among them, are template_name_functions' */
@@ -230,7 +231,7 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
             return {};
         return functions[0];
     }
-    return found;
+    return declared_or_none(found);
 }
 
 /* whether the type t is the class or enumeration of that kind and NAME in
@@ -479,7 +480,20 @@ SemanticAnalysis::allocation_function_declaration(SyntaxRef n, sema::Function f)
                 "the first parameter of a destroying "
                 "operator delete shall be C*",
                 subclause);
-        if (function.parameter_count != 2 || x.details().default_arguments ||
+        /* /5: a usual one may take std::size_t, then
+           std::align_val_t, after the tag */
+        bool usual = function.parameter_count <= 4;
+        uint32_t next = 2;
+        if (usual && next < function.parameter_count &&
+            parameters[next].unqualified() ==
+                type_table.fundamental(size_fundamental_type()))
+            next++;
+        QualifiedType alignment = parameters[0];
+        if (usual && next < function.parameter_count &&
+            align_val_type(alignment) &&
+            parameters[next].unqualified() == alignment.unqualified())
+            next++;
+        if (next != function.parameter_count || x.details().default_arguments ||
             x.unknown_defaults || function.variadic)
             return not_supported_because(n, subclause,
                                          "a destroying operator delete with "

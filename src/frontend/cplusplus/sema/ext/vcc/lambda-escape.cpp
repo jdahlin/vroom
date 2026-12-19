@@ -89,7 +89,10 @@ void SemanticAnalysis::lambda_escapes(TokenIndex at, const char *how)
 void SemanticAnalysis::report_lambda_escapes()
 {
     for (uint32_t i = 1; i < entity_table.size(); i++) {
-        const Entity &x = entity_table[EntityIndex{i}];
+        const Optional<sema::Declared> entity = declared_numbered(i);
+        if (!entity)
+            continue;
+        const Entity &x = entity_table[entity.value()];
         if (!x.first_declaration)
             continue;
         const char *how = "";
@@ -99,7 +102,7 @@ void SemanticAnalysis::report_lambda_escapes()
                 is_reference_closure_type(x.type))
                 how = "field";
         } else if (x.kind == Entity::Kind::Variable && !x.automatic &&
-                   !variable_of(EntityIndex{i}).parameter() &&
+                   !variable_of(index_of(entity)).parameter() &&
                    is_reference_closure_type(x.type)) {
             how = "static";
         } else if (x.kind == Entity::Kind::Function && !x.implicit &&

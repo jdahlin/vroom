@@ -99,10 +99,10 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
         size_t expressions_before = expressions.size();
         size_t uses_before = name_uses.size();
-        current_scope = scope_at(instantiations.at_index(index).scope);
+        current_scope = instantiations.at_index(index).scope.value();
         if (instantiations.at_index(index).declaration_scope)
-            current_scope =
-                scope_at(instantiations.at_index(index).declaration_scope);
+            current_scope = scope_at(
+                index_of(instantiations.at_index(index).declaration_scope));
         /* [temp.res]/10: the declaration's names that do not depend on a
            parameter are those in scope at the template's declaration, not
            at the call (or the constraint) that asks for the
@@ -163,7 +163,7 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
             r = constructor_specifiers(first_element(d_syntax.elements(d_skip)),
                                        s);
         } else if (specifiers) {
-            ScopedValue friend_ok(friend_allowed, ft.friend_class != 0);
+            ScopedValue friend_ok(friend_allowed, ft.friend_class.has_value());
             ScopedValue explicit_ok(explicit_allowed,
                                     explicit_allowed || conversion);
             r = decl_specifier_seq(first_element(d_syntax.elements(d_skip)), s,
@@ -221,7 +221,7 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
                 friend_definitions.append(
                     {.definition = ft.definition,
                      .function = function_of(index_of(e)),
-                     .granting = class_of(ft.friend_class)});
+                     .granting = ft.friend_class.value()});
             }
         }
         /* [dcl.fct.def.delete]/2: a specialization of a deleted template
@@ -273,9 +273,8 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
                 }
                 SubstitutionMark default_mark = mark_substitution();
                 substituting++;
-                checked =
-                    default_arguments(ft.declarator, declared_of(index_of(e)),
-                                      Entity::Kind::Function, true);
+                checked = default_arguments(ft.declarator, e.value(),
+                                            Entity::Kind::Function, true);
                 substituting--;
                 if (checked != AnalysisResult::WellFormed) {
                     undo_substitution(default_mark);
@@ -558,7 +557,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
             "function or variable instantiations nested 1024 deep or more, "
             "or the stack nearly exhausted");
     EntityIndex template_entity =
-        instantiations.at_index(index).template_entity;
+        index_of(instantiations.at_index(index).template_entity);
     const FunctionTemplate ft =
         function_templates[entity_table[template_entity].template_record];
     size_t unsupported_before = unsupported.size();
@@ -595,7 +594,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     uint32_t dependent_before = dependent_errors;
     uint32_t independent_before = independent_errors;
     uint32_t deleted_before = deleted_references;
-    enter_instantiation(context, scope_at(instantiations.at_index(index).scope),
+    enter_instantiation(context, instantiations.at_index(index).scope.value(),
                         ft.declaration);
     expanding = false;
     instantiating = index + 1;
@@ -614,7 +613,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
              declared_or_none(entity_table[template_entity].enclosing)) &&
          ft.definition.is(SyntaxKind::FunctionDefinition) &&
          out_of_class_nested(ft.definition)))
-        template_member_scope = instantiations.at_index(index).scope;
+        template_member_scope = instantiations.at_index(index).scope.value();
     AnalysisResult r = AnalysisResult::WellFormed;
     if (entity_table[template_entity].special ==
         Entity::SpecialMember::Constructor) {
@@ -632,7 +631,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         r = constructor_template_declarator(
             ft.definition,
             first_element(d_syntax.elements(d_skip + specifiers)), type, m);
-        last_declared = instantiations.at_index(index).specialization;
+        last_declared =
+            declared_or_none(instantiations.at_index(index).specialization);
         if (r == AnalysisResult::WellFormed)
             /* (the definition's own body: its declarator may have a
                requires-clause that the class's declaration has not) */
@@ -646,7 +646,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         bool specifiers = first_element(d_syntax.elements(d_skip))
                               .is(SyntaxKind::DeclSpecifierSeq);
         function_parameters.clear();
-        last_declared = instantiations.at_index(index).specialization;
+        last_declared =
+            declared_or_none(instantiations.at_index(index).specialization);
         auto body =
             first_element(
                 d_syntax.elements(
@@ -661,7 +662,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
             ft.definition, true, type,
             function_or_none(instantiations.at_index(index).specialization));
     } else {
-        ScopedValue saved_friend(friend_allowed, ft.friend_class != 0);
+        ScopedValue saved_friend(friend_allowed, ft.friend_class.has_value());
         /* (its declarator again, in the template's context, as when the
            declaration was substituted) */
         ScopedValue<Optional<sema::Scope>> access(
@@ -881,8 +882,9 @@ AnalysisResult SemanticAnalysis::instantiate_class(
             if (defining_class && !self && !entity_table[arg.entity].defined)
                 for (const DeferredClassInstantiation &d :
                      deferred_class_instantiations)
-                    self |= d.specialization == arg.entity &&
-                            d.owner == scope_of(defining_class);
+                    self |= d.specialization == declared_or_none(arg.entity) &&
+                            d.owner &&
+                            d.owner.value() == scope_of(defining_class);
             incomplete_argument |= self || member_return_type;
             defining_argument |= self;
         }
@@ -961,7 +963,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                     .owner = scope_of(defining_class),
                     .at = at,
                     .index = k,
-                    .specialization = index_of(c)});
+                    .specialization = c});
         }
         /* named again where no complete type is needed: the use that needs
            it defines it (complete_instantiation) */
@@ -988,7 +990,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
     ClassMatchingScope matching_scope(class_matchings, class_template,
                                       {arguments, count});
     InstantiationRecord record;
-    record.template_entity = ft.entity;
+    record.template_entity = declared_or_none(ft.entity);
     /* [temp.class.spec.match]: the definition instantiated, the
        primary's or a specialization's */
     uint32_t pattern = 0;
@@ -1040,7 +1042,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
         entity_table[c].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::ClassType, index_of(c)), cv_none);
         entity_table[c].instantiation = InstantiationRef::at(index);
-        set_instantiation_specialization(index, index_of(c));
+        set_instantiation_specialization(index, c.value());
         instantiations.at_index(index).named_before_definition = !defined_by;
         /* (declared while the specializations of a class are declared:
            the use that needs it complete defines it) */
@@ -1053,7 +1055,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                 DeferredClassInstantiation{.owner = scope_of(defining_class),
                                            .at = at,
                                            .index = index,
-                                           .specialization = index_of(c)});
+                                           .specialization = c});
         return AnalysisResult::WellFormed;
     }
     return define_class_outside(at, index, c);
@@ -1263,7 +1265,8 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
         if (templated_class(outer) || !outer.defined())
             postpone_member_bodies = true;
         TypeIndex type = 0;
-        ScopedValue<EntityIndex> defining_member(deferred_member_defining, c);
+        ScopedValue<Optional<sema::Declared>> defining_member(
+            deferred_member_defining, declared_or_none(c));
         /* a failure leaves the class incomplete, for its use to report */
         size_t refusals = unsupported.size();
         AnalysisResult defined =
@@ -1282,7 +1285,8 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
             instantiations.at_index(outer_index);
         for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
             const TemplateMemberDefinition o = template_member_definitions[m];
-            if (o.template_entity != outer_rec.template_entity ||
+            if (index_of(o.template_entity) !=
+                    index_of(outer_rec.template_entity) ||
                 o.pattern != outer_rec.pattern || !o.inner || o.member_class ||
                 o.definition.is(SyntaxKind::SimpleDeclaration))
                 continue;
@@ -1330,7 +1334,7 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
         return;
     for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
         const TemplateMemberDefinition o = template_member_definitions[m];
-        if (o.template_entity != record.template_entity ||
+        if (index_of(o.template_entity) != index_of(record.template_entity) ||
             o.pattern != record.pattern)
             continue;
         TokenIndex name = 0;
@@ -1433,7 +1437,7 @@ AnalysisResult SemanticAnalysis::choose_pattern(SyntaxRef at, uint32_t index)
 {
     const InstantiationRecord x = instantiations.at_index(index);
     TemplateRef class_template =
-        class_template_of(declared_or_none(x.template_entity));
+        class_template_of(declared_or_none(index_of(x.template_entity)));
     OwnedArray<TemplateArgument> arguments;
     for (const auto &argument :
          template_arguments.run(x.first_argument, x.argument_count))
@@ -1515,8 +1519,8 @@ SemanticAnalysis::define_class_instantiation(SyntaxRef at, uint32_t index,
     if (r == AnalysisResult::WellFormed && c &&
         entity_table[c].kind == Entity::Kind::ClassType)
         for (uint32_t m = 0; m < template_member_definitions.size(); m++)
-            if (template_member_definitions[m].template_entity ==
-                    record.template_entity &&
+            if (index_of(template_member_definitions[m].template_entity) ==
+                    index_of(record.template_entity) &&
                 template_member_definitions[m].pattern == record.pattern)
                 /* the outcome is kept on the member and its refusals */
                 (void)defer_or_define_member(m, index);
@@ -1635,7 +1639,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
         return define_template_member(m, index, recorded);
     }
     PostponedBody b = {};
-    b.c = instantiations.at_index(index).specialization;
+    b.c = declared_or_none(instantiations.at_index(index).specialization);
     b.member_definition = m + 1;
     b.instantiation = index;
     b.after_explicit_instantiation =
@@ -1713,14 +1717,14 @@ SemanticAnalysis::define_member_enumeration(sema::Declared e_declared)
             use_ill_formed(d.specifier);
         return r;
     }
-    EntityIndex c = entity_table[e].enclosing;
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
+    sema::Scope c = scope_at(entity_table[e].enclosing);
+    if (c.is_global() || entity_table[c].kind != Entity::Kind::ClassType ||
         !entity_table[c].instantiation)
         return AnalysisResult::WellFormed;
     size_t count = postponed_bodies.size();
     for (size_t i = 0; i < count; i++) {
         const PostponedBody b = postponed_bodies[i];
-        if (!b.c || b.c != c || !b.member_definition)
+        if (!b.c || index_of(b.c) != c || !b.member_definition)
             continue;
         TokenIndex name = {};
         const TemplateMemberDefinition o =
@@ -1753,14 +1757,14 @@ void SemanticAnalysis::complete_static_member_array(sema::Declared e_declared)
     const struct Type &array = type_table[entity_table[e].type.unqualified()];
     if (array.kind != Type::Kind::Array || array.bound_known)
         return;
-    EntityIndex c = entity_table[e].enclosing;
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
+    sema::Scope c = scope_at(entity_table[e].enclosing);
+    if (c.is_global() || entity_table[c].kind != Entity::Kind::ClassType ||
         !entity_table[c].instantiation)
         return;
     size_t count = postponed_bodies.size();
     for (size_t i = 0; i < count; i++) {
         const PostponedBody b = postponed_bodies[i];
-        if (!b.c || b.c != c || !b.member_definition)
+        if (!b.c || index_of(b.c) != c || !b.member_definition)
             continue;
         const TemplateMemberDefinition o =
             template_member_definitions[b.member_definition - 1];
@@ -1810,7 +1814,7 @@ void SemanticAnalysis::define_waiting_members(sema::Class scope,
                token, a conversion's, is no member so named) */
             continue;
         }
-        postponed_bodies[i].c = 0;
+        postponed_bodies[i].c = {};
         if (define)
             /* the outcome is kept on the member and its refusals */
             (void)define_template_member(b.member_definition - 1,
@@ -1955,7 +1959,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
        its class's explicit instantiation leaves implicit */
     bool excluded = false;
     if (name && lookup_id != entity_table[scope].name) {
-        EntityIndex named = entity_table.find(scope, lookup_id);
+        Optional<sema::Declared> named = find_declared(scope, lookup_id);
         excluded = named && entities[named].gnu_flags.has(
                                 GnuFlag::ExcludeFromExplicitInstantiation);
     }
@@ -1985,7 +1989,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                 return true;
         return false;
     }
-    EntityIndex first = entity_table.find(scope, lookup_id);
+    auto first = scope.bound(lookup_id);
     /* (a constructor, destructor or operator is found by no such name here:
        defined with the unit) */
     if (!first || (entities[first].kind != Entity::Kind::Function &&
@@ -1994,7 +1998,7 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
     /* (the overloads it may define: those with as many parameters, a
        definition declaring one function, [dcl.meaning]/1) */
     int written = definition_parameter_count(o.definition);
-    for (EntityIndex overload : overloads_of(first)) {
+    for (sema::Declared overload : overloads_of(first)) {
         if (written >= 0 && entities[overload].kind == Entity::Kind::Function &&
             type_table[entities[overload].type.unqualified()].kind ==
                 Type::Kind::Function &&
@@ -2032,7 +2036,7 @@ void SemanticAnalysis::explicit_instantiation_verdict(sema::Declared e_declared,
     if (r == AnalysisResult::WellFormed)
         return;
     for (ExplicitInstantiationUnit &x : explicit_instantiations) {
-        if (x.entity != e || x.verdict == AnalysisResult::IllFormed)
+        if (index_of(x.entity) != e || x.verdict == AnalysisResult::IllFormed)
             continue;
         if (r == AnalysisResult::IllFormed) {
             x.verdict = r;
@@ -2132,7 +2136,7 @@ void SemanticAnalysis::note_inert_candidates()
     emitted_inert.resize(entities.size());
     for (Inert &i : emitted_inert)
         i = Inert::No;
-    for (EntityIndex f : emitted_candidates) {
+    for (sema::Declared f : emitted_candidates) {
         const Entity &x = entities[f];
         if (x.kind == Entity::Kind::Variable) {
             /* (a static data member's destructor is asked for) */
@@ -2164,12 +2168,12 @@ bool SemanticAnalysis::emitted_functions_needed()
     for (uint32_t i = emitted_scanned; i < entity_table.size(); i++) {
         Entity::Kind k = entities[EntityIndex{i}].kind;
         if (k == Entity::Kind::Function || k == Entity::Kind::Variable)
-            emitted_candidates.append(EntityIndex{i});
+            emitted_candidates.append(declared_of(EntityIndex{i}));
     }
     common::keep_max(emitted_scanned, entity_table.size());
     size_t kept = 0;
     for (size_t c = 0; c < emitted_candidates.size(); c++) {
-        EntityIndex f = emitted_candidates[c];
+        const sema::Declared f = emitted_candidates[c];
         if (inert_here(f)) {
             emitted_candidates[kept++] = f;
             continue;
@@ -2235,9 +2239,9 @@ uint64_t SemanticAnalysis::bound_signature(uint64_t key) const
 {
     EntityIndex scope{static_cast<uint32_t>(key >> 32)};
     uint64_t signature = 0;
-    for (EntityIndex e :
+    for (sema::Declared e :
          overloads_of(entity_table.find(scope, static_cast<uint32_t>(key))))
-        signature = signature * 1099511628211ULL + e.index() + 1;
+        signature = signature * 1099511628211ULL + e.index().index() + 1;
     return signature;
 }
 
@@ -2291,8 +2295,8 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             if (b.c && b.implicit) {
                 postponed_bodies[i].c = {};
                 InstantiationContext context;
-                enter_instantiation(context, scope_at(b.scope), b.declaration);
-                (void)implicit_definitions(class_of(b.c), b.body);
+                enter_instantiation(context, b.scope.value(), b.declaration);
+                (void)implicit_definitions(class_of(index_of(b.c)), b.body);
                 leave_instantiation(context);
                 progress = true;
                 continue;
@@ -2303,7 +2307,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 postponed_bodies[i].c = {};
                 entity_table[b.function].member_body_deferred = false;
                 InstantiationContext context;
-                enter_instantiation(context, scope_at(b.scope), b.declaration);
+                enter_instantiation(context, b.scope.value(), b.declaration);
                 ScopedValue<SourceOrder> ordinary(source_order,
                                                   source_order_here());
                 for (uint32_t k = 0; k < b.parameter_count; k++)
@@ -2314,7 +2318,8 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 size_t unsupported_before = unsupported.size();
                 AnalysisResult r = analyse_any_function_body(
                     b.body, b.body.function_definition().function_body());
-                (void)defer_unsupported_body(b.body, function_of(b.function),
+                (void)defer_unsupported_body(b.body,
+                                             function_of(b.function.value()),
                                              unsupported_before, r);
                 leave_instantiation(context);
                 progress = true;
@@ -2324,13 +2329,13 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&
                         (b.after_explicit_instantiation ||
-                         explicitly_instantiated(declared_of(b.function)) !=
+                         explicitly_instantiated(b.function.value()) !=
                              EntityDetails::InstantiationKind::Definition))
                         continue;
                 } else if (!member_definition_wanted(b)) {
                     continue;
                 }
-                postponed_bodies[i].c = 0;
+                postponed_bodies[i].c = {};
                 /* the outcome is kept on the member and its refusals */
                 (void)define_template_member(b.member_definition - 1,
                                              b.instantiation, true);
@@ -2341,19 +2346,19 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                class's virtual table needs it, [temp.inst]/11) */
             if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
                          !entity_table[b.function].member_definition_needed &&
-                         explicitly_instantiated(declared_of(b.function)) !=
+                         explicitly_instantiated(b.function.value()) !=
                              EntityDetails::InstantiationKind::Definition))
                 continue;
-            postponed_bodies[i].c = 0;
+            postponed_bodies[i].c = {};
             if (b.function)
                 entity_table[b.function].member_body_deferred = false;
             InstantiationContext context;
-            enter_instantiation(context, scope_at(b.scope), b.declaration);
+            enter_instantiation(context, b.scope.value(), b.declaration);
             /* [temp.explicit]/10: an explicit instantiation definition
                of the class instantiates the members defined at that
                point: one ill-formed for these arguments makes the
                explicit instantiation ill-formed, not the template */
-            EntityIndex explicit_class = b.c;
+            EntityIndex explicit_class = index_of(b.c);
             while (explicit_class &&
                    entities[explicit_class].kind == Entity::Kind::ClassType &&
                    entities[explicit_class].details().explicitly_instantiated !=
@@ -2364,8 +2369,9 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             uint32_t failure = 0;
             uint32_t dependent_before = dependent_errors;
             uint32_t independent_before = independent_errors;
-            AnalysisResult r = instantiated_member_body(
-                class_of(b.c), b.body, b.function != 0 || explicit_, failure);
+            AnalysisResult r =
+                instantiated_member_body(class_of(index_of(b.c)), b.body,
+                                         b.function || explicit_, failure);
             /* (as instantiate_definition's) */
             bool dependent = dependent_errors > dependent_before &&
                              independent_errors == independent_before;
@@ -2383,7 +2389,8 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             uint32_t index = pending_definitions[next_definition];
             if (!instantiations.at_index(index).pending)
                 continue;
-            EntityIndex t = instantiations.at_index(index).template_entity;
+            EntityIndex t =
+                index_of(instantiations.at_index(index).template_entity);
             const FunctionTemplate ft =
                 function_templates[entities[t].template_record];
             if (!at_end && !instantiable_early(ft.declaration))
@@ -2436,7 +2443,7 @@ void SemanticAnalysis::bind_specialization_parameters(sema::Scope e,
     const InstantiationRecord x = instantiations.at_index(index);
     for (uint32_t i = 0; i < ft.parameter_count && i < x.argument_count; i++)
         bind_template_argument(
-            e, declared_of(template_parameter_entities[ft.first_parameter + i]),
+            e, template_parameter_entities[ft.first_parameter + i].value(),
             template_arguments[x.first_argument + i]);
 }
 
@@ -2517,7 +2524,7 @@ AnalysisResult SemanticAnalysis::declare_specialization(
         entity_table.set(entity_table[e], &EntityDetails::enable_if,
                          ft.enable_if);
     entity_table[e].abi_tag = ft.abi_tag;
-    for (EntityIndex parameter : template_parameters_of(ft)) {
+    for (Optional<sema::Declared> parameter : template_parameters_of(ft)) {
         uint32_t name = entity_table[parameter].name;
         entity_table.bind(e, name, entity_table.find(current_scope, name));
     }
@@ -2601,7 +2608,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
         entity_table[e].inline_ = false;
     entity_table[e].instantiation = InstantiationRef::at(index);
     entity_table.add_declaration(e, declaration);
-    set_instantiation_specialization(index, e);
+    set_instantiation_specialization(index, declared_of(e));
     declare_name(declaration, e, 0, type, false);
     declared_entity = e;
     return AnalysisResult::WellFormed;
@@ -2718,7 +2725,7 @@ bool SemanticAnalysis::specialization_template_name(
         return false;
     named = declared_or_none(entity_index_in(a.value));
     if (a.template_entity) {
-        named = declared_or_none(a.template_entity);
+        named = declared_or_none(index_of(a.template_entity));
         parameter = static_cast<uint32_t>(a.value) + 1;
     }
     return true;
@@ -2805,15 +2812,15 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
        (lambda_expression_analysed) */
     c.initialized_member = initialized_member;
     c.dmi_enclosing_function = dmi_enclosing_function;
-    initialized_member = EntityIndex();
-    dmi_enclosing_function = EntityIndex();
+    initialized_member = {};
+    dmi_enclosing_function = {};
     /* [expr.prim.lambda.closure]/1: each lambda-expression of the
        instantiated definition is its own, not the one of the declaration
        or deduction whose initializer asked for it: a closure kept for that
        one is not reused (Map<K, V>::keys()'s lambda in Map<int, Summary> and
        Map<int, long> named from one initializer) */
     c.closure_reuse = closure_reuse;
-    closure_reuse = EntityIndex();
+    closure_reuse = ClosureKey{};
     /* the skip is the defined member's body's: not one this instantiates
        (a member's = default definition has none of its own) */
     c.skip_unneeded_member_body = skip_unneeded_member_body;
@@ -2904,7 +2911,7 @@ void SemanticAnalysis::instantiations_specializing(
         [](const InstantiationRecord &x) { return x.specialization; });
     late_specializations_by_entity.update(
         late_specializations,
-        [](const LateSpecialization &l) { return l.specialization; });
+        [](const LateSpecialization &l) { return index_of(l.specialization); });
     for (uint32_t i = instantiations_by_specialization.first(f.index()); i;
          i = instantiations_by_specialization.after(i))
         out.append(i - 1);

@@ -334,13 +334,14 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         operand = e.type;
         /* [ext:gnu_attributes] __alignof__ of a data member: the
            alignment of the member, which packed and aligned change */
-        EntityIndex field = {};
+        Optional<sema::Declared> field = {};
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Member)
-            field = semantics[e.node].entity_b();
-        if (field && entity_table[field].kind == Entity::Kind::Variable &&
-            entity_table[field].nonstatic_member) {
-            const Entity &f = entity_table[field];
+            field = declared_or_none(semantics[e.node].entity_b());
+        if (field &&
+            entity_table[field.value()].kind == Entity::Kind::Variable &&
+            entity_table[field.value()].nonstatic_member) {
+            const Entity &f = entity_table[field.value()];
             bool packed = f.gnu_flags.has(GnuFlag::Packed);
             if (packed)
                 typedef_alignment = 1;
@@ -352,11 +353,12 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
            alignment, which alignas and aligned give it ([dcl.align]) */
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Entity) {
-            EntityIndex v = semantics[e.node].entity_a();
-            if (v && entity_table[v].kind == Entity::Kind::Variable &&
-                !entity_table[v].nonstatic_member &&
-                entity_table[v].details().alignment)
-                typedef_alignment = entity_table[v].details().alignment;
+            const Optional<sema::Declared> v =
+                declared_or_none(semantics[e.node].entity_a());
+            if (v && entity_table[v.value()].kind == Entity::Kind::Variable &&
+                !entity_table[v.value()].nonstatic_member &&
+                entity_table[v.value()].details().alignment)
+                typedef_alignment = entity_table[v.value()].details().alignment;
         }
     } else if (!alignment && n.size() == 5 &&
                first_element(n.elements(1))
@@ -624,9 +626,9 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
        function may be the meaning */
     {
         Type::Kind operand_kind = type_table[m.type.unqualified()].kind;
-        EntityIndex operand_class;
+        Optional<sema::Class> operand_class = {};
         if (operand_kind == Type::Kind::ClassType)
-            operand_class = type_table[m.type.unqualified()].entity;
+            operand_class = as_class(type_table[m.type.unqualified()].entity);
         /* [impl.clang] a class that lost a member to an error clang
            reported (an operator function it keeps, invalid): the use is a
            follow-on it does not report; in a constexpr function it makes
@@ -635,7 +637,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
             function_state.active && function_state.function &&
             function_state.function.value().constexpr_function();
         if (!substituting && operand_class &&
-            entity_table[operand_class].member_ill_formed) {
+            entity_table[operand_class.value()].member_ill_formed) {
             if (in_constexpr)
                 return not_supported_because(
                     n, "over.match.oper",
@@ -663,7 +665,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
            class without conversion functions converts to) */
         if (operand_kind == Type::Kind::Enumeration ||
             (operand_class &&
-             !has_implicit_conversion_functions(class_of(operand_class))))
+             !has_implicit_conversion_functions(operand_class.value())))
             return ill_formed(n,
                               "the type of the operand shall be an arithmetic "
                               "type other than cv bool, or a pointer to a "
@@ -1056,12 +1058,13 @@ AnalysisResult SemanticAnalysis::address_of_bit_field(TokenIndex t)
 uint64_t SemanticAnalysis::member_pointer_offset(sema::Field member) const
 {
     uint64_t offset = entity_table[member].details().offset;
-    for (EntityIndex c = entity_table[member].enclosing;
-         c && entity_table[c].kind == Entity::Kind::ClassType &&
+    for (sema::Scope c = scope_at(entity_table[member].enclosing);
+         !c.is_global() && entity_table[c].kind == Entity::Kind::ClassType &&
          entity_table[c].details().anonymous_object &&
          entity_table[entity_table[c].details().anonymous_object]
              .nonstatic_member;) {
-        EntityIndex object = entity_table[c].details().anonymous_object;
+        const sema::Declared object =
+            declared_of(entity_table[c].details().anonymous_object);
         offset += entity_table[object].details().offset;
         c = entity_table[object].enclosing;
     }
@@ -1081,12 +1084,12 @@ SemanticAnalysis::member_pointer_constant(TokenIndex t, sema::FieldOrFunction e,
                                           sema::Class naming)
 {
     const Entity &x = entity_table[e];
-    EntityIndex c = x.enclosing;
+    sema::Scope c = scope_at(x.enclosing);
     /* [expr.unary.op]/3.1 with [class.union.anon]/1: a variant member of
        an anonymous union is a member of the class whose member the
        union's unnamed object is (cwg1800: &A::n has type int A::*); its
        offset is the objects' plus its own (member_pointer_offset) */
-    while (c && x.kind == Entity::Kind::Variable &&
+    while (!c.is_global() && x.kind == Entity::Kind::Variable &&
            entity_table[c].kind == Entity::Kind::ClassType &&
            entity_table[c].details().anonymous_object &&
            entity_table[entity_table[c].details().anonymous_object]
@@ -1096,7 +1099,7 @@ SemanticAnalysis::member_pointer_constant(TokenIndex t, sema::FieldOrFunction e,
         return not_supported_because(
             current_declaration, "expr.unary.op",
             "a pointer to a member that is neither a variable nor a function");
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
+    if (c.is_global() || entity_table[c].kind != Entity::Kind::ClassType ||
         (!entity_table[c].name && !entity_table[c].details().lambda &&
          /* ([dcl.typedef]/9's typedef name for linkage names it) */
          !entity_table[c].details().linkage_name))
@@ -1205,8 +1208,8 @@ bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
     if (k.kind != Type::Kind::ClassType)
         return false;
     /* each class once: a hierarchy repeats them exponentially often */
-    OwnedArray<EntityIndex> classes;
-    classes.append(k.entity);
+    OwnedArray<sema::Class> classes;
+    classes.append(class_of(k.entity));
     for (size_t i = 0; i < classes.size(); i++) {
         const Entity &x = entity_table[classes[i]];
         if (x.kind != Entity::Kind::ClassType)
@@ -1214,7 +1217,7 @@ bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
         if (x.defaulted_member_throws)
             return true;
         OwnedArray<sema::Class> subobjects;
-        subobject_classes(class_of(classes[i]), subobjects);
+        subobject_classes(classes[i], subobjects);
         for (sema::Class c : subobjects)
             if (std::find(classes.begin(), classes.end(), c) == classes.end())
                 classes.append(c);
@@ -1363,7 +1366,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             bool nothrow =
                 callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].gnu_flags.has(GnuFlag::Nothrow);
+                callee.declared_a().entity().gnu_flags.has(GnuFlag::Nothrow);
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
             bool quiet = f->non_throwing();
@@ -1372,7 +1375,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                type does not say it */
             if (callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].exceptions.allows ==
+                callee.declared_a().entity().exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
@@ -1387,14 +1390,15 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         n, "expr.unary.noexcept",
                         "noexcept of an indirect call before C++N");
                 ExceptionSpecification::Allowance allows =
-                    entity_table[callee.entity_a()].exceptions.allows;
+                    callee.declared_a().entity().exceptions.allows;
                 if (allows == ExceptionSpecification::Allowance::Unknown)
                     return not_supported_because(
                         n, "expr.unary.noexcept",
                         "noexcept of a call whose specification is not known");
                 /* a constructor or assignment operator with none written
                    may be defaulted, its specification its subobjects' */
-                const Entity &called = entity_table[callee.entity_a()];
+                const sema::Declared called_handle = callee.declared_a();
+                const Entity &called = called_handle.entity();
                 /* (an implicitly declared assignment operator's type says
                    whether it is non-throwing: implicit_assignments) */
                 const bool implicit_assignment =
@@ -1402,9 +1406,14 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                     !called.exceptions.written &&
                     called.details().implemented ==
                         PreprocessingOpOrPunc::Equal;
+                /* (a defaulted comparison's is its body's, made at its
+                   first use: not known before it) */
+                const bool comparison = called.operator_function &&
+                                        comparison_operator_name(called.name);
                 if (allows == ExceptionSpecification::Allowance::Implicit &&
                     !implicit_assignment &&
-                    (called.implicit || called.nonstatic_member) &&
+                    (called.implicit || called.nonstatic_member ||
+                     comparison) &&
                     !called.exceptions.written)
                     return not_supported_because(
                         n, "expr.unary.noexcept",
@@ -1421,7 +1430,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             bool scalar_comparison =
                 callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].compares_scalars;
+                callee.declared_a().entity().compares_scalars;
             if (!quiet && !scalar_comparison) {
                 throwing = true;
                 break;

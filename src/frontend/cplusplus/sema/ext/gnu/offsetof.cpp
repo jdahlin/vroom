@@ -29,12 +29,13 @@ namespace cplusplus
    offset.  False for a virtual base, whose offset is not one of the class */
 bool SemanticAnalysis::offsetof_member(sema::Class c, uint32_t name,
                                        uint64_t at,
-                                       OwnedArray<EntityIndex> &found,
+                                       OwnedArray<sema::Declared> &found,
                                        uint64_t &offset)
 {
-    EntityIndex member = index_of(c.scope().find(name, LookupFilter::Any));
+    const Optional<sema::Declared> member =
+        c.scope().find(name, LookupFilter::Any);
     if (member) {
-        found.append(member);
+        found.append(member.value());
         offset = at;
         return true;
     }
@@ -126,7 +127,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
             !entity_table[record.entity].details().size)
             return ill_formed(n, "offsetof requires a complete class type",
                               "ext.gnu");
-        OwnedArray<EntityIndex> found;
+        OwnedArray<sema::Declared> found;
         uint64_t base_offset = 0;
         if (!offsetof_member(class_of(record.entity),
                              tokens.identifier(c.token()), 0, found,
@@ -150,7 +151,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                 "offsetof of a member name not found once in the class and "
                 "its non-virtual bases");
         }
-        EntityIndex member = found[0];
+        const sema::Declared member = found[0];
         offset += base_offset;
         const Entity &e = entity_table[member];
         if (e.kind != Entity::Kind::Variable || !e.nonstatic_member ||
@@ -162,7 +163,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
         /* [class.union.anon]/1: a member of an anonymous union is one of the
            class whose member its unnamed object is, at that object's offset
            (and so on, outwards) */
-        EntityIndex member_of = e.enclosing;
+        sema::Scope member_of = e.enclosing;
         while (entity_table[member_of].details().anonymous_object) {
             const Entity &object = entity_table
                 [entity_table[member_of].details().anonymous_object];

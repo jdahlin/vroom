@@ -125,7 +125,7 @@ struct Synthesis {
     bool through_table = false;
     int64_t adjustment = 0, vcall = 0, result_adjustment = 0;
     uint32_t target = 0, deallocation = 0;
-    EntityIndex destructor;
+    Optional<sema::Function> destructor;
     bool sized = false;
     /* a destroying operator delete: it destroys the object, no destructor
        is called and its tag argument takes no register */
@@ -156,7 +156,7 @@ class UnitServices
     /* -g: the symbol the variable or parameter e is described by, 0 if
        none; and whether variables' slots stay memory (-O0, with and
        without -g, which changes no code) */
-    virtual uint32_t variable_of(EntityIndex e) = 0;
+    virtual uint32_t variable_of(sema::Declared e) = 0;
     /* [ext:gnu_labels_as_values] the code generator's reference to the
        label of an identifier whose address is taken, 0 if it is not */
     virtual uint32_t label_reference(uint32_t identifier) = 0;
@@ -165,13 +165,14 @@ class UnitServices
     /* the std::type_info symbols a dynamic exception specification of the
        function allows (at most room of them) and __cxa_call_unexpected's;
        false: no filter can be made */
-    virtual bool filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
-                                uint32_t *count, uint32_t *unexpected) = 0;
+    virtual bool filter_symbols(sema::Function e, uint32_t *types,
+                                uint32_t room, uint32_t *count,
+                                uint32_t *unexpected) = 0;
     /* -finstrument-functions: the hooks' symbols; null: none */
     virtual bool instrument_symbols(uint32_t *enter, uint32_t *exit) = 0;
     /* the symbol of an entity the function refers to, none if it has no
        symbol */
-    virtual SymbolIndex symbol_of(EntityIndex e) = 0;
+    virtual SymbolIndex symbol_of(sema::Declared e) = 0;
     /* a symbol the object holds though no code is left referring to it */
     virtual void keep_symbol(SymbolIndex s) = 0;
     /* whether std::type_info objects are made (not -fno-rtti) */
@@ -179,24 +180,24 @@ class UnitServices
     /* [msvc.member-pointers] the function a pointer to virtual member
        function f holds: the call through f's virtual table slot, defined
        here as a weak function; 0 if none */
-    virtual SymbolIndex vcall_thunk_of(EntityIndex f) = 0;
+    virtual SymbolIndex vcall_thunk_of(sema::Function f) = 0;
     /* the symbol a call of constructor or destructor e names (its complete
        object variant, or the base object one it is an alias of) */
-    virtual SymbolIndex special_symbol_of(EntityIndex e) = 0;
+    virtual SymbolIndex special_symbol_of(sema::Function e) = 0;
     /* [abi:vtable] the symbol of class k's virtual table and the byte
        offset in it of vtable group group's address point; 0 if none */
-    virtual SymbolIndex address_point(EntityIndex k, uint32_t group,
+    virtual SymbolIndex address_point(sema::Class k, uint32_t group,
                                       int64_t *offset) = 0;
     /* ... of its base object variant, which takes a VTT */
-    virtual SymbolIndex base_symbol_of(EntityIndex e) = 0;
+    virtual SymbolIndex base_symbol_of(sema::Function e) = 0;
     /* [abi:vtable-ctor-vtt] the VTT of class k */
-    virtual SymbolIndex vtt_symbol_of(EntityIndex k) = 0;
+    virtual SymbolIndex vtt_symbol_of(sema::Class k) = 0;
     /* the element of class k's VTT that is the sub-VTT of its base
        subobject b: UINT32_MAX if b takes none; false: not found */
-    virtual bool sub_vtt(EntityIndex k, EntityIndex b, uint32_t *index) = 0;
+    virtual bool sub_vtt(sema::Class k, sema::Base b, uint32_t *index) = 0;
     /* the element of class k's VTT its vtable group group is stored from,
        UINT32_MAX if none */
-    virtual uint32_t vtt_group(EntityIndex k, uint32_t group) = 0;
+    virtual uint32_t vtt_group(sema::Class k, uint32_t group) = 0;
     /* the reference to the array of a string literal or predefined name
        (semantic node index) */
     virtual uint32_t string_of(SemanticIndex node) = 0;
@@ -204,7 +205,7 @@ class UnitServices
        function) of the default argument it is in (at none: where it is
        written) */
     virtual bool source_location(const SemanticNode &n, TokenIndex at,
-                                 EntityIndex function,
+                                 Optional<sema::Function> function,
                                  SourceLocationValue *out) = 0;
     /* the integer a read of node's glvalue folds to, as the C lowering's
        data says; false: not folded */
@@ -223,11 +224,11 @@ class UnitServices
        makes, for the prvalue (or, backing, the std::initializer_list's
        array) of semantic node n: its symbol and the function that destroys
        an array's elements (0: none); false: the unit has none */
-    virtual bool static_temporary(EntityIndex owner, SemanticIndex n,
+    virtual bool static_temporary(sema::Declared owner, SemanticIndex n,
                                   bool backing, uint32_t taken,
                                   StaticTemporary *out) = 0;
     /* the guard of static variable e; false: it has none */
-    virtual bool static_guard(EntityIndex e, StaticGuard *out) = 0;
+    virtual bool static_guard(sema::Declared e, StaticGuard *out) = 0;
     /* [ext:gnu_asm_statements] the back end's record of the asm statement
        node n, which the C lowering of the body made; false: none */
     virtual bool asm_statement(const SemanticNode &n, uint32_t *index) = 0;
@@ -274,7 +275,7 @@ class UnitServices
     virtual bool function_has_x86_feature(SymbolIndex function,
                                           const char *name) = 0;
     /* false: the variable has no symbol or wrapper */
-    virtual bool thread_access(EntityIndex e, ThreadAccess *out) = 0;
+    virtual bool thread_access(sema::Declared e, ThreadAccess *out) = 0;
     /* [abi:dynamic_cast] the type_info objects of two classes and
        __dynamic_cast; false: not available */
     virtual bool dynamic_cast_symbols(TypeIndex source, TypeIndex target,
@@ -282,7 +283,7 @@ class UnitServices
                                       uint32_t *target_info, uint32_t *function,
                                       uint32_t *bad_cast) = 0;
     /* the stencil of call node n of builtin e; false: it is not one */
-    virtual bool stencil(const SemanticNode &n, EntityIndex e,
+    virtual bool stencil(const SemanticNode &n, sema::Function e,
                          Stencil *out) = 0;
     /* the stencil of a type-generic vector builtin (a VectorShuffle node of
        kind 15 and up: __builtin_elementwise_fma, ...); false: none */
@@ -293,7 +294,7 @@ class UnitServices
                              uint32_t *index) = 0;
     /* the guard of the static variable e of a function that runs the
        dynamic initialization of the unit's variables (Synthesis::Initialize)*/
-    virtual bool global_guard(EntityIndex e, StaticGuard *out) = 0;
+    virtual bool global_guard(sema::Declared e, StaticGuard *out) = 0;
 };
 
 struct FunctionRequest {

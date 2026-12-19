@@ -1,5 +1,5 @@
 cxx-fold-constraint-no-pack.cpp:3:31: error: the rules of [expr.prim.fold] are not implemented yet: a fold-expression with no operator or no pack to expand
     3 | template<class T> concept C = (true || ...);
-      |                               ^ refused by vcc's frontend/cplusplus/sema/template/variadic-template.cpp:690 (fold)
-cxx-fold-constraint-no-pack.cpp:3:31: note: refused by vcc's frontend/cplusplus/sema/template/variadic-template.cpp:690 (fold)
+      |                               ^ refused by vcc's frontend/cplusplus/sema/template/variadic-template.cpp:689 (fold)
+cxx-fold-constraint-no-pack.cpp:3:31: note: refused by vcc's frontend/cplusplus/sema/template/variadic-template.cpp:689 (fold)
 1 error generated.

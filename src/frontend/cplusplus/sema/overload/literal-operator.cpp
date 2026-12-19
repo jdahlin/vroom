@@ -207,7 +207,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             current_declaration, "lex.ext",
             "a user-defined literal with an empty suffix");
     uint32_t name = literal_operator_name(suffix.data(), suffix.size());
-    OwnedArray<EntityIndex> declared;
+    OwnedArray<sema::Declared> declared;
     LookupResult found = with_value(collected_names, declared, [&] {
         return lookup_unqualified(name, LookupFilter::Any);
     });
@@ -222,7 +222,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     bool several =
         !lookup_horizon && functions_of_several_namespaces(found, declared);
     if (several) {
-        for (EntityIndex d : declared)
+        for (sema::Declared d : declared)
             overload_set(function_or_none(d), set);
         /* [over.match.best]/3: two functions of the same parameters (of
            different namespaces) are equally good for every literal: the
@@ -249,7 +249,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 current_declaration, "lex.ext",
                 "a user-defined literal whose operator name has an unanalysed "
                 "declaration");
-        held_templates = declared_or_none(index_of(found.unknown_entity));
+        held_templates = found.unknown_entity;
     }
     /* [ext:gnu_complex] clang reads 2il with no operator""il as the
        imaginary constant */
@@ -274,14 +274,14 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     }
     OwnedArray<ExpressionMeaning> arguments;
     Optional<sema::Declared> chosen;
-    auto with_parameter = [&](FundamentalType p) {
-        for (EntityIndex f : set) {
+    auto with_parameter = [&](FundamentalType p) -> Optional<sema::Function> {
+        for (sema::Function f : set) {
             const sema::FunctionType ft = signature(f);
             if (ft.parameter_count() == 1 &&
                 fundamental_of(signature(f).parameters()[0]) == p)
                 return f;
         }
-        return EntityIndex{};
+        return {};
     };
     if (numeric) {
         /* [lex.ext]/3: "If L is a user-defined-integer-literal, let n be the
@@ -312,13 +312,13 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         if (floating && with_parameter(FundamentalType::LongDouble))
             return floating_literal_call(
                 t, s, length,
-                function_of(with_parameter(FundamentalType::LongDouble)), m);
+                with_parameter(FundamentalType::LongDouble).value(), m);
         /* /3: "Otherwise, S shall contain a raw literal operator or a
            numeric literal operator template but not both.  If S contains a
            raw literal operator, the literal L is treated as a call of the
            form operator "" X("n")" */
-        EntityIndex raw = {};
-        for (EntityIndex f : set) {
+        Optional<sema::Function> raw;
+        for (sema::Function f : set) {
             const sema::FunctionType ft = signature(f);
             if (ft.parameter_count() != 1)
                 continue;
@@ -342,9 +342,9 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 static_cast<uint8_t>(PredefinedNameForm::RawLiteral));
             arguments.append(str);
             AnalysisResult rr = call_function(current_declaration, t,
-                                              function_of(raw), arguments, m);
+                                              raw.value(), arguments, m);
             if (rr == AnalysisResult::WellFormed)
-                used(t, raw);
+                used(t, sema::Declared(raw.value()));
             return rr;
         }
         common::UInt128 value = 0;
@@ -370,8 +370,9 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                                              "a user-defined integer literal "
                                              "whose value exceeds 64 bits");
         }
-        chosen = declared_or_none(
-            with_parameter(FundamentalType::UnsignedLongLongInt));
+        if (Optional<sema::Function> w =
+                with_parameter(FundamentalType::UnsignedLongLongInt))
+            chosen = w.value();
         if (chosen) {
             arguments.append(
                 integer_constant(FundamentalType::UnsignedLongLongInt,
@@ -419,7 +420,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             return not_supported_because(current_declaration, "lex.ext",
                                          "a user-defined character literal of "
                                          "unknown value or non-integral type");
-        chosen = declared_or_none(with_parameter(k.type));
+        if (Optional<sema::Function> w = with_parameter(k.type))
+            chosen = w.value();
         if (!chosen)
             return ill_formed_at_token(t,
                                        "S shall contain a literal operator "
@@ -455,13 +457,13 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         size_t index = 0;
         VTRY(r, best_viable_function(current_declaration, candidates,
                                      none_value, arguments, index));
-        chosen = declared_or_none(set[index]);
+        chosen = set[index];
     }
     /* the call's node is the literal's own: its first token */
     AnalysisResult r = call_function(
         current_declaration, t, function_of(index_of(chosen)), arguments, m);
     if (r == AnalysisResult::WellFormed)
-        used(t, index_of(chosen));
+        used(t, chosen);
     return r;
 }
 

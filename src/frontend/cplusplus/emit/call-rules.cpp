@@ -50,8 +50,8 @@ bool built_in_place(QualifiedType t)
 bool holds_address(EntityIndex class_entity)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
-    const Entity &x = analysis.entity_table[class_entity];
-    for (sema::Field member : analysis.members_of(x)) {
+    const sema::Class held = analysis.class_of(class_entity);
+    for (sema::Field member : held.members()) {
         QualifiedType t = analysis.entity_table[member].type;
         while (analysis.type_table[t.unqualified()].kind == Type::Kind::Array)
             t = analysis.type_table[t.unqualified()].operand;
@@ -75,7 +75,7 @@ bool drops_trivial_abi(QualifiedType t)
            analysis.passes_by_dropped_trivial_abi(analysis.class_of(k));
 }
 
-QualifiedType member_object_type(EntityIndex function)
+QualifiedType member_object_type(sema::Function function)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[function];

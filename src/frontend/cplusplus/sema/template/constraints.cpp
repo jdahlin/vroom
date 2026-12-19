@@ -25,7 +25,7 @@ namespace cplusplus
  * [temp.concept]/1, /2: template<template-parameter-list> concept C =
  * constraint-expression;.  /3: "A concept-definition shall inhabit a
  * namespace scope"; /4: "A concept shall not have associated
- * constraints" (no requires-clause, which the parser does not give).
+ * constraints": no requires-clause.
  * Recorded as a template whose definition is the constraint-expression,
  * analysed for each concept-id's arguments (concept_id).
  */
@@ -34,6 +34,12 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
 {
     sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
+    /* [temp.concept]/4: "A concept shall not have associated
+       constraints": a requires-clause in its template-head */
+    if (head_constraint(n))
+        return ill_formed(head_constraint(n),
+                          "a concept shall not have associated constraints",
+                          "temp.concept");
     VTRY(r, template_head_parameters(n, parameters, true));
     SyntaxElement concept_name = first_element(definition.elements(1));
     if (definition.size() != 5 || !concept_name.is_token())
@@ -98,17 +104,17 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
             new_block_scope(declaring_scope(c.entity));
         size_t mark = invalid_parameters.size();
         for (uint32_t i = 0; i < c.parameter_count; i++) {
-            EntityIndex p = template_parameters_of(c)[i];
-            bind_template_argument(scope, declared_of(p), arguments[i]);
+            Optional<sema::Declared> p = template_parameters_of(c)[i];
+            bind_template_argument(scope, p.value(), arguments[i]);
             if (i < failed.size() && failed[i]) {
-                EntityIndex bound =
-                    entity_table.find(scope, entity_table[p].name);
+                Optional<sema::Declared> bound =
+                    scope.bound(entity_table[p].name);
                 if (!bound)
                     return not_supported_because(
                         n, "temp.constr.atomic",
                         "an argument that failed to substitute, whose "
                         "parameter cannot be marked");
-                invalid_parameters.append(bound);
+                invalid_parameters.append(bound.value());
             }
         }
         bool satisfied = false;
@@ -153,7 +159,7 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     if (q.is_token() || (rest != 1 && rest < 3) || !concept_name.is_token())
         return not_supported_because(q, "temp.param",
                                      "a type-constraint of an unhandled form");
-    EntityIndex named = {};
+    Optional<sema::Declared> named = {};
     if (name_at) {
         VTRY_VALUE(ns, nested_name_specifier(written.first));
         if (ns.entity.is_global())
@@ -164,16 +170,16 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
                              LookupFilter::Any);
         if (!found.ambiguous) {
             if (found.entity)
-                named = index_of(found.entity);
+                named = found.entity;
             else if (found.unknown && found.unknown_entity)
-                named = index_of(found.unknown_entity);
+                named = found.unknown_entity;
         }
     } else {
         named = constraint_concept(current_scope, concept_name.token());
     }
     TemplateRef ct = 0;
     if (named)
-        ct = concept_of(declared_or_none(named));
+        ct = concept_of(named);
     if (!ct ||
         (rest == 1 && function_templates[ct].parameter_count != 1 &&
          !(function_templates[ct].parameter_count == 2 &&
@@ -392,7 +398,7 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
     const sema::ScopeDeclaration scope =
         new_block_scope(declaring_scope(c.entity));
     for (uint32_t i = 0; i < c.parameter_count; i++)
-        bind_template_argument(scope, declared_of(template_parameters_of(c)[i]),
+        bind_template_argument(scope, template_parameters_of(c)[i].value(),
                                arguments[i]);
     AnalysisResult r =
         constraint_satisfied(first_element(c.definition.elements(3)), scope,
@@ -442,9 +448,9 @@ bool SemanticAnalysis::mentions_invalid_parameter(SyntaxElement e)
     for (TokenIndex t = first_token(e); t < end; t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
-        EntityIndex found = index_of(
-            lookup_unqualified(tokens.identifier(t), LookupFilter::Any).entity);
-        for (EntityIndex p : invalid_parameters)
+        Optional<sema::Declared> found =
+            lookup_unqualified(tokens.identifier(t), LookupFilter::Any).entity;
+        for (sema::Declared p : invalid_parameters)
             if (found == p)
                 return true;
     }
@@ -746,12 +752,12 @@ bool SemanticAnalysis::same_token_spelling(TokenIndex a, TokenIndex b)
 TemplateRef SemanticAnalysis::template_record(
     Optional<sema::TemplateName> t_template_name) const
 {
-    EntityIndex t = index_of(t_template_name);
-    if (!t)
+    if (!t_template_name)
         return 0;
     templates_by_entity.update(
         function_templates, [](const FunctionTemplate &f) { return f.entity; });
-    return TemplateRef::from_number(templates_by_entity.first(t));
+    return TemplateRef::from_number(
+        templates_by_entity.first(index_of(t_template_name)));
 }
 
 SyntaxElement SemanticAnalysis::template_constraint(sema::TemplateName t) const
@@ -778,7 +784,7 @@ bool SemanticAnalysis::constraint_parameter_is_own(sema::TemplateName t,
     if (!ft)
         return false;
     const struct FunctionTemplate &f = function_templates[ft];
-    for (EntityIndex parameter : template_parameters_of(f))
+    for (Optional<sema::Declared> parameter : template_parameters_of(f))
         if (parameter == p)
             return true;
     return false;
@@ -787,14 +793,14 @@ bool SemanticAnalysis::constraint_parameter_is_own(sema::TemplateName t,
 /* the template parameter that the typedef-name token i spells there is
    declared as alone (using element_type = T;): clang mangles the
    parameter (0: another) */
-EntityIndex SemanticAnalysis::constraint_alias_parameter(
+Optional<sema::Declared> SemanticAnalysis::constraint_alias_parameter(
     sema::TemplateName t, TokenIndex i, Optional<sema::Class> members) const
 {
     /* (a member of a class template's specialization: the alias is one of
        its members, using B = V;) */
-    EntityIndex e{};
+    Optional<sema::Declared> e = {};
     if (members)
-        e = entity_table.find(index_of(members), tokens.identifier(i));
+        e = members->scope().bound(tokens.identifier(i));
     if (!e)
         e = constraint_name(declaring_scope(t), i);
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
@@ -816,7 +822,7 @@ EntityIndex SemanticAnalysis::constraint_alias_parameter(
 }
 
 /* function template t's own type parameter at position (0: none) */
-EntityIndex
+Optional<sema::Declared>
 SemanticAnalysis::constraint_own_type_parameter(sema::TemplateName t,
                                                 uint64_t position) const
 {
@@ -824,18 +830,18 @@ SemanticAnalysis::constraint_own_type_parameter(sema::TemplateName t,
     if (!ft)
         return {};
     const struct FunctionTemplate &f = function_templates[ft];
-    for (EntityIndex parameter : template_parameters_of(f)) {
-        EntityIndex pe = parameter;
+    for (Optional<sema::Declared> parameter : template_parameters_of(f)) {
+        Optional<sema::Declared> pe = parameter;
         if (type_table[entity_table[pe].type.unqualified()].kind ==
                 Type::Kind::TemplateParameter &&
             entity_table[pe].value == position)
-            return pe;
+            return pe.value();
     }
     return {};
 }
 
 /* function template t's own non-type parameter at position (0: none) */
-EntityIndex
+Optional<sema::Declared>
 SemanticAnalysis::constraint_own_value_parameter(sema::TemplateName t,
                                                  uint64_t position) const
 {
@@ -843,11 +849,11 @@ SemanticAnalysis::constraint_own_value_parameter(sema::TemplateName t,
     if (!ft)
         return {};
     const struct FunctionTemplate &f = function_templates[ft];
-    for (EntityIndex parameter : template_parameters_of(f)) {
-        EntityIndex pe = parameter;
+    for (Optional<sema::Declared> parameter : template_parameters_of(f)) {
+        Optional<sema::Declared> pe = parameter;
         if (entity_table[pe].kind == Entity::Kind::None &&
             entity_table[pe].value == position)
-            return pe;
+            return pe.value();
     }
     return {};
 }
@@ -858,7 +864,8 @@ SemanticAnalysis::constraint_member_alias_type_id(Optional<sema::Class> members,
 {
     if (!members)
         return {};
-    EntityIndex e = entity_table.find(index_of(members), tokens.identifier(i));
+    Optional<sema::Declared> e =
+        find_declared(index_of(members), tokens.identifier(i));
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
         return {};
@@ -878,14 +885,12 @@ SemanticAnalysis::constraint_member_alias_type_id(Optional<sema::Class> members,
 /* whether template parameter entity p is a pack: its place among the
    template parameters is remembered (and checked), as a scan of them all at
    each call made the mangling quadratic in a large translation unit */
-bool SemanticAnalysis::template_parameter_entity_is_pack(
-    sema::Declared p_declared) const
+bool SemanticAnalysis::template_parameter_entity_is_pack(sema::Declared p) const
 {
-    EntityIndex p = p_declared;
     uint32_t last = 0;
     for (uint32_t k = first_parameter_slot(p); k;
          k = parameter_slot_next[k - 1])
-        if (template_parameter_entities[k - 1] == p && k > last)
+        if (index_of(template_parameter_entities[k - 1]) == p && k > last)
             last = k;
     return last && template_parameter_is_pack(last - 1);
 }
@@ -893,11 +898,11 @@ bool SemanticAnalysis::template_parameter_entity_is_pack(
 bool SemanticAnalysis::outer_parameter_clashes(sema::TemplateName t,
                                                sema::Scope outer) const
 {
-    EntityIndex own =
+    Optional<sema::Declared> own =
         constraint_own_type_parameter(t, entity_table[outer].value);
     if (!own)
         return false;
-    return template_parameter_entity_is_pack(declared_of(own)) !=
+    return template_parameter_entity_is_pack(own.value()) !=
            template_parameter_entity_is_pack(declared_of(outer));
 }
 
@@ -931,27 +936,27 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
             continue;
         if (rebind_scope && entity_table.find(index_of(rebind_scope), name))
             continue;
-        EntityIndex pe = constraint_parameter(t, k);
-        if (pe && (constraint_parameter_is_own(t, declared_of(pe)) ||
+        Optional<sema::Declared> pe = constraint_parameter(t, k);
+        if (pe && (constraint_parameter_is_own(t, pe.value()) ||
                    type_table[entity_table[pe].type.unqualified()].kind !=
                        Type::Kind::TemplateParameter))
             continue;
-        EntityIndex bound =
-            index_of(lookup_unqualified(name, LookupFilter::Any).entity);
+        Optional<sema::Declared> bound =
+            lookup_unqualified(name, LookupFilter::Any).entity;
         if (!bound || entity_table[bound].kind != Entity::Kind::TypedefName)
             continue;
         QualifiedType type;
         if (pe) {
             OuterParameter stand;
             for (const OuterParameter &o : outer_parameters)
-                if (o.parameter == pe)
+                if (o.parameter == index_of(pe))
                     stand = o;
             if (!stand.parameter) {
-                stand.parameter = pe;
+                stand.parameter = index_of(pe);
                 stand.stand_in = new_typedef(0, global_scope());
                 entity_table[stand.stand_in].value = entity_table[pe].value;
                 stand.type = type_table.of_entity(Type::Kind::TemplateParameter,
-                                                  stand.stand_in);
+                                                  index_of(stand.stand_in));
                 outer_parameters.append(stand);
             }
             type = QualifiedType::make(stand.type, cv_none);
@@ -972,12 +977,12 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
             }
             if (!aliased)
                 continue;
-            EntityIndex before_scope = index_of(rebind_scope);
+            Optional<sema::Declared> before_scope = rebind_scope;
             size_t before_entities = entity_table.size();
             constraint_rebind(t, aliased, depth + 1, rebind_scope);
             /* (one that names nothing of the class template's stays; a
                declarator's is not analysed here) */
-            if ((index_of(rebind_scope) == before_scope &&
+            if ((rebind_scope == before_scope &&
                  entity_table.size() == before_entities) ||
                 !aliased.is(SyntaxKind::DefiningTypeId) || aliased.size() != 1)
                 continue;
@@ -1005,12 +1010,12 @@ bool SemanticAnalysis::constraint_type_in(sema::TemplateName t,
     if (!ft || !function_templates[ft].parameter_count)
         return false;
     const struct FunctionTemplate &f = function_templates[ft];
-    EntityIndex scope =
-        entity_table[template_parameter_entities[f.first_parameter]].enclosing;
+    sema::Scope scope = scope_at(
+        entity_table[template_parameter_entities[f.first_parameter]].enclosing);
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    ScopedValue in_scope(current_scope, scope_at(scope));
+    ScopedValue in_scope(current_scope, scope);
     /* an enclosing template's parameter, bound in the specialization to
        its argument: shadowed in a temporary scope without mutating entities */
     Optional<sema::Declared> rebind_scope;
@@ -1119,12 +1124,14 @@ bool SemanticAnalysis::constraint_partial_member_alias(
     Optional<sema::Declared> member_class_declared, TokenIndex i,
     QualifiedType &type) const
 {
-    EntityIndex member_class = index_of(member_class_declared);
     uint32_t name = tokens.identifier(i);
-    if (!member_class || !name || !entity_table[member_class].instantiation)
+    if (!member_class_declared || !name ||
+        !entity_table[member_class_declared].instantiation)
         return false;
-    const auto &made = instantiations[entity_table[member_class].instantiation];
-    EntityIndex alias = entity_table.find(member_class, name);
+    const auto &made =
+        instantiations[entity_table[member_class_declared].instantiation];
+    Optional<sema::Declared> alias =
+        find_declared(index_of(member_class_declared), name);
     if (!made.pattern || !alias ||
         entity_table[alias].kind != Entity::Kind::TypedefName ||
         !entity_table[alias].first_declaration)
@@ -1154,7 +1161,7 @@ bool SemanticAnalysis::constraint_partial_member_alias(
     ScopedValue in_partial(
         self.current_scope,
         self.declaring_scope(
-            template_parameter_entities[partial.first_parameter]));
+            index_of(template_parameter_entities[partial.first_parameter])));
     Specified spelled;
     AnalysisResult r = self.decl_specifier_seq(
         first_element(aliased.elements()), spelled, false);
@@ -1183,12 +1190,12 @@ bool SemanticAnalysis::constraint_requirement_parameters_in(
     if (!ft || !function_templates[ft].parameter_count)
         return false;
     const struct FunctionTemplate &f = function_templates[ft];
-    EntityIndex scope =
-        entity_table[template_parameter_entities[f.first_parameter]].enclosing;
+    sema::Scope scope = scope_at(
+        entity_table[template_parameter_entities[f.first_parameter]].enclosing);
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    ScopedValue in_scope(current_scope, scope_at(scope));
+    ScopedValue in_scope(current_scope, scope);
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         FunctionParameterGuard saved(*this);
@@ -1209,31 +1216,35 @@ bool SemanticAnalysis::constraint_requirement_parameters_in(
     return r == AnalysisResult::WellFormed;
 }
 
-EntityIndex SemanticAnalysis::constraint_parameter(sema::TemplateName t,
-                                                   TokenIndex i) const
+Optional<sema::Declared>
+SemanticAnalysis::constraint_parameter(sema::TemplateName t, TokenIndex i) const
 {
     uint32_t name = tokens.identifier(i);
     if (!name)
         return {};
     TemplateRef ft = template_record(t);
-    for (EntityIndex s = t;;) {
+    bool first = true;
+    for (sema::Scope s = scope_at(t);;) {
         if (ft) {
             const struct FunctionTemplate &f = function_templates[ft];
-            for (EntityIndex parameter : template_parameters_of(f)) {
-                EntityIndex pe = parameter;
+            for (Optional<sema::Declared> parameter :
+                 template_parameters_of(f)) {
+                Optional<sema::Declared> pe = parameter;
                 if (entity_table[pe].name == name)
-                    return pe;
+                    return pe.value();
             }
-        } else if (s == t) {
+        } else if (first) {
             return {};
         }
+        first = false;
         /* the class template whose member t is (its specialization is
            the enclosing entity of the pattern) */
-        for (s = entity_table[s].enclosing; s; s = entity_table[s].enclosing)
+        for (s = entity_table[s].enclosing; !s.is_global();
+             s = entity_table[s].enclosing)
             if (entity_table[s].kind == Entity::Kind::ClassType &&
                 entity_table[s].instantiation)
                 break;
-        if (!s)
+        if (s.is_global())
             return {};
         /* (a partial specialization's members name its own parameters,
            not the primary template's) */
@@ -1242,8 +1253,9 @@ EntityIndex SemanticAnalysis::constraint_parameter(sema::TemplateName t,
         if (pattern)
             ft = TemplateRef::from_number(pattern);
         else
-            ft =
-                template_record(template_name_or_none(specialized_template(s)));
+            ft = template_record(template_name_or_none(
+                index_of(instantiations[entity_table[s].instantiation]
+                             .template_entity)));
     }
 }
 
@@ -1265,80 +1277,82 @@ uint32_t SemanticAnalysis::function_parameter_position(sema::TemplateName t,
 
 /* what token i names, looked up from scope outward, the global namespace
    (0) last: the entity of the nearest scope that declares the name */
-EntityIndex SemanticAnalysis::constraint_name(sema::Scope scope,
-                                              TokenIndex i) const
+Optional<sema::Declared> SemanticAnalysis::constraint_name(sema::Scope scope,
+                                                           TokenIndex i) const
 {
     uint32_t name = tokens.identifier(i);
     if (!name)
         return {};
     for (sema::Scope s = scope;; s = s.parent()) {
-        EntityIndex e = entity_table.find(s, name);
+        Optional<sema::Declared> e =
+            declared_or_none(entity_table.find(s, name));
         if (e || s.is_global())
             return e;
     }
 }
 
-EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
+sema::Scope SemanticAnalysis::constraint_qualifier(sema::Scope scope,
                                                    uint32_t name) const
 {
     for (sema::Scope s = scope;; s = s.parent()) {
-        EntityIndex e{};
+        Optional<sema::Declared> e;
         if (s.is_global() ||
             entity_table[s].kind == Entity::Kind::NamespaceEntity)
-            e = index_of(
-                lookup_in_namespace(s, name, LookupFilter::Scopes).entity);
+            e = lookup_in_namespace(s, name, LookupFilter::Scopes).entity;
         else
-            e = entity_table.find(s, name);
+            e = s.bound(name);
         if (e || s.is_global())
-            return e;
+            return scope_at(index_of(e));
     }
 }
 
-EntityIndex SemanticAnalysis::constraint_concept(sema::Scope scope,
-                                                 TokenIndex i) const
+Optional<sema::Declared>
+SemanticAnalysis::constraint_concept(sema::Scope scope, TokenIndex i) const
 {
-    EntityIndex e = constraint_name(scope, i);
+    Optional<sema::Declared> e = constraint_name(scope, i);
     if (!e && !scope.is_global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
-    if (e && concept_of(declared_or_none(e)))
+    if (e && concept_of(e))
         return e;
     return {};
 }
 
 /* what token i names as a member of namespace ns, held there by the
    namespace that declares it: ns or one of its inline namespaces */
-EntityIndex SemanticAnalysis::constraint_member(sema::Scope ns,
-                                                TokenIndex i) const
+Optional<sema::Declared> SemanticAnalysis::constraint_member(sema::Scope ns,
+                                                             TokenIndex i) const
 {
     uint32_t name = tokens.identifier(i);
     if (!name)
         return {};
-    EntityIndex e = entity_table.find(ns, name);
+    Optional<sema::Declared> e = declared_or_none(entity_table.find(ns, name));
     if (e)
         return e;
     LookupResult x = lookup_qualified(scope_at(ns), name, LookupFilter::Any);
     Optional<sema::Declared> found = x.entity;
     if (!found)
-        found = declared_or_none(index_of(x.unknown_entity));
+        found = x.unknown_entity;
     if (found)
-        e = entity_table.find(entity_table[found].enclosing, name);
+        e = declared_or_none(
+            entity_table.find(entity_table[found].enclosing, name));
     return e;
 }
 
-EntityIndex SemanticAnalysis::constraint_class_template(sema::Scope scope,
-                                                        TokenIndex i) const
+Optional<sema::Declared>
+SemanticAnalysis::constraint_class_template(sema::Scope scope,
+                                            TokenIndex i) const
 {
-    EntityIndex e = constraint_name(scope, i);
+    Optional<sema::Declared> e = constraint_name(scope, i);
     if (!e && !scope.is_global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
-    if (e && class_template_of(declared_or_none(e)))
+    if (e && class_template_of(e))
         return e;
     /* an alias template of the class or of a namespace (libstdc++'s
        std::__is_array_convertible): an <unresolved-qualifier-level> the
        same way (sr 1AIT_E ...), the alias kept as written */
-    if (e && alias_template_of(declared_or_none(e)))
+    if (e && alias_template_of(e))
         return e;
     return {};
 }
@@ -1346,12 +1360,12 @@ EntityIndex SemanticAnalysis::constraint_class_template(sema::Scope scope,
 Optional<sema::Class> SemanticAnalysis::constraint_class(sema::Scope scope,
                                                          TokenIndex i) const
 {
-    EntityIndex e = constraint_name(scope, i);
+    Optional<sema::Declared> e = constraint_name(scope, i);
     if (!e && !scope.is_global() &&
         entity_table[scope].kind == Entity::Kind::NamespaceEntity)
         e = constraint_member(scope, i);
     if (e && entity_table[e].kind == Entity::Kind::ClassType)
-        return class_or_none(e);
+        return class_or_none(index_of(e));
     return {};
 }
 
@@ -1405,7 +1419,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
        template's member alias) */
     ScopedValue<Optional<sema::Class>> outside_class(defining_class, {});
     ScopedValue own_access(unrelated_access_context, false);
-    EntityIndex scope =
+    sema::Scope scope =
         argument_scope(ft.first_parameter, ft.parameter_count, values.data(),
                        declared_or_none(template_lexical_outer(ft)));
     for (uint32_t i = 0; i < ft.parameter_count && satisfied; i++) {
@@ -1416,7 +1430,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         auto q = x.constraint;
         uint32_t parts = q.size();
         uint32_t name_at = 0;
-        sema::Scope lookup_scope = scope_at(template_lexical_outer(ft));
+        sema::Scope lookup_scope = template_lexical_outer(ft);
         bool qualified = false;
         DeclarationTail written(SyntaxRef(q), 0);
         SyntaxElement concept_name = written.first;
@@ -1449,21 +1463,21 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                 x.constraint, "temp.param",
                 "a constrained parameter's type-constraint of an unhandled "
                 "form");
-        EntityIndex named = {};
+        Optional<sema::Declared> named = {};
         if (qualified) {
             LookupResult found = lookup_qualified(
                 lookup_scope, tokens.identifier(concept_name.token()),
                 LookupFilter::Any);
             if (found.entity)
-                named = index_of(found.entity);
+                named = found.entity;
             else if (found.unknown_entity)
-                named = index_of(found.unknown_entity);
+                named = found.unknown_entity;
         } else {
             named = constraint_concept(lookup_scope, concept_name.token());
         }
         TemplateRef ct = 0;
         if (named)
-            ct = concept_of(declared_or_none(named));
+            ct = concept_of(named);
         bool trailing_empty_pack =
             ct && rest == 1 && function_templates[ct].parameter_count == 2 &&
             template_parameter_is_pack(function_templates[ct].first_parameter +
@@ -1512,7 +1526,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                 arguments.append(make_pack({}));
             AnalysisResult r = AnalysisResult::WellFormed;
             if (rest != 1 || defaulted_tail)
-                r = template_id_arguments_in(x.constraint, ct, scope_at(scope),
+                r = template_id_arguments_in(x.constraint, ct, scope,
                                              arguments);
             if (r != AnalysisResult::WellFormed)
                 return r;
@@ -1532,7 +1546,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                      static_cast<uint64_t>(a.type.cv().raw()) << 8);
         words.append(a.type.unqualified().index());
         words.append(a.value);
-        words.append(a.template_entity.index());
+        words.append(index_of(a.template_entity).index());
         words.append(a.count);
     }
     uint32_t key = common::hash_bytes(object_bytes(words.data()),
@@ -1543,12 +1557,12 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                 constraint, "temp.constr",
                 "a constraint whose satisfaction depends on itself");
     constraints_in_progress.append(key);
-    sema::Scope constraint_scope = scope_at(scope);
+    sema::Scope constraint_scope = scope;
     if (is_trailing && lambda_declarator) {
         /* [basic.scope.param]/1: the lambda-declarator's parameters are in
            scope in its requires-clause */
         FunctionParameterGuard saved(*this);
-        ScopedValue<sema::Scope> saved_scope(current_scope, scope_at(scope));
+        ScopedValue<sema::Scope> saved_scope(current_scope, scope);
         substituting++;
         SubstitutionMark mark = mark_substitution();
         QualifiedType type = QualifiedType::make(
@@ -1570,13 +1584,11 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         /* [basic.scope.param]/1: function parameters are in scope in a
            trailing requires-clause */
         FunctionParameterGuard saved(*this);
-        ScopedValue<sema::Scope> saved_scope(current_scope, scope_at(scope));
+        ScopedValue<sema::Scope> saved_scope(current_scope, scope);
         ScopedValue<TokenIndex> saved_horizon(lookup_horizon,
                                               horizon_of(ft.declaration));
         sema::Scope owner = entity_table[ft.entity].enclosing;
-        EntityIndex member_of = {};
-        if (is_class_entity(owner))
-            member_of = owner;
+        Optional<sema::Class> member_of = owner.as_class();
         uint32_t lead = leading_gnu_attributes(ft.declarator);
         Specified s;
         DeclaratorMeaning m;
@@ -1584,8 +1596,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         substituting++;
         SubstitutionMark mark = mark_substitution();
         AnalysisResult pr = function_template_declarator(
-            ft.declarator, lead, class_or_none(member_of), scope_at(scope), s,
-            m, type);
+            ft.declarator, lead, member_of, scope, s, m, type);
         substituting--;
         if (pr == AnalysisResult::WellFormed) {
             open_parameter_scope();
@@ -1603,14 +1614,14 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     ScopedValue<Optional<sema::Class>> around(function_state.this_class,
                                               function_state.this_class);
-    ScopedValue<EntityIndex> not_the_callers(function_state.this_entity,
-                                             function_state.this_entity);
+    ScopedValue<Optional<sema::Declared>> not_the_callers(
+        function_state.this_entity, function_state.this_entity);
     const Entity member = entity_table[ft.entity];
     /* (a generic lambda's clause sees the this around the lambda, not its
        closure's) */
     if (is_trailing && member.nonstatic_member &&
         !entity_table[member.enclosing].details().lambda) {
-        function_state.this_entity = 0;
+        function_state.this_entity = {};
         const sema::Class owner = member.enclosing.to_class();
         function_state.this_class = owner;
         Qualifiers cv = type_table[member.type.unqualified()].function_cv |
@@ -1648,8 +1659,8 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
     const sema::ScopeDeclaration scope =
         new_block_scope(declaring_scope(ft.entity));
     for (uint32_t i = 0; i < ft.parameter_count; i++)
-        bind_template_argument(
-            scope, declared_of(template_parameters_of(ft)[i]), values[i]);
+        bind_template_argument(scope, template_parameters_of(ft)[i].value(),
+                               values[i]);
     const struct Type function =
         type_table[entity_table[ft.entity].type.unqualified()];
     if (function.kind != Type::Kind::Function)
@@ -1664,12 +1675,12 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
         if (r.kind != Type::Kind::Dependent ||
             !entity_table[r.entity].instantiation)
             continue;
-        EntityIndex tt = specialized_template(r.entity);
-        if (!template_template_parameter(declared_of(tt)))
+        Optional<sema::Declared> tt = specialized_template(r.entity);
+        if (!template_template_parameter(tt.value()))
             continue;
         const struct FunctionTemplate head =
             function_templates[entity_table[tt].template_record];
-        uint32_t count = specialization_argument_count(r.entity);
+        uint32_t count = specialization_argument_count(declared_of(r.entity));
         for (uint32_t j = 0; j < head.parameter_count && j < count && satisfied;
              j++) {
             uint32_t at = head.first_parameter + j;
@@ -1678,7 +1689,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
                 !form.constraint || form.pack)
                 continue;
             const TemplateArgument &written =
-                specialization_template_argument(r.entity, j);
+                specialization_template_argument(declared_of(r.entity), j);
             if (written.kind != TemplateArgument::KindT::Type)
                 continue;
             const struct Type &w = type_table[written.type.unqualified()];
@@ -1686,7 +1697,8 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
                 continue;
             uint64_t k = entity_table[w.entity].value;
             if (k >= specified ||
-                template_parameter_entities[ft.first_parameter + k] != w.entity)
+                index_of(template_parameter_entities[ft.first_parameter + k]) !=
+                    w.entity)
                 continue;
             const TemplateArgument &a = values[static_cast<uint32_t>(k)];
             if (a.kind != TemplateArgument::KindT::Type ||

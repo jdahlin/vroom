@@ -622,7 +622,9 @@ Value Emitter::value(SemanticIndex index)
     }
     case SemanticNode::Kind::SourceLocation: {
         SourceLocationValue made;
-        if (!r.unit.source_location(n, call_site_at, call_site_function, &made))
+        if (!r.unit.source_location(
+                n, call_site_at,
+                a.function_or_none(a.index_of(call_site_function)), &made))
             return refused("SourceLocation");
         if (!made.reference)
             return constant(s, made.number);
@@ -732,7 +734,7 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
     case SemanticNode::Kind::MemberPointer: {
         const Entity &f = a.entity_table[n.entity_a()];
         if (f.virtual_ && r.windows) {
-            SymbolIndex thunk = r.unit.vcall_thunk_of(n.entity_a());
+            SymbolIndex thunk = r.unit.vcall_thunk_of(n.function_a());
             if (!thunk)
                 return refuse("a pointer to a virtual member function "
                               "without a thunk");
@@ -747,7 +749,7 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
             auto second_operand_10808 = adj_shift();
             return words(first_operand_10808, second_operand_10808);
         }
-        SymbolIndex symbol = r.unit.symbol_of(n.entity_a());
+        SymbolIndex symbol = r.unit.symbol_of(n.declared_a());
         if (!symbol)
             return refuse("a member function without a symbol");
         return words(b->symbol_address(symbol.index), 0);

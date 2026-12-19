@@ -68,7 +68,8 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
         m.type = to;
         return AnalysisResult::WellFormed;
     }
-    EntityIndex b = source.entity, d = target->class_entity();
+    const sema::Declared b = declared_of(source.entity),
+                         d = declared_of(target->class_entity());
     if (b == d) {
         /* [conv.fctptr]/1: a pointer to noexcept member function to one
            without */
@@ -99,7 +100,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
     }
     QualifiedType via = QualifiedType::make(
         type_table.pointer_to_member(d, source.operand), cv_none);
-    require_complete(declared_or_none(d));
+    require_complete(d);
     /* [conv.mem]/2 changes the class alone, [conv.qual] the cv-qualifiers:
        no standard conversion takes D X::* to B Y::* (CWG794; a function
        pointer conversion of a member function, [conv.fctptr], is left as
@@ -118,7 +119,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
                                      "a member pointer conversion to another "
                                      "member type or incomplete class");
     const sema::Class derived_class = class_of(d), base_class = class_of(b);
-    if (!base_subobjects(derived_class, declared_or_none(b)))
+    if (!base_subobjects(derived_class, b))
         return ill_formed(at,
                           "a pointer to member of B converts to a pointer to "
                           "member of D, where D is a complete class derived "
@@ -128,7 +129,7 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
        ([class.member.lookup]), or virtual ([class.mi]) base class of D, or
        a base class of a virtual base class of D, a program that
        necessitates this conversion is ill-formed." */
-    if (base_subobjects(derived_class, declared_or_none(b)) != 1 ||
+    if (base_subobjects(derived_class, b) != 1 ||
         !nonvirtual_subobjects(derived_class, base_class))
         return ill_formed(at,
                           "if B is an ambiguous or virtual base class of D, "

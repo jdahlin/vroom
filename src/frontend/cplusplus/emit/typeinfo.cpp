@@ -10,7 +10,7 @@ namespace cplusplus::emission
    not a local class that other translation units name too
    (visible_local_class: of an inline or templated function), whose virtual
    table and type information link as one */
-bool CEmitter::class_internal(EntityIndex k) const
+bool CEmitter::class_internal(sema::Class k) const
 {
     const Entity &x = analysis.entity_table[k];
     return x.linkage_of_name == Entity::Linkage::Internal ||
@@ -26,7 +26,7 @@ bool CEmitter::typeinfo_internal(TypeIndex t) const
     const struct Type &r = analysis.type_table[t];
     switch (r.kind) {
     case Type::Kind::ClassType:
-        return class_internal(r.entity);
+        return class_internal(analysis.class_of(r.entity));
     case Type::Kind::Enumeration: {
         const Entity &x = analysis.entity_table[r.entity];
         return x.linkage_of_name == Entity::Linkage::Internal ||
@@ -37,7 +37,7 @@ bool CEmitter::typeinfo_internal(TypeIndex t) const
         return typeinfo_internal(r.operand.unqualified());
     case Type::Kind::PointerToMember:
         return typeinfo_internal(r.operand.unqualified()) ||
-               (r.entity && class_internal(r.entity));
+               (r.entity && class_internal(analysis.class_of(r.entity)));
     default:
         return false;
     }
@@ -88,8 +88,8 @@ uint32_t CEmitter::typeinfo(TypeIndex t, TokenIndex at)
     TypeinfoPlan plan;
     plan_typeinfo(t, typeinfo_in_runtime(t), typeinfo_internal(t),
                   r.kind == Type::Kind::ClassType &&
-                      analysis.dynamic_of(r.entity) &&
-                      tables_elsewhere(r.entity),
+                      analysis.dynamic_of(analysis.class_of(r.entity)) &&
+                      tables_elsewhere(analysis.class_of(r.entity)),
                   plan);
     if (plan.refused)
         return fail(plan.refusal, at);

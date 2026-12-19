@@ -215,11 +215,11 @@ class ItaniumMangler
     {
     }
 
-    bool mangled_name(EntityIndex e);
+    bool mangled_name(sema::Declared e);
     /* [class.union.anon]/3, [impl.clang]: the variable e is a namespace's
        anonymous union variable, its symbol (_Z1i) that of its first member,
        without L even when static */
-    bool anonymous_union_variable(EntityIndex e) const;
+    bool anonymous_union_variable(sema::Declared e) const;
     /* the first construct the mangler had no rule for (refuse), and the
        part of the symbol it was in; "" none */
     const char *refused = "";
@@ -246,7 +246,7 @@ class ItaniumMangler
                           ::= GR <object name> <seq-id> _
        the object name a variable's encoding (its <data name>), the
        first temporary without a seq-id, the next ones 0, 1, ... */
-    bool reference_temporary_name(EntityIndex e, uint32_t index)
+    bool reference_temporary_name(sema::Declared e, uint32_t index)
     {
         if (analysis.entity_table[e].kind != Entity::Kind::Variable)
             return false;
@@ -260,7 +260,7 @@ class ItaniumMangler
         return true;
     }
     /* [abi:mangling-special-vtables]: <special-name> ::= TV <type> */
-    bool vtable_name(EntityIndex c)
+    bool vtable_name(sema::Class c)
     {
         enc.write(Terminal::UnderscoreZMangledName);
         enc.write(Terminal::TVVirtualTable);
@@ -268,7 +268,7 @@ class ItaniumMangler
     }
     /* [abi:mangling-special-vtables]: <special-name> ::= TT <type>, the VTT
        ([abi:vtable-ctor-vtt]) */
-    bool vtt_name(EntityIndex c)
+    bool vtt_name(sema::Class c)
     {
         enc.write(Terminal::UnderscoreZMangledName);
         enc.write(Terminal::TTVtt);
@@ -276,8 +276,8 @@ class ItaniumMangler
     }
     /* [[impl.clang]] a construction virtual table ([abi:vtable-ctor]):
        TC <type> <offset> _ <base type>, the base's at offset in c */
-    bool construction_vtable_name(EntityIndex c, uint64_t offset,
-                                  EntityIndex base)
+    bool construction_vtable_name(sema::Class c, uint64_t offset,
+                                  sema::Class base)
     {
         enc.write(Terminal::UnderscoreZMangledName);
         enc.write(Terminal::TCConstructionVirtualTable);
@@ -291,7 +291,7 @@ class ItaniumMangler
     /* [abi:mangling-special-guards]: <special-name> ::= GV <object name>,
        the guard variable of a variable's initialization, the object name
        its encoding */
-    bool guard_variable_name(EntityIndex e)
+    bool guard_variable_name(sema::Declared e)
     {
         const Entity &x = analysis.entity_table[e];
         if (x.kind != Entity::Kind::Variable)
@@ -310,7 +310,7 @@ class ItaniumMangler
        a this-adjusting thunk of function f (its variant): h and the
        adjustment, or v, the adjustment and the vcall offset's offset in
        the virtual table; a covariant one ("c") then has the result's */
-    bool thunk_name(EntityIndex f, int64_t adjustment, int64_t vcall,
+    bool thunk_name(sema::Function f, int64_t adjustment, int64_t vcall,
                     int64_t result)
     {
         enc.write(Terminal::UnderscoreZMangledName);
@@ -455,40 +455,40 @@ class ItaniumMangler
     void refuse_expression(SyntaxElement x);
 
     /* ---- symbols.cpp: [abi:mangling-structure] ---- */
-    bool encoding(EntityIndex e);
-    bool encoding_of_specialization(EntityIndex e);
+    bool encoding(sema::Declared e);
+    bool encoding_of_specialization(sema::Declared e);
 
     /* ---- names.cpp: [abi:mangle.name] and the names of operators,
        constructors and destructors ---- */
-    bool name(EntityIndex e);
-    bool nested_name(EntityIndex e);
+    bool name(sema::Declared e);
+    bool nested_name(sema::Declared e);
     void member_cv_ref_qualifiers(const Entity &x);
-    bool prefix(EntityIndex scope);
-    bool unscoped_name(EntityIndex e);
-    bool unqualified_name(EntityIndex e, bool as_type = false);
-    bool unqualified_name_without_tags(EntityIndex e, bool as_type);
-    void abi_tags(EntityIndex e);
-    TokenIndex implicit_abi_tag(EntityIndex e);
+    bool prefix(sema::Scope scope);
+    bool unscoped_name(sema::Declared e);
+    bool unqualified_name(sema::Declared e, bool as_type = false);
+    bool unqualified_name_without_tags(sema::Declared e, bool as_type);
+    void abi_tags(sema::Declared e);
+    TokenIndex implicit_abi_tag(sema::Declared e);
     TokenIndex class_abi_tag(QualifiedType t);
     bool same_tag(TokenIndex a, TokenIndex b);
-    bool has_abi_tag(EntityIndex e);
+    bool has_abi_tag(sema::Declared e);
     bool source_name(uint32_t identifier);
     bool operator_name(const Entity &x);
     bool ctor_dtor_name(Entity::SpecialMember which, EntityIndex inherited = 0);
-    bool is_std(EntityIndex scope) const;
-    bool in_inline_namespace(EntityIndex e) const;
-    bool in_unnamed_namespace(EntityIndex e) const;
+    bool is_std(sema::Scope scope) const;
+    bool in_inline_namespace(sema::Declared e) const;
+    bool in_unnamed_namespace(sema::Declared e) const;
 
     /* ---- scopes.cpp: [abi:mangling-scope], [abi:closure-types] ---- */
-    bool local_name(EntityIndex e, EntityIndex function);
-    bool local_name_scope(EntityIndex function);
+    bool local_name(sema::Declared e, sema::Function function);
+    bool local_name_scope(sema::Function function);
     EntityIndex local_function(EntityIndex e,
                                Optional<EntityIndex &> local_class = {}) const;
     void keep_local_entity_ordinal(EntityIndex e, uint64_t ordinal) const;
     uint64_t local_class_ordinal(EntityIndex c, EntityIndex function) const;
     void local_class_discriminator(EntityIndex c, EntityIndex function);
-    bool closure_type_name(EntityIndex c);
-    bool explicit_head(EntityIndex c) const;
+    bool closure_type_name(sema::Class c);
+    bool explicit_head(sema::Class c) const;
     bool closure_numbered(EntityIndex c) const;
     /* writes "d [<number>] _" for a closure type or a class of one that is in a default argument, [abi:mangling-scope] */
     void default_argument_scope(EntityIndex local_class);
@@ -511,7 +511,7 @@ class ItaniumMangler
     /* a parameter of the function being named, referred to in an
        <expression> where the mangler now is */
     void referenced_function_param(uint32_t position);
-    bool enable_if_qualifier(EntityIndex e);
+    bool enable_if_qualifier(sema::Declared e);
     bool enable_if_arguments(uint32_t chain);
     bool enable_if_term_of(const EnableIfTerm &term);
     bool class_enum_type(QualifiedType t);
@@ -521,7 +521,7 @@ class ItaniumMangler
     bool vector_type(const struct Type &r);
     bool matrix_type(const struct Type &r);
     bool type_transformation(const struct Type &r);
-    bool nested_name_of_dependent_member(EntityIndex e);
+    bool nested_name_of_dependent_member(sema::Declared e);
     bool prefix_of_dependent_member(TypeIndex q);
     bool type_of_written(QualifiedType t, EntityIndex member_class);
     bool typename_of_written(QualifiedType t, SyntaxRef n);
@@ -535,7 +535,7 @@ class ItaniumMangler
         enc.write(Terminal::TTemplateParam);
         enc.ordinal_underscore(position);
     }
-    bool class_template_args(EntityIndex c);
+    bool class_template_args(sema::Declared c);
     /* (close false: the E left to the caller, which writes a
        requires-clause before it) */
     bool template_args(EntityIndex c, EntityIndex function = 0,
@@ -543,17 +543,17 @@ class ItaniumMangler
                        bool close = true);
     bool template_arg(EntityIndex c, uint32_t i, uint32_t element);
     bool template_arg_of(EntityIndex c, uint32_t i, uint32_t element);
-    bool template_template_arg(EntityIndex t, uint32_t parameter);
+    bool template_template_arg(sema::Declared t, uint32_t parameter);
     bool dependent_template_name_arg(TypeIndex member);
-    void template_template_param_decl(EntityIndex parameter);
+    void template_template_param_decl(sema::Declared parameter);
     bool own_pack_expansion(QualifiedType pattern);
-    bool constrained_parameter_decl(EntityIndex t, SyntaxRef q);
+    bool constrained_parameter_decl(sema::Declared t, SyntaxRef q);
     bool non_type_parameter_type(EntityIndex c, uint32_t i,
                                  QualifiedType declared);
-    bool dependent_value(EntityIndex d, bool argument);
+    bool dependent_value(sema::Declared d, bool argument);
     /* [abi:mangle.template-arg] a template parameter object's value, and
        the object's own name, _ZTA <template-arg> */
-    bool parameter_object_arg(EntityIndex object);
+    bool parameter_object_arg(sema::Declared object);
     bool parameter_object_value(QualifiedType type, SemanticIndex node);
     /* a subobject of a template parameter object's value (node 0: an empty
        base class) */
@@ -565,10 +565,10 @@ class ItaniumMangler
                                    uint32_t count,
                                    OwnedArray<ObjectElement> &elements);
     bool zero_object_value(SemanticIndex node) const;
-    bool template_parameter_object_name(EntityIndex object);
+    bool template_parameter_object_name(sema::Declared object);
 
     /* ---- expressions.cpp: what the four sources share ---- */
-    bool expr_primary_external(EntityIndex e);
+    bool expr_primary_external(sema::Declared e);
     bool default_constructor_arguments(QualifiedType t);
     bool expr_primary_value(QualifiedType t, bool negative, uint64_t magnitude);
     bool expr_primary_value(FundamentalType t, bool negative,
@@ -581,23 +581,23 @@ class ItaniumMangler
     bool expr_primary_of_variable(EntityIndex t, SyntaxElement name);
     bool expr_primary_of_pattern_member(EntityIndex member);
     bool partial_pattern_args(EntityIndex specialization);
-    bool expr_primary_of_enumerator(EntityIndex e);
+    bool expr_primary_of_enumerator(sema::Declared e);
     bool expr_primary_of_integer_literal(TokenIndex token);
 
     /* ---- expressions-constraint.cpp: a requires-clause ---- */
-    bool expression_of_constraint(EntityIndex t, SyntaxElement c);
-    bool constraint_written_type(EntityIndex t, SyntaxElement written);
-    bool compound_requirement(EntityIndex t, SyntaxElement req);
+    bool expression_of_constraint(sema::Declared t, SyntaxElement c);
+    bool constraint_written_type(sema::Declared t, SyntaxElement written);
+    bool compound_requirement(sema::Declared t, SyntaxElement req);
     bool simple_id_of_written(SyntaxElement id, bool &dependent);
     EntityIndex constraint_callee(SyntaxElement callee) const;
-    bool type_argument_of_constraint(EntityIndex t, SyntaxElement written);
-    bool template_args_of_constraint(EntityIndex t, SyntaxElement c);
-    bool constraint_namespace(EntityIndex t, SyntaxElement qualifier,
+    bool type_argument_of_constraint(sema::Declared t, SyntaxElement written);
+    bool template_args_of_constraint(sema::Declared t, SyntaxElement c);
+    bool constraint_namespace(sema::Declared t, SyntaxElement qualifier,
                               EntityIndex &scope) const;
-    uint64_t constraint_level(EntityIndex t) const;
-    bool type_constraint(EntityIndex t, SyntaxElement q);
-    bool template_param_of_constraint(EntityIndex t, EntityIndex parameter);
-    bool template_param_of_written(EntityIndex parameter);
+    uint64_t constraint_level(sema::Declared t) const;
+    bool type_constraint(sema::Declared t, SyntaxElement q);
+    bool template_param_of_constraint(EntityIndex t, sema::Declared parameter);
+    bool template_param_of_written(sema::Declared parameter);
 
     /* ---- expressions-written.cpp: an expression as written ---- */
     bool expression_of_written(SyntaxElement expression);
@@ -680,7 +680,12 @@ class ItaniumMangler
         c.level_of = level_of_type(t);
         enc.add_candidate(c);
     }
-    void add_candidate(EntityIndex scope)
+    void add_candidate(sema::Declared scope)
+    {
+        add_scope_candidate(scope);
+    }
+    /* (a pseudo scope too: one per element of a pack a qualifier names) */
+    void add_scope_candidate(EntityIndex scope)
     {
         Candidate c;
         c.scope = scope;
@@ -688,9 +693,11 @@ class ItaniumMangler
     }
     bool substitution(QualifiedType t, EntityIndex member_class = 0);
     bool same_candidate(QualifiedType a, QualifiedType b) const;
-    bool substitution(EntityIndex scope);
+    bool substitution(sema::Declared scope);
     static constexpr size_t no_candidate = SIZE_MAX;
-    size_t candidate_of(EntityIndex scope) const;
+    size_t candidate_of(sema::Declared scope) const;
+    bool substitution_of_scope(EntityIndex scope);
+    size_t candidate_at_scope(EntityIndex scope) const;
     bool is_std_class_of_char(QualifiedType t, const char *name,
                               size_t n) const;
     Terminal std_substitution(EntityIndex c) const;
