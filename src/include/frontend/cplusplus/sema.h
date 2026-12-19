@@ -4146,7 +4146,7 @@ class SemanticAnalysis
     /* the member function an explicit specialization being defined names
        ([temp.expl.spec]/1.3: most_constrained_of_type's), which the
        out-of-class definition then defines; 0 otherwise */
-    EntityIndex specialized_member;
+    Optional<sema::Declared> specialized_member;
     /* [temp.expl.spec]/16: the explicit specialization being analysed is
        the inner one of template<> template<> ... */
     bool nested_explicit_specialization = false;
@@ -9523,9 +9523,6 @@ class SemanticAnalysis
        whose default template-arguments are being substituted for a
        conversion: deduce_conversion_templates */
     OwnedArray<uint64_t> defaulting_conversions;
-    /* the class whose conversion functions deduce_conversion_templates
-       considers (set by conversion_function_for) */
-    EntityIndex conversion_receiver = 0;
     /* a static_assert's condition is analysed: its temporaries live only in
        the constant evaluation, nothing is lowered for them */
     unsigned constant_only = 0;
@@ -12127,7 +12124,7 @@ class SemanticAnalysis
     /* the member class whose deferred definition is being instantiated
        (define_deferred_member_class): its own member classes are
        deferred in turn ([temp.inst]/2) */
-    EntityIndex deferred_member_defining;
+    Optional<sema::Declared> deferred_member_defining;
     /* the member classes whose deferred definition was ill-formed (no
        refusal in it): a use that needs them complete is ill-formed */
     OwnedArray<sema::Class> ill_formed_member_classes;

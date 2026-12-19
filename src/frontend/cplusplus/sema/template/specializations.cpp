@@ -671,8 +671,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     entity_table[match].definition = {};
                     /* [temp.expl.spec]/12, [dcl.constexpr]/1 */
                     entity_table[match].inline_ = ms.inline_ || ms.constexpr_;
-                    ScopedValue<EntityIndex> specialized(specialized_member,
-                                                         match);
+                    ScopedValue<Optional<sema::Declared>> specialized(
+                        specialized_member, declared_or_none(match));
                     return function_definition(inner);
                 }
             }

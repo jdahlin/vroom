@@ -1263,7 +1263,8 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
         if (templated_class(outer) || !outer.defined())
             postpone_member_bodies = true;
         TypeIndex type = 0;
-        ScopedValue<EntityIndex> defining_member(deferred_member_defining, c);
+        ScopedValue<Optional<sema::Declared>> defining_member(
+            deferred_member_defining, declared_or_none(c));
         /* a failure leaves the class incomplete, for its use to report */
         size_t refusals = unsupported.size();
         AnalysisResult defined =

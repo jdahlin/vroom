@@ -894,7 +894,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         key != StandardKeyword::Union &&
         (outer->instantiated() ||
          (deferred_member_defining &&
-          outer->index() == deferred_member_defining) ||
+          outer->index() == index_of(deferred_member_defining)) ||
          specializes_with_member_class(n, outer.value()))) {
         uint32_t member_name = tokens.identifier(head_name);
         EntityIndex member = entity_table.find(outer->index(), member_name);
@@ -5175,7 +5175,7 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
         entity_table[specialized_member].type == type &&
         entity_table[specialized_member].has_qualifiers(function_cv,
                                                         function_ref))
-        o = specialized_member;
+        o = index_of(specialized_member);
     /* [over.load]/2, [temp.over.link]: of the members that differ in their
        trailing requires-clauses, the one with the definition's */
     if (SyntaxElement own = member_requires_clause(declaration)) {
