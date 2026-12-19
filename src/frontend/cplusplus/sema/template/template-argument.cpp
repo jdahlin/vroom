@@ -422,7 +422,7 @@ EntityIndex SemanticAnalysis::dependent_value_entity(SyntaxElement written)
         entity_table.set(entity_table[e], &EntityDetails::expression,
                          structure);
     entity_table[e].name = structure;
-    dependent_values.append(e);
+    dependent_values.append(declared_of(e));
     return e;
 }
 

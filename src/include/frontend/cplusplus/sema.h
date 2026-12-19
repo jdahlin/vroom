@@ -5284,16 +5284,16 @@ class SemanticAnalysis
     AnalysisResult typename_type(SyntaxRef n, TypeIndex &type, Qualifiers &cv);
     AnalysisResult missing_member(TokenIndex t, sema::Scope scope);
     /* a dependent type of kind, one per name and value in list */
-    TypeIndex dependent_type(OwnedArray<EntityIndex> &list,
+    TypeIndex dependent_type(OwnedArray<sema::Declared> &list,
                              RecordChains &by_operand, Entity::Kind kind,
                              uint32_t name, uint64_t value);
     /* the type typename Q::name for a dependent Q, one per Q and name */
     TypeIndex dependent_member_type(TypeIndex qualifier, uint32_t name);
     bool names_dependent_entity(TokenIndex first, TokenIndex end) const;
     bool pack_depends(sema::Declared pack_declared) const;
-    OwnedArray<EntityIndex> dependent_members;
+    OwnedArray<sema::Declared> dependent_members;
     RecordChains dependent_members_by_operand;
-    OwnedArray<EntityIndex> dependent_written_types;
+    OwnedArray<sema::Declared> dependent_written_types;
     RecordChains written_types_by_key;
     /* the names of a dependent_written type's tokens that an alias
        template's instantiation bound to a dependent type, with the
@@ -5865,7 +5865,7 @@ class SemanticAnalysis
     AnalysisResult decltype_type(SyntaxRef n, QualifiedType &type);
     AnalysisResult clang_type_transformation(ClangTypeTransformation n,
                                              QualifiedType &type);
-    OwnedArray<EntityIndex> type_transformations;
+    OwnedArray<sema::Declared> type_transformations;
     RecordChains type_transformations_by_operand;
     /* the type decltype(E) denotes for E analysed as m, E unparenthesized
        id-expression or class member access when named; false when the
@@ -10241,7 +10241,7 @@ class SemanticAnalysis
     EntityIndex dependent_value_entity(SyntaxElement written);
     /* those with a structure (expression_structure, their name), chained by
        it */
-    OwnedArray<EntityIndex> dependent_values;
+    OwnedArray<sema::Declared> dependent_values;
     RecordChains dependent_values_by_structure;
     bool dependent_value_rebound(sema::Declared e_declared) const;
     bool distinct_dependent_structures(sema::Declared e_declared,
