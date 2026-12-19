@@ -9315,7 +9315,7 @@ class SemanticAnalysis
            definition is that declaration's, not the pattern's */
         bool explicitly_specialized_member = false;
     };
-    EntityIndex template_lexical_outer(const FunctionTemplate &ft) const;
+    sema::Scope template_lexical_outer(const FunctionTemplate &ft) const;
     RecordTable<FunctionTemplate, TemplateRef> function_templates;
     OwnedArray<uint32_t> written_parameter_names;
     void

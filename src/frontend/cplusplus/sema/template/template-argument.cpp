@@ -512,12 +512,12 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
 /* the scope around a template's own parameters: [temp.friend]/2, a friend
    template of a class is in the lexical scope of the class, whose names (a
    class template's arguments) its parameters see */
-EntityIndex
+sema::Scope
 SemanticAnalysis::template_lexical_outer(const FunctionTemplate &ft) const
 {
     if (ft.friend_class)
-        return index_of(ft.friend_class);
-    return entity_table[ft.entity].enclosing;
+        return ft.friend_class.value();
+    return scope_at(entity_table[ft.entity].enclosing);
 }
 
 AnalysisResult SemanticAnalysis::substituted_parameter_type(
