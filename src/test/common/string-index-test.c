@@ -35,6 +35,7 @@ int main(void)
 			continue;
 		e[n].s = static_cast<char *>(malloc(len + 1));
 		memcpy(e[n].s, buf, len);
+		e[n].s[len] = '\0';	/* the longer lookup includes this byte, absent from every generated name */
 		e[n].n = len;
 		common::string_index_add(&t, e, name_of, n);
 		n++;
@@ -44,7 +45,7 @@ int main(void)
 	for (uint32_t i = 0; i < n; i++)
 		CHECK(common::string_index_find(&t, e, name_of, e[i].s, e[i].n) == i);
 	CHECK(common::string_index_find(&t, e, name_of, "zzzz", 4) == VSTRING_INDEX_NONE);
-	CHECK(common::string_index_find(&t, e, name_of, e[0].s, e[0].n + 1) == VSTRING_INDEX_NONE || e[0].n >= 12);
+	CHECK(common::string_index_find(&t, e, name_of, e[0].s, e[0].n + 1) == VSTRING_INDEX_NONE);
 	common::string_index_free(&t);
 	CHECK(t.count == 0 && t.slot == NULL);
 	for (uint32_t i = 0; i < n; i++)

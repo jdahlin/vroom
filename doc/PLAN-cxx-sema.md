@@ -1,5 +1,7 @@
 # From the C++ syntax tree to code: semantics and lowering
 
+See [the clause-by-clause migration](PLAN-sema-rules.md) for the order of work on existing semantic rules.
+
 Status: in progress; the front end is `src/frontend/cplusplus/` (planned
 2026-11-17).  Continues
 `PLAN-cxx-parse.md` after P9; the conventions of `PLAN-cxx-spec.md` hold
