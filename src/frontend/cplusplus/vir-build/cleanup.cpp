@@ -208,6 +208,8 @@ bool Emitter::stays_inside(size_t i) const
     if (!filtered() && function_cannot_throw(a.entity_table[r.function]))
         return true;
     for (size_t j = 0; j <= i; j++) {
+        if (tries[j].coroutine_catch_all)
+            return true;
         const SemanticNode &n = *tries[j].handlers;
         NodeList items = a.semantics.nodes(
             n.as<SemanticNode::Kind::TryStatement>().handlers_first());
@@ -456,6 +458,10 @@ void Emitter::begin_try(const SemanticNode &handlers)
 bool Emitter::catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses)
 {
     for (size_t i = innermost + 1; i-- > 0;) {
+        if (tries[i].coroutine_catch_all) {
+            clauses.append(0);
+            return true;
+        }
         const SemanticNode &n = *tries[i].handlers;
         NodeList items = a.semantics.nodes(
             n.as<SemanticNode::Kind::TryStatement>().handlers_first());

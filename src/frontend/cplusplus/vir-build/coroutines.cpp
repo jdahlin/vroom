@@ -486,6 +486,11 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
     debug_body = parts.block();
     /* [dcl.fct.def.coroutine]/5: a function-try-block is the body, a try
        statement inside the promise's own */
+    /* /4: the body and the implicit co_return are in a try whose handler
+       catch (...) calls unhandled_exception */
+    bool catches = r.exceptions && rec.unhandled_exception;
+    if (catches)
+        begin_coroutine_try();
     if (parts.handlers())
         begin_try(node(parts.handlers()));
     if (!statement(parts.block()))
@@ -503,6 +508,8 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
             return false;
         b->branch(final_label);
     }
+    if (catches && !end_coroutine_try(rec))
+        return false;
     if (!coroutine_final_suspend(rec))
         return false;
     b->place(dispatch);
@@ -526,6 +533,71 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
                                 (b->frame_bytes() + frame_align - 1) /
                                     frame_align * frame_align,
                                 frame_align, shared_end);
+    return true;
+}
+
+void Emitter::begin_coroutine_try()
+{
+    tries.append({.mark = cleanups.size(),
+                  .first_pad = try_pads.size(),
+                  .handlers = {},
+                  .coroutine_catch_all = true,
+                  .dispatch = b->label(),
+                  .exception = {.address = b->slot(8, 8),
+                                .scalar = Scalar::Ptr,
+                                .align = 8},
+                  .selector = {.address = b->slot(4, 4),
+                               .scalar = Scalar::I32,
+                               .align = 4}});
+}
+
+/* [dcl.fct.def.coroutine]/4: catch (...) { promise.unhandled_exception(); },
+   after which the coroutine goes on to its final suspend point */
+bool Emitter::end_coroutine_try(const SemanticAnalysis::CoroutineRecord &rec)
+{
+    TryScope t = tries.back();
+    if (try_pads.size() == t.first_pad && !t.reached) {
+        tries.resize(tries.size() - 1);
+        return true;
+    }
+    Label done = b->label();
+    if (!b->is_terminated())
+        b->branch(done);
+    for (size_t i = t.first_pad; i < try_pads.size(); i++) {
+        const Pad p = try_pads[i];
+        OwnedArray<uint32_t> clauses;
+        if (!catch_clauses(p.scope, clauses))
+            return false;
+        Value selector;
+        Value exception =
+            b->landing_pad(p.label, clauses.data(), clauses.size(),
+                           p.count || t.mark, selector);
+        if (!run_pad_cleanups(p, true))
+            return false;
+        b->store(t.exception, exception);
+        b->store(t.selector, selector);
+        b->branch(t.dispatch);
+    }
+    try_pads.resize(t.first_pad);
+    tries.resize(tries.size() - 1);
+    cleanups.resize(t.mark);
+    b->place(t.dispatch);
+    Signature begin;
+    begin.parameter(Scalar::Ptr);
+    begin.result(Scalar::Ptr);
+    Value exception = b->load(t.exception);
+    b->call(b->symbol_address(begin_catch_symbol), begin, &exception, 1,
+            Scalar::Ptr, true);
+    {
+        FullExpression whole(*this);
+        if (!discard(rec.unhandled_exception) || !whole.end())
+            return false;
+    }
+    Signature none;
+    b->call(b->symbol_address(end_catch_symbol), none, Scalar::Ptr, false);
+    b->branch(final_label);
+    b->place(done);
+    b->branch(final_label);
     return true;
 }
 

@@ -119,6 +119,10 @@ struct Pad {
 struct TryScope {
     uint32_t mark = 0, first_pad = 0;
     Optional<const SemanticNode &> handlers;
+    /* [dcl.fct.def.coroutine]/4: the try around a coroutine's body, whose
+       handler catch (...) calls the promise's unhandled_exception (no
+       handlers node) */
+    bool coroutine_catch_all = false;
     Label dispatch;
     Place exception, selector;
     /* an inner try's dispatch goes on to this one's */
@@ -1223,6 +1227,8 @@ class Emitter
     /* a coroutine ramp's allocation call: the frame's size, which its first
        argument takes in place of the placeholder */
     Value first_argument_override;
+    void begin_coroutine_try();
+    bool end_coroutine_try(const SemanticAnalysis::CoroutineRecord &rec);
     bool contains_await(SemanticIndex index) const;
     Address await_spill(Value v, Scalar s);
     Value await_reload(const Address &at, Scalar s);
