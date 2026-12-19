@@ -944,7 +944,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (found.unknown)
         return not_supported_because(
             n, "over", "a qualified name whose lookup has an unknown result");
-    EntityIndex e = index_of(found.entity);
+    Optional<sema::Declared> e = found.entity;
     if (is_namespace(declared_or_none(c))) {
         /* [namespace.qual]/3: "if S(X, m) is the empty set, the program is
            ill-formed"; a name not found may be one a declaration analysis
@@ -953,13 +953,13 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
             /* [lex.name]/3: a name spelled __builtin_ is the
                implementation's, declared at global namespace scope as
                [impl.clang] clang does, so ::__builtin_copysignl names it */
-            e = index_of(library_builtin(name));
+            e = library_builtin(name);
         if (!e)
             return not_supported_because(
                 n, "basic.lookup.qual",
                 "a name not found in the nominated namespace");
         m = ExpressionMeaning();
-        return named_entity(t, declared_of(e), m);
+        return named_entity(t, e.value(), m);
     }
     if (!e && name == operator_name(PreprocessingOpOrPunc::Equal))
         /* [class.copy.assign]/2: the implicitly-declared assignment
@@ -976,16 +976,17 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                                    "the class its nested-name-specifier "
                                    "nominates",
                                    "basic.lookup.qual");
-    if (entity_table[e].kind != Entity::Kind::Function ||
-        !entity_table[e].details().next_overload || t == overloaded_callee)
-        used(t, e);
-    if (entity_table[e].kind == Entity::Kind::Enumerator) {
+    const sema::Declared named = e.value();
+    if (named.entity().kind != Entity::Kind::Function ||
+        !named.entity().details().next_overload || t == overloaded_callee)
+        used(t, named);
+    if (named.entity().kind == Entity::Kind::Enumerator) {
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
            has its access in the naming class */
         m = ExpressionMeaning();
-        return enumerator_value(t, enumerator_of(e), m, c.as_class());
+        return enumerator_value(t, enumerator_of(named), m, c.as_class());
     }
-    const Entity &x = entity_table[e];
+    const Entity &x = named.entity();
     if (x.details().member_templates)
         /* [over.over]/1 (named_entity) */
         return not_supported_because(
@@ -997,7 +998,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         return not_supported_because(
             n, "over.over",
             "a qualified overloaded function name without a call");
-    return class_member_value(n, t, declared_of(e), c.to_class(), m);
+    return class_member_value(n, t, named, c.to_class(), m);
 }
 
 /*
