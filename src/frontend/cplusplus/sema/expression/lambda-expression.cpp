@@ -69,7 +69,7 @@ namespace cplusplus
 Optional<SemanticAnalysis::LambdaContext &> SemanticAnalysis::current_lambda()
 {
     if (lambdas.empty() || !function_state.active ||
-        index_of(function_state.function) != lambdas.back().call)
+        function_state.function != lambdas.back().call)
         return none_value;
     return lambdas.back();
 }
@@ -228,6 +228,18 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                               "expr.prim.lambda");
         /* a requires-clause after the parameters: a generic lambda's,
            (lambda_constraint) */
+        /* [dcl.decl]/4: only a templated function's: outside every
+           template ([temp.pre]/8) a non-generic lambda's function call
+           operator is none (a lambda within another is left alone) */
+        if (!template_list && !has_placeholder &&
+            last_element(declarator.elements())
+                .is(SyntaxKind::RequiresClause) &&
+            !instantiation_depth && !instantiating && !template_member_scope &&
+            lambdas.empty())
+            return ill_formed(last_element(declarator.elements()),
+                              "a requires-clause on a declarator that "
+                              "declares no templated function",
+                              "dcl.decl");
         if (!template_list && !has_placeholder &&
             last_element(declarator.elements()).is(SyntaxKind::RequiresClause))
             return not_supported_because(
@@ -262,7 +274,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
 
     /* the closure type, a local class with no name */
     sema::Scope scope = current_scope;
-    EntityIndex member = {};
+    Optional<sema::Field> member;
     /* [abi:closure-types] a closure type in a default member initializer
        belongs to the data member, whose class is its scope */
     uint32_t default_parameter = 0;
@@ -275,12 +287,12 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         !current_lambda() &&
         entity_table[entity_table[default_argument_function.value()].enclosing]
                 .kind == Entity::Kind::ClassType) {
-        EntityIndex outermost = current_scope;
-        while (outermost &&
+        sema::Scope outermost = current_scope;
+        while (!outermost.is_global() &&
                entity_table[outermost].kind == Entity::Kind::BlockScope)
             outermost = entity_table[outermost].enclosing;
         in_default_call =
-            outermost &&
+            !outermost.is_global() &&
             outermost ==
                 entity_table[default_argument_function.value()].enclosing;
     }
@@ -291,14 +303,14 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         default_parameter = default_argument_from_end;
     } else if (initialized_member && !current_lambda()) {
         member = initialized_member;
-        scope = declaring_scope(member);
+        scope = declaring_scope(index_of(member));
     } else if (defining_class && !current_lambda() && !function_state.active) {
         /* [basic.scope.class]: a lambda-expression in a member-specification
            (e.g. a static data member's initializer) is in the class's scope */
         scope = scope_of(defining_class);
     }
     /* the key of the closures kept: the member's, or a deduction's */
-    EntityIndex kept_key = member;
+    ClosureKey kept_key = ClosureKey::of_entity(index_of(member));
     if (!kept_key)
         kept_key = closure_reuse;
     if (kept_key)
@@ -311,7 +323,8 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                 return closure_object(l, again, m);
             }
     const sema::Class c = new_class(0, scope);
-    entity_table.set(entity_table[c], &EntityDetails::closure_variable, member);
+    entity_table.set(entity_table[c], &EntityDetails::closure_variable,
+                     index_of(member));
     entity_table.set(entity_table[c],
                      &EntityDetails::default_argument_parameter,
                      default_parameter);
@@ -323,15 +336,15 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         type_table.of_entity(Type::Kind::ClassType, c), cv_none);
     entity_table.set(entity_table[c], &EntityDetails::lambda, n);
     closure_entities.append(c);
-    EntityIndex closure_owner = deducing_variable;
+    Optional<sema::Variable> closure_owner = deducing_variable;
     if (!closure_owner && initializing_variable &&
         entity_table[initializing_variable].instantiation)
         closure_owner = initializing_variable;
     if (!function_state.active && closure_owner &&
-        (entity_table[closure_owner].inline_ ||
-         entity_table[closure_owner].instantiation))
+        (entity_table[*closure_owner].inline_ ||
+         entity_table[*closure_owner].instantiation))
         entity_table.set(entity_table[c], &EntityDetails::closure_variable,
-                         closure_owner);
+                         index_of(closure_owner));
     entity_table[c].defined = true;
     entity_table[c].first_member = class_members.size();
     entity_table.set(entity_table[c], &EntityDetails::first_base,
@@ -517,7 +530,7 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     if (l.enclosing_function) {
         BlockFunction b;
         b.call = f;
-        b.outer = index_of(l.enclosing_function);
+        b.outer = l.enclosing_function.value();
         block_functions.append(b);
     }
     /* ([dcl.fct.default]/3: the parameters' default arguments, as a
@@ -858,13 +871,13 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     saved.in_condition = in_condition;
     declaration_deduced = QualifiedType();
     placeholder_group = false;
-    deducing_variable = 0;
+    deducing_variable = {};
     in_condition = false;
     saved.declarator = save_function_declarator();
     function_parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(parameters);
     function_empty_pack = l.empty_pack;
-    last_declared = l.call;
+    last_declared = as_declared(l.call);
     lambdas.append(l);
     /* [temp.deduct]/9: "A lambda-expression appearing in a function type or
        a template parameter is not considered part of the immediate context
@@ -1009,7 +1022,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     record.declarator = n;
     record.default_arguments = defaults;
     record_written_parameter_names(record, call_parameters);
-    EntityIndex t = record.entity;
+    const sema::Declared t = declared_of(record.entity);
     entity_table[t].type = type;
     entity_table[t].defined = true;
     entity_table[t].linkage_of_name = c.linkage_of_name();
@@ -1024,7 +1037,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     entity_table.set(entity_table[t], &EntityDetails::implemented,
                      PreprocessingOpOrPunc::LeftParenthesis);
     hold_template_name(record, call_name, c);
-    entity_table.set(entity_table[c], &EntityDetails::call_operator, t);
+    entity_table.set(entity_table[c], &EntityDetails::call_operator, t.index());
     OwnedArray<CaptureRecord> captures;
     for (size_t i = l.first_capture; i < lambda_captures.size(); i++)
         captures.append(lambda_captures[i]);
@@ -1099,11 +1112,11 @@ SemanticAnalysis::lambda_specialization(SyntaxRef n, bool body,
             declarator = x;
     LambdaContext l;
     l.at = n;
-    EntityIndex around = entity_table[current_scope].enclosing;
+    sema::Scope around = entity_table[current_scope].enclosing;
     while (entity_table[around].kind != Entity::Kind::ClassType)
         around = entity_table[around].enclosing;
-    l.closure = class_of(around);
-    l.call = index_of(specialization);
+    l.closure = around.to_class();
+    l.call = specialization;
     l.first_capture = lambda_captures.size();
     /* the closure's captures, made where the lambda-expression is */
     uint32_t made = 0;

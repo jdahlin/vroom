@@ -63,7 +63,7 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
     if (n.kind == SemanticNode::Kind::Zero) {
         /* (a dynamic class's zero value is not zero bits: its table pointer) */
         if (r.kind == Type::Kind::ClassType)
-            return !analysis.dynamic_of(r.entity);
+            return !analysis.dynamic_of(analysis.class_of(r.entity));
         return r.kind == Type::Kind::Fundamental ||
                r.kind == Type::Kind::Enumeration ||
                r.kind == Type::Kind::Pointer ||
@@ -119,7 +119,8 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
             /* the active member's value alone, the rest of the bytes zero */
             if (n.as<SemanticNode::Kind::InitializerList>().elements_count() >
                     1 ||
-                analysis.dynamic_of(r.entity) || x.details().base_count)
+                analysis.dynamic_of(analysis.class_of(r.entity)) ||
+                x.details().base_count)
                 return false;
             if (!n.as<SemanticNode::Kind::InitializerList>().elements_count())
                 return true;
@@ -151,12 +152,13 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
         /* [basic.start.static]/2, [abi:class-types]: a constant dynamic
            object's table pointer is part of its value: the address point,
            in the complete object's table, of the group at this subobject */
-        Optional<const DynamicClass &> dynamic = analysis.dynamic_of(r.entity);
+        Optional<const DynamicClass &> dynamic =
+            analysis.dynamic_of(analysis.class_of(r.entity));
         if (dynamic && !dynamic->primary_base) {
             if (analysis.entity_table[complete].details().virtual_base_count)
                 return false;
             Optional<const DynamicClass &> whole =
-                analysis.dynamic_of(complete);
+                analysis.dynamic_of(analysis.class_of(complete));
             uint32_t group = 0;
             while (group < whole->group_count &&
                    analysis.vtable_groups[whole->first_group + group].offset !=
@@ -165,8 +167,8 @@ bool ConstantData::bytes_of(SemanticIndex index, QualifiedType object,
             if (group == whole->group_count)
                 return false;
             TableSpec t;
-            t.k = complete;
-            t.layout = complete;
+            t.k = analysis.class_of(complete);
+            t.layout = t.k;
             TableShape sh;
             vtable_layout.table_shape(t, sh);
             relocations.append(
@@ -701,7 +703,8 @@ bool ConstantData::null_member_pointers(QualifiedType t, uint64_t base,
     const Entity &x = analysis.entity_table[r.entity];
     if (x.details().virtual_base_count)
         return false;
-    for (sema::Field member : analysis.members_of(x)) {
+    const sema::Class walked_class = analysis.class_of(r.entity);
+    for (sema::Field member : walked_class.members()) {
         const Entity &m = analysis.entity_table[member];
         if (m.bit_field)
             continue;

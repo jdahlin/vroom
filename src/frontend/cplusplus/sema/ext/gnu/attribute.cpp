@@ -103,6 +103,24 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        to be emitted as a weak symbol rather than a global." */
     {.name = "weak", .flag = GnuFlag::Weak},
     {.name = "weak_import", .flag = GnuFlag::WeakImport},
+    /* "weakref ("target"): The weakref attribute marks a declaration as a
+       weak reference.  Without arguments, it should be accompanied by an
+       alias attribute naming the target symbol."  "alias ("target"): The
+       alias attribute causes the declaration to be emitted as an alias for
+       another symbol" (arguments taken below) */
+    {.name = "weakref",
+     .flag = GnuFlag::WeakRef,
+     .subjects = AttributeSubject::Function | AttributeSubject::Variable},
+    {.name = "alias",
+     .flag = GnuFlag::Alias,
+     .subjects = AttributeSubject::Function | AttributeSubject::Variable},
+    /* clang: "internal_linkage changes the linkage type of the declaration
+       to internal.  This is similar to C-style static, but can be used on
+       classes and class methods" */
+    {.name = "internal_linkage",
+     .flag = GnuFlag::InternalLinkage,
+     .subjects = AttributeSubject::Function | AttributeSubject::Variable |
+                 AttributeSubject::Class},
     /* "used: This attribute, attached to a function, means that code must
        be emitted for the function even if it appears that the function is
        not referenced." */
@@ -990,6 +1008,33 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             g.gnu_priority = static_cast<uint32_t>(priority);
             continue;
         }
+        /* clang: "'internal_linkage' attribute takes no arguments" */
+        if (rule->flag == GnuFlag::InternalLinkage && count > 3)
+            return ill_formed(at,
+                              "an internal_linkage attribute takes no "
+                              "arguments",
+                              "ext.gnu");
+        if (rule->flag == GnuFlag::WeakRef || rule->flag == GnuFlag::Alias) {
+            /* weakref alone, or weakref or alias with one string literal,
+               the target's name ([impl.clang] "expected string literal as
+               argument of 'weakref' attribute") */
+            const bool string =
+                count == 4 && argument.is_token() &&
+                tokens[argument.token()].literal == LiteralKind::StringLiteral;
+            if (count == 4 && !string)
+                return ill_formed(at,
+                                  "the argument of a weakref or alias "
+                                  "attribute shall be a string literal",
+                                  "ext.gnu");
+            if (count != 4 && (count > 1 || rule->flag == GnuFlag::Alias))
+                return not_supported_because(
+                    at, "ext.gnu",
+                    "a weakref or alias attribute of an unrecognized form");
+            g.gnu_flags |= rule->flag;
+            if (string)
+                g.gnu_flags |= GnuFlag::Alias;
+            continue;
+        }
         if (rule->flag == GnuFlag::Cleanup) {
             VTRY(r, gnu_cleanup_function(at, a, count, g));
             continue;
@@ -1124,6 +1169,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                 at, "ext.gnu",
                 "a property attribute without get=NAME or put=NAME alone");
         if (count > 1 && rule->flag && rule->flag != GnuFlag::MsProperty &&
+            !(rule->flag == GnuFlag::InternalLinkage && count == 3) &&
             rule->flag != GnuFlag::PassObjectSize)
             return not_supported_because(at, "ext.gnu",
                                          "an argument on a GNU attribute that "
@@ -1239,7 +1285,7 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
     if (set.size() != 1)
         return not_supported_because(
             at, "ext.gnu", "a cleanup attribute naming an overloaded function");
-    g.gnu_cleanup = index_of(found.entity);
+    g.gnu_cleanup = as_function(index_of(found.entity));
     g.gnu_flags |= GnuFlag::Cleanup;
     return AnalysisResult::WellFormed;
 }
@@ -1530,9 +1576,9 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
         SemanticIndex named =
             semantics[m.node].as<SemanticNode::Kind::Call>().callee();
         if (named && semantics[named].kind == SemanticNode::Kind::Entity &&
-            entity_table[semantics[named].entity_a()].kind ==
+            semantics[named].declared_a().entity().kind ==
                 Entity::Kind::Function &&
-            !entity_table[semantics[named].entity_a()].nonstatic_member) {
+            !semantics[named].declared_a().entity().nonstatic_member) {
             term.kind = EnableIfTerm::Kind::Call;
             callee.kind = EnableIfTerm::Kind::External;
             callee.entity = semantics[named].entity_a();
@@ -1670,7 +1716,8 @@ SemanticAnalysis::refuse_unapplied_attributes(SyntaxRef at,
         GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Weak |
         GnuFlag::Used | GnuFlag::Section | GnuFlag::Packed | GnuFlag::Aligned |
         GnuFlag::Mode | GnuFlag::VectorSize | GnuFlag::Constructor |
-        GnuFlag::Destructor | GnuFlag::Cleanup | GnuFlag::WeakImport;
+        GnuFlag::Destructor | GnuFlag::Cleanup | GnuFlag::WeakImport |
+        GnuFlag::WeakRef | GnuFlag::Alias;
     if (g.gnu_flags.any(unapplied) || g.section || g.aligned)
         return not_supported_because(
             at, "ext.gnu",

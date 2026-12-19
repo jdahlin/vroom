@@ -7,12 +7,10 @@ namespace cplusplus
 
 /* ---- virtual bases ([class.mi]/4) ---------------------------------- */
 
-uint64_t VtableLayout::virtual_base_offset(EntityIndex layout,
-                                           EntityIndex v) const
+uint64_t VtableLayout::virtual_base_offset(sema::Class layout,
+                                           sema::Class v) const
 {
-    return analysis
-        .entity_table[analysis.virtual_base_of(analysis.class_of(layout),
-                                               analysis.class_of(v))]
+    return analysis.entity_table[analysis.virtual_base_of(layout, v).value()]
         .details()
         .offset;
 }
@@ -20,9 +18,9 @@ uint64_t VtableLayout::virtual_base_offset(EntityIndex layout,
 uint32_t VtableLayout::group_count(const TableSpec &t) const
 {
     uint32_t count = analysis.dynamic_of(t.k)->group_count;
-    EntityIndex a = primary_virtual_class(t.k);
+    Optional<sema::Class> a = primary_virtual_class(t.k);
     if (t.construction && a &&
-        virtual_base_offset(t.layout, a) != t.base_offset)
+        virtual_base_offset(t.layout, a.value()) != t.base_offset)
         count++;
     return count;
 }
@@ -34,7 +32,7 @@ VtableGroup VtableLayout::group(const TableSpec &t, uint32_t g) const
         return analysis.vtable_groups[d->first_group + g];
     /* the primary virtual base's functions, as k overrides them (the
        first slots of k's primary table) */
-    EntityIndex a = primary_virtual_class(t.k);
+    sema::Class a = primary_virtual_class(t.k).value();
     VtableGroup lost = analysis.vtable_groups[d->first_group];
     lost.slot_count = analysis.dynamic_of(a)->slot_count;
     lost.subobject_class = a;
@@ -49,7 +47,7 @@ int64_t VtableLayout::group_location(const TableSpec &t, uint32_t group) const
     if (!g.in_virtual_base)
         return static_cast<int64_t>(g.offset);
     return static_cast<int64_t>(
-               virtual_base_offset(t.layout, g.in_virtual_base) +
+               virtual_base_offset(t.layout, g.in_virtual_base.value()) +
                g.offset_in_virtual) -
            static_cast<int64_t>(t.base_offset);
 }
@@ -62,9 +60,7 @@ bool VtableLayout::group_included(const TableSpec &t, uint32_t group) const
     if (!t.construction || !group)
         return true;
     const VtableGroup g = this->group(t, group);
-    return g.in_virtual_base || analysis.entity_table[g.subobject_class]
-                                    .details()
-                                    .virtual_base_count;
+    return g.in_virtual_base || g.subobject_class.value().has_virtual_bases();
 }
 
 /*
@@ -85,44 +81,48 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
 {
     const VtableGroup g = this->group(t, group);
     int64_t at = group_location(t, group);
-    Optional<const DynamicClass &> sd = analysis.dynamic_of(g.subobject_class);
+    Optional<const DynamicClass &> sd =
+        analysis.dynamic_of(g.subobject_class.value());
     /* [abi:vtable-components]: in the primary virtual table of a class
        whose primary base chain ends in a virtual base A, A's own entries
        (its vbase offsets, then its vcall offsets) are nearest the address
        point, "the vcall and vbase offsets added by the derived class all
        come before" them.  (A table of a virtual base whose own primary
        base is virtual is not laid out: unknown) */
-    EntityIndex primary_virtual = primary_virtual_class(g.subobject_class);
+    Optional<sema::Class> primary_virtual =
+        primary_virtual_class(g.subobject_class.value());
     if (primary_virtual && g.in_virtual_base) {
         unknown = true;
         primary_virtual = {};
     }
     uint32_t shared = 0;
     if (primary_virtual)
-        shared = analysis.dynamic_of(primary_virtual)->vbase_entry_count;
+        shared =
+            analysis.dynamic_of(primary_virtual.value())->vbase_entry_count;
     auto primary_vcalls = [&]() {
         OwnedArray<VcallEntry> entries;
-        vcall_functions(primary_virtual, entries);
+        vcall_functions(primary_virtual.value(), entries);
         for (const VcallEntry &e : entries) {
             if (e.group) {
                 unknown = true;
                 out.append(0);
                 continue;
             }
-            EntityIndex f = analysis.vtable_slots[g.first_slot + e.slot];
+            sema::Function f = analysis.vtable_slots[g.first_slot + e.slot];
             /* not overridden: the virtual base itself, which may be
                one of several subobjects of its class */
-            if (f == analysis.vtable_slots[analysis.dynamic_of(primary_virtual)
-                                               ->first_slot +
-                                           e.slot]) {
-                out.append(static_cast<int64_t>(
-                               virtual_base_offset(t.layout, primary_virtual)) -
+            if (f ==
+                analysis.vtable_slots
+                    [analysis.dynamic_of(primary_virtual.value())->first_slot +
+                     e.slot]) {
+                out.append(static_cast<int64_t>(virtual_base_offset(
+                               t.layout, primary_virtual.value())) -
                            static_cast<int64_t>(t.base_offset) - at);
                 continue;
             }
             int64_t location = 0;
-            if (!subobject_location(t, analysis.entity_table[f].enclosing,
-                                    location))
+            if (!subobject_location(
+                    t, analysis.entity_table[f].enclosing.to_class(), location))
                 unknown = true;
             out.append(location - at);
         }
@@ -131,7 +131,7 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
              sd->first_vbase_entry, sd->vbase_entry_count))) {
         if (primary_virtual && i == shared)
             primary_vcalls();
-        EntityIndex v = entry;
+        sema::Class v = entry;
         out.append(static_cast<int64_t>(virtual_base_offset(t.layout, v)) -
                    static_cast<int64_t>(t.base_offset) - at);
     }
@@ -139,13 +139,14 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
         primary_vcalls();
     /* the primary table of a virtual base: in the layout's table, or the
        construction table of a virtual base */
-    EntityIndex virtual_class = {};
+    Optional<sema::Class> virtual_base;
     if (g.virtual_primary)
-        virtual_class = g.in_virtual_base;
+        virtual_base = g.in_virtual_base;
     else if (!group && t.is_virtual)
-        virtual_class = t.k;
-    if (!virtual_class)
+        virtual_base = t.k;
+    if (!virtual_base)
         return;
+    const sema::Class virtual_class = virtual_base.value();
     Optional<const DynamicClass &> vd = analysis.dynamic_of(virtual_class);
     Optional<const DynamicClass &> kd = analysis.dynamic_of(t.k);
     OwnedArray<VcallEntry> entries;
@@ -172,14 +173,14 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
             out.append(own);
             continue;
         }
-        if (!subobject_location(t, analysis.entity_table[f].enclosing,
-                                location))
+        if (!subobject_location(
+                t, analysis.entity_table[f].enclosing.to_class(), location))
             unknown = true;
         out.append(location - at);
     }
 }
 
-void VtableLayout::vcall_functions(EntityIndex v,
+void VtableLayout::vcall_functions(sema::Class v,
                                    OwnedArray<VcallEntry> &out) const
 {
     Optional<const DynamicClass &> vd = analysis.dynamic_of(v);
@@ -188,7 +189,7 @@ void VtableLayout::vcall_functions(EntityIndex v,
         if (vg.in_virtual_base)
             continue;
         for (uint32_t k = 0; k < vg.slot_count; k++) {
-            EntityIndex f = analysis.vtable_slots[vg.first_slot + k];
+            sema::Function f = analysis.vtable_slots[vg.first_slot + k];
             bool repeated = false;
             for (const VcallEntry &e : out)
                 repeated =
@@ -209,7 +210,8 @@ void VtableLayout::vcall_functions(EntityIndex v,
 EntityIndex VtableLayout::virtual_slot_own(const VtableGroup &g,
                                            uint32_t i) const
 {
-    Optional<const DynamicClass &> vd = analysis.dynamic_of(g.in_virtual_base);
+    Optional<const DynamicClass &> vd =
+        analysis.dynamic_of(g.in_virtual_base.value());
     for (uint32_t h = 0; vd && h < vd->group_count; h++) {
         const VtableGroup &vg = analysis.vtable_groups[vd->first_group + h];
         if (!vg.in_virtual_base && vg.offset == g.offset_in_virtual &&
@@ -221,21 +223,20 @@ EntityIndex VtableLayout::virtual_slot_own(const VtableGroup &g,
 
 /* the virtual base that ends k's primary base chain, whose virtual table
    pointer the chain's classes share ([abi:class-types] I); 0 if none */
-EntityIndex VtableLayout::primary_virtual_class(EntityIndex k) const
+Optional<sema::Class> VtableLayout::primary_virtual_class(sema::Class k) const
 {
     for (;;) {
         Optional<const DynamicClass &> d = analysis.dynamic_of(k);
         if (!d || !d->primary_base)
-            return EntityIndex{};
-        EntityIndex b =
-            record(analysis.entity_table[d->primary_base].type).entity;
+            return {};
+        sema::Class b = analysis.base_class_of(d->primary_base);
         if (d->primary_is_virtual)
             return b;
         k = b;
     }
 }
 
-uint32_t VtableLayout::vbase_offset_index(EntityIndex k, EntityIndex v) const
+uint32_t VtableLayout::vbase_offset_index(sema::Class k, sema::Class v) const
 {
     Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     uint32_t index = 0;
@@ -247,10 +248,10 @@ uint32_t VtableLayout::vbase_offset_index(EntityIndex k, EntityIndex v) const
     /* the vcall offsets of a primary virtual base lie between its own
        vbase offsets and those of the classes deriving from it */
     uint32_t vcalls = 0;
-    EntityIndex a = primary_virtual_class(k);
-    if (a && analysis.dynamic_of(a)->vbase_entry_count <= index) {
+    Optional<sema::Class> a = primary_virtual_class(k);
+    if (a && analysis.dynamic_of(a.value())->vbase_entry_count <= index) {
         OwnedArray<VcallEntry> entries;
-        vcall_functions(a, entries);
+        vcall_functions(a.value(), entries);
         vcalls = entries.size();
     }
     return 3 + index + vcalls;
@@ -263,20 +264,21 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
         /* the primary table of a class whose primary chain ends in a
            virtual base A: A's functions called through it find their
            overriders by A's vcall offsets, after A's vbase offsets */
-        EntityIndex a = primary_virtual_class(g.subobject_class);
+        Optional<sema::Class> a =
+            primary_virtual_class(g.subobject_class.value());
         /* (the table of a secondary base is the derived class's own: A is
            at a fixed place in it, a non-virtual adjustment is all that
            clang's thunk makes) */
         if (!a || g.offset)
             return 0;
-        Optional<const DynamicClass &> ad = analysis.dynamic_of(a);
+        Optional<const DynamicClass &> ad = analysis.dynamic_of(a.value());
         if (i >= ad->slot_count)
             return 0;
-        EntityIndex own = analysis.vtable_slots[ad->first_slot + i];
+        sema::Function own = analysis.vtable_slots[ad->first_slot + i];
         if (own == analysis.vtable_slots[g.first_slot + i])
             return 0;
         OwnedArray<VcallEntry> entries;
-        vcall_functions(a, entries);
+        vcall_functions(a.value(), entries);
         for (uint32_t j = 0; j < entries.size(); j++)
             if (entries[j].f == own ||
                 analysis.overrides_function(analysis.function_of(own),
@@ -291,8 +293,9 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
     if (!own || own == analysis.vtable_slots[g.first_slot + i])
         return 0;
     OwnedArray<VcallEntry> entries;
-    vcall_functions(g.in_virtual_base, entries);
-    Optional<const DynamicClass &> sd = analysis.dynamic_of(g.subobject_class);
+    vcall_functions(g.in_virtual_base.value(), entries);
+    Optional<const DynamicClass &> sd =
+        analysis.dynamic_of(g.subobject_class.value());
     for (uint32_t j = 0; j < entries.size(); j++)
         if (entries[j].f == own ||
             analysis.overrides_function(analysis.function_of(own),
@@ -304,10 +307,10 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
 
 /* f is t.k, one of its virtual bases, a non-virtual base of it or of
    one of its virtual bases (one such subobject) */
-bool VtableLayout::subobject_location(const TableSpec &t, EntityIndex f,
+bool VtableLayout::subobject_location(const TableSpec &t, sema::Class f,
                                       int64_t &out) const
 {
-    const sema::Class k = analysis.class_of(t.k), to = analysis.class_of(f);
+    const sema::Class k = t.k, to = f;
     auto nonvirtual = [&](sema::Class from, int64_t at) {
         while (from != to) {
             sema::Field step = analysis.nonvirtual_step(from, to).value();
@@ -329,7 +332,7 @@ bool VtableLayout::subobject_location(const TableSpec &t, EntityIndex f,
             continue;
         found++;
         out = nonvirtual(
-            w, static_cast<int64_t>(virtual_base_offset(t.layout, w.index())) -
+            w, static_cast<int64_t>(virtual_base_offset(t.layout, w)) -
                    static_cast<int64_t>(t.base_offset));
     }
     return found == 1;
@@ -379,7 +382,7 @@ uint32_t VtableLayout::table_length(const TableSpec &t) const
  * preorder, construct a sub-VTT".  The tables a sub-VTT's entries point
  * into are construction virtual tables, as clang's VTTBuilder makes them.
  */
-void VtableLayout::vtt_of(EntityIndex k, VttLayout &out) const
+void VtableLayout::vtt_of(sema::Class k, VttLayout &out) const
 {
     out.k = k;
     out.tables.clear();
@@ -388,11 +391,10 @@ void VtableLayout::vtt_of(EntityIndex k, VttLayout &out) const
     vtt_tables(out, k, 0, false);
 }
 
-void VtableLayout::vtt_tables(VttLayout &out, EntityIndex b, uint64_t at,
+void VtableLayout::vtt_tables(VttLayout &out, sema::Class b, uint64_t at,
                               bool is_virtual) const
 {
-    const Entity &x = analysis.entity_table[b];
-    if (!x.details().virtual_base_count)
+    if (!b.has_virtual_bases())
         return;
     if (b != out.k) {
         SubVtt sub;
@@ -410,13 +412,13 @@ void VtableLayout::vtt_tables(VttLayout &out, EntityIndex b, uint64_t at,
     spec.is_virtual = is_virtual;
     out.tables.append(spec);
     vtt_pointer(out, at, table);
-    for (sema::Base base_index : analysis.bases_of(x)) {
+    for (sema::Base base_index : b.bases()) {
         const Entity &base = analysis.entity_table[base_index];
         if (!base.virtual_base)
-            vtt_tables(out, record(base.type).entity,
-                       at + base.details().offset, false);
+            vtt_tables(out, base_index.cls(), at + base.details().offset,
+                       false);
     }
-    OwnedArray<EntityIndex> seen;
+    OwnedArray<sema::Class> seen;
     vtt_secondary_pointers(out, b, at, false, table, seen);
     if (b == out.k) {
         seen.clear();
@@ -442,19 +444,18 @@ void VtableLayout::vtt_pointer(VttLayout &out, uint64_t at,
         }
 }
 
-void VtableLayout::vtt_secondary_pointers(VttLayout &out, EntityIndex b,
+void VtableLayout::vtt_secondary_pointers(VttLayout &out, sema::Class b,
                                           uint64_t at, bool morally_virtual,
                                           uint32_t table,
-                                          OwnedArray<EntityIndex> &seen) const
+                                          OwnedArray<sema::Class> &seen) const
 {
-    const Entity &x = analysis.entity_table[b];
-    if (!x.details().virtual_base_count && !morally_virtual)
+    if (!b.has_virtual_bases() && !morally_virtual)
         return;
     Optional<const DynamicClass &> d = analysis.dynamic_of(b);
-    for (sema::Base specifier : analysis.bases_of(x)) {
+    for (sema::Base specifier : b.bases()) {
         const Entity &base = analysis.entity_table[specifier];
-        EntityIndex of = record(base.type).entity;
-        if (!analysis.entity_table[of].details().dynamic)
+        sema::Class of = specifier.cls();
+        if (!of.dynamic())
             continue;
         bool base_morally_virtual = morally_virtual, nonvirtual_primary = false;
         uint64_t base_at = 0;
@@ -468,32 +469,30 @@ void VtableLayout::vtt_secondary_pointers(VttLayout &out, EntityIndex b,
             nonvirtual_primary = d && d->primary_base == specifier;
         }
         if (!nonvirtual_primary &&
-            (analysis.entity_table[of].details().virtual_base_count ||
-             base_morally_virtual))
+            (of.has_virtual_bases() || base_morally_virtual))
             vtt_pointer(out, base_at, table);
         vtt_secondary_pointers(out, of, base_at, base_morally_virtual, table,
                                seen);
     }
 }
 
-void VtableLayout::vtt_virtual(VttLayout &out, EntityIndex b,
-                               OwnedArray<EntityIndex> &seen) const
+void VtableLayout::vtt_virtual(VttLayout &out, sema::Class b,
+                               OwnedArray<sema::Class> &seen) const
 {
-    const Entity &x = analysis.entity_table[b];
-    for (sema::Base base_index : analysis.bases_of(x)) {
+    for (sema::Base base_index : b.bases()) {
         const Entity &base = analysis.entity_table[base_index];
-        EntityIndex of = record(base.type).entity;
+        sema::Class of = base_index.cls();
         if (base.virtual_base) {
             if (!first_time(seen, of))
                 continue;
             vtt_tables(out, of, virtual_base_offset(out.k, of), true);
         }
-        if (analysis.entity_table[of].details().virtual_base_count)
+        if (of.has_virtual_bases())
             vtt_virtual(out, of, seen);
     }
 }
 
-uint32_t VtableLayout::primary_virtual_vtt_index(EntityIndex k) const
+uint32_t VtableLayout::primary_virtual_vtt_index(sema::Class k) const
 {
     if (!primary_virtual_class(k))
         return UINT32_MAX;
@@ -506,7 +505,7 @@ uint32_t VtableLayout::primary_virtual_vtt_index(EntityIndex k) const
     return UINT32_MAX;
 }
 
-uint32_t VtableLayout::sub_vtt_index(EntityIndex k, EntityIndex b,
+uint32_t VtableLayout::sub_vtt_index(sema::Class k, sema::Class b,
                                      uint64_t offset) const
 {
     VttLayout layout;

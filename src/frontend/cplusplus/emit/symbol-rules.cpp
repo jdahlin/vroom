@@ -5,7 +5,7 @@
 namespace cplusplus
 {
 
-SymbolRefusal symbol_refusal_early(EntityIndex e, bool declaring, bool made)
+SymbolRefusal symbol_refusal_early(sema::Declared e, bool declaring, bool made)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
@@ -20,7 +20,7 @@ SymbolRefusal symbol_refusal_early(EntityIndex e, bool declaring, bool made)
     return SymbolRefusal::None;
 }
 
-SymbolRefusal symbol_refusal_entity(EntityIndex e)
+SymbolRefusal symbol_refusal_entity(sema::Declared e)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
@@ -33,7 +33,7 @@ SymbolRefusal symbol_refusal_entity(EntityIndex e)
     return SymbolRefusal::None;
 }
 
-bool structor_with_virtual_bases(EntityIndex e)
+bool structor_with_virtual_bases(sema::Declared e)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
@@ -41,7 +41,7 @@ bool structor_with_virtual_bases(EntityIndex e)
            analysis.entity_table[x.enclosing].details().virtual_base_count;
 }
 
-int structor_variant_used(EntityIndex e, int variant, bool aliases)
+int structor_variant_used(sema::Declared e, int variant, bool aliases)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
@@ -61,8 +61,8 @@ bool has_mutable_subobject(QualifiedType type)
     const Type &t = analysis.type_table[object.unqualified()];
     if (t.kind != Type::Kind::ClassType)
         return false;
-    for (sema::Field member :
-         analysis.members_of(analysis.entity_table[t.entity])) {
+    const sema::Class walked_class = analysis.class_of(t.entity);
+    for (sema::Field member : walked_class.members()) {
         const Entity &m = analysis.entity_table[member];
         if (m.mutable_member || has_mutable_subobject(m.type))
             return true;
@@ -72,7 +72,7 @@ bool has_mutable_subobject(QualifiedType type)
 
 /* a static-storage variable with a definition whose type is const (an
    array's const is its elements') */
-bool symbol_object_const(EntityIndex e)
+bool symbol_object_const(sema::Declared e)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
@@ -90,7 +90,7 @@ bool symbol_object_const(EntityIndex e)
    runs, [class.dtor]/5: "const and volatile semantics are not applied on
    an object under destruction"; nor is an object with a mutable
    subobject, [dcl.stc]/8 */
-bool symbol_object_written(EntityIndex e, bool constant_initializer)
+bool symbol_object_written(sema::Declared e, bool constant_initializer)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     QualifiedType element;

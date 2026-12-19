@@ -102,7 +102,7 @@ inline QualifiedType Base::type() const
 }
 inline Base BaseSteps::value(const Source &s, Position p)
 {
-    return {sema::indexed, s.class_bases[p]};
+    return s.class_bases[p];
 }
 inline Base VirtualBaseSteps::value(const Source &s, Position p)
 {
@@ -135,7 +135,7 @@ inline bool Class::is_lambda() const
 }
 inline Optional<const DynamicClass &> Class::dynamic_record() const
 {
-    return current_analysis().dynamic_of(id);
+    return current_analysis().dynamic_of(*this);
 }
 inline Field MemberSteps::value(const Source &s, Position p)
 {
@@ -144,7 +144,8 @@ inline Field MemberSteps::value(const Source &s, Position p)
 inline MemberRun Class::members() const
 {
     const SemanticAnalysis &analysis = current_analysis();
-    return analysis.members_of(analysis.entity_table[id]);
+    const Entity &x = analysis.entity_table[id];
+    return {analysis, x.first_member, x.first_member + x.member_count};
 }
 
 inline Field DataMemberSteps::value(const Source &s, Position p)
@@ -243,6 +244,31 @@ inline DirectSubobjects Class::direct_subobjects() const
 
 namespace cplusplus
 {
+inline sema::Declared SemanticNode::declared_a() const
+{
+    return sema::current_analysis().declared_of(entity_a());
+}
+inline sema::Declared SemanticNode::declared_b() const
+{
+    return sema::current_analysis().declared_of(entity_b());
+}
+inline sema::Variable SemanticNode::variable_a() const
+{
+    return sema::current_analysis().variable_of(entity_a());
+}
+inline sema::Function SemanticNode::function_a() const
+{
+    return sema::current_analysis().function_of(entity_a());
+}
+inline sema::Function SemanticNode::function_b() const
+{
+    return sema::current_analysis().function_of(entity_b());
+}
+
+inline sema::Declared OverloadSteps::value(const Source &, Position at)
+{
+    return sema::current_analysis().declared_of(at);
+}
 
 inline ConstructorChain SemanticAnalysis::constructors_of(const Entity &x) const
 {
@@ -252,22 +278,12 @@ inline ConstructorChain SemanticAnalysis::constructors_of(sema::Class c) const
 {
     return constructors_of(entity_table[c]);
 }
-inline MemberRun SemanticAnalysis::members_of(const Entity &x) const
+
+inline ConstructorChain
+SemanticAnalysis::uncalled_constructors_of(sema::Class c) const
 {
-    return {*this, x.first_member, x.first_member + x.member_count};
-}
-inline MemberRun SemanticAnalysis::members_of(sema::Class c) const
-{
-    return members_of(entity_table[c]);
-}
-inline BaseRun SemanticAnalysis::bases_of(const Entity &x) const
-{
-    const EntityDetails &d = x.details();
-    return {*this, d.first_base, d.first_base + d.base_count};
-}
-inline BaseRun SemanticAnalysis::bases_of(sema::Class c) const
-{
-    return bases_of(entity_table[c]);
+    return {*this, entity_table[c].details().first_uncalled_constructor,
+            EntityIndex{}};
 }
 
 inline Optional<sema::Class> SemanticAnalysis::as_class(EntityIndex e) const
@@ -330,6 +346,10 @@ inline sema::Class sema::Declared::to_class() const
 inline Optional<sema::Class> sema::Declared::as_class() const
 {
     return current_analysis().as_class(index());
+}
+inline sema::Declared sema::Scope::declared() const
+{
+    return current_analysis().declared_of(index());
 }
 inline sema::Class sema::Scope::to_class() const
 {

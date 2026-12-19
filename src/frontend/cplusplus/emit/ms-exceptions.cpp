@@ -140,7 +140,8 @@ static void ms_bases(const SemanticAnalysis &analysis, EntityIndex k,
                      uint64_t at, OwnedArray<EntityIndex> &classes,
                      OwnedArray<uint64_t> &offsets)
 {
-    for (sema::Base specifier : analysis.bases_of(analysis.entity_table[k])) {
+    const sema::Class thrown = analysis.class_of(k);
+    for (sema::Base specifier : thrown.bases()) {
         const Entity &b = analysis.entity_table[specifier];
         if (b.virtual_base || b.access != Access::Public)
             continue; /* a handler for a private base does not take the exception */
@@ -265,13 +266,14 @@ uint32_t CEmitter::ms_throw_info(QualifiedType object, TokenIndex at,
                 return fail("a thrown class whose copy constructor is not "
                             "known on the Microsoft ABI",
                             at);
-            copy_symbol = special_callee(copy, at);
+            copy_symbol = special_callee(analysis.declared_of(copy), at);
             if (!copy_symbol)
                 return 0;
         }
-        EntityIndex destructor = element_destructor(object, element);
+        Optional<sema::Function> destructor =
+            element_destructor(object, element);
         if (destructor) {
-            destructor_symbol = special_callee(destructor, at);
+            destructor_symbol = special_callee(destructor.value(), at);
             if (!destructor_symbol)
                 return 0;
         }
@@ -283,7 +285,7 @@ uint32_t CEmitter::ms_throw_info(QualifiedType object, TokenIndex at,
         if (pointee.kind == Type::Kind::Function)
             return fail("a thrown function pointer on the Microsoft ABI", at);
         if (pointee.kind == Type::Kind::ClassType && pointee.entity &&
-            !analysis.bases_of(analysis.entity_table[pointee.entity]).empty())
+            !analysis.class_of(pointee.entity).bases().empty())
             return fail("a thrown pointer to a class with bases on the "
                         "Microsoft ABI",
                         at);

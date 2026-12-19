@@ -84,7 +84,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
         entity_table[v].linkage_of_name = binding_storage;
     InitializedValue value;
     AnalysisResult r = AnalysisResult::WellFormed;
-    EntityIndex constrained = 0;
+    uint32_t constrained = 0;
     contains_placeholder(type, none_value, constrained);
     if (constrained)
         return ill_formed(n,
@@ -113,8 +113,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
         d.declaration = current_declaration;
         d.entity = index_of(v);
         definitions.append(d);
-        declare_name(n, declared_of(index_of(v)), 0, entity_table[v].type,
-                     false);
+        declare_name(n, v.value(), 0, entity_table[v].type, false);
     }
     return AnalysisResult::WellFormed;
 }
@@ -146,7 +145,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
     OwnedArray<SemanticIndex> elements;
     for (uint64_t i = 0; i < a.bound; i++) {
         ExpressionMeaning x;
-        r = named_entity(at, declared_of(index_of(from)), x, false);
+        r = named_entity(at, from.value(), x, false);
         if (r == AnalysisResult::WellFormed)
             r = array_element(n, at, x, i);
         InitializedValue value;
@@ -191,7 +190,7 @@ AnalysisResult SemanticAnalysis::std_class_template(SyntaxRef n,
             "an ambiguous std name for the tuple-like protocol");
     Optional<sema::Declared> held = found.entity;
     if (found.unknown)
-        held = declared_or_none(index_of(found.unknown_entity));
+        held = found.unknown_entity;
     if (held)
         template_index = class_template_of(held);
     return AnalysisResult::WellFormed;
@@ -209,7 +208,8 @@ AnalysisResult SemanticAnalysis::index_argument(SyntaxRef n,
     if (!ft.parameter_count)
         return not_supported_because(n, "dcl.struct.bind",
                                      "a std trait template with no parameters");
-    EntityIndex p = template_parameter_entities[ft.first_parameter];
+    Optional<sema::Declared> p =
+        template_parameter_entities[ft.first_parameter];
     const Entity &x = entity_table[p];
     if (x.kind == Entity::Kind::TypedefName ||
         x.kind == Entity::Kind::TemplateEntity ||
@@ -263,15 +263,14 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
         !entity_table[c].details().size)
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
-    found = declared_or_none(class_member_lookup(
+    found = class_member_lookup(
         c->to_class(),
-        tokens.files.identifiers.intern(member, strlen(member)) + 1,
-        ambiguous));
+        tokens.files.identifiers.intern(member, strlen(member)) + 1, ambiguous);
     if (ambiguous)
         return not_supported_because(
             n, "class.member.lookup",
             "an ambiguous member of a std trait specialization");
-    if (found && !accessible(declared_of(index_of(found))))
+    if (found && !accessible(found.value()))
         return not_supported_because(
             n, "dcl.struct.bind",
             "an inaccessible member of a std trait specialization");
@@ -352,10 +351,11 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
     uint32_t name = tokens.files.identifiers.intern("get", 3) + 1;
     const sema::Class c = class_of(type);
     bool ambiguous = false;
-    EntityIndex member = class_member_lookup(c, name, ambiguous);
+    const Optional<sema::Declared> member =
+        class_member_lookup(c, name, ambiguous);
     /* a member template ([temp.mem]): not analysed */
     if (ambiguous ||
-        (member && entity_table[member].kind != Entity::Kind::Function))
+        (member && entity_table[member.value()].kind != Entity::Kind::Function))
         return not_supported_because(
             n, "dcl.struct.bind",
             "a get member that is ambiguous or no function");
@@ -365,9 +365,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
        not analysed; others leave get<i>(e) */
     if (member) {
         OwnedArray<TemplateRef> templates;
-        function_template_overloads(
-            declared_or_none(member_templates_of(declared_or_none(member))),
-            templates);
+        function_template_overloads(member_templates_of(member), templates);
         for (TemplateRef t : templates) {
             const FunctionTemplate &f = function_templates[t];
             if (f.parameter_count &&
@@ -388,15 +386,15 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
                                      "get with unknown associated namespaces");
     /* the function templates of each associated namespace that has the
        name */
-    OwnedArray<EntityIndex> held;
+    OwnedArray<sema::Declared> held;
     for (sema::Scope s : namespaces) {
-        EntityIndex x = entity_table.find(s.index(), name);
+        const Optional<sema::Declared> x = s.bound(name);
         if (!x)
             continue;
-        if (!function_template_of(declared_or_none(x)))
+        if (!function_template_of(x))
             return not_supported_because(n, "dcl.struct.bind",
                                          "a get that is no function template");
-        held.append(x);
+        held.append(x.value());
     }
     /* none: a hidden friend may declare it ([basic.lookup.argdep]/4.3) */
     if (held.empty())
@@ -411,9 +409,9 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
             expression_node(SemanticNode::Kind::Entity, object, at, e.index());
     }
     OwnedArray<TemplateRef> group;
-    for (EntityIndex h : held) {
+    for (sema::Declared h : held) {
         OwnedArray<TemplateRef> one;
-        function_template_overloads(declared_or_none(h), one);
+        function_template_overloads(h, one);
         for (TemplateRef g : one) {
             bool listed = false;
             for (TemplateRef other : group)
@@ -510,7 +508,7 @@ SemanticAnalysis::binding_members_class(SyntaxRef n, sema::Class c,
                                          "an anonymous union or struct member");
         own++;
     }
-    EntityIndex with_members = {};
+    Optional<sema::Class> with_members;
     for (sema::Class base : cls->base_classes()) {
         if (!binding_member_count(base))
             continue;
@@ -520,10 +518,10 @@ SemanticAnalysis::binding_members_class(SyntaxRef n, sema::Class c,
                               "direct members of E or of the same base "
                               "class of E",
                               "dcl.struct.bind");
-        with_members = base.index();
+        with_members = base;
     }
     if (with_members)
-        return binding_members_class(n, class_of(with_members), holder);
+        return binding_members_class(n, with_members.value(), holder);
     holder = c;
     return AnalysisResult::WellFormed;
 }
@@ -611,13 +609,14 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
         uint32_t name = tokens.identifier(t);
         /* a name the scope (or a block's conflicting scope) declares
            already ([basic.scope.declarative]): clang's redefinition */
-        EntityIndex conflicts = entity_table[current_scope].conflicts;
-        EntityIndex prior = entity_table.find(current_scope, name);
+        const Optional<sema::Declared> conflicts =
+            declared_or_none(entity_table[current_scope].conflicts);
+        const Optional<sema::Declared> prior = current_scope.bound(name);
         /* [basic.scope.declarative]/4: "they shall all refer to the same
            entity, or all refer to functions and function templates": a
            name the identifier-list has twice (C++26's placeholder _,
            P2169, may be: not analysed) */
-        if (prior && first_binding && prior >= first_binding &&
+        if (prior && first_binding && index_of(prior) >= first_binding &&
             name != tokens.files.identifiers.intern("_", 1) + 1)
             return ill_formed_at_token(t,
                                        "declarations of the same name in a "
@@ -625,11 +624,13 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                                        "to the same entity, or all to "
                                        "functions",
                                        "basic.scope.declarative");
-        if (prior || (conflicts && entity_table.find(conflicts, name)))
+        if (prior ||
+            (conflicts && entity_table.find(index_of(conflicts), name)))
             return not_supported_because(
                 declaration, "basic.scope.declarative",
                 "a binding name already declared in the scope");
-        EntityIndex b = new_structured_binding(name, current_scope);
+        const sema::StructuredBindingDeclaration b =
+            new_structured_binding(name, current_scope);
         entity_table.bind(current_scope, name, b);
         if (!first_binding)
             first_binding = b;
@@ -813,9 +814,9 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
             return give_up(not_supported_because(
                 declaration, "dcl.struct.bind",
                 "static bindings of members of a base class"));
-        const Entity &h = entity_table[holder];
         uint32_t k = 0;
-        for (sema::Field x : members_of(h)) {
+        const sema::Class held_class = class_of(holder.value());
+        for (sema::Field x : held_class.members()) {
             if (!binding_data_member(entity_table[x]))
                 continue;
             if (!automatic && entity_table[x].access != Access::Public)
@@ -838,19 +839,21 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     /* each binding's referenced type, the type of what it names (/5: "well-formed
        when named as e.name in the context of the structured binding") */
     for (uint32_t k = 0; k < count; k++) {
-        EntityIndex b = first_binding + k;
+        const sema::Declared b = declared_of(first_binding + k);
         ExpressionMeaning use;
-        r = structured_binding_use(names[k], declared_of(b), use);
+        r = structured_binding_use(names[k], b, use);
         if (r != AnalysisResult::WellFormed)
             return give_up(r);
-        EntityIndex member = entity_table[b].details().binding_target;
+        const Optional<sema::Declared> member =
+            declared_or_none(entity_table[b].details().binding_target);
         entity_table[b].type = use.type;
         if (member) {
             Type::Kind kind =
-                type_table[entity_table[member].type.unqualified()].kind;
+                type_table[entity_table[member.value()].type.unqualified()]
+                    .kind;
             if (kind == Type::Kind::LvalueReference ||
                 kind == Type::Kind::RvalueReference)
-                entity_table[b].type = entity_table[member].type;
+                entity_table[b].type = entity_table[member.value()].type;
         }
     }
     return AnalysisResult::WellFormed;
@@ -861,10 +864,10 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
  * a ... structured binding": the lvalue the binding b names, element i of
  * e (/3: built-in [expr.sub], *(e + i)), r_i (/4) or e.m_i (/5).
  */
-AnalysisResult SemanticAnalysis::structured_binding_use(
-    TokenIndex t, sema::Declared b_declared, ExpressionMeaning &m)
+AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
+                                                        sema::Declared b,
+                                                        ExpressionMeaning &m)
 {
-    EntityIndex b = b_declared;
     const Entity x = entity_table[b];
     /* /2: "If the initializer refers to one of the names introduced by
        the structured binding declaration, the program is ill-formed." */
@@ -876,8 +879,8 @@ AnalysisResult SemanticAnalysis::structured_binding_use(
                                    "dcl.struct.bind");
     /* named in a lambda-expression (or a local class) of the function it
        is declared in: the capture of a structured binding */
-    EntityIndex s = x.enclosing;
-    while (s && entity_table[s].kind == Entity::Kind::BlockScope)
+    sema::Scope s = scope_at(x.enclosing);
+    while (!s.is_global() && entity_table[s].kind == Entity::Kind::BlockScope)
         s = entity_table[s].enclosing;
     if (entity_table[x.details().binding_object].automatic &&
         (!function_state.active || s != index_of(function_state.function))) {
@@ -889,8 +892,8 @@ AnalysisResult SemanticAnalysis::structured_binding_use(
            appears as a potentially-evaluated expression"; /9: in a
            member function of a local class of the function it is
            declared in it is not odr-usable, so such a use is ill-formed */
-        if (function_state.active && !current_lambda() && !unevaluated && s &&
-            entity_table[s].kind == Entity::Kind::Function)
+        if (function_state.active && !current_lambda() && !unevaluated &&
+            !s.is_global() && entity_table[s].kind == Entity::Kind::Function)
             return ill_formed_at_token(t,
                                        "if a local entity is odr-used in a "
                                        "declarative region in which it is "

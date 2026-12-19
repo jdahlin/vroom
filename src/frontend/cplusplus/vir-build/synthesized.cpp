@@ -257,7 +257,7 @@ bool Emitter::build_initializer(vir::Function *f)
     const Entity &x = a.entity_table[r.function];
     SemanticIndex init = x.definition;
     QualifiedType element, referee;
-    EntityIndex destructor = a.index_of(a.emitted_destructor(x.type, element));
+    Optional<sema::Function> destructor = a.emitted_destructor(x.type, element);
     bool constant = r.synthesis.constant;
     Type::Kind k = record(x.type).kind;
     Scalar s = Scalar::I64;
@@ -266,7 +266,7 @@ bool Emitter::build_initializer(vir::Function *f)
     if (!constant && !reference && !object_like && !scalar_of(x.type, s))
         return refuse("a static of this type with dynamic initialization");
     StaticGuard g;
-    SymbolIndex object_symbol = r.unit.symbol_of(r.function);
+    SymbolIndex object_symbol = r.unit.symbol_of(a.declared_of(r.function));
     if (!guard_of(r.function, &g) || !object_symbol)
         return refuse("a static without a symbol");
     Signature signature;
@@ -290,8 +290,8 @@ bool Emitter::build_initializer(vir::Function *f)
         object = b->thread_address(object_symbol.index, r.synthesis.model);
     else
         object = b->symbol_address(object_symbol.index);
-    if (!static_object(r.function, init, g, object, {}, constant, destructor,
-                       s))
+    if (!static_object(a.variable_of(r.function), init, g, object, {}, constant,
+                       destructor, s))
         return false;
     b->branch(done);
     b->place(done);

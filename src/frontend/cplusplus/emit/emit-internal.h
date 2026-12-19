@@ -101,14 +101,14 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         uint32_t call;
     };
     OwnedArray<PrioritizedInitializer> prioritized_initializers;
-    bool global_initializer(EntityIndex e, bool only_destroy);
+    bool global_initializer(sema::Declared e, bool only_destroy);
     bool dynamic_initialization();
     /* [basic.stc.thread]: a thread_local variable of namespace
        or class scope that code may have to initialize is reached through
        its thread wrapper _ZTW, which runs its initialization function
        _ZTH first (static-storage.cpp) */
     struct ThreadSymbols {
-        EntityIndex variable;
+        sema::Variable variable;
         uint32_t wrapper{}, init{};
     };
     OwnedArray<ThreadSymbols> thread_variables;
@@ -116,7 +116,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        constant data: its symbol, made once (extended_temporary_data), and
        named by &r in another static initializer */
     struct ExtendedTemporarySymbol {
-        EntityIndex reference;
+        sema::Variable reference;
         uint32_t symbol{};
         cc::AstQualifiedType type{};
         /* a member of the temporary: its offset */
@@ -141,14 +141,15 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     {
         return {.analysis = analysis, .tokens = tokens};
     }
-    bool needs_thread_wrapper(EntityIndex e);
-    bool exports_thread_wrapper(EntityIndex e);
-    cc::AstQualifiedType thread_result(EntityIndex e, cc::AstQualifiedType t);
-    size_t thread_entry(EntityIndex e, TokenIndex at);
-    uint32_t thread_symbol(EntityIndex e, const char *prefix,
+    bool needs_thread_wrapper(sema::Declared e);
+    bool exports_thread_wrapper(sema::Declared e);
+    cc::AstQualifiedType thread_result(sema::Declared e,
+                                       cc::AstQualifiedType t);
+    size_t thread_entry(sema::Declared e, TokenIndex at);
+    uint32_t thread_symbol(sema::Declared e, const char *prefix,
                            cc::AstQualifiedType f, TokenIndex at);
     void mark_used(const OwnedArray<uint32_t> &callees);
-    bool thread_initializer(EntityIndex e);
+    bool thread_initializer(sema::Declared e);
     bool thread_initialization();
     /* [basic.start.term], [abi:guards]: the run time's functions and
        __dso_handle, 0 until declared */
@@ -156,7 +157,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t nan_function = 0, nanf_function = 0, noop_frame = 0;
     /* the guard variables made, by their entity: a function body lowered
        again (a member template's) defines its guard once */
-    OwnedArray<EntityIndex> guarded_entities;
+    OwnedArray<sema::Declared> guarded_entities;
     OwnedArray<uint32_t> guards;
     /* what a static's initialization made, for the VIR builder: a
        temporary of static storage, or (temporary 0) the static array
@@ -168,7 +169,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     OwnedArray<StaticStorage> static_storage;
     /* what the last StaticGuard's temporaries point at */
     OwnedArray<codegen::StaticTemporary> guard_temporaries;
-    void static_temporaries_of(EntityIndex e, codegen::StaticGuard *out);
+    void static_temporaries_of(sema::Declared e, codegen::StaticGuard *out);
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
              cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
              guard_abort = 0, guard_release = 0, noop_coro_symbol = 0;
@@ -176,8 +177,9 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     runtime_symbol(uint32_t &slot, const char *name,
                    cc::AstQualifiedType result,
                    CheckedSpan<const cc::AstQualifiedType> parameters = {});
-    uint32_t guard_symbol(EntityIndex e, EntityIndex function, TokenIndex at);
-    bool guarded_static_symbols(EntityIndex e);
+    uint32_t guard_symbol(sema::Declared e, sema::Function function,
+                          TokenIndex at);
+    bool guarded_static_symbols(sema::Declared e);
     uint32_t local_function(const char *name, size_t length);
     /* the aggregate object being initialized, for default_member_initializer
        nodes that reference `this` ([dcl.init.aggr]) */
@@ -199,10 +201,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* a call in the body being lowered: one whose callee may throw by its
        type but is a function named directly is kept in throwing_callees,
        which may yet be found not to throw (non_throwing_inference) */
-    void note_call_may_throw(EntityIndex callee,
+    void note_call_may_throw(Optional<sema::Function> callee,
                              QualifiedType function_type) override;
     bool parameter_object_data(uint32_t s, EntityIndex e) override;
-    OwnedArray<EntityIndex> throwing_callees;
+    OwnedArray<sema::Function> throwing_callees;
     /* each lowered definition: whether its body may throw other than
        through its callees, the callees (throw_record_callees[first, first
        + count)) and, for a non-throwing function, its terminate handler
@@ -215,19 +217,19 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     OwnedArray<ThrowRecord> throw_records;
     /* the same records for infer_may_throw */
     OwnedArray<ThrowSummary> throw_summaries;
-    OwnedArray<EntityIndex> throw_record_callees;
+    OwnedArray<sema::Function> throw_record_callees;
     /* [except.spec]/5: the functions that cannot throw though not declared
        so (no throw, every call to one that cannot either), as LLVM infers
        nounwind; a terminate handler around a body that cannot throw is
        dropped, so the function can be inlined */
     void non_throwing_inference();
-    bool deleting_destructor(EntityIndex e, TokenIndex at, bool define);
+    bool deleting_destructor(sema::Declared e, TokenIndex at, bool define);
     /* [abi:vtable]: __cxa_pure_virtual's ([abi:pure-virtual]) */
     uint32_t pure_virtual = 0;
     /* __cxa_deleted_virtual, the slot of a destructor defined as deleted */
     uint32_t deleted_virtual = 0;
-    bool tables_elsewhere(EntityIndex k) const;
-    uint32_t vtable(EntityIndex k, TokenIndex at);
+    bool tables_elsewhere(sema::Class k) const;
+    uint32_t vtable(sema::Class k, TokenIndex at);
     /* [abi:rtti]: type t's std::type_info object, the symbol _ZTI <type>
        (the exception lowering's way to a thrown or caught type's: call
        typeinfo_address for the void * a __cxa_throw or a handler's match
@@ -238,7 +240,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        rules yet.  The table of a class's virtual table uses it too */
     uint32_t typeinfo(TypeIndex t, TokenIndex at) override;
     bool typeinfo_internal(TypeIndex t) const;
-    bool class_internal(EntityIndex k) const;
+    bool class_internal(sema::Class k) const;
     uint32_t typeinfo_class_vtable(const char *name);
     bool fundamental_typeinfos();
     OwnedArray<TypeIndex> typeinfo_types;
@@ -247,11 +249,11 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the library's virtual tables of the type_info classes, by name */
     OwnedArray<const char *> runtime_vtable_names;
     OwnedArray<uint32_t> runtime_vtables;
-    cc::AstQualifiedType vtable_type(EntityIndex k);
+    cc::AstQualifiedType vtable_type(sema::Class k);
     /* the address point of class k's virtual table: &vtable[2]
        ([abi:vtable-general]: after the offset to top and the RTTI
        pointer), a void ** */
-    uint32_t address_point(EntityIndex k, uint32_t group, TokenIndex at);
+    uint32_t address_point(sema::Class k, uint32_t group, TokenIndex at);
     struct TableEntry {
         uint32_t symbol = 0;
         int64_t value = 0;
@@ -259,20 +261,20 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     void define_table(uint32_t s, const OwnedArray<TableEntry> &entries);
     /* the table's initializer, its symbol s defined with it */
     bool table_definition(const TableSpec &t, uint32_t s, TokenIndex at);
-    uint32_t vtt(EntityIndex k, TokenIndex at);
-    uint32_t vtt_define(EntityIndex k, uint32_t table, int storage,
+    uint32_t vtt(sema::Class k, TokenIndex at);
+    uint32_t vtt_define(sema::Class k, uint32_t table, int storage,
                         uint32_t flags, TokenIndex at);
     /* lowering a constructor's or destructor's body as one variant
        ([abi:mangling-special-ctor-dtor]): 1 complete object, 2 base object
        (which takes the VTT after this and leaves the virtual bases out),
        0 any other function; its class, its this and its VTT parameter */
     int structor_variant = 0;
-    EntityIndex structor_class, structor_this;
+    EntityIndex structor_this;
     uint32_t vtt_parameter = 0;
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
     cc::AstQualifiedType structor_type(EntityIndex e, TokenIndex at) override;
-    bool definition_body(EntityIndex e, uint32_t s, int variant);
+    bool definition_body(sema::Declared e, uint32_t s, int variant);
     /* -fvir-cxx: e's body built as VIR for symbol s too (doc/PLAN-cxx-vir.md);
        false: -fvir-cxx=only and it cannot be */
     bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant,
@@ -293,34 +295,35 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     void define_static_locals(SemanticIndex n);
     void static_local_symbols(const SemanticNode &n);
     void define_static_locals_in(SemanticIndex n);
-    bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
-    codegen::SymbolIndex symbol_of(EntityIndex e) override;
+    bool direct_declined(Optional<sema::Declared> e, const char *why,
+                         TokenIndex at);
+    codegen::SymbolIndex symbol_of(sema::Declared e) override;
     void keep_symbol(codegen::SymbolIndex s) override;
     bool has_rtti() const override
     {
         return rtti;
     }
-    codegen::SymbolIndex vcall_thunk_of(EntityIndex f) override;
+    codegen::SymbolIndex vcall_thunk_of(sema::Function f) override;
     uint32_t location_of(TokenIndex at) override;
-    uint32_t variable_of(EntityIndex e) override;
-    codegen::SymbolIndex special_symbol_of(EntityIndex e) override;
+    uint32_t variable_of(sema::Declared e) override;
+    codegen::SymbolIndex special_symbol_of(sema::Function e) override;
     bool dynamic_cast_symbols(TypeIndex source, TypeIndex target,
                               uint32_t *source_info, uint32_t *target_info,
                               uint32_t *function, uint32_t *bad_cast) override;
     uint32_t string_of(SemanticIndex node) override;
     bool integer_value(SemanticIndex node, uint64_t *value) override;
     bool source_location(const SemanticNode &n, TokenIndex at,
-                         EntityIndex function,
+                         Optional<sema::Function> function,
                          codegen::SourceLocationValue *out) override;
     /* the symbol or string the last SourceLocation made, as the code
        generator's reference */
     uint32_t location_reference = 0;
-    bool filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
+    bool filter_symbols(sema::Function e, uint32_t *types, uint32_t room,
                         uint32_t *count, uint32_t *unexpected) override;
     bool instrument_symbols(uint32_t *enter, uint32_t *exit) override;
     uint32_t enter_hook = 0, exit_hook = 0;
     codegen::SymbolIndex memset_symbol() override;
-    bool global_guard(EntityIndex e, codegen::StaticGuard *out) override;
+    bool global_guard(sema::Declared e, codegen::StaticGuard *out) override;
     /* the access model of a thread-local variable defined here or not */
     int thread_model(bool local) const;
     /* the function s that only calls what the statements call, once per
@@ -355,13 +358,13 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the symbol of the function the direct builder is on */
     uint32_t direct_built = 0;
     bool generic_stencil(const SemanticNode &n, codegen::Stencil *out) override;
-    bool stencil(const SemanticNode &n, EntityIndex e,
+    bool stencil(const SemanticNode &n, sema::Function e,
                  codegen::Stencil *out) override;
-    bool thread_access(EntityIndex e, codegen::ThreadAccess *out) override;
-    bool static_temporary(EntityIndex owner, SemanticIndex n, bool backing,
+    bool thread_access(sema::Declared e, codegen::ThreadAccess *out) override;
+    bool static_temporary(sema::Declared owner, SemanticIndex n, bool backing,
                           uint32_t taken,
                           codegen::StaticTemporary *out) override;
-    bool static_guard(EntityIndex e, codegen::StaticGuard *out) override;
+    bool static_guard(sema::Declared e, codegen::StaticGuard *out) override;
     uint32_t label_reference(uint32_t identifier) override;
     uint32_t label_address(uint32_t identifier) override;
     bool eh_symbols(uint32_t *personality, uint32_t *begin_catch,
@@ -376,16 +379,16 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     };
     OwnedArray<CpuSymbol> cpu_symbols;
     codegen::SymbolIndex typeinfo_symbol(TypeIndex t, TokenIndex at) override;
-    codegen::SymbolIndex base_symbol_of(EntityIndex e) override;
-    codegen::SymbolIndex vtt_symbol_of(EntityIndex k) override;
-    bool sub_vtt(EntityIndex k, EntityIndex b, uint32_t *index) override;
-    uint32_t vtt_group(EntityIndex k, uint32_t group) override;
+    codegen::SymbolIndex base_symbol_of(sema::Function e) override;
+    codegen::SymbolIndex vtt_symbol_of(sema::Class k) override;
+    bool sub_vtt(sema::Class k, sema::Base b, uint32_t *index) override;
+    uint32_t vtt_group(sema::Class k, uint32_t group) override;
     /* the element of class k's VTT that is the sub-VTT of its base
        subobject b, UINT32_MAX if b takes none; false: not found */
-    bool base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const;
+    bool base_sub_vtt(sema::Class k, sema::Base b, uint32_t &index) const;
     /* the element of class k's VTT vtable group group is stored from */
-    uint32_t vtt_group_index(EntityIndex k, uint32_t group) const;
-    codegen::SymbolIndex address_point(EntityIndex k, uint32_t group,
+    uint32_t vtt_group_index(sema::Class k, uint32_t group) const;
+    codegen::SymbolIndex address_point(sema::Class k, uint32_t group,
                                        int64_t *offset) override;
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */
@@ -394,7 +397,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        the address point of the table it then points to; variant: a
        destructor's (1 complete object, 0 deleting) */
     struct ThunkRecord {
-        EntityIndex f;
+        sema::Function f;
         /* result: what a covariant one adds to f's */
         int64_t adjustment = 0, vcall = 0, result = 0;
         int variant = 2;
@@ -402,10 +405,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         bool defined = false;
     };
     OwnedArray<ThunkRecord> thunks;
-    uint32_t thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
+    uint32_t thunk(sema::Function f, int64_t adjustment, TokenIndex at,
                    int64_t vcall = 0, int variant = 2, int64_t result = 0);
-    bool thunk_definitions(EntityIndex f, TokenIndex at);
-    uint32_t vcall_thunk(EntityIndex f, TokenIndex at);
+    bool thunk_definitions(sema::Function f, TokenIndex at);
+    uint32_t vcall_thunk(sema::Function f, TokenIndex at);
     bool vcall_thunk_definitions();
     bool thunk_body(const ThunkRecord &r, TokenIndex at);
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *
@@ -430,7 +433,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the function whose definition a block-scope entity is in, 0 if none */
     EntityIndex enclosing_function(EntityIndex e) const
     {
-        return analysis.declared_of(e).enclosing_function();
+        return analysis.index_of(analysis.declared_of(e).enclosing_function());
     }
     /* [impl.clang] visibility (STV_*): what a visibility attribute of k,
        or of the nearest class (when classes) or namespace around it,
@@ -444,18 +447,18 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        arguments' (and its classes'); s's visibility when one decides */
     /* class k's virtual table, VTT or type_info object s: the class's */
     /* a constructor or destructor called: its symbol for a call */
-    uint32_t special_callee(EntityIndex e, TokenIndex at);
+    uint32_t special_callee(sema::Declared e, TokenIndex at);
     /* whether e is a constructor or destructor of a class with virtual
        bases ([abi:mangling-special-ctor-dtor]: its variants differ) */
     bool with_virtual_bases(EntityIndex e) const override;
     /* the complete object variant of e, a constructor or destructor of a
        class with virtual bases; of an inline one, made once called */
-    bool complete_variant(EntityIndex e);
+    bool complete_variant(sema::Declared e);
     bool complete_variants();
     /* the class or array of classes type: its innermost element type in
        element, and that class's destructor (0 if none or not a class) */
-    EntityIndex element_destructor(QualifiedType type,
-                                   QualifiedType &element) const;
+    Optional<sema::Function> element_destructor(QualifiedType type,
+                                                QualifiedType &element) const;
     /* the number of elements of type element in an array type (an array
        of arrays too), 0 if type is not an array */
     uint64_t element_count(QualifiedType type, QualifiedType element) const
@@ -467,7 +470,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* [basic.start.term]/1: the destruction of the static object e (an
        array's elements, last first, by a function of its own) registered
        with __cxa_atexit, registered */
-    void static_destruction(EntityIndex e, TokenIndex at);
+    void static_destruction(sema::Declared e, TokenIndex at);
     /* [impl.clang]: a function lowering makes, named as LLVM names a
        clash: base, then base.N with one counter for the module */
     OwnedArray<const char *> generated_names;
@@ -487,7 +490,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        initialization is being lowered and the initializer's root node: a
        prvalue bound to the reference initialized there has static storage
        ([class.temporary]/6), _ZGR<name>_ */
-    EntityIndex static_owner;
+    Optional<sema::Declared> static_owner;
     SemanticIndex static_root;
     /* the temporaries of static_owner named so far (the discriminator of
        the next one's symbol, itanium_reference_temporary_name) */
@@ -499,8 +502,9 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         uint32_t symbol = 0;
         int64_t addend = 0;
     };
-    DataAddress extended_temporary_data(EntityIndex e, SemanticIndex binding);
-    DataAddress extended_member_data(EntityIndex e, SemanticIndex binding,
+    DataAddress extended_temporary_data(sema::Declared e,
+                                        SemanticIndex binding);
+    DataAddress extended_member_data(sema::Declared e, SemanticIndex binding,
                                      SemanticIndex whole);
     OwnedArray<uint32_t> temporaries, destructions;
     /* the full-expression e: its temporaries' declarations in before,
@@ -513,13 +517,14 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool source_location(const SemanticNode &n);
     /* -Wpsabi's places (lower/psabi.cpp): of a definition's result and
        parameters, and of a call */
-    void psabi_definition(EntityIndex e, uint32_t s, const SemanticNode &body,
+    void psabi_definition(sema::Declared e, uint32_t s,
+                          const SemanticNode &body,
                           const OwnedArray<uint32_t> &parameters);
     TokenIndex type_specifier_token(TokenIndex at) const;
     TokenIndex parameter_token(EntityIndex e, TokenIndex first,
                                TokenIndex end) const;
     TokenIndex call_site_at;
-    EntityIndex call_site_function;
+    Optional<sema::Declared> call_site_function;
     /* [impl.clang] one __builtin_source_location() object per content */
     struct EmittedSourceLocation {
         const char *file{};
@@ -530,7 +535,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     };
     OwnedArray<EmittedSourceLocation> source_locations;
     /* pointers to members ([dcl.mptr], [abi:member-pointers]) */
-    bool static_zero_initialization(EntityIndex e, uint32_t s, TokenIndex at);
+    bool static_zero_initialization(sema::Declared e, uint32_t s,
+                                    TokenIndex at);
 
     /* detached: the record alone (its template, constraints and clobbers),
        for the direct builder's inlined copy of a body this lowering did not
@@ -550,13 +556,13 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
                          codegen::SymbolIndex callee) override;
     bool unreached_static(const SemanticNode &n);
     uint32_t label(uint32_t identifier);
-    bool function_definition(EntityIndex e);
+    bool function_definition(sema::Declared e);
     /* an inline function, a static one of a system header, or a member of
        an implicit instantiation ([temp.inst]/4: instantiated where used),
        that cannot be lowered is dropped, and a use of it refused: clang
        emits none that nothing uses (<immintrin.h> defines hundreds over
        builtins vcc lacks); one a use already named is not */
-    bool function_definition_or_drop(EntityIndex e);
+    bool function_definition_or_drop(sema::Declared e);
     /* the unit's emission order: which functions a use made symbols of
        (symbol(), not declaring), the functions that wait for one and the
        structor variants made once called */
@@ -565,7 +571,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        definition uses them (lower_waiting_functions) */
     bool lowering_waiting = false;
     bool lower_waiting_functions();
-    bool variable_definition(EntityIndex e);
+    bool variable_definition(sema::Declared e);
     bool initialization_unneeded(EntityIndex e, SemanticIndex init);
     bool initializer_pure(SemanticIndex i);
     /* by entity: 1 where an expression of the unit names it */

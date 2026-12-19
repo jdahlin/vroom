@@ -78,10 +78,7 @@ AnalysisResult SemanticAnalysis::statement(SyntaxElement s,
         [&](TryBlock c) { return try_block(c, built); },
         /* (jump-statement's sum also has these two kinds: the sum's case
            would take them, and report their own subclauses elsewhere) */
-        [&](CoroutineReturnStatement c) {
-            return not_supported_because(c, syntax_kind_subclause(c.kind()),
-                                         "a coroutine return statement");
-        },
+        [&](CoroutineReturnStatement c) { return coroutine_return(c, built); },
         [&](GnuComputedGoto c) { return gnu_computed_goto(c, built); },
         [&](GnuAsmStatement c) { return gnu_asm_statement(c, built); },
         [&](GnuLocalLabelDeclaration c) {
@@ -461,7 +458,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
     while (semantics[named].kind == SemanticNode::Kind::Conversion)
         named = semantics[named].as<SemanticNode::Kind::Conversion>().operand();
     if (member && semantics[named].kind == SemanticNode::Kind::Entity &&
-        entity_table[semantics[named].entity_a()].enclosing !=
+        semantics[named].declared_a().entity().enclosing !=
             entity_table[function_state.function].enclosing)
         return ill_formed(n,
                           "member function cannot perform a tail call to a "
@@ -470,8 +467,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
     /* clang refuses a [[noreturn]] callee, not a GNU noreturn one; the
        entity keeps one flag for both */
     if (semantics[named].kind == SemanticNode::Kind::Entity &&
-        entity_table[semantics[named].entity_a()].gnu_flags.has(
-            GnuFlag::Noreturn))
+        semantics[named].declared_a().entity().gnu_flags.has(GnuFlag::Noreturn))
         return not_supported_because(n, "dcl.attr",
                                      "a musttail call of a noreturn function");
     if (!musttail_similar(x.operand, y.operand))
@@ -675,15 +671,15 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         /* [stmt.pre]/4: the condition's variable.  Not last_declared: the
            initializer may have instantiated a class (a deduced one,
            ArrayRef(a, n)) whose members were declared after it */
-        EntityIndex variable = last_declared;
+        sema::Declared variable = last_declared.value();
         if (block_variables.size() > first)
             variable = block_variables[first];
         declaration = declaration_statements(first, first_token(c));
-        const Entity &e = entity_table[variable];
+        const Entity &e = variable.entity();
         m = ExpressionMeaning();
         m.category = ValueCategory::Lvalue;
         m.type = e.type;
-        m.entity = declared_or_none(variable);
+        m.entity = variable;
         m.evaluation = Constness::Unknown;
         const struct Type record = type_table[e.type.unqualified()];
         if (record.kind == Type::Kind::LvalueReference ||
@@ -728,7 +724,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                           "contextual integral conversion",
                           "expr.const");
     OwnedArray<sema::Function> functions;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     bool followed = visible_conversion_functions(cls, functions, templates);
     TypeIndex to = {};
     unsigned types = 0, integral_functions = 0;

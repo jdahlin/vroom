@@ -425,6 +425,10 @@ bool Emitter::build(vir::Function *f)
     const Entity &x = a.entity_table[r.function];
     if (x.kind != Entity::Kind::Function || !x.definition)
         return refuse("not a function definition");
+    /* [dcl.fct.def.coroutine]/5: the body a coroutine's is replaced by is
+       not built */
+    if (x.coroutine)
+        return refuse("a coroutine");
     const SemanticNode &body = node(x.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody)
         return refuse("a definition whose body is not a function body");
@@ -493,17 +497,18 @@ bool Emitter::build(vir::Function *f)
     }
     auto count = arguments.size();
     if (r.variant)
-        structor_this = entity_index_in(items[0]);
+        structor_this = a.declared_or_none(entity_index_in(items[0]));
     /* SPEC-vir.md 9.3: every param first */
     if (has_result && result_argument.aggregate &&
         result_argument.passing.kind == Passing::Kind::Result)
         result_object = b->result_pointer();
     if (has_result && result_argument.aggregate) {
-        named_return = a.index_of(a.named_return_variable(parts.block()));
+        named_return = a.named_return_variable(parts.block());
         /* (one in an inner block with a destructor is destroyed when its
            block is left without a return) */
         QualifiedType destructible;
-        named_inner = named_return && !declares(parts.block(), named_return) &&
+        named_inner = named_return &&
+                      !declares(parts.block(), a.index_of(named_return)) &&
                       a.emitted_destructor(result_argument.type, destructible);
     }
     OwnedArray<Value> pieces;
@@ -541,7 +546,7 @@ bool Emitter::build(vir::Function *f)
             Local l;
             stack_object = true;
             if (entities[i])
-                l.entity = entity_index_in(entities[i]);
+                l.entity = a.declared_or_none(entity_index_in(entities[i]));
             l.object = true;
             l.reference = true;
             l.referee = p.type;
@@ -558,7 +563,7 @@ bool Emitter::build(vir::Function *f)
             if (entities[i]) {
                 locals.append(l);
                 if (p.indirect || p.passing.kind != Passing::Kind::Registers)
-                    describe_indirect(l.entity, at.at);
+                    describe_indirect(a.index_of(l.entity), at.at);
                 else
                     describe(l);
             }
@@ -578,7 +583,7 @@ bool Emitter::build(vir::Function *f)
             return false;
         b->store(l.place, v);
         if (with_this && i == 0)
-            this_entity = e;
+            this_entity = a.declared_or_none(e);
     }
     if (this_entity)
         for (const Local &l : locals)
@@ -708,8 +713,9 @@ bool Emitter::complete_destructor(const SemanticNode &body)
             body.as<SemanticNode::Kind::FunctionBody>().destructions(), true);
     if (throwing && !cleaned)
         return refuse("a destructor that may throw");
-    SymbolIndex base = r.unit.base_symbol_of(r.function);
-    SymbolIndex table = r.unit.vtt_symbol_of(x.enclosing);
+    SymbolIndex base = r.unit.base_symbol_of(a.function_of(r.function));
+    SymbolIndex table =
+        r.unit.vtt_symbol_of(a.scope_at(x.enclosing).to_class());
     if (!base || !table)
         return refuse("a destructor variant without a symbol");
     Local self;
@@ -745,7 +751,8 @@ bool Emitter::at_this(SemanticIndex n) const
     for (;;) {
         const SemanticNode &x = node(n);
         if (x.kind == SemanticNode::Kind::Entity)
-            return structor_this && x.entity_a() == structor_this;
+            return structor_this &&
+                   a.declared_or_none(x.entity_a()) == structor_this;
         if (x.kind == SemanticNode::Kind::Address)
             n = x.as<SemanticNode::Kind::Address>().operand();
         else if (x.kind == SemanticNode::Kind::Indirection)
@@ -783,13 +790,13 @@ Value Emitter::subobject_vtt(SemanticIndex index)
         return {};
     EntityIndex k = a.entity_table[r.function].enclosing;
     uint32_t at = UINT32_MAX;
-    if (!r.unit.sub_vtt(k, base, &at))
+    if (!r.unit.sub_vtt(a.class_of(k), sema::Base{sema::indexed, base}, &at))
         return refused("a base without a sub-VTT");
     if (at == UINT32_MAX)
         return {};
     Value table = vtt_parameter;
     if (r.variant != 2) {
-        SymbolIndex symbol = r.unit.vtt_symbol_of(k);
+        SymbolIndex symbol = r.unit.vtt_symbol_of(a.class_of(k));
         if (!symbol)
             return refused("a VTT not emitted");
         table = b->symbol_address(symbol.index);

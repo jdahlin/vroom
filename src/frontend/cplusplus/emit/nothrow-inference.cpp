@@ -6,7 +6,7 @@ namespace cplusplus
 
 void infer_may_throw(size_t entity_count,
                      const OwnedArray<ThrowSummary> &summaries,
-                     const OwnedArray<EntityIndex> &callees,
+                     const OwnedArray<sema::Function> &callees,
                      OwnedArray<uint8_t, EntityIndex> &may_throw)
 {
     /* 1 for a function defined here whose body throws only through its
@@ -28,7 +28,7 @@ void infer_may_throw(size_t entity_count,
             if (may_throw[r.function])
                 continue;
             for (uint32_t i = 0; i < r.count; i++) {
-                EntityIndex callee = callees[r.first + i];
+                sema::Function callee = callees[r.first + i];
                 if (!candidate[callee] || may_throw[callee]) {
                     may_throw[r.function] = 1;
                     changed = true;

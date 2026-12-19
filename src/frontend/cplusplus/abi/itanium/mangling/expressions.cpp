@@ -53,7 +53,7 @@ bool ItaniumMangler::expr_primary_of_variable(EntityIndex t, SyntaxElement name)
     if (of && analysis.entity_table[of].kind == Entity::Kind::ClassType &&
         analysis.entity_table[of].instantiation)
         return expr_primary_of_pattern_member(target);
-    return expr_primary_external(target);
+    return expr_primary_external(analysis.declared_of(target));
 }
 
 /* [impl.clang] a member of a partial specialization is named through its
@@ -99,7 +99,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
 {
     const Entities &table = analysis.entity_table;
     EntityIndex of = table[member].enclosing;
-    EntityIndex written = analysis.specialized_template(of);
+    sema::Declared written = analysis.specialized_template(of).value();
     EntityIndex space = table[of].enclosing;
     if (space && table[space].kind != Entity::Kind::NamespaceEntity)
         return refuse("a member of a member class template in a "
@@ -114,7 +114,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
         /* (with template-args: the template's name, the candidate it is
            anywhere) */
         if (!substitution(written)) {
-            if (space && !prefix(space))
+            if (space && !prefix(analysis.scope_at(space)))
                 return false;
             if (!source_name(table[of].name))
                 return false;
@@ -125,7 +125,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
     } else if (seen < enc.candidate_count()) {
         enc.substitution(seen);
     } else {
-        if (space && !prefix(space))
+        if (space && !prefix(analysis.scope_at(space)))
             return false;
         if (!source_name(table[of].name))
             return false;
@@ -196,7 +196,7 @@ void ItaniumMangler::refuse_expression(SyntaxElement x)
 
 /* [abi:mangling.literal] an enumerator named in a dependent expression: its
    value, L <type> <value> E, the type its enumeration (as clang) */
-bool ItaniumMangler::expr_primary_of_enumerator(EntityIndex e)
+bool ItaniumMangler::expr_primary_of_enumerator(sema::Declared e)
 {
     QualifiedType of = analysis.entity_table[e].type;
     uint64_t magnitude = 0;
@@ -291,7 +291,7 @@ bool ItaniumMangler::expr_primary_of_integer_literal(TokenIndex token)
  *
  * an object or function named by its external name.
  */
-bool ItaniumMangler::expr_primary_external(EntityIndex e)
+bool ItaniumMangler::expr_primary_external(sema::Declared e)
 {
     enc.write(Terminal::LZExternalName);
     if (!encoding(e))

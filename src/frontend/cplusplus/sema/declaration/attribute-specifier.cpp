@@ -621,6 +621,11 @@ AnalysisResult SemanticAnalysis::attributes_appertain(SyntaxElement c,
             return not_supported_because(use.at, "dcl.attr.grammar",
                                          "an attribute analysis has no rule "
                                          "for here");
+        /* [impl.clang] internal_linkage elsewhere is ignored ("only
+           applies to variables, functions, and classes", a warning) */
+        if (!use.rule.subjects.has(subject) &&
+            use.rule.flag == GnuFlag::InternalLinkage)
+            continue;
         if (!use.rule.subjects.has(subject))
             return ill_formed(use.at, does_not_apply(subject),
                               use.rule.subclause);
@@ -676,6 +681,28 @@ bool SemanticAnalysis::alignment_attribute_seq(SyntaxElement c) const
             !class_head_attributes_without_effect(k))
             return false;
     return true;
+}
+
+/* [ext:clang_ptrauth_vtable_pointer] whether the attribute a (an
+   attribute node) is clang::ptrauth_vtable_pointer */
+bool SemanticAnalysis::ptrauth_vtable_attribute(SyntaxElement a) const
+{
+    if (a.is_token() || !a.is(SyntaxKind::Attribute) || !a.size())
+        return false;
+    SyntaxElement scoped = first_element(a.elements());
+    if (scoped.is_token() || !scoped.is(SyntaxKind::AttributeScopedToken) ||
+        scoped.size() != 3)
+        return false;
+    OwnedBuffer ns_spelling, spelling;
+    tokens.spelling(first_element(scoped.elements()).token(),
+                    ns_spelling.get());
+    tokens.spelling(last_element(scoped.elements()).token(), spelling.get());
+    const char *ns = {}, *name = {};
+    size_t ns_length = 0, length = 0;
+    attribute_name(ns_spelling, &ns, &ns_length);
+    attribute_name(spelling, &name, &length);
+    return name_is(ns, ns_length, "clang") &&
+           name_is(name, length, "ptrauth_vtable_pointer");
 }
 
 } // namespace cplusplus

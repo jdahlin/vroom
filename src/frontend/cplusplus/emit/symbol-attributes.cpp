@@ -4,7 +4,7 @@
 namespace cplusplus
 {
 
-SymbolAttributes symbol_attributes_of(EntityIndex e)
+SymbolAttributes symbol_attributes_of(sema::Declared e)
 {
     const SemanticAnalysis &analysis = sema::current_analysis();
     const Entity &x = analysis.entity_table[e];
@@ -42,7 +42,7 @@ SymbolAttributes symbol_attributes_of(EntityIndex e)
        whether used or not, internal in an unnamed namespace */
     if (x.kind == Entity::Kind::Variable &&
         x.linkage_of_name == Entity::Linkage::Internal)
-        for (EntityIndex member : analysis.weak_static_members)
+        for (sema::Variable member : analysis.weak_static_members)
             if (member == e)
                 out.keep = true;
     /* [ext:gnu_attributes] constructor and destructor: an entry of the

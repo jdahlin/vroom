@@ -475,7 +475,7 @@ bool Emitter::bind_aggregate_this(const SemanticNode &n)
     if (!aggregate_object)
         return refuse("a default member initializer with no aggregate object");
     Local self;
-    self.entity = n.entity_b();
+    self.entity = a.declared_or_none(n.entity_b());
     self.place = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
     b->store(self.place, aggregate_object);
     locals.append(self);
@@ -608,10 +608,12 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         EntityIndex chosen;
         if (n.as<SemanticNode::Kind::InitializerList>().union_member())
             chosen = n.entity_a();
-        else
-            for (sema::Field m : a.members_of(c))
+        else {
+            const sema::Class union_class = a.class_of(k.entity);
+            for (sema::Field m : union_class.members())
                 if (!chosen && a.initializer_member(a.field_of(m)))
                     chosen = m;
+        }
         if (initializer_list_node.elements_count() != 1 || !chosen ||
             a.entity_table[chosen].bit_field || a.holds_data_member_pointer(t))
             return refuse("a list of a union not built yet");
@@ -620,16 +622,17 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         aggregate_object = enclosing;
         return ok;
     }
-    EntityIndex complete = list_complete;
+    Optional<sema::Class> complete = list_complete;
     uint64_t at_offset = list_offset;
     list_complete = {};
     list_offset = 0;
     if (!complete) {
-        complete = k.entity;
+        complete = a.class_of(k.entity);
         at_offset = 0;
     }
     uint32_t i = 0;
-    for (sema::Field m : a.members_of(c)) {
+    const sema::Class walked_class = a.class_of(k.entity);
+    for (sema::Field m : walked_class.members()) {
         const Entity &member = a.entity_table[m];
         /* [class.bit]/2: an unnamed bit-field is no member */
         if (member.bit_field && !a.initializer_member(a.field_of(m)))
@@ -668,7 +671,8 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         built_element(member.type, at.at);
     }
     if (c.details().dynamic &&
-        !constant_table_pointer(x, k.entity, complete, at_offset))
+        !constant_table_pointer(x, a.class_of(k.entity), complete.value(),
+                                at_offset))
         return false;
     aggregate_object = enclosing;
     return true;
@@ -678,8 +682,8 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
    virtual table pointer is part of its value, no constructor storing it: the
    address point, in the complete object's table, of the group at this
    subobject */
-bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
-                                     EntityIndex complete, uint64_t offset)
+bool Emitter::constant_table_pointer(const Address &x, sema::Class k,
+                                     sema::Class complete, uint64_t offset)
 {
     Optional<const DynamicClass &> dynamic = a.dynamic_of(k);
     /* (a primary base's list stores it) */
@@ -763,9 +767,9 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
         return refuse("a zero-initialized base with virtual bases");
     SymbolIndex symbol;
     if (vtt.id)
-        symbol = r.unit.base_symbol_of(ctor);
+        symbol = r.unit.base_symbol_of(a.function_of(ctor));
     else
-        symbol = r.unit.special_symbol_of(ctor);
+        symbol = r.unit.special_symbol_of(a.function_of(ctor));
     if (!symbol)
         return refuse("a constructor without a symbol");
     pending_structor = true;

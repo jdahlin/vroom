@@ -322,17 +322,23 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
             operator_name(PreprocessingOpOrPunc::Equal)) {
             LookupResult found = lookup_unqualified(
                 tokens.identifier(function_name.id), LookupFilter::Any);
-            EntityIndex in = {};
-            if (found.entity)
-                in = entity_table[found.entity].enclosing;
-            if (in && entity_table[in].kind == Entity::Kind::ClassType) {
-                VTRY(declared, named_assignment_operators(class_of(in), e));
+            if (found.entity) {
+                const sema::Scope in = entity_table[found.entity].enclosing;
+                if (!in.is_global() &&
+                    entity_table[in].kind == Entity::Kind::ClassType) {
+                    VTRY(declared,
+                         named_assignment_operators(in.to_class(), e));
+                }
             }
         }
         return id_expression(function_name.id, m);
     }
     case SyntaxKind::ConversionFunctionId:
         return implicit_conversion_function(e, m);
+    case SyntaxKind::AwaitExpression:
+        return await_expression(e, m);
+    case SyntaxKind::YieldExpression:
+        return yield_expression(e, m);
     default:
         return not_supported_because(
             e, syntax_kind_subclause(e.kind()),
@@ -363,20 +369,20 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
             e, "class.conv.fct",
             "a conversion function named on an object of no class type");
     bool ambiguous = false, unknown = false;
-    EntityIndex f =
-        index_of(conversion_function_for(m, target, true, ambiguous, unknown));
+    Optional<sema::Function> f =
+        conversion_function_for(m, target, true, ambiguous, unknown);
     /* [class.conv.fct]/1, [basic.lookup]: the name operator T finds the
        conversion functions to T alone; with none to T and no template
        among the class's, it names nothing ("use of undeclared 'operator
        float'", whatever converts to T) */
     const sema::Class c = class_of(m.type);
     OwnedArray<sema::Function> functions;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     if (!unknown && entity_table[c].kind == Entity::Kind::ClassType &&
         c.complete() && visible_conversion_functions(c, functions, templates) &&
         templates.empty()) {
         size_t named = 0;
-        EntityIndex exact;
+        Optional<sema::Function> exact = {};
         for (sema::Function g : functions)
             if (signature(g).result() == target) {
                 named++;
@@ -393,12 +399,12 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
                               "function to its type, and the class has none",
                               "class.conv.fct");
     }
-    if (unknown || ambiguous || !f || signature(f).result() != target)
+    if (unknown || ambiguous || !f || signature(f.value()).result() != target)
         return not_supported_because(e, "class.conv.fct",
                                      "a conversion function name with no "
                                      "single exactly matching function");
-    VTRY_SET(r, need_specialization_definition(e, function_of(f)));
-    return member_access(e.first_token(), declared_of(f), m);
+    VTRY_SET(r, need_specialization_definition(e, f.value()));
+    return member_access(e.first_token(), f.value(), m);
 }
 
 } // namespace cplusplus

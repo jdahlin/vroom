@@ -48,9 +48,11 @@ AnalysisResult SemanticAnalysis::closure_class(sema::Class c, SyntaxRef n,
     FunctionScope function(*this);
     /* (a generic lambda's conversion function template is not
        declared) */
-    EntityIndex call = entity_table[c].details().call_operator;
-    if (!has_capture && entity_table[call].kind == Entity::Kind::Function)
-        r = closure_conversion(c, function_of(call), n);
+    const Optional<sema::Declared> call =
+        declared_or_none(entity_table[c].details().call_operator);
+    if (!has_capture && call &&
+        entity_table[*call].kind == Entity::Kind::Function)
+        r = closure_conversion(c, function_of(call->index()), n);
     if (r == AnalysisResult::WellFormed)
         r = implicit_definitions(c, n);
     return r;
@@ -71,10 +73,9 @@ AnalysisResult SemanticAnalysis::closure_class(sema::Class c, SyntaxRef n,
  * __invoke, which calls the function call operator on an object of its
  * own (the closure has no members), its parameters forwarded.
  */
-AnalysisResult
-SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
-                                     SyntaxRef n,
-                                     Optional<EntityIndex &> out_conversion)
+AnalysisResult SemanticAnalysis::closure_conversion(
+    sema::Class c, sema::Function call, SyntaxRef n,
+    Optional<Optional<sema::Declared> &> out_conversion)
 {
     QualifiedType function_type = entity_table[call].type;
     const struct Type f = type_table[function_type.unqualified()];
@@ -122,11 +123,11 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
     if (uint32_t call_inst = entity_table[call].instantiation.number()) {
         const InstantiationRecord orig =
             instantiations[InstantiationRef::from_number(call_inst)];
-        EntityIndex call_tmpl = orig.template_entity;
+        auto call_tmpl = orig.template_entity;
         QualifiedType pat_type = entity_table[call_tmpl].type;
 
-        EntityIndex inv_tmpl =
-            entity_table.make(Entity::Kind::TemplateEntity, invoke_name, c);
+        const sema::Declared inv_tmpl = declared_of(
+            entity_table.make(Entity::Kind::TemplateEntity, invoke_name, c));
         entity_table[inv_tmpl].type = pat_type;
         entity_table[inv_tmpl].template_record =
             entity_table[call_tmpl].template_record;
@@ -139,8 +140,8 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
 
         QualifiedType pat_ptr =
             QualifiedType::make(type_table.pointer_to(pat_type), cv_none);
-        EntityIndex conv_tmpl =
-            entity_table.make(Entity::Kind::TemplateEntity, conversion_name, c);
+        const sema::Declared conv_tmpl = declared_of(entity_table.make(
+            Entity::Kind::TemplateEntity, conversion_name, c));
         entity_table[conv_tmpl].type = QualifiedType::make(
             type_table.function(pat_ptr, {}, false, non_throwing), cv_none);
         entity_table[conv_tmpl].nonstatic_member = true;
@@ -155,7 +156,7 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
         entity_table[conversion].instantiation =
             InstantiationRef::at(instantiations.size() - 1);
     }
-    if (EntityIndex existing = entity_table.find(c, conversion_name)) {
+    if (Optional<sema::Declared> existing = find_declared(c, conversion_name)) {
         entity_table.set(entity_table[conversion],
                          &EntityDetails::next_overload,
                          entity_table[existing].details().next_overload);
@@ -174,14 +175,14 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
     OwnedArray<SemanticIndex> arguments;
     for (uint32_t i = 0; i < f.parameter_count; i++) {
         QualifiedType t = type_table.parameters(function_type.unqualified())[i];
-        EntityIndex p = synthesized_variable(sf, t, true);
+        const sema::Variable p = synthesized_variable(sf, t, true);
         /* forwarded: a reference parameter as what it is bound to, an
            rvalue reference's and a class's as an xvalue */
         const struct Type record = type_table[t.unqualified()];
         ExpressionMeaning a;
         a.type = t;
         a.category = ValueCategory::Lvalue;
-        a.entity = declared_or_none(p);
+        a.entity = p;
         if (record.kind == Type::Kind::LvalueReference ||
             record.kind == Type::Kind::RvalueReference) {
             a.type = record.operand;
@@ -207,13 +208,14 @@ SemanticAnalysis::closure_conversion(sema::Class c, sema::Function call,
         VTRY_VALUE(value, initialize_with(n, a, t, InitForm::Copy));
         arguments.append(value.node);
     }
-    EntityIndex object = synthesized_variable(sf, entity_table[c].type, false);
+    const sema::Variable object =
+        synthesized_variable(sf, entity_table[c].type, false);
     SemanticIndex declared = statement_node(
         SemanticNode::Kind::DeclarationStatement, at, object.index());
     ExpressionMeaning o;
     o.type = entity_table[c].type;
     o.category = ValueCategory::Lvalue;
-    o.entity = declared_or_none(object);
+    o.entity = object;
     o.evaluation = Constness::NotConstant;
     o.node = expression_node(SemanticNode::Kind::Entity, o, at, object.index());
     o.type = QualifiedType::make(
@@ -298,7 +300,8 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
         return not_supported_because(
             at, "expr.prim.lambda.closure",
             "a generic lambda converted to no non-variadic function pointer");
-    EntityIndex call_tpl = entity_table[c].details().call_operator;
+    const sema::Declared call_tpl =
+        declared_of(entity_table[c].details().call_operator);
     TemplateRef ft = entity_table[call_tpl].template_record;
     if (!ft)
         return not_supported_because(
@@ -351,7 +354,7 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
             return not_supported_because(at, "expr.prim.lambda.closure",
                                          "an instantiated lambda call operator "
                                          "with other parameter types");
-    EntityIndex conversion = 0;
+    Optional<sema::Declared> conversion;
     size_t refusals_before = unsupported.size();
     AnalysisResult r{};
     {
@@ -385,12 +388,12 @@ SemanticAnalysis::generic_closure_conversion(sema::Class c, QualifiedType to,
                                           .evaluation = Constness::NotConstant},
                         tok, obj.node);
     ExpressionMeaning callee;
-    callee.type = entity_table[conversion].type;
+    callee.type = entity_table[*conversion].type;
     callee.category = ValueCategory::Lvalue;
     callee.evaluation = Constness::Constant;
-    callee.entity = declared_or_none(conversion);
+    callee.entity = conversion;
     SemanticIndex callee_node = expression_node(
-        SemanticNode::Kind::Entity, callee, tok, conversion.index());
+        SemanticNode::Kind::Entity, callee, tok, conversion->index());
     m = ExpressionMeaning();
     m.type = QualifiedType::make(to.unqualified(), cv_none);
     m.category = ValueCategory::Prvalue;

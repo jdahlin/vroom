@@ -148,7 +148,7 @@ bool SemanticAnalysis::parenthesized_array_type_id(SyntaxElement n,
 AnalysisResult SemanticAnalysis::allocation_functions(
     SyntaxRef n, AllocationFunction kind, Optional<sema::Class> c,
     OwnedArray<sema::Function> &set, bool &in_class, bool class_complete,
-    Optional<EntityIndex &> templates)
+    Optional<Optional<sema::Declared> &> templates)
 {
     implicit_allocation_functions();
     uint32_t name = allocation_function_name(kind);
@@ -166,10 +166,10 @@ AnalysisResult SemanticAnalysis::allocation_functions(
         LookupResult found =
             lookup_qualified(scope_at(index_of(c)), name, LookupFilter::Any);
         if (templates && found.unknown && !found.ambiguous && !found.entity &&
-            member_function_template_of(index_of(found.unknown_entity))) {
+            member_function_template_of(found.unknown_entity)) {
             /* only member function templates of the name: [class.free]/1,
                candidates by deduction ([expr.new]/21) */
-            templates.value() = index_of(found.unknown_entity);
+            templates.value() = found.unknown_entity;
             in_class = true;
             return AnalysisResult::WellFormed;
         }
@@ -223,9 +223,9 @@ AnalysisResult SemanticAnalysis::allocation_functions(
        deallocation's) has the functions alone */
     if (found.unknown && !found.ambiguous &&
         function_template_of(found.unknown_entity)) {
-        inline_set_functions(declared_of(index_of(found.unknown_entity)), set);
+        inline_set_functions(found.unknown_entity.value(), set);
         if (templates)
-            templates.value() = index_of(found.unknown_entity);
+            templates.value() = found.unknown_entity;
         if (set.empty() && !templates)
             return not_supported_because(
                 n, "basic.stc.dynamic",
@@ -264,7 +264,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
         kind = AllocationFunction::DeleteArray;
     OwnedArray<sema::Function> set;
     bool in_class = false;
-    EntityIndex templates;
+    Optional<sema::Declared> templates = {};
     VTRY(r, allocation_functions(n, kind, scope.as_class(), set, in_class, true,
                                  templates));
     TypeIndex wanted = entity_table[allocation].type.unqualified();
@@ -282,8 +282,8 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
                 return false;
         return true;
     };
-    OwnedArray<EntityIndex> found;
-    for (EntityIndex f : set)
+    OwnedArray<sema::Function> found;
+    for (sema::Function f : set)
         if (matches(entity_table[f].type))
             found.append(f);
     bool deleted_template = false;
@@ -329,12 +329,12 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
         OwnedArray<TemplateArgument> all;
         if (in_class)
             VTRY_SET(r, member_template_candidates(
-                            n, declared_of(templates), false,
+                            n, templates.value(), false,
                             {arguments.data(), arguments.size()}, candidates,
                             first_arguments, all));
         else {
             OwnedArray<TemplateRef> group;
-            function_template_overloads(declared_or_none(templates), group);
+            function_template_overloads(templates, group);
             VTRY_SET(r, template_candidates(
                             n, group, {arguments.data(), arguments.size()},
                             candidates, first_arguments, all));
@@ -343,7 +343,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
             const OverloadCandidate &k = candidates[i];
             if (!k.template_index || !matches(k.type))
                 continue;
-            found.append(k.function);
+            found.append(k.function.value());
             chosen_template = k.template_index;
             chosen_arguments = first_arguments[i];
             const FunctionTemplate &ft = function_templates[k.template_index];
@@ -369,7 +369,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
                           "the placement deallocation function that matches "
                           "the allocation function is a deleted function",
                           "expr.new");
-    matched = declared_or_none(found[0]);
+    matched = found[0];
     return AnalysisResult::WellFormed;
 }
 
@@ -487,12 +487,12 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     if (i < count)
         return not_supported_because(
             n, "expr.new", "a new-expression with parts after its initializer");
-    if (EntityIndex named = placeholder_class_template(type)) {
+    if (Optional<sema::Declared> named = placeholder_class_template(type)) {
         /* [dcl.type.class.deduct]/2: "A placeholder for a deduced class type
            can also be used in the type-specifier-seq in the new-type-id or
            type-id of a new-expression": the guides decide, from the
            new-initializer ([over.match.class.deduct]) */
-        TemplateRef ct = class_template_for_deduction(declared_or_none(named));
+        TemplateRef ct = class_template_for_deduction(named);
         if (ct && !function_templates[ct].is_alias && !bound && init &&
             !init.is_token()) {
             Optional<sema::Declared> deduced_c;
@@ -814,7 +814,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     sema::Scope scope = scope_of(c);
     if (global)
         scope = global_scope();
-    EntityIndex templates = 0;
+    Optional<sema::Declared> templates = {};
     VTRY_SET(r, allocation_functions(n, kind, scope.as_class(), set, in_class,
                                      false, templates));
     OwnedArray<OverloadCandidate> candidates;
@@ -842,7 +842,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         }
         for (const ExpressionMeaning &e : placement_arguments)
             arguments.append(e);
-        for (EntityIndex f : set) {
+        for (sema::Function f : set) {
             OverloadCandidate k;
             k.function = f;
             k.type = entity_table[f].type;
@@ -854,12 +854,12 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            [static] candidates without an object */
         if (templates && in_class)
             VTRY_SET(r, member_template_candidates(
-                            n, declared_of(templates), false,
+                            n, templates.value(), false,
                             {arguments.data(), arguments.size()}, candidates,
                             first_arguments, all));
         else if (templates) {
             OwnedArray<TemplateRef> group;
-            function_template_overloads(declared_or_none(templates), group);
+            function_template_overloads(templates, group);
             VTRY_SET(r, template_candidates(
                             n, group, {arguments.data(), arguments.size()},
                             candidates, first_arguments, all));
@@ -888,14 +888,12 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                           "over.match");
     }
     Optional<sema::Declared> function =
-        declared_or_none(candidates[chosen].function);
+        declared_or_none(candidates[chosen].function.value());
     /* [ext:gnu_attributes] an unavailable allocation function (clang:
        "'operator new[]' is unavailable") */
-    VTRY_SET(r,
-             unavailable_use(n.first_token(), declared_of(index_of(function))));
+    VTRY_SET(r, unavailable_use(n.first_token(), function.value()));
     /* [expr.new]/24: "... access and ambiguity control are done" */
-    VTRY_SET(r, member_access_allowed(n.first_token(),
-                                      declared_of(index_of(function)), c));
+    VTRY_SET(r, member_access_allowed(n.first_token(), function.value(), c));
     if (candidates[chosen].template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated */
@@ -927,11 +925,11 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             /* with an unsized usual deallocation function in the class, the
                (void*, std::size_t) one is the placement form (clang) */
             bool unsized_usual = false;
-            for (EntityIndex f : deallocations)
+            for (sema::Function f : deallocations)
                 if (signature(f).parameter_count() == 1)
                     unsized_usual = true;
             if (in_class_delete && !unsized_usual)
-                for (EntityIndex f : deallocations) {
+                for (sema::Function f : deallocations) {
                     const sema::FunctionType ft = signature(f);
                     auto parameters = signature(f).parameters();
                     if (!ft.variadic() && ft.parameter_count() == 2 &&
@@ -1231,9 +1229,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return AnalysisResult::WellFormed;
         if (deallocation)
-            VTRY_SET(r, member_access_allowed(
-                            n.first_token(),
-                            declared_of(index_of(deallocation)), c));
+            VTRY_SET(r, member_access_allowed(n.first_token(),
+                                              deallocation.value(), c));
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
         if (array && deallocation && entity_table[deallocation].deleted)

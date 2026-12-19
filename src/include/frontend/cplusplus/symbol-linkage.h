@@ -35,7 +35,7 @@ struct SymbolLinkage {
    typedef names, [basic.link]/4) */
 bool type_without_linkage(QualifiedType t);
 
-SymbolLinkage symbol_linkage_of(EntityIndex e);
+SymbolLinkage symbol_linkage_of(sema::Declared e);
 
 } // namespace cplusplus
 

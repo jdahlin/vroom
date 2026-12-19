@@ -104,10 +104,9 @@ bool SemanticAnalysis::missing_template_headers(SyntaxElement n)
     if (!is_class_entity(c))
         return false;
     /* a member function, no member template of the name */
-    EntityIndex f = entity_table.find(c, tokens.identifier(name.token()));
+    Optional<sema::Declared> f = c.bound(tokens.identifier(name.token()));
     if (!f || entity_table[f].kind != Entity::Kind::Function ||
-        member_templates_of(declared_or_none(f)) ||
-        entity_table[f].held_by_template)
+        member_templates_of(f) || entity_table[f].held_by_template)
         return false;
     unsigned needed = 0;
     for (sema::Scope k = c; is_class_entity(k); k = k.parent()) {
@@ -172,13 +171,13 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
         Optional<sema::Declared> named;
         Optional<sema::Declared> named_out = named;
         template_id_name(id, x, named_out);
-        named = declared_or_none(index_of(named_out));
-        EntityIndex space{};
+        named = named_out;
+        Optional<sema::Scope> space;
         if (named && variable_template_of(named))
-            space = entity_table[named].enclosing;
-        if (space &&
-            entity_table[space].kind == Entity::Kind::NamespaceEntity &&
-            !current_scope.encloses(scope_at(space)))
+            space = named.value().enclosing();
+        if (space && !space.value().is_global() &&
+            entity_table[space.value()].kind == Entity::Kind::NamespaceEntity &&
+            !current_scope.encloses(space.value()))
             return ill_formed(n,
                               "an explicit specialization of a variable "
                               "template shall be declared in a namespace "
@@ -187,7 +186,7 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
     }
     if (!qualifier)
         return AnalysisResult::WellFormed;
-    EntityIndex named_class = {};
+    Optional<sema::Class> named_class;
     QualifierSegments path{SyntaxRef(qualifier)};
     if (templated && path.names.size() > 1) {
         /* the class its first name nominates: C<A...> */
@@ -196,15 +195,16 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
         TypeIndex owner{};
         VTRY(tr, template_type(path.names[0], {}, false, owner));
         if (type_table[owner].kind == Type::Kind::ClassType)
-            named_class = type_table[owner].entity;
+            named_class = class_or_none(type_table[owner].entity);
     } else {
         VTRY_VALUE(ns, nested_name_specifier(qualifier));
-        named_class = ns.entity;
+        if (is_class_entity(ns.entity))
+            named_class = ns.entity.to_class();
     }
-    if (!is_class_entity(named_class))
+    if (!named_class)
         return AnalysisResult::WellFormed;
     const sema::Scope space =
-        declaring_scope(named_class).innermost_namespace();
+        declaring_scope(named_class.value()).innermost_namespace();
     if (!space.is_global() && !current_scope.encloses(space))
         return ill_formed(n,
                           "an explicit specialization of a member shall be "
@@ -273,7 +273,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         inner.is(SyntaxKind::MemberDeclaration,
                  SyntaxKind::TemplateDeclaration))
         member_of = scope_of(defining_class);
-    bool in_class = member_of != EntityIndex{};
+    bool in_class = !member_of.is_global();
     ScopedValue<Optional<sema::Class>> member_specialization(defining_class,
                                                              defining_class);
     ScopedValue<sema::Scope> member_scope(current_scope, current_scope);
@@ -581,12 +581,11 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 type_table[type.unqualified()].kind == Type::Kind::Function &&
                 !ms.typedef_ && !ms.static_ && !ms.extern_ && !ms.aligned &&
                 !m.aligned && !ms.section && !m.section && !m.asm_label) {
-                EntityIndex match = {};
+                Optional<sema::Function> found;
                 if (m.conversion_function) {
-                    match = overload_of_type(
-                        declared_or_none(
-                            own_conversion_functions(m.qualifier.to_class())),
-                        type, cv, ref);
+                    found = overload_of_type(
+                        own_conversion_functions(m.qualifier.to_class()), type,
+                        cv, ref);
                 } else {
                     /* [over.oper]/1: an operator function is entered under
                        its operator's name, the definition's tokens give it */
@@ -602,30 +601,30 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         !entity_table[e].details().next_overload)
                         define_waiting_members(m.qualifier.to_class(), m.id,
                                                false, operator_id);
-                    match = overload_of_type(e, type, cv, ref);
-                    match = most_constrained_of_type(e, function_or_none(match),
-                                                     type, cv, ref);
+                    found = overload_of_type(e, type, cv, ref);
+                    found = most_constrained_of_type(e, found, type, cv, ref);
                 }
                 /* a constructor or destructor: the class's own, found by
                    its parameters ([temp.expl.spec]/1 has no return type
                    to compare) */
-                if (!ms.has_type && !m.conversion_function && !match) {
+                if (!ms.has_type && !m.conversion_function && !found) {
                     /* the template's definitions of the constructors,
                        waiting with the class: made now, so the one
                        specialized here is replaced */
                     define_waiting_members(m.qualifier.to_class(), m.id, true);
                     if (m.destructor) {
-                        match = index_of(destructor_of(m.qualifier.to_class()));
-                        if (match && !same_signature(function_of(match), type))
+                        found = destructor_of(m.qualifier.to_class());
+                        if (found && !same_signature(found.value(), type))
                             return ill_formed(
                                 n, "a destructor shall have no parameters",
                                 "class.dtor");
                     } else {
-                        match = index_of(constructor_with_parameters(
-                            m.qualifier.to_class(), type));
+                        found = constructor_with_parameters(
+                            m.qualifier.to_class(), type);
                     }
                 }
-                if (match) {
+                if (found) {
+                    const sema::Function match = found.value();
                     entity_table[match].member_body_deferred = false;
                     entity_table.set(
                         entity_table[match],
@@ -642,7 +641,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                        attribute (libc++'s _LIBCPP_EXPORTED_FROM_ABI on
                        template<> R C<T>::f()) is the symbol's */
                     apply_instantiation_visibility(
-                        declared_of(match),
+                        match,
                         (ms.gnu_flags | m.gnu_flags | lead_written.gnu_flags) &
                             gnu_visibility_flags);
                     entity_table[match].gnu_flags |=
@@ -651,8 +650,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     /* the template's body, queued with the class, is no
                        longer this function's */
                     for (auto &postponed_bodie : postponed_bodies)
-                        if (postponed_bodie.function == match)
-                            postponed_bodie.c = 0;
+                        if (index_of(postponed_bodie.function) == match.index())
+                            postponed_bodie.c = {};
                     if (deleted_body) {
                         entity_table[match].deleted = true;
                         entity_table[match].defined = true;
@@ -660,19 +659,19 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         return AnalysisResult::WellFormed;
                     }
                     if (!defines) {
-                        VTRY(cr, constexpr_redeclaration(
-                                     m.id, function_of(match), ms.constexpr_));
+                        VTRY(cr, constexpr_redeclaration(m.id, match,
+                                                         ms.constexpr_));
                         if (ms.inline_ || ms.constexpr_)
                             entity_table[match].inline_ = true;
-                        entity_table.add_declaration(match, inner);
+                        entity_table.add_declaration(match.index(), inner);
                         return AnalysisResult::WellFormed;
                     }
                     entity_table[match].defined = false;
                     entity_table[match].definition = {};
                     /* [temp.expl.spec]/12, [dcl.constexpr]/1 */
                     entity_table[match].inline_ = ms.inline_ || ms.constexpr_;
-                    ScopedValue<EntityIndex> specialized(specialized_member,
-                                                         match);
+                    ScopedValue<Optional<sema::Declared>> specialized(
+                        specialized_member, match);
                     return function_definition(inner);
                 }
             }
@@ -709,12 +708,11 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             VTRY(nr,
                  nested_name_specifier(q.qualified_id().nested_name_specifier())
                      .into(ns));
-            EntityIndex v = {};
+            Optional<sema::Declared> v;
             if (is_class_entity(ns.entity)) {
                 define_waiting_members(ns.entity.to_class(), member_name,
                                        false);
-                v = entity_table.find(ns.entity,
-                                      tokens.identifier(member_name));
+                v = ns.entity.bound(tokens.identifier(member_name));
             }
             uint32_t record = 0;
             if (v)
@@ -722,13 +720,12 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             /* [temp.expl.spec]/5: the members of an explicitly specialized
                class are defined without template<> (clang: "extraneous
                'template<>'") */
-            if (v && is_explicit_specialization(ns.entity) &&
+            if (v && is_explicit_specialization(ns.entity.to_class()) &&
                 entity_table[v].kind == Entity::Kind::Variable)
                 return extraneous_template_header(n);
             if (v && !declares_only &&
                 entity_table[v].kind == Entity::Kind::Variable)
-                specialization_names.append(
-                    {.entity = declared_or_none(v), .id = member_name});
+                specialization_names.append({.entity = v, .id = member_name});
             /* [class.static.data]/3: a const member initialized in the
                class takes no other initializer */
             if (record && !declares_only && !lead &&
@@ -767,7 +764,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     const struct Type &now =
                         type_table[entity_table[v].type.unqualified()];
                     if (now.kind == Type::Kind::Array &&
-                        declared_unknown_bound(variable_of(v), member_name))
+                        declared_unknown_bound(variable_of(index_of(v)),
+                                               member_name))
                         entity_table[v].type = QualifiedType::make(
                             type_table.array_of_unknown_bound_of(now.operand),
                             entity_table[v].type.cv());
@@ -798,7 +796,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     VTRY(r, named_specialization(n, inner, lead, true, false, s, index));
     /* [temp.expl.spec]/14 (Note): the template's exception specification
        is instantiated for the comparison: not here */
-    EntityIndex e = instantiations.at_index(index).specialization;
+    const sema::Declared e =
+        declared_of(instantiations.at_index(index).specialization);
     if (!defines)
         return AnalysisResult::WellFormed;
     /* (one of a deduced return type is not followed here) */
@@ -845,7 +844,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         instantiating = 0;
     }
     if (r == AnalysisResult::WellFormed &&
-        last_declared != instantiations.at_index(index).specialization)
+        index_of(last_declared) !=
+            instantiations.at_index(index).specialization)
         return not_supported_because(
             n, "temp.expl.spec",
             "a specialization definition that declares a different entity");
@@ -1065,17 +1065,17 @@ AnalysisResult SemanticAnalysis::function_explicit_instantiation(SyntaxRef n,
        specialization's linkage and emission stay */
     if (instantiations.at_index(index).explicit_specialization)
         return AnalysisResult::WellFormed;
-    EntityIndex e = instantiations.at_index(index).specialization;
-    mark_explicit_instantiation(declared_of(e), extern_);
+    const sema::Declared e =
+        declared_of(instantiations.at_index(index).specialization);
+    mark_explicit_instantiation(e, extern_);
     /* [ext:gnu_attributes] [impl.clang]: a visibility attribute on the
        explicit instantiation (libc++'s _LIBCPP_EXPORTED_FROM_ABI on an extern
        template of a hidden function template) decides the specialization's
        symbol, over the template's own */
     GnuAttributeSet written;
     VTRY(leading, leading_gnu_attribute_set(d, written));
-    apply_instantiation_visibility(declared_of(e),
-                                   (s.gnu_flags | written.gnu_flags) &
-                                       gnu_visibility_flags);
+    apply_instantiation_visibility(e, (s.gnu_flags | written.gnu_flags) &
+                                          gnu_visibility_flags);
     return AnalysisResult::WellFormed;
 }
 
@@ -1084,8 +1084,7 @@ SemanticAnalysis::instantiation_bucket(Optional<sema::Declared> t_declared,
                                        const TemplateArgument *a,
                                        uint32_t count)
 {
-    EntityIndex t = index_of(t_declared);
-    uint64_t h = t.index();
+    uint64_t h = index_of(t_declared).index();
     auto mix = [&](uint64_t v) {
         h = (h ^ v) * 0x9E3779B97F4A7C15u;
         h ^= h >> 29;
@@ -1094,7 +1093,8 @@ SemanticAnalysis::instantiation_bucket(Optional<sema::Declared> t_declared,
         mix(static_cast<uint64_t>(argument.type.bits) << 8 |
             static_cast<uint64_t>(argument.kind));
         mix(argument.value);
-        mix(static_cast<uint64_t>(argument.template_entity.index()) << 32 |
+        mix(static_cast<uint64_t>(index_of(argument.template_entity).index())
+                << 32 |
             argument.count);
     }
     return h >> 48;
@@ -1104,19 +1104,19 @@ uint32_t SemanticAnalysis::find_instantiation(
     Optional<sema::TemplateName> t_template_name, const TemplateArgument *a,
     uint32_t count) const
 {
-    EntityIndex t = index_of(t_template_name);
     instantiations_by_key.update(
         instantiations, [&](const InstantiationRecord &x) {
             return instantiation_bucket(
-                declared_or_none(x.template_entity),
+                declared_or_none(index_of(x.template_entity)),
                 template_arguments.data() + x.first_argument, x.argument_count);
         });
-    for (uint32_t k = instantiations_by_key.first(
-             instantiation_bucket(declared_or_none(t), a, count));
+    for (uint32_t k = instantiations_by_key.first(instantiation_bucket(
+             declared_or_none(index_of(t_template_name)), a, count));
          k; k = instantiations_by_key.after(k)) {
         const InstantiationRecord &x =
             instantiations[InstantiationRef::from_number(k)];
-        if (x.template_entity != t || x.argument_count != count)
+        if (index_of(x.template_entity) != index_of(t_template_name) ||
+            x.argument_count != count)
             continue;
         bool same = true;
         for (uint32_t i = 0; i < x.argument_count && same; i++)
@@ -1133,38 +1133,38 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
                                        uint32_t count)
 {
     InstantiationRecord record;
-    record.template_entity = ft.entity;
+    record.template_entity = declared_or_none(ft.entity);
     record.first_argument = template_arguments.size();
     record.argument_count = count;
     for (const auto &argument : common::vspan(arguments, count))
         template_arguments.append(argument);
     sema::Scope scope = declaring_scope(ft.entity);
     if (ft.friend_class)
-        scope = scope_at(ft.friend_class);
+        scope = ft.friend_class.value().scope();
     record.scope = new_block_scope(scope);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(ft.first_parameter, count)))
-        bind_template_argument(scope_at(record.scope), declared_of(parameter),
+        bind_template_argument(record.scope.value(), parameter.value(),
                                arguments[i]);
     if (ft.declarator_first_parameter) {
         for (uint32_t i = 0; i < count; i++) {
-            EntityIndex old_p =
+            Optional<sema::Declared> old_p =
                 template_parameter_entities[ft.declarator_first_parameter - 1 +
                                             i];
-            EntityIndex new_p =
+            Optional<sema::Declared> new_p =
                 template_parameter_entities[ft.first_parameter + i];
             if (entity_table[old_p].name != entity_table[new_p].name)
-                bind_template_argument(scope_at(record.scope),
-                                       declared_of(old_p), arguments[i]);
+                bind_template_argument(record.scope.value(), old_p.value(),
+                                       arguments[i]);
         }
         /* the declaration's text sees its own names alone */
         record.declaration_scope = new_block_scope(scope);
         for (uint32_t i = 0; i < count; i++)
             bind_template_argument(
-                scope_at(record.declaration_scope),
-                declared_of(
-                    template_parameter_entities[ft.declarator_first_parameter -
-                                                1 + i]),
+                scope_at(index_of(record.declaration_scope)),
+                template_parameter_entities[ft.declarator_first_parameter - 1 +
+                                            i]
+                    .value(),
                 arguments[i]);
     }
     if (ft.outer_instantiation) {
@@ -1181,9 +1181,9 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
         }
         for (uint32_t i = 0; i < oof.parameter_count; i++)
             bind_template_argument(
-                scope_at(record.scope),
-                declared_of(
-                    template_parameter_entities[ft.outer_first_parameter + i]),
+                record.scope.value(),
+                declared_of(index_of(
+                    template_parameter_entities[ft.outer_first_parameter + i])),
                 template_arguments[first + i]);
     }
     auto index = instantiations.size();
@@ -1283,31 +1283,30 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
        of a class that is no template's, specialized in the namespace scope
        enclosing the class (the namespace scope of its definition) */
     sema::Scope home = {};
-    EntityIndex named = {};
+    Optional<sema::Declared> named;
     if (m.qualified_namespace) {
         home = m.namespace_qualifier;
         qualifier = home;
         LookupResult x = lookup_in_namespace(
             home, tokens.identifier(named_id.first_token()), LookupFilter::Any);
-        named = index_of(x.entity);
+        named = x.entity;
         if (!named)
-            named = index_of(x.unknown_entity);
+            named = x.unknown_entity;
         if (x.ambiguous)
             named = {};
     } else if (!m.qualifier.is_global() &&
                entity_table[m.qualifier].kind == Entity::Kind::ClassType) {
         qualifier = m.qualifier;
         home = declaring_scope(m.qualifier);
-        named = entity_table.find(m.qualifier,
-                                  tokens.identifier(named_id.first_token()));
+        named = m.qualifier.bound(tokens.identifier(named_id.first_token()));
     }
-    if (!named || !variable_template_of(declared_or_none(named)))
+    if (!named || !variable_template_of(named))
         return 0;
     /* [temp.expl.spec]/2: declared in a namespace that encloses the
        template's (clang's error otherwise) */
-    EntityIndex scope = home;
-    while (scope != current_scope && scope)
-        scope = entity_table[scope].enclosing;
+    sema::Scope scope = home;
+    while (scope != current_scope && !scope.is_global())
+        scope = scope.parent();
     /* ([temp.explicit]/2 before C++11 has no such rule for an explicit
        instantiation: [impl.clang] accepted, without a diagnostic) */
     bool anywhere =
@@ -1368,12 +1367,12 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
        encloses the template's (clang's "not in a namespace enclosing") */
     bool specialization = !strcmp(rule, "temp.expl.spec");
     if (!scope.is_global() && is_namespace(declared_or_none(scope)) &&
-        names_variable_template(index_of(x.unknown_entity)) &&
+        names_variable_template(x.unknown_entity) &&
         (specialization ||
          tokens.files.behavior.has(LanguageFeature::RvalueReferences))) {
-        EntityIndex s = entity_table[x.unknown_entity].enclosing;
-        while (s && s != current_scope)
-            s = entity_table[s].enclosing;
+        sema::Scope s = scope_at(entity_table[x.unknown_entity].enclosing);
+        while (!s.is_global() && s != current_scope)
+            s = s.parent();
         if (s != current_scope)
             return ill_formed(n,
                               "a variable template is explicitly specialized "
@@ -1385,8 +1384,8 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
        function's names a variable template's specialization: a name that
        only function templates have names none ([impl.clang] "no variable
        template matches specialization") */
-    if (names_function_template(index_of(x.unknown_entity)) &&
-        !names_variable_template(index_of(x.unknown_entity)))
+    if (names_function_template(x.unknown_entity) &&
+        !names_variable_template(x.unknown_entity))
         return ill_formed(n,
                           "a variable's template-id names no variable "
                           "template",
@@ -1469,8 +1468,9 @@ AnalysisResult SemanticAnalysis::variable_specialization(
         /* [temp.expl.spec]/14: a static data member template's
            specialization declared, now defined
            (declare_variable_specialization) */
-        EntityIndex declared =
-            instantiations[InstantiationRef::from_number(prior)].specialization;
+        Optional<sema::Declared> declared = declared_or_none(
+            instantiations[InstantiationRef::from_number(prior)]
+                .specialization);
         if (declared && !entity_table[declared].defined) {
             variable_instantiating = prior;
             declarator_template_id = true;
@@ -1594,13 +1594,13 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
     const FunctionTemplate &primary = function_templates[vt];
     /* (a static data member's static is no internal linkage,
        [basic.link]/4; its namespace is its class's) */
-    EntityIndex home = entity_table[primary.entity].enclosing;
-    bool member = !is_namespace(declared_or_none(home));
-    while (home && !is_namespace(declared_or_none(home)))
-        home = entity_table[home].enclosing;
+    sema::Scope home = scope_at(entity_table[primary.entity].enclosing);
+    bool member = !home.namespace_scope();
+    while (!home.namespace_scope())
+        home = home.parent();
     /* (the type and the namespace are still checked, as clang does)
        [impl.clang] */
-    if (specialized && !current_scope.encloses(scope_at(home)))
+    if (specialized && !current_scope.encloses(home))
         return ill_formed_at_token(
             id.first_token(),
             "an explicit instantiation outside the enclosing namespaces",
@@ -1617,7 +1617,7 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
              EntityDetails::InstantiationKind::None &&
          entity_table[e].details().explicitly_instantiated !=
              EntityDetails::InstantiationKind::Declaration) ||
-        (!current_scope.encloses(scope_at(home)) &&
+        (!current_scope.encloses(home) &&
          /* ([impl.clang] anywhere before C++11:
             qualified_variable_specialization_id) */
          tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
@@ -1644,7 +1644,7 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
                           "explicit instantiation of an undefined variable "
                           "template",
                           "temp.explicit");
-    mark_explicit_instantiation(declared_of(index_of(e)), extern_);
+    mark_explicit_instantiation(e.value(), extern_);
     return AnalysisResult::WellFormed;
 }
 
@@ -1655,8 +1655,8 @@ bool SemanticAnalysis::member_variable_template_defined(TemplateRef vt) const
 {
     /* [impl.clang]: a member of a class template's specialization is
        defined by its in-class initializer as instantiated */
-    EntityIndex c = entity_table[function_templates[vt].entity].enclosing;
-    bool instantiated = c && entity_table[c].instantiation;
+    sema::Scope c = entity_table[function_templates[vt].entity].enclosing;
+    bool instantiated = !c.is_global() && entity_table[c].instantiation;
     const FunctionTemplate &f = function_templates[vt];
     SyntaxRef d = f.declarator;
     if (!d || !d.is(SyntaxKind::MemberDeclaration) ||
@@ -1715,9 +1715,9 @@ SemanticAnalysis::declared_template_matches(SyntaxRef at, TemplateRef candidate,
     const FunctionTemplate c = function_templates[candidate];
     /* ([namespace.def]/5: a member of an inline namespace of the owner is a
        member of the owner too: libc++'s std::swap is std::__1::swap) */
-    EntityIndex home = entity_table[c.entity].enclosing;
-    while (home != d.owner && home && entity_table[home].inline_)
-        home = entity_table[home].enclosing;
+    sema::Scope home = entity_table[c.entity].enclosing;
+    while (home != d.owner && !home.is_global() && entity_table[home].inline_)
+        home = home.parent();
     if (home != d.owner || c.primary ||
         !entity_table[c.entity].has_qualifiers(d.cv, d.ref))
         return AnalysisResult::WellFormed;
@@ -2104,19 +2104,19 @@ AnalysisResult SemanticAnalysis::named_specialization(
         owner_scope = friend_of.value().scope().innermost_namespace();
     /* [temp.expl.spec]/2 (CWG727): in a class's member-specification the
        member templates are the class's own */
-    EntityIndex member_of = m.qualifier;
-    if (!member_of && specialization && !friend_of && defining_class)
+    sema::Scope member_of = m.qualifier;
+    if (member_of.is_global() && specialization && !friend_of && defining_class)
         member_of = scope_of(defining_class);
     /* [class.ctor]/1: a declarator-id that is the class's name declares a
        constructor, whose templates have no name to find */
-    bool constructor = !friend_of && member_of && !m.destructor &&
+    bool constructor = !friend_of && !member_of.is_global() && !m.destructor &&
                        !m.template_id && !conversion &&
                        entity_table[member_of].name == tokens.identifier(m.id);
     /* [class.ctor]/1 (CWG1435): a constructor's declarator-id is the
        injected-class-name, never a template-id of the class's name (clang:
        "out-of-line constructor ... cannot have template arguments") */
-    if (!friend_of && member_of && !m.destructor && m.template_id &&
-        !conversion && !s.has_type && m.id &&
+    if (!friend_of && !member_of.is_global() && !m.destructor &&
+        m.template_id && !conversion && !s.has_type && m.id &&
         entity_table[member_of].name == tokens.identifier(m.id))
         return ill_formed(n,
                           "a constructor's declarator-id shall not be a "
@@ -2128,17 +2128,19 @@ AnalysisResult SemanticAnalysis::named_specialization(
                                      "no return type (not a constructor)");
     /* a lambda's members are neither explicitly specialized nor
        instantiated ([expr.prim.lambda.closure]): not claimed */
-    if (member_of && entity_table[member_of].details().lambda)
+    if (!member_of.is_global() && entity_table[member_of].details().lambda)
         return not_supported_because(n, rule, "a member of a closure type");
-    if (member_of) {
-        owner_scope = scope_at(member_of);
-        EntityIndex held = {};
+    if (!member_of.is_global()) {
+        owner_scope = member_of;
+        Optional<sema::Declared> held;
         if (constructor) {
-            held = entity_table[member_of].details().constructor_templates;
+            held = declared_or_none(
+                entity_table[member_of].details().constructor_templates);
         } else {
-            held = entity_table.find(member_of, tokens.identifier(m.id));
-            if (held)
-                held = member_templates_of(declared_or_none(held));
+            Optional<sema::Declared> named =
+                member_of.bound(tokens.identifier(m.id));
+            if (named)
+                held = member_templates_of(named);
         }
         if (held)
             ft = member_function_template_of(held);
@@ -2177,16 +2179,16 @@ AnalysisResult SemanticAnalysis::named_specialization(
            of a member template the class itself declares; a name the
            class has no member of (an enclosing class's, a base's) names
            none (clang: "no function template matches") */
-        if (member_of && m.qualifier.is_global() &&
+        if (!member_of.is_global() && m.qualifier.is_global() &&
             member_of == scope_of(defining_class) && !constructor &&
-            !entity_table.find(member_of, tokens.identifier(m.id)))
+            !member_of.bound(tokens.identifier(m.id)))
             return ill_formed_at_token(
                 m.id,
                 "an explicit specialization in a class names a member "
                 "template of that class",
                 rule);
         /* the template's own declaration not analysed: that is the cause */
-        if (!member_of) {
+        if (member_of.is_global()) {
             LookupResult x;
             if (m.qualified_namespace)
                 x = lookup_in_namespace(owner_scope, tokens.identifier(m.id),
@@ -2250,8 +2252,8 @@ AnalysisResult SemanticAnalysis::named_specialization(
             VTRY(chosen, deduce_declared_template(n, group, declared, ft));
             if (declared.id)
                 arguments_of = declared.id;
-        } else if ((member_of || m.qualified_namespace) && m.template_id &&
-                   m.template_id.size() > 3) {
+        } else if ((!member_of.is_global() || m.qualified_namespace) &&
+                   m.template_id && m.template_id.size() > 3) {
             arguments_of = m.template_id;
         }
         if (arguments_of) {
@@ -2292,17 +2294,17 @@ AnalysisResult SemanticAnalysis::named_specialization(
         return not_supported_because(n, "temp.deduct.decl",
                                      "a cv-qualified member function template");
     }
-    EntityIndex template_home = t.enclosing;
-    while (template_home != owner_scope && template_home &&
+    sema::Scope template_home = t.enclosing;
+    while (template_home != owner_scope && !template_home.is_global() &&
            entity_table[template_home].inline_)
-        template_home = entity_table[template_home].enclosing;
+        template_home = template_home.parent();
     /* [namespace.memdef]/3, [temp.friend]/1: an unqualified friend
        template-id names the template unqualified lookup finds, of any
        enclosing scope (friend void f2<>(int); in a namespace's class names
        ::f2) */
     if (friend_of && m.template_id && m.qualifier.is_global() &&
         !m.qualified_namespace)
-        owner_scope = scope_at(template_home);
+        owner_scope = template_home;
     /* C++03 14.7.2/5: an explicit instantiation in another namespace than
        the template's is a warning before C++11 [impl.clang] (an error
        after, [temp.explicit]/4) */
@@ -2310,7 +2312,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
         !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
         owner_scope.namespace_scope() &&
         is_namespace(declared_or_none(template_home)))
-        owner_scope = scope_at(template_home);
+        owner_scope = template_home;
     if (template_home != owner_scope || f.primary)
         return ill_formed(
             n, "the template is a member of another scope or primary", rule);
@@ -2358,7 +2360,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     if (prior && specialization) {
         const InstantiationRecord &x =
             instantiations[InstantiationRef::from_number(prior)];
-        EntityIndex e = x.specialization;
+        Optional<sema::Declared> e = declared_or_none(x.specialization);
         if (e && !x.explicit_specialization && !x.wanted_by &&
             !x.requested_by && !x.defined && !x.pending &&
             entity_table[e].details().explicitly_instantiated ==
@@ -2368,7 +2370,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     if (prior) {
         const InstantiationRecord &x =
             instantiations[InstantiationRef::from_number(prior)];
-        EntityIndex e = x.specialization;
+        Optional<sema::Declared> e = declared_or_none(x.specialization);
         if (!e)
             return not_supported_because(
                 n, rule, "a prior record without a specialization");
@@ -2393,7 +2395,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
                     rule);
             /* ([impl.clang] a later declaration may add inline) */
             entity_table[e].inline_ |= s.inline_ || s.constexpr_;
-            entity_table.add_declaration(e, declaration);
+            entity_table.add_declaration(index_of(e), declaration);
             index = prior - 1;
             return AnalysisResult::WellFormed;
         }
@@ -2435,7 +2437,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
             entity_table.set(entity_table[e],
                              &EntityDetails::explicitly_instantiated,
                              EntityDetails::InstantiationKind::Declaration);
-            entity_table.add_declaration(e, declaration);
+            entity_table.add_declaration(index_of(e), declaration);
             index = prior - 1;
             return AnalysisResult::WellFormed;
         }
@@ -2443,7 +2445,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     /* [temp.explicit]/13: "if the explicit instantiation declaration
        names ... an entity with internal linkage, the program is
        ill-formed" */
-    if (!specialization && extern_ && !friend_of && !member_of &&
+    if (!specialization && extern_ && !friend_of && member_of.is_global() &&
         is_namespace(declared_or_none(entity_table[f.entity].enclosing)) &&
         entity_table[f.entity].linkage_of_name == Entity::Linkage::Internal)
         return ill_formed(
@@ -2462,7 +2464,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
             rule);
     /* (the definition may follow: [impl.clang] the error is the end of the
        unit's) */
-    if (!specialization && !extern_ && !f.definition && !member_of)
+    if (!specialization && !extern_ && !f.definition && member_of.is_global())
         undefined_explicit_instantiations.append({.pattern = ft, .node = n});
     Optional<sema::Declared> e;
     /* (an explicit specialization or an explicit instantiation
@@ -2499,7 +2501,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
        (instantiate_pending), whose verdict the explicit instantiation
        takes (explicit_instantiation_verdict) */
     if (!specialization && !extern_) {
-        explicit_instantiation_record(declared_of(index_of(e)), n);
+        explicit_instantiation_record(e.value(), n);
         uint32_t at = entity_table[e].instantiation.index();
         if (!instantiations.at_index(at).defined &&
             !instantiations.at_index(at).pending &&
@@ -2572,7 +2574,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
        shall appear in the namespace where its template is declared or, if
        that namespace is inline, any namespace from its enclosing namespace
        set"; [impl.clang] before C++11 clang accepts it */
-    EntityIndex home = entity_table[function_templates[ct].entity].enclosing;
+    sema::Scope home = entity_table[function_templates[ct].entity].enclosing;
     if (!qualifier &&
         !declared_in_scope_of(declared_of(function_templates[ct].entity),
                               current_scope) &&
@@ -2591,7 +2593,6 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
         return not_supported_because(
             n, "temp.explicit",
             "a class template instantiation from another scope");
-    EntityIndex t = function_templates[ct].entity;
     /* whether the specialization was named before (/11: a declaration
        after an implicit instantiation is left to clang) */
     size_t uses_before = name_uses.size();
@@ -2615,9 +2616,11 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
             n, "temp.explicit",
             "a class instantiation whose template arguments fail",
             refusals_before);
-    uint32_t prior = find_instantiation(template_name_or_none(t),
-                                        arguments.data(), arguments.size());
+    uint32_t prior =
+        find_instantiation(template_name_or_none(function_templates[ct].entity),
+                           arguments.data(), arguments.size());
     TypeIndex type = 0;
+    size_t failed_uses_before = failed_instantiation_uses.size();
     r = template_type(id, qualifier.value_or(global_scope()),
                       qualifier.has_value(), type);
     /* (the specialization's instantiation was ill-formed: [impl.clang]
@@ -2651,7 +2654,14 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
         specializations_instantiated.append(k);
         return AnalysisResult::WellFormed;
     }
-    return explicitly_instantiate_class(n, c, extern_, prior, visibility);
+    r = explicitly_instantiate_class(n, c, extern_, prior, visibility);
+    /* [temp.explicit]/10: the explicit instantiation defines the class: a
+       definition whose instantiation broke a rule (reported in it, at this
+       use) makes this declaration ill-formed */
+    if (r == AnalysisResult::WellFormed &&
+        failed_instantiation_uses.size() > failed_uses_before)
+        return AnalysisResult::IllFormed;
+    return r;
 }
 
 /* [temp.explicit]/10: an explicit instantiation definition of class c
@@ -2705,13 +2715,14 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
            "explicit instantiation of non-templated type") */
         bool templated_outer = outer.class_scope() &&
                                entity_table[outer].instantiation &&
-                               !is_explicit_specialization(outer);
+                               !is_explicit_specialization(outer.to_class());
         /* (each enclosing class plain or an explicit specialization) */
         bool plain_outer = true;
-        for (EntityIndex k = outer;
-             k && entity_table[k].kind == Entity::Kind::ClassType;
-             k = entity_table[k].enclosing)
-            if (entity_table[k].instantiation && !is_explicit_specialization(k))
+        for (sema::Scope k = outer;
+             !k.is_global() && entity_table[k].kind == Entity::Kind::ClassType;
+             k = k.parent())
+            if (entity_table[k].instantiation &&
+                !is_explicit_specialization(k.to_class()))
                 plain_outer = false;
         if (!outer.is_global() && !outer.namespace_scope() &&
             entity_table[outer].kind != Entity::Kind::ClassType)
@@ -2728,11 +2739,11 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
                                          "within a class specialization");
         /* [temp.explicit]/2: in a namespace enclosing the template's
            (C++11; [impl.clang] before it a warning) */
-        EntityIndex home = outer;
-        while (home && !is_namespace(declared_or_none(home)))
-            home = entity_table[home].enclosing;
-        bool enclosing = current_scope.namespace_scope() &&
-                         current_scope.encloses(scope_at(home));
+        sema::Scope home = outer;
+        while (!home.is_global() && !is_namespace(declared_or_none(home)))
+            home = home.parent();
+        bool enclosing =
+            current_scope.namespace_scope() && current_scope.encloses(home);
         if (!enclosing && current_scope.namespace_scope() &&
             tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return ill_formed(n,
@@ -2798,7 +2809,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
         return AnalysisResult::WellFormed;
     /* ([impl.clang] reported once per specialization) */
     if (!k.defined) {
-        for (EntityIndex reported : undefined_class_instantiations)
+        for (sema::Class reported : undefined_class_instantiations)
             if (reported == c && !extern_)
                 return AnalysisResult::WellFormed;
         undefined_class_instantiations.append(c);
@@ -2810,7 +2821,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
         return not_supported_because(n, "temp.explicit",
                                      "an explicit instantiation of a union");
     if (!member_class) {
-        EntityIndex t = instantiations[k.instantiation].template_entity;
+        const auto t = instantiations[k.instantiation].template_entity;
         const InstantiationRecord record = instantiations[k.instantiation];
         /* [temp.expl.spec]: an explicit specialization's class is no
            instantiation */
@@ -3012,17 +3023,17 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     /* [temp.deduct.decl]: no member function of the declared type, but
        member templates of the name: one of their specializations */
     if (!variable && c.kind == Entity::Kind::ClassType) {
-        EntityIndex member = explicit_instantiation_target(
+        Optional<sema::Declared> member = explicit_instantiation_target(
             c, m, type, cv, ref, has_specifiers, false);
-        EntityIndex held = {};
+        bool held = false;
         /* (no decl-specifier-seq: a constructor's, or a conversion
            function's, [class.conv.fct]/1, found by its name) */
         if (!has_specifiers && !m.destructor && !m.conversion_function) {
-            held = c.details().constructor_templates;
+            held = static_cast<bool>(c.details().constructor_templates);
         } else if (!m.destructor) {
-            held = entity_table.find(m.qualifier, tokens.identifier(m.id));
-            if (held)
-                held = member_templates_of(declared_or_none(held));
+            Optional<sema::Declared> named =
+                m.qualifier.bound(tokens.identifier(m.id));
+            held = named && member_templates_of(named);
         }
         if (held &&
             (!member || entity_table[member].enclosing != m.qualifier)) {
@@ -3054,20 +3065,20 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     /* the member: one function of the name, of the declared type (the
        definition outside its class, if waiting, made now for a definition:
        [temp.explicit]/10) */
-    EntityIndex f = explicit_instantiation_target(c, m, type, cv, ref,
-                                                  has_specifiers, variable);
+    Optional<sema::Declared> target = explicit_instantiation_target(
+        c, m, type, cv, ref, has_specifiers, variable);
     /* [temp.explicit]/4: the name of a member function of the
        instantiated class whose functions of the name, none a template, are
        all of other types designates none (clang: "does not refer to a
        function template, variable, or static data member") */
-    if (!f && !variable && c.defined && has_specifiers && !m.destructor &&
+    if (!target && !variable && c.defined && has_specifiers && !m.destructor &&
         !m.conversion_function && !m.operator_function && m.id) {
         OwnedArray<sema::Function> functions;
-        if (EntityIndex named =
-                entity_table.find(m.qualifier, tokens.identifier(m.id)))
-            overload_set(function_or_none(named), functions);
+        if (Optional<sema::Declared> named =
+                m.qualifier.bound(tokens.identifier(m.id)))
+            overload_set(function_or_none(index_of(named)), functions);
         bool plain = !functions.empty();
-        for (EntityIndex g : functions)
+        for (sema::Function g : functions)
             if (entity_table[g].kind != Entity::Kind::Function ||
                 entity_table[g].enclosing != m.qualifier)
                 plain = false;
@@ -3077,10 +3088,11 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
                               "shall name a member of the class",
                               "temp.explicit");
     }
-    if (!f || entity_table[f].enclosing != m.qualifier)
+    if (!target || entity_table[target].enclosing != m.qualifier)
         return not_supported_because(
             n, "temp.explicit",
             "a member instantiation that matches no member");
+    const sema::Declared f = target.value();
     if (!extern_) {
         if (!variable)
             entity_table[f].member_definition_needed = true;
@@ -3098,8 +3110,8 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
                 return not_supported_because(
                     n, "temp.explicit",
                     "a member instantiation declaration after the definition");
-            mark_explicit_instantiation(declared_of(f), true);
-            apply_instantiation_visibility(declared_of(f), member_visibility);
+            mark_explicit_instantiation(f, true);
+            apply_instantiation_visibility(f, member_visibility);
             return AnalysisResult::WellFormed;
         }
         /* [temp.explicit]/10: an explicit instantiation definition of the
@@ -3109,25 +3121,24 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
            `declared`) */
         /* (explicitly specialized: no effect, [temp.explicit]/7; none
            written yet: the end of the unit judges it) */
-        EntityIndex pattern =
-            sole_member_pattern(declared_of(f), m.qualifier.to_class(), m.id);
-        if (explicitly_instantiated(declared_of(f)) ==
+        Optional<sema::Declared> pattern =
+            sole_member_pattern(f, m.qualifier.to_class(), m.id);
+        if (explicitly_instantiated(f) ==
             EntityDetails::InstantiationKind::Specialization)
             return AnalysisResult::WellFormed;
         if (!entity_table[f].defined && pattern &&
-            !member_definition_written(m.id, template_name_of(pattern)))
+            !member_definition_written(m.id, template_name_of(pattern.value())))
             undefined_explicit_members.append({.node = n,
                                                .name = m.id,
-                                               .pattern = pattern,
+                                               .pattern = index_of(pattern),
                                                .variable = true});
         else if (!entity_table[f].defined)
             return not_supported_because(n, "temp.explicit",
                                          "a static data member the template "
                                          "does not define");
-        mark_explicit_instantiation(declared_of(f), false);
-        apply_instantiation_visibility(declared_of(f), member_visibility);
-        declare_name(declaration, declared_of(f), 0, entity_table[f].type,
-                     false, n);
+        mark_explicit_instantiation(f, false);
+        apply_instantiation_visibility(f, member_visibility);
+        declare_name(declaration, f, 0, entity_table[f].type, false, n);
         return AnalysisResult::WellFormed;
     }
     /* clang's "explicit instantiation of undefined function" (a
@@ -3137,14 +3148,14 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
        [temp.explicit]/7; none written yet: the end of the unit judges
        it) */
     if (!extern_ && !entity_table[f].defined &&
-        explicitly_instantiated(declared_of(f)) !=
+        explicitly_instantiated(f) !=
             EntityDetails::InstantiationKind::Specialization) {
-        EntityIndex pattern =
-            sole_member_pattern(declared_of(f), m.qualifier.to_class(), m.id);
+        Optional<sema::Declared> pattern =
+            sole_member_pattern(f, m.qualifier.to_class(), m.id);
         if (pattern &&
-            !member_definition_written(m.id, template_name_of(pattern)))
+            !member_definition_written(m.id, template_name_of(pattern.value())))
             undefined_explicit_members.append(
-                {.node = n, .name = m.id, .pattern = pattern});
+                {.node = n, .name = m.id, .pattern = index_of(pattern)});
         else
             return not_supported_because(
                 n, "temp.explicit",
@@ -3152,14 +3163,13 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     }
     /* (a declaration: whether a use before it was emitted is left to
        clang) */
-    EntityDetails::InstantiationKind was =
-        explicitly_instantiated(declared_of(f));
+    EntityDetails::InstantiationKind was = explicitly_instantiated(f);
     if (was == EntityDetails::InstantiationKind::Definition)
         return not_supported_because(
             n, "temp.explicit",
             "a repeated explicit instantiation definition of a member");
-    mark_explicit_instantiation(declared_of(f), extern_);
-    apply_instantiation_visibility(declared_of(f), member_visibility);
+    mark_explicit_instantiation(f, extern_);
+    apply_instantiation_visibility(f, member_visibility);
     return AnalysisResult::WellFormed;
 }
 
@@ -3189,12 +3199,11 @@ bool SemanticAnalysis::member_definition_written(TokenIndex name,
 /* the class template whose specialization c declares f, f the only
    member named name (no overload, whose choice the definition might
    make); 0 otherwise */
-EntityIndex SemanticAnalysis::sole_member_pattern(sema::Declared f_declared,
-                                                  sema::Class c,
-                                                  TokenIndex name)
+Optional<sema::Declared> SemanticAnalysis::sole_member_pattern(sema::Declared f,
+                                                               sema::Class c,
+                                                               TokenIndex name)
 {
-    EntityIndex f = f_declared;
-    EntityIndex found = entity_table.find(c, tokens.identifier(name));
+    Optional<sema::Declared> found = find_declared(c, tokens.identifier(name));
     if (found != f || entity_table[f].details().next_overload)
         return {};
     return specialized_template(c);
@@ -3229,19 +3238,18 @@ void SemanticAnalysis::mark_explicit_instantiation(sema::Declared e,
                          EntityDetails::InstantiationKind::Definition);
 }
 
-EntityIndex SemanticAnalysis::overload_of_type(
+Optional<sema::Function> SemanticAnalysis::overload_of_type(
     Optional<sema::Declared> first_declared, QualifiedType type, Qualifiers cv,
     RefQualifier ref, bool ignore_exception_specification) const
 {
-    EntityIndex first = index_of(first_declared);
     const struct Type &wanted = type_table[type.unqualified()];
-    for (EntityIndex o = first;
-         o && entity_table[o].kind == Entity::Kind::Function;
-         o = entity_table[o].details().next_overload) {
+    for (sema::Declared o : overloads_of(first_declared)) {
+        if (entity_table[o].kind != Entity::Kind::Function)
+            break;
         if (!entity_table[o].has_qualifiers(cv, ref))
             continue;
         if (entity_table[o].type == type)
-            return o;
+            return function_of(o.index());
         /* [temp.explicit]: clang matches an explicit instantiation's type
            to the member's without the exception specification, which
            libc++'s extern templates leave out of noexcept members */
@@ -3251,10 +3259,10 @@ EntityIndex SemanticAnalysis::overload_of_type(
             have.kind == Type::Kind::Function &&
             wanted.kind == Type::Kind::Function &&
             have.operand == wanted.operand &&
-            same_signature(function_of(o), type))
-            return o;
+            same_signature(function_of(o.index()), type))
+            return function_of(o.index());
     }
-    return 0;
+    return {};
 }
 
 /*
@@ -3263,15 +3271,15 @@ EntityIndex SemanticAnalysis::overload_of_type(
  * one an explicit specialization names is the most constrained (as
  * clang); match (overload_of_type's) when none is satisfied
  */
-EntityIndex SemanticAnalysis::most_constrained_of_type(
+Optional<sema::Function> SemanticAnalysis::most_constrained_of_type(
     Optional<sema::Declared> first_declared, Optional<sema::Function> match,
     QualifiedType type, Qualifiers cv, RefQualifier ref)
 {
-    EntityIndex first = index_of(first_declared);
-    EntityIndex best{};
-    for (EntityIndex o = first;
-         o && entity_table[o].kind == Entity::Kind::Function;
-         o = entity_table[o].details().next_overload) {
+    Optional<sema::Function> best;
+    for (sema::Declared declared : overloads_of(first_declared)) {
+        if (entity_table[declared].kind != Entity::Kind::Function)
+            break;
+        const sema::Function o = function_of(declared.index());
         if (!entity_table[o].has_qualifiers(cv, ref) ||
             entity_table[o].type != type ||
             entity_table[o].constraint_unsatisfied)
@@ -3280,12 +3288,11 @@ EntityIndex SemanticAnalysis::most_constrained_of_type(
             best = o;
         else if (entity_table[o].trailing_requires &&
                  (!entity_table[best].trailing_requires ||
-                  member_constraint_order(function_of(o), function_of(best)) >
-                      0))
+                  member_constraint_order(o, best.value()) > 0))
             best = o;
     }
     if (!best)
-        return index_of(match);
+        return match;
     return best;
 }
 
@@ -3313,13 +3320,13 @@ bool SemanticAnalysis::declared_unknown_bound(sema::Variable v,
     return false;
 }
 
-EntityIndex SemanticAnalysis::explicit_instantiation_target(
+Optional<sema::Declared> SemanticAnalysis::explicit_instantiation_target(
     const Entity &c, const DeclaratorMeaning &m, QualifiedType type,
     Qualifiers cv, RefQualifier ref, bool has_specifiers, bool variable)
 {
-    EntityIndex f = {};
+    Optional<sema::Declared> f;
     if (m.destructor)
-        return c.details().destructor;
+        return declared_or_none(c.details().destructor);
     if (!has_specifiers && !m.conversion_function) {
         /* a constructor */
         for (sema::Function k : constructors_of(c))
@@ -3331,7 +3338,7 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
     uint32_t name = tokens.identifier(m.id);
     if (m.operator_function)
         name = operator_name(m.implemented);
-    f = entity_table.find(m.qualifier, name);
+    f = m.qualifier.bound(name);
     if (m.conversion_function)
         f = own_conversion_functions(m.qualifier.to_class());
     if (variable) {
@@ -3340,10 +3347,10 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
             return f;
         return {};
     }
-    f = overload_of_type(declared_or_none(f), type, cv, ref, true);
-    if (f && entity_table[f].special != Entity::SpecialMember::None)
+    Optional<sema::Function> found = overload_of_type(f, type, cv, ref, true);
+    if (!found || entity_table[found].special != Entity::SpecialMember::None)
         return {};
-    return f;
+    return found.value();
 }
 
 EntityDetails::InstantiationKind
@@ -3423,7 +3430,7 @@ SemanticAnalysis::class_explicitly_instantiated(const Entity &x) const
 /* whether e's definition is one a class template's definition gives its
    members (a class-scope explicit specialization of a member template),
    which an explicit specialization for the class replaces */
-bool SemanticAnalysis::defined_by_class_pattern(EntityIndex e) const
+bool SemanticAnalysis::defined_by_class_pattern(sema::Declared e) const
 {
     const DeclarationIndex first = entity_table[e].first_declaration;
     const Entity &owner = entity_table[entity_table[e].enclosing];
@@ -3431,7 +3438,7 @@ bool SemanticAnalysis::defined_by_class_pattern(EntityIndex e) const
         return false;
     const InstantiationRecord &record = instantiations[owner.instantiation];
     TemplateRef pattern =
-        template_record(template_name_of(record.template_entity));
+        template_record(template_name_of(index_of(record.template_entity)));
     if (record.pattern)
         pattern = TemplateRef::from_number(record.pattern);
     if (!pattern || !function_templates[pattern].definition)

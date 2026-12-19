@@ -98,23 +98,25 @@ bool SemanticAnalysis::implicit_constructor_throws(sema::Function f,
         return !function_of(f).non_throwing_as_declared();
     /* [except.spec]/8: an inheriting constructor invokes the inherited one
        and default-initializes the other subobjects */
-    EntityIndex from;
-    if (EntityIndex inherited = x.details().inherited_constructor) {
-        bool throws = !function_of(inherited).non_throwing_as_declared();
-        if (entity_table[inherited].implicit)
-            throws = implicit_constructor_throws(function_of(inherited), known);
+    Optional<sema::Field> from;
+    if (Optional<sema::Function> inherited =
+            function_or_none(x.details().inherited_constructor)) {
+        const sema::Function ctor = inherited.value();
+        bool throws = !function_of(ctor).non_throwing_as_declared();
+        if (entity_table[ctor].implicit)
+            throws = implicit_constructor_throws(ctor, known);
         if (throws || !known)
             return throws;
         for (sema::Base b : c.bases())
             if (scope_of(element_class(b.type())) ==
-                entity_table[inherited].enclosing)
-                from = b;
+                entity_table[ctor].enclosing)
+                from = field_or_none(b);
     }
     if (!entity_table[f].definition)
         analyse_postponed_body(f);
     const uint32_t first = entity_table[c].first_member;
     const uint32_t count = entity_table[c].member_count;
-    for (EntityIndex e : class_members.run(first, count)) {
+    for (sema::Field e : class_members.run(first, count)) {
         if (!entity_table[e].details().default_initializer)
             continue;
         bool throws = false;
@@ -123,7 +125,7 @@ bool SemanticAnalysis::implicit_constructor_throws(sema::Function f,
             return throws;
     }
     return !judge_special_member(c, ImplicitMember::DefaultConstructor, {},
-                                 field_or_none(from))
+                                 from)
                 .non_throwing;
 }
 

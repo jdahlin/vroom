@@ -179,7 +179,7 @@ SemanticAnalysis::handler(Handler n, SemanticIndex &built,
     ScopedValue in_handler(current_scope);
     open_scope(conflicts, false);
     AnalysisResult result = AnalysisResult::WellFormed;
-    EntityIndex variable = {};
+    Optional<sema::Declared> variable = {};
     SemanticIndex declared = {};
     QualifiedType caught,
         denoted; /* denoted: the declared type, a reference still one */

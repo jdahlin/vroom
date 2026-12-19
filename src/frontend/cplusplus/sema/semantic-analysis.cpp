@@ -203,18 +203,18 @@ bool SemanticAnalysis::unparsed_may_declare_visible(
     uint32_t name, const OwnedArray<sema::Scope> &spaces) const
 {
     sema::Scope here = current_scope.innermost_namespace();
-    auto visible = [&](EntityIndex scope) {
-        return unparsed_scope_reaches(scope_at(scope), here) ||
-               std::any_of(spaces.begin(), spaces.end(), [&](sema::Scope s) {
-                   return scope_at(scope).encloses(s);
-               });
+    auto visible = [&](sema::Scope scope) {
+        return unparsed_scope_reaches(scope, here) ||
+               std::any_of(spaces.begin(), spaces.end(),
+                           [&](sema::Scope s) { return scope.encloses(s); });
     };
-    return std::any_of(
-        unparsed_declarations.begin(), unparsed_declarations.end(),
-        [&](const UnparsedRange &u) {
-            return visible(u.scope) && range_may_declare(tokens, syntax_parser,
-                                                         u.first, u.end, name);
-        });
+    return std::any_of(unparsed_declarations.begin(),
+                       unparsed_declarations.end(),
+                       [&](const UnparsedRange &u) {
+                           return visible(u.scope.value()) &&
+                                  range_may_declare(tokens, syntax_parser,
+                                                    u.first, u.end, name);
+                       });
 }
 
 bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
@@ -226,7 +226,7 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
     if (!is_namespace(declared_or_none(target)))
         target = target.innermost_namespace();
     for (const UnparsedRange &u : unparsed_declarations) {
-        if (!unparsed_scope_reaches(scope_at(u.scope), target) ||
+        if (!unparsed_scope_reaches(u.scope.value(), target) ||
             !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
             continue;
         /* [namespace.memdef]/2: a declaration of an enclosing namespace
@@ -234,16 +234,16 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
            definition, or target reaches its own namespace by a
            using-directive (X::X() at the global scope declares no X of
            N::N) */
-        bool strictly_enclosing = is_namespace(declared_or_none(u.scope)) &&
-                                  u.scope != target &&
-                                  scope_at(u.scope).encloses(target);
+        bool strictly_enclosing =
+            is_namespace(declared_or_none(index_of(u.scope))) &&
+            u.scope != target && u.scope.value().encloses(target);
         if (!strictly_enclosing)
             return true;
         /* ([namespace.qual]/2: the directives qualified lookup in target
            follows are those of target, or of a namespace inline in it) */
         for (const UsingDirectiveRecord &d : using_directives)
             if (target.encloses(d.scope) &&
-                scope_at(u.scope).encloses(d.nominated))
+                u.scope.value().encloses(d.nominated))
                 return true;
         for (TokenIndex t = u.first; t < u.end; t++)
             if (tokens[t].kind == TokenKind::Keyword &&
@@ -925,10 +925,178 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
                 if (ignored)
                     return AnalysisResult::WellFormed;
             }
+            /* [module.interface]/1: "An export-declaration shall ...
+               appear in the purview of a module interface unit": a
+               translation unit with no module-declaration has none */
+            if (r.is(SyntaxKind::ExportDeclaration))
+                return export_declaration(r);
             return not_supported_because(
                 d, syntax_kind_subclause(d.kind()),
                 "a declaration of a kind that is not analysed");
         }});
+}
+
+/*
+ * [module.interface]/1: export-declaration: export name-declaration |
+ * export { declaration-seq_opt } | export-import.  "An export-declaration
+ * shall inhabit a namespace scope and appear in the purview of a module
+ * interface unit"; not "directly or indirectly within an unnamed namespace";
+ * /3 (P2615R1): an exported declaration that is not a namespace-definition
+ * "shall not declare a name with internal linkage"; /6: a redeclaration is
+ * exported only if its entity was.  Each declaration it holds is otherwise
+ * analysed as one that is not exported.
+ */
+AnalysisResult SemanticAnalysis::export_declaration(SyntaxRef d)
+{
+    if (!module_keyword_seen() || !module_interface_found ||
+        d.first_token() < module_interface_at ||
+        (module_private_found && module_private_at < d.first_token()))
+        return ill_formed(d,
+                          "an export-declaration shall appear in the "
+                          "purview of a module interface unit",
+                          "module.interface");
+    if (exporting)
+        return ill_formed(d,
+                          "an export-declaration shall not appear within "
+                          "another export-declaration",
+                          "module.interface");
+    for (sema::Scope s = current_scope; !s.is_global(); s = s.parent())
+        if (is_namespace(declared_or_none(s)) && !entity_table[s].name)
+            return ill_formed(d,
+                              "an export-declaration shall not appear "
+                              "within an unnamed namespace",
+                              "module.interface");
+    OwnedArray<SyntaxRef> held;
+    for (SyntaxElement c : d.elements(1)) {
+        if (c.is_token())
+            continue;
+        if (c.is(SyntaxKind::DeclarationSeq)) {
+            for (SyntaxElement inner : c.elements())
+                if (!inner.is_token())
+                    held.append(SyntaxRef(inner.index()));
+            continue;
+        }
+        held.append(SyntaxRef(c.index()));
+    }
+    AnalysisResult result = AnalysisResult::WellFormed;
+    for (SyntaxRef inner : held) {
+        if (inner.is(SyntaxKind::UnnamedNamespaceDefinition))
+            return ill_formed(inner,
+                              "an unnamed namespace shall not be exported",
+                              "module.interface");
+        if (inner.is(SyntaxKind::UsingDeclaration,
+                     SyntaxKind::ExportDeclaration,
+                     SyntaxKind::ModuleImportDeclaration))
+            return not_supported_because(
+                inner, "module.interface",
+                "an exported using-declaration or import");
+        /* the head of the declaration, before its body, initializer,
+           parameters or base-clause: static there is internal linkage
+           ([basic.link]/3.1); a qualified name or a name the scope already
+           declares is a redeclaration (/6) or a member's, not followed */
+        bool redeclares = false, internal = false;
+        unsigned angle = 0, nested = 0;
+        for (TokenIndex t = inner.first_token(); t < inner.end_token(); t++) {
+            const Token &k = tokens[t];
+            if (k.kind == TokenKind::OperatorOrPunctuator) {
+                PreprocessingOpOrPunc op =
+                    preprocessing_op_or_punc_primary(k.op_or_punc);
+                if (op == PreprocessingOpOrPunc::Less)
+                    angle++;
+                else if (op == PreprocessingOpOrPunc::Greater && angle)
+                    angle--;
+                else if (angle &&
+                         (op == PreprocessingOpOrPunc::LeftBrace ||
+                          op == PreprocessingOpOrPunc::LeftParenthesis ||
+                          op == PreprocessingOpOrPunc::LeftBracket))
+                    nested++;
+                else if (angle && nested &&
+                         (op == PreprocessingOpOrPunc::RightBrace ||
+                          op == PreprocessingOpOrPunc::RightParenthesis ||
+                          op == PreprocessingOpOrPunc::RightBracket))
+                    nested--;
+                else if (op == PreprocessingOpOrPunc::ColonColon)
+                    redeclares = true;
+                else if (!angle &&
+                         (op == PreprocessingOpOrPunc::LeftBrace ||
+                          op == PreprocessingOpOrPunc::Equal ||
+                          op == PreprocessingOpOrPunc::LeftParenthesis ||
+                          op == PreprocessingOpOrPunc::Colon ||
+                          op == PreprocessingOpOrPunc::Semicolon))
+                    break;
+                continue;
+            }
+            if (syntax_parser.keyword_of(k) == StandardKeyword::Static &&
+                !nested)
+                internal = true;
+            if (k.kind == TokenKind::Identifier && !angle &&
+                entity_table.find(current_scope, tokens.identifier(t)))
+                redeclares = true;
+        }
+        if (internal)
+            return ill_formed(inner,
+                              "an exported declaration shall not declare a "
+                              "name with internal linkage",
+                              "module.interface");
+        if (redeclares)
+            return not_supported_because(
+                inner, "module.interface",
+                "an exported declaration of a qualified or already declared "
+                "name");
+        ScopedValue<bool> inside(exporting, true);
+        result = worse(result, declaration(inner));
+    }
+    return result;
+}
+
+/* whether a module keyword (phase 4's, [lex.pptoken]/1) is among the
+   translation unit's tokens: without one it is no module unit; with export
+   before it, an interface unit's (module_interface_found) */
+bool SemanticAnalysis::module_keyword_seen()
+{
+    if (module_keyword_scanned)
+        return module_keyword_found;
+    module_keyword_scanned = true;
+    /* (the preprocessor's module keyword is spelled
+       __preprocessed_module) */
+    const char *spelled = "__preprocessed_module";
+    const uint32_t name = tokens.files.identifiers.intern(
+                              spelled, static_cast<uint32_t>(strlen(spelled))) +
+                          1;
+    for (TokenIndex t = {}; !tokens.at_end(t); t++)
+        if (tokens[t].preprocessing_kind ==
+                PreprocessingTokenKind::ModuleKeyword ||
+            (tokens[t].kind == TokenKind::Identifier &&
+             tokens.identifier(t) == name))
+            module_keyword_found = true;
+    bool after_export = false;
+    for (TokenIndex t = {}; !tokens.at_end(t); t++) {
+        if (after_export && tokens[t].kind == TokenKind::Identifier &&
+            tokens.identifier(t) == name) {
+            module_interface_found = true;
+            module_interface_at = t;
+        }
+        /* module :private; */
+        if (tokens[t].kind == TokenKind::Identifier &&
+            tokens.identifier(t) == name && !module_private_found) {
+            TokenIndex colon = t, word = t;
+            colon++;
+            word++;
+            word++;
+            if (!tokens.at_end(word) &&
+                tokens[colon].kind == TokenKind::OperatorOrPunctuator &&
+                preprocessing_op_or_punc_primary(tokens[colon].op_or_punc) ==
+                    PreprocessingOpOrPunc::Colon &&
+                syntax_parser.keyword_of(tokens[word]) ==
+                    StandardKeyword::Private) {
+                module_private_found = true;
+                module_private_at = t;
+            }
+        }
+        after_export =
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Export;
+    }
+    return module_keyword_found;
 }
 
 /* [dcl.typedef] the typedef-names a translation unit starts with */

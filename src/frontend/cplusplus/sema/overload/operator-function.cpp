@@ -36,7 +36,10 @@ uint32_t SemanticAnalysis::operator_name(PreprocessingOpOrPunc op) const
         operator_names.append(0);
     if (operator_names[at])
         return operator_names[at];
-    const char *rest = preprocessing_op_or_punc_spelling(op);
+    /* ([over.oper]/1: operator co_await, co_await_operator) */
+    const char *rest = "co_await";
+    if (op != co_await_operator)
+        rest = preprocessing_op_or_punc_spelling(op);
     if (op == PreprocessingOpOrPunc::LeftParenthesis)
         rest = "()";
     else if (op == PreprocessingOpOrPunc::LeftBracket)
@@ -111,6 +114,11 @@ void SemanticAnalysis::name_operator_function(OperatorFunctionId f)
                           allocation_function_name(kind));
         return;
     }
+    if (f.size() == 2 && f.symbol().is(StandardKeyword::CoAwait)) {
+        tokens.name_token(f.operator_keyword().token(),
+                          operator_name(co_await_operator));
+        return;
+    }
     if (f.size() < 2 || f.size() > 3 ||
         tokens[f.symbol().token()].kind != TokenKind::OperatorOrPunctuator)
         return;
@@ -154,10 +162,20 @@ AnalysisResult SemanticAnalysis::operator_function_id(OperatorFunctionId id,
         tokens.name_token(m.id, allocation_function_name(kind));
         return AnalysisResult::WellFormed;
     }
+    /* [over.oper]/1: operator co_await */
+    if (id.size() == 2 && id.operator_keyword().is_token() &&
+        id.symbol().is(StandardKeyword::CoAwait)) {
+        operators_held = false;
+        m.has_id = true;
+        m.id = id.operator_keyword().token();
+        m.operator_function = true;
+        m.implemented = co_await_operator;
+        tokens.name_token(m.id, operator_name(co_await_operator));
+        return AnalysisResult::WellFormed;
+    }
     if (id.size() < 2 || id.size() > 3 || !id.operator_keyword().is_token() ||
         !id.symbol().is_token() ||
         tokens[id.symbol().token()].kind != TokenKind::OperatorOrPunctuator) {
-        /* co_await */
         operators_held_any = true;
         return not_supported_because(
             id, "over.oper",
@@ -229,6 +247,7 @@ bool has_unary_form(PreprocessingOpOrPunc op)
     case PreprocessingOpOrPunc::Ampersand:
     case PreprocessingOpOrPunc::Tilde:
     case PreprocessingOpOrPunc::Exclamation:
+    case co_await_operator:
         return true;
     default:
         return false;
@@ -238,7 +257,7 @@ bool has_unary_form(PreprocessingOpOrPunc op)
 bool only_unary(PreprocessingOpOrPunc op)
 {
     return op == PreprocessingOpOrPunc::Tilde ||
-           op == PreprocessingOpOrPunc::Exclamation;
+           op == PreprocessingOpOrPunc::Exclamation || op == co_await_operator;
 }
 } // namespace
 

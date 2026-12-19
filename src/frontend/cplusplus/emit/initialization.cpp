@@ -11,20 +11,21 @@ namespace cplusplus::emission
 uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
                                               TokenIndex at)
 {
+    const sema::Declared owner = static_owner.value();
     OwnedBuffer zgr;
-    if (!abi().reference_temporary(static_owner, static_temporaries, zgr.get()))
+    if (!abi().reference_temporary(owner, static_temporaries, zgr.get()))
         return fail("an entity whose symbol is not mangled", at);
     static_temporaries++;
     OwnedBuffer written;
     if (target_id == pp::PpDarwin)
         common::buffer_string_append(written.get(), "_");
     common::buffer_append(written.get(), zgr.data(), zgr.size());
-    EntityIndex named = enclosing_function(static_owner);
+    EntityIndex named = enclosing_function(owner);
     if (!named)
-        named = static_owner;
+        named = owner;
     int storage = cc::AstStorageNone;
     uint32_t linked = 0;
-    symbol_linkage(named, storage, linked);
+    symbol_linkage(analysis.declared_of(named), storage, linked);
     uint32_t flags = cc::AstSymbolFlagAddressTaken;
     if (linked & cc::AstSymbolFlagWeak)
         flags |= cc::AstSymbolFlagGlobal | cc::AstSymbolFlagWeak |
@@ -32,7 +33,7 @@ uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
     else
         storage = cc::AstStorageStatic;
     /* [class.temporary]/6: it has the reference's storage duration */
-    if (analysis.entity_table[static_owner].c11_thread_local)
+    if (analysis.entity_table[owner].c11_thread_local)
         flags |= cc::AstSymbolFlagThread;
     bool weak = flags & cc::AstSymbolFlagWeak;
     uint32_t depth = 1;
@@ -57,15 +58,15 @@ uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
     return s;
 }
 
-EntityIndex CEmitter::element_destructor(QualifiedType type,
-                                         QualifiedType &element) const
+Optional<sema::Function>
+CEmitter::element_destructor(QualifiedType type, QualifiedType &element) const
 {
-    return analysis.index_of(analysis.emitted_destructor(type, element));
+    return analysis.emitted_destructor(type, element);
 }
 
 /* ... the temporary of a member access bound (LitType{}.value): the whole
    as data, the reference's value the member's address */
-CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
+CEmitter::DataAddress CEmitter::extended_member_data(sema::Declared e,
                                                      SemanticIndex binding,
                                                      SemanticIndex whole)
 {
@@ -97,12 +98,14 @@ CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
         offset += static_cast<int64_t>(
             analysis.entity_table[member].details().offset);
     }
-    extended_temporaries.append(
-        {.reference = e, .symbol = s, .type = t, .addend = offset});
+    extended_temporaries.append({.reference = analysis.variable_of(e),
+                                 .symbol = s,
+                                 .type = t,
+                                 .addend = offset});
     return {.symbol = s, .addend = offset};
 }
 
-CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
+CEmitter::DataAddress CEmitter::extended_temporary_data(sema::Declared e,
                                                         SemanticIndex binding)
 {
     const SemanticNode &n = node(binding);
@@ -143,8 +146,10 @@ CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
     static_root = {};
     if (!bytes)
         return {};
-    extended_temporaries.append(
-        {.reference = e, .symbol = s, .type = t, .addend = 0});
+    extended_temporaries.append({.reference = analysis.variable_of(e),
+                                 .symbol = s,
+                                 .type = t,
+                                 .addend = 0});
     return {.symbol = s, .addend = 0};
 }
 

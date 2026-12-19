@@ -38,7 +38,7 @@ constexpr std::array<Retired, 13> retired = {{
     {.word = "run", .now = "vtest --run NAME"},
 }};
 
-constexpr std::array<common::CmdlibOption, 41> option_rows = {
+constexpr std::array<common::CmdlibOption, 42> option_rows = {
     {{.id = static_cast<int>(Opt::Keyword),
       .spelling = "-k",
       .metavar = "EXPRESSION",
@@ -185,6 +185,11 @@ constexpr std::array<common::CmdlibOption, 41> option_rows = {
       .metavar = nullptr,
       .description =
           "with --collect-only: also the dropped cases and the expansion shape",
+      .attached = false},
+     {.id = static_cast<int>(Opt::ByStd),
+      .spelling = "--by-std",
+      .metavar = nullptr,
+      .description = "cxx-sema: a table of declarations per -std",
       .attached = false},
      {.id = static_cast<int>(Opt::Bless),
       .spelling = "--bless",

@@ -388,7 +388,8 @@ cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
                                                    debug_type(m.type, at));
     }
     debug_virtual_bases(e, made, at);
-    for (sema::Field member : analysis.members_of(x)) {
+    const sema::Class described = analysis.class_of(e);
+    for (sema::Field member : described.members()) {
         const Entity &m = analysis.entity_table[member];
         uint32_t f = c_fields[member];
         uint64_t bit_off = m.details().offset * 8;
@@ -473,7 +474,8 @@ cc::AstQualifiedType CTypeTable::entity_type(EntityIndex e, TokenIndex at)
         return parameter_type(x.type, at);
     if (x.kind != Entity::Kind::Function || !x.nonstatic_member)
         return type(x.type, at);
-    return member_function_type(member_object_type(e), x.type, at);
+    return member_function_type(member_object_type(analysis.function_of(e)),
+                                x.type, at);
 }
 
 cc::AstQualifiedType CTypeTable::member_function_type(QualifiedType object,
@@ -573,10 +575,13 @@ void CTypeTable::debug_class_name(EntityIndex e, common::Buffer *out)
     }
     common::buffer_string_append(out, "<");
     bool first = true;
-    uint32_t count = analysis.specialization_argument_count(e);
+    uint32_t count =
+        analysis.specialization_argument_count(analysis.declared_of(e));
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t elements = analysis.specialization_argument_elements(e, i);
-        bool pack = analysis.specialization_argument_is_pack(e, i);
+        uint32_t elements = analysis.specialization_argument_elements(
+            analysis.declared_of(e), i);
+        bool pack = analysis.specialization_argument_is_pack(
+            analysis.declared_of(e), i);
         for (uint32_t k = 0; k < elements; k++) {
             uint32_t element = 0;
             if (pack)
@@ -584,13 +589,18 @@ void CTypeTable::debug_class_name(EntityIndex e, common::Buffer *out)
             if (!first)
                 common::buffer_string_append(out, ", ");
             first = false;
-            if (analysis.specialization_argument_is_type(e, i, element))
-                debug_type_name(analysis.specialization_argument(e, i, element),
+            if (analysis.specialization_argument_is_type(
+                    analysis.declared_of(e), i, element))
+                debug_type_name(analysis.specialization_argument(
+                                    analysis.declared_of(e), i, element),
                                 out);
-            else if (analysis.specialization_argument_is_value(e, i, element))
-                debug_value_name(
-                    analysis.specialization_argument(e, i, element),
-                    analysis.specialization_argument_value(e, i, element), out);
+            else if (analysis.specialization_argument_is_value(
+                         analysis.declared_of(e), i, element))
+                debug_value_name(analysis.specialization_argument(
+                                     analysis.declared_of(e), i, element),
+                                 analysis.specialization_argument_value(
+                                     analysis.declared_of(e), i, element),
+                                 out);
             else
                 common::buffer_string_append(out, "?");
         }
@@ -749,14 +759,14 @@ void CTypeTable::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
 {
     if (!cc::ast_builder_debugging(c))
         return;
-    const Entity x = analysis.entity_table[e];
     OwnedArray<uint32_t> pairs;
-    for (sema::Base base_index : analysis.bases_of(x)) {
+    const sema::Class with_bases = analysis.class_of(e);
+    for (sema::Base base_index : with_bases.bases()) {
         const Entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;
-        uint32_t index =
-            vtable_layout.vbase_offset_index(e, record(b.type).entity);
+        uint32_t index = vtable_layout.vbase_offset_index(
+            analysis.class_of(e), analysis.base_class_of(base_index));
         if (!index)
             continue;
         pairs.append(type(b.type, at));

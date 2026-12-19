@@ -6,7 +6,7 @@ namespace cplusplus::codegen::virbuild
 
 /* [ext:clang_vla] an array whose bound is evaluated here, on the stack
    until its scope is left */
-bool Emitter::variable_array(EntityIndex e, QualifiedType t)
+bool Emitter::variable_array(sema::Variable e, QualifiedType t)
 {
     if (!inlined.empty())
         return refuse("an asm or variable length array in an always_inline "
@@ -179,7 +179,7 @@ void Emitter::describe(const Local &l)
         return;
     uint32_t symbol = 0;
     if (r.has_variables)
-        symbol = r.unit.variable_of(l.entity);
+        symbol = r.unit.variable_of(l.entity.value());
     if (symbol)
         debug_event(::codegen::gen::DebugEvent::Local, symbol);
     b->describe(l.place.address, symbol, r.keep_variables);
@@ -192,7 +192,7 @@ void Emitter::describe_indirect(EntityIndex e, Value address)
         return;
     uint32_t symbol = 0;
     if (r.has_variables)
-        symbol = r.unit.variable_of(e);
+        symbol = r.unit.variable_of(a.declared_of(e));
     if (symbol)
         debug_event(::codegen::gen::DebugEvent::Local, symbol);
     if (!r.keep_variables)
@@ -222,7 +222,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
             return refuse("an object of an incomplete or variable size");
         uint32_t align = align_of(t);
         common::keep_max(align, requested);
-        l.entity = e;
+        l.entity = a.declared_or_none(e);
         l.object = true;
         l.referee = t;
         stack_object = true;
@@ -238,7 +238,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
     uint32_t size = ::codegen::gen::scalar_size(s);
     uint32_t align = size;
     common::keep_max(align, requested);
-    l.entity = e;
+    l.entity = a.declared_or_none(e);
     l.reference = referee_of(t, l.referee);
     l.place = {.address = local_slot(size, align),
                .scalar = s,
@@ -315,8 +315,8 @@ Value Emitter::next_static_temporary(uint32_t &destroyer, SemanticIndex n,
     const StaticGuard &g = *static_context;
     StaticTemporary made;
     if (r.static_temporaries) {
-        if (!r.unit.static_temporary(static_variable, n, backing, static_taken,
-                                     &made))
+        if (!r.unit.static_temporary(static_variable.value(), n, backing,
+                                     static_taken, &made))
             return refused("a static's temporary without a symbol");
         static_taken++;
     } else if (static_taken >= g.temporaries.size()) {
@@ -356,7 +356,7 @@ Value Emitter::static_bound(SemanticIndex bound)
     }
     QualifiedType element;
     if (EntityIndex d = a.index_of(a.emitted_destructor(o.type, element))) {
-        SymbolIndex destroyer = r.unit.special_symbol_of(d);
+        SymbolIndex destroyer = r.unit.special_symbol_of(a.function_of(d));
         if (record(o.type).kind != Type::Kind::ClassType || !destroyer ||
             !g.atexit || !g.dso_handle)
             return refused("a static's destructor without a registration");
@@ -446,9 +446,10 @@ void Emitter::collect_static_literals(SemanticIndex init)
 
 /* the initialization of static variable n at object, its guard aborted by an
    exception (aborted: none if 0), and its destructor's registration */
-bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
+bool Emitter::static_object(sema::Variable variable, SemanticIndex init,
                             const StaticGuard &g, Value object, Value aborted,
-                            bool constant, EntityIndex destructor, Scalar s)
+                            bool constant, Optional<sema::Function> destructor,
+                            Scalar s)
 {
     const Entity &x = a.entity_table[variable];
     if (!constant) {
@@ -466,7 +467,7 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
         uint32_t outer_taken = static_taken;
         OwnedArray<SemanticIndex> outer_literals(std::move(static_literals));
         OwnedArray<SemanticIndex> outer_bindings(std::move(static_bindings));
-        EntityIndex outer_variable = static_variable;
+        Optional<sema::Variable> outer_variable = static_variable;
         static_variable = variable;
         static_context = g;
         static_taken = 0;
@@ -511,7 +512,7 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
         uint32_t destroyer = g.array_destroyer;
         Value destroyed = b->integer(vir::Type::Ptr, 0);
         if (record(x.type).kind == Type::Kind::ClassType) {
-            destroyer = r.unit.special_symbol_of(destructor).index;
+            destroyer = r.unit.special_symbol_of(destructor.value()).index;
             destroyed = object;
         }
         if (!destroyer || !g.atexit || !g.dso_handle)
@@ -525,13 +526,13 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
    thread-local guard set once the object is made, as clang */
 bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
                             uint32_t object_symbol, bool constant,
-                            EntityIndex destructor, Scalar s)
+                            Optional<sema::Function> destructor, Scalar s)
 {
     auto declared = n.as<SemanticNode::Kind::DeclarationStatement>();
     /* (the guard is this unit's own: local-exec unless the output needs
        more, as the object) */
     ThreadAccess access;
-    if (!r.unit.thread_access(n.entity_a(), &access) || access.wrapper)
+    if (!r.unit.thread_access(n.declared_a(), &access) || access.wrapper)
         return refuse("a thread-local static without a symbol");
     Place guard = {.address = b->thread_address(g.guard, access.model),
                    .scalar = Scalar::U8,
@@ -540,7 +541,7 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
     b->branch_if(truth(b->load(guard), Scalar::U8), done, unmade);
     b->place(unmade);
     Value object = b->thread_address(object_symbol, access.model);
-    if (!static_object(n.entity_a(), declared.initializer(), g, object, {},
+    if (!static_object(n.variable_a(), declared.initializer(), g, object, {},
                        constant, destructor, s))
         return false;
     b->store(guard, b->integer(vir::Type::I32, 1));
@@ -559,7 +560,7 @@ bool Emitter::guarded_static(const SemanticNode &n)
     auto declared = n.as<SemanticNode::Kind::DeclarationStatement>();
     const Entity &x = a.entity_table[n.entity_a()];
     QualifiedType element, referee;
-    EntityIndex destructor = a.index_of(a.emitted_destructor(x.type, element));
+    Optional<sema::Function> destructor = a.emitted_destructor(x.type, element);
     /* [impl.clang] no_destroy: no registration of the destructor */
     if (x.gnu_flags.has(GnuFlag::NoDestroy))
         destructor = {};
@@ -575,7 +576,7 @@ bool Emitter::guarded_static(const SemanticNode &n)
     bool per_thread = x.c11_thread_local || x.cxx_thread_local;
     if (!guard_of(n.entity_a(), &g))
         return refuse("a static local without a guard");
-    SymbolIndex object_symbol = r.unit.symbol_of(n.entity_a());
+    SymbolIndex object_symbol = r.unit.symbol_of(n.declared_a());
     if (!object_symbol)
         return refuse("a static local without a symbol");
     /* (a local static's reference members extend nothing) */
@@ -605,8 +606,8 @@ bool Emitter::guarded_static(const SemanticNode &n)
     Value aborted;
     if (r.exceptions && g.abort)
         aborted = guard;
-    if (!static_object(n.entity_a(), declared.initializer(), g, object, aborted,
-                       constant, destructor, s))
+    if (!static_object(n.variable_a(), declared.initializer(), g, object,
+                       aborted, constant, destructor, s))
         return false;
     Signature release;
     release.parameter(Scalar::Ptr);
@@ -619,7 +620,8 @@ bool Emitter::guarded_static(const SemanticNode &n)
 
 /* [ext:gnu_attributes] cleanup: the function is called with the variable's
    address when its scope is left, before its destructor */
-bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
+bool Emitter::attribute_cleanup(sema::Variable variable,
+                                sema::Function function)
 {
     if ((variable == named_return && named_return) ||
         (!inlined.empty() && inlined.back().named == variable))
@@ -650,7 +652,8 @@ bool Emitter::declaration(const SemanticNode &n)
     const Entity &x = a.entity_table[n.entity_a()];
     if (!x.automatic_variable() || !x.details().gnu_cleanup)
         return true;
-    return attribute_cleanup(n.entity_a(), x.details().gnu_cleanup);
+    return attribute_cleanup(n.variable_a(),
+                             a.function_of(x.details().gnu_cleanup));
 }
 
 bool Emitter::declared_variable(const SemanticNode &n)
@@ -682,7 +685,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
             return refuse("a variable with a cleanup attribute");
         if (declared.initializer())
             return refuse("an initialized variable length array");
-        return variable_array(n.entity_a(), x.type);
+        return variable_array(n.variable_a(), x.type);
     }
     if (a.has_variable_bound(x.type) && !evaluate_bounds(x.type))
         return false;
@@ -693,7 +696,8 @@ bool Emitter::declared_variable(const SemanticNode &n)
         return false;
     bool inline_named =
         !inlined.empty() && inlined.back().named == n.entity_a();
-    bool named = inline_named || (named_return && n.entity_a() == named_return);
+    bool named = inline_named ||
+                 (named_return && n.entity_a() == a.index_of(named_return));
     QualifiedType returned;
     /* destroyed if an exception leaves, not on return */
     EntityIndex unwound;
@@ -740,7 +744,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
         /* (no initializer: [dcl.init]/7.3, nothing is done; a constructor
            that runs is a construct node) */
         QualifiedType element;
-        EntityIndex d = a.index_of(a.emitted_destructor(x.type, element));
+        Optional<sema::Function> d = a.emitted_destructor(x.type, element);
         if (d && named && !named_inner) {
             named_destroyed = true;
             named_destructor = d;
@@ -968,7 +972,7 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
 {
     auto stored = n.as<SemanticNode::Kind::VtablePointerStore>();
     EntityIndex k = n.entity_b();
-    Optional<const DynamicClass &> d = a.dynamic_of(k);
+    Optional<const DynamicClass &> d = a.dynamic_of(a.class_of(k));
     bool virtual_bases = a.entity_table[k].details().virtual_base_count != 0;
     if (!d || (virtual_bases && !r.variant))
         return refuse("virtual table pointers of a class with virtual bases");
@@ -984,7 +988,7 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
         const VtableGroup &group = a.vtable_groups[d->first_group + g];
         uint32_t index = UINT32_MAX;
         if (from_vtt)
-            index = r.unit.vtt_group(k, g);
+            index = r.unit.vtt_group(a.class_of(k), g);
         Value point;
         if (index != UINT32_MAX) {
             point = b->load(
@@ -993,14 +997,16 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
                  .align = 8});
         } else {
             int64_t offset = 0;
-            SymbolIndex symbol = r.unit.address_point(k, g, &offset);
+            SymbolIndex symbol =
+                r.unit.address_point(a.class_of(k), g, &offset);
             if (!symbol)
                 return refuse("a virtual table not emitted");
             point = b->offset(b->symbol_address(symbol.index), offset);
         }
         Value where;
         if (from_vtt && group.in_virtual_base) {
-            where = vbase_adjusted(self, k, group.in_virtual_base);
+            where = vbase_adjusted(self, a.class_of(k),
+                                   group.in_virtual_base.value());
             if (!where)
                 return false;
             where =
@@ -1012,14 +1018,15 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
     }
     uint32_t shared = UINT32_MAX;
     if (from_vtt)
-        shared = VtableLayout{a}.primary_virtual_vtt_index(k);
+        shared = VtableLayout{a}.primary_virtual_vtt_index(a.class_of(k));
     if (shared != UINT32_MAX) {
         Value point =
             b->load({.address = b->offset(vtt_parameter, int64_t{shared} * 8),
                      .scalar = Scalar::Ptr,
                      .align = 8});
-        Value where =
-            vbase_adjusted(self, k, VtableLayout{a}.primary_virtual_class(k));
+        Value where = vbase_adjusted(
+            self, a.class_of(k),
+            VtableLayout{a}.primary_virtual_class(a.class_of(k)).value());
         if (!where)
             return false;
         b->store({.address = where, .scalar = Scalar::Ptr, .align = 8}, point);

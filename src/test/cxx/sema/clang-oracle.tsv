@@ -4380,6 +4380,7 @@ src/test/cxx/sema/gram/dcl.enum-refused-initializer-continues.cpp	-std=c++20	err
 src/test/cxx/sema/gram/dcl.enum-verdicts.cpp	-std=c++17	err=11,12,13,16,19,22,25,27,29,30,70,74,76	syn=
 src/test/cxx/sema/gram/dcl.fct-substituted-void-parameter.cpp	-std=c++98	err=7	syn=
 src/test/cxx/sema/gram/dcl.fct.def-body-error-keeps-function.cpp	-std=c++98	err=9,10	syn=
+src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	-std=c++20	err=82,85,88,91,93,96,100,102,103	syn=
 src/test/cxx/sema/gram/dcl.fct.def.default-assign-nonconst.cpp	-std=c++20	err=	syn=
 src/test/cxx/sema/gram/dcl.fct.def.default-would-delete.cpp	-std=c++20	err=5,15	syn=
 src/test/cxx/sema/gram/dcl.fct.def.unparsed-body.cpp	-std=c++20	err=	syn=

@@ -123,6 +123,8 @@ EXTENSION(ClangLaterEditionFeatures, "clang_later_edition_features", Clang,
 EXTENSION(ClangImportDirective, "clang_import_directive", Clang, "Objective-C's #import, an include done once")
 EXTENSION(ClangEmbed, "clang_embed", Clang,
           "C23 6.10.4 #embed and __has_embed (C++26's [cpp.embed], P1967R14) in C++")
+EXTENSION(ClangPtrauthVtablePointer, "clang_ptrauth_vtable_pointer", Clang,
+          "clang Attributes, ptrauth_vtable_pointer: how a polymorphic class's virtual table pointer is signed")
 EXTENSION(ClangDiagnoseIf, "clang_diagnose_if", Clang,
           "clang Attributes, diagnose_if: an error or warning at a call whose arguments make the condition true")
 EXTENSION(ClangInitializerList, "clang_initializer_list", Clang,

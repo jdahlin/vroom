@@ -109,7 +109,7 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
     e.declare_operator(PreprocessingOpOrPunc::Equal);
     e.define_implicitly();
     e.declare_linkage(c.linkage_of_name());
-    EntityIndex head = entity_table.find(c, name);
+    Optional<sema::Declared> head = c.scope().bound(name);
     if (head && entity_table[head].kind == Entity::Kind::None &&
         entity_table[head].enclosing == c &&
         member_function_template_of(head)) {
@@ -117,16 +117,18 @@ sema::Function SemanticAnalysis::declare_assignment(sema::Class c,
            overloaded with it: it heads the name's chain and keeps their
            held name (as a declared one does, class-specifier.cpp) */
         entity_table.set(entity_table[e], &EntityDetails::member_templates,
-                         head);
+                         index_of(head));
         entity_table.bind(c, name, e);
         return e;
     }
     if (!head || entity_table[head].enclosing != c) {
-        entity_table.set(entity_table[e], &EntityDetails::next_overload, head);
+        entity_table.set(entity_table[e], &EntityDetails::next_overload,
+                         index_of(head));
         entity_table.bind(c, name, e);
         return e;
     }
-    sema::Function last = last_overload(function_or_none(head), c.scope());
+    sema::Function last =
+        last_overload(function_or_none(index_of(head)), c.scope());
     entity_table.set(entity_table[e], &EntityDetails::next_overload,
                      entity_table[last].details().next_overload);
     entity_table.set(entity_table[last], &EntityDetails::next_overload, e);
@@ -145,7 +147,7 @@ bool SemanticAnalysis::implicit_is_bytewise(sema::Class c,
     const Entity &x = entity_table[c];
     if (c.dynamic() || c.has_virtual_bases() || x.closure_assignment_deleted)
         return false;
-    for (sema::Field e : members_of(x)) {
+    for (sema::Field e : c.members()) {
         const Entity &m = entity_table[e];
         Type::Kind form = type_table[m.type.unqualified()].kind;
         if (form == Type::Kind::LvalueReference ||
@@ -254,9 +256,9 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
     if (moves)
         declare_assignment(c, ImplicitMember::MoveAssignment, cv_none);
     uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
-    for (EntityIndex f = entity_table.find(c, name);
-         f && entity_table[f].enclosing == c;
-         f = entity_table[f].details().next_overload) {
+    for (sema::Declared f : overloads_of(c.scope().bound(name))) {
+        if (f.enclosing() != c)
+            break;
         if (!entity_table[f].implicit && !function_of(f).deleted_as_declared())
             continue;
         ImplicitMember kind = ImplicitMember::CopyAssignment;
@@ -310,12 +312,13 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
 {
     uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
     OwnedArray<sema::Function> operators;
-    for (EntityIndex f = entity_table.find(c, name);
-         f && entity_table[f].enclosing == c;
-         f = entity_table[f].details().next_overload)
+    for (sema::Declared f : overloads_of(c.scope().bound(name))) {
+        if (f.enclosing() != c)
+            break;
         if (entity_table[f].implicit && !entity_table[f].deleted &&
             !entity_table[f].definition && (named || !entity_table[f].trivial))
             operators.append(function_of(f));
+    }
     QualifiedType self = QualifiedType::make(c.type().unqualified(), cv_none);
     QualifiedType returns =
         QualifiedType::make(type_table.lvalue_reference_to(self), cv_none);

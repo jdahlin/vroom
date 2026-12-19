@@ -187,7 +187,7 @@ bool ItaniumMangler::type_of_written_operand(
             return true;
         if (!inner.is_identifier() && !in_constraint())
             return false;
-        EntityIndex pe = analysis.constraint_parameter(
+        Optional<sema::Declared> pe = analysis.constraint_parameter(
             analysis.template_name_of(encoding_template), inner.token());
         /* a template parameter of a class template whose specialization
            the template is a member of: the argument it is bound to there
@@ -195,8 +195,7 @@ bool ItaniumMangler::type_of_written_operand(
            arguments substituted) */
         if (pe && !in_constraint() &&
             !analysis.constraint_parameter_is_own(
-                analysis.template_name_of(encoding_template),
-                analysis.declared_of(pe)))
+                analysis.template_name_of(encoding_template), pe.value()))
             for (EntityIndex sc =
                      analysis.entity_table[encoding_template].enclosing;
                  sc; sc = analysis.entity_table[sc].enclosing) {
@@ -256,7 +255,8 @@ bool ItaniumMangler::type_of_written_operand(
 bool ItaniumMangler::type_operand_of_written(SyntaxElement a)
 {
     if (in_constraint())
-        return type_argument_of_constraint(encoding_template, a);
+        return type_argument_of_constraint(
+            analysis.declared_of(encoding_template), a);
     QualifiedType t;
     FundamentalType keyword_type = FundamentalType::None;
     if (!type_of_written_operand(a, t, keyword_type))
@@ -431,7 +431,7 @@ bool ItaniumMangler::written_argument_is_primary(SyntaxElement a) const
     if (analysis.constraint_parameter(
             analysis.template_name_of(encoding_template), a.token()))
         return false;
-    EntityIndex named = analysis.constraint_name(
+    Optional<sema::Declared> named = analysis.constraint_name(
         analysis.declaring_scope(encoding_template), a.token());
     if (!named)
         return false;
@@ -447,7 +447,8 @@ bool ItaniumMangler::template_args_of_written(SyntaxElement id, bool &dependent)
 {
     if (in_constraint()) {
         dependent = true;
-        return template_args_of_constraint(encoding_template, id);
+        return template_args_of_constraint(
+            analysis.declared_of(encoding_template), id);
     }
     bool saved_dependent = operand_dependent;
     operand_dependent = false;
@@ -473,10 +474,11 @@ bool ItaniumMangler::template_args_of_written(SyntaxElement id, bool &dependent)
                          written_first, written_count)) {
                     const auto &b = binding;
                     if (b.placeholder && b.cast == ar.index().index())
-                        named_template = b.placeholder;
+                        named_template = analysis.index_of(b.placeholder);
                 }
                 if (named_template) {
-                    if (!template_template_arg(named_template, 0))
+                    if (!template_template_arg(
+                            analysis.declared_of(named_template), 0))
                         return false;
                     continue;
                 }
@@ -533,7 +535,7 @@ ItaniumMangler::unresolved_qualifier_form(SyntaxElement q,
             Entity::Kind::TemplateSpecialization &&
         analysis.entity_table[r.entity].instantiation) {
         if (analysis.template_template_parameter(
-                analysis.declared_of(analysis.specialized_template(r.entity))))
+                analysis.specialized_template(r.entity).value()))
             return QualifierLevel::TemplateParam;
         if (!id || analysis.token_identifier(id.name().token()) ==
                        analysis.entity_table[r.entity].name)
@@ -672,7 +674,8 @@ ItaniumMangler::vendor_type_trait_of_written(SyntaxElement expression)
         enc.source_name(name.data(), name.size());
         for (SyntaxElement a : arguments) {
             if (in_constraint()) {
-                if (!type_argument_of_constraint(encoding_template, a))
+                if (!type_argument_of_constraint(
+                        analysis.declared_of(encoding_template), a))
                     return written_form(false);
                 continue;
             }
@@ -717,7 +720,7 @@ ItaniumMangler::Form ItaniumMangler::sizeof_of_written(SyntaxElement expression)
                 return written_form(true);
             }
         }
-        EntityIndex pe = analysis.constraint_parameter(
+        Optional<sema::Declared> pe = analysis.constraint_parameter(
             analysis.template_name_of(encoding_template), of.pack().token());
         if (!pe)
             return written_form(false);
@@ -816,7 +819,7 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
             const auto &b = binding;
             if (!b.specialization || b.cast != id.index().index())
                 continue;
-            if (!expr_primary_external(b.specialization))
+            if (!expr_primary_external(analysis.declared_of(b.specialization)))
                 return written_form(false);
             return written_form(true);
         }
@@ -824,7 +827,7 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
            names a type, a functional cast: not mangled yet) */
         /* (the scope that wrote it first: an unrelated name of the same
            spelling in the declaring scope does not take its place) */
-        EntityIndex named = 0;
+        Optional<sema::Declared> named = {};
         if (written_scope)
             named = analysis.constraint_name(analysis.scope_at(written_scope),
                                              template_id.name().token());
@@ -838,9 +841,9 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
         const bool operands = next.is(PreprocessingOpOrPunc::LeftParenthesis) ||
                               next.is(PreprocessingOpOrPunc::LeftBrace);
         if ((!named && operands) ||
-            (named && !analysis.names_function_template(named) &&
-             !analysis.names_member_template(named) &&
-             !analysis.names_variable_template(named)))
+            (named && !analysis.names_function_template(named.value()) &&
+             !analysis.names_member_template(named.value()) &&
+             !analysis.names_variable_template(named.value())))
             return written_form(false);
         if (!source_name(analysis.token_identifier(template_id.name().token())))
             return written_form(false);
@@ -962,7 +965,7 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
             if (!b.placeholder || b.cast != whole.index().index())
                 continue;
             enc.write(Terminal::CvCast);
-            if (!template_template_arg(b.placeholder, 0))
+            if (!template_template_arg(b.placeholder.value(), 0))
                 return written_form(false);
             return written_form(
                 cast_arguments_of_written(parenthesized.arguments));
@@ -1304,7 +1307,7 @@ ItaniumMangler::Form ItaniumMangler::unresolved_name_as_written(
     EntityIndex t = encoding_template;
     QualifiedType first_type;
     QualifierLevel first_level = QualifierLevel::None;
-    EntityIndex parameter = 0;
+    Optional<sema::Declared> parameter = {};
     if (!global && !in_constraint())
         first_level = unresolved_qualifier_form(names[0], first_type);
     if (!global && first_level == QualifierLevel::None)
@@ -1317,7 +1320,7 @@ ItaniumMangler::Form ItaniumMangler::unresolved_name_as_written(
     /* a member typedef, named in a requires-clause, of the class template
        t is a member of */
     if (!as_written && in_constraint() && names.size() == 1) {
-        EntityIndex alias = analysis.constraint_name(
+        Optional<sema::Declared> alias = analysis.constraint_name(
             analysis.declaring_scope(t), first.token());
         as_written =
             alias &&
@@ -1337,7 +1340,8 @@ ItaniumMangler::Form ItaniumMangler::unresolved_name_as_written(
             enc.write(Terminal::NNestedName);
         bool written = false;
         if (in_constraint())
-            written = type_argument_of_constraint(t, names[0]);
+            written =
+                type_argument_of_constraint(analysis.declared_of(t), names[0]);
         else if (parameter)
             written = type(analysis.entity_table[parameter].type);
         else
@@ -1376,7 +1380,8 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
        L _Z <encoding> E */
     if (expression.is(SyntaxKind::QualifiedId))
         if (EntityIndex member = written_call(expression))
-            return written_form(expr_primary_external(member));
+            return written_form(
+                expr_primary_external(analysis.declared_of(member)));
     /* (Q::template f<args>: the template keyword changes nothing mangled) */
     QualifiedIdWritten qualified;
     if (expression.is(SyntaxKind::QualifiedId))
@@ -1455,10 +1460,11 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                     scope, analysis.token_identifier(member.token()));
             if (target &&
                 analysis.entity_table[target].kind == Entity::Kind::Enumerator)
-                return written_form(expr_primary_of_enumerator(target));
+                return written_form(
+                    expr_primary_of_enumerator(analysis.declared_of(target)));
             if (target &&
                 analysis.entity_table[target].kind == Entity::Kind::Variable) {
-                if (!expr_primary_external(target))
+                if (!expr_primary_external(analysis.declared_of(target)))
                     return written_form(false);
                 return written_form(true);
             }
@@ -1468,8 +1474,10 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
             if (target && all_namespaces &&
                 analysis.entity_table[target].kind == Entity::Kind::Function &&
                 !analysis.entity_table[target].details().next_overload &&
-                !analysis.names_function_template(target))
-                return written_form(expr_primary_external(target));
+                !analysis.names_function_template(
+                    analysis.declared_or_none(target)))
+                return written_form(
+                    expr_primary_external(analysis.declared_of(target)));
             /* ns::f as a callee: [gs] sr <source-name of ns>+ E
                <source-name>, the namespaces as written (a function, or a
                name an inline namespace of ns holds); ::ns::f with gs */
@@ -1498,12 +1506,11 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
    expression: [impl.clang] a requires-clause is mangled unsubstituted and
    keeps the parameter's level; a specialization's signature is substituted,
    which leaves the template's own parameters as T_ */
-bool ItaniumMangler::template_param_of_written(EntityIndex parameter)
+bool ItaniumMangler::template_param_of_written(sema::Declared parameter)
 {
     if (in_specialization_signature && !leveled_template &&
         analysis.constraint_parameter_is_own(
-            analysis.template_name_of(encoding_template),
-            analysis.declared_of(parameter))) {
+            analysis.template_name_of(encoding_template), parameter)) {
         template_param(analysis.entity_table[parameter].value);
         return true;
     }
@@ -1586,7 +1593,7 @@ ItaniumMangler::postfix_of_written(SyntaxElement expression)
                 analysis.template_name_of(encoding_template), base.token()))
             unresolved_name = analysis.token_identifier(base.token());
         if (resolved) {
-            if (!expr_primary_external(resolved))
+            if (!expr_primary_external(analysis.declared_of(resolved)))
                 return written_form(false);
         } else if (unresolved_name &&
                    analysis.builtin_spelled(unresolved_name)) {
@@ -1729,7 +1736,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
     if (auto b = written_object_binding(expression)) {
         if (record(b->type).kind != Type::Kind::LvalueReference)
             enc.write(ItaniumOperator::AdAddressOf);
-        if (!expr_primary_external(b->specialization))
+        if (!expr_primary_external(analysis.declared_of(b->specialization)))
             return written_form(false);
         return written_form(true);
     }
@@ -1744,7 +1751,8 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
                 continue;
             Entity::Kind kind = analysis.entity_table[b.specialization].kind;
             if (kind == Entity::Kind::DependentValue)
-                return written_form(dependent_value(b.specialization, false));
+                return written_form(dependent_value(
+                    analysis.declared_of(b.specialization), false));
             if (kind == Entity::Kind::None) {
                 template_param(analysis.entity_table[b.specialization].value);
                 return written_form(true);
@@ -1753,7 +1761,8 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
     }
     /* an element of the class's index pack: its value */
     if (auto b = written_value_binding(expression))
-        return written_form(expr_primary_of_enumerator(b->specialization));
+        return written_form(expr_primary_of_enumerator(
+            analysis.declared_of(b->specialization)));
     if (in_constraint() &&
         !analysis.constraint_parameter(
             analysis.template_name_of(encoding_template), expression.token()) &&
@@ -1777,23 +1786,23 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
     /* a non-type template parameter: its <template-param>
        ([abi:mangle.template-param]) */
     if (expression.is_identifier())
-        if (EntityIndex pe = analysis.constraint_parameter(
+        if (Optional<sema::Declared> pe = analysis.constraint_parameter(
                 analysis.template_name_of(encoding_template),
                 expression.token()))
-            return written_form(template_param_of_written(pe));
+            return written_form(template_param_of_written(pe.value()));
     if (expression.is_identifier()) {
-        EntityIndex named = analysis.constraint_name(
+        Optional<sema::Declared> named = analysis.constraint_name(
             analysis.declaring_scope(encoding_template), expression.token());
         if (named &&
             analysis.entity_table[named].kind == Entity::Kind::Enumerator)
-            return written_form(expr_primary_of_enumerator(named));
+            return written_form(expr_primary_of_enumerator(named.value()));
         /* [abi:expressions] a variable of a namespace or a static member of
            the template's scope, named in a dependent expression: its
            <expr-primary>, L _Z <encoding> E (a constant k: L_ZL1kE) */
         if (named &&
             analysis.entity_table[named].kind == Entity::Kind::Variable &&
             !analysis.entity_table[named].nonstatic_member)
-            return written_form(expr_primary_external(named));
+            return written_form(expr_primary_external(named.value()));
     }
 
     /* [abi:expressions] true and false: L b 1 E, L b 0 E */

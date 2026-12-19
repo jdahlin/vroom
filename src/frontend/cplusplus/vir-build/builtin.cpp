@@ -1016,7 +1016,7 @@ bool Emitter::inline_return(const SemanticNode &n)
 /* [ext:gnu_attributes] always_inline: the body of an always_inline function in place of
    its call, at every level: a call would emit a definition clang does not
    and change what the body's stack and frame builtins mean */
-bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
+bool Emitter::inline_call(const SemanticNode &n, sema::Function e,
                           Optional<const Address &> into, Value &out)
 {
     auto call_node = n.as<SemanticNode::Kind::Call>();
@@ -1036,7 +1036,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     };
     /* [ext:gnu_labels_as_values] a label's address names one block: such a
        function is called, as clang -O0 calls it */
-    if (a.takes_label_address(e))
+    if (a.takes_label_address(a.function_of(e)))
         return false;
     const SemanticNode &body = node(f.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody ||
@@ -1176,7 +1176,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         if (with_this)
             k = i - 1;
         if ((i || !with_this) && parameters[k].aggregate) {
-            l.entity = p;
+            l.entity = a.declared_or_none(p);
             l.object = true;
             l.referee = types[k];
             l.place = {.address = values[k],
@@ -1214,7 +1214,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     named_inner = inner;
     named_flag = {};
     Address outer_object = named_object;
-    EntityIndex outer_destructor = named_destructor;
+    Optional<sema::Function> outer_destructor = named_destructor;
     named_destroyed = false;
     size_t outer_labels = label_scope, outer_gotos = goto_scope;
     label_scope = named_labels.size();

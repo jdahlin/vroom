@@ -109,16 +109,15 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
        member class template of c or of a class around it is the friend */
     for (sema::Scope k = c; entity_table[k].kind == Entity::Kind::ClassType;
          k = k.parent())
-        if (EntityIndex member = entity_table.find(k, name))
-            if (class_template_of(declared_or_none(member))) {
+        if (Optional<sema::Declared> member = k.bound(name))
+            if (class_template_of(member)) {
                 befriend_template(
-                    c, declared_of(
-                           function_templates[class_template_of(
-                                                  declared_or_none(member))]
-                               .entity));
+                    c,
+                    declared_of(
+                        function_templates[class_template_of(member)].entity));
                 return AnalysisResult::WellFormed;
             }
-    EntityIndex space = c.scope().innermost_namespace();
+    sema::Scope space = c.scope().innermost_namespace();
     /* ([ext.microsoft] clang looks for the template outside the namespace
        too: refused when a scope around it has the name) */
     bool microsoft_outer = false;
@@ -128,16 +127,16 @@ AnalysisResult SemanticAnalysis::friend_class_template(sema::Class c,
             if (entity_table.find(outer, name))
                 microsoft_outer = true;
     if (tokens.files.behavior.microsoft_extensions &&
-        entity_table.find(EntityIndex{}, name) && space)
+        entity_table.find(EntityIndex{}, name) && !space.is_global())
         microsoft_outer = true;
     if (entity_table[space].unknown_names || microsoft_outer)
         return not_supported_because(
             n, "temp.friend",
             "a friend class template in a namespace with unknown names");
-    if (EntityIndex prior = entity_table.find(space, name)) {
+    if (Optional<sema::Declared> prior = space.bound(name)) {
         /* a class template of the namespace: its name is held
            (class_template_of); anything else bound there is not analysed */
-        if (!class_template_of(declared_or_none(prior)) ||
+        if (!class_template_of(prior) ||
             entity_table.bound_by_using(space, name))
             return not_supported_because(n, "temp.friend",
                                          "a friend class template whose name "
@@ -246,7 +245,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
                                      "dependent or unknown scope");
     uint32_t name =
         tokens.identifier(first_element(elaborated.elements(2)).token());
-    EntityIndex prior = entity_table.find(scope, name);
+    Optional<sema::Declared> prior = scope.bound(name);
     if (!prior && scope.namespace_scope()) {
         /* [namespace.def]/6: a member of an inline namespace of the
            namespace is found by a qualified name of it
@@ -254,7 +253,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
         LookupResult q = lookup_qualified(scope, name, LookupFilter::Any);
         Optional<sema::Declared> found = q.entity;
         if (!found)
-            found = declared_or_none(index_of(q.unknown_entity));
+            found = q.unknown_entity;
         if (found && class_template_of(found)) {
             befriend_template(
                 c, declared_of(
@@ -262,7 +261,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
             return AnalysisResult::WellFormed;
         }
     }
-    if (!prior || !class_template_of(declared_or_none(prior)) ||
+    if (!prior || !class_template_of(prior) ||
         entity_table.bound_by_using(scope, name))
         return not_supported_because(n, "temp.friend",
                                      "a qualified friend class template naming "
@@ -404,7 +403,7 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
         return r;
     MemberFriend f;
     f.granting = c;
-    f.template_entity = function_templates[ct].entity;
+    f.template_entity = declared_or_none(function_templates[ct].entity);
     f.declaration = n;
     f.member = declaration;
     f.first_parameter = first;
@@ -426,11 +425,11 @@ SemanticAnalysis::dependent_member_friend(sema::Class c, TemplateDeclaration n,
     /* the specializations complete already */
     auto added = (member_friends.size() - 1);
     for (uint32_t i = 0; i < instantiations.size(); i++) {
-        EntityIndex s = instantiations.at_index(i).specialization;
+        Optional<sema::Class> s =
+            as_class(instantiations.at_index(i).specialization);
         if (instantiations.at_index(i).template_entity == f.template_entity &&
-            s && entity_table[s].kind == Entity::Kind::ClassType &&
-            entity_table[s].defined)
-            befriend_member(added, class_of(s));
+            s && entity_table[s.value()].defined)
+            befriend_member(added, s.value());
     }
     return AnalysisResult::WellFormed;
 }
@@ -446,7 +445,7 @@ void SemanticAnalysis::member_friends_of(sema::Class s, bool complete)
     uint32_t i = entity_table[s].instantiation.number();
     if (!i || member_friends.empty())
         return;
-    EntityIndex t =
+    Optional<sema::Declared> t =
         instantiations[InstantiationRef::from_number(i)].template_entity;
     for (uint32_t k = 0; k < member_friends.size(); k++)
         if (member_friends[k].template_entity == t &&
@@ -507,11 +506,11 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
         outer = s;
     const sema::ScopeDeclaration scope = new_block_scope(outer);
     for (uint32_t i = 0; i < f.parameter_count; i++)
-        bind_template_argument(scope, declared_of(template_parameters_of(f)[i]),
+        bind_template_argument(scope, template_parameters_of(f)[i].value(),
                                deduced[i]);
     size_t issued = diagnostics.messages.size();
     size_t refused = unsupported.size();
-    EntityIndex member = {};
+    Optional<sema::Function> member;
     bool member_class = false;
     {
         ScopedValue in_scope(current_scope, scope);
@@ -530,12 +529,12 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
         if (f.member.is(SyntaxKind::ElaboratedTypeSpecifier))
             member_class = redeclares_member_class(f.member, s);
         else
-            member = index_of(redeclared_member_function(f.member, s));
+            member = redeclared_member_function(f.member, s);
     }
     diagnostics.discard_since(issued);
     unsupported.resize(refused);
     if (member)
-        befriend(f.granting, declared_of(member));
+        befriend(f.granting, member.value());
     if (member_class)
         befriend_by_name(
             f.granting, s,
@@ -597,19 +596,22 @@ SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
         return s.destructor();
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
-        return function_or_none(overload_of_type(
-            declared_or_none(own_conversion_functions(s)), type, cv, ref));
-    EntityIndex member = {};
+        return overload_of_type(own_conversion_functions(s), type, cv, ref);
+    Optional<sema::Function> member;
     if (no_type)
         return function_or_none(index_of(constructor_with_parameters(s, type)));
-    for (EntityIndex o = entity_table.find(s, tokens.identifier(m.id));
-         o && entity_table[o].kind == Entity::Kind::Function;
-         o = entity_table[o].details().next_overload)
-        if (same_signature(function_of(o), type) &&
-            entity_table[o].has_qualifiers(cv, ref) &&
-            signature(o).result() == type_table[type.unqualified()].operand)
-            member = o;
-    return function_or_none(member);
+    for (sema::Declared o :
+         overloads_of(s.scope().bound(tokens.identifier(m.id)))) {
+        Optional<sema::Function> f = as_function(o);
+        if (!f)
+            break;
+        if (same_signature(f.value(), type) &&
+            entity_table[f.value()].has_qualifiers(cv, ref) &&
+            signature(f.value()).result() ==
+                type_table[type.unqualified()].operand)
+            member = f;
+    }
+    return member;
 }
 
 /* whether a constraint of friend template declaration n (its template-head's
@@ -627,13 +629,14 @@ bool SemanticAnalysis::constraint_names_enclosing_parameter(
         if (!i || entity_table[k].kind != Entity::Kind::ClassType)
             continue;
         /* the primary template's record: its parameters' names */
-        EntityIndex te =
+        Optional<sema::Declared> te =
             instantiations[InstantiationRef::from_number(i)].template_entity;
-        for (uint32_t r = template_record(template_name_or_none(te)).number();
+        for (uint32_t r =
+                 template_record(template_name_or_none(index_of(te))).number();
              r; r = templates_by_entity.after(r)) {
             const FunctionTemplate &t =
                 function_templates[TemplateRef::from_number(r)];
-            if (t.entity != te || !t.is_class || t.primary)
+            if (t.entity != index_of(te) || !t.is_class || t.primary)
                 continue;
             for (uint32_t q = 0; q < t.parameter_count; q++)
                 names.append(
@@ -826,8 +829,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                         n, "temp.friend",
                         "a friend member template whose declarator names "
                         "another scope");
-                EntityIndex held =
-                    entity_table.find(target, tokens.identifier(m.id));
+                Optional<sema::Declared> held =
+                    target.bound(tokens.identifier(m.id));
                 /* [namespace.udecl]/11 (clang: "cannot befriend target
                    of using declaration") */
                 if (in_namespace && entity_table.bound_by_using(
@@ -837,14 +840,14 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                         "a friend template named through a "
                         "using-declaration");
                 if (held && !in_namespace)
-                    held = member_templates_of(declared_or_none(held));
+                    held = member_templates_of(held);
                 if (!held)
                     return not_supported_because(
                         n, "temp.friend",
                         "a friend member template the named class does not "
                         "declare");
                 OwnedArray<TemplateRef> group;
-                function_template_overloads(declared_or_none(held), group);
+                function_template_overloads(held, group);
                 for (TemplateRef g : group) {
                     const FunctionTemplate f = function_templates[g];
                     const Entity old = entity_table[f.entity];

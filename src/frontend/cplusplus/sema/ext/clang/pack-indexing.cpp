@@ -129,13 +129,12 @@ bool SemanticAnalysis::pack_index_template_parameter(SyntaxRef n,
     TokenIndex name = first_element(n.elements()).token();
     LookupResult found =
         lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
-    if (found.entity &&
-        is_template_template_parameter(declared_of(index_of(found.entity))))
+    if (found.entity && is_template_template_parameter(found.entity.value()))
         return true;
     /* (in an instantiation the pack is bound: its element's kind) */
     if (dependent)
         return false;
-    EntityIndex pack = index_of(find_pack(tokens.identifier(name)));
+    auto pack = find_pack(tokens.identifier(name));
     return pack && element < entity_table[pack].member_count &&
            class_template_of(declared_or_none(
                pack_elements[entity_table[pack].value + element]));

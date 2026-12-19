@@ -193,10 +193,10 @@ AnalysisResult SemanticAnalysis::member_bit_field(sema::Class c,
                                      "bits) or of unknown alignment");
     auto width = static_cast<uint64_t>(width_value);
     uint32_t name = 0;
-    EntityIndex hides;
+    Optional<sema::Declared> hides;
     if (id) {
         name = tokens.identifier(id);
-        EntityIndex prior = entity_table.find(c, name);
+        Optional<sema::Declared> prior = c.scope().bound(name);
         /* [basic.lookup]/4: a data member hides a class or enumeration
            of its name declared in the class (clang's
            Decl::IdentifierNamespace) */
@@ -212,7 +212,8 @@ AnalysisResult SemanticAnalysis::member_bit_field(sema::Class c,
     sema::Field e = make_data_member(c, name, type);
     entity_table[e].bit_field = true;
     if (hides)
-        entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
+        entity_table.set(entity_table[e], &EntityDetails::hidden_type,
+                         index_of(hides));
     entity_table[e].mutable_member = s.mutable_;
     entity_table.set(entity_table[e], &EntityDetails::bit_width,
                      static_cast<uint16_t>(width));

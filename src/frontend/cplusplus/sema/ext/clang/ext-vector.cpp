@@ -27,13 +27,13 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_count(SyntaxRef at,
                                                         SyntaxElement count,
                                                         GnuAttributeSet &g)
 {
-    if (EntityIndex named = value_parameter_named(count)) {
+    if (Optional<sema::DependentEntity> named = value_parameter_named(count)) {
         if (!is_integral(entity_table[named].type))
             return not_supported_because(
                 at, "temp.dep.constexpr",
                 "an ext_vector_type length naming a non-type parameter of "
                 "non-integral type");
-        g.ext_vector.parameter = named;
+        g.ext_vector.parameter = named.value().index();
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;

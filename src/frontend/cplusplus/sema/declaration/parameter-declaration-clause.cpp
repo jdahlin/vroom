@@ -1034,7 +1034,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* ([impl.clang] a member function so declared is kept: the class
            may lack it here) */
         if (defines_function(parameters) && defining_class)
-            classes_kept_ill_formed.append(scope_of(defining_class));
+            classes_kept_ill_formed.append(defining_class.value());
         if (defines_function(parameters)) {
             AnalysisResult checked =
                 access_error(parameters,
@@ -1050,7 +1050,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
     bool dependent_noexcept = false;
-    EntityIndex noexcept_param = {};
+    Optional<sema::DependentEntity> noexcept_param;
     if (!tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType)) {
         non_throwing = false;
@@ -1075,7 +1075,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     type = QualifiedType::make(
         type_table.function(type, {list.data(), list.size()}, variadic,
                             non_throwing, type_cv, type_ref, dependent_noexcept,
-                            noexcept_param),
+                            index_of(noexcept_param)),
         cv_none);
     return AnalysisResult::WellFormed;
 }
@@ -1358,10 +1358,11 @@ bool SemanticAnalysis::invented_pack(SyntaxRef seq) const
 bool SemanticAnalysis::invented_parameter_type(SyntaxRef seq,
                                                QualifiedType &type) const
 {
-    EntityIndex e = lookup(invented_parameter_name(seq));
-    if (!e || entity_table[e].kind != Entity::Kind::TypedefName)
+    Optional<sema::Declared> e =
+        declared_or_none(lookup(invented_parameter_name(seq)));
+    if (!e || entity_table[e.value()].kind != Entity::Kind::TypedefName)
         return false;
-    type = entity_table[e].type;
+    type = entity_table[e.value()].type;
     return true;
 }
 
@@ -1390,8 +1391,9 @@ bool SemanticAnalysis::substituted_void(SyntaxRef n)
             continue;
         if (entity_table[e].argument_bound)
             return true;
-        EntityIndex in = entity_table[e].enclosing;
-        if (entity_table[e].kind == Entity::Kind::TypedefName && in &&
+        sema::Scope in = scope_at(entity_table[e].enclosing);
+        if (entity_table[e].kind == Entity::Kind::TypedefName &&
+            !in.is_global() &&
             entity_table[in].kind == Entity::Kind::ClassType &&
             entity_table[in].instantiation)
             return true;

@@ -4215,6 +4215,17 @@ E	12:13-12:21	prvalue	void
 @	src/test/cxx/sema/gram/dcl.fct.def-body-error-keeps-function.cpp	-std=c++98
 D	12:6	void ()
 E	12:14-12:15	prvalue	int
+@	src/test/cxx/sema/gram/dcl.fct.def.coroutine.cpp	-std=c++20
+D	71:7	int
+D	99:5	int ()
+E	71:11-71:35	prvalue	int
+E	72:3-72:13	prvalue	void
+E	72:12-72:13	lvalue	int
+E	73:13-73:14	lvalue	int
+E	73:13-73:18	prvalue	int
+E	73:17-73:18	prvalue	int	1
+E	75:15-75:50	prvalue	bool	?
+E	77:3-77:21	prvalue	void
 @	src/test/cxx/sema/gram/dcl.fct.def.default-assign-nonconst.cpp	-std=c++20
 E	8:15-8:64	prvalue	bool	?
 E	9:15-9:71	prvalue	bool	1

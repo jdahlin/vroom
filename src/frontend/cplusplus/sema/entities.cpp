@@ -201,8 +201,7 @@ void Entities::add_declaration(EntityIndex e, SyntaxRef node)
              cur = declarations[cur.index()].next) {
             EntityDeclaration copy;
             copy.node = declarations[cur.index()].node;
-            const DeclarationIndex made{
-                static_cast<uint32_t>(declarations.size())};
+            const DeclarationIndex made{declarations.size()};
             declarations.append(copy);
             if (new_last)
                 declarations[new_last.index()].next = made;
@@ -215,7 +214,7 @@ void Entities::add_declaration(EntityIndex e, SyntaxRef node)
     }
     EntityDeclaration d;
     d.node = node;
-    const DeclarationIndex index{static_cast<uint32_t>(declarations.size())};
+    const DeclarationIndex index{declarations.size()};
     declarations.append(d);
     if (record.last_declaration)
         declarations[record.last_declaration.index()].next = index;
@@ -570,7 +569,6 @@ void SemanticAnalysis::share_from(const SemanticAnalysis &base)
     unevaluated = base.unevaluated;
     unevaluated_operator = base.unevaluated_operator;
     defaulting_conversions.clone_from(base.defaulting_conversions);
-    conversion_receiver = base.conversion_receiver;
     constant_only = base.constant_only;
     constant_only_temporaries = base.constant_only_temporaries;
     substituting = base.substituting;

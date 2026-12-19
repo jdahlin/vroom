@@ -27,7 +27,7 @@ struct ThrowSummary {
    cannot throw either. */
 void infer_may_throw(size_t entity_count,
                      const OwnedArray<ThrowSummary> &summaries,
-                     const OwnedArray<EntityIndex> &callees,
+                     const OwnedArray<sema::Function> &callees,
                      OwnedArray<uint8_t, EntityIndex> &may_throw);
 
 } // namespace cplusplus

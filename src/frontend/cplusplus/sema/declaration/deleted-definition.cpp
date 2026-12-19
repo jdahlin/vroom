@@ -72,11 +72,17 @@ AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at,
     if (initializing_variable && !function_state.active &&
         entity_table[initializing_variable].gnu_flags.has(GnuFlag::Unavailable))
         return AnalysisResult::WellFormed;
-    if (function_state.active && function_state.function)
-        for (EntityIndex c = index_of(function_state.function); c;
-             c = entity_table[c].enclosing)
+    if (function_state.active && function_state.function) {
+        sema::Declared c = function_state.function.value();
+        while (true) {
             if (entity_table[c].gnu_flags.has(GnuFlag::Unavailable))
                 return AnalysisResult::WellFormed;
+            const sema::Scope up = c.enclosing();
+            if (up.is_global())
+                break;
+            c = up.declared();
+        }
+    }
     return ill_formed_at_token(at, "the entity is declared unavailable",
                                "ext.gnu");
 }

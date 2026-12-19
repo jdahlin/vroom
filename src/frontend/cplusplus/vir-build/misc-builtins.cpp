@@ -37,13 +37,15 @@ bool Emitter::object_bits(QualifiedType t, uint64_t base,
     if (a.class_of(k.entity).polymorphic())
         for (uint64_t i = 0; i < 8 && base + i < bits.size(); i++)
             bits[base + i] = 0xff;
-    for (sema::Base bi : a.bases_of(c)) {
+    const sema::Class walked_class = a.class_of(k.entity);
+    for (sema::Base bi : walked_class.bases()) {
         const Entity &base_class = a.entity_table[bi];
         if (!object_bits(base_class.type, base + base_class.details().offset,
                          bits))
             return false;
     }
-    for (sema::Field m : a.members_of(c)) {
+    const sema::Class walked_class_2 = a.class_of(k.entity);
+    for (sema::Field m : walked_class_2.members()) {
         const Entity &member = a.entity_table[m];
         if (member.base_subobject)
             continue;
@@ -671,14 +673,15 @@ bool Emitter::scaled_offset(uint64_t count, uint64_t step, int64_t &offset)
     return true;
 }
 
-bool Emitter::flexible_member(EntityIndex member) const
+bool Emitter::flexible_member(sema::Field member) const
 {
     const Entity &m = a.entity_table[member];
     QualifiedType t = m.type;
     if (record(t).kind != Type::Kind::Array)
         return false;
     EntityIndex last;
-    for (sema::Field k : a.members_of(m.enclosing.to_class()))
+    const sema::Class held_class = m.enclosing.to_class();
+    for (sema::Field k : held_class.members())
         if (!a.entity_table[k].base_subobject)
             last = k;
     if (last != member)
@@ -723,7 +726,7 @@ bool Emitter::lvalue_bound(SemanticIndex index, ObjectBound &bound,
            enclosing object) */
         if (m.bit_field || referee_of(m.type, referent))
             return false;
-        bool flexible = flexible_member(n.entity_b());
+        bool flexible = flexible_member(a.field_of(n.entity_b()));
         uint64_t size = a.size_of_type(m.type);
         if (!lvalue_bound(member_node.object(), bound, mode, depth + 1)) {
             /* the array's declared bound does not depend on the unknown

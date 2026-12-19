@@ -57,6 +57,8 @@ class Scope : public Node
     bool namespace_scope() const;
     /* [basic.scope.class] */
     bool class_scope() const;
+    /* the entity it is, a namespace or a class: not for the global scope */
+    Declared declared() const;
     /* the class it is, known to be one (also one given up after an error) */
     Class to_class() const;
     /* the class it is, none for a namespace */
@@ -74,7 +76,7 @@ class Scope : public Node
     /* [namespace.std]/1: namespace std of the global namespace */
     bool std_namespace() const;
     /* the entity bound to NAME directly in this scope, 0 when none */
-    EntityIndex bound(uint32_t name) const;
+    Optional<Declared> bound(uint32_t name) const;
     /* NAME is bound here by a using-declaration, not declared here */
     bool bound_by_using(uint32_t name) const;
     /* what NAME is bound to in this scope itself, as the filter sees it

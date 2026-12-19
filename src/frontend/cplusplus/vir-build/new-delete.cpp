@@ -232,10 +232,10 @@ bool Emitter::delete_array(const SemanticNode &n)
     auto deleted = n.as<SemanticNode::Kind::DeleteObject>();
     QualifiedType element = record(deleted.allocated()).operand;
     QualifiedType destroyed;
-    EntityIndex destructor =
-        a.index_of(a.emitted_destructor(element, destroyed));
+    Optional<sema::Function> destructor =
+        a.emitted_destructor(element, destroyed);
     bool throwing = r.exceptions && destructor &&
-                    !function_cannot_throw(a.entity_table[destructor]);
+                    !function_cannot_throw(a.entity_table[destructor.value()]);
     Value p = value(deleted.operand());
     if (!p)
         return false;
@@ -285,7 +285,7 @@ bool Emitter::delete_array(const SemanticNode &n)
         cleanup_pad = pad;
         cleanup_pad_set = true;
         bool ok = destroy(b->offset(p, op(Binary::Mul, i, word(step))),
-                          destructor, {});
+                          destructor.value(), {});
         cleanup_pad_set = false;
         cleanups.resize(mark);
         if (!ok)

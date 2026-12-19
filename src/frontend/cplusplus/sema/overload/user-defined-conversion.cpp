@@ -43,9 +43,8 @@ bool SemanticAnalysis::conversion_function_candidates(
     if (source.kind != Type::Kind::ClassType)
         return true;
     OwnedArray<sema::Function> functions;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     require_complete(declared_or_none(source.entity));
-    conversion_receiver = source.entity;
     if (!visible_conversion_functions(class_of(a.type), functions, templates) ||
         !deduce_conversion_templates(templates, to, functions, !direct))
         return false;
@@ -142,7 +141,7 @@ SemanticAnalysis::ConversionSequence SemanticAnalysis::chosen_conversion(
            converts the result of the user-defined conversion to the target
            type"; a constructor's is an identity */
         s = candidates[chosen].second;
-        s.function = candidates[chosen].function;
+        s.function = index_of(candidates[chosen].function);
     }
     const struct Type t = type_table[to.unqualified()];
     const bool reference = t.kind == Type::Kind::LvalueReference ||

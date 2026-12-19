@@ -21,8 +21,7 @@ void SemanticAnalysis::every_constructor(sema::Class c,
 {
     for (sema::Function ctor : c.constructors())
         out.append(ctor);
-    for (EntityIndex f = entity_table[c].details().first_uncalled_constructor;
-         f; f = entity_table[f].details().next_constructor)
+    for (sema::Declared f : uncalled_constructors_of(c))
         if (Optional<sema::Function> function = as_function(f))
             out.append(function.value());
 }
@@ -62,11 +61,12 @@ void SemanticAnalysis::declared_special_members(
     OwnedArray<sema::Function> declared;
     if (assigns(kind)) {
         uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
-        for (EntityIndex f = entity_table.find(c, name);
-             f && entity_table[f].enclosing == c;
-             f = entity_table[f].details().next_overload)
+        for (sema::Declared f : overloads_of(c.scope().bound(name))) {
+            if (f.enclosing() != c)
+                break;
             if (Optional<sema::Function> function = as_function(f))
                 declared.append(function.value());
+        }
     } else {
         every_constructor(c, declared);
     }
@@ -409,7 +409,7 @@ SemanticAnalysis::judge_special_member(sema::Class c, ImplicitMember kind,
                                        Qualifiers source_cv,
                                        Optional<sema::Field> inherited_field)
 {
-    EntityIndex inherited = index_of(inherited_field);
+    auto inherited = inherited_field;
     /* (copies: a trial may make entities, which moves the table) */
     const bool union_ = c.is_union();
     const bool defaults = kind == ImplicitMember::DefaultConstructor;

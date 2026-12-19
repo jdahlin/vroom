@@ -20,7 +20,7 @@
 namespace cplusplus
 {
 
-void SemanticAnalysis::warn_static_storage(EntityIndex e,
+void SemanticAnalysis::warn_static_storage(sema::Declared e,
                                            bool dynamic_initialization,
                                            bool destroyed) const
 {
@@ -29,7 +29,7 @@ void SemanticAnalysis::warn_static_storage(EntityIndex e,
         !x.first_declaration ||
         (!x.enclosing.is_global() && entity_table[x.enclosing].instantiation))
         return;
-    bool in_block = declared_of(e).enclosing_function() != 0;
+    bool in_block = declared_of(e).enclosing_function().has_value();
     DiagnosticId id = DiagnosticId::SemaExitTimeDestructor;
     if (!destroyed) {
         if (!dynamic_initialization || in_block)

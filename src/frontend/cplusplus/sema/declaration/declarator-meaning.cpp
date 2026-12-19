@@ -193,7 +193,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
                                                   DeclaratorMeaning &m)
 {
     using Punct = PreprocessingOpOrPunc;
-    EntityIndex member_class = {};
+    Optional<sema::Declared> member_class;
     TypeIndex member_dependent = 0;
     for (auto c : op.elements()) {
         if (c.gnu_attribute_specifier()) {
@@ -242,7 +242,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
                 return not_supported_because(op, "dcl.mptr",
                                              "a pointer to member of the "
                                              "global namespace or a non-class");
-            member_class = scope.entity;
+            member_class = declared_or_none(scope.entity);
             continue;
         }
         if (c.is(Punct::Star)) {
@@ -273,9 +273,10 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
                                                                type),
                         cv_none);
                 else
-                    type = QualifiedType::make(
-                        type_table.pointer_to_member(member_class, type),
-                        cv_none);
+                    type =
+                        QualifiedType::make(type_table.pointer_to_member(
+                                                index_of(member_class), type),
+                                            cv_none);
                 continue;
             }
             VTRY(r, misplaced_function_qualifiers(op, type, false));
@@ -335,7 +336,8 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
 
 /* [temp.dep.constexpr]/2: in a template's own declaration, the non-type
    template-parameter e names (0 if e is no such name) */
-EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
+Optional<sema::DependentEntity>
+SemanticAnalysis::value_parameter_named(SyntaxElement e)
 {
     if (!e.is_token() || tokens[e.token()].kind != TokenKind::Identifier)
         return {};
@@ -347,14 +349,15 @@ EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
     if (named && entity_table[named].kind == Entity::Kind::None &&
         entity_table[named].template_record &&
         !entity_table[named].held_by_template)
-        return named;
+        return sema::DependentEntity{sema::indexed, named};
     return {};
 }
 
 /* [temp.dep.constexpr]/2: the first non-type template-parameter an
    expression e (a node, not a bare name) names in a template's own
    declaration (0 if none); a name after "::", "." or "->" is a member's */
-EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
+Optional<sema::DependentEntity>
+SemanticAnalysis::value_parameter_in(SyntaxElement e)
 {
     if (e.is_token())
         return {};
@@ -371,7 +374,7 @@ EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
                 op == PreprocessingOpOrPunc::Arrow)
                 continue;
         }
-        if (EntityIndex named =
+        if (Optional<sema::DependentEntity> named =
                 value_parameter_named(SyntaxElement::from_token(t)))
             return named;
     }
@@ -382,7 +385,8 @@ EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
    names that makes it value-dependent (dependent_entity_named: a type
    template-parameter, a function parameter of a dependent type; 0 if
    none); a name after "::", "." or "->" is a member's */
-EntityIndex SemanticAnalysis::dependent_entity_in(SyntaxElement e)
+Optional<sema::DependentEntity>
+SemanticAnalysis::dependent_entity_in(SyntaxElement e)
 {
     if (e.is_token())
         return {};
@@ -399,7 +403,8 @@ EntityIndex SemanticAnalysis::dependent_entity_in(SyntaxElement e)
                 op == PreprocessingOpOrPunc::Arrow)
                 continue;
         }
-        if (EntityIndex named = dependent_entity_named(t, n.first_token()))
+        if (Optional<sema::DependentEntity> named =
+                dependent_entity_named(t, n.first_token()))
             return named;
     }
     return {};
@@ -480,7 +485,7 @@ uint32_t SemanticAnalysis::size_of_parameter_structure(SyntaxRef n)
                                         LookupFilter::Any);
     Optional<sema::Declared> named = x.entity;
     if (!named)
-        named = declared_or_none(index_of(x.unknown_entity));
+        named = x.unknown_entity;
     if (!named || !entity_table[named].template_record ||
         entity_table[named].held_by_template)
         return 0;
@@ -507,11 +512,12 @@ uint32_t SemanticAnalysis::type_structure(QualifiedType t)
     else if (r.kind == Type::Kind::Dependent &&
              entity_table[r.entity].instantiation &&
              !template_template_parameter(
-                 declared_of(specialized_template(r.entity)))) {
+                 specialized_template(r.entity).value())) {
         uint32_t arguments = 0;
-        for (uint32_t i = specialization_argument_count(r.entity); i > 0; i--) {
+        for (uint32_t i = specialization_argument_count(declared_of(r.entity));
+             i > 0; i--) {
             const TemplateArgument a =
-                specialization_template_argument(r.entity, i - 1);
+                specialization_template_argument(declared_of(r.entity), i - 1);
             uint32_t argument = 0;
             if (a.kind != TemplateArgument::KindT::Type)
                 return 0;
@@ -529,7 +535,8 @@ uint32_t SemanticAnalysis::type_structure(QualifiedType t)
                 expression_node_make(TagChildren, 0, argument, arguments);
         }
         of = expression_node_make(
-            TagEntity, 0, EntityIndex(specialized_template(r.entity)).index(),
+            TagEntity, 0,
+            EntityIndex(specialized_template(r.entity).value()).index(),
             arguments);
     }
     if (!of || (r.kind == Type::Kind::TemplateParameter && !t.cv()))
@@ -583,7 +590,7 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
                 op == PreprocessingOpOrPunc::Arrow)
                 return expression_node_make(TagIdentifier, 0, identifier, 0);
         }
-        if (EntityIndex named = value_parameter_named(e))
+        if (Optional<sema::DependentEntity> named = value_parameter_named(e))
             return expression_node_make(TagParameter, entity_table[named].value,
                                         0, 0);
         LookupResult x = lookup_unqualified(identifier, LookupFilter::Any);
@@ -614,14 +621,14 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
         uint64_t instantiated = 0;
         Optional<sema::Declared> named = x.entity;
         if (!named)
-            named = declared_or_none(index_of(x.unknown_entity));
+            named = x.unknown_entity;
         if (named && is_class_entity(entity_table[named].enclosing) &&
             entity_table[entity_table[named].enclosing].instantiation)
             instantiated = entity_table[named].enclosing.index().index();
         if (Optional<sema::Pack> pack = find_pack(identifier)) {
             const Entity &p = entity_table[pack];
             bool dependent = false;
-            for (EntityIndex element :
+            for (sema::Declared element :
                  pack_elements.run(p.value, p.member_count))
                 dependent |=
                     depends_on_template_parameter(entity_table[element].type) ||
@@ -630,7 +637,7 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
                pack in each use of an alias template) */
             uint32_t elements = 0;
             if (!dependent)
-                for (EntityIndex element :
+                for (sema::Declared element :
                      pack_elements.run(p.value, p.member_count)) {
                     const Entity &y = entity_table[element];
                     uint32_t what = expression_node_make(
@@ -722,7 +729,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
        value-dependent: the type records the parameter, which deduction
        ([temp.deduct.type]/8's T[i]) gives a value; each instantiation
        analyses the declarator again with the parameter bound to it */
-    if (EntityIndex named = value_parameter_named(bound)) {
+    if (Optional<sema::DependentEntity> named = value_parameter_named(bound)) {
         /* (a parameter of a type template-parameter's type, T i: deduction
            gives T std::size_t, [temp.deduct.type]/20) */
         if (!is_integral(entity_table[named].type) &&
@@ -732,7 +739,8 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
                 at, "temp.dep.constexpr",
                 "an array bound parameter that is not integral");
         type = QualifiedType::make(
-            type_table.array_of_parameter_bound(type, named), cv_none);
+            type_table.array_of_parameter_bound(type, named.value().index()),
+            cv_none);
         return AnalysisResult::WellFormed;
     }
     /* ... and an expression of one (T (&)[N + 1]) is value-dependent too
@@ -740,7 +748,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
        expression's structure (expression_structure; a non-deduced context,
        [temp.deduct.type]/5.3); each instantiation analyses the declarator
        again */
-    EntityIndex depended = value_parameter_in(bound);
+    Optional<sema::DependentEntity> depended = value_parameter_in(bound);
     /* ... as is one whose value depends on a type ([temp.dep.constexpr]/2's
        sizeof and alignof of a dependent type-id): char p[sizeof(T)] */
     if (!depended)
@@ -749,14 +757,14 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
        argument (template <int V> using Z = int[V]; Z<sizeof(T)>) */
     if (!depended && bound.is_token() &&
         tokens[bound.token()].kind == TokenKind::Identifier) {
-        EntityIndex named =
+        Optional<sema::DependentEntity> named =
             dependent_entity_named(bound.token(), bound.token());
         if (named && entity_table[named].kind == Entity::Kind::DependentValue)
             depended = named;
     }
     if (depended) {
         type = QualifiedType::make(
-            type_table.array_of_parameter_bound(type, depended,
+            type_table.array_of_parameter_bound(type, depended.value().index(),
                                                 expression_structure(bound)),
             cv_none);
         return AnalysisResult::WellFormed;
@@ -842,10 +850,10 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
         bool automatic_read =
             read && semantics[read].kind == SemanticNode::Kind::Entity &&
             semantics[read].as<SemanticNode::Kind::Entity>().entity() &&
-            entity_table[semantics[read].entity_a()].kind ==
+            semantics[read].declared_a().entity().kind ==
                 Entity::Kind::Variable &&
-            entity_table[semantics[read].entity_a()].automatic &&
-            !entity_table[semantics[read].entity_a()].constexpr_;
+            semantics[read].declared_a().entity().automatic &&
+            !semantics[read].declared_a().entity().constexpr_;
         if (constant_required && !instantiation_depth &&
             ((evaluation_trace.not_constant_certain &&
               not_constant_by_variable_read()) ||
@@ -941,7 +949,8 @@ bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
             if (read.kind != SemanticNode::Kind::Entity ||
                 !read.as<SemanticNode::Kind::Entity>().entity())
                 return true;
-            const Entity &v = entity_table[read.entity_a()];
+            const sema::Declared v_handle = read.declared_a();
+            const Entity &v = v_handle.entity();
             return v.kind != Entity::Kind::Variable || v.automatic ||
                    !v.definition || !v.type.cv().has(cv_const) ||
                    v.type.cv().has(cv_volatile) || !is_integral(v.type);
@@ -982,7 +991,8 @@ bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
                          .operand();
         if (semantics[callee].kind == SemanticNode::Kind::Entity &&
             semantics[callee].as<SemanticNode::Kind::Entity>().entity()) {
-            const Entity &f = entity_table[semantics[callee].entity_a()];
+            const sema::Declared f_handle = semantics[callee].declared_a();
+            const Entity &f = f_handle.entity();
             if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
                 !(f.gnu_flags &
                   (GnuFlag::CompilerBuiltin | GnuFlag::LibraryFunction)))
@@ -1036,6 +1046,8 @@ AnalysisResult SemanticAnalysis::variable_length_declaration(
         return ill_formed(declaration,
                           "a variable length array shall not be initialized",
                           "ext.clang");
+    if (function_state.active)
+        function_state.variable_length = true;
     QualifiedType element = type_table[type.unqualified()].operand;
     if (!size_of_type(element) || has_variable_bound(element))
         return not_supported_because(
@@ -1182,13 +1194,14 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
                 if (!c.is_identifier())
                     continue;
                 uint32_t name = tokens.identifier(c.token());
-                EntityIndex found = entity_table.find(current_scope, name);
+                Optional<sema::Declared> found =
+                    scope_at(current_scope).bound(name);
                 if (!found) {
                     EntityIndex e = entity_table.make(Entity::Kind::None, name,
                                                       current_scope);
                     entity_table.bind(current_scope, name, e);
                     note_held(declared_of(e));
-                } else if (auto enumeration = as_enumeration(found)) {
+                } else if (auto enumeration = as_enumeration(index_of(found))) {
                     if (!enumeration->defined())
                         enumeration->abandon(*this);
                 }
@@ -1796,19 +1809,19 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         if (!id)
             continue;
         uint32_t name = tokens.identifier(id);
-        EntityIndex found = entity_table.find(current_scope, name);
+        Optional<sema::Declared> found = scope_at(current_scope).bound(name);
         bool defines_namespace =
             declaration.is(SyntaxKind::NamedNamespaceDefinition,
                            SyntaxKind::UnnamedNamespaceDefinition,
                            SyntaxKind::NestedNamespaceDefinition);
         if (found && defines_namespace &&
-            entity_table[found].kind == Entity::Kind::NamespaceEntity &&
-            entity_table[found].name == name &&
-            entity_table[found].enclosing == current_scope) {
+            entity_table[found.value()].kind == Entity::Kind::NamespaceEntity &&
+            entity_table[found.value()].name == name &&
+            entity_table[found.value()].enclosing == current_scope) {
             /* a namespace-definition that was not analysed: the
                namespace's members are not all known; the namespace is
                still the namespace */
-            note_unknown_scope(scope_at(found));
+            note_unknown_scope(scope_at(index_of(found)));
             continue;
         }
         /* (a declaration not analysed leaves a namespace's name in its
@@ -1816,12 +1829,12 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
            namespace-definition may redeclare it, and that is above; an
            ill-formed one too, namespace A {} int A;) */
         if (found && !entity_table.bound_by_using(current_scope, name) &&
-            entity_table[found].kind == Entity::Kind::NamespaceEntity &&
-            entity_table[found].enclosing == current_scope)
+            entity_table[found.value()].kind == Entity::Kind::NamespaceEntity &&
+            entity_table[found.value()].enclosing == current_scope)
             continue;
-        if (found &&
-            (entity_table.bound_by_using(current_scope, name) ||
-             entity_table[found].kind == Entity::Kind::NamespaceEntity)) {
+        if (found && (entity_table.bound_by_using(current_scope, name) ||
+                      entity_table[found.value()].kind ==
+                          Entity::Kind::NamespaceEntity)) {
             /* the name of another scope's entity, brought here by a
                using-declaration: here it is not known from now on */
             /* (held by this declaration: a use's refusal says which, and
@@ -1833,9 +1846,9 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             continue;
         }
         if (found &&
-            (entity_table[found].kind == Entity::Kind::ClassType ||
-             entity_table[found].kind == Entity::Kind::Enumeration) &&
-            declared_by(declared_of(found), declaration)) {
+            (entity_table[found.value()].kind == Entity::Kind::ClassType ||
+             entity_table[found.value()].kind == Entity::Kind::Enumeration) &&
+            declared_by(found.value(), declaration)) {
             /* a declarator-id never names the class or enumeration its
                declaration's specifier defines (typedef struct S {...} S
                __attribute__((aligned(8)))): the name is the declarator's
@@ -1847,7 +1860,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             entity_table[e].held_by_template = by_template;
             note_held(declared_of(e));
             entity_table.set(entity_table[e], &EntityDetails::hidden_type,
-                             found);
+                             index_of(found));
             entity_table.bind(current_scope, name, e);
             continue;
         }
@@ -1857,23 +1870,22 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                what the name denotes is not known from here on */
             /* (an ill-formed redeclaration of a function or a variable
                template leaves it what its first declaration declared) */
-            if (!declared_by(declared_of(found), declaration) &&
+            if (!declared_by(found.value(), declaration) &&
                 !(hold_ill_formed &&
-                  (entity_table[found].kind == Entity::Kind::Function ||
-                   variable_template_of(declared_or_none(found)) ||
+                  (entity_table[found.value()].kind == Entity::Kind::Function ||
+                   variable_template_of(found) ||
                    /* [impl.clang] an ill-formed partial specialization
                       leaves the class template as it was */
-                   (class_template &&
-                    class_template_of(declared_or_none(found)))))) {
-                entity_table[found].kind = Entity::Kind::None;
+                   (class_template && class_template_of(found))))) {
+                entity_table[found.value()].kind = Entity::Kind::None;
                 if (by_template)
-                    entity_table[found].held_by_template = true;
-                note_held(declared_of(found));
+                    entity_table[found.value()].held_by_template = true;
+                note_held(found.value());
                 /* a function template's name declared again (an explicit
                    specialization, an overload): its calls need more than
                    the template */
                 for (FunctionTemplate &t : function_templates)
-                    if (t.name == found)
+                    if (t.name == index_of(found))
                         t.unusable = true;
             }
             continue;
@@ -2003,9 +2015,9 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     /* (a class around the one being defined names the members it declared
        before the nested class) */
     if (friend_declarator && defining_class)
-        for (EntityIndex k = entity_table[scope_of(defining_class)].enclosing;
-             k; k = entity_table[k].enclosing)
-            own_member_friend = own_member_friend || k == scope.entity;
+        for (sema::Scope k = scope_of(defining_class).parent(); !k.is_global();
+             k = k.parent())
+            own_member_friend = own_member_friend || k.index() == scope.entity;
     defining_class = {};
     if (is_namespace(declared_or_none(scope.entity))) {
         m.qualified_namespace = true;

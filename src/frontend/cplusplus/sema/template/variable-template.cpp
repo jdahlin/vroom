@@ -35,7 +35,12 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
 {
     sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
-    VTRY(r, template_head_parameters(n, parameters, true, false, false, true));
+    /* [temp.names]/8: a requires-clause, checked where a template-id
+       names the template; a member's (whose out-of-class definitions and
+       specializations must repeat it, [temp.over.link]/6) has no rules */
+    const bool constrained = current_scope.namespace_scope() && !defining_class;
+    VTRY(r, template_head_parameters(n, parameters, true, constrained, false,
+                                     true));
     uint32_t skip = attributes_without_effect_before(declaration);
     auto item = first_element(declaration.elements(skip + 1));
     if (item.is(SyntaxKind::MemberDeclaratorList) && item.size() == 1)
@@ -144,15 +149,15 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             return not_supported_because(n, "temp.pre",
                                          "a qualified variable template other "
                                          "than a static member definition");
-        EntityIndex prior = entity_table.find(m.qualifier, name);
-        TemplateRef vt = variable_template_of(declared_or_none(prior));
+        Optional<sema::Declared> prior = m.qualifier.bound(name);
+        TemplateRef vt = variable_template_of(prior);
         /* (an in-class initializer of one that is not inline is no
            definition, [class.static.data]/4) */
         bool defined = vt && function_templates[vt].definition;
         if (defined &&
             function_templates[vt].definition.is(
                 SyntaxKind::MemberDeclaration) &&
-            !is_explicit_specialization(m.qualifier) &&
+            !is_explicit_specialization(m.qualifier.to_class()) &&
             !member_variable_template_defined(vt))
             defined = false;
         if (!vt || defined ||
@@ -188,10 +193,10 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         entity_table[record.entity].defined = true;
         return AnalysisResult::WellFormed;
     }
-    if (EntityIndex prior = entity_table.find(outer, name)) {
+    if (Optional<sema::Declared> prior = outer.bound(name)) {
         /* [basic.def.odr]: a second definition of a variable template.
            A redeclaration without one has no rules yet */
-        TemplateRef vt = variable_template_of(declared_or_none(prior));
+        TemplateRef vt = variable_template_of(prior);
         if (vt && function_templates[vt].definition &&
             (has_init || has_definition))
             return ill_formed(n, "a variable template is defined again",
@@ -205,9 +210,11 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         if (vt && function_templates[vt].parameter_count == parameters.size())
             for (uint32_t i = 0; i < parameters.size(); i++)
                 for (uint32_t j = 0; j < parameters.size(); j++) {
-                    EntityIndex mine = template_parameter_entities[first + i];
-                    EntityIndex theirs = template_parameter_entities
-                        [function_templates[vt].first_parameter + j];
+                    Optional<sema::Declared> mine =
+                        template_parameter_entities[first + i];
+                    Optional<sema::Declared> theirs =
+                        template_parameter_entities
+                            [function_templates[vt].first_parameter + j];
                     if (i != j && mine && theirs && entity_table[mine].name &&
                         entity_table[mine].name == entity_table[theirs].name)
                         permuted = true;
@@ -371,7 +378,8 @@ SemanticAnalysis::written_variable_type(SyntaxRef d, uint32_t first,
             return WrittenVariableType::Other;
         bool parameter = false;
         for (uint32_t i = 0; i < count; i++)
-            if (EntityIndex e = template_parameter_entities[first + i];
+            if (Optional<sema::Declared> e =
+                    template_parameter_entities[first + i];
                 e && entity_table[e].name == tokens.identifier(x.token()))
                 parameter = true;
         if (!parameter)
@@ -473,10 +481,11 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
         TemplateRef ft = function_template_of(x.unknown_entity);
         /* a static member template of the enclosing class named without
            its class (Highway's &CallClosure<Closure>) */
-        EntityIndex of = {};
+        sema::Scope of;
         if (!ft && x.unknown_entity)
             of = entity_table[x.unknown_entity].enclosing;
-        if (of && entity_table[of].kind == Entity::Kind::ClassType) {
+        if (!of.is_global() &&
+            entity_table[of].kind == Entity::Kind::ClassType) {
             TemplateRef found = function_template_of(x.unknown_entity, true);
             if (found && !entity_table[function_templates[found].entity]
                               .nonstatic_member)
@@ -491,7 +500,7 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
         bool all_nonstatic =
             n.simple_template_id() && nonstatic_member_templates_alone(named);
         if (all_nonstatic && entity_table[named].kind == Entity::Kind::Function)
-            for (EntityIndex o : overloads_of(index_of(named)))
+            for (sema::Declared o : overloads_of(index_of(named)))
                 all_nonstatic =
                     all_nonstatic && entity_table[o].nonstatic_member;
         if (all_nonstatic)
@@ -521,8 +530,7 @@ AnalysisResult SemanticAnalysis::variable_template_id_of(SyntaxRef n,
     VTRY_SET(
         r, instantiate_variable(n, vt, arguments.data(), arguments.size(), e));
     size_t uses_before = name_uses.size();
-    r = named_entity(first_element(n.elements()).token(),
-                     declared_of(index_of(e)), m);
+    r = named_entity(first_element(n.elements()).token(), e.value(), m);
     /* (clang's lookup of the name finds the template, no claim here) */
     name_uses.resize(uses_before);
     return r;
@@ -598,7 +606,7 @@ AnalysisResult SemanticAnalysis::instantiate_variable(
             new_block_scope(declaring_scope(ft.entity));
         for (uint32_t i = 0; i < definition.parameter_count; i++)
             bind_template_argument(
-                bound, declared_of(template_parameters_of(definition)[i]),
+                bound, template_parameters_of(definition)[i].value(),
                 deduced[i]);
         instantiations.at_index(index).scope = bound;
         instantiations.at_index(index).pattern = pattern;
@@ -617,7 +625,7 @@ AnalysisResult SemanticAnalysis::define_variable_instantiation(
     uint32_t pattern = 0;
     if (partial)
         pattern = instantiations.at_index(index).pattern;
-    sema::Scope scope = scope_at(instantiations.at_index(index).scope);
+    sema::Scope scope = instantiations.at_index(index).scope.value();
     InstantiationContext context;
     enter_instantiation(context, scope, definition.declaration);
     template_member_scope = scope;
@@ -635,9 +643,10 @@ AnalysisResult SemanticAnalysis::define_variable_instantiation(
                                             pattern != 0);
         /* (the variable whose initializer asked for this instantiation is
            not the one a lambda in this one's initializer belongs to) */
-        ScopedValue<EntityIndex> deducing(deducing_variable, EntityIndex());
-        ScopedValue<EntityIndex> initializing(initializing_variable,
-                                              EntityIndex());
+        ScopedValue<Optional<sema::Variable>> deducing(
+            deducing_variable, Optional<sema::Variable>{});
+        ScopedValue<Optional<sema::Variable>> initializing(
+            initializing_variable, Optional<sema::Variable>{});
         r = simple_declaration(definition.declarator);
     }
     declarator_template_id = false;

@@ -385,7 +385,8 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
     NodeList items = semantics.nodes(invocation.arguments_first());
     /* (memcmp and memchr take void pointers: the pointer is the argument
        before the conversions to void and from a more cv-qualified type,
-       which is the same address, and its type tells the elements') */
+       which is the same address, and its type tells the elements'; a null
+       pointer constant's own conversion is kept) */
     std::array<SemanticIndex, 3> nodes = {};
     std::array<ConstantValue, 3> x;
     for (uint32_t i = 0; i < invocation.arguments_count() && i < 3; i++) {
@@ -394,7 +395,11 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
                (static_cast<ConversionKind>(semantics[nodes[i]].op) ==
                     ConversionKind::Pointer ||
                 static_cast<ConversionKind>(semantics[nodes[i]].op) ==
-                    ConversionKind::QualificationCast))
+                    ConversionKind::QualificationCast) &&
+               is_pointer(semantics[semantics[nodes[i]]
+                                        .as<SemanticNode::Kind::Conversion>()
+                                        .operand()]
+                              .type))
             nodes[i] = semantics[nodes[i]]
                            .as<SemanticNode::Kind::Conversion>()
                            .operand();
@@ -420,6 +425,19 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
         value = static_cast<uint64_t>(state.elements[at].integer);
         return true;
     };
+    /* a count of 0 reads nothing (clang: memcmp(0, 0, 0) is 0): equal, or
+       no element found */
+    const bool counted =
+        op == BuiltinStringOp::Strncmp || op == BuiltinStringOp::Memcmp ||
+        op == BuiltinStringOp::Memchr || op == BuiltinStringOp::Wmemcmp ||
+        op == BuiltinStringOp::Wmemchr || op == BuiltinStringOp::Wcsncmp;
+    if (counted && x[2].kind == ConstantValue::Kind::Integer && !x[2].integer) {
+        v = ConstantValue();
+        v.kind = ConstantValue::Kind::Integer;
+        if (op == BuiltinStringOp::Memchr || op == BuiltinStringOp::Wmemchr)
+            v.kind = ConstantValue::Kind::Pointer;
+        return Constness::Constant;
+    }
     QualifiedType from = semantics[nodes[0]].type;
     QualifiedType element;
     if (is_pointer(from))
@@ -427,12 +445,30 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
     else
         return Constness::Unknown;
     FundamentalType f = fundamental_of(element);
+    bool narrow =
+        op != BuiltinStringOp::Wcslen && op != BuiltinStringOp::Wmemcmp &&
+        op != BuiltinStringOp::Wmemchr && op != BuiltinStringOp::Wcscmp &&
+        op != BuiltinStringOp::Wcsncmp && op != BuiltinStringOp::Wcschr;
+    /* [impl.clang] the narrow ones read only arrays of a character type
+       (char, signed char, unsigned char, char8_t): another element type,
+       bool and an incomplete class among them, is "not supported" there,
+       no constant */
+    const bool character =
+        f == FundamentalType::Char || f == FundamentalType::SignedChar ||
+        f == FundamentalType::UnsignedChar || f == FundamentalType::Char8T;
+    if (narrow && !character)
+        return Constness::NotConstant;
     if (f == FundamentalType::None)
         return Constness::Unknown;
+    /* (memcmp compares the bytes of both objects: elements of another type
+       in the second are no constant, as clang's) */
+    if (op == BuiltinStringOp::Memcmp || op == BuiltinStringOp::Wmemcmp) {
+        QualifiedType other = semantics[nodes[1]].type;
+        if (is_pointer(other) &&
+            fundamental_of(type_table[other.unqualified()].operand) != f)
+            return Constness::NotConstant;
+    }
     unsigned width = integer_bits(tokens.files.behavior, f);
-    bool narrow = op != BuiltinStringOp::Wcslen &&
-                  op != BuiltinStringOp::Wmemcmp &&
-                  op != BuiltinStringOp::Wmemchr;
     if (narrow && width != 8)
         return Constness::Unknown;
     uint64_t mask = ~static_cast<uint64_t>(0);
@@ -458,9 +494,11 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
         v.integer = n;
         return Constness::Constant;
     }
-    if (op == BuiltinStringOp::Strcmp || op == BuiltinStringOp::Strncmp) {
+    /* strcmp's elements compare as unsigned char, wcscmp's as wchar_t */
+    if (op == BuiltinStringOp::Strcmp || op == BuiltinStringOp::Strncmp ||
+        op == BuiltinStringOp::Wcscmp || op == BuiltinStringOp::Wcsncmp) {
         uint64_t limit = ~static_cast<uint64_t>(0);
-        if (op == BuiltinStringOp::Strncmp)
+        if (op == BuiltinStringOp::Strncmp || op == BuiltinStringOp::Wcsncmp)
             limit = static_cast<uint64_t>(x[2].integer);
         for (uint64_t n = 0; n < limit; n++) {
             uint64_t a = 0, c = 0;
@@ -468,7 +506,9 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
                 return Constness::NotConstant;
             if ((a & mask) != (c & mask)) {
                 int sign = 1;
-                if ((a & mask) < (c & mask))
+                if (narrow && (a & mask) < (c & mask))
+                    sign = -1;
+                if (!narrow && signed_value(a) < signed_value(c))
                     sign = -1;
                 v.integer = static_cast<common::UInt128>(
                     static_cast<common::Int128>(sign));
@@ -497,6 +537,24 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
             }
         }
         v.integer = 0;
+        return Constness::Constant;
+    }
+    /* strchr, wcschr: the pointer to the first element equal to the value
+       (converted to the element type), the terminator included, null if
+       none */
+    if (op == BuiltinStringOp::Strchr || op == BuiltinStringOp::Wcschr) {
+        const uint64_t sought = static_cast<uint64_t>(x[1].integer) & mask;
+        for (uint64_t n = 0;; n++) {
+            uint64_t e = 0;
+            if (!element_at(x[0], n, e))
+                return Constness::NotConstant;
+            if ((e & mask) == sought)
+                return offset_pointer(x[0], static_cast<common::Int128>(n), v);
+            if ((e & mask) == 0)
+                break;
+        }
+        v = ConstantValue();
+        v.kind = ConstantValue::Kind::Pointer;
         return Constness::Constant;
     }
     /* memchr, __builtin_char_memchr, wmemchr: the pointer to the first
@@ -751,8 +809,9 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
         return Constness::Unknown;
     bool closest = static_cast<bool>(type.integer & 1);
     uint64_t offset = 0, step = 0, end = 0;
-    if (EntityIndex e = pointed_variable(state, pointer, offset, step)) {
-        end = size_of_type(entity_table[e].type);
+    if (Optional<sema::Variable> e =
+            pointed_variable(state, pointer, offset, step)) {
+        end = size_of_type(entity_table[e.value()].type);
         if (closest && pointer.extent && pointer.offset <= pointer.extent &&
             step < end)
             end = offset + (pointer.extent - pointer.offset) * step;

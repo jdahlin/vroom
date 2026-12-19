@@ -31,10 +31,11 @@ bool SemanticAnalysis::in_scope(JumpPoint variable, JumpPoint at) const
 {
     if (variable.at >= at.at)
         return false;
-    for (EntityIndex s = at.scope;; s = entity_table[s].enclosing) {
-        if (s == variable.scope)
+    const sema::Scope wanted = variable.scope.value_or(sema::Scope());
+    for (sema::Scope s = at.scope.value_or(sema::Scope());; s = s.parent()) {
+        if (s == wanted)
             return true;
-        if (!s)
+        if (s.is_global())
             return false;
     }
 }
