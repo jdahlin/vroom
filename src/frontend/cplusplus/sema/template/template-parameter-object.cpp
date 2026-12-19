@@ -215,7 +215,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         if (v.count) {
             if (v.first & element_place)
                 return {};
-            target = state.objects[v.first].entity;
+            target = index_of(state.objects[v.first].entity);
             if (!target)
                 return {};
         }
