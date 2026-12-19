@@ -930,6 +930,10 @@ bool SemanticAnalysis::qualification_convertible(QualifiedType from,
         return false;
     QualifiedType f = f0.operand, t = t0.operand;
     bool const_above = true;
+    /* [basic.type.qualifier]/3: "Cv-qualifiers applied to an array type
+       attach to the underlying element type": an array and its element
+       are one level of the cv-decomposition */
+    bool in_array_level = false;
     for (;;) {
         Qualifiers cvf = f.cv(), cvt = t.cv();
         for (QualifiedType e = f;
@@ -950,7 +954,7 @@ bool SemanticAnalysis::qualification_convertible(QualifiedType from,
             return false;
         const struct Type pf = type_table[f.unqualified()];
         const struct Type pt = type_table[t.unqualified()];
-        bool level_differs = cvf != cvt, leaf = false;
+        bool level_differs = cvf != cvt && !in_array_level, leaf = false;
         if (same_pointer_level(pf, pt)) {
         } else if (pf.kind == Type::Kind::Array &&
                    pt.kind == Type::Kind::Array) {
@@ -972,7 +976,10 @@ bool SemanticAnalysis::qualification_convertible(QualifiedType from,
             return false;
         if (leaf)
             return true;
-        const_above = const_above && cvt.has(cv_const);
+        if (!in_array_level)
+            const_above = const_above && cvt.has(cv_const);
+        in_array_level =
+            pf.kind == Type::Kind::Array && pt.kind == Type::Kind::Array;
         f = pf.operand;
         t = pt.operand;
     }
