@@ -1515,7 +1515,7 @@ SemanticAnalysis::member_class_holder(SyntaxRef only,
    specialization of the class template: the specialization itself, or for
    a member of a member class, X<T>::Y::f, Y of the specialization (0 when
    the specialization has no such class) */
-EntityIndex
+Optional<sema::Class>
 SemanticAnalysis::member_definition_owner(const TemplateMemberDefinition &o,
                                           sema::Class specialization)
 {
@@ -1523,7 +1523,7 @@ SemanticAnalysis::member_definition_owner(const TemplateMemberDefinition &o,
     Qualification path(qualifier);
     if (o.inner || !path.member_classes)
         return specialization;
-    return scope_of(nested_member_class(qualifier, specialization));
+    return nested_member_class(qualifier, specialization);
 }
 
 Optional<sema::Class>
@@ -1592,14 +1592,15 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
     if (!o.inner && o.definition.is(SyntaxKind::FunctionDefinition) &&
         x.specialization) {
         TokenIndex function_name = o.name;
-        EntityIndex home =
+        Optional<sema::Class> home =
             member_definition_owner(o, class_of(x.specialization));
         if (home) {
             EntityIndex mf;
             if (conversion_function_id_of(o.definition))
-                mf = own_conversion_functions(class_of(home));
+                mf = own_conversion_functions(home.value());
             else if (function_name)
-                mf = entity_table.find(home, tokens.identifier(function_name));
+                mf = entity_table.find(index_of(home),
+                                       tokens.identifier(function_name));
             if (mf && entity_table[mf].kind == Entity::Kind::Function &&
                 !entity_table[mf].details().next_overload &&
                 entity_table[mf].details().explicitly_instantiated ==
