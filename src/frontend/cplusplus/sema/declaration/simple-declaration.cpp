@@ -390,7 +390,7 @@ AnalysisResult SemanticAnalysis::alias_declaration(AliasDeclaration n)
         n, alias.name, Entity::Kind::TypedefName, alias.type,
         alias.specifiers(), ExceptionSpecification{}, false, false, declared);
     if (r == AnalysisResult::WellFormed)
-        set_typedef_alignment(declared_of(index_of(declared)), alias.alignment);
+        set_typedef_alignment(declared.value(), alias.alignment);
     /* [ext:clang_vla] the bound is evaluated where the alias is declared */
     if (r == AnalysisResult::WellFormed && function_state.active &&
         has_variable_bound(alias.type)) {
@@ -2079,8 +2079,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* (lowered from here: clang defines it, internal in an unnamed
            namespace, whether it is used or not) */
         if (!entity_table[m.qualifier].instantiation)
-            declare_name(declaration, declared_of(index_of(declared_entity)),
-                         m.id, type, declarations_claimable);
+            declare_name(declaration, declared_entity.value(), m.id, type,
+                         declarations_claimable);
         current_scope = m.qualifier;
     } else if (!m.qualifier.is_global() &&
                (instantiating || variable_instantiating)) {
@@ -2119,8 +2119,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if (r == AnalysisResult::WellFormed &&
             !(kind == Entity::Kind::Function &&
               entity_table[declared_entity].instantiation)) {
-            r = default_arguments(declaration,
-                                  declared_of(index_of(declared_entity)), kind);
+            r = default_arguments(declaration, declared_entity.value(), kind);
             if (r != AnalysisResult::WellFormed &&
                 kind == Entity::Kind::Function && declared_entity) {
                 entity_table[declared_entity].unknown_defaults = true;
@@ -2197,8 +2196,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         kind == Entity::Kind::Function)
         entity_table[function.value()].placeholder_return = true;
     if (r == AnalysisResult::WellFormed)
-        set_typedef_alignment(declared_of(index_of(declared_entity)),
-                              typedef_alignment);
+        set_typedef_alignment(declared_entity.value(), typedef_alignment);
     if (r == AnalysisResult::WellFormed && g.gnu_priority && !s.typedef_ &&
         !(gnu_flags & (GnuFlag::Constructor | GnuFlag::Destructor))) {
         /* [ext:gnu_attributes] init_priority(N): "the order of dynamic

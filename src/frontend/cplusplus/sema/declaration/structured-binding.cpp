@@ -113,8 +113,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
         d.declaration = current_declaration;
         d.entity = index_of(v);
         definitions.append(d);
-        declare_name(n, declared_of(index_of(v)), 0, entity_table[v].type,
-                     false);
+        declare_name(n, v.value(), 0, entity_table[v].type, false);
     }
     return AnalysisResult::WellFormed;
 }
@@ -146,7 +145,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
     OwnedArray<SemanticIndex> elements;
     for (uint64_t i = 0; i < a.bound; i++) {
         ExpressionMeaning x;
-        r = named_entity(at, declared_of(index_of(from)), x, false);
+        r = named_entity(at, from.value(), x, false);
         if (r == AnalysisResult::WellFormed)
             r = array_element(n, at, x, i);
         InitializedValue value;
@@ -272,7 +271,7 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
         return not_supported_because(
             n, "class.member.lookup",
             "an ambiguous member of a std trait specialization");
-    if (found && !accessible(declared_of(index_of(found))))
+    if (found && !accessible(found.value()))
         return not_supported_because(
             n, "dcl.struct.bind",
             "an inaccessible member of a std trait specialization");

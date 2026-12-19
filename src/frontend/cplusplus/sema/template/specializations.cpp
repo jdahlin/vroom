@@ -1144,8 +1144,8 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     record.scope = new_block_scope(scope);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(ft.first_parameter, count)))
-        bind_template_argument(scope_at(record.scope),
-                               declared_of(index_of(parameter)), arguments[i]);
+        bind_template_argument(scope_at(record.scope), parameter.value(),
+                               arguments[i]);
     if (ft.declarator_first_parameter) {
         for (uint32_t i = 0; i < count; i++) {
             Optional<sema::Declared> old_p =
@@ -1154,8 +1154,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
             Optional<sema::Declared> new_p =
                 template_parameter_entities[ft.first_parameter + i];
             if (entity_table[old_p].name != entity_table[new_p].name)
-                bind_template_argument(scope_at(record.scope),
-                                       declared_of(index_of(old_p)),
+                bind_template_argument(scope_at(record.scope), old_p.value(),
                                        arguments[i]);
         }
         /* the declaration's text sees its own names alone */
@@ -1645,7 +1644,7 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
                           "explicit instantiation of an undefined variable "
                           "template",
                           "temp.explicit");
-    mark_explicit_instantiation(declared_of(index_of(e)), extern_);
+    mark_explicit_instantiation(e.value(), extern_);
     return AnalysisResult::WellFormed;
 }
 
@@ -2500,7 +2499,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
        (instantiate_pending), whose verdict the explicit instantiation
        takes (explicit_instantiation_verdict) */
     if (!specialization && !extern_) {
-        explicit_instantiation_record(declared_of(index_of(e)), n);
+        explicit_instantiation_record(e.value(), n);
         uint32_t at = entity_table[e].instantiation.index();
         if (!instantiations.at_index(at).defined &&
             !instantiations.at_index(at).pending &&

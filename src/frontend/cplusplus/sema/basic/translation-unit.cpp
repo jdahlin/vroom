@@ -131,10 +131,9 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
                 !declared_of(named).entity().automatic) {
                 Optional<sema::Scope> owner = optional_scope(
                     index_of(declared_of(named).enclosing_function()));
-                if (owner &&
-                    !declared_of(index_of(owner)).entity().instantiation &&
-                    (!declared_of(index_of(owner)).entity().inline_ ||
-                     declared_of(index_of(owner)).entity().linkage_of_name ==
+                if (owner && !owner.value().entity().instantiation &&
+                    (!owner.value().entity().inline_ ||
+                     owner.value().entity().linkage_of_name ==
                          Entity::Linkage::Internal))
                     return true;
             }
@@ -204,16 +203,14 @@ uint8_t SemanticAnalysis::default_argument_closure_context(
         return 0;
     Optional<sema::Scope> owner =
         optional_scope(pattern.value().entity().enclosing);
-    if (!owner ||
-        declared_of(index_of(owner)).entity().kind != Entity::Kind::ClassType ||
-        declared_of(index_of(owner)).entity().instantiation)
+    if (!owner || owner.value().entity().kind != Entity::Kind::ClassType ||
+        owner.value().entity().instantiation)
         return 0;
     SyntaxRef definition = template_definition(pattern.value());
     if (!definition)
         return 0;
-    for (DeclarationIndex d =
-             declared_of(index_of(owner)).entity().first_declaration;
-         d; d = declared_of(index_of(owner)).next_declaration(d)) {
+    for (DeclarationIndex d = owner.value().entity().first_declaration; d;
+         d = declared_of(index_of(owner)).next_declaration(d)) {
         SyntaxRef inside = declared_of(index_of(owner)).declaration_node(d);
         if (inside.first_token() <= definition.first_token() &&
             definition.end_token() <= inside.end_token())

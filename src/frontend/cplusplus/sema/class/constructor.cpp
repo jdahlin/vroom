@@ -2187,9 +2187,8 @@ AnalysisResult SemanticAnalysis::construct(
     sema::Scope object_class = c.scope();
     if (constructing_base)
         object_class = {};
-    VTRY(allowed,
-         member_access_allowed(at.first_token(), declared_of(index_of(chosen)),
-                               object_class.as_class()));
+    VTRY(allowed, member_access_allowed(at.first_token(), chosen.value(),
+                                        object_class.as_class()));
     /* (C++03: [impl.clang] the class's error, its use well-formed) */
     if (entity_table[chosen].implicit && entity_table[chosen].deleted &&
         ((arguments.empty() && cxx03_default_used(cls)) ||

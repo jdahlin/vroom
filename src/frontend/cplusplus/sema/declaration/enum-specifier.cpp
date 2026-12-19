@@ -724,7 +724,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                 n, "basic.lookup.elab",
                 "a qualified elaborated enum name that was not found");
         e = declared_or_none(index_of(found.entity));
-        VTRY(allowed, member_access_allowed(t, declared_of(index_of(e))));
+        VTRY(allowed, member_access_allowed(t, e.value()));
     } else {
         return not_supported_because(
             n, "dcl.type.elab",

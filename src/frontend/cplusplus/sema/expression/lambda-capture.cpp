@@ -360,8 +360,8 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
             return not_supported_because(
                 n, "basic.lookup.unqual",
                 "a capture of a name that lookup cannot resolve");
-        VTRY_SET(r, variable_capture(n, l, declared_of(index_of(e)), name,
-                                     record.by_reference));
+        VTRY_SET(r,
+                 variable_capture(n, l, e.value(), name, record.by_reference));
     }
     return AnalysisResult::WellFormed;
 }

@@ -1992,8 +1992,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 const struct Type &pt =
                     type_table[entity_table[parameter].type.unqualified()];
                 if (pt.kind != Type::Kind::TemplateParameter ||
-                    template_parameter_entity_is_pack(
-                        declared_of(index_of(parameter))))
+                    template_parameter_entity_is_pack(parameter.value()))
                     types_only = false;
                 TemplateArgument a;
                 a.type = entity_table[parameter].type;
@@ -2466,9 +2465,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             /* [class.access.base]/5: named in the class the callee's
                nested-name-specifier names (a using-declaration there
                gave the member its access) */
-            return member_template_call(n, declared_of(index_of(held)), implied,
-                                        arguments, early, as_written,
-                                        written_at, m, qualified_in.as_class());
+            return member_template_call(n, held.value(), implied, arguments,
+                                        early, as_written, written_at, m,
+                                        qualified_in.as_class());
         }
         adl_template_found = false;
         {
@@ -4430,14 +4429,13 @@ AnalysisResult SemanticAnalysis::template_call(
         VTRY(deleted, deleted_use(name, function_of(index_of(specialization))));
     } else if (specialization) {
         /* [ext:gnu_attributes] a call of an unavailable specialization */
-        VTRY(unavailable,
-             unavailable_use(name, declared_of(index_of(specialization))));
+        VTRY(unavailable, unavailable_use(name, specialization.value()));
     }
     AnalysisResult r = AnalysisResult::WellFormed;
     /* no claim is made about the name, whose declaration clang finds is
        the template's */
     r = with_value(overloaded_callee, name, [&] {
-        return named_entity(name, declared_of(index_of(specialization)), f);
+        return named_entity(name, specialization.value(), f);
     });
     return r;
 }

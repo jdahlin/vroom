@@ -963,8 +963,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                 return not_supported_because(n, "expr.ref",
                                              "a name in an enumeration that "
                                              "is no enumerator");
-            return member_access(member.first_token(),
-                                 declared_of(index_of(found.entity)), m);
+            return member_access(member.first_token(), found.entity.value(), m);
         }
         /* [expr.ref]/4 (E2 names a member of E1's class or of one of
            its bases): E1.::m or E1.N::m, N a namespace, names none */
@@ -1155,8 +1154,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                 return not_supported_because(
                     n, "expr.ref",
                     "a non-static member function template-id without a call");
-            return member_access(name, declared_of(index_of(specialization)),
-                                 m);
+            return member_access(name, specialization.value(), m);
         }
         /* [ext:microsoft_declspec] a property, whose use has no rules */
         if (e && entity_table[e].kind == Entity::Kind::None &&

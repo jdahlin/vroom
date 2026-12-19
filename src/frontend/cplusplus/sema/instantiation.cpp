@@ -273,9 +273,8 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
                 }
                 SubstitutionMark default_mark = mark_substitution();
                 substituting++;
-                checked =
-                    default_arguments(ft.declarator, declared_of(index_of(e)),
-                                      Entity::Kind::Function, true);
+                checked = default_arguments(ft.declarator, e.value(),
+                                            Entity::Kind::Function, true);
                 substituting--;
                 if (checked != AnalysisResult::WellFormed) {
                     undo_substitution(default_mark);

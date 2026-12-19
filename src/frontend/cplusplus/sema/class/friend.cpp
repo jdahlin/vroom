@@ -558,7 +558,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(sema::Class c,
                                   "the class-key of an elaborated-type-"
                                   "specifier agrees in kind with the class",
                                   "dcl.type.elab");
-            befriend(c, declared_of(index_of(found.entity)));
+            befriend(c, found.entity.value());
             return AnalysisResult::WellFormed;
         }
         /* [dcl.type.elab]/3: a class-key naming an enumeration does not
@@ -1316,8 +1316,7 @@ AnalysisResult SemanticAnalysis::local_friend_function(
     Optional<sema::Function> befriended;
     if (found.entity && !found.found_in.namespace_scope() &&
         entity_table[found.entity].kind == Entity::Kind::Function)
-        befriended =
-            overload_with_parameters(declared_of(index_of(found.entity)), type);
+        befriended = overload_with_parameters(found.entity.value(), type);
     if (!befriended)
         return ill_formed_at_token(m.id,
                                    "a friend function declared in a local "

@@ -739,9 +739,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
                                    Type::Kind::ClassType &&
                                type_table[list_target.unqualified()].entity ==
                                    index_of(list_class) &&
-                               !list_is_identity(
-                                   written_arguments.value()[k],
-                                   declared_of(index_of(list_class)))) {
+                               !list_is_identity(written_arguments.value()[k],
+                                                 list_class.value())) {
                         /* [over.best.ics]/4: "user-defined conversion
                            sequences are not considered" for this
                            parameter, of a copy or move constructor */

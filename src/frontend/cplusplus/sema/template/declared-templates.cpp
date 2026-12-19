@@ -1960,8 +1960,7 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
         !is_namespace(declared_or_none(scope)) &&
         entity_table[scope].kind == Entity::Kind::ClassType) {
         VTRY(allowed, member_access_allowed(template_name.token(),
-                                            declared_of(index_of(named)),
-                                            scope.as_class()));
+                                            named.value(), scope.as_class()));
     }
     if (!named && !qualified && is_builtin_common_type(name))
         return builtin_common_type(id, type);

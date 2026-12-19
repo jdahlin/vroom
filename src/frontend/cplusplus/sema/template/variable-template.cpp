@@ -529,8 +529,7 @@ AnalysisResult SemanticAnalysis::variable_template_id_of(SyntaxRef n,
     VTRY_SET(
         r, instantiate_variable(n, vt, arguments.data(), arguments.size(), e));
     size_t uses_before = name_uses.size();
-    r = named_entity(first_element(n.elements()).token(),
-                     declared_of(index_of(e)), m);
+    r = named_entity(first_element(n.elements()).token(), e.value(), m);
     /* (clang's lookup of the name finds the template, no claim here) */
     name_uses.resize(uses_before);
     return r;

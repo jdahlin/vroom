@@ -294,7 +294,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             .with(Deallocation::UnsizedOnly, incomplete)
             .with(Deallocation::ClassComplete, destroying_virtual);
     VTRY_SET(r, usual_deallocation(n, c, how, function, sized));
-    VTRY_SET(r, member_access_allowed(at, declared_of(index_of(function)), c));
+    VTRY_SET(r, member_access_allowed(at, function.value(), c));
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(deleted);
     if (destroying_virtual && function &&

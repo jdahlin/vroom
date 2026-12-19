@@ -579,8 +579,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                "the deallocation function of a virtual "
                                "destructor",
                                "dcl.fct.def.delete"));
-            else if (chosen &&
-                     !accessible(declared_of(index_of(chosen)), owner) &&
+            else if (chosen && !accessible(chosen.value(), owner) &&
                      entity_table[chosen].enclosing != owner)
                 result =
                     worse(result, not_supported_because(

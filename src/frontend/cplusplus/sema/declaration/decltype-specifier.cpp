@@ -274,7 +274,7 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
         if (!e) {
             /* (lookup leaves a pack's name unknown outside a pattern) */
             Optional<sema::Pack> pack = find_pack(tokens.identifier(t));
-            if (pack && pack_depends(declared_of(index_of(pack))))
+            if (pack && pack_depends(pack.value()))
                 return true;
             continue;
         }
@@ -294,7 +294,7 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
              (entity_table[e].template_record ||
               (entity_table[e].argument_bound &&
                depends_on_template_parameter(entity_table[e].type)))) ||
-            is_template_template_parameter(declared_of(index_of(e))))
+            is_template_template_parameter(e.value()))
             return true;
         if ((k == Entity::Kind::Variable || k == Entity::Kind::TypedefName) &&
             depends_on_template_parameter(entity_table[e].type))

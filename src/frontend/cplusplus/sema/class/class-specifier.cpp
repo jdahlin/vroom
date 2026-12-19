@@ -870,7 +870,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 } else if (!directly ||
                            !current_scope.encloses(found.found_in)) {
                     entity_table[found.entity].kind = Entity::Kind::None;
-                    note_held(declared_of(index_of(found.entity)));
+                    note_held(found.entity.value());
                     entity_table.set(entity_table[found.entity],
                                      &EntityDetails::size, 0);
                     return not_supported_because(n, "class.pre",
@@ -2194,7 +2194,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             if (all.entity && !all.unknown && !all.ambiguous &&
                 entity_table[all.entity].kind == Entity::Kind::ClassType &&
                 declarable && entity_table[all.entity].enclosing == target &&
-                declaring_token(declared_of(index_of(all.entity))) >= horizon)
+                declaring_token(all.entity.value()) >= horizon)
                 found = all;
         }
         if (found.unknown)

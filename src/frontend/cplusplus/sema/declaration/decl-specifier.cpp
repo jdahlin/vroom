@@ -583,8 +583,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                the scope of class N (an injected-class-name, [class.pre]/2,
                a public member of its class) is named in N */
             if (e && found.naming_class) {
-                VTRY(r, base_member_type_access(t, declared_of(index_of(e)),
-                                                found));
+                VTRY(r, base_member_type_access(t, e.value(), found));
             }
             if (e && (entity_table[e].kind == Entity::Kind::ClassType ||
                       entity_table[e].kind == Entity::Kind::Enumeration ||
@@ -614,8 +613,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                         k.first = t;
                     if (named)
                         k.alone++;
-                    named = class_placeholder_type(declared_of(index_of(cand)))
-                                .unqualified();
+                    named = class_placeholder_type(cand.value()).unqualified();
                     named_at = t;
                     continue;
                 }
@@ -624,9 +622,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 if (cand) {
                     TypeIndex aliased{};
                     AnalysisResult defaulted = AnalysisResult::WellFormed;
-                    if (alias_template_defaulted(seq,
-                                                 declared_of(index_of(cand)),
-                                                 aliased, defaulted)) {
+                    if (alias_template_defaulted(seq, cand.value(), aliased,
+                                                 defaulted)) {
                         if (defaulted != AnalysisResult::WellFormed)
                             return defaulted;
                         if (named || !k.first)
@@ -1436,7 +1433,7 @@ AnalysisResult SemanticAnalysis::named_member_type(
         return ill_formed_at_token(t, "the qualified name does not name a type",
                                    citation);
     if (allow_placeholder && e && class_template_for_deduction(e)) {
-        type = class_placeholder_type(declared_of(index_of(e))).unqualified();
+        type = class_placeholder_type(e.value()).unqualified();
         return AnalysisResult::WellFormed;
     }
     if (!e || (entity_table[e].kind != Entity::Kind::ClassType &&
@@ -1477,9 +1474,8 @@ AnalysisResult SemanticAnalysis::named_member_type(
     if (!entity_table[e].enclosing.is_global() &&
         entity_table[entity_table[e].enclosing].kind ==
             Entity::Kind::ClassType &&
-        (!accessible(declared_of(index_of(e)), class_or_none(naming)) ||
-         !accessible_through(declared_of(index_of(e)),
-                             class_or_none(naming)))) {
+        (!accessible(e.value(), class_or_none(naming)) ||
+         !accessible_through(e.value(), class_or_none(naming)))) {
         const char *rule = "a private or protected member's name can be used "
                            "only by members and friends of the class in "
                            "which it is declared";
