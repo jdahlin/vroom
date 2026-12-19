@@ -3106,7 +3106,8 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
                     default_initializer)
                     initialized = k;
             }
-        ScopedValue<EntityIndex> of_member(initialized_member, initialized);
+        ScopedValue<Optional<sema::Field>> of_member(initialized_member,
+                                                     as_field(initialized));
         if (initializer_names_nothing(default_initializer)) {
             VTRY(r, initializer(default_initializer, member_type, one));
         } else {

@@ -302,7 +302,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
            from the last (omitted), 0 the one before it */
         default_parameter = default_argument_from_end;
     } else if (initialized_member && !current_lambda()) {
-        member = initialized_member;
+        member = index_of(initialized_member);
         scope = declaring_scope(member);
     } else if (defining_class && !current_lambda() && !function_state.active) {
         /* [basic.scope.class]: a lambda-expression in a member-specification
