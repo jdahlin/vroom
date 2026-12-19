@@ -991,6 +991,27 @@ exemptions for failure handlers.
 
 ## S6 — Migration and acceptance
 
+### S6 status (2026-12-19)
+
+Inventory of `src/tests.cmake` and `src/ci-tests.cmake` at this revision (53 and 119 registrations, many in
+loops over levels).  About 150 of them are already one `vtest NAME` run: those need a **named run** per host and
+job (`vtest --run`, S2) in place of the CTest entry, with the same level loop, flags and case counts, and no
+other change.  Left, by the destination in the table below:
+
+| Registration | Kind | Destination |
+|---|---|---|
+| `runtime-exceptions`, `runtime-oracle-harness` (`test-vcc-ctests.py`), `vlink-macho` (`vlink-macho.py`) | Python harness | port to native cases (`eh`, a new `runtime-oracle`, a Mach-O link suite) |
+| `process-test`, `task-test`, `virtest-selftest`, `vtest-self` | standalone binaries | native process cases with expected exit |
+| `cxx-selftest`, `musl compile-link`, `vlink-shared-*` | shell or driver one-liners | process steps with bounded teardown |
+| `clang-builtin-reader`, `cxx-files-alone`, `fuzz-regress` | build targets | build probes (`cxx-files-alone` is 1 process per file already) |
+| `spec`, `cxx-mangle-clang`, `cxx-sema` (fetch first), msvc `archives` | prerequisites | explicit prerequisites with a recorded outcome |
+| `*-verify-O*`, `llvm-test-suite`, `windows` cxx-run | resource locks (`RESOURCE_LOCK`, Wine, `PROCESSORS`) | scheduler leases (S4) |
+
+Order: (1) named runs for the `vtest NAME` entries, one family at a time, compared with CTest on case counts and
+verdicts; (2) the Python harnesses; (3) binaries and one-liners; (4) build probes and prerequisites; (5) leases,
+with S4.  The CTest bridge stays until each job has passed the comparison.  Nothing is migrated yet.
+
+
 1. Require the S1 acceptance suite on each migrated execution path.
 2. Require the S2 pilots to demonstrate lazy setup, cache isolation, seed
    replay and fixture cleanup under failure.
