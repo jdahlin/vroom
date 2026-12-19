@@ -644,21 +644,20 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
        bound here, or its templates and functions join the set the name
        already denotes here (/11: declarations of the set added later are
        not, which copies of its records give) */
-    EntityIndex held = index_of(found.unknown_entity);
+    Optional<sema::Declared> held = found.unknown_entity;
     /* [namespace.udecl]/1: a class, alias or variable template's name (held
        by its entity as a function template's is) is a synonym for it
        here: the same entity bound in this scope */
     if (found.unknown && !found.ambiguous && held && !defining_class &&
         is_namespace(declared_or_none(q.entity)) &&
-        !function_template_of(declared_or_none(held)) &&
-        (class_template_of(declared_or_none(held)) ||
-         alias_template_of(declared_or_none(held)) ||
-         variable_template_of(declared_or_none(held)))) {
+        !function_template_of(held) &&
+        (class_template_of(held) || alias_template_of(held) ||
+         variable_template_of(held))) {
         EntityIndex prior = entity_table.find(current_scope, name);
         /* [namespace.udecl]/14: a declaration of the name in this
            namespace conflicts with the target (no overloading of a class,
            alias or variable template) */
-        if (prior && prior != held &&
+        if (prior && prior != index_of(held) &&
             entity_table[prior].enclosing == current_scope &&
             !entity_table.bound_by_using(current_scope, name))
             return ill_formed(n,
@@ -666,13 +665,13 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                               "with a declaration of the name in the "
                               "namespace",
                               "namespace.udecl");
-        if (prior && prior != held)
+        if (prior && prior != index_of(held))
             return not_supported_because(
                 n, "namespace.udecl",
                 "a using of a template name already bound otherwise");
         if (!prior)
-            entity_table.bind(current_scope, name, held, true);
-        used(t, held);
+            entity_table.bind(current_scope, name, index_of(held), true);
+        used(t, index_of(held));
         return AnalysisResult::WellFormed;
     }
     /* [namespace.udecl]/1, /3: a base's member class or alias template
@@ -681,9 +680,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     if (found.unknown && !found.ambiguous && held && defining_class &&
         !is_namespace(declared_or_none(q.entity)) &&
         entity_table[q.entity].kind == Entity::Kind::ClassType &&
-        !function_template_of(declared_or_none(held)) &&
-        (class_template_of(declared_or_none(held)) ||
-         alias_template_of(declared_or_none(held)))) {
+        !function_template_of(held) &&
+        (class_template_of(held) || alias_template_of(held))) {
         bool amb = false;
         if (base_step((scope_of(defining_class)).as_class(),
                       q.entity.to_class(), amb)) {
@@ -694,23 +692,23 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                   "class.mem");
             EntityIndex prior =
                 entity_table.find(scope_of(defining_class), name);
-            if (prior && prior != held)
+            if (prior && prior != index_of(held))
                 return not_supported_because(
                     n, "namespace.udecl",
                     "a using of a member template name already bound "
                     "otherwise");
-            if (!accessible(declared_of(held), defining_class))
+            if (!accessible(held.value(), defining_class))
                 return ill_formed(
                     n, "a using-declaration shall name an accessible member",
                     "namespace.udecl");
             if (!prior)
-                entity_table.bind(scope_of(defining_class), name, held, true,
-                                  declaration_access);
-            if (entity_table[held].access != declaration_access)
-                using_accesses.append({.member = declared_of(held),
+                entity_table.bind(scope_of(defining_class), name,
+                                  index_of(held), true, declaration_access);
+            if (entity_table[index_of(held)].access != declaration_access)
+                using_accesses.append({.member = held.value(),
                                        .c = defining_class.value(),
                                        .access = declaration_access});
-            used(t, held);
+            used(t, index_of(held));
             return AnalysisResult::WellFormed;
         }
     }
@@ -718,7 +716,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     if (found.unknown && !found.ambiguous && held && defining_class &&
         !is_namespace(declared_or_none(q.entity)) &&
         entity_table[q.entity].kind == Entity::Kind::ClassType &&
-        member_function_template_of(declared_or_none(held))) {
+        member_function_template_of(held)) {
         bool amb = false;
         if (base_step((scope_of(defining_class)).as_class(),
                       q.entity.to_class(), amb))
@@ -726,7 +724,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     }
     if (found.unknown && !found.ambiguous && held &&
         ((!defining_class && is_namespace(declared_or_none(q.entity)) &&
-          function_template_of(declared_or_none(held))) ||
+          function_template_of(held)) ||
          class_base_template_using)) {
         sema::Scope scope = current_scope;
         if (defining_class)
@@ -738,10 +736,11 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                access (LLVM's ilist_detail::NodeAccess, whose protected
                static templates a derived class makes public) */
             if (class_base_template_using)
-                entity_table.bind(scope, name, held, true, declaration_access);
+                entity_table.bind(scope, name, index_of(held), true,
+                                  declaration_access);
             else
-                entity_table.bind(scope, name, held, true);
-        } else if (prior != held && class_base_template_using &&
+                entity_table.bind(scope, name, index_of(held), true);
+        } else if (prior != index_of(held) && class_base_template_using &&
                    entity_table[prior].kind == Entity::Kind::Function &&
                    entity_table[prior].enclosing == scope &&
                    no_own_member_templates(scope.to_class(),
@@ -751,8 +750,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                it (as one declared after the using-declaration,
                introduce_member_templates) */
             introduce_member_templates(scope.to_class(), function_of(prior),
-                                       declared_of(held));
-        } else if (prior != held) {
+                                       held.value());
+        } else if (prior != index_of(held)) {
             bool poisoned = false;
             if (entity_table[prior].kind == Entity::Kind::Function) {
                 /* (as function_template_definition holds the name of
@@ -790,7 +789,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             for (size_t i = 0, k = function_templates.size(); i < k; i++) {
                 const FunctionTemplate &imported =
                     function_templates.at_index(i);
-                if (imported.name != held || imported.unusable)
+                if (imported.name != index_of(held) || imported.unusable)
                     continue;
                 bool present = false;
                 for (const FunctionTemplate &t2 : function_templates)
@@ -827,7 +826,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             for (size_t i = 0, k = template_name_functions.size(); i < k; i++) {
                 const TemplateNameFunction imported =
                     template_name_functions[i];
-                if (imported.name != held)
+                if (imported.name != index_of(held))
                     continue;
                 bool present = false;
                 for (const TemplateNameFunction &f : template_name_functions)
@@ -840,7 +839,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                         {.name = prior, .function = imported.function});
             }
         }
-        used(t, held);
+        used(t, index_of(held));
         return AnalysisResult::WellFormed;
     }
     if (found.unknown && is_namespace(declared_or_none(q.entity)) &&
