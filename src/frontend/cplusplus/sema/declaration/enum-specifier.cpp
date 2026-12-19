@@ -247,11 +247,13 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         VTRY(pr, enumeration_previously_declared(NestedNameSpecifier(qualifier),
                                                  name, name_at, scope));
     }
+    /* where the name is declared */
+    sema::Scope home = scope_declared_by(scope);
     Optional<sema::Enum> redeclaration;
     sema::PriorDeclaration prior;
     bool is_fixed = fixed != FundamentalType::None;
     if (name) {
-        prior = find_prior_declaration(scope_at(index_of(scope)), name);
+        prior = find_prior_declaration(home, name);
         if (prior.enumeration && (opaque || !prior.enumeration->defined())) {
             /* [dcl.enum]/3: "If an enum-head-name contains a
                nested-name-specifier ...  Otherwise, ... the enumeration
@@ -308,18 +310,16 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                enumerators or functions (which hide it); a class, namespace,
                template or alias of that name makes the program ill-formed
                (a typedef-name naming this enumeration is [dcl.typedef]'s) */
-            Entity::Kind other = entity_table[prior.other_entity.value()].kind;
+            sema::Declared other = prior.other_entity.value();
             /* (the name of an earlier declaration that was ill-formed:
                this one is judged with that error already made) */
-            if (opaque && other == Entity::Kind::None)
+            if (opaque && is_unanalysed(other))
                 return ill_formed_at_token(name_at,
                                            "each redeclaration of an "
                                            "enumeration shall have the same "
                                            "enum-key and underlying type",
                                            "dcl.enum");
-            if (other != Entity::Kind::ClassType &&
-                other != Entity::Kind::NamespaceEntity &&
-                other != Entity::Kind::TemplateEntity)
+            if (!is_class_namespace_or_template_name(other))
                 return not_supported_because(
                     n, "basic.scope.declarative",
                     "an enum definition whose name is a typedef-name or "
@@ -341,8 +341,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        definition, the access specified at its redeclaration shall be the
        same as at its initial declaration." (a redeclaration elsewhere keeps
        the member's access) */
-    if (redeclared && defining_class &&
-        index_of(scope) == scope_of(defining_class) &&
+    if (redeclared && defining_class && home == scope_of(defining_class) &&
         redeclaration->access() != declaration_access)
         return ill_formed_at_token(name_at,
                                    "the access of a member's redeclaration "
@@ -353,8 +352,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (redeclared)
         enumeration = redeclaration.value();
     else
-        enumeration =
-            make_enumeration(name, scope_at(index_of(scope)), prior.hider);
+        enumeration = make_enumeration(name, home, prior.hider);
     type = enumeration.type().unqualified();
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
@@ -366,8 +364,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     /* [temp.inst]/3: a scoped member enumeration of a class template's
        implicit instantiation is defined where it is needed */
     if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
-        index_of(scope) == scope_of(defining_class) &&
-        implicitly_instantiated_class(scope->to_class())) {
+        home == scope_of(defining_class) &&
+        implicitly_instantiated_class(home.to_class())) {
         DeferredMemberEnum d;
         d.enumeration = enumeration.index();
         d.scope = current_scope;
@@ -419,8 +417,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (scoped || qualifier)
         current_scope = scope_at(enumeration.index());
     Optional<sema::Scope> context = access_class;
-    if (qualifier && !is_namespace(scope))
-        context = optional_scope(index_of(scope));
+    if (qualifier && !home.namespace_scope())
+        context = home;
     ScopedValue<Optional<sema::Scope>> enumerator_access(access_class, context);
     /* [temp.spec]/6: an enumerator-list is checked */
     FlagSet checked(explicit_declaration_names, false);
@@ -700,9 +698,8 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
            yet: left refused) */
         bool complete_scope =
             !q.entity.is_global() &&
-            (is_namespace(declared_or_none(q.entity)) ||
-             (entity_table[q.entity].kind == Entity::Kind::ClassType &&
-              entity_table[q.entity].defined &&
+            (q.entity.namespace_scope() ||
+             (q.entity.class_scope() && q.entity.declared().defined() &&
               !class_defined_with_errors(q.entity.to_class())));
         if (!found.ambiguous && !found.unknown && !found.entity &&
             !found.unknown_entity && complete_scope && !instantiation_depth &&

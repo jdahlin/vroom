@@ -19,6 +19,17 @@ class Enumerator : public Declared
         return a.id == b.id;
     }
 
+    /* its value in its enumeration's underlying type ([dcl.enum]/2) and
+       whether one is known (not after an initializer analysis refused) */
+    uint64_t value() const
+    {
+        return entity().value;
+    }
+    Constness usable() const
+    {
+        return entity().usable;
+    }
+
   protected:
     using Declared::Declared;
 

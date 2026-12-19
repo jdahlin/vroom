@@ -11,15 +11,6 @@
 namespace cplusplus::sema
 {
 
-void Enum::publish(SemanticAnalysis &analysis,
-                   const EnumProperties &replacement) const
-{
-    uint32_t next = analysis.enum_records.size() + 1;
-    analysis.enum_records.append(replacement);
-    analysis.entity_table.set(analysis.entity_table[id],
-                              &EntityDetails::properties, next);
-}
-
 void Enum::declare(SemanticAnalysis &analysis, bool scoped, bool is_fixed,
                    FundamentalType fixed) const
 {
@@ -40,14 +31,6 @@ void Enum::abandon(SemanticAnalysis &analysis) const
     unfinished.promoted = FundamentalType::None;
     unfinished.abandoned = true;
     publish(analysis, unfinished);
-}
-
-void Enum::type_enumerators(
-    SemanticAnalysis &analysis,
-    const OwnedArray<sema::Enumerator> &enumerators) const
-{
-    for (sema::Enumerator enumerator : enumerators)
-        analysis.entity_table[enumerator].type = type();
 }
 
 /* [dcl.enum]/7: "If the underlying type is not fixed, the type of each
@@ -116,14 +99,9 @@ bool Enum::define(SemanticAnalysis &analysis, unsigned positive_bits,
         known.negative_bits = static_cast<uint8_t>(negative_bits);
     }
     publish(analysis, known);
-    analysis.entity_table[id].defined = true;
-    for (sema::Enumerator enumerator : enumerators) {
-        struct Entity &constant = analysis.entity_table[enumerator];
-        common::Int128 value = integer_value(
-            b, analysis.fundamental_of(constant.type), constant.value);
-        constant.value = integer_wrap(b, known.underlying,
-                                      static_cast<common::UInt128>(value));
-    }
+    mark_defined(analysis);
+    for (sema::Enumerator enumerator : enumerators)
+        wrap_value(analysis, enumerator, known.underlying);
     type_enumerators(analysis, enumerators);
     return fits;
 }
@@ -148,100 +126,60 @@ bool Enum::holds(common::Int128 n) const
     return n >= low && n <= high;
 }
 
+/* [basic.scope.declarative]/4, [basic.scope.hiding]/2 */
+AnalysisResult
+Enum::check_enumerator_name(SemanticAnalysis &analysis, SyntaxRef n,
+                            TokenIndex at, uint32_t name,
+                            Optional<sema::Declared> &hidden) const
+{
+    Optional<sema::Declared> conflict = enumerator_home().bound(name);
+    if (!conflict)
+        return AnalysisResult::WellFormed;
+    sema::Declared found = conflict.value();
+    if (is_unanalysed(found))
+        return analysis.not_supported_because(
+            n, "basic.scope.declarative",
+            "an enumerator name held by an unanalysed declaration");
+    /* "Given a set of declarations in a single declarative region, each of
+       which specifies the same unqualified name, they shall all refer to the
+       same entity" */
+    if (is_value_name(found))
+        return analysis.ill_formed_at_token(at,
+                                            "the enumerator's name is "
+                                            "declared in the scope "
+                                            "already",
+                                            "basic.scope.declarative");
+    /* a class or enumeration name and an enumerator "declared in the same
+       declarative region (in any order) with the same name": the class or
+       enumeration name is hidden wherever the enumerator's is visible */
+    if (!is_class_or_enumeration_name(found))
+        return analysis.not_supported_because(
+            n, "basic.scope.declarative",
+            "an enumerator name that conflicts with a declaration");
+    hidden = found;
+    return AnalysisResult::WellFormed;
+}
+
 AnalysisResult Enum::add_enumerator(SemanticAnalysis &analysis, SyntaxRef n,
                                     TokenIndex at, FundamentalType value_type,
                                     common::Int128 value, bool value_unknown,
                                     sema::Enumerator &added) const
 {
-    auto &entities = analysis.entity_table;
-    const ImplementationDefinedBehavior &b = analysis.tokens.files.behavior;
-    sema::Scope scope = analysis.scope_at(entities[id].enclosing);
     uint32_t name = analysis.tokens.identifier(at);
-    Optional<sema::Declared> conflict = scope.bound(name);
-    sema::Scope enumerator_scope = scope;
-    if (scoped()) {
-        enumerator_scope = analysis.scope_at(id);
-        conflict = enumerator_scope.bound(name);
-    }
-    Optional<sema::Declared> hidden_by_enumerator = {};
-    if (conflict) {
-        Entity::Kind kind = entities[conflict.value()].kind;
-        if (kind == Entity::Kind::None)
-            return analysis.not_supported_because(
-                n, "basic.scope.declarative",
-                "an enumerator name held by an unanalysed declaration");
-        /* [basic.scope.declarative]/4: "Given a set of declarations in a
-           single declarative region, each of which specifies the same
-           unqualified name, they shall all refer to the same entity" */
-        if (kind == Entity::Kind::Enumerator ||
-            kind == Entity::Kind::Variable || kind == Entity::Kind::Function)
-            return analysis.ill_formed_at_token(at,
-                                                "the enumerator's name is "
-                                                "declared in the scope "
-                                                "already",
-                                                "basic.scope.declarative");
-        /* [basic.scope.hiding]/2: a class or enumeration name and an
-           enumerator "declared in the same declarative region (in any
-           order) with the same name": the class or enumeration name is
-           hidden wherever the enumerator's is visible */
-        if (kind != Entity::Kind::ClassType &&
-            kind != Entity::Kind::Enumeration)
-            return analysis.not_supported_because(
-                n, "basic.scope.declarative",
-                "an enumerator name that conflicts with a declaration");
-        hidden_by_enumerator = conflict;
-    }
-    sema::Enumerator made = analysis.enumerator_of(
-        entities.make(Entity::Kind::Enumerator, name, enumerator_scope));
-    struct Entity &y = entities[made];
-    /* "If the underlying type is fixed, the type of each enumerator prior to
-       the closing brace is the underlying type" */
-    y.type = QualifiedType::make(analysis.type_table.fundamental(value_type),
-                                 cv_none);
-    y.value = integer_wrap(b, value_type, static_cast<common::UInt128>(value));
-    y.usable = Constness::Constant;
-    if (value_unknown)
-        y.usable = Constness::Unknown;
-    y.defined = true;
-    y.access = access();
-    if (hidden_by_enumerator)
-        entities.set(y, &EntityDetails::hidden_type,
-                     SemanticAnalysis::index_of(hidden_by_enumerator));
-    entities.add_declaration(made, analysis.current_declaration);
-    /* [basic.scope.pdecl]/5: "The point of declaration for an enumerator is
-       immediately after its enumerator-definition."  [expr.prim.id.qual]/4:
-       an unscoped enumerator is also named by a qualified-id of its
-       enumeration */
-    if (!scoped())
-        entities.bind(scope, name, made);
-    entities.bind(id, name, made);
-    added = made;
+    Optional<sema::Declared> hidden = {};
+    VTRY(allowed, check_enumerator_name(analysis, n, at, name, hidden));
+    added = make_enumerator(analysis, name, value_type, value, value_unknown,
+                            hidden);
     return AnalysisResult::WellFormed;
-}
-
-void Enum::redeclare(SemanticAnalysis &analysis) const
-{
-    analysis.entity_table.add_declaration(id, analysis.current_declaration);
 }
 
 AnalysisResult Enum::introduce_enumerators(SemanticAnalysis &analysis,
                                            SyntaxRef n, sema::Scope scope) const
 {
-    auto &entity_table = analysis.entity_table;
     TypeIndex own = type().unqualified();
     bool any = false, seen = false;
-    /* (the enumerators are made after their enumeration's entity, an
-       opaque declaration's too) */
-    for (size_t number = id.index() + 1; number < entity_table.size();
-         number++) {
-        sema::Declared en = analysis.declared_numbered(number).value();
-        const Entity &x = entity_table[en];
-        /* (an unscoped enumeration's enumerators are declared in the
-           scope that encloses it, [basic.scope.enum]/1: they have its type) */
-        if (x.kind != Entity::Kind::Enumerator ||
-            (x.enclosing != id && x.type.unqualified() != own))
-            continue;
-        Optional<sema::Declared> prior = scope.bound(x.name);
+    for (sema::Enumerator enumerator : enumerators()) {
+        Optional<sema::Declared> prior = scope.bound(enumerator.name());
         /* [enum.udecl]/1: "as if by a using-declaration for each
            enumerator": [namespace.udecl]/14 an enumerator of another
            enumeration conflicts */
@@ -249,23 +187,22 @@ AnalysisResult Enum::introduce_enumerators(SemanticAnalysis &analysis,
         /* [namespace.udecl]/10: outside a class a using-declaration may
            name what the scope already declares (the enumeration's own scope
            or an earlier using enum of it, CWG2877) */
-        if (prior && prior.value() == en) {
-            if (entity_table[scope].kind != Entity::Kind::ClassType)
+        if (prior && prior.value() == enumerator) {
+            if (!scope.class_scope())
                 any = true;
             continue;
         }
+        Optional<sema::Enumerator> clash;
+        if (prior)
+            clash = analysis.as_enumerator(prior.value());
         /* (the same enumeration's enumerator, held by another entity of
            it: an explicit specialization's member enumeration, named
            through a base's typedef in V8's regexp BytecodeOperands) */
-        if (prior &&
-            entity_table[prior.value()].kind == Entity::Kind::Enumerator &&
-            entity_table[prior.value()].type.unqualified() == own) {
+        if (clash && clash->type().unqualified() == own) {
             any = true;
             continue;
         }
-        if (prior &&
-            entity_table[prior.value()].kind == Entity::Kind::Enumerator &&
-            entity_table[prior.value()].enclosing != id)
+        if (clash && clash->enclosing() != this->scope())
             return analysis.ill_formed(
                 n,
                 "a using-enum-declaration introduces the enumerator names as "
@@ -276,7 +213,7 @@ AnalysisResult Enum::introduce_enumerators(SemanticAnalysis &analysis,
             return analysis.not_supported_because(
                 n, "enum.udecl",
                 "a using enum whose enumerator name is already in the scope");
-        entity_table.bind(scope, x.name, en, true, analysis.declaration_access);
+        introduce(analysis, enumerator, scope);
         any = true;
     }
     /* (a defined enumeration with no enumerators brings in none: V8's
@@ -327,19 +264,20 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
         return not_supported_because(
             nested_name_specifier, "dcl.enum",
             "a qualified enum-head-name whose lookup is not concluded");
-    sema::Scope enumeration = scope_at(index_of(found.entity));
-    bool refers_to_enumeration = as_enumeration(enumeration).has_value();
+    Optional<sema::Enum> enumeration;
+    if (found.entity)
+        enumeration = as_enumeration(found.entity.value());
+    bool refers_to_enumeration = enumeration.has_value();
 
     /* "previously declared directly in the class or namespace ..., or in
        an element of the inline namespace set of that namespace": bound
        where it was declared (no using-declaration's binding), and declared
        in class_or_namespace (no base class's member) */
     bool introduced_by_using_declaration =
-        refers_to_enumeration &&
-        found.found_in != entity_table[enumeration].enclosing;
+        refers_to_enumeration && found.found_in != enumeration->enclosing();
     bool declared_directly =
         refers_to_enumeration && !introduced_by_using_declaration &&
-        declared_in_scope_of(declared_of(enumeration), class_or_namespace);
+        declared_in_scope_of(enumeration->declared(), class_or_namespace);
     if (!declared_directly)
         return ill_formed_at_token(
             at,
@@ -359,7 +297,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
     if (current_scope == template_member_scope)
         namespace_appeared_in = current_scope.innermost_namespace();
     sema::Scope namespace_of_previous_declaration =
-        declaring_scope(enumeration).innermost_namespace();
+        enumeration->enclosing().innermost_namespace();
     if (!appears_in_namespace ||
         !namespace_appeared_in.encloses(namespace_of_previous_declaration))
         return ill_formed_at_token(
@@ -368,7 +306,7 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
             "in a namespace enclosing the previous declaration",
             "dcl.enum");
 
-    scope = declared_or_none(entity_table[enumeration].enclosing);
+    scope = declared_or_none(enumeration->enclosing());
     return AnalysisResult::WellFormed;
 }
 
@@ -379,29 +317,15 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
  * hides the name hider, [basic.scope.hiding]/2), [basic.link]/4, /5: its
  * linkage is the scope's.
  */
-sema::Enum
-SemanticAnalysis::make_enumeration(uint32_t name, sema::Scope scope,
-                                   Optional<sema::Declared> hider_declared)
+sema::Enum SemanticAnalysis::make_enumeration(uint32_t name, sema::Scope scope,
+                                              Optional<sema::Declared> hider)
 {
-    Optional<sema::Declared> hider = hider_declared;
     sema::EnumerationDeclaration e = new_enumeration(name, scope);
-    Entity &x = entity_table[e];
-    x.access = declaration_access;
-    if (is_namespace(declared_or_none(scope))) {
-        x.linkage_of_name = Entity::Linkage::External;
-        if (scope.within_unnamed_namespace())
-            x.linkage_of_name = Entity::Linkage::Internal;
-    } else if (defining_class) {
-        x.linkage_of_name =
-            entity_table[scope_of(defining_class)].linkage_of_name;
-    }
-    x.type = QualifiedType::make(
-        type_table.of_entity(Type::Kind::Enumeration, e), cv_none);
-    entity_table.add_declaration(e, current_declaration);
-    if (hider)
-        entity_table.set(entity_table[hider], &EntityDetails::hidden_type, e);
-    else if (name)
-        entity_table.bind(scope, name, e);
+    e.declare_access(declaration_access);
+    e.declare_linkage_in(scope, defining_class);
+    e.declare_type(QualifiedType::make(
+        type_table.of_entity(Type::Kind::Enumeration, e), cv_none));
+    e.declare_in(scope, current_declaration, hider);
     return as_enumeration(e).value();
 }
 
@@ -419,15 +343,9 @@ SemanticAnalysis::find_prior_declaration(sema::Scope scope, uint32_t name)
 {
     sema::PriorDeclaration found;
     Optional<sema::Declared> prior = scope.bound(name);
-    Entity::Kind kind = Entity::Kind::None;
-    if (prior)
-        kind = entity_table[prior.value()].kind;
-    if (prior && entity_table[prior.value()].enclosing == scope &&
-        (kind == Entity::Kind::Variable || kind == Entity::Kind::Function ||
-         kind == Entity::Kind::Enumerator)) {
+    if (prior && prior->enclosing() == scope && is_value_name(prior.value())) {
         found.hider = prior;
-        prior =
-            declared_or_none(entity_table[prior.value()].details().hidden_type);
+        prior = type_name_hidden_by(prior.value());
     }
     if (prior)
         found.enumeration = as_enumeration(prior.value());
@@ -444,11 +362,8 @@ AnalysisResult
 SemanticAnalysis::member_access_allowed(TokenIndex t, sema::Declared e,
                                         Optional<sema::Class> through)
 {
-    sema::Scope enclosing = scope_at(entity_table[e].enclosing);
-    if (!enclosing.is_global() &&
-        entity_table[enclosing].kind == Entity::Kind::ClassType &&
-        (!accessible(e, class_or_none(index_of(through))) ||
-         !accessible_through(e, class_or_none(index_of(through))))) {
+    if (e.enclosing().class_scope() &&
+        (!accessible(e, through) || !accessible_through(e, through))) {
         VTRY(denied, access_error(t,
                                   "a private or protected member's name can "
                                   "be used only by members and friends of "
@@ -470,35 +385,16 @@ AnalysisResult SemanticAnalysis::elaborated_enum_type(
        non-dependent previously declared enumeration type": a typedef-name
        of one is (elaborated by a using-enum-declaration, [enum.udecl]/1's
        "typedef-name that denotes an enumeration type") */
-    if (entity_table[e].kind == Entity::Kind::TypedefName) {
-        const QualifiedType named = entity_table[e].type;
-        if (!named.cv() &&
-            type_table[named.unqualified()].kind == Type::Kind::Enumeration) {
-            type = named.unqualified();
-            return AnalysisResult::WellFormed;
-        }
+    if (names_enumeration_through_typedef(e)) {
+        type = e.type().unqualified();
+        return AnalysisResult::WellFormed;
     }
     if (!as_enumeration(e)) {
         /* [dcl.type.elab]/3: "The class-key or enum keyword present in the
            elaborated-type-specifier shall agree in kind with the declaration
            to which the name in the elaborated-type-specifier refers"; a
            typedef-name (of no enumeration) is ill-formed too, /2 */
-        Entity::Kind kind = entity_table[e].kind;
-        bool known = kind == Entity::Kind::ClassType ||
-                     kind == Entity::Kind::TemplateEntity;
-        if (kind == Entity::Kind::TypedefName) {
-            Type::Kind named =
-                type_table[entity_table[e].type.unqualified()].kind;
-            known = named == Type::Kind::Fundamental ||
-                    named == Type::Kind::ClassType ||
-                    named == Type::Kind::Pointer ||
-                    named == Type::Kind::Array ||
-                    named == Type::Kind::Function ||
-                    named == Type::Kind::LvalueReference ||
-                    named == Type::Kind::RvalueReference ||
-                    named == Type::Kind::PointerToMember;
-        }
-        if (known)
+        if (names_other_kind_of_type(e))
             return ill_formed(
                 n,
                 "the enum keyword of an elaborated-type-specifier "
@@ -509,7 +405,7 @@ AnalysisResult SemanticAnalysis::elaborated_enum_type(
             n, "basic.lookup.elab",
             "an elaborated enum name that finds no enumeration");
     }
-    type = entity_table[e].type.unqualified();
+    type = e.type().unqualified();
     return AnalysisResult::WellFormed;
 }
 
@@ -566,15 +462,14 @@ AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t,
                                                   ExpressionMeaning &m,
                                                   Optional<sema::Class> through)
 {
-    const Entity &x = entity_table[e];
-    VTRY(allowed, member_access_allowed(t, declared_of(e), through));
+    VTRY(allowed, member_access_allowed(t, e, through));
     m.category = ValueCategory::Prvalue;
-    m.type = x.type;
+    m.type = e.type();
     m.evaluation = Constness::Constant;
-    if (x.usable == Constness::Unknown)
+    if (e.usable() == Constness::Unknown)
         /* after an enumerator whose initializer analysis refused: no value */
         m.evaluation = Constness::Unknown;
-    m.value = x.value;
+    m.value = e.value();
     m.node = expression_node(SemanticNode::Kind::Constant, m, t);
     return AnalysisResult::WellFormed;
 }
