@@ -3345,7 +3345,7 @@ class SemanticAnalysis
     OwnedArray<sema::Class> closure_entities;
     /* [expr.const]/4: the values of the variables marked wide_value */
     struct WideVariable {
-        EntityIndex entity = 0;
+        Optional<sema::Declared> entity;
         common::UInt128 value = 0;
     };
     OwnedArray<WideVariable> wide_variables;
@@ -3864,7 +3864,7 @@ class SemanticAnalysis
        integral member); computed once per category, at its first built-in
        <=> (ordering_values) */
     struct OrderingCategory {
-        EntityIndex category = 0;
+        Optional<sema::Declared> category;
         /* whether the four values are known: none when <compare> declares
            them in a way not followed */
         bool known = false;
@@ -5676,7 +5676,7 @@ class SemanticAnalysis
        constructor's default arguments were analysed (a member of a class
        still being defined): each copies the defaults once they are */
     struct InheritedDefaults {
-        EntityIndex inherited;
+        Optional<sema::Declared> inherited;
         EntityIndex base;
     };
     OwnedArray<InheritedDefaults> inherited_defaults;
