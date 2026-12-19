@@ -140,7 +140,8 @@ static void ms_bases(const SemanticAnalysis &analysis, EntityIndex k,
                      uint64_t at, OwnedArray<EntityIndex> &classes,
                      OwnedArray<uint64_t> &offsets)
 {
-    for (sema::Base specifier : analysis.class_of(k).bases()) {
+    const sema::Class thrown = analysis.class_of(k);
+    for (sema::Base specifier : thrown.bases()) {
         const Entity &b = analysis.entity_table[specifier];
         if (b.virtual_base || b.access != Access::Public)
             continue; /* a handler for a private base does not take the exception */

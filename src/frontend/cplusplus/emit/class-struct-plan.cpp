@@ -63,7 +63,8 @@ ClassStructPlan class_struct_plan(const SemanticAnalysis &analysis,
     if (!x.union_ && dynamic && dynamic->primary_base &&
         !dynamic->primary_is_virtual)
         plan.member_order.append(dynamic->primary_base);
-    for (sema::Field member : analysis.class_of(e).members()) {
+    const sema::Class planned = analysis.class_of(e);
+    for (sema::Field member : planned.members()) {
         if (!x.union_ && dynamic && !dynamic->primary_is_virtual &&
             member == dynamic->primary_base)
             continue;

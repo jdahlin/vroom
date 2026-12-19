@@ -388,7 +388,8 @@ cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
                                                    debug_type(m.type, at));
     }
     debug_virtual_bases(e, made, at);
-    for (sema::Field member : analysis.class_of(e).members()) {
+    const sema::Class described = analysis.class_of(e);
+    for (sema::Field member : described.members()) {
         const Entity &m = analysis.entity_table[member];
         uint32_t f = c_fields[member];
         uint64_t bit_off = m.details().offset * 8;
@@ -758,9 +759,9 @@ void CTypeTable::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
 {
     if (!cc::ast_builder_debugging(c))
         return;
-    const Entity x = analysis.entity_table[e];
     OwnedArray<uint32_t> pairs;
-    for (sema::Base base_index : analysis.class_of(e).bases()) {
+    const sema::Class with_bases = analysis.class_of(e);
+    for (sema::Base base_index : with_bases.bases()) {
         const Entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;

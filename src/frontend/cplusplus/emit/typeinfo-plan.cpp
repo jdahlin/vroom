@@ -46,7 +46,8 @@ uint32_t vmi_flags(const SemanticAnalysis &analysis, sema::Base base,
                 flags |= vmi_non_diamond_repeat;
         }
     }
-    for (sema::Base base_index : analysis.class_of(of).bases())
+    const sema::Class described = analysis.class_of(of);
+    for (sema::Base base_index : described.bases())
         flags |= vmi_flags(analysis, base_index, seen);
     return flags;
 }
@@ -197,7 +198,8 @@ void plan_typeinfo(TypeIndex t, bool runtime, bool internal, bool elsewhere,
         } else if (x.details().base_count) {
             SeenBases seen;
             uint32_t vmi = 0;
-            for (sema::Base base : analysis.class_of(k).bases())
+            const sema::Class derived = analysis.class_of(k);
+            for (sema::Base base : derived.bases())
                 vmi |= vmi_flags(analysis, base, seen);
             integer(
                 2, vmi | (static_cast<uint64_t>(x.details().base_count) << 32));

@@ -4389,7 +4389,7 @@ class SemanticAnalysis
                                 unsigned keywords, TypeIndex &type);
 
     /* std::type_info as the first typeid expression found it */
-    Optional<sema::Class> typeid_class = {};
+    Optional<sema::Class> typeid_class;
 
     /* [dcl.meaning]: the type a declarator gives its declarator-id */
     struct DeclaratorMeaning : GnuAttributeSet {
@@ -4663,7 +4663,7 @@ class SemanticAnalysis
     bool callee_through_using = false;
     /* ... the function (the first of its overloads) the callee's own
        lookup found */
-    Optional<sema::Declared> callee_found = {};
+    Optional<sema::Declared> callee_found;
     bool callee_using_scope_of(SyntaxElement callee,
                                Optional<sema::Declared> &scope,
                                Optional<sema::Declared> &found) const;
@@ -6307,11 +6307,11 @@ class SemanticAnalysis
         }
         static ClosureKey of_entity(EntityIndex e)
         {
-            return {e.index(), false};
+            return {.number = e.index(), .reuse = false};
         }
         static ClosureKey of_node(NodeIndex n)
         {
-            return {n.index(), true};
+            return {.number = n.index(), .reuse = true};
         }
     };
     struct MemberClosure {
@@ -12515,7 +12515,7 @@ class SemanticAnalysis
     bool declared_past_horizon(sema::Function e, sema::Scope space) const;
     /* the namespace whose functions declared after the template are late
        candidates (overload_candidate::late) of the call being resolved */
-    Optional<sema::Scope> late_candidates_in = {};
+    Optional<sema::Scope> late_candidates_in;
     /* [over.call.func]: the token of the name a call's postfix-expression
        is, and the call's callee f made the best viable function of the
        set (its implied object argument's address object, 0 if none) */

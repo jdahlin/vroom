@@ -711,7 +711,8 @@ static void dump_layout_claims(TokenStream &tokens, common::Buffer *out)
            ones (clang's dump sorts them: a primary base declared after
            another base comes first) */
         OwnedArray<EntityIndex> bases;
-        for (sema::Base e : analysis.class_of(c).bases()) {
+        const sema::Class walked = analysis.class_of(c);
+        for (sema::Base e : walked.bases()) {
             if (analysis.entity_table[e].virtual_base)
                 continue;
             size_t at_slot = bases.size();
@@ -736,7 +737,8 @@ static void dump_layout_claims(TokenStream &tokens, common::Buffer *out)
             common::buffer_append(lines.get(), name.data(), name.size());
             common::buffer_string_append(lines.get(), "\n");
         }
-        for (sema::Field member : analysis.class_of(c).members()) {
+        const sema::Class owner = analysis.class_of(c);
+        for (sema::Field member : owner.members()) {
             const Entity &m = analysis.entity_table[member];
             if (m.base_subobject)
                 continue;
