@@ -556,7 +556,10 @@ void SemanticAnalysis::open_parameter_scope(
 {
     /* (a member function's declarator, the class being defined: the
        class's names and its template's parameters are found past it) */
-    if (current_scope.namespace_scope() && defining_class)
+    /* (a member class of a class template specialization is defined in the
+       specialization's scope: its members' declarators begin there too) */
+    if (defining_class && (current_scope.namespace_scope() ||
+                           current_scope == scope_of(defining_class).parent()))
         current_scope = scope_of(defining_class);
     sema::Scope scope = open_scope({}, true);
     OwnedArray<sema::Declared> pack;
