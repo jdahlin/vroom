@@ -1354,12 +1354,14 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
     if (pr.kind != Type::Kind::Dependent ||
         !entity_table[pr.entity].instantiation)
         return -1;
-    /* (an arithmetic, vector, enumeration, pointer or pointer-to-member A
-       is no class, nor derived from one. The one pointer level allowed by /4.3
+    /* (an arithmetic, vector, enumeration, pointer, pointer-to-member, array
+       or function A is no class, nor derived from one. The one pointer level allowed by /4.3
        has already been removed. */
     if (ar.kind == Type::Kind::Fundamental ||
         ar.kind == Type::Kind::Enumeration || ar.kind == Type::Kind::Pointer ||
-        ar.kind == Type::Kind::PointerToMember || is_vector_kind(ar.kind))
+        ar.kind == Type::Kind::PointerToMember ||
+        ar.kind == Type::Kind::Array || ar.kind == Type::Kind::Function ||
+        is_vector_kind(ar.kind))
         return 0;
     if (ar.kind != Type::Kind::ClassType)
         return -1;
