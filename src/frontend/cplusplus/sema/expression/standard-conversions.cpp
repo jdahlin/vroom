@@ -183,7 +183,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
                that is usable in constant expressions" */
             const Entity &e = entity_table[m.entity];
             read = e.usable;
-            if (index_of(m.entity) == initializing_variable)
+            if (index_of(m.entity) == index_of(initializing_variable))
                 read = Constness::NotConstant;
             if (e.usable == Constness::Constant)
                 m.value = e.value;

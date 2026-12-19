@@ -2630,8 +2630,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if (!placeholder && !supplied) {
         /* (a constexpr reference to a static temporary: the evaluator has
            no rule for it) */
-        ScopedValue<EntityIndex> initializing(initializing_variable,
-                                              index_of(declared_entity));
+        ScopedValue<Optional<sema::Variable>> initializing(
+            initializing_variable, as_variable(index_of(declared_entity)));
         declared_initializer = !s.constexpr_;
         r = initializer(init, type, value);
         declared_initializer = false;

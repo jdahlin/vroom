@@ -4637,7 +4637,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         }
         /* [basic.life]/7, [expr.const]/5.8: reading a variable during its
            own initialization (CWG2026: static const int e = e + 1) */
-        if (x.entity_a() == initializing_variable && !state.potential)
+        if (x.entity_a() == index_of(initializing_variable) && !state.potential)
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_outside_lifetime);
         if (e.usable == Constness::Unknown)
             return CONST_UNKNOWN_HELD(e);

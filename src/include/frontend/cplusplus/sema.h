@@ -5901,7 +5901,7 @@ class SemanticAnalysis
     /* the variable whose initializer deduces its type now (saved and
        restored around the deduction) */
     EntityIndex deducing_variable = 0;
-    EntityIndex initializing_variable;
+    Optional<sema::Variable> initializing_variable;
     /* the non-static data member whose default member initializer is
        analysed (in a constructor), 0 elsewhere */
     EntityIndex initialized_member = 0;
