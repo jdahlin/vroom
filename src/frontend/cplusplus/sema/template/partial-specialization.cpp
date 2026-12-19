@@ -329,7 +329,8 @@ uint32_t SemanticAnalysis::equivalent_partial_specializations(uint32_t added)
             class_at_least_as_specialized(k + 1, added, unknown, other);
         /* [ext:clang_trailing_pack_ordering] an ignored expansion on one
            side only orders the two */
-        if (forward && backward && !unknown &&
+        if (forward && backward && !unknown && !one.non_deduced_pair &&
+            !other.non_deduced_pair &&
             one.ignored_expansion == other.ignored_expansion) {
             function_templates[a.primary].unusable = true;
             equivalent = k + 1;
@@ -1767,6 +1768,11 @@ AnalysisResult SemanticAnalysis::matching_pattern(
             best = forward;
             if (!forward || !backward)
                 continue;
+            if ((one.non_deduced_pair || other.non_deduced_pair) &&
+                one.ignored_expansion == other.ignored_expansion)
+                return not_supported_because(
+                    at, "temp.class.order",
+                    "partial specializations whose ordering is unknown");
             /* [ext:clang_trailing_pack_ordering] the one whose pack the
                other had nothing for is the less specialized */
             if (one.ignored_expansion != other.ignored_expansion)

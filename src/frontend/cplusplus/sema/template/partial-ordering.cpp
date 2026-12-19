@@ -1558,12 +1558,14 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
         }
         if (x.kind == TemplateArgument::KindT::Type) {
             if (dependent_member_type(x.type)) {
-                /* (two of them, whose conditions differ, are not told
-                   apart by this: not ordered) */
-                if (dependent_member_type(y.type)) {
-                    unknown = true;
-                    return false;
-                }
+                /* [temp.deduct.type]/5.1: both are non-deduced: neither
+                   deduces nor is compared (clang), the ordering is the
+                   other arguments' (boost asio's call_traits<..., void(P0,
+                   P1), enable_if_t<...>> beside a trailing pack's); a tie
+                   of the rest is not told by the conditions, which only a
+                   use decides */
+                if (dependent_member_type(y.type) && ordering)
+                    ordering->non_deduced_pair = true;
                 non_deduced = true;
                 continue;
             }
@@ -1599,7 +1601,10 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
     }
     if (non_deduced)
         for (uint32_t i = 0; i < tt.parameter_count; i++)
-            if (!set[i]) {
+            /* ([temp.deduct.type]/10: a parameter pack the other has no
+               element for is deduced as an empty pack) */
+            if (!set[i] &&
+                !template_parameter_is_pack(tt.first_parameter + i)) {
                 unknown = true;
                 return false;
             }

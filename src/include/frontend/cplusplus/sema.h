@@ -10894,6 +10894,10 @@ class SemanticAnalysis
         /* a trailing pack expansion of A had nothing in P to correspond
            to it and was ignored */
         bool ignored_expansion = false;
+        /* both specializations have a non-deduced argument (enable_if_t<
+           C<T>::value>) at a position: not compared, so a tie of the
+           rest says nothing about which is the more specialized */
+        bool non_deduced_pair = false;
     };
     Optional<OrderingDeduction &> ordering;
     static bool is_expansion_element(const TemplateArgument &a);
