@@ -15404,19 +15404,21 @@ E	6:19-6:21	lvalue	double
 E	9:15-9:18	lvalue	char *(float)
 E	10:15-10:18	lvalue	char *(float)
 E	16:15-16:18	lvalue	char *(float)
+E	16:15-16:22	prvalue	char *
 E	16:19-16:21	lvalue	float
 E	17:15-17:18	lvalue	char *(float)
+E	17:15-17:22	prvalue	char *
 E	17:19-17:21	lvalue	double
 E	18:13-18:20	prvalue	int *
 E	19:13-19:20	prvalue	int *
 E	25:15-25:18	lvalue	char *(float)
+E	25:15-25:22	prvalue	char *
 E	25:19-25:21	lvalue	float
 E	26:15-26:18	lvalue	char *(float)
+E	26:15-26:22	prvalue	char *
 E	26:19-26:21	lvalue	double
 E	27:13-27:20	prvalue	int *
 E	28:14-28:21	prvalue	long *
-E	35:14-35:36	prvalue	char *
-E	36:33-36:34	lvalue	float
 E	43:13-43:36	prvalue	int *
 @	SemaCXX/composite-pointer-type.cpp	-std=gnu++17
 D	30:5	int (void *, int *)
