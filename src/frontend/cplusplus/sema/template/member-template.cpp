@@ -664,8 +664,7 @@ uint32_t SemanticAnalysis::explicit_object_members(sema::Declared held)
 {
     bool explicit_object = false, implicit_object = false;
     OwnedArray<TemplateRef> group;
-    function_template_overloads(declared_or_none(member_templates_of(held)),
-                                group);
+    function_template_overloads(member_templates_of(held), group);
     for (TemplateRef g : group) {
         if (entity_table[function_templates[g].entity].explicit_object)
             explicit_object = true;
@@ -771,7 +770,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
        is the first of them, or the templates' name alone) are candidates
        with the templates' specializations; [temp.arg.explicit]: only a
        template takes template arguments */
-    sema::Declared templates = declared_of(member_templates_of(held));
+    sema::Declared templates = member_templates_of(held).value();
     if (!written && entity_table[held].kind == Entity::Kind::Function) {
         OwnedArray<sema::Function> functions;
         overload_set(function_or_none(held), functions);

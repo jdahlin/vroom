@@ -604,16 +604,16 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     ScopedValue<Optional<sema::Class>> around(function_state.this_class,
                                               function_state.this_class);
-    EntityIndex member_of = {};
+    Optional<sema::Class> member_of = {};
     if (member && !function_state.active && !function_explicit_object)
-        member_of = scope_of(declarator_member_class(current_declaration, {}));
+        member_of = declarator_member_class(current_declaration, {});
     if (member_of) {
-        function_state.this_class = class_or_none(member_of);
-        declarator_this =
-            QualifiedType::make(type_table.pointer_to(QualifiedType::make(
-                                    entity_table[member_of].type.unqualified(),
-                                    function_cv & (cv_const | cv_volatile))),
-                                cv_none);
+        function_state.this_class = member_of;
+        declarator_this = QualifiedType::make(
+            type_table.pointer_to(QualifiedType::make(
+                member_of.value().entity().type.unqualified(),
+                function_cv & (cv_const | cv_volatile))),
+            cv_none);
     }
     AnalysisResult r = AnalysisResult::WellFormed;
     bool friend_of_class =
@@ -848,7 +848,7 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
         tokens.files.behavior.has(
             LanguageFeature::ExceptionSpecificationInType))
         return AnalysisResult::WellFormed;
-    EntityIndex f = {};
+    Optional<sema::Declared> f = {};
     while (node && !f) {
         const SemanticNode &s = semantics[node];
         switch (s.kind) {
@@ -858,15 +858,15 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
             continue;
         case SemanticNode::Kind::Entity:
         case SemanticNode::Kind::MemberPointer:
-            f = s.entity_a();
+            f = declared_or_none(s.entity_a());
             continue;
         default:
             node = {};
         }
     }
-    if (!f || entity_table[f].kind != Entity::Kind::Function)
+    if (!f || f.value().entity().kind != Entity::Kind::Function)
         return AnalysisResult::WellFormed;
-    int no_laxer = exceptions_no_laxer(entity_table[f].exceptions, target);
+    int no_laxer = exceptions_no_laxer(f.value().entity().exceptions, target);
     if (no_laxer == 0)
         return ill_formed(at,
                           "target exception specification is not superset "

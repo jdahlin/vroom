@@ -840,7 +840,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(sema::Class c,
                         "a friend template named through a "
                         "using-declaration");
                 if (held && !in_namespace)
-                    held = declared_or_none(member_templates_of(held));
+                    held = member_templates_of(held);
                 if (!held)
                     return not_supported_because(
                         n, "temp.friend",

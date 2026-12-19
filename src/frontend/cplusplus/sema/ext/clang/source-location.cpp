@@ -42,27 +42,28 @@ AnalysisResult
 SemanticAnalysis::clang_source_location_object(SyntaxRef n,
                                                ExpressionMeaning &m)
 {
-    EntityIndex impl = {};
+    Optional<sema::Declared> impl;
     const Optional<sema::Scope> std_ = std_scope();
     if (std_) {
-        EntityIndex named = index_of(
+        const Optional<sema::Declared> named =
             lookup_in_namespace(
                 std_.value(),
                 tokens.files.identifiers.intern("source_location", 15) + 1,
                 LookupFilter::Types)
-                .entity);
-        if (named && entity_table[named].kind == Entity::Kind::ClassType)
-            impl = index_of(scope_at(named).find(
-                tokens.files.identifiers.intern("__impl", 6) + 1,
-                LookupFilter::Types));
+                .entity;
+        if (named &&
+            entity_table[named.value()].kind == Entity::Kind::ClassType)
+            impl = scope_at(index_of(named))
+                       .find(tokens.files.identifiers.intern("__impl", 6) + 1,
+                             LookupFilter::Types);
     }
-    if (!impl || entity_table[impl].kind != Entity::Kind::ClassType)
+    if (!impl || entity_table[impl.value()].kind != Entity::Kind::ClassType)
         return ill_formed(n,
                           "'std::source_location::__impl' must be defined "
                           "before '__builtin_source_location' is called",
                           "ext.clang");
     QualifiedType object = QualifiedType::make(
-        type_table.of_entity(Type::Kind::ClassType, impl), cv_const);
+        type_table.of_entity(Type::Kind::ClassType, index_of(impl)), cv_const);
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type_table.pointer_to(object), cv_none);
     m.category = ValueCategory::Prvalue;

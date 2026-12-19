@@ -365,8 +365,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
        not analysed; others leave get<i>(e) */
     if (member) {
         OwnedArray<TemplateRef> templates;
-        function_template_overloads(
-            declared_or_none(member_templates_of(member)), templates);
+        function_template_overloads(member_templates_of(member), templates);
         for (TemplateRef t : templates) {
             const FunctionTemplate &f = function_templates[t];
             if (f.parameter_count &&

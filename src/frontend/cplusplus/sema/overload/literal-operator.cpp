@@ -317,7 +317,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
            numeric literal operator template but not both.  If S contains a
            raw literal operator, the literal L is treated as a call of the
            form operator "" X("n")" */
-        EntityIndex raw = {};
+        Optional<sema::Function> raw;
         for (sema::Function f : set) {
             const sema::FunctionType ft = signature(f);
             if (ft.parameter_count() != 1)
@@ -342,9 +342,9 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 static_cast<uint8_t>(PredefinedNameForm::RawLiteral));
             arguments.append(str);
             AnalysisResult rr = call_function(current_declaration, t,
-                                              function_of(raw), arguments, m);
+                                              raw.value(), arguments, m);
             if (rr == AnalysisResult::WellFormed)
-                used(t, raw);
+                used(t, sema::Declared(raw.value()));
             return rr;
         }
         common::UInt128 value = 0;

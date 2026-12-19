@@ -196,8 +196,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
                    a template is never a usual deallocation function
                    ([basic.stc.dynamic.deallocation]/3) */
                 if (templates)
-                    templates.value() =
-                        declared_or_none(member_templates_of(found.entity));
+                    templates.value() = member_templates_of(found.entity);
             }
             overload_set(function_or_none(index_of(found.entity)), set);
             /* [impl.clang] one whose declaration was in error takes no

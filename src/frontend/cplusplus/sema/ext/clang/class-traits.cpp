@@ -127,25 +127,25 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
     const struct Type dk = type_table[d.unqualified()];
     bool value = false;
     if (bk.kind == Type::Kind::ClassType && dk.kind == Type::Kind::ClassType) {
-        const auto both =
-            std::to_array<const EntityIndex>({bk.entity, dk.entity});
-        for (EntityIndex e : both)
-            if (entity_table[e].kind != Entity::Kind::ClassType) {
+        const auto both = std::to_array<const Optional<sema::Declared>>(
+            {declared_or_none(bk.entity), declared_or_none(dk.entity)});
+        for (const Optional<sema::Declared> e : both)
+            if (entity_table[index_of(e)].kind != Entity::Kind::ClassType) {
                 /* a class whose definition was refused: for that reason,
                    and held by its declaration */
                 AnalysisResult refused = not_supported_because(
-                    n, unknown_name_subclause(declared_or_none(e), "meta.rel"),
+                    n, unknown_name_subclause(e, "meta.rel"),
                     "a base-of trait on a class type whose entity is not a "
                     "class");
                 unsupported[unsupported.size() - 1].holder =
-                    entity_table[e].holder;
+                    entity_table[index_of(e)].holder;
                 return refused;
             }
         /* an incomplete Derived (not one whose definition was refused):
            [meta.rel]/5 "Derived shall be a complete type" */
-        auto incomplete = [&](EntityIndex e) {
-            complete_for_trait(class_of(e));
-            return !entity_table[e].defined && !entity_table[e].details().size;
+        auto incomplete = [&](sema::Class k) {
+            complete_for_trait(k);
+            return !entity_table[k].defined && !entity_table[k].details().size;
         };
         bool either_union =
             entity_table[bk.entity].union_ || entity_table[dk.entity].union_;
@@ -155,12 +155,13 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
         }
         /* (in a substitution clang's error is a hard one, LWG 3929, which
            substitution here would take as a failure: not followed) */
-        if ((virtual_base || bk.entity != dk.entity) && incomplete(dk.entity) &&
-            substituting)
+        if ((virtual_base || bk.entity != dk.entity) &&
+            incomplete(class_of(dk.entity)) && substituting)
             return not_supported_because(
                 n, "meta.rel",
                 "a base-of trait of an incomplete class in a substitution");
-        if ((virtual_base || bk.entity != dk.entity) && incomplete(dk.entity))
+        if ((virtual_base || bk.entity != dk.entity) &&
+            incomplete(class_of(dk.entity)))
             return ill_formed(n,
                               "if Base and Derived are class types and are "
                               "different types, Derived shall be a complete "
@@ -550,11 +551,10 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
            take it; a template, or one taking a class (a converting
            constructor), is not followed */
         if (kind == Type::Kind::Enumeration) {
-            EntityIndex space =
+            const sema::Scope space =
                 entity_table[type_table[t.unqualified()].entity].enclosing;
             answer = true;
-            for (sema::Declared overload : overloads_of(entity_table.find(
-                     space,
+            for (sema::Declared overload : overloads_of(space.bound(
                      operator_name(PreprocessingOpOrPunc::EqualEqual)))) {
                 if (entity_table[overload].kind != Entity::Kind::Function)
                     return false;
@@ -672,10 +672,10 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
 /* the direct and indirect base classes of c (non-virtual ones: a class
    with a virtual base is no standard-layout class) */
 void SemanticAnalysis::base_classes_of(sema::Class c,
-                                       OwnedArray<EntityIndex> &out) const
+                                       OwnedArray<sema::Class> &out) const
 {
     for (sema::Class base : c.base_classes()) {
-        out.append(base.index());
+        out.append(base);
         base_classes_of(base, out);
     }
 }
@@ -687,13 +687,13 @@ bool SemanticAnalysis::first_data_class(sema::Class c,
                                         Optional<sema::Declared> &owner) const
 {
     owner = {};
-    OwnedArray<EntityIndex> all;
+    OwnedArray<sema::Class> all;
     all.append(c);
     base_classes_of(c, all);
     uint32_t declaring = 0;
-    for (EntityIndex k : all) {
-        if (!class_of(k).data_members().empty()) {
-            owner = declared_or_none(k);
+    for (sema::Class k : all) {
+        if (!k.data_members().empty()) {
+            owner = k;
             declaring++;
         }
     }
@@ -793,7 +793,7 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
             return true;
         /* two base class subobjects of one type cannot have different
            addresses */
-        OwnedArray<EntityIndex> every;
+        OwnedArray<sema::Class> every;
         base_classes_of(c, every);
         for (size_t i = 0; i < every.size(); i++)
             for (size_t j = i + 1; j < every.size(); j++)
@@ -803,15 +803,14 @@ bool SemanticAnalysis::standard_layout_class(sema::Class c, bool &answer)
            have one access control ([class.prop]/3.2) */
         OwnedArray<TypeIndex> forbidden;
         layout_member_types(c, forbidden);
-        OwnedArray<EntityIndex> classes;
+        OwnedArray<sema::Class> classes;
         base_classes_of(c, classes);
-        for (EntityIndex k : classes)
+        for (sema::Class k : classes)
             for (TypeIndex f : forbidden)
                 if (entity_table[k].type.unqualified() == f)
                     return true;
-        for (EntityIndex k : classes) {
-            const auto walked_class = class_of(k);
-            for (sema::Field field : walked_class.data_members()) {
+        for (sema::Class k : classes) {
+            for (sema::Field field : k.data_members()) {
                 Access access = field.access();
                 if (!first_access)
                     first_access = access;
@@ -865,7 +864,7 @@ bool SemanticAnalysis::selected_equality(sema::Class c,
     /* (as clang: operator== looked up from the translation unit, the
        class's own namespaces through argument-dependent lookup) */
     sema::Scope outer_scope = current_scope;
-    current_scope = scope_at(EntityIndex());
+    current_scope = global_scope();
     substituting++;
     unevaluated++;
     AnalysisResult r = binary_operator_function(
@@ -1197,7 +1196,7 @@ bool SemanticAnalysis::unique_class_extent(sema::Class c, bool &unique,
 /* the non-static data members of the class of standard-layout class c's
    hierarchy that declares them (none for one that declares none) */
 void SemanticAnalysis::member_declaring_fields(
-    sema::Class c, OwnedArray<EntityIndex> &out) const
+    sema::Class c, OwnedArray<sema::Field> &out) const
 {
     Optional<sema::Class> cls = c.if_declared();
     if (!cls)
@@ -1281,7 +1280,7 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
        data members in one class of its hierarchy: those are compared
        (clang: an empty base, or members a base declares, as the class's
        own) */
-    OwnedArray<EntityIndex> first, second;
+    OwnedArray<sema::Field> first, second;
     member_declaring_fields(*p, first);
     member_declaring_fields(*q, second);
     if (first.size() != second.size())
@@ -1567,7 +1566,7 @@ SemanticAnalysis::returned_variable(SemanticIndex operand) const
 /* [class.copy.elision]/1.1 as clang applies it: every return statement
    names the same variable */
 void SemanticAnalysis::find_named_return(SemanticIndex statement,
-                                         Optional<sema::Declared> &found,
+                                         Optional<sema::Variable> &found,
                                          bool &mixed) const
 {
     if (!statement || !semantics.contains(statement))
@@ -1577,11 +1576,11 @@ void SemanticAnalysis::find_named_return(SemanticIndex statement,
         n.kind > SemanticNode::Kind::NullStatement)
         return;
     if (n.kind == SemanticNode::Kind::ReturnStatement) {
-        EntityIndex e = index_of(returned_variable(
-            n.as<SemanticNode::Kind::ReturnStatement>().operand()));
-        if (!e || (found && index_of(found) != e))
+        const Optional<sema::Variable> returned = returned_variable(
+            n.as<SemanticNode::Kind::ReturnStatement>().operand());
+        if (!returned || (found && found.value() != returned.value()))
             mixed = true;
-        found = declared_or_none(e);
+        found = returned;
         return;
     }
     if (n.kind == SemanticNode::Kind::Block ||
@@ -1618,11 +1617,11 @@ Optional<sema::Variable>
 SemanticAnalysis::named_return_variable(SemanticIndex body) const
 {
     bool mixed = false;
-    Optional<sema::Declared> found;
+    Optional<sema::Variable> found;
     find_named_return(body, found, mixed);
     if (mixed)
         return {};
-    return variable_or_none(index_of(found));
+    return found;
 }
 
 /* [conv.mem]: a null pointer to data member is -1, not all zero bits */

@@ -2470,7 +2470,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         EntityIndex named = entity_table.find(c, tokens.identifier(m.id));
         held = named;
         if (held)
-            held = member_templates_of(declared_or_none(held));
+            held = index_of(member_templates_of(declared_or_none(held)));
         /* [dcl.meaning]/1: of a defined class, a name it has no member
            template of (none at all, or no template) is no previously
            declared member; one whose declaration was not analysed stays

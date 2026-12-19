@@ -2652,7 +2652,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                 for (sema::Declared d : declared)
                     if (Optional<sema::Function> member = as_function(d))
                         set.append(member.value());
-            OwnedArray<EntityIndex> held;
+            OwnedArray<sema::Declared> held;
             if (!argument_dependent_lookup(name, types, set, {}, held))
                 return not_supported_because(
                     n, "basic.lookup.argdep",
@@ -2706,8 +2706,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             if (!held.empty()) {
                 /* (the other templates and non-template functions ADL found
                    join the first's, the candidates of template_call) */
-                TemplateRef found_template =
-                    function_template_of(declared_or_none(held[0]));
+                TemplateRef found_template = function_template_of(held[0]);
                 if (!found_template)
                     return not_supported_because(
                         n, "basic.lookup.argdep",
@@ -4047,7 +4046,7 @@ AnalysisResult SemanticAnalysis::template_call(
     }
     /* [basic.lookup.argdep]/1: for an unqualified name only */
     OwnedArray<sema::Function> others;
-    OwnedArray<EntityIndex> adl_templates;
+    OwnedArray<sema::Declared> adl_templates;
     Optional<sema::Declared> known_name = {};
     if (!adl_only)
         known_name =
@@ -4065,9 +4064,9 @@ AnalysisResult SemanticAnalysis::template_call(
         function_template_overloads(
             declared_or_none(function_templates[function_template].name),
             group);
-    for (EntityIndex held : adl_templates) {
+    for (sema::Declared held : adl_templates) {
         OwnedArray<TemplateRef> extra;
-        function_template_overloads(declared_or_none(held), extra);
+        function_template_overloads(held, extra);
         for (TemplateRef g : extra) {
             bool present = false;
             for (TemplateRef existing : group)
@@ -4182,8 +4181,8 @@ AnalysisResult SemanticAnalysis::template_call(
        "(possibly overloaded) functions and function templates": the
        functions declared beside a template found there too */
     if (!template_id)
-        for (EntityIndex held : adl_templates)
-            inline_set_functions(declared_of(held), functions);
+        for (sema::Declared held : adl_templates)
+            inline_set_functions(held, functions);
     /* [namespace.udir]/6: those of the other namespaces unqualified lookup
        found */
     if (!template_id)

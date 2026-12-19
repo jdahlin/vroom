@@ -1066,7 +1066,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
             held = x.unknown_entity;
     } else if (x.entity && !x.ambiguous &&
                entity_table[x.entity].details().member_templates)
-        held = declared_or_none(member_templates_of(x.entity));
+        held = member_templates_of(x.entity);
     OwnedArray<TemplateRef> group;
     if (held)
         function_template_overloads(held, group);

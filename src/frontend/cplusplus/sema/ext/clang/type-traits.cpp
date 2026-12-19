@@ -543,11 +543,14 @@ bool SemanticAnalysis::unary_trait(int which, QualifiedType t, int64_t &value)
         if (aggregate) {
             /* [dcl.fct.def.default]/5: user-provided is user-declared and
                not defaulted or deleted on its first declaration */
-            EntityIndex c = type_table[t.unqualified()].entity;
-            EntityIndex d = entity_table[c].details().destructor;
-            answer = !d || entity_table[d].implicit ||
-                     function_of(d).defaulted_as_declared() ||
-                     function_of(d).deleted_as_declared();
+            const Optional<sema::Class> klass =
+                class_or_none(type_table[t.unqualified()].entity);
+            Optional<sema::Function> d;
+            if (klass)
+                d = function_or_none(
+                    entity_table[klass.value()].details().destructor);
+            answer = !d || entity_table[d.value()].implicit ||
+                     d->defaulted_as_declared() || d->deleted_as_declared();
             break;
         }
         if (!destructor)
@@ -1251,7 +1254,7 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
             "__builtin_common_type with too few arguments or a pack among the "
             "first three");
     /* the two templates, by name */
-    std::array<EntityIndex, 2> templates = {0, 0};
+    std::array<Optional<sema::Declared>, 2> templates;
     for (uint32_t i = 0; i < 2; i++) {
         SyntaxElement a = written[i];
         TokenIndex first = first_token(a);
@@ -1265,12 +1268,12 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
                 "a single name");
         LookupResult x =
             lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
-        EntityIndex e = index_of(x.entity);
+        Optional<sema::Declared> e = x.entity;
         if (!e)
-            e = index_of(x.unknown_entity);
-        TemplateRef t = class_template_of(declared_or_none(e));
+            e = x.unknown_entity;
+        TemplateRef t = class_template_of(e);
         if (!t)
-            t = alias_template_of(declared_or_none(e));
+            t = alias_template_of(e);
         if (!t || function_templates[t].is_parameter ||
             function_templates[t].primary)
             return not_supported_because(
@@ -1295,7 +1298,7 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
     }
     CommonFound found = CommonFound::None;
     QualifiedType c;
-    VTRY_SET(r, common_type_of(id, declared_of(templates[0]), types.data(),
+    VTRY_SET(r, common_type_of(id, templates[0].value(), types.data(),
                                types.size(), found, c));
     if (found == CommonFound::None) {
         if (empty.cv())
@@ -1306,7 +1309,7 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
         type = empty.unqualified();
         return AnalysisResult::WellFormed;
     }
-    return template_with_types(id, declared_of(templates[1]), &c, 1, type);
+    return template_with_types(id, templates[1].value(), &c, 1, type);
 }
 
 /*
@@ -1504,20 +1507,21 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
            the mangler, when only the length depends and it is a non-type
            template parameter's name: the template (element 0), the
            element type (1) and the parameter's position (2) */
-        EntityIndex length = {};
+        Optional<sema::Declared> length;
         if (end == first_token(n) + 1 &&
             tokens[first_token(n)].kind == TokenKind::Identifier) {
             LookupResult named = lookup_unqualified(
                 tokens.identifier(first_token(n)), LookupFilter::Any);
-            length = index_of(named.entity);
+            length = named.entity;
             if (!length && !named.ambiguous)
-                length = index_of(named.unknown_entity);
+                length = named.unknown_entity;
         }
         OwnedArray<WrittenBinding> parts;
         if (!function_templates[t].is_parameter &&
             !depends_on_template_parameter(element) && length &&
-            (entity_table[length].kind == Entity::Kind::None ||
-             entity_table[length].kind == Entity::Kind::DependentValue)) {
+            (entity_table[length.value()].kind == Entity::Kind::None ||
+             entity_table[length.value()].kind ==
+                 Entity::Kind::DependentValue)) {
             WrittenBinding part;
             SyntaxRef whole = id;
             part.cast = whole.index().index();
@@ -1530,11 +1534,13 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
             parts.append(part);
             part.type = QualifiedType();
             part.element = 2;
-            if (entity_table[length].kind == Entity::Kind::DependentValue)
-                part.specialization = length;
+            if (entity_table[length.value()].kind ==
+                Entity::Kind::DependentValue)
+                part.specialization = index_of(length);
             else
                 part.pack_position =
-                    static_cast<uint32_t>(entity_table[length].value) + 1;
+                    static_cast<uint32_t>(entity_table[length.value()].value) +
+                    1;
             parts.append(part);
         }
         type = dependent_written_type(id, false, parts);

@@ -164,9 +164,9 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
         arithmetic += arithmetic_or_enumeration(yields.type);
     }
     types.any_arithmetic = arithmetic > 1;
-    for (EntityIndex held : templates)
-        types.any_arithmetic = types.any_arithmetic ||
-                               implicit_conversion_template(declared_of(held));
+    for (sema::Declared held : templates)
+        types.any_arithmetic =
+            types.any_arithmetic || implicit_conversion_template(held);
     return AnalysisResult::WellFormed;
 }
 
@@ -363,11 +363,12 @@ void SemanticAnalysis::binary_builtin_candidates(
                 const struct Type pointee =
                     type_table[type_table[p.unqualified()]
                                    .operand.unqualified()];
-                const EntityIndex of = type_table[member.unqualified()].entity;
+                const Optional<sema::Class> of =
+                    class_or_none(type_table[member.unqualified()].entity);
                 bool ambiguous = false;
-                if (pointee.kind == Type::Kind::ClassType &&
-                    (pointee.entity == of ||
-                     base_step(class_or_none(pointee.entity), class_of(of),
+                if (pointee.kind == Type::Kind::ClassType && of &&
+                    (pointee.entity == of.value().index() ||
+                     base_step(class_or_none(pointee.entity), of.value(),
                                ambiguous)))
                     add_builtin_candidate(p, member, candidates);
             }

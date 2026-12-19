@@ -671,15 +671,15 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         /* [stmt.pre]/4: the condition's variable.  Not last_declared: the
            initializer may have instantiated a class (a deduced one,
            ArrayRef(a, n)) whose members were declared after it */
-        EntityIndex variable = last_declared;
+        sema::Declared variable = declared_of(last_declared);
         if (block_variables.size() > first)
             variable = block_variables[first];
         declaration = declaration_statements(first, first_token(c));
-        const Entity &e = entity_table[variable];
+        const Entity &e = variable.entity();
         m = ExpressionMeaning();
         m.category = ValueCategory::Lvalue;
         m.type = e.type;
-        m.entity = declared_or_none(variable);
+        m.entity = variable;
         m.evaluation = Constness::Unknown;
         const struct Type record = type_table[e.type.unqualified()];
         if (record.kind == Type::Kind::LvalueReference ||

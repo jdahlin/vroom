@@ -3648,7 +3648,7 @@ class SemanticAnalysis
     returned_variable(SemanticIndex return_operand) const;
     Optional<sema::Variable> named_return_variable(SemanticIndex body) const;
     void find_named_return(SemanticIndex statement,
-                           Optional<sema::Declared> &found, bool &mixed) const;
+                           Optional<sema::Variable> &found, bool &mixed) const;
     bool trivial_for_calls(sema::Class c) const;
     bool passable_through_ellipsis(sema::Class c) const;
     bool copy_or_move_available(sema::Class c) const;
@@ -4702,8 +4702,8 @@ class SemanticAnalysis
         uint32_t name, const OwnedArray<QualifiedType> &arguments,
         OwnedArray<sema::Function> &found,
         Optional<sema::Declared> known_declared = {},
-        Optional<OwnedArray<EntityIndex> &> templates = {},
-        Optional<EntityIndex &> held_by = {}) const;
+        Optional<OwnedArray<sema::Declared> &> templates = {},
+        Optional<Optional<sema::Declared> &> held_by = {}) const;
     /* [basic.lookup.argdep]/2: the associated classes and namespaces of
        arguments of these types, with the inline namespaces /2 adds; false
        as associated_with */
@@ -6681,7 +6681,7 @@ class SemanticAnalysis
                                                     PreprocessingOpOrPunc op,
                                                     ExpressionMeaning &m);
     void member_declaring_fields(sema::Class c,
-                                 OwnedArray<EntityIndex> &out) const;
+                                 OwnedArray<sema::Field> &out) const;
     bool gnu_member_trait(int which, sema::Class c, bool &answer);
     bool incomplete_class_trait(int which, QualifiedType t);
     bool selected_equality(sema::Class c, Optional<sema::Declared> &f);
@@ -6700,7 +6700,7 @@ class SemanticAnalysis
     bool layout_compatible(QualifiedType a, QualifiedType b, bool &known);
     AnalysisResult clang_layout_compatible_trait(SyntaxRef n,
                                                  ExpressionMeaning &m);
-    void base_classes_of(sema::Class c, OwnedArray<EntityIndex> &out) const;
+    void base_classes_of(sema::Class c, OwnedArray<sema::Class> &out) const;
     bool
     virtual_assignment_may_be_overridden_implicitly(sema::Class c,
                                                     sema::Function e) const;
@@ -6718,7 +6718,7 @@ class SemanticAnalysis
     enum class Triviality : uint8_t { Trivial, NotTrivial, Unknown };
     Triviality operation_triviality(SemanticIndex node) const;
     bool offsetof_member(sema::Class c, uint32_t name, uint64_t at,
-                         OwnedArray<EntityIndex> &found, uint64_t &offset);
+                         OwnedArray<sema::Declared> &found, uint64_t &offset);
     AnalysisResult gnu_offsetof(SyntaxRef n, ExpressionMeaning &m);
     AnalysisResult clang_bit_cast(SyntaxRef n, ExpressionMeaning &m);
     AnalysisResult gnu_va_arg(SyntaxRef n, ExpressionMeaning &m);
@@ -8326,7 +8326,8 @@ class SemanticAnalysis
        member e found by name stands for: e itself when it is that name,
        the templates overloaded with the functions of e's chain
        (entity::member_templates), 0 if none */
-    EntityIndex member_templates_of(Optional<sema::Declared> e_declared) const;
+    Optional<sema::Declared>
+    member_templates_of(Optional<sema::Declared> e_declared) const;
     /* whether the member function templates the name e stands for are all
        non-static (and there is one) */
     bool
@@ -12669,7 +12670,7 @@ class SemanticAnalysis
     bool scoped_function_set(Optional<sema::Declared> c_declared, TokenIndex at,
                              FunctionSet &out) const;
     /* ... that N::f names, N the identifier at token qualifier */
-    EntityIndex named_scope(sema::Declared e_declared) const;
+    sema::Declared named_scope(sema::Declared e) const;
     bool qualified_function_set(TokenIndex qualifier, TokenIndex at,
                                 FunctionSet &out) const;
     /* ... that A::B::f names: the plain names before it, outermost first */
@@ -12694,8 +12695,9 @@ class SemanticAnalysis
                                      Optional<sema::Class> member_class = {});
     /* the function type FT of the target of a function pointer, function
        reference, pointer to member function or function type */
-    bool function_target(QualifiedType target, QualifiedType &ft,
-                         Optional<EntityIndex &> member_class = {}) const;
+    bool
+    function_target(QualifiedType target, QualifiedType &ft,
+                    Optional<Optional<sema::Class> &> member_class = {}) const;
     /* [over.ics.scs]: the overload set a converted to the parameter */
     ConversionSequence overload_set_sequence(const ExpressionMeaning &a,
                                              QualifiedType parameter);

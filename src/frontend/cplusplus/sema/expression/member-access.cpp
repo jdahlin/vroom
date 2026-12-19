@@ -1147,8 +1147,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             written_id.is(SyntaxKind::SimpleTemplateId,
                           SyntaxKind::TemplateId)) {
             OwnedArray<TemplateRef> group;
-            function_template_overloads(
-                declared_or_none(member_templates_of(e)), group);
+            function_template_overloads(member_templates_of(e), group);
             Optional<sema::Declared> specialization;
             VTRY(sr, member_template_specialization(n, written_id, name, group,
                                                     specialization, true));

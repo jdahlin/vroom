@@ -2139,7 +2139,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
             Optional<sema::Declared> named =
                 member_of.bound(tokens.identifier(m.id));
             if (named)
-                held = declared_or_none(member_templates_of(named));
+                held = member_templates_of(named);
         }
         if (held)
             ft = member_function_template_of(held);

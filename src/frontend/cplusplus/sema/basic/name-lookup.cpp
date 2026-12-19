@@ -1356,8 +1356,8 @@ bool SemanticAnalysis::associated_namespaces(
 bool SemanticAnalysis::argument_dependent_lookup(
     uint32_t name, const OwnedArray<QualifiedType> &arguments,
     OwnedArray<sema::Function> &found, Optional<sema::Declared> known_declared,
-    Optional<OwnedArray<EntityIndex> &> templates,
-    Optional<EntityIndex &> held_by) const
+    Optional<OwnedArray<sema::Declared> &> templates,
+    Optional<Optional<sema::Declared> &> held_by) const
 {
     EntityIndex known = index_of(known_declared);
     OwnedArray<sema::Class> classes;
@@ -1385,7 +1385,7 @@ bool SemanticAnalysis::argument_dependent_lookup(
                candidates too */
             if (!function_template_of(declared_or_none(e))) {
                 if (held_by)
-                    held_by.value() = e;
+                    held_by.value() = declared_or_none(e);
                 /* /4.2: a class, alias or variable template's name is
                    ignored */
                 if (class_template_of(declared_or_none(e)) ||
@@ -1396,15 +1396,15 @@ bool SemanticAnalysis::argument_dependent_lookup(
             }
             if (!templates) {
                 if (held_by)
-                    held_by.value() = e;
+                    held_by.value() = declared_or_none(e);
                 return false;
             }
             bool listed = false;
-            for (EntityIndex other : templates.value())
+            for (sema::Declared other : templates.value())
                 if (other == e)
                     listed = true;
             if (!listed)
-                templates.value().append(e);
+                templates.value().append(declared_of(e));
             continue;
         }
         if (declared_of(e).entity().kind != Entity::Kind::Function)

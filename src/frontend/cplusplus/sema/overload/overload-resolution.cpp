@@ -567,9 +567,10 @@ void SemanticAnalysis::overload_set(Optional<sema::Function> e,
            the function at the end of the chain, which is the one defined
            (V8's TracedReference<T>::Reset() chose a copy: a symbol nothing
            defined, called at address 0) */
-        EntityIndex current = overload;
+        sema::Declared current = overload;
         while (entity_table[current].details().using_shadow_of)
-            current = entity_table[current].details().using_shadow_of;
+            current =
+                declared_of(entity_table[current].details().using_shadow_of);
         bool seen = false;
         for (sema::Function other : out)
             if (other == current)
@@ -991,15 +992,15 @@ AnalysisResult SemanticAnalysis::ranked_function(
            user-defined conversion: clang does not take that one,
            pr28050) */
         auto converting_copy = [&](size_t f) {
-            EntityIndex k = index_of(candidates[f].function);
+            const Optional<sema::Function> k = candidates[f].function;
             /* (slot 0 is the object's: the source is the first argument) */
             if (!k || width < 2 ||
                 at_best(f, 1).kind != Sequence::Form::UserDefined)
                 return false;
-            return entity_table[k].special ==
+            return entity_table[k.value()].special ==
                        Entity::SpecialMember::Constructor &&
                    copy_or_move_constructor(
-                       entity_table[k].enclosing.to_class(), function_of(k));
+                       entity_table[k.value()].enclosing.to_class(), k.value());
         };
         if (writing1 != writing2 && !cxx03 && !converting_copy(f1) &&
             !converting_copy(f2))
@@ -1432,7 +1433,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
         bool member_against_free = false;
         if (candidates[w].function && candidates[i].function) {
             auto member = [&](size_t k) {
-                EntityIndex in = entity_table[candidates[k].function].enclosing;
+                sema::Scope in = entity_table[candidates[k].function].enclosing;
                 return entity_table[in].kind == Entity::Kind::ClassType;
             };
             member_against_free =

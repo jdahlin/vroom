@@ -209,9 +209,9 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
        protected one is named from the function, even when copy elision
        leaves it uncalled */
     if (is_class_type(returns)) {
-        EntityIndex record = type_table[returns.unqualified()].entity;
-        if (is_class_entity(record) && require_complete(returns) &&
-            destructor_inaccessible(class_of(record)))
+        const Optional<sema::Class> record = class_or_none(returns);
+        if (record && require_complete(returns) &&
+            destructor_inaccessible(record.value()))
             return ill_formed(n,
                               "the destructor for the returned object is "
                               "potentially invoked and it is private or "
@@ -398,10 +398,10 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
     if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
         ConversionSequence first =
             implicit_conversion_sequence(rvalue, returns, true);
-        EntityIndex f = first.function;
+        const Optional<sema::Function> f = function_or_none(first.function);
         if (first.kind == ConversionSequence::Form::UserDefined && f &&
-            entity_table[f].conversion_function) {
-            if (entity_table[f].member_ref != RefQualifier::None)
+            f.value().entity().conversion_function) {
+            if (f.value().entity().member_ref != RefQualifier::None)
                 m = rvalue;
             return AnalysisResult::WellFormed;
         }
@@ -423,9 +423,8 @@ bool SemanticAnalysis::base_class_of(QualifiedType base, QualifiedType derived)
 bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,
                                             QualifiedType from)
 {
-    const EntityIndex c = type_table[result.unqualified()].entity;
     bool lvalue = false;
-    for (sema::Function k : constructors_of(class_of(c))) {
+    for (sema::Function k : constructors_of(class_of(result))) {
         const sema::FunctionType f = signature(k);
         if (!f.parameter_count())
             continue;
@@ -459,19 +458,20 @@ SemanticAnalysis::implicitly_movable(SyntaxElement operand)
     if (!named.is_token() ||
         tokens[named.token()].kind != TokenKind::Identifier)
         return {};
-    EntityIndex e = lookup(tokens.identifier(named.token()));
-    if (!e || !entity_table[e].automatic)
+    const Optional<sema::Declared> e =
+        declared_or_none(lookup(tokens.identifier(named.token())));
+    if (!e || !e.value().entity().automatic)
         return {};
     /* [class.copy.elision]/3: the variable must be declared in the
        innermost function or lambda. A captured local belongs to the
        enclosing function. */
-    sema::Scope owner = scope_at(entity_table[e].enclosing);
+    sema::Scope owner = scope_at(e.value().entity().enclosing);
     while (!owner.is_global() &&
            entity_table[owner].kind != Entity::Kind::Function)
         owner = entity_table[owner].enclosing;
     if (owner != index_of(function_state.function))
         return {};
-    QualifiedType t = entity_table[e].type;
+    QualifiedType t = e.value().entity().type;
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind == Type::Kind::LvalueReference)
         return {};
@@ -479,7 +479,7 @@ SemanticAnalysis::implicitly_movable(SyntaxElement operand)
         t = k.operand;
     if (t.cv().has(cv_volatile))
         return {};
-    return variable_or_none(e);
+    return variable_or_none(index_of(e));
 }
 
 } // namespace cplusplus
