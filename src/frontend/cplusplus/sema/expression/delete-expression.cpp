@@ -179,8 +179,9 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     /* the operand's value, which the destructor and the deallocation
        function are given; /11 (a note): "Any cv-qualifiers in the type of
        the deleted object are ignored when forming this argument." */
-    QualifiedType unqualified =
-        QualifiedType::make(object_type.unqualified(), cv_none);
+    /* (an array's are its element's, [basic.type.qualifier]/3) */
+    QualifiedType unqualified = remove_cv(
+        object_type, cv_const | cv_volatile | cv_restrict | cv_unaligned);
     ExpressionMeaning deleted;
     deleted.type =
         QualifiedType::make(type_table.pointer_to(unqualified), cv_none);
