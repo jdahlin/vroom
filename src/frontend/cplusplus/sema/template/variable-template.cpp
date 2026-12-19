@@ -624,7 +624,7 @@ AnalysisResult SemanticAnalysis::define_variable_instantiation(
     uint32_t pattern = 0;
     if (partial)
         pattern = instantiations.at_index(index).pattern;
-    sema::Scope scope = scope_at(instantiations.at_index(index).scope);
+    sema::Scope scope = instantiations.at_index(index).scope.value();
     InstantiationContext context;
     enter_instantiation(context, scope, definition.declaration);
     template_member_scope = scope;

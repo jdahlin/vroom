@@ -60,7 +60,7 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
         while (!is_namespace(declared_or_none(around)))
             around = entity_table[around].enclosing;
         if (id && id.is_identifier()) {
-            head.scope = around;
+            head.scope = scope_at(around);
             head.name = tokens.identifier(id.token());
         }
     }

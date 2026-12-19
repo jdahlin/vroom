@@ -1144,7 +1144,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     record.scope = new_block_scope(scope);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(ft.first_parameter, count)))
-        bind_template_argument(scope_at(record.scope), parameter.value(),
+        bind_template_argument(record.scope.value(), parameter.value(),
                                arguments[i]);
     if (ft.declarator_first_parameter) {
         for (uint32_t i = 0; i < count; i++) {
@@ -1154,7 +1154,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
             Optional<sema::Declared> new_p =
                 template_parameter_entities[ft.first_parameter + i];
             if (entity_table[old_p].name != entity_table[new_p].name)
-                bind_template_argument(scope_at(record.scope), old_p.value(),
+                bind_template_argument(record.scope.value(), old_p.value(),
                                        arguments[i]);
         }
         /* the declaration's text sees its own names alone */
@@ -1181,7 +1181,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
         }
         for (uint32_t i = 0; i < oof.parameter_count; i++)
             bind_template_argument(
-                scope_at(record.scope),
+                record.scope.value(),
                 declared_of(index_of(
                     template_parameter_entities[ft.outer_first_parameter + i])),
                 template_arguments[first + i]);

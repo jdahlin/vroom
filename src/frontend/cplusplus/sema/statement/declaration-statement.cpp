@@ -31,8 +31,8 @@ bool SemanticAnalysis::in_scope(JumpPoint variable, JumpPoint at) const
 {
     if (variable.at >= at.at)
         return false;
-    for (EntityIndex s = at.scope;; s = entity_table[s].enclosing) {
-        if (s == variable.scope)
+    for (EntityIndex s = index_of(at.scope);; s = entity_table[s].enclosing) {
+        if (s == index_of(variable.scope))
             return true;
         if (!s)
             return false;

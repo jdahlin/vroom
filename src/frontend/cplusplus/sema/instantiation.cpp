@@ -99,7 +99,7 @@ SemanticAnalysis::instantiate(SyntaxRef at, sema::TemplateName template_entity,
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
         size_t expressions_before = expressions.size();
         size_t uses_before = name_uses.size();
-        current_scope = scope_at(instantiations.at_index(index).scope);
+        current_scope = instantiations.at_index(index).scope.value();
         if (instantiations.at_index(index).declaration_scope)
             current_scope = scope_at(
                 index_of(instantiations.at_index(index).declaration_scope));
@@ -594,7 +594,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     uint32_t dependent_before = dependent_errors;
     uint32_t independent_before = independent_errors;
     uint32_t deleted_before = deleted_references;
-    enter_instantiation(context, scope_at(instantiations.at_index(index).scope),
+    enter_instantiation(context, instantiations.at_index(index).scope.value(),
                         ft.declaration);
     expanding = false;
     instantiating = index + 1;
@@ -613,7 +613,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
              declared_or_none(entity_table[template_entity].enclosing)) &&
          ft.definition.is(SyntaxKind::FunctionDefinition) &&
          out_of_class_nested(ft.definition)))
-        template_member_scope = instantiations.at_index(index).scope;
+        template_member_scope = instantiations.at_index(index).scope.value();
     AnalysisResult r = AnalysisResult::WellFormed;
     if (entity_table[template_entity].special ==
         Entity::SpecialMember::Constructor) {
