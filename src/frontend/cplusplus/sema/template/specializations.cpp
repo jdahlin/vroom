@@ -1162,7 +1162,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
         record.declaration_scope = new_block_scope(scope);
         for (uint32_t i = 0; i < count; i++)
             bind_template_argument(
-                scope_at(record.declaration_scope),
+                scope_at(index_of(record.declaration_scope)),
                 template_parameter_entities[ft.declarator_first_parameter - 1 +
                                             i]
                     .value(),

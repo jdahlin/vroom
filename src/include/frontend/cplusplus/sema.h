@@ -5113,7 +5113,7 @@ class SemanticAnalysis
                                               QualifiedType type) const;
     /* [basic.scope.hiding]/2: the class or enumeration of the scope that
        the variable or function declare() declares now hides, 0 if none */
-    EntityIndex declaration_hides = 0;
+    Optional<sema::Declared> declaration_hides;
     /* [basic.scope.pdecl]/1: "The point of declaration for a name is
        immediately after its complete declarator": the declarator (an
        array's bound) may have used the name for an entity of an enclosing
@@ -5152,7 +5152,7 @@ class SemanticAnalysis
     bool declarator_constinit = false;
     /* the declarator being declared is constexpr or constinit */
     bool declarator_constant = false;
-    EntityIndex qualified_scope = 0;
+    Optional<sema::Scope> qualified_scope;
     /* whether the type is, or is made of, a class or enumeration whose
        name has no external linkage; with arguments, a class template
        specialization of the weakest linkage of its template arguments
@@ -9113,7 +9113,7 @@ class SemanticAnalysis
            template parameters ([temp.local]/1), a name of the definition
            (a member template's T beside the class's T) is not one the
            declaration's text sees; 0 where scope serves both */
-        EntityIndex declaration_scope = 0;
+        Optional<sema::Scope> declaration_scope;
         bool defined = false, pending = false, defining = false;
         /* (its definition waited after a use: [expr.const]/18's
            escalation found then is too late for the uses before) */

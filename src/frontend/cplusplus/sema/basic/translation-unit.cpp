@@ -744,7 +744,7 @@ AnalysisResult SemanticAnalysis::find_prior_declaration(
                                        "a typedef declarator cannot be "
                                        "qualified",
                                        "dcl.meaning");
-        scope = scope_at(qualified_scope);
+        scope = scope_at(index_of(qualified_scope));
         /* [namespace.memdef]/2: "Members of a named namespace can also be
            defined outside that namespace by explicit qualification of the
            name being defined, provided that the entity being defined was
@@ -1162,7 +1162,7 @@ AnalysisResult SemanticAnalysis::declare(
         hides = index_of(prior);
         prior = {};
     }
-    declaration_hides = hides;
+    declaration_hides = declared_or_none(hides);
     bool block = !scope.namespace_scope();
     if (block) {
         /* [dcl.inline]/4: "The inline specifier shall not appear on a block
@@ -2104,7 +2104,7 @@ AnalysisResult SemanticAnalysis::declare_local(
     Optional<sema::Declared> prior =
         declared_or_none(scope_at(scope).bound(name));
     /* the class or enumeration of the block the name hides (declare) */
-    EntityIndex hides = declaration_hides;
+    EntityIndex hides = index_of(declaration_hides);
     if (hides)
         prior = {};
     if (prior) {
