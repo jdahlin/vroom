@@ -1204,6 +1204,13 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
                void (*)(long) against long (*)(long), boost's
                bind<void>(f_1, _1); only plain types and parameters, a
                non-deduced context is another matter) */
+            /* (a template-id return type against a scalar one: arg<I> (*)()
+               against void (*)(), boost's ref_compare) */
+            const Type::Kind ark = table[af.operand.unqualified()].kind;
+            if (table[pf.operand.unqualified()].kind == Type::Kind::Dependent &&
+                (ark == Type::Kind::Fundamental ||
+                 ark == Type::Kind::Enumeration))
+                return false;
             if (!pack && !pf.variadic && !af.variadic) {
                 bool plain = true;
                 OwnedArray<QualifiedType> parts;
