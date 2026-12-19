@@ -390,7 +390,7 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
        the specialization names it) */
     if (!t.cv() && r.kind == Type::Kind::TemplateParameter)
         for (const auto &o : analysis.outer_parameters)
-            if (o.stand_in == r.entity) {
+            if (analysis.index_of(o.stand_in) == r.entity) {
                 ScopedValue<EntityIndex> unleveled(leveled_template, 0);
                 return type(analysis.entity_table[o.parameter].type);
             }

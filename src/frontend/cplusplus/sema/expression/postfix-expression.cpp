@@ -2841,7 +2841,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             overload_set(function_or_none(e), found_by_adl);
         qualified_callee_functions.clear();
     }
-    if (EntityIndex held = member_template_name) {
+    if (EntityIndex held = index_of(member_template_name)) {
         member_template_name = {};
         if (r != AnalysisResult::WellFormed)
             return r;

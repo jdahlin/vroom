@@ -1119,7 +1119,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
            deduces their arguments (member_template_call), with the
            functions of the name ([temp.mem]/2) */
         if (name == callee && member_templates_of(declared_or_none(e))) {
-            member_template_name = e;
+            member_template_name = declared_or_none(e);
             member_template_object = m;
             member_template_through = 0;
             if (qual_class)
