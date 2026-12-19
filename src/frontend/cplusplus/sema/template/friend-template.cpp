@@ -598,8 +598,8 @@ SemanticAnalysis::redeclared_member_function(SyntaxElement inner, sema::Class s)
         return s.destructor();
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
-        return function_or_none(overload_of_type(
-            declared_or_none(own_conversion_functions(s)), type, cv, ref));
+        return function_or_none(
+            overload_of_type(own_conversion_functions(s), type, cv, ref));
     EntityIndex member = {};
     if (no_type)
         return function_or_none(index_of(constructor_with_parameters(s, type)));

@@ -12316,7 +12316,7 @@ class SemanticAnalysis
                                        OwnedArray<ExpressionMeaning> &operands);
     /* the first conversion function class c itself declares (the others
        follow by next_overload), 0 if none */
-    EntityIndex own_conversion_functions(sema::Class c) const;
+    Optional<sema::Declared> own_conversion_functions(sema::Class c) const;
     bool friend_conversion_known(Optional<sema::Class> k) const;
     bool conversion_ignores_value_category(sema::Class c) const;
     /* [class.conv.fct]/4, [over.match.conv]/1: the conversion functions of

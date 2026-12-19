@@ -4918,9 +4918,8 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         /* [class.conv.fct]: the conversion function of the declared type
            and cv-qualifiers (its cv-qualifier-seq is const here, unlike a
            constructor's or destructor's) */
-        e = overload_of_type(
-            declared_or_none(own_conversion_functions(c.to_class())), type,
-            function_cv, function_ref);
+        e = overload_of_type(own_conversion_functions(c.to_class()), type,
+                             function_cv, function_ref);
     } else if (tokens.identifier(m.id) != entity_table[c].name) {
         /* [class.ctor]/1, [class.dtor]/1: a constructor's declarator-id
            and the name after a destructor's ~ is the injected-class-name:

@@ -584,9 +584,8 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 EntityIndex match = {};
                 if (m.conversion_function) {
                     match = overload_of_type(
-                        declared_or_none(
-                            own_conversion_functions(m.qualifier.to_class())),
-                        type, cv, ref);
+                        own_conversion_functions(m.qualifier.to_class()), type,
+                        cv, ref);
                 } else {
                     /* [over.oper]/1: an operator function is entered under
                        its operator's name, the definition's tokens give it */
@@ -3343,7 +3342,7 @@ EntityIndex SemanticAnalysis::explicit_instantiation_target(
         name = operator_name(m.implemented);
     f = entity_table.find(m.qualifier, name);
     if (m.conversion_function)
-        f = own_conversion_functions(m.qualifier.to_class());
+        f = index_of(own_conversion_functions(m.qualifier.to_class()));
     if (variable) {
         if (f && entity_table[f].kind == Entity::Kind::Variable &&
             entity_table[f].type == type)

@@ -1597,7 +1597,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         if (home) {
             EntityIndex mf;
             if (conversion_function_id_of(o.definition))
-                mf = own_conversion_functions(home.value());
+                mf = index_of(own_conversion_functions(home.value()));
             else if (function_name)
                 mf = entity_table.find(index_of(home),
                                        tokens.identifier(function_name));

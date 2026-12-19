@@ -963,7 +963,7 @@ AnalysisResult SemanticAnalysis::reference_by_conversion_function(
     bool const_lvalue = target.kind == Type::Kind::LvalueReference &&
                         referenced.cv() == cv_const;
     if (!const_lvalue) {
-        EntityIndex f = own_conversion_functions(source);
+        Optional<sema::Declared> f = own_conversion_functions(source);
         if (f && entity_table[f].details().next_overload)
             return not_supported_because(
                 at, "over.match.ref",

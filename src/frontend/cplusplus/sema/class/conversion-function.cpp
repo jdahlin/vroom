@@ -254,9 +254,10 @@ SyntaxRef SemanticAnalysis::conversion_function_id_of(SyntaxRef n) const
     return id;
 }
 
-EntityIndex SemanticAnalysis::own_conversion_functions(sema::Class c) const
+Optional<sema::Declared>
+SemanticAnalysis::own_conversion_functions(sema::Class c) const
 {
-    return entity_table.find(c, conversion_function_name());
+    return c.scope().bound(conversion_function_name());
 }
 
 Optional<sema::Function>
@@ -286,7 +287,7 @@ bool SemanticAnalysis::conversion_ignores_value_category(sema::Class c) const
         if (!conversion_ignores_value_category(base.cls()))
             return false;
     return std::ranges::none_of(
-        overloads_of(own_conversion_functions(c)), [&](EntityIndex f) {
+        overloads_of(own_conversion_functions(c)), [&](sema::Declared f) {
             return entity_table[f].member_ref != RefQualifier::None;
         });
 }
