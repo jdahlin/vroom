@@ -1111,7 +1111,7 @@ static bool pretty_function(SemanticAnalysis &a, sema::Function f,
          (x.instantiation &&
           a.index_of(a.specialized_template(f)) ==
               a.entity_table[closure].details().call_operator));
-    if (trailing && lambda_call && !function_templated)
+    if (trailing && lambda_call)
         trailing = false;
     /* (a function template's specialization prints the trailing type as
        written, from the template: typename std::enable_if<C, bool>::type; not
