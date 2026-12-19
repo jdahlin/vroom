@@ -53,7 +53,7 @@ static void qualifier_form(SyntaxRef nested, char (&out)[16])
    not using the template<> syntax": the explicit specialization that the
    nested-name-specifier of a member template's definition, t, names, or 0.
    A specifier that uses a name of t's template-head names no such class */
-EntityIndex
+Optional<sema::Class>
 SemanticAnalysis::explicit_specialization_nominated(TemplateDeclaration t,
                                                     SyntaxRef nested)
 {
@@ -71,7 +71,7 @@ SemanticAnalysis::explicit_specialization_nominated(TemplateDeclaration t,
     Optional<sema::Class> c = plain_class_nominated(nested);
     if (!c || !is_explicit_specialization(c.value()))
         return {};
-    return c.value();
+    return c;
 }
 
 /*
@@ -93,9 +93,9 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                may be defined outside of the class template definition in
                which it is declared." */
             if (SyntaxRef nested = out_of_class_nested(f))
-                if (EntityIndex c =
+                if (Optional<sema::Class> c =
                         explicit_specialization_nominated(t, nested))
-                    return define_plain_member_template(t, f, class_of(c));
+                    return define_plain_member_template(t, f, c.value());
             /* [class.dtor]/1: "a nested-name-specifier followed by ~ and
                a class-name that names the same class as the
                nested-name-specifier" (clang: "expected the class name
