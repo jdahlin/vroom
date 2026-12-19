@@ -963,15 +963,15 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 function_templates[TemplateRef::from_number(record.pattern)];
             for (auto [i, argument] : enumerate(template_arguments.run(
                      record.first_deduced, ps.parameter_count)))
-                bind_template_argument(
-                    scope_at(c), declared_of(template_parameters_of(ps)[i]),
-                    argument);
+                bind_template_argument(scope_at(c),
+                                       template_parameters_of(ps)[i].value(),
+                                       argument);
         } else {
             for (auto [i, argument] : enumerate(template_arguments.run(
                      record.first_argument, ft.parameter_count)))
-                bind_template_argument(
-                    scope_at(c), declared_of(template_parameters_of(ft)[i]),
-                    argument);
+                bind_template_argument(scope_at(c),
+                                       template_parameters_of(ft)[i].value(),
+                                       argument);
         }
     } else if (!unnamed) {
         id = head_name;

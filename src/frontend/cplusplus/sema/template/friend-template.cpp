@@ -507,7 +507,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, sema::Class s)
         outer = s;
     const sema::ScopeDeclaration scope = new_block_scope(outer);
     for (uint32_t i = 0; i < f.parameter_count; i++)
-        bind_template_argument(scope, declared_of(template_parameters_of(f)[i]),
+        bind_template_argument(scope, template_parameters_of(f)[i].value(),
                                deduced[i]);
     size_t issued = diagnostics.messages.size();
     size_t refused = unsupported.size();

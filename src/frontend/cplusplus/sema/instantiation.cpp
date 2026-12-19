@@ -2436,7 +2436,7 @@ void SemanticAnalysis::bind_specialization_parameters(sema::Scope e,
     const InstantiationRecord x = instantiations.at_index(index);
     for (uint32_t i = 0; i < ft.parameter_count && i < x.argument_count; i++)
         bind_template_argument(
-            e, declared_of(template_parameter_entities[ft.first_parameter + i]),
+            e, template_parameter_entities[ft.first_parameter + i].value(),
             template_arguments[x.first_argument + i]);
 }
 
@@ -2517,7 +2517,7 @@ AnalysisResult SemanticAnalysis::declare_specialization(
         entity_table.set(entity_table[e], &EntityDetails::enable_if,
                          ft.enable_if);
     entity_table[e].abi_tag = ft.abi_tag;
-    for (EntityIndex parameter : template_parameters_of(ft)) {
+    for (Optional<sema::Declared> parameter : template_parameters_of(ft)) {
         uint32_t name = entity_table[parameter].name;
         entity_table.bind(e, name, entity_table.find(current_scope, name));
     }

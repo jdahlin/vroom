@@ -1437,7 +1437,7 @@ SemanticAnalysis::aggregate_candidate(SyntaxRef n, TemplateRef ct,
         return AggregateDeduction::Unknown;
     for (uint32_t i = 0; i < record.parameter_count; i++) {
         if (template_parameter_entity_is_pack(
-                declared_of(template_parameters_of(record)[i])))
+                template_parameters_of(record)[i].value()))
             return AggregateDeduction::Unknown;
         state.values.append(TemplateArgument());
         state.set.append(false);
@@ -1973,10 +1973,12 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         OwnedArray<ParameterMeaning> saved_params =
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
         const sema::ScopeDeclaration param_scope = new_block_scope(outer_scope);
-        for (EntityIndex parameter : template_parameters_of(ct_rec)) {
-            EntityIndex pe = parameter;
+        for (Optional<sema::Declared> parameter :
+             template_parameters_of(ct_rec)) {
+            Optional<sema::Declared> pe = parameter;
             if (entity_table[pe].name)
-                entity_table.bind(param_scope, entity_table[pe].name, pe);
+                entity_table.bind(param_scope, entity_table[pe].name,
+                                  index_of(pe));
         }
         /* [class.pre]/2: the injected-class-name, the class's own
            specialization, in a constructor's parameters (libc++'s
@@ -1985,11 +1987,13 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         if (class_name) {
             OwnedArray<TemplateArgument> own;
             bool types_only = true;
-            for (EntityIndex parameter : template_parameters_of(ct_rec)) {
+            for (Optional<sema::Declared> parameter :
+                 template_parameters_of(ct_rec)) {
                 const struct Type &pt =
                     type_table[entity_table[parameter].type.unqualified()];
                 if (pt.kind != Type::Kind::TemplateParameter ||
-                    template_parameter_entity_is_pack(declared_of(parameter)))
+                    template_parameter_entity_is_pack(
+                        declared_of(index_of(parameter))))
                     types_only = false;
                 TemplateArgument a;
                 a.type = entity_table[parameter].type;
@@ -3771,7 +3775,7 @@ AnalysisResult SemanticAnalysis::template_candidates(
                         failed = true;
                         break;
                     }
-                    EntityIndex p = template_parameter_entities
+                    Optional<sema::Declared> p = template_parameter_entities
                         [function_templates[g].first_parameter + position];
                     bool type_parameter =
                         entity_table[p].kind == Entity::Kind::TypedefName;

@@ -198,7 +198,7 @@ SemanticAnalysis::template_parameter_kind(sema::TemplateName t, uint32_t i,
     uint32_t index =
         function_templates[entity_table[t].template_record].first_parameter + i;
     pack = template_parameter_is_pack(index);
-    EntityIndex e = template_parameter_entities[index];
+    Optional<sema::Declared> e = template_parameter_entities[index];
     value_type = QualifiedType();
     if (entity_table[e].kind == Entity::Kind::TypedefName)
         return TemplateParameterFormKind::Type;
@@ -213,7 +213,7 @@ bool SemanticAnalysis::template_argument_declaration(
     Optional<sema::Declared> &declared) const
 {
     declared = {};
-    EntityIndex parameter = template_parameter_entities
+    Optional<sema::Declared> parameter = template_parameter_entities
         [function_templates[entity_table[t].template_record].first_parameter +
          i];
     const Entity &p = entity_table[parameter];
@@ -221,14 +221,14 @@ bool SemanticAnalysis::template_argument_declaration(
     if (p.kind != Entity::Kind::TemplateEntity || !p.template_record ||
         a.kind != Entity::Kind::TemplateEntity || !a.template_record)
         return false;
-    uint32_t count = template_parameter_count(parameter);
+    uint32_t count = template_parameter_count(index_of(parameter));
     bool same = count == template_parameter_count(named);
     bool types_only = true;
     for (uint32_t k = 0; k < count; k++) {
         bool pack = false;
         QualifiedType value_type;
         TemplateParameterFormKind kind = template_parameter_kind(
-            template_name_of(parameter), k, pack, value_type);
+            template_name_of(index_of(parameter)), k, pack, value_type);
         types_only = types_only && kind == TemplateParameterFormKind::Type;
         if (!same || k >= template_parameter_count(named))
             continue;
@@ -245,7 +245,7 @@ bool SemanticAnalysis::template_argument_declaration(
         return true;
     if (!types_only)
         return false;
-    declared = declared_or_none(parameter);
+    declared = declared_or_none(index_of(parameter));
     return true;
 }
 

@@ -209,7 +209,8 @@ AnalysisResult SemanticAnalysis::index_argument(SyntaxRef n,
     if (!ft.parameter_count)
         return not_supported_because(n, "dcl.struct.bind",
                                      "a std trait template with no parameters");
-    EntityIndex p = template_parameter_entities[ft.first_parameter];
+    Optional<sema::Declared> p =
+        template_parameter_entities[ft.first_parameter];
     const Entity &x = entity_table[p];
     if (x.kind == Entity::Kind::TypedefName ||
         x.kind == Entity::Kind::TemplateEntity ||

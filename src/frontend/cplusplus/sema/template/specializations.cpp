@@ -1144,27 +1144,28 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     record.scope = new_block_scope(scope);
     for (auto [i, parameter] :
          enumerate(template_parameter_entities.run(ft.first_parameter, count)))
-        bind_template_argument(scope_at(record.scope), declared_of(parameter),
-                               arguments[i]);
+        bind_template_argument(scope_at(record.scope),
+                               declared_of(index_of(parameter)), arguments[i]);
     if (ft.declarator_first_parameter) {
         for (uint32_t i = 0; i < count; i++) {
-            EntityIndex old_p =
+            Optional<sema::Declared> old_p =
                 template_parameter_entities[ft.declarator_first_parameter - 1 +
                                             i];
-            EntityIndex new_p =
+            Optional<sema::Declared> new_p =
                 template_parameter_entities[ft.first_parameter + i];
             if (entity_table[old_p].name != entity_table[new_p].name)
                 bind_template_argument(scope_at(record.scope),
-                                       declared_of(old_p), arguments[i]);
+                                       declared_of(index_of(old_p)),
+                                       arguments[i]);
         }
         /* the declaration's text sees its own names alone */
         record.declaration_scope = new_block_scope(scope);
         for (uint32_t i = 0; i < count; i++)
             bind_template_argument(
                 scope_at(record.declaration_scope),
-                declared_of(
-                    template_parameter_entities[ft.declarator_first_parameter -
-                                                1 + i]),
+                template_parameter_entities[ft.declarator_first_parameter - 1 +
+                                            i]
+                    .value(),
                 arguments[i]);
     }
     if (ft.outer_instantiation) {
@@ -1182,8 +1183,8 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
         for (uint32_t i = 0; i < oof.parameter_count; i++)
             bind_template_argument(
                 scope_at(record.scope),
-                declared_of(
-                    template_parameter_entities[ft.outer_first_parameter + i]),
+                declared_of(index_of(
+                    template_parameter_entities[ft.outer_first_parameter + i])),
                 template_arguments[first + i]);
     }
     auto index = instantiations.size();

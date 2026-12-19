@@ -81,7 +81,7 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
         index = function_templates.size();
         for (auto &parameter :
              template_parameter_entities.run(first, parameters.size())) {
-            EntityIndex e = parameter;
+            Optional<sema::Declared> e = parameter;
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }
@@ -396,7 +396,7 @@ bool SemanticAnalysis::kept_alias_argument(const KeptAliasArguments &k,
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t name = tokens.identifier(t);
-        for (EntityIndex parameter : template_parameters_of(k))
+        for (Optional<sema::Declared> parameter : template_parameters_of(k))
             if (entity_table[parameter].name == name)
                 return true;
     }
@@ -494,7 +494,8 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                  pack_arguments.run(a.value, a.count)) {
                 if (x.count != UINT32_MAX)
                     continue;
-                EntityIndex parameter = template_parameters_of(ft)[i];
+                Optional<sema::Declared> parameter =
+                    template_parameters_of(ft)[i];
                 bool same_non_type =
                     entity_table[x.template_entity].kind ==
                         Entity::Kind::None &&
