@@ -1675,7 +1675,7 @@ AnalysisResult SemanticAnalysis::matching_pattern(
                             .kind == Entity::Kind::DependentMember &&
                     mentions_template_parameter(a.type, parameter))
                     in_nondeduced = true;
-            if (partial_count > 1 || (!direct && in_nondeduced))
+            if (in_nondeduced && (partial_count > 1 || !direct))
                 matching_substituted = false;
         }
         for (uint32_t i = 0; i < count && match; i++) {
