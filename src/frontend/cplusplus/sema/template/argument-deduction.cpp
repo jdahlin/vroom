@@ -1255,6 +1255,12 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
             table[pr.operand.unqualified()].kind ==
                 Type::Kind::TemplateParameter)
             return false;
+        /* (a pointer to a class or function does not convert to a pointer
+           to an array: first_scalar(T (*)[N]) against a class pointer) */
+        if ((k == Type::Kind::ClassType || k == Type::Kind::Function) &&
+            pr.kind == Type::Kind::Pointer &&
+            table[pr.operand.unqualified()].kind == Type::Kind::Array)
+            return false;
         if (k == Type::Kind::ClassType || k == Type::Kind::Function ||
             k == Type::Kind::Dependent)
             return pr.kind == Type::Kind::Pointer ||
