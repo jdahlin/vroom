@@ -591,7 +591,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
        template, whose current scope binds that definition's template
        parameters: the class's members are found */
     bool inside = false;
-    for (EntityIndex k = current_scope; k && !inside;
+    for (sema::Scope k = current_scope; !k.is_global() && !inside;
          k = entity_table[k].enclosing)
         inside = k == scope_of(defining_class);
     if (member && defining_class && !inside &&

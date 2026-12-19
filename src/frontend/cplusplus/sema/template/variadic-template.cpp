@@ -343,8 +343,8 @@ Optional<sema::Pack> SemanticAnalysis::find_pack(uint32_t name) const
     /* (a member class template's specialization, defined in its enclosing
        class's scope: the specialization's own scope holds its parameters'
        packs, as lookup_unqualified) */
-    for (EntityIndex s = scope_of(defining_class);
-         s && !is_namespace(declared_or_none(start));
+    for (sema::Scope s = scope_of(defining_class);
+         !s.is_global() && !is_namespace(declared_or_none(start));
          s = entity_table[s].enclosing)
         if (entity_table[s].enclosing == start) {
             start = scope_of(defining_class);

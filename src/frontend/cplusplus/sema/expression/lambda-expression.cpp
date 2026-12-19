@@ -287,12 +287,12 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         !current_lambda() &&
         entity_table[entity_table[default_argument_function.value()].enclosing]
                 .kind == Entity::Kind::ClassType) {
-        EntityIndex outermost = current_scope;
-        while (outermost &&
+        sema::Scope outermost = current_scope;
+        while (!outermost.is_global() &&
                entity_table[outermost].kind == Entity::Kind::BlockScope)
             outermost = entity_table[outermost].enclosing;
         in_default_call =
-            outermost &&
+            !outermost.is_global() &&
             outermost ==
                 entity_table[default_argument_function.value()].enclosing;
     }
