@@ -9588,7 +9588,7 @@ class SemanticAnalysis
        be ill-formed ([class.ctor]/7 there), with its class-specifier: the
        error is the class's, where the constructor is used */
     struct Cxx03IllFormedDefault {
-        EntityIndex entity;
+        sema::Class entity;
         SyntaxRef specifier;
         bool reported = false;
     };
