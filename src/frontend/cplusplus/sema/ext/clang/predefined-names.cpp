@@ -1070,7 +1070,7 @@ static bool pretty_function(SemanticAnalysis &a, sema::Function f,
        -> decltype(42)); of a template's specialization or a member of a
        class template's, which may name the parameters, not followed */
     bool templated = false, function_templated = false;
-    for (EntityIndex e = f; e; e = a.entity_table[e].enclosing)
+    for (sema::Scope e = a.scope_at(f); !e.is_global(); e = e.parent())
         if (a.entity_table[e].instantiation &&
             (a.entity_table[e].kind == Entity::Kind::ClassType ||
              a.entity_table[e].kind == Entity::Kind::Function)) {
