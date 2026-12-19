@@ -37,7 +37,7 @@ void SemanticAnalysis::function_candidates(
     OwnedArray<OverloadCandidate> &candidates,
     Optional<OwnedArray<uint32_t> &> first_arguments) const
 {
-    for (EntityIndex f : functions) {
+    for (sema::Function f : functions) {
         OverloadCandidate c;
         c.function = f;
         c.type = entity_table[f].type;
@@ -157,7 +157,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     size_t use = latest_use(callee_at);
     const NameUse *uses = name_uses.data();
     if (use < use_count)
-        for (EntityIndex e : set)
+        for (sema::Function e : set)
             if (index_of(uses[use].entity) == e) {
                 name_uses[use].entity = {};
                 break;
@@ -185,7 +185,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
         if (!arguments[i].is(SyntaxKind::BracedInitList))
             continue;
         bool has_scalar_parameter = false;
-        for (EntityIndex e : set) {
+        for (sema::Function e : set) {
             const sema::FunctionType ft = signature(e);
             if (i >= ft.parameter_count())
                 continue;
@@ -216,7 +216,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     if (!object && semantics[f.node].kind == SemanticNode::Kind::Entity &&
         has_this_object()) {
         const Optional<sema::Class> from = current_class();
-        for (EntityIndex e : set) {
+        for (sema::Function e : set) {
             sema::Scope in = entity_table[e].enclosing;
             bool ambiguous = false;
             if (!entity_table[e].nonstatic_member || !from ||

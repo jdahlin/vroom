@@ -1696,7 +1696,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             entity_table[found.entity].kind == Entity::Kind::Function) {
             OwnedArray<sema::Function> set;
             overload_set(function_or_none(index_of(found.entity)), set);
-            for (EntityIndex f : set)
+            for (sema::Function f : set)
                 entity_table[f].unknown_defaults = true;
         }
         return not_supported_because(

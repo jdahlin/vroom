@@ -114,7 +114,7 @@ bool SemanticAnalysis::implicit_constructor_throws(sema::Function f,
         analyse_postponed_body(f);
     const uint32_t first = entity_table[c].first_member;
     const uint32_t count = entity_table[c].member_count;
-    for (EntityIndex e : class_members.run(first, count)) {
+    for (sema::Field e : class_members.run(first, count)) {
         if (!entity_table[e].details().default_initializer)
             continue;
         bool throws = false;

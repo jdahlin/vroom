@@ -495,7 +495,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             }
             candidates.resize(kept);
         }
-        for (EntityIndex e : set)
+        for (sema::Function e : set)
             overload_set(function_or_none(e), others);
         /* [temp.dep.candidate]/1: of the functions declared after the
            template, only argument-dependent lookup's are candidates, and
@@ -1101,7 +1101,7 @@ bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
     for (const TemplateNameFunction &named : template_name_functions)
         if (named.name == g)
             functions.append(named.function);
-    for (EntityIndex other : functions) {
+    for (sema::Function other : functions) {
         const sema::FunctionType gp = signature(other);
         if (entity_table[other].kind == Entity::Kind::Function &&
             same_parameters(type_table, entity_table[f].type.unqualified(),
