@@ -741,6 +741,7 @@ The command line is meant to behave as pytest's.  Done: no subcommands, `PATH`, 
 `[rows]`), `-k` and `-m` expressions (`and`, `or`, `not`, parentheses; `-m` words are `//% tags`, exact), `-x`,
 `--maxfail N`, `--durations N`, `-r f|s|p|a|A` (the short summary of one suite), `-s` (accepted; a native suite still captures the program's output for judging, so it changes nothing there), `--lf`, `--co`, `-v`, `-q`, `-n`; exit codes 0 passed, 1 failed, 2 interrupted or a collection error,
 4 usage, 5 no tests collected; UNSUPPORTED is a skip (counted as skipped, not failed, and not toward `-x`).
+Options are one table (`option_table()` in `cli.cpp`, `common/cmdlib.h`'s `CmdlibOption`): parsing, which words take a value, `--help`'s list and `--name=VALUE` come from it; an unknown option or a missing value is exit 4.
 Left, in this order: UNSUPPORTED as a skip on the native path (`--program inprocess` still counts it failed; JUnit too); `-r` and `--durations` for native and snapshot suites (only check-run suites honour them today); `--capture`; `-r` for the all-suite run; the `=== N failed, M passed in Xs ===`
 banner per run (the per-suite lines are still `NAME: N passed, ...`); `--co` as pytest's tree and count line; `--setup-plan`,
 `--fixtures`; `--tb`; `-p`/plugins and `conftest` have no counterpart (fixtures are typed C++).
