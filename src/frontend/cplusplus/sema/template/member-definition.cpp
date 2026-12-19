@@ -1750,7 +1750,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
     leave_instantiation(context);
     if (skipped_member_body) {
         PostponedBody b = {};
-        b.c = x.specialization;
+        b.c = declared_or_none(x.specialization);
         b.function = declared_or_none(index_of(skipped_member_body));
         b.member_definition = member + 1;
         b.instantiation = index;

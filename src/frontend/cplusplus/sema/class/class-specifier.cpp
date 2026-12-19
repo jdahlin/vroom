@@ -1542,7 +1542,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                not make a forward-declared template argument complete. */
             member.member_body_deferred = true;
             postponed_bodies.append(
-                PostponedBody{.c = owner,
+                PostponedBody{.c = declared_or_none(owner),
                               .body = body,
                               .scope = postponed_scope,
                               .declaration = postponed_declaration,

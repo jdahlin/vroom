@@ -11130,7 +11130,7 @@ class SemanticAnalysis
        class is complete or until the member is needed. A nonzero function
        identifies the member whose use triggers instantiation. */
     struct PostponedBody {
-        EntityIndex c;
+        Optional<sema::Declared> c;
         SyntaxRef body;
         EntityIndex scope;
         SyntaxRef declaration;

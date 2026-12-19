@@ -1636,7 +1636,7 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
         return define_template_member(m, index, recorded);
     }
     PostponedBody b = {};
-    b.c = instantiations.at_index(index).specialization;
+    b.c = declared_or_none(instantiations.at_index(index).specialization);
     b.member_definition = m + 1;
     b.instantiation = index;
     b.after_explicit_instantiation =
@@ -1721,7 +1721,7 @@ SemanticAnalysis::define_member_enumeration(sema::Declared e_declared)
     size_t count = postponed_bodies.size();
     for (size_t i = 0; i < count; i++) {
         const PostponedBody b = postponed_bodies[i];
-        if (!b.c || b.c != c || !b.member_definition)
+        if (!b.c || index_of(b.c) != c || !b.member_definition)
             continue;
         TokenIndex name = {};
         const TemplateMemberDefinition o =
@@ -1761,7 +1761,7 @@ void SemanticAnalysis::complete_static_member_array(sema::Declared e_declared)
     size_t count = postponed_bodies.size();
     for (size_t i = 0; i < count; i++) {
         const PostponedBody b = postponed_bodies[i];
-        if (!b.c || b.c != c || !b.member_definition)
+        if (!b.c || index_of(b.c) != c || !b.member_definition)
             continue;
         const TemplateMemberDefinition o =
             template_member_definitions[b.member_definition - 1];
@@ -1811,7 +1811,7 @@ void SemanticAnalysis::define_waiting_members(sema::Class scope,
                token, a conversion's, is no member so named) */
             continue;
         }
-        postponed_bodies[i].c = 0;
+        postponed_bodies[i].c = {};
         if (define)
             /* the outcome is kept on the member and its refusals */
             (void)define_template_member(b.member_definition - 1,
@@ -2293,7 +2293,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 postponed_bodies[i].c = {};
                 InstantiationContext context;
                 enter_instantiation(context, scope_at(b.scope), b.declaration);
-                (void)implicit_definitions(class_of(b.c), b.body);
+                (void)implicit_definitions(class_of(index_of(b.c)), b.body);
                 leave_instantiation(context);
                 progress = true;
                 continue;
@@ -2332,7 +2332,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 } else if (!member_definition_wanted(b)) {
                     continue;
                 }
-                postponed_bodies[i].c = 0;
+                postponed_bodies[i].c = {};
                 /* the outcome is kept on the member and its refusals */
                 (void)define_template_member(b.member_definition - 1,
                                              b.instantiation, true);
@@ -2346,7 +2346,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                          explicitly_instantiated(b.function.value()) !=
                              EntityDetails::InstantiationKind::Definition))
                 continue;
-            postponed_bodies[i].c = 0;
+            postponed_bodies[i].c = {};
             if (b.function)
                 entity_table[b.function].member_body_deferred = false;
             InstantiationContext context;
@@ -2355,7 +2355,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                of the class instantiates the members defined at that
                point: one ill-formed for these arguments makes the
                explicit instantiation ill-formed, not the template */
-            EntityIndex explicit_class = b.c;
+            EntityIndex explicit_class = index_of(b.c);
             while (explicit_class &&
                    entities[explicit_class].kind == Entity::Kind::ClassType &&
                    entities[explicit_class].details().explicitly_instantiated !=
@@ -2366,8 +2366,9 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             uint32_t failure = 0;
             uint32_t dependent_before = dependent_errors;
             uint32_t independent_before = independent_errors;
-            AnalysisResult r = instantiated_member_body(
-                class_of(b.c), b.body, b.function || explicit_, failure);
+            AnalysisResult r =
+                instantiated_member_body(class_of(index_of(b.c)), b.body,
+                                         b.function || explicit_, failure);
             /* (as instantiate_definition's) */
             bool dependent = dependent_errors > dependent_before &&
                              independent_errors == independent_before;

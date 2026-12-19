@@ -9861,7 +9861,7 @@ EntityIndex SemanticAnalysis::postponed_body_key(const PostponedBody &b)
     if (b.function)
         return index_of(b.function);
     if (b.member_definition || b.implicit)
-        return b.c;
+        return index_of(b.c);
     return {};
 }
 
@@ -10006,15 +10006,16 @@ void SemanticAnalysis::analyse_postponed_body(sema::Function f)
             if (entity_table[owner].kind != Entity::Kind::ClassType &&
                 function_of(f).defaulted_as_declared())
                 owner = scope_of(defaulted_comparison_class(f));
-            if (b.c != owner || !(entity_table[f].implicit ||
-                                  function_of(f).defaulted_as_declared()))
+            if (index_of(b.c) != owner ||
+                !(entity_table[f].implicit ||
+                  function_of(f).defaulted_as_declared()))
                 continue;
             const PostponedBody taken = b;
             b.c = {};
             InstantiationContext context;
             enter_instantiation(context, scope_at(taken.scope),
                                 taken.declaration);
-            (void)implicit_definitions(class_of(taken.c), taken.body);
+            (void)implicit_definitions(class_of(index_of(taken.c)), taken.body);
             leave_instantiation(context);
             return;
         }
@@ -10027,7 +10028,7 @@ void SemanticAnalysis::analyse_postponed_body(sema::Function f)
         bool still_defining = false;
         for (sema::Scope d = scope_of(defining_class);
              !d.is_global() && !on_demand; d = entity_table[d].enclosing)
-            if (d == b.c)
+            if (d == index_of(b.c))
                 still_defining = true;
         if (still_defining)
             continue;
@@ -10038,7 +10039,7 @@ void SemanticAnalysis::analyse_postponed_body(sema::Function f)
         InstantiationContext context;
         enter_instantiation(context, scope_at(taken.scope), taken.declaration);
         /* the outcome is kept on the member (defined, unsupported_body) */
-        (void)instantiated_member_body(class_of(taken.c), taken.body);
+        (void)instantiated_member_body(class_of(index_of(taken.c)), taken.body);
         leave_instantiation(context);
         return;
     }
