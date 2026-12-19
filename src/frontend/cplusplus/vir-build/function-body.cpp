@@ -790,7 +790,7 @@ Value Emitter::subobject_vtt(SemanticIndex index)
         return {};
     EntityIndex k = a.entity_table[r.function].enclosing;
     uint32_t at = UINT32_MAX;
-    if (!r.unit.sub_vtt(a.class_of(k), base, &at))
+    if (!r.unit.sub_vtt(a.class_of(k), sema::Base{sema::indexed, base}, &at))
         return refused("a base without a sub-VTT");
     if (at == UINT32_MAX)
         return {};

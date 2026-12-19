@@ -7,7 +7,7 @@ namespace cplusplus::emission
 
 /* [abi:vtable-ctor-vtt]: a virtual base's is one of the virtual VTTs,
    which only the complete object variants pass */
-bool CEmitter::base_sub_vtt(sema::Class k, EntityIndex b, uint32_t &index) const
+bool CEmitter::base_sub_vtt(sema::Class k, sema::Base b, uint32_t &index) const
 {
     const Entity &base = analysis.entity_table[b];
     const sema::Class of = analysis.base_class_of(b);

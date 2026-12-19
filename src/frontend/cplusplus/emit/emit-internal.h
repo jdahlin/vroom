@@ -380,11 +380,11 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     codegen::SymbolIndex typeinfo_symbol(TypeIndex t, TokenIndex at) override;
     codegen::SymbolIndex base_symbol_of(sema::Function e) override;
     codegen::SymbolIndex vtt_symbol_of(sema::Class k) override;
-    bool sub_vtt(sema::Class k, EntityIndex b, uint32_t *index) override;
+    bool sub_vtt(sema::Class k, sema::Base b, uint32_t *index) override;
     uint32_t vtt_group(sema::Class k, uint32_t group) override;
     /* the element of class k's VTT that is the sub-VTT of its base
        subobject b, UINT32_MAX if b takes none; false: not found */
-    bool base_sub_vtt(sema::Class k, EntityIndex b, uint32_t &index) const;
+    bool base_sub_vtt(sema::Class k, sema::Base b, uint32_t &index) const;
     /* the element of class k's VTT vtable group group is stored from */
     uint32_t vtt_group_index(sema::Class k, uint32_t group) const;
     codegen::SymbolIndex address_point(sema::Class k, uint32_t group,

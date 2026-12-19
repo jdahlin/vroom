@@ -194,7 +194,7 @@ class UnitServices
     virtual SymbolIndex vtt_symbol_of(sema::Class k) = 0;
     /* the element of class k's VTT that is the sub-VTT of its base
        subobject b: UINT32_MAX if b takes none; false: not found */
-    virtual bool sub_vtt(sema::Class k, EntityIndex b, uint32_t *index) = 0;
+    virtual bool sub_vtt(sema::Class k, sema::Base b, uint32_t *index) = 0;
     /* the element of class k's VTT its vtable group group is stored from,
        UINT32_MAX if none */
     virtual uint32_t vtt_group(sema::Class k, uint32_t group) = 0;
