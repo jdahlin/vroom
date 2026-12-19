@@ -343,7 +343,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
             const OverloadCandidate &k = candidates[i];
             if (!k.template_index || !matches(k.type))
                 continue;
-            found.append(k.function);
+            found.append(k.function.value());
             chosen_template = k.template_index;
             chosen_arguments = first_arguments[i];
             const FunctionTemplate &ft = function_templates[k.template_index];
@@ -888,7 +888,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                           "over.match");
     }
     Optional<sema::Declared> function =
-        declared_or_none(candidates[chosen].function);
+        declared_or_none(candidates[chosen].function.value());
     /* [ext:gnu_attributes] an unavailable allocation function (clang:
        "'operator new[]' is unavailable") */
     VTRY_SET(r, unavailable_use(n.first_token(), function.value()));

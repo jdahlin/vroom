@@ -11968,7 +11968,7 @@ class SemanticAnalysis
        implicitly-declared copy constructor of the class constructed,
        whose type is type */
     struct OverloadCandidate {
-        EntityIndex function = 0;
+        Optional<sema::Function> function;
         QualifiedType type;
         /* [over.match.oper]/3: a member candidate among non-member ones:
            the first argument is its implied object argument, the rest

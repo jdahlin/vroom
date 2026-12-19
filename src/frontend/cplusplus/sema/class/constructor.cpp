@@ -1923,7 +1923,7 @@ bool SemanticAnalysis::exact_function(
     for (const OverloadCandidate &one : candidates) {
         if (!one.function ||
             entity_table[one.function].gnu_flags.has(GnuFlag::EnableIf) ||
-            constraint_unsatisfied_now(function_of(one.function)))
+            constraint_unsatisfied_now(function_of(one.function.value())))
             continue;
         const struct Type &f = type_table[one.type.unqualified()];
         if (f.kind != Type::Kind::Function || f.variadic ||
@@ -2149,7 +2149,7 @@ AnalysisResult SemanticAnalysis::construct(
         return parenthesized_aggregate_initialization(at, type, arguments,
                                                       result);
     Optional<sema::Declared> chosen =
-        declared_or_none(candidates[best].function);
+        declared_or_none(candidates[best].function.value());
     if (entity_table[chosen].conversion_function) {
         /* /17.6.3: the call's result, or its base class subobject,
            "is then used to direct-initialize" the object */

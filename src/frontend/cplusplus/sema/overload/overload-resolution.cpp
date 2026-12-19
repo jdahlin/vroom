@@ -651,11 +651,13 @@ AnalysisResult SemanticAnalysis::ranked_function(
             first = 1;
         size_t defaults = 0;
         if (c.function)
-            defaults = visible_default_arguments(function_of(c.function));
+            defaults =
+                visible_default_arguments(function_of(c.function.value()));
         /* default arguments that are not known: the candidate is taken to
            have them until an argument given rules it out */
         bool assumed =
-            c.function && defaults_unknown_here(function_of(c.function)) &&
+            c.function &&
+            defaults_unknown_here(function_of(c.function.value())) &&
             n < count + first &&
             !(entity_table[c.function].details().unknown_defaults_through &&
               n >= first + entity_table[c.function]
@@ -674,7 +676,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
            parameters following the mth have default arguments." */
         if (n < first || n - first + defaults < count ||
             (n - first > count && !f.variadic) ||
-            (c.function && constraint_unsatisfied_now(function_of(c.function))))
+            (c.function &&
+             constraint_unsatisfied_now(function_of(c.function.value()))))
             v = Viability::NotViable;
         if (at && at == address_of_set_call && c.function &&
             entity_table[c.function].nonstatic_member)
@@ -683,7 +686,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
         s.kind = Sequence::Form::Standard;
         s.any_object = true;
         if (object && c.function && v == Viability::Viable)
-            s = object_sequence(object.value(), function_of(c.function));
+            s = object_sequence(object.value(),
+                                function_of(c.function.value()));
         ics.append(s);
         size_t base = ics.size();
         ics.extend(n);
@@ -700,7 +704,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                 a.kind = Sequence::Form::Bad;
             } else if (i < first) {
                 /* [over.match.funcs]/5: the implied object argument */
-                a = object_sequence(argument, function_of(c.function));
+                a = object_sequence(argument, function_of(c.function.value()));
             } else if (i - first < count) {
                 /* [over.match.viable]/3: "for F to be a viable function,
                    there shall exist for each argument an implicit
@@ -919,7 +923,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
         if (v == Viability::Viable && c.function && !c.template_index &&
             entity_table[c.function].gnu_flags.has(GnuFlag::EnableIf)) {
             ConditionAnswer answer = enable_if_answer(
-                at, function_of(c.function), c.type, arguments);
+                at, function_of(c.function.value()), c.type, arguments);
             if (answer == ConditionAnswer::Fails)
                 v = Viability::NotViable;
             else if (answer == ConditionAnswer::Unknown &&
@@ -986,7 +990,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
            user-defined conversion: clang does not take that one,
            pr28050) */
         auto converting_copy = [&](size_t f) {
-            EntityIndex k = candidates[f].function;
+            EntityIndex k = index_of(candidates[f].function);
             /* (slot 0 is the object's: the source is the first argument) */
             if (!k || width < 2 ||
                 at_best(f, 1).kind != Sequence::Form::UserDefined)
@@ -1134,7 +1138,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
         if (x.function && y.function &&
             !entity_table[x.function].gnu_flags.has(GnuFlag::Overloadable) &&
             entity_table[y.function].gnu_flags.has(GnuFlag::Overloadable) &&
-            signature(x.function).variadic())
+            signature(x.function.value()).variadic())
             return true;
         /* (2.6) "F1 is a constructor for a class D, F2 is a constructor
            for a base class B of D, and for all arguments the corresponding
@@ -1167,11 +1171,11 @@ AnalysisResult SemanticAnalysis::ranked_function(
               derived_from(entity_table[x.function].enclosing.to_class(),
                            entity_table[y.function].enclosing.to_class())))) {
             CheckedSpan<const QualifiedType> p1 =
-                signature(x.function).parameters();
+                signature(x.function.value()).parameters();
             CheckedSpan<const QualifiedType> p2 =
-                signature(y.function).parameters();
-            size_t count1 = signature(x.function).parameter_count();
-            size_t count2 = signature(y.function).parameter_count();
+                signature(y.function.value()).parameters();
+            size_t count1 = signature(x.function.value()).parameter_count();
+            size_t count2 = signature(y.function.value()).parameter_count();
             bool same = true;
             for (size_t i = 0; i < n && same; i++)
                 if (i >= count1 || i >= count2 ||
@@ -1188,8 +1192,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
         if (x.function && y.function && !x.template_index &&
             !y.template_index && entity_table[x.function].trailing_requires &&
             (!entity_table[y.function].trailing_requires ||
-             member_constraint_order(function_of(x.function),
-                                     function_of(y.function)) > 0) &&
+             member_constraint_order(function_of(x.function.value()),
+                                     function_of(y.function.value())) > 0) &&
             /* ([impl.clang]: the object parameter's qualifiers aside) */
             entity_table[x.function].nonstatic_member ==
                 entity_table[y.function].nonstatic_member) {
@@ -1262,12 +1266,13 @@ AnalysisResult SemanticAnalysis::ranked_function(
             if (!c.function)
                 continue;
             /* an implicit member has no declaration: its class's */
-            TokenIndex declared = declaring_token(declared_of(c.function));
+            TokenIndex declared =
+                declaring_token(declared_of(c.function.value()));
             if (!declared && !entity_table[c.function].enclosing.is_global())
                 declared = declaring_token(
                     declared_of(entity_table[c.function].enclosing));
             SourceLocation here = tokens.location(declared);
-            if (constraint_unsatisfied_now(function_of(c.function))) {
+            if (constraint_unsatisfied_now(function_of(c.function.value()))) {
                 diagnostics.issue(DiagnosticId::SemaCandidateConstraints, here);
                 continue;
             }
@@ -1277,7 +1282,7 @@ AnalysisResult SemanticAnalysis::ranked_function(
                 first = 1;
             /* as the viability check: visible default arguments count */
             size_t defaults =
-                visible_default_arguments(function_of(c.function));
+                visible_default_arguments(function_of(c.function.value()));
             bool too_many =
                 n - first > count && !type_table[c.type.unqualified()].variadic;
             if (too_many || n - first + defaults < count) {
@@ -1355,8 +1360,8 @@ AnalysisResult SemanticAnalysis::ranked_function(
         /* the specializations take the same parameter types, so every
            argument's conversion sequence is the same: nothing else in
            [over.match.best]/2 can separate them */
-        const sema::FunctionType tx = signature(x.function);
-        const sema::FunctionType ty = signature(y.function);
+        const sema::FunctionType tx = signature(x.function.value());
+        const sema::FunctionType ty = signature(y.function.value());
         /* ([temp.func.order]/3.1: a parameter the call has no argument for
            takes no part, its default argument or pack element aside) */
         size_t given = n - (x.member && y.member);
@@ -1369,9 +1374,9 @@ AnalysisResult SemanticAnalysis::ranked_function(
         if (compared > given)
             compared = static_cast<uint32_t>(given);
         CheckedSpan<const QualifiedType> px =
-            signature(x.function).parameters();
+            signature(x.function.value()).parameters();
         CheckedSpan<const QualifiedType> py =
-            signature(y.function).parameters();
+            signature(y.function.value()).parameters();
         if (!substituting || order_unknown) {
             for (uint32_t k = 0; k < compared; k++)
                 if (px[k] != py[k])

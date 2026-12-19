@@ -614,7 +614,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             if (!any_class && !takes_enumeration(x.type))
                 continue;
             OverloadCandidate c;
-            c.function = e;
+            c.function = function_or_none(e);
             c.type = x.type;
             c.rewritten = rewritten;
             c.reversed = reversed;
@@ -622,7 +622,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         }
         for (EntityIndex e : late) {
             OverloadCandidate c;
-            c.function = e;
+            c.function = function_or_none(e);
             c.type = entity_table[e].type;
             c.rewritten = rewritten;
             c.reversed = reversed;
@@ -693,7 +693,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             if (!candidates[i].function ||
                 (!entity_table[candidates[i].function].constraint_unsatisfied &&
                  !ignored_by_overload_resolution(
-                     function_of(candidates[i].function))))
+                     function_of(candidates[i].function.value()))))
                 candidates[kept++] = candidates[i];
         candidates.resize(kept);
     }
@@ -749,7 +749,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         handled = true;
         return AnalysisResult::WellFormed;
     }
-    Optional<sema::Declared> f = declared_or_none(c.function);
+    Optional<sema::Declared> f = declared_or_none(c.function.value());
     if (c.template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated (a candidate's declaration only was,
@@ -1053,7 +1053,7 @@ void SemanticAnalysis::remove_hidden_assignments(
 bool SemanticAnalysis::rewrite_target(const OverloadCandidate &c,
                                       QualifiedType first_operand)
 {
-    EntityIndex f = c.function;
+    EntityIndex f = index_of(c.function);
     if (c.template_index)
         f = function_templates[c.template_index].entity;
     sema::Scope scope = declaring_scope(f);
