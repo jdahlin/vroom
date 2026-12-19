@@ -2058,9 +2058,9 @@ TemplateRef SemanticAnalysis::bound_template_template_of(SyntaxRef id) const
     if (!bound_templates_by_name.first(name))
         return 0;
     LookupResult x = lookup_unqualified(name, LookupFilter::Any);
-    EntityIndex named = index_of(x.entity);
+    Optional<sema::Declared> named = x.entity;
     if (!named)
-        named = index_of(x.unknown_entity);
+        named = x.unknown_entity;
     if (!named)
         return 0;
     /* the latest of them whose parameter has defaults and is declared by

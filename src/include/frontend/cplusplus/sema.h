@@ -9462,7 +9462,7 @@ class SemanticAnalysis
        parameters' defaults complete a template-id naming the argument */
     struct BoundTemplateTemplate {
         uint32_t name = 0;
-        EntityIndex target;
+        Optional<sema::Declared> target;
         Optional<sema::Declared> parameter;
     };
     OwnedArray<BoundTemplateTemplate> bound_template_templates;
