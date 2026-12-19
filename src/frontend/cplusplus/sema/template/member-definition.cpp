@@ -1353,7 +1353,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     record.declaration = n;
     record.definition = definition;
     record.inner = inner;
-    record.template_entity = function_templates[ct].entity;
+    record.template_entity = declared_or_none(function_templates[ct].entity);
     record.pattern = pattern;
     record.member_class =
         (!variable && inner && !member_of_named && !nested_member_template) ||
@@ -2000,7 +2000,7 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
     record.first_parameter = first;
     record.declaration = o.declaration;
     record.definition = o.definition;
-    record.template_entity = d.entity;
+    record.template_entity = declared_or_none(d.entity);
     record.outer_record = member + 1;
     record.outer_instantiation = index + 1;
     /* (a member class template of Y's further in: the next template-head
@@ -2071,12 +2071,13 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
     /* (by the index of instantiations by template, brought up to date at
        each step: the loop's own instantiations are visited too, as by the
        scan of all it replaces) */
-    for (uint32_t k = instantiations_of_templates().first(m.template_entity); k;
-         k = instantiations_of_templates().after(k)) {
+    for (uint32_t k =
+             instantiations_of_templates().first(index_of(m.template_entity));
+         k; k = instantiations_of_templates().after(k)) {
         const InstantiationRecord &y =
             instantiations[InstantiationRef::from_number(k)];
-        if (y.template_entity != m.template_entity || y.pattern != m.pattern ||
-            !y.specialization || y.defining ||
+        if (y.template_entity != index_of(m.template_entity) ||
+            y.pattern != m.pattern || !y.specialization || y.defining ||
             entity_table[y.specialization].kind != Entity::Kind::ClassType ||
             !entity_table[y.specialization].defined)
             continue;

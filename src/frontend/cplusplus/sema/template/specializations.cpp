@@ -2832,7 +2832,7 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, sema::Class c,
         /* /10's members defined outside the class: one that failed is not
            known to be well-formed for this class */
         for (const TemplateMemberDefinition &m : template_member_definitions) {
-            if (m.template_entity != t)
+            if (index_of(m.template_entity) != t)
                 continue;
             for (const AnalysedDeclaration &a : declarations)
                 if (a.node == m.declaration &&

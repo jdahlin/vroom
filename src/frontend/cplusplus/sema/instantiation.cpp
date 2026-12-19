@@ -1283,7 +1283,7 @@ bool SemanticAnalysis::define_deferred_member_class(sema::Class c,
             instantiations.at_index(outer_index);
         for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
             const TemplateMemberDefinition o = template_member_definitions[m];
-            if (o.template_entity != outer_rec.template_entity ||
+            if (index_of(o.template_entity) != outer_rec.template_entity ||
                 o.pattern != outer_rec.pattern || !o.inner || o.member_class ||
                 o.definition.is(SyntaxKind::SimpleDeclaration))
                 continue;
@@ -1331,7 +1331,7 @@ void SemanticAnalysis::complete_member_class(sema::Class c)
         return;
     for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
         const TemplateMemberDefinition o = template_member_definitions[m];
-        if (o.template_entity != record.template_entity ||
+        if (index_of(o.template_entity) != record.template_entity ||
             o.pattern != record.pattern)
             continue;
         TokenIndex name = 0;
@@ -1516,7 +1516,7 @@ SemanticAnalysis::define_class_instantiation(SyntaxRef at, uint32_t index,
     if (r == AnalysisResult::WellFormed && c &&
         entity_table[c].kind == Entity::Kind::ClassType)
         for (uint32_t m = 0; m < template_member_definitions.size(); m++)
-            if (template_member_definitions[m].template_entity ==
+            if (index_of(template_member_definitions[m].template_entity) ==
                     record.template_entity &&
                 template_member_definitions[m].pattern == record.pattern)
                 /* the outcome is kept on the member and its refusals */

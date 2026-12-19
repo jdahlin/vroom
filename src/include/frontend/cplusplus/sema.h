@@ -10573,7 +10573,7 @@ class SemanticAnalysis
         SyntaxRef inner = 0;
         /* the class template, and the partial specialization whose member
            it is (function_templates' index plus one; 0 the primary) */
-        EntityIndex template_entity = 0;
+        Optional<sema::Declared> template_entity;
         uint32_t pattern = 0;
         /* the definition's own template-parameters (template_parameter_
            entities' index) */
