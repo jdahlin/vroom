@@ -2832,15 +2832,6 @@ struct InheritedCall;
 struct ClauseDesignation {
     uint32_t first = 0, count = 0;
 };
-/* an element of an aggregate class ([dcl.init.aggr]/1) */
-struct AggregateClassElement {
-    QualifiedType type;
-    SyntaxRef default_initializer;
-    /* the field: the data member, or a non-empty base's subobject */
-    EntityIndex member = 0;
-    /* a base class with no field ([class.derived]/4) */
-    bool empty_base = false;
-};
 struct DesignatedItem {
     /* the clause, and its designators from pool[chain_first] on */
     uint32_t clause = 0, chain_first = 0, chain_count = 0;
@@ -2989,6 +2980,15 @@ struct VtableGroup {
 namespace cplusplus
 {
 
+/* an element of an aggregate class ([dcl.init.aggr]/1) */
+struct AggregateClassElement {
+    QualifiedType type;
+    SyntaxRef default_initializer;
+    /* the field: the data member, or a non-empty base's subobject */
+    Optional<sema::Field> member;
+    /* a base class with no field ([class.derived]/4) */
+    bool empty_base = false;
+};
 class SemanticAnalysis
 {
   public:
@@ -3173,6 +3173,11 @@ class SemanticAnalysis
     Optional<sema::Field> field_or_none(EntityIndex e) const;
     Optional<sema::TemplateName> template_name_or_none(EntityIndex e) const;
     Optional<sema::Declared> declared_or_none(EntityIndex e) const;
+    /* the entity made number n, in the order the table holds them */
+    Optional<sema::Declared> declared_numbered(size_t n) const
+    {
+        return declared_or_none(EntityIndex{static_cast<uint32_t>(n)});
+    }
     Optional<sema::Function> as_function(EntityIndex e) const;
     /* e, which is known to be an entity (checked), of whatever kind */
     sema::Declared declared_of(EntityIndex e) const;
@@ -4645,6 +4650,8 @@ class SemanticAnalysis
     bool callee_using_scope_of(SyntaxElement callee,
                                Optional<sema::Declared> &scope,
                                Optional<sema::Declared> &found) const;
+    /* f is among the functions the callee's own lookup found */
+    bool among_found(sema::Function f) const;
     uint32_t visible_default_arguments(sema::Function f) const;
     /* whether a call cannot tell which of f's default arguments it sees:
        its own are not known, or a using-declaration saw fewer and the
@@ -5420,9 +5427,9 @@ class SemanticAnalysis
                                   OwnedArray<WrittenBinding> &found,
                                   bool every_name = false);
     bool names_nothing_dependent(SyntaxRef x);
-    void stand_in_packs(SyntaxRef n, OwnedArray<EntityIndex> &packs,
+    void stand_in_packs(SyntaxRef n, OwnedArray<sema::Pack> &packs,
                         OwnedArray<Entity> &saved);
-    void restore_packs(OwnedArray<EntityIndex> &packs,
+    void restore_packs(OwnedArray<sema::Pack> &packs,
                        OwnedArray<Entity> &saved);
     void collect_written_casts(SyntaxElement x,
                                OwnedArray<WrittenBinding> &found);
@@ -5892,15 +5899,15 @@ class SemanticAnalysis
     QualifiedType class_placeholder_type(sema::Declared named_template);
     /* the template-name a placeholder for a deduced class type in t (t
        itself, no declarator over it) is; 0 for another type */
-    EntityIndex placeholder_class_template(QualifiedType t) const;
+    Optional<sema::Declared> placeholder_class_template(QualifiedType t) const;
     /* whether deduced is a specialization of the class template that
        named_template names: the one case in which deducing as for auto
        gives what [over.match.class.deduct] does */
     bool specializes_placeholder_template(sema::Declared named_template,
                                           QualifiedType deduced);
-    bool contains_placeholder(QualifiedType t,
-                              Optional<bool &> decltype_auto = {},
-                              Optional<EntityIndex &> named_concept = {}) const;
+    bool contains_placeholder(
+        QualifiedType t, Optional<bool &> decltype_auto = {},
+        Optional<Optional<sema::Declared> &> named_concept = {}) const;
     /* [dcl.type.decltype]/1: the type decltype ( expression ) denotes */
     AnalysisResult decltype_type(SyntaxRef n, QualifiedType &type);
     AnalysisResult clang_type_transformation(ClangTypeTransformation n,
@@ -8093,7 +8100,7 @@ class SemanticAnalysis
        union or structure that is the element */
     AnalysisResult designator_elements(SyntaxRef list, SyntaxElement designator,
                                        const struct Type &target,
-                                       const OwnedArray<EntityIndex> &members,
+                                       const OwnedArray<sema::Field> &members,
                                        uint64_t bound, bool bound_known,
                                        uint64_t &first, uint64_t &last,
                                        bool &through);
@@ -8944,7 +8951,13 @@ class SemanticAnalysis
        (analysed_expression::place), the scope there, and whether
        declarations analysed now can have claims after them */
     TokenIndex claim_place = 0;
-    EntityIndex claim_scope = 0;
+    sema::Scope claim_scope{sema::indexed, EntityIndex{}};
+    /* the scope that places no claims (claim_scope while an enumerator-list
+       is analysed) */
+    static sema::Scope no_claim_scope()
+    {
+        return {sema::indexed, EntityIndex{UINT32_MAX}};
+    }
     bool declarations_claimable = true;
 
     /* ---- statements ([stmt]) ---- */
@@ -9108,7 +9121,7 @@ class SemanticAnalysis
         Optional<sema::Variable> deducing_variable;
         SyntaxRef declaration = 0;
         TokenIndex claim_place = 0;
-        EntityIndex claim_scope = 0;
+        sema::Scope claim_scope{sema::indexed, EntityIndex{}};
         QualifiedType declaration_deduced;
         bool placeholder_group = false, in_condition = false;
     };
@@ -11063,7 +11076,7 @@ class SemanticAnalysis
     bool bound_pack_is_dependent(sema::Declared e) const;
     Optional<sema::Pack>
     make_bound_pack(sema::Scope scope, uint32_t name,
-                    CheckedSpan<const EntityIndex> elements);
+                    CheckedSpan<const sema::Declared> elements);
     /* the pack an identifier names from the current scope, or 0 */
     Optional<sema::Pack> find_pack(uint32_t name) const;
 

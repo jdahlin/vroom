@@ -145,7 +145,7 @@ bool SemanticAnalysis::overrides_element(SyntaxRef list, sema::Class c)
             at = 0;
             while (at < elements.size() &&
                    (!elements[at].member ||
-                    entity_table[elements[at].member].name !=
+                    entity_table[elements[at].member.value()].name !=
                         tokens.identifier(name.token())))
                 at++;
         }
@@ -156,8 +156,9 @@ bool SemanticAnalysis::overrides_element(SyntaxRef list, sema::Class c)
         if (!d.count && !clauses[i].is(SyntaxKind::BracedInitList)) {
             if (!elements[at].member)
                 return false;
-            const struct Type &e = type_table[entity_table[elements[at].member]
-                                                  .type.unqualified()];
+            const struct Type &e =
+                type_table[entity_table[elements[at].member.value()]
+                               .type.unqualified()];
             /* (B{1} for a member of class B is that whole member) */
             bool whole = e.kind == Type::Kind::ClassType &&
                          is_cast_to(clauses[i], entity_table[e.entity].name);

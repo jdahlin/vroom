@@ -76,11 +76,11 @@ class Enum
        its value in it and its type */
     bool define(SemanticAnalysis &analysis, unsigned positive_bits,
                 unsigned negative_bits, bool packed,
-                const OwnedArray<EntityIndex> &enumerators) const;
+                const OwnedArray<Enumerator> &enumerators) const;
     /* [dcl.enum]/5: after the closing brace each enumerator has the type of
        its enumeration, however far the definition got */
     void type_enumerators(SemanticAnalysis &analysis,
-                          const OwnedArray<EntityIndex> &enumerators) const;
+                          const OwnedArray<Enumerator> &enumerators) const;
     /* another declaration of it */
     void redeclare(SemanticAnalysis &analysis) const;
     /* [dcl.enum]/2: declares the enumerator at (a token) with its value
@@ -89,7 +89,7 @@ class Enum
     AnalysisResult add_enumerator(SemanticAnalysis &analysis, SyntaxRef n,
                                   TokenIndex at, FundamentalType value_type,
                                   common::Int128 value, bool value_unknown,
-                                  EntityIndex &added) const;
+                                  Enumerator &added) const;
     /* [enum.udecl]/2: its enumerators' names brought into scope */
     AnalysisResult introduce_enumerators(SemanticAnalysis &analysis,
                                          SyntaxRef n, sema::Scope scope) const;
@@ -113,7 +113,7 @@ class Enum
 struct PriorDeclaration {
     Optional<Enum> enumeration;
     bool other = false;
-    EntityIndex hider, other_entity;
+    Optional<Declared> hider, other_entity;
 };
 
 inline const EnumProperties &Enum::properties() const

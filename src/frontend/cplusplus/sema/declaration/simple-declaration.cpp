@@ -597,8 +597,8 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
         return not_supported_because(n, "dcl.fct.def.general",
                                      "a function definition with no parts");
     VTRY(r, init_declarators(n, tail[0], true));
-    EntityIndex f = last_declared;
-    if (!f || entity_table[f].kind != Entity::Kind::Function)
+    Optional<sema::Function> f = as_function(last_declared);
+    if (!f)
         return not_supported_because(
             n, "dcl.fct.def.general",
             "a function definition that declares no function");
@@ -606,30 +606,29 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
        ctor-initializer and = default are not analysed yet */
     auto body = definition.function_body();
     if (body.deleted())
-        return deleted_definition(n, function_of(f));
+        return deleted_definition(n, f.value());
     if (body.defaulted()) {
         /* [class.compare.default]/1: a comparison operator function of
            class C defaulted outside it: a member of C, or a friend of C
            whose first parameter is const C& or C */
-        if (Optional<sema::Class> c =
-                defaulted_comparison_class(function_of(f))) {
+        if (Optional<sema::Class> c = defaulted_comparison_class(f.value())) {
             VTRY(signature,
-                 defaulted_comparison_signature(n, function_of(f), c.value()));
+                 defaulted_comparison_signature(n, f.value(), c.value()));
             ScopedValue<Optional<sema::Class>> compared(defaulted_comparison,
                                                         c);
-            last_declared = f;
+            last_declared = index_of(f);
             /* (inline only as declared: [dcl.fct.def.default]/5's
                definition outside the class is not implicitly inline) */
-            bool declared_inline = entity_table[f].inline_;
+            bool declared_inline = entity_table[f.value()].inline_;
             AnalysisResult defined = analyse_function_body(n, body);
-            entity_table[f].inline_ = declared_inline;
+            entity_table[f.value()].inline_ = declared_inline;
             return defined;
         }
         /* [impl.clang] a defaulted ++ or -- (rejected by the parser)
            stays declared */
-        if (entity_table[f].name ==
+        if (entity_table[f.value()].name ==
                 operator_name(PreprocessingOpOrPunc::PlusPlus) ||
-            entity_table[f].name ==
+            entity_table[f.value()].name ==
                 operator_name(PreprocessingOpOrPunc::MinusMinus))
             return recovered_error_at(n.first_token(),
                                       "only a special member function or a "
@@ -637,7 +636,7 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
                                       "explicitly defaulted",
                                       "dcl.fct.def.default");
         /* [class.compare.default]/1: "a friend of C" when not a member */
-        const Entity &e = entity_table[f];
+        const Entity &e = entity_table[f.value()];
         if (entity_table[e.enclosing].kind != Entity::Kind::ClassType &&
             (e.name == operator_name(PreprocessingOpOrPunc::EqualEqual) ||
              e.name == operator_name(PreprocessingOpOrPunc::ExclamationEqual) ||
@@ -646,23 +645,22 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
                               "a defaulted comparison operator function "
                               "shall be a member or a friend of its class",
                               "class.compare.default");
-        return defaulted_assignment_definition(n, function_of(f));
+        return defaulted_assignment_definition(n, f.value());
     }
     /* [class.base.init]/1: a ctor-initializer is in the definition of a
        constructor ([dcl.fct.def.general]/1's grammar allows it to any) */
     if (body.any_ctor_initializer() &&
-        entity_table[f].special != Entity::SpecialMember::Constructor)
+        entity_table[f.value()].special != Entity::SpecialMember::Constructor)
         return ill_formed(n, "only a constructor has a ctor-initializer",
                           "class.base.init");
     if (!body.plain() && !(body.try_handlers() && !body.try_ctor_initializer()))
         return not_supported_because(n, "dcl.fct.def.general",
                                      "this form of function body");
-    if (postponable && postpone_inline_definition(n, function_of(f)))
+    if (postponable && postpone_inline_definition(n, f.value()))
         return AnalysisResult::WellFormed;
     size_t unsupported_before = unsupported.size();
     AnalysisResult result = analyse_any_function_body(n, body);
-    return defer_unsupported_body(n, function_of(f), unsupported_before,
-                                  result);
+    return defer_unsupported_body(n, f.value(), unsupported_before, result);
 }
 
 /*
@@ -1017,14 +1015,13 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                     .into(ns) == AnalysisResult::WellFormed) {
                 uint32_t nm =
                     tokens.identifier(last_element(sole.elements()).token());
-                EntityIndex held = {};
+                Optional<sema::Declared> held;
                 if (is_namespace(declared_or_none(ns.entity)))
-                    held = index_of(
-                        lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
-                            .unknown_entity);
+                    held = lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
+                               .unknown_entity;
                 else if (is_class_entity(ns.entity))
-                    held = entity_table.find(ns.entity, nm);
-                ct = class_template_for_deduction(declared_or_none(held));
+                    held = scope_at(ns.entity).bound(nm);
+                ct = class_template_for_deduction(held);
             }
         }
         if (ct && !function_templates[ct].is_alias) {
@@ -1233,9 +1230,9 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     const QualifiedType written_type = s.type;
     TemplateRef deduced_template = {};
     if (!definition && !ctad_done) {
-        if (EntityIndex named = placeholder_class_template(written_type))
-            deduced_template =
-                class_template_for_deduction(declared_or_none(named));
+        if (Optional<sema::Declared> named =
+                placeholder_class_template(written_type))
+            deduced_template = class_template_for_deduction(named);
     }
     if (deduced_template && function_templates[deduced_template].is_alias)
         deduced_template = {};
@@ -1331,7 +1328,6 @@ AnalysisResult SemanticAnalysis::constant_initialized(
     SyntaxRef declaration, QualifiedType type, InitializedValue &value,
     Optional<sema::Variable> variable_handle)
 {
-    EntityIndex variable = index_of(variable_handle);
     QualifiedType element = type;
     element = element_type(element);
     const Type::Kind kind = type_table[type.unqualified()].kind;
@@ -1380,7 +1376,8 @@ AnalysisResult SemanticAnalysis::constant_initialized(
         }
     }
     if (value.evaluation == Constness::NotConstant)
-        return dynamic_constinit(declaration, variable_of(variable));
+        return dynamic_constinit(declaration,
+                                 variable_of(index_of(variable_handle)));
     if (value.evaluation != Constness::Constant)
         return not_supported_because(
             declaration, "dcl.constinit",
@@ -1868,12 +1865,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return redeclared;
         /* (/6: added to the class's set, analysed as its own in the class's
            scope) */
-        EntityIndex defined = last_declared;
+        sema::Declared defined = declared_of(last_declared);
         ScopedValue keep_declared(last_declared);
         ScopedValue<sema::Scope> in_class(current_scope, m.qualifier);
         ScopedValue<bool> as_member(analysing_member_defaults, true);
-        AnalysisResult added = default_arguments(
-            declaration, declared_of(defined), Entity::Kind::Function);
+        AnalysisResult added =
+            default_arguments(declaration, defined, Entity::Kind::Function);
         if (added != AnalysisResult::WellFormed)
             entity_table[defined].unknown_defaults = true;
         return added;
@@ -3075,7 +3072,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                         .as<SemanticNode::Kind::BindReference>()
                         .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
-            EntityIndex referent = semantics[bound].entity_a();
+            sema::Declared referent = declared_of(semantics[bound].entity_a());
             const Entity &r2 = entity_table[referent];
             if (r2.kind == Entity::Kind::Variable && !r2.automatic &&
                 !r2.c11_thread_local &&
@@ -3084,7 +3081,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 type_table[r2.type.unqualified()].kind !=
                     Type::Kind::RvalueReference)
                 entity_table.set(entity_table[declared_entity],
-                                 &EntityDetails::constant_referent, referent);
+                                 &EntityDetails::constant_referent,
+                                 referent.index());
         }
     }
     return AnalysisResult::WellFormed;

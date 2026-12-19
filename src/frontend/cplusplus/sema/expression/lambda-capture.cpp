@@ -633,14 +633,14 @@ AnalysisResult SemanticAnalysis::bind_init_captures(sema::Scope scope)
                                        "expr.prim.lambda.capture");
         if (c.pack_name) {
             /* an init-capture pack's name is the pack of its variables */
-            OwnedArray<EntityIndex> elements;
+            OwnedArray<sema::Declared> elements;
             size_t k = i;
             for (; k < lambda_captures.size() &&
                    lambda_captures[k].pack_name == c.pack_name;
                  k++)
                 if (lambda_captures[k].variable) {
                     entity_table[lambda_captures[k].variable].enclosing = scope;
-                    elements.append(lambda_captures[k].variable);
+                    elements.append(declared_of(lambda_captures[k].variable));
                 }
             make_bound_pack(scope, name, {elements.data(), elements.size()});
             i = k - 1;

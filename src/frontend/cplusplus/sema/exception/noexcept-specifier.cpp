@@ -536,7 +536,7 @@ void SemanticAnalysis::open_parameter_scope(
     if (current_scope.namespace_scope() && defining_class)
         current_scope = scope_of(defining_class);
     sema::Scope scope = open_scope({}, true);
-    OwnedArray<EntityIndex> pack;
+    OwnedArray<sema::Declared> pack;
     uint32_t pack_name = 0;
     for (const ParameterMeaning &parameter : list) {
         uint32_t name = parameter.pack_name;

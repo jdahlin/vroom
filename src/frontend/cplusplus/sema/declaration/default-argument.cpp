@@ -59,12 +59,11 @@ void SemanticAnalysis::block_defaults_restore(sema::Scope scope)
 }
 
 AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
-                                                   sema::Declared f_declared,
+                                                   sema::Declared f,
                                                    Entity::Kind kind,
                                                    bool specialization)
 {
-    EntityIndex f = f_declared;
-    bool in_block = kind == Entity::Kind::Function && f && !specialization &&
+    bool in_block = kind == Entity::Kind::Function && !specialization &&
                     !analysing_member_defaults && at_block_scope() &&
                     current_scope == block_defaults_scope &&
                     is_namespace(declared_or_none(entity_table[f].enclosing));
@@ -72,7 +71,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
         block_defaults_open(function_of(f));
     /* /4: a declaration in another scope has its own set: its arguments
        analysed, the function's defaults then unknown */
-    bool own_set = !in_block && kind == Entity::Kind::Function && f &&
+    bool own_set = !in_block && kind == Entity::Kind::Function &&
                    !specialization &&
                    entity_table[f].enclosing != current_scope &&
                    current_scope.namespace_scope() && !at_block_scope();
@@ -92,9 +91,9 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
             default_argument_scopes[k].scope = current_scope;
     }
     size_t earlier_defaults = 0;
-    if (f && kind == Entity::Kind::Function)
+    if (kind == Entity::Kind::Function)
         earlier_defaults = entity_table[f].details().default_arguments;
-    if (!in_block && !own_set && kind == Entity::Kind::Function && f &&
+    if (!in_block && !own_set && kind == Entity::Kind::Function &&
         !specialization && !analysing_member_defaults &&
         entity_table[f].enclosing != current_scope)
         entity_table[f].unknown_defaults = true;
@@ -123,7 +122,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
     /* /3: "A default argument shall be specified only in the
        parameter-declaration-clause of a function declaration or
        lambda-declarator or in a template-parameter" */
-    if (kind != Entity::Kind::Function || !f)
+    if (kind != Entity::Kind::Function)
         return ill_formed(n,
                           "a default argument shall be specified only in the "
                           "parameter-declaration-clause of a function "
@@ -598,18 +597,18 @@ bool SemanticAnalysis::callee_using_scope_of(
     return entity_table.bound_by_using(index_of(space.entity), name);
 }
 
-/* whether f is among the functions the callee's own lookup found */
-static bool among_found(const Entities &table, EntityIndex found, EntityIndex f)
+bool SemanticAnalysis::among_found(sema::Function f) const
 {
-    EntityIndex o = found;
-    while (o && o != f)
-        o = table[o].details().next_overload;
-    return o == f;
+    bool found = false;
+    for (sema::Declared o : overloads_of(callee_found))
+        if (o == f)
+            found = true;
+    return found;
 }
 
 uint32_t SemanticAnalysis::visible_default_arguments(sema::Function f) const
 {
-    if (callee_through_using && among_found(entity_table, callee_found, f))
+    if (callee_through_using && among_found(f))
         for (const UsingDefaultsView &v : using_default_views)
             if (v.function == f &&
                 index_of(v.scope) == index_of(callee_using_scope))
@@ -669,7 +668,7 @@ bool SemanticAnalysis::defaults_unknown_here(sema::Function f) const
 {
     if (entity_table[f].unknown_defaults)
         return true;
-    if (callee_found && among_found(entity_table, callee_found, f))
+    if (callee_found && among_found(f))
         return false;
     if (!entity_table[f].details().default_arguments)
         return false;

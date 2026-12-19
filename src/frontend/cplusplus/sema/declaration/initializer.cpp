@@ -560,18 +560,17 @@ SemanticAnalysis::class_reference_binding(SyntaxRef at, ExpressionMeaning &m,
     const struct Type r = type_table[reference.unqualified()];
     bool rvalue_reference = r.kind == Type::Kind::RvalueReference;
     QualifiedType t1 = r.operand, t2 = m.type;
-    EntityIndex c1 = type_table[t1.unqualified()].entity;
-    EntityIndex c2 = type_table[t2.unqualified()].entity;
-    if (entity_table[c1].kind != Entity::Kind::ClassType ||
-        entity_table[c2].kind != Entity::Kind::ClassType)
+    const Optional<sema::Class> c1 = as_class(t1);
+    const Optional<sema::Class> c2 = as_class(t2);
+    if (!c1 || !c2)
         return not_supported_because(
             at, "dcl.init.ref",
             "a base reference binding of non-analysed classes");
     /* the same class binds even when incomplete (an lvalue of it); a base
        needs the complete derived class */
-    if (c1 != c2)
-        require_complete(declared_or_none(c2));
-    if (c1 != c2 && !entity_table[c2].details().size)
+    if (c1.value() != c2.value())
+        require_complete(Optional<sema::Declared>(c2.value()));
+    if (c1.value() != c2.value() && !entity_table[c2.value()].details().size)
         return not_supported_because(
             at, "dcl.init.ref",
             "a reference binding of an incomplete derived class");
@@ -607,9 +606,9 @@ SemanticAnalysis::class_reference_binding(SyntaxRef at, ExpressionMeaning &m,
                           "if the reference is an rvalue reference, the "
                           "initializer expression shall not be an lvalue",
                           "dcl.init.ref");
-    if (c1 == c2)
+    if (c1.value() == c2.value())
         return AnalysisResult::WellFormed;
-    return to_base(at.first_token(), class_of(c1), m, true, true);
+    return to_base(at.first_token(), c1.value(), m, true, true);
 }
 
 /*
@@ -1015,7 +1014,7 @@ AnalysisResult SemanticAnalysis::elided_copy_default_arguments(SyntaxRef at,
     const Entity &x = entity_table[c];
     if (x.details().constructor_template || x.details().constructor_templates)
         return AnalysisResult::WellFormed;
-    EntityIndex failed;
+    Optional<sema::Function> failed;
     bool known_move = false;
     for (sema::Function k : constructors_of(x)) {
         const sema::FunctionType f = signature(k);
@@ -1041,7 +1040,7 @@ AnalysisResult SemanticAnalysis::elided_copy_default_arguments(SyntaxRef at,
     }
     if (!failed || known_move)
         return AnalysisResult::WellFormed;
-    if (entity_table[failed].defaults_ill_formed)
+    if (entity_table[failed.value()].defaults_ill_formed)
         return ill_formed(at,
                           "a default argument of the copy constructor that "
                           "copies the prvalue is ill-formed for the class's "
@@ -2005,14 +2004,15 @@ bool sema::Class::has_constructors() const
 
 bool SemanticAnalysis::has_user_constructor_template(sema::Class c) const
 {
-    EntityIndex held = entity_table[c].details().constructor_templates;
+    const Optional<sema::Declared> held =
+        declared_or_none(entity_table[c].details().constructor_templates);
     if (!held)
         return false;
     const RecordChains &chains = held_templates();
-    for (uint32_t i = chains.first(held); i; i = chains.after(i)) {
+    for (uint32_t i = chains.first(index_of(held)); i; i = chains.after(i)) {
         const FunctionTemplate &t =
             function_templates[TemplateRef::from_number(i)];
-        if (t.name == held && !entity_table[t.entity].deleted &&
+        if (t.name == index_of(held) && !entity_table[t.entity].deleted &&
             !(t.definition && t.definition.size() &&
               deleted_body(last_element(t.definition.elements()))))
             return true;
@@ -2075,15 +2075,17 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
     SyntaxRef list, const OwnedArray<SyntaxElement> &clauses,
     QualifiedType type, bool direct, InitializedValue &result)
 {
-    const EntityIndex named_entity = type_table[type.unqualified()].entity;
+    const Optional<sema::Declared> named_entity =
+        declared_or_none(type_table[type.unqualified()].entity);
     /* [temp.inst]/2: a specialization named where no complete type was
        needed is defined by the initialization of an object of it */
-    require_complete(declared_or_none(named_entity));
-    const Optional<sema::Class> cls = as_class(named_entity);
+    require_complete(named_entity);
+    const Optional<sema::Class> cls = as_class(type);
     /* [temp.inst]/2: the specialization's implicit instantiation was
        ill-formed (reported where it was needed): this one is too */
-    if (!cls && entity_table[named_entity].instantiation &&
-        instantiations[entity_table[named_entity].instantiation]
+    if (!cls && named_entity &&
+        entity_table[named_entity.value()].instantiation &&
+        instantiations[entity_table[named_entity.value()].instantiation]
             .class_ill_formed)
         return ill_formed(list,
                           "the class specialization this initialization "
@@ -2111,7 +2113,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                 list, "dcl.init.list",
                 "an initializer_list with no element type argument");
         QualifiedType elem = template_arguments[inst.first_argument].type;
-        OwnedArray<EntityIndex> fields;
+        OwnedArray<sema::Field> fields;
         for (sema::Field m : c.members()) {
             if (entity_table[m].kind == Entity::Kind::Variable &&
                 entity_table[m].nonstatic_member)
@@ -2275,7 +2277,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
 {
     const sema::Class c = class_of(type);
     /* [over.match.list]/1.1: first phase: initializer-list constructors */
-    OwnedArray<EntityIndex> ilist_ctors;
+    OwnedArray<sema::Declared> ilist_ctors;
     OwnedArray<QualifiedType> ilist_types;
     for (sema::Function ctor : c.constructors()) {
         const struct Type &f = type_table[ctor.type().unqualified()];
@@ -2302,11 +2304,12 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
     /* ... and constructor templates whose one parameter is a
        std::initializer_list that depends on no template-parameter
        (abseil's Span); construct deduces their other arguments */
-    if (EntityIndex held = entity_table[c].details().constructor_templates) {
+    if (const Optional<sema::Declared> held =
+            declared_or_none(entity_table[c].details().constructor_templates)) {
         OwnedArray<TemplateRef> group;
-        function_template_overloads(declared_or_none(held), group);
+        function_template_overloads(held, group);
         for (TemplateRef g : group) {
-            EntityIndex k = function_templates[g].entity;
+            const sema::Declared k = declared_of(function_templates[g].entity);
             QualifiedType signature = entity_table[k].type;
             if (type_table[signature.unqualified()].parameter_count != 1)
                 continue;
@@ -2453,10 +2456,12 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         return not_supported_because(list, "over.match.list",
                                      "no constructor chosen for the list");
     }
-    EntityIndex chosen = semantics[result.node].entity_b();
-    if (!chosen)
+    const Optional<sema::Function> chosen_or_none =
+        function_or_none(semantics[result.node].entity_b());
+    if (!chosen_or_none)
         return not_supported_because(list, "over.match.list",
                                      "no constructor chosen for the list");
+    const sema::Function chosen = chosen_or_none.value();
     if (!direct && entity_table[chosen].explicit_)
         /* [over.match.list]/1 */
         return ill_formed(
@@ -2715,7 +2720,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
     aggregate_value(list, type, all, elements, result);
     if (union_default)
         result.node = semantics.with(result.node, [&](SemanticNode &changed) {
-            changed.set_entity_a(members[union_default].member);
+            changed.set_entity_a(index_of(members[union_default].member));
         });
     return AnalysisResult::WellFormed;
 }
@@ -2986,11 +2991,11 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
        its members, which a constructor of the class uses) */
     bool this_unsupported = defining_class || call_site_depth;
     /* the class's scope with a `this` of its own: no function's */
-    EntityIndex caller_function = index_of(function_state.function);
+    Optional<sema::Function> caller_function = function_state.function;
     if (!caller_function)
-        caller_function = index_of(dmi_enclosing_function);
-    ScopedValue<Optional<sema::Function>> of_dmi_caller(
-        dmi_enclosing_function, as_function(caller_function));
+        caller_function = dmi_enclosing_function;
+    ScopedValue<Optional<sema::Function>> of_dmi_caller(dmi_enclosing_function,
+                                                        caller_function);
     FunctionContext outer = std::move(function_state);
     sema::Scope outer_scope = current_scope;
     function_state = FunctionContext();
@@ -3099,7 +3104,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         const Optional<sema::Class> member_class = as_class(element);
         /* [abi:closure-types] a lambda in it is the data member's, one
            closure type with the constructors' */
-        EntityIndex initialized = {};
+        Optional<sema::Field> initialized = {};
         if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
             for (sema::Field k : owner->to_class().members()) {
                 if (entity_table[k].details().default_initializer ==
@@ -3107,7 +3112,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
                     initialized = k;
             }
         ScopedValue<Optional<sema::Field>> of_member(initialized_member,
-                                                     as_field(initialized));
+                                                     initialized);
         if (initializer_names_nothing(default_initializer)) {
             VTRY(r, initializer(default_initializer, member_type, one));
         } else {
@@ -3173,9 +3178,8 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         bool backed =
             named(declared_of(of_element.entity), "initializer_list") &&
             declaring_scope(of_element.entity).std_namespace();
-        for (EntityIndex k =
-                 entity_table[of_element.entity].details().first_constructor;
-             k; k = entity_table[k].details().next_constructor)
+        for (sema::Function k :
+             constructors_of(entity_table[of_element.entity]))
             if (signature(k).parameter_count() ==
                 entity_table[k].details().default_arguments)
                 backed = false;
@@ -3441,7 +3445,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
     bool is_array = target.kind == Type::Kind::Array;
     OwnedArray<QualifiedType> types;
     OwnedArray<SyntaxRef> defaults;
-    OwnedArray<EntityIndex> members;
+    OwnedArray<sema::Field> members;
     uint64_t bound = 0;
     bool bound_known = true, is_union = false;
     /* an empty base precedes the members (and the non-empty bases) as an
@@ -3480,7 +3484,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
             }
             types.append(e.type);
             defaults.append(e.default_initializer);
-            members.append(e.member);
+            members.append(e.member.value());
         }
         bound = members.size();
     } else if (target.kind == Type::Kind::LvalueReference ||
@@ -3659,7 +3663,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
     if (is_array && bound_known && count > target.bound)
         count = target.bound;
     OwnedArray<SemanticIndex> elements;
-    EntityIndex active_member = {};
+    Optional<sema::Field> active_member;
     if (is_union && active_set && active != 0 && active < slots.size() &&
         slots[active]) {
         /* a union member but the first: the list holds its value alone and
@@ -3693,7 +3697,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
                                    type.cv());
     aggregate_value(list, type, all, elements, result);
     result.node = semantics.with(result.node, [&](SemanticNode &changed) {
-        changed.set_entity_a(active_member);
+        changed.set_entity_a(index_of(active_member));
     });
     return AnalysisResult::WellFormed;
 }
@@ -3726,7 +3730,7 @@ bool SemanticAnalysis::anonymous_member_declares(sema::Class cls, uint32_t name)
  */
 AnalysisResult SemanticAnalysis::designator_elements(
     SyntaxRef list, SyntaxElement designator, const struct Type &target,
-    const OwnedArray<EntityIndex> &members, uint64_t bound, bool bound_known,
+    const OwnedArray<sema::Field> &members, uint64_t bound, bool bound_known,
     uint64_t &first, uint64_t &last, bool &through)
 {
     through = false;

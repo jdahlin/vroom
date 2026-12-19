@@ -160,7 +160,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
         return;
     if (a.kind == TemplateArgument::KindT::Pack) {
         /* [temp.variadic]/1: a pack of its elements' names */
-        OwnedArray<EntityIndex> elements;
+        OwnedArray<sema::Declared> elements;
         for (uint32_t k = 0; k < a.count; k++) {
             const TemplateArgument x = pack_arguments[a.value + k];
             EntityIndex e = {};
@@ -170,13 +170,13 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
                    for an argument that is no pack (InState<kFrom> through
                    an alias whose pack is expanded: the element stays
                    kFrom, not a constant of its position) */
-                elements.append(index_of(x.template_entity));
+                elements.append(x.template_entity.value());
                 continue;
             }
             if (x.kind == TemplateArgument::KindT::Value &&
                 type_table[x.type.unqualified()].kind ==
                     Type::Kind::ClassType) {
-                elements.append(entity_index_in(x.value));
+                elements.append(declared_of(entity_index_in(x.value)));
                 continue;
             }
             if (x.kind == TemplateArgument::KindT::Value) {
@@ -187,14 +187,14 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
                 e = new_typedef(name, scope);
             } else if (x.kind == TemplateArgument::KindT::TemplateName &&
                        x.template_entity) {
-                elements.append(index_of(x.template_entity));
+                elements.append(x.template_entity.value());
                 continue;
             } else if (x.kind == TemplateArgument::KindT::TemplateName) {
                 /* [temp.arg.template]/1: the class or alias template's
                    name, as a parameter's that is no pack */
                 if (Optional<sema::Declared> named =
                         template_name_of_argument(x))
-                    elements.append(named->index());
+                    elements.append(named.value());
                 continue;
             } else if (x.kind == TemplateArgument::KindT::Pack &&
                        x.count == UINT32_MAX && x.template_entity) {
@@ -209,7 +209,7 @@ void SemanticAnalysis::bind_template_argument(sema::Scope scope,
             entity_table[e].type = x.type;
             entity_table[e].defined = true;
             entity_table[e].argument_bound = true;
-            elements.append(e);
+            elements.append(declared_of(e));
         }
         EntityIndex bound_pack = index_of(
             make_bound_pack(scope, name, {elements.data(), elements.size()}));
@@ -626,7 +626,7 @@ SemanticAnalysis::relaxed_template_match(const FunctionTemplate &wanted,
     };
     auto shape_of = [&](QualifiedType t) {
         bool decltype_auto = false;
-        EntityIndex concept_named;
+        Optional<sema::Declared> concept_named;
         if (!contains_placeholder(t, decltype_auto, concept_named))
             return Shape::Concrete;
         if (concept_named)
@@ -1379,7 +1379,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
            argument's decltype ([dcl.type.decltype]/1): a reference for a
            parenthesized lvalue or an xvalue ((y) deduces Y&) */
         bool by_decltype = false;
-        EntityIndex decltype_constraint = {};
+        Optional<sema::Declared> decltype_constraint;
         contains_placeholder(entity_table[p].type, by_decltype,
                              decltype_constraint);
         QualifiedType declared_type;
@@ -1401,11 +1401,10 @@ AnalysisResult SemanticAnalysis::template_argument_for(
            of a deduced class type (template <StringLiteral N>) takes the
            class class template argument deduction gives for the argument
            as an initializer (V8's ComponentWithZone<kGraphZoneName>) */
-        if (EntityIndex named_template =
+        if (Optional<sema::Declared> named_template =
                 placeholder_class_template(entity_table[p].type)) {
             Optional<sema::Declared> deduced_c;
-            TemplateRef deducing =
-                class_template_for_deduction(declared_or_none(named_template));
+            TemplateRef deducing = class_template_for_deduction(named_template);
             if (!deducing || function_templates[deducing].is_alias)
                 return not_supported_because(
                     at, "dcl.type.class.deduct",
@@ -1428,16 +1427,15 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         /* [temp.param]/4, [dcl.type.auto.deduct]/6: a type-constraint's
            immediately-declared constraint for the deduced type shall be
            satisfied */
-        EntityIndex constrained_by = 0;
+        Optional<sema::Declared> constrained_by;
         contains_placeholder(entity_table[p].type, none_value, constrained_by);
         if (constrained_by && !depends_on_template_parameter(deduced)) {
             VTRY(constraint_result,
-                 placeholder_constraint(at, declared_or_none(constrained_by),
-                                        deduced));
+                 placeholder_constraint(at, constrained_by, deduced));
         }
-        if (EntityIndex named =
+        if (Optional<sema::Declared> named =
                 placeholder_class_template(entity_table[p].type)) {
-            if (!specializes_placeholder_template(declared_of(named), deduced))
+            if (!specializes_placeholder_template(named.value(), deduced))
                 return not_supported_because(
                     at, "dcl.type.class.deduct",
                     "class template argument deduction for a template "
@@ -2277,7 +2275,7 @@ bool SemanticAnalysis::template_parameters_match(const FunctionTemplate &wanted,
             if (type_table[y.type.unqualified()].kind ==
                 Type::Kind::Placeholder) {
                 bool decltype_auto = false;
-                EntityIndex constrained = {};
+                Optional<sema::Declared> constrained;
                 contains_placeholder(y.type, decltype_auto, constrained);
                 plain_auto = !decltype_auto && !constrained;
             }

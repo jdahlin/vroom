@@ -159,23 +159,23 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
     sema::Scope scope = as_scope(current_scope).value();
     for (const Component &x : components) {
         Optional<sema::Namespace> extended;
-        EntityIndex prior{};
+        Optional<sema::Declared> prior;
         if (x.name) {
             /* the name looked up in the namespace and its inline namespace
                set */
             LookupResult found =
                 lookup_in_namespace(scope, x.name, LookupFilter::Any);
-            prior = entity_table.find(scope, x.name);
+            prior = find_declared(scope, x.name);
             const Optional<sema::Namespace> reached =
                 as_namespace(index_of(found.entity));
             if (!prior && reached && reached->name() == x.name &&
                 reached->enclosing().in_inline_namespace_set_of(scope))
-                prior = index_of(found.entity);
+                prior = found.entity;
         } else {
             for (const UsingDirectiveRecord &u : using_directives)
                 if (u.scope == scope && !entity_table[u.nominated].name &&
                     entity_table[u.nominated].enclosing == scope)
-                    prior = u.nominated;
+                    prior = declared_or_none(u.nominated);
         }
         if (prior) {
             if (entity_table[prior].kind == Entity::Kind::None)
@@ -188,7 +188,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
                all refer to functions and function templates": the name is
                something else's, or a namespace-alias ([namespace.def]/2:
                "but not a namespace-alias") */
-            extended = as_namespace(prior);
+            extended = as_namespace(index_of(prior));
             if (!extended || extended->name() != x.name)
                 return ill_formed_at_token(
                     x.at,
@@ -218,7 +218,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
     ScopedValue<sema::Scope> in_namespace(current_scope, scope);
     /* claims about the expressions of a declaration are placed after it,
        in its namespace */
-    ScopedValue claims(claim_scope, scope.index());
+    ScopedValue claims(claim_scope, scope);
     declaration_seq_in(n);
     current_declaration = n;
     return AnalysisResult::WellFormed;

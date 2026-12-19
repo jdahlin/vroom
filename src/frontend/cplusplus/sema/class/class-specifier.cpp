@@ -5283,8 +5283,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     value.evaluation = Constness::Unknown;
     value.value = 0;
     bool deduced = false;
-    if (Optional<sema::Declared> named =
-            declared_or_none(placeholder_class_template(type))) {
+    if (Optional<sema::Declared> named = placeholder_class_template(type)) {
         /* [dcl.type.class.deduct]/1: class template argument deduction for a
            static data member with an in-class initializer. */
         TemplateRef ct = class_template_for_deduction(named);

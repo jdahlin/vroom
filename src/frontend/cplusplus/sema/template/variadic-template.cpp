@@ -319,7 +319,7 @@ SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
 
 Optional<sema::Pack>
 SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
-                                  CheckedSpan<const EntityIndex> elements)
+                                  CheckedSpan<const sema::Declared> elements)
 {
     auto count = elements.size();
     EntityIndex e = new_pack(name, scope);
@@ -328,8 +328,8 @@ SemanticAnalysis::make_bound_pack(sema::Scope scope, uint32_t name,
     entity_table[e].defined = true;
     /* (its elements are an instantiation's arguments) */
     entity_table[e].argument_bound = true;
-    for (EntityIndex element : elements)
-        pack_elements.append(declared_of(element));
+    for (sema::Declared element : elements)
+        pack_elements.append(element);
     entity_table.bind(scope, name, e);
     return pack_or_none(e);
 }

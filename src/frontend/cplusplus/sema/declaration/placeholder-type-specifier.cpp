@@ -28,10 +28,12 @@ namespace cplusplus
 QualifiedType SemanticAnalysis::placeholder_type(
     bool decltype_auto, Optional<sema::Declared> named_concept_declared)
 {
-    EntityIndex named_concept = index_of(named_concept_declared);
-    uint32_t which = named_concept.index() << 2 | 1;
+    uint32_t slot = 0;
+    if (named_concept_declared)
+        slot = named_concept_declared.value().index().index();
+    uint32_t which = slot << 2 | 1;
     if (decltype_auto)
-        which = named_concept.index() << 2 | 2;
+        which = slot << 2 | 2;
     return QualifiedType::make(
         type_table.of_entity(Type::Kind::Placeholder, EntityIndex{which}),
         cv_none);
@@ -41,18 +43,19 @@ QualifiedType SemanticAnalysis::placeholder_type(
 QualifiedType
 SemanticAnalysis::class_placeholder_type(sema::Declared named_template)
 {
-    uint32_t which = EntityIndex(named_template).index() << 2 | 3;
+    uint32_t which = named_template.index().index() << 2 | 3;
     return QualifiedType::make(
         type_table.of_entity(Type::Kind::Placeholder, EntityIndex{which}),
         cv_none);
 }
 
-EntityIndex SemanticAnalysis::placeholder_class_template(QualifiedType t) const
+Optional<sema::Declared>
+SemanticAnalysis::placeholder_class_template(QualifiedType t) const
 {
     const struct Type &r = type_table[t.unqualified()];
     if (r.kind != Type::Kind::Placeholder || (r.entity.index() & 3) != 3)
         return {};
-    return EntityIndex{r.entity.index() >> 2};
+    return declared_or_none(EntityIndex{r.entity.index() >> 2});
 }
 
 bool SemanticAnalysis::specializes_placeholder_template(
@@ -87,7 +90,7 @@ bool SemanticAnalysis::same_constrained_placeholder(QualifiedType x,
 
 bool SemanticAnalysis::contains_placeholder(
     QualifiedType t, Optional<bool &> decltype_auto,
-    Optional<EntityIndex &> named_concept) const
+    Optional<Optional<sema::Declared> &> named_concept) const
 {
     const struct Type &r = type_table[t.unqualified()];
     switch (r.kind) {
@@ -95,9 +98,10 @@ bool SemanticAnalysis::contains_placeholder(
         if (decltype_auto)
             decltype_auto.value() = (r.entity.index() & 3) == 2;
         if (named_concept) {
-            named_concept.value() = EntityIndex{r.entity.index() >> 2};
+            named_concept.value() =
+                declared_or_none(EntityIndex{r.entity.index() >> 2});
             if ((r.entity.index() & 3) == 3)
-                named_concept.value() = 0;
+                named_concept.value() = {};
         }
         return true;
     case Type::Kind::Pointer:
@@ -328,7 +332,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
         scope = m.qualifier;
     else if (m.qualified_namespace)
         scope = m.namespace_qualifier;
-    EntityIndex prior = entity_table.find(scope, tokens.identifier(m.id));
+    Optional<sema::Declared> prior = scope.bound(tokens.identifier(m.id));
     if (!placeholder) {
         for (sema::Declared f : overloads_of(prior)) {
             if (entity_table[f].kind != Entity::Kind::Function ||
@@ -364,7 +368,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
     /* /13: a redeclaration of a function whose declared return type uses
        a placeholder "shall also use that placeholder" */
     if (prior && kind == Entity::Kind::Function &&
-        entity_table[prior].kind == Entity::Kind::Function) {
+        entity_table[prior.value()].kind == Entity::Kind::Function) {
         for (sema::Declared f : overloads_of(prior)) {
             const Entity &x = entity_table[f];
             if (x.kind != Entity::Kind::Function || !x.placeholder_return ||
@@ -384,9 +388,8 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
             return AnalysisResult::WellFormed;
         }
     }
-    if (prior &&
-        (kind != Entity::Kind::Function ||
-         !other_function_of_placeholder(declared_of(prior), scope, type)))
+    if (prior && (kind != Entity::Kind::Function ||
+                  !other_function_of_placeholder(prior.value(), scope, type)))
         return not_supported_because(
             declaration, "dcl.spec.auto",
             "a placeholder redeclaration of an earlier name");
@@ -426,9 +429,10 @@ AnalysisResult SemanticAnalysis::redeclared_placeholder_variable(
         placeholder_class_template(type))
         return AnalysisResult::WellFormed;
     if (m.qualifier.is_global() && !m.qualified_namespace) {
-        EntityIndex prior =
-            entity_table.find(current_scope, tokens.identifier(m.id));
-        if (!prior || entity_table[prior].kind != Entity::Kind::Variable)
+        Optional<sema::Declared> prior =
+            current_scope.bound(tokens.identifier(m.id));
+        if (!prior ||
+            entity_table[prior.value()].kind != Entity::Kind::Variable)
             return AnalysisResult::WellFormed;
     }
     SyntaxElement clause;
@@ -471,7 +475,7 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
     bool named, QualifiedType &deduced, QualifiedType &replacement)
 {
     bool decltype_auto = false;
-    EntityIndex named_concept = 0;
+    Optional<sema::Declared> named_concept;
     contains_placeholder(declared, decltype_auto, named_concept);
     const struct Type argument = type_table[e.type.unqualified()];
     if (argument.kind == Type::Kind::None ||
@@ -487,8 +491,7 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
                 at, "dcl.type.auto.deduct",
                 "an operand whose decltype(auto) type cannot be determined");
         replacement = deduced;
-        return placeholder_constraint(at, declared_or_none(named_concept),
-                                      replacement);
+        return placeholder_constraint(at, named_concept, replacement);
     }
     if (!invented_parameter) {
         invented_parameter = new_typedef(0, global_scope());
@@ -521,16 +524,16 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
     /* [dcl.type.class.deduct]: deduced as for auto, which is right only
        where the initializer is a specialization of the template already;
        anything else needs the guides ([over.match.class.deduct]) */
-    if (EntityIndex template_name = placeholder_class_template(declared)) {
-        if (!specializes_placeholder_template(declared_of(template_name),
+    if (Optional<sema::Declared> template_name =
+            placeholder_class_template(declared)) {
+        if (!specializes_placeholder_template(template_name.value(),
                                               replacement))
             return not_supported_because(
                 at, "dcl.type.class.deduct",
                 "class template argument deduction in this context");
     }
     deduced = replace_placeholder(declared, replacement);
-    return placeholder_constraint(at, declared_or_none(named_concept),
-                                  replacement);
+    return placeholder_constraint(at, named_concept, replacement);
 }
 
 /*
@@ -543,13 +546,14 @@ AnalysisResult SemanticAnalysis::placeholder_constraint(
     SyntaxRef at, Optional<sema::Declared> named_concept_declared,
     QualifiedType u)
 {
-    EntityIndex named_concept = index_of(named_concept_declared);
-    if (!named_concept)
+    if (!named_concept_declared)
         return AnalysisResult::WellFormed;
     bool satisfied = false;
     AnalysisResult r = type_constraint_satisfied(
-        placeholder_constraints[named_concept.index() - 1].constraint, u,
-        satisfied);
+        placeholder_constraints[named_concept_declared.value().index().index() -
+                                1]
+            .constraint,
+        u, satisfied);
     if (r != AnalysisResult::WellFormed || satisfied)
         return r;
     return ill_formed(at,
@@ -846,11 +850,12 @@ AnalysisResult SemanticAnalysis::deduced_initialization(
     entity_table[e].type = type;
     /* [basic.link]/8: the linkage a variable's type implies (declare's
        rules) was not known when its name was declared */
-    EntityIndex closure = {};
+    Optional<sema::Class> closure;
     if (type_table[type.unqualified()].kind == Type::Kind::ClassType &&
         entity_table[type_table[type.unqualified()].entity].details().lambda)
-        closure = type_table[type.unqualified()].entity;
-    if (closure && entity_table[closure].details().closure_variable == e) {
+        closure = class_or_none(type_table[type.unqualified()].entity);
+    if (closure &&
+        entity_table[closure.value()].details().closure_variable == e) {
         /* [abi:closure-types]: a closure type of an inline variable's
            initializer is named after the variable in every translation
            unit */
@@ -926,11 +931,11 @@ AnalysisResult SemanticAnalysis::deduce_return(
             type_table.fundamental(FundamentalType::Void), declared.cv());
         /* [dcl.type.auto.deduct]/6: a type-constraint holds for void too */
         bool decltype_auto = false;
-        EntityIndex named_concept = 0;
+        Optional<sema::Declared> named_concept;
         contains_placeholder(declared, decltype_auto, named_concept);
         VTRY(r,
              placeholder_constraint(
-                 at, declared_or_none(named_concept),
+                 at, named_concept,
                  QualifiedType::make(
                      type_table.fundamental(FundamentalType::Void), cv_none)));
     } else {
@@ -949,13 +954,13 @@ AnalysisResult SemanticAnalysis::deduce_return(
     }
     function_state.deduced = true;
     function_state.returns = deduced;
-    EntityIndex f = index_of(function_state.function);
+    sema::Function f = function_state.function.value();
     if (!entity_table[f].details().declared_returns.unqualified())
         entity_table.set(entity_table[f], &EntityDetails::declared_returns,
                          declared);
     entity_table[f].type = function_returning(entity_table[f].type, deduced);
     for (DeclaredName &d : this->declared_names)
-        if (index_of(d.entity) == f)
+        if (index_of(d.entity) == f.index())
             d.type = entity_table[f].type;
     return AnalysisResult::WellFormed;
 }
@@ -1162,17 +1167,16 @@ Optional<sema::Class>
 SemanticAnalysis::declarator_member_class(SyntaxRef declaration,
                                           Optional<sema::Scope> qualifier) const
 {
-    EntityIndex c = qualifier.value_or(current_scope);
-    while (c && entity_table[c].kind != Entity::Kind::ClassType &&
-           !is_namespace(declared_or_none(c)))
-        c = entity_table[c].enclosing;
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType)
+    sema::Scope c = qualifier.value_or(current_scope);
+    while (!c.is_global() && !c.class_scope() && !c.namespace_scope())
+        c = c.parent();
+    if (c.is_global() || !c.class_scope())
         return {};
     /* [expr.prim.this]/2: not of a static member function */
     if (declares_with(declaration, StandardKeyword::Static) ||
         declares_with(declaration, StandardKeyword::Friend))
         return {};
-    return class_or_none(c);
+    return c.as_class();
 }
 
 /*
@@ -1282,12 +1286,12 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         ScopedValue<bool> body(function_state.active, function_state.active);
         ScopedValue<Optional<sema::Declared>> own(function_state.this_entity,
                                                   function_state.this_entity);
-        EntityIndex member_of = {};
+        Optional<sema::Class> member_of;
         /* (a specialization's declarator is analysed again wherever it is
            named, in another function's body) */
         if (!function_state.active || in_member_template_declarator == 2)
-            member_of = scope_of(declarator_member_class(
-                declaration, optional_scope(m.qualifier)));
+            member_of = declarator_member_class(declaration,
+                                                optional_scope(m.qualifier));
         bool is_static = !member_of && defining_class &&
                          declares_with(declaration, StandardKeyword::Static);
         FlagSet static_member(declarator_static_member, is_static);
@@ -1296,10 +1300,10 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         if (member_of) {
             function_state.active = false;
             function_state.this_entity = {};
-            function_state.this_class = class_or_none(member_of);
+            function_state.this_class = member_of;
             declarator_this = QualifiedType::make(
                 type_table.pointer_to(QualifiedType::make(
-                    entity_table[member_of].type.unqualified(),
+                    entity_table[member_of.value()].type.unqualified(),
                     cv & (cv_const | cv_volatile))),
                 cv_none);
         }

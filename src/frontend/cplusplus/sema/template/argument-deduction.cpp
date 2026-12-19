@@ -594,7 +594,7 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                      Type::Kind::RvalueReference) &&
                 x.template_entity) {
                 bool decltype_auto = false;
-                EntityIndex named_concept = EntityIndex();
+                Optional<sema::Declared> named_concept;
                 QualifiedType declared = entity_table[x.template_entity].type;
                 if (contains_placeholder(declared, decltype_auto,
                                          named_concept) &&

@@ -280,11 +280,12 @@ AnalysisResult SemanticAnalysis::coroutine_start(SyntaxRef n, TokenIndex at)
         bool several = false;
         const uint32_t failure =
             name_of(tokens, "get_return_object_on_allocation_failure");
-        EntityIndex found = index_of(
-            class_member_lookup(promise_class.value(), failure, several));
+        const Optional<sema::Declared> found =
+            class_member_lookup(promise_class.value(), failure, several);
         if (several ||
-            (found && (entity_table[found].kind != Entity::Kind::Function ||
-                       entity_table[found].nonstatic_member)))
+            (found &&
+             (entity_table[found.value()].kind != Entity::Kind::Function ||
+              entity_table[found.value()].nonstatic_member)))
             return not_supported_because(
                 n, "dcl.fct.def.coroutine",
                 "a get_return_object_on_allocation_failure that is no static "
@@ -454,21 +455,23 @@ SemanticAnalysis::promise_static_call(SyntaxRef n, sema::Class c, uint32_t name,
     ok = false;
     made = {};
     bool several = false;
-    EntityIndex member = index_of(class_member_lookup(c, name, several));
+    const Optional<sema::Declared> member_found =
+        class_member_lookup(c, name, several);
     if (several)
         return not_supported_because(n, "dcl.fct.def.coroutine",
                                      "an ambiguous allocation function of a "
                                      "promise type");
-    if (!member)
+    if (!member_found)
         return AnalysisResult::WellFormed;
+    const sema::Declared member = member_found.value();
     found = true;
-    if (member_function_template_of(declared_or_none(member)) ||
+    if (member_function_template_of(member) ||
         entity_table[member].kind != Entity::Kind::Function)
         return not_supported_because(n, "dcl.fct.def.coroutine",
                                      "a promise type's allocation function "
                                      "template");
     OwnedArray<sema::Function> set;
-    overload_set(function_or_none(member), set);
+    overload_set(function_of(member), set);
     OwnedArray<SyntaxElement> syntax;
     for (size_t k = 0; k < arguments.size(); k++)
         syntax.append(SyntaxElement());
@@ -771,14 +774,14 @@ Optional<bool> SemanticAnalysis::call_may_throw(SemanticIndex node) const
     while (semantics[callee].kind == SemanticNode::Kind::Conversion)
         callee =
             semantics[callee].as<SemanticNode::Kind::Conversion>().operand();
-    EntityIndex f = 0;
+    Optional<sema::Declared> f;
     if (semantics[callee].kind == SemanticNode::Kind::Entity)
-        f = semantics[callee].entity_a();
+        f = declared_or_none(semantics[callee].entity_a());
     else if (semantics[callee].kind == SemanticNode::Kind::BoundMemberFunction)
-        f = semantics[callee].entity_b();
-    if (!f || entity_table[f].kind != Entity::Kind::Function)
+        f = declared_or_none(semantics[callee].entity_b());
+    if (!f || entity_table[f.value()].kind != Entity::Kind::Function)
         return {};
-    const Entity &x = entity_table[f];
+    const Entity &x = entity_table[f.value()];
     return x.exceptions.allows != ExceptionSpecification::Allowance::None &&
            !type_table[x.type.unqualified()].non_throwing;
 }
