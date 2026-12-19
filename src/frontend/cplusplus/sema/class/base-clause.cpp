@@ -734,16 +734,14 @@ void SemanticAnalysis::subobject_graph(sema::Class c,
     while (!work.empty()) {
         uint32_t i = work.back();
         work.resize(work.size() - 1);
-        EntityIndex of = nodes[i].of;
-        require_complete(declared_or_none(of));
-        const Entity &x = entity_table[of];
-        uint32_t count = x.details().base_count;
+        const sema::Class walked_class = nodes[i].of;
+        require_complete(walked_class);
+        uint32_t count = entity_table[walked_class].details().base_count;
         auto first = edges.size();
         edges.extend(count);
         nodes[i].first_base = first;
         nodes[i].base_count = count;
         uint32_t k = 0;
-        const auto walked_class = class_of(of);
         for (sema::Base b : walked_class.bases()) {
             sema::Class base_of = b.cls();
             uint32_t node = UINT32_MAX;
@@ -805,7 +803,7 @@ EntityIndex SemanticAnalysis::dominant_member(sema::Class c, uint32_t name,
     OwnedArray<EntityIndex> declares;
     declares.resize(nodes.size());
     for (size_t i = 0; i < nodes.size(); i++) {
-        const sema::Class of = class_of(nodes[i].of);
+        const sema::Class of = nodes[i].of;
         declares[i] = {};
         if (!i)
             continue;

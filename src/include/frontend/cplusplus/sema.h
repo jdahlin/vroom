@@ -8435,7 +8435,7 @@ class SemanticAnalysis
     EntityIndex dominant_member(sema::Class c, uint32_t name, bool &proven,
                                 LookupFilter filter = LookupFilter::Any) const;
     struct SubobjectNode {
-        EntityIndex of;
+        sema::Class of;
         uint32_t first_base = 0, base_count = 0; /* in the graph's edges */
         bool virtual_base = false;
     };

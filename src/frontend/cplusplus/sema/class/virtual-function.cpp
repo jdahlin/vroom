@@ -1068,12 +1068,11 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
        base class subobjects of c that override its function, less those
        another of them has as a base class subobject (dominance), shall be
        one (c's own overrider decides it) */
-    auto declares_overrider = [&](EntityIndex k, EntityIndex g) {
+    auto declares_overrider = [&](sema::Scope k, sema::Function g) {
         for (const DeclaredVirtual &v : declared_virtuals)
-            if (v.c == k &&
-                (v.f == g || overrides_function(v.f, function_of(g))))
-                return v.f.index();
-        return EntityIndex{};
+            if (v.c == k && (v.f == g || overrides_function(v.f, g)))
+                return true;
+        return false;
     };
     OwnedArray<SubobjectNode> graph;
     OwnedArray<uint32_t> graph_edges;
