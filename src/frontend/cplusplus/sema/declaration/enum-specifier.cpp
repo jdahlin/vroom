@@ -694,7 +694,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                        "an elaborated enum name shall find a "
                                        "previously declared enumeration",
                                        "basic.lookup.elab");
-        e = declared_or_none(index_of(found.entity));
+        e = found.entity;
     } else if (identifier) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
            name lookup "ignoring any non-type names" */
@@ -723,7 +723,7 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             return not_supported_because(
                 n, "basic.lookup.elab",
                 "a qualified elaborated enum name that was not found");
-        e = declared_or_none(index_of(found.entity));
+        e = found.entity;
         VTRY(allowed, member_access_allowed(t, e.value()));
     } else {
         return not_supported_because(

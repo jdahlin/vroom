@@ -172,7 +172,7 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
             if (found.entity)
                 named = found.entity;
             else if (found.unknown && found.unknown_entity)
-                named = declared_or_none(index_of(found.unknown_entity));
+                named = found.unknown_entity;
         }
     } else {
         named = constraint_concept(current_scope, concept_name.token());
@@ -1328,7 +1328,7 @@ Optional<sema::Declared> SemanticAnalysis::constraint_member(sema::Scope ns,
     LookupResult x = lookup_qualified(scope_at(ns), name, LookupFilter::Any);
     Optional<sema::Declared> found = x.entity;
     if (!found)
-        found = declared_or_none(index_of(x.unknown_entity));
+        found = x.unknown_entity;
     if (found)
         e = declared_or_none(
             entity_table.find(entity_table[found].enclosing, name));
@@ -1467,7 +1467,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
             if (found.entity)
                 named = found.entity;
             else if (found.unknown_entity)
-                named = declared_or_none(index_of(found.unknown_entity));
+                named = found.unknown_entity;
         } else {
             named = constraint_concept(lookup_scope, concept_name.token());
         }

@@ -1478,7 +1478,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
         lookup_unqualified(tokens.identifier(first), LookupFilter::Any);
     Optional<sema::Declared> b = x.entity;
     if (!b)
-        b = declared_or_none(index_of(x.unknown_entity));
+        b = x.unknown_entity;
     TemplateRef t = class_template_of(b);
     if (!t)
         t = alias_template_of(b);

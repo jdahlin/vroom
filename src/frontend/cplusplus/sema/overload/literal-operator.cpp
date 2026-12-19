@@ -249,7 +249,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 current_declaration, "lex.ext",
                 "a user-defined literal whose operator name has an unanalysed "
                 "declaration");
-        held_templates = declared_or_none(index_of(found.unknown_entity));
+        held_templates = found.unknown_entity;
     }
     /* [ext:gnu_complex] clang reads 2il with no operator""il as the
        imaginary constant */

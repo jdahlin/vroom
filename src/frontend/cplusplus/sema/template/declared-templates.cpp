@@ -1919,7 +1919,7 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, sema::Scope scope,
         x = lookup_unqualified(name, LookupFilter::Any);
     Optional<sema::Declared> named = x.entity;
     if (!named)
-        named = declared_or_none(index_of(x.unknown_entity));
+        named = x.unknown_entity;
     bool injected = qualified && !in_destructor_name && named &&
                     !scope.is_global() &&
                     !is_namespace(declared_or_none(scope)) &&

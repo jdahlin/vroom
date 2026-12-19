@@ -145,8 +145,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
        template ... requires template arguments") */
     if (!e && found.unknown_entity && !found.ambiguous &&
         entity_table[found.unknown_entity].kind == Entity::Kind::None &&
-        names_variable_template(
-            declared_or_none(index_of(found.unknown_entity))) &&
+        names_variable_template(found.unknown_entity) &&
         !(tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
           preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc) ==
               PreprocessingOpOrPunc::Less))
@@ -161,8 +160,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
        function could not be resolved" */
     if (!e && found.unknown_entity && !found.ambiguous &&
         entity_table[found.unknown_entity].kind == Entity::Kind::None &&
-        names_function_template(
-            declared_or_none(index_of(found.unknown_entity))) &&
+        names_function_template(found.unknown_entity) &&
         t != overloaded_callee && !instantiation_depth &&
         /* ((f)(17): a parenthesized callee) */
         !(t &&
@@ -934,8 +932,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
        _S_has_simple_extra_args || _S_has_simple_extra_args<_Args...>) */
     if (found.unknown && found.unknown_entity && !found.ambiguous &&
         entity_table[found.unknown_entity].kind == Entity::Kind::None &&
-        names_variable_template(
-            declared_or_none(index_of(found.unknown_entity))))
+        names_variable_template(found.unknown_entity))
         return ill_formed(n,
                           "a variable template is named with its template "
                           "arguments",
@@ -1040,7 +1037,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                                        "namespace.qual");
         Optional<sema::Declared> named = x.entity;
         if (!named)
-            named = declared_or_none(index_of(x.unknown_entity));
+            named = x.unknown_entity;
         if (TemplateRef ct = concept_of(named))
             return concept_id(id, ct, m);
         if (TemplateRef vt = variable_template_of(named))

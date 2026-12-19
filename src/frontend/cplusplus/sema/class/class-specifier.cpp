@@ -1985,9 +1985,9 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                     x = lookup_qualified(scope, identifier, LookupFilter::Any);
                 else
                     x = lookup_unqualified(identifier, LookupFilter::Any);
-                named = declared_or_none(index_of(x.entity));
+                named = x.entity;
                 if (!named)
-                    named = declared_or_none(index_of(x.unknown_entity));
+                    named = x.unknown_entity;
             }
             if (!named)
                 return not_supported_because(

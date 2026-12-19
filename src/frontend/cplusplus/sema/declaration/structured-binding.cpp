@@ -190,7 +190,7 @@ AnalysisResult SemanticAnalysis::std_class_template(SyntaxRef n,
             "an ambiguous std name for the tuple-like protocol");
     Optional<sema::Declared> held = found.entity;
     if (found.unknown)
-        held = declared_or_none(index_of(found.unknown_entity));
+        held = found.unknown_entity;
     if (held)
         template_index = class_template_of(held);
     return AnalysisResult::WellFormed;

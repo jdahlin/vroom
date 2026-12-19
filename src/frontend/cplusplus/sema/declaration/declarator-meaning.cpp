@@ -480,7 +480,7 @@ uint32_t SemanticAnalysis::size_of_parameter_structure(SyntaxRef n)
                                         LookupFilter::Any);
     Optional<sema::Declared> named = x.entity;
     if (!named)
-        named = declared_or_none(index_of(x.unknown_entity));
+        named = x.unknown_entity;
     if (!named || !entity_table[named].template_record ||
         entity_table[named].held_by_template)
         return 0;
@@ -616,7 +616,7 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
         uint64_t instantiated = 0;
         Optional<sema::Declared> named = x.entity;
         if (!named)
-            named = declared_or_none(index_of(x.unknown_entity));
+            named = x.unknown_entity;
         if (named && is_class_entity(entity_table[named].enclosing) &&
             entity_table[entity_table[named].enclosing].instantiation)
             instantiated = entity_table[named].enclosing.index().index();

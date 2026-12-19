@@ -245,7 +245,7 @@ bool SemanticAnalysis::template_argument_declaration(
         return true;
     if (!types_only)
         return false;
-    declared = declared_or_none(index_of(parameter));
+    declared = parameter;
     return true;
 }
 

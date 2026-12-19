@@ -155,7 +155,7 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
             tokens.identifier(operand.token()), LookupFilter::Any);
         Optional<sema::Declared> named = found.entity;
         if (!named && !found.ambiguous)
-            named = declared_or_none(index_of(found.unknown_entity));
+            named = found.unknown_entity;
         if (named && entity_table[named].kind == Entity::Kind::None &&
             !entity_table[named].held_by_template &&
             entity_table[named].type.unqualified() &&
@@ -270,7 +270,7 @@ bool SemanticAnalysis::names_dependent_entity(TokenIndex first,
         Optional<sema::Declared> e = found.entity;
         if (!e && !found.ambiguous && found.unknown_entity &&
             !entity_table[found.unknown_entity].held_by_template)
-            e = declared_or_none(index_of(found.unknown_entity));
+            e = found.unknown_entity;
         if (!e) {
             /* (lookup leaves a pack's name unknown outside a pattern) */
             Optional<sema::Pack> pack = find_pack(tokens.identifier(t));
@@ -553,7 +553,7 @@ SemanticAnalysis::placeholder_template_named(SyntaxElement x, bool alias)
     }
     Optional<sema::Declared> e = named.unknown_entity;
     if (!e)
-        e = declared_or_none(index_of(named.entity));
+        e = named.entity;
     TemplateRef ct = class_template_of(e);
     if (!ct && alias)
         ct = alias_template_of(e);

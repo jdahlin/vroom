@@ -254,7 +254,7 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
         LookupResult q = lookup_qualified(scope, name, LookupFilter::Any);
         Optional<sema::Declared> found = q.entity;
         if (!found)
-            found = declared_or_none(index_of(q.unknown_entity));
+            found = q.unknown_entity;
         if (found && class_template_of(found)) {
             befriend_template(
                 c, declared_of(
