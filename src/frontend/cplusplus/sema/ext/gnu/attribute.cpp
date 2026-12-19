@@ -1284,7 +1284,7 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
     if (set.size() != 1)
         return not_supported_because(
             at, "ext.gnu", "a cleanup attribute naming an overloaded function");
-    g.gnu_cleanup = index_of(found.entity);
+    g.gnu_cleanup = as_function(index_of(found.entity));
     g.gnu_flags |= GnuFlag::Cleanup;
     return AnalysisResult::WellFormed;
 }
