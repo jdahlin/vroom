@@ -413,6 +413,71 @@ SemanticIndex SemanticAnalysis::statement_node(SemanticNode::Kind kind,
     return semantics.add(n);
 }
 
+/* [stmt.pre]/6: the declaration runs before its converted value is used. */
+SemanticIndex SemanticAnalysis::condition_value(SemanticIndex condition) const
+{
+    const SemanticNode &node = semantics[condition];
+    if (node.kind == SemanticNode::Kind::ConditionDeclaration)
+        return node.as<SemanticNode::Kind::ConditionDeclaration>().condition();
+    return condition;
+}
+
+/* [stmt.if]/2: keep the initialization, replacing only the conversion. */
+SemanticIndex
+SemanticAnalysis::fold_declared_condition(SemanticIndex declaration,
+                                          ExpressionMeaning value)
+{
+    using Kind = SemanticNode::Kind;
+    value.evaluation = Constness::Constant;
+    const auto folded =
+        expression_node(Kind::Constant, value, semantics[declaration].at);
+    return semantics.with(declaration, [&](SemanticNode &node) {
+        node.edit<Kind::ConditionDeclaration>().set_condition(folded);
+    });
+}
+
+SemanticIndex SemanticAnalysis::if_node(TokenIndex at, const SelectionNodes &n,
+                                        Optional<IfBranch> selected)
+{
+    NodeOperands operands;
+    if (selected)
+        operands = {.value = *selected == IfBranch::First, .op = 1};
+    return statement_node(SemanticNode::Kind::IfStatement, at, n.condition.node,
+                          n.body, n.otherwise, n.init, &operands);
+}
+
+SemanticIndex SemanticAnalysis::consteval_if_node(TokenIndex at,
+                                                  SemanticIndex immediate,
+                                                  SemanticIndex runtime)
+{
+    const NodeOperands form = {.op = 2};
+    return statement_node(SemanticNode::Kind::IfStatement, at, {}, immediate,
+                          runtime, {}, &form);
+}
+
+/* [impl.clang] Emission can use a folded value, but constant evaluation
+   still needs the original condition for is_constant_evaluated(). */
+SemanticIndex SemanticAnalysis::switch_node(TokenIndex at,
+                                            const SelectionNodes &n,
+                                            Optional<uint64_t> constant)
+{
+    using Kind = SemanticNode::Kind;
+    const auto node = statement_node(Kind::SwitchStatement, at,
+                                     n.condition.node, n.body, {}, n.init);
+    if (!constant)
+        return node;
+    ExpressionMeaning value = n.condition;
+    value.node = condition_value(n.condition.node);
+    value.entity = {};
+    value.value = *constant;
+    value.evaluation = Constness::Constant;
+    const auto folded =
+        expression_node(Kind::Constant, value, semantics[n.condition.node].at);
+    return semantics.with(node, [&](SemanticNode &changed) {
+        changed.edit<Kind::SwitchStatement>().set_constant_condition(folded);
+    });
+}
+
 TokenIndex SemanticAnalysis::first_token(SyntaxElement c) const
 {
     if (c.is_token())

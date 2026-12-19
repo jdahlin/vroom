@@ -1,0 +1,4 @@
+cxx_stmt_if_discarded.cpp:7:20: error: use of an undeclared identifier ([basic.lookup.unqual])
+    7 |     return local + missing;
+      |                    ^
+1 error generated.

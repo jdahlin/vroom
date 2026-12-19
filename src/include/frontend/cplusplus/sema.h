@@ -11668,8 +11668,23 @@ class SemanticAnalysis
     AnalysisResult block_items(SyntaxRef n, SemanticIndex &built);
     AnalysisResult expression_statement(ExpressionStatement n,
                                         SemanticIndex &built);
-    AnalysisResult consteval_if_statement(SelectionStatement n,
-                                          SemanticIndex &built);
+    class Selection;
+    /* [stmt.select] The branch chosen by an if, when known. */
+    enum class IfBranch : uint8_t { First, Second };
+    struct SelectionNodes {
+        SemanticIndex init;
+        const ExpressionMeaning &condition;
+        SemanticIndex body, otherwise;
+    };
+    SemanticIndex condition_value(SemanticIndex condition) const;
+    SemanticIndex fold_declared_condition(SemanticIndex declaration,
+                                          ExpressionMeaning value);
+    SemanticIndex if_node(TokenIndex at, const SelectionNodes &nodes,
+                          Optional<IfBranch> selected);
+    SemanticIndex consteval_if_node(TokenIndex at, SemanticIndex immediate,
+                                    SemanticIndex runtime);
+    SemanticIndex switch_node(TokenIndex at, const SelectionNodes &nodes,
+                              Optional<uint64_t> constant);
     AnalysisResult selection_statement(SelectionStatement n,
                                        SemanticIndex &built);
     AnalysisResult iteration_statement(IterationStatement n,
@@ -11808,7 +11823,8 @@ class SemanticAnalysis
     bool in_condition = false;
     /* [stmt.pre]: a condition, its value converted to bool (or, for a
        switch, the condition's value promoted: m) */
-    AnalysisResult condition(SyntaxElement c, bool for_switch,
+    enum class ConditionUse : uint8_t { Boolean, Switch };
+    AnalysisResult condition(SyntaxElement c, ConditionUse use,
                              ExpressionMeaning &m);
     AnalysisResult switch_class_condition(SyntaxRef at, ExpressionMeaning &m,
                                           bool ambiguity_is_error = true);

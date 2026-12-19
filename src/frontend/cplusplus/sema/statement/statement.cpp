@@ -616,7 +616,7 @@ SyntaxRef SemanticAnalysis::node_of(SyntaxElement c) const
  * of a condition that is an expression is the value of the expression,
  * contextually converted to bool for statements other than switch".
  */
-AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
+AnalysisResult SemanticAnalysis::condition(SyntaxElement c, ConditionUse use,
                                            ExpressionMeaning &m)
 {
     SyntaxRef at = node_of(c);
@@ -691,9 +691,11 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
             expression_node(SemanticNode::Kind::Entity, m,
                             first_token(declared.second), variable.index());
     } else {
-        VTRY_SET(r, expression(c, m));
+        r = expression(c, m);
+        if (r != AnalysisResult::WellFormed)
+            return r;
     }
-    if (!for_switch)
+    if (use == ConditionUse::Boolean)
         r = contextual_bool(at, m);
     else
         r = switch_condition(at, m);

@@ -78,7 +78,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
                 n, "stmt.while", "a while statement of unexpected shape");
         if (n.while_condition().is(SyntaxKind::Condition))
             statement_scope = open_scope({}, false).declared();
-        result = condition(n.while_condition(), false, m);
+        result = condition(n.while_condition(), ConditionUse::Boolean, m);
     } else if (k == StandardKeyword::For) {
         if (n.size() < 6)
             return not_supported_because(n, "stmt.for",
@@ -106,7 +106,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
         result = with_value(declarations_claimable, false,
                             [&] { return statement(init_syntax, init); });
         if (has_cond)
-            result = worse(result, condition(cond, false, m));
+            result = worse(result, condition(cond, ConditionUse::Boolean, m));
         if (has_step) {
             ExpressionMeaning e;
             result = worse(result, expression(step, e));

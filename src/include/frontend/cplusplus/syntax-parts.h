@@ -12,6 +12,79 @@
 namespace cplusplus
 {
 
+/* [stmt.select]/1, [stmt.if], [stmt.switch]. The optional init-statement
+   and the condition can both be expressions. The closing parenthesis
+   distinguishes them. P1938R3's consteval forms have no condition. */
+struct SelectionParts {
+    enum class Form : uint8_t {
+        If,
+        ConstexprIf,
+        ConstevalIf,
+        NegatedConstevalIf,
+        Switch
+    };
+    Form form = Form::If;
+    SyntaxElement init, condition, body, otherwise;
+    TokenIndex close;
+
+    bool is_consteval() const
+    {
+        return form == Form::ConstevalIf || form == Form::NegatedConstevalIf;
+    }
+    bool declares_condition() const
+    {
+        return condition.is(SyntaxKind::Condition);
+    }
+    bool needs_scope() const
+    {
+        return declares_condition() ||
+               (init && !init.is(SyntaxKind::ExpressionStatement));
+    }
+};
+
+inline SelectionParts selection_parts_of(SelectionStatement n)
+{
+    using Form = SelectionParts::Form;
+    SelectionParts parts;
+    uint32_t i = 1;
+    if (n[0].is(StandardKeyword::Switch))
+        parts.form = Form::Switch;
+    else if (!n[0].is(StandardKeyword::If))
+        return {};
+    else if (n[i].is(StandardKeyword::Constexpr)) {
+        parts.form = Form::ConstexprIf;
+        ++i;
+    } else if (n[i].is(PreprocessingOpOrPunc::Exclamation)) {
+        parts.form = Form::NegatedConstevalIf;
+        ++i;
+    } else if (n[i].is(StandardKeyword::Consteval))
+        parts.form = Form::ConstevalIf;
+
+    if (parts.is_consteval()) {
+        if (!n[i++].is(StandardKeyword::Consteval))
+            return {};
+    } else {
+        if (!n[i++].is(PreprocessingOpOrPunc::LeftParenthesis))
+            return {};
+        if (!n[i + 1].is(PreprocessingOpOrPunc::RightParenthesis))
+            parts.init = n[i++];
+        parts.condition = n[i++];
+        if (!parts.condition ||
+            !n[i].is(PreprocessingOpOrPunc::RightParenthesis))
+            return {};
+        parts.close = n[i++].token();
+    }
+    parts.body = n[i++];
+    if (i < n.size()) {
+        if (parts.form == Form::Switch || !n[i++].is(StandardKeyword::Else))
+            return {};
+        parts.otherwise = n[i++];
+    }
+    if (i != n.size())
+        return {};
+    return parts;
+}
+
 /* the template-arguments of template-id id (a simple-template-id or a
    type-constraint's concept-name < ... >), one after another without the
    commas: the template-argument-list's, or the one argument that stands
