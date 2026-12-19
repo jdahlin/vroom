@@ -2175,10 +2175,14 @@ AnalysisResult SemanticAnalysis::construct(
         size_t end = deduced.size();
         if (k + 1 < first_arguments.size())
             end = first_arguments[k + 1];
+        /* (a constexpr constructor's body is analysed now, its own
+           initializers of bases set and clear the flag) */
+        const bool base_subobject = constructing_base;
         VTRY(r, instantiate(at, template_name_of(function_templates[g].entity),
                             deduced.data() + first_arguments[k],
                             static_cast<uint32_t>(end - first_arguments[k]),
                             chosen));
+        constructing_base = base_subobject;
         if (chosen && entity_table[chosen].enclosing != c) {
             VTRY(inherited, inherit_specialization(at, cls, chosen));
         }
