@@ -158,7 +158,9 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
                 return false;
         }
         bool inner_pack = false;
-        if (function && i < analysis.template_parameter_count(function) &&
+        if (function &&
+            i < analysis.template_parameter_count(
+                    analysis.declared_of(function)) &&
             analysis.template_parameter_kind(
                 analysis.template_name_of(function), i, inner_pack,
                 value_type) ==

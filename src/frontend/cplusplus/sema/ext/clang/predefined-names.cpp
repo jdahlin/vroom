@@ -509,7 +509,7 @@ static void spell_bindings(SemanticAnalysis &a, EntityIndex tmpl,
     uint32_t count = a.specialization_argument_count(a.declared_of(spec));
     for (uint32_t i = 0; i < count; i++) {
         /* [impl.clang] clang leaves an unnamed template-parameter out */
-        if (!a.template_parameter_name(tmpl, i))
+        if (!a.template_parameter_name(a.declared_of(tmpl), i))
             continue;
         if (any)
             append(out, ", ");
@@ -517,8 +517,8 @@ static void spell_bindings(SemanticAnalysis &a, EntityIndex tmpl,
             append(out, " [");
         any = true;
         size_t length = 0;
-        const char *named =
-            a.identifier_text(a.template_parameter_name(tmpl, i), &length);
+        const char *named = a.identifier_text(
+            a.template_parameter_name(a.declared_of(tmpl), i), &length);
         if (length > 5 && !memcmp(named, "auto:", 5)) {
             uint32_t place = i;
             if (!lambda_parameters ||
@@ -530,7 +530,8 @@ static void spell_bindings(SemanticAnalysis &a, EntityIndex tmpl,
                                       static_cast<size_t>(n));
             }
         } else {
-            append_identifier(a, a.template_parameter_name(tmpl, i), out);
+            append_identifier(
+                a, a.template_parameter_name(a.declared_of(tmpl), i), out);
         }
         append(out, " = ");
         uint32_t pack = a.specialization_pack(a.declared_of(spec), i);

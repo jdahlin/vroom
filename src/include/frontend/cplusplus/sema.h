@@ -11419,7 +11419,7 @@ class SemanticAnalysis
             instantiations[entity_table[e].instantiation].template_entity);
     }
     /* the function-definition of function template t (0: not defined) */
-    SyntaxRef template_definition(EntityIndex t) const
+    SyntaxRef template_definition(sema::Declared t) const
     {
         return function_templates[entity_table[t].template_record].definition;
     }
@@ -11479,7 +11479,7 @@ class SemanticAnalysis
        prints: the trailing ones equal to their defaults left out */
     uint32_t shown_template_arguments(sema::Class c);
     /* the name of template-parameter i of template entity t (0: none) */
-    uint32_t template_parameter_name(EntityIndex t, uint32_t i) const
+    uint32_t template_parameter_name(sema::Declared t, uint32_t i) const
     {
         const FunctionTemplate &f =
             function_templates[entity_table[t].template_record];
@@ -11526,7 +11526,7 @@ class SemanticAnalysis
         return static_cast<bool>(member_templates_of(held));
     }
     /* the number of template-parameters of template entity t */
-    uint32_t template_parameter_count(EntityIndex t) const
+    uint32_t template_parameter_count(sema::Declared t) const
     {
         return function_templates[entity_table[t].template_record]
             .parameter_count;
