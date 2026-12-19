@@ -3370,11 +3370,10 @@ bool SemanticAnalysis::templated_class(sema::Class c) const
  */
 bool SemanticAnalysis::namespace_scope_class(sema::Scope c) const
 {
-    EntityIndex at = c;
-    for (; at && entity_table[at].kind == Entity::Kind::ClassType;
-         at = entity_table[at].enclosing)
-        ;
-    return !at || entity_table[at].kind == Entity::Kind::NamespaceEntity;
+    sema::Scope at = c;
+    while (at.class_scope())
+        at = at.parent();
+    return at.namespace_scope();
 }
 
 /*
