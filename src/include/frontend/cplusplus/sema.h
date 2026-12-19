@@ -10919,7 +10919,7 @@ class SemanticAnalysis
                                 const OwnedArray<ConstraintBinding> &env);
     uint64_t concept_argument_mapping(SyntaxElement a,
                                       const OwnedArray<ConstraintBinding> &env);
-    EntityIndex constraint_qualifier(sema::Scope scope, SyntaxElement q);
+    sema::Scope constraint_qualifier(sema::Scope scope, SyntaxElement q);
     Optional<sema::Declared> constraint_member_concept(sema::Scope scope,
                                                        TokenIndex i);
     void specialization_atoms(uint32_t s, OwnedArray<uint64_t> &atoms);
@@ -11624,7 +11624,7 @@ class SemanticAnalysis
        finds ([basic.lookup.qual]/1: namespaces, types and templates), from
        scope outward, a namespace with its using-directives
        ([namespace.qual]/2) (0: none) */
-    EntityIndex constraint_qualifier(sema::Scope scope, uint32_t name) const;
+    sema::Scope constraint_qualifier(sema::Scope scope, uint32_t name) const;
     /* the concept token i names, looked up from scope outward (0: none) */
     Optional<sema::Declared> constraint_concept(sema::Scope scope,
                                                 TokenIndex i) const;

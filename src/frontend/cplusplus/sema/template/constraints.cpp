@@ -1287,7 +1287,7 @@ Optional<sema::Declared> SemanticAnalysis::constraint_name(sema::Scope scope,
     }
 }
 
-EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
+sema::Scope SemanticAnalysis::constraint_qualifier(sema::Scope scope,
                                                    uint32_t name) const
 {
     for (sema::Scope s = scope;; s = s.parent()) {
@@ -1299,7 +1299,7 @@ EntityIndex SemanticAnalysis::constraint_qualifier(sema::Scope scope,
         else
             e = entity_table.find(s, name);
         if (e || s.is_global())
-            return e;
+            return scope_at(e);
     }
 }
 
