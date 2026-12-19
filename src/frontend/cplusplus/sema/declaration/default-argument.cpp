@@ -374,14 +374,14 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
         const PendingDefaultArguments p = pending_defaults[entry];
         if (p.claimed)
             continue;
-        EntityIndex declared_in = entity_table[p.function].enclosing;
+        sema::Scope declared_in = scope_at(entity_table[p.function].enclosing);
         if (p.complete_class)
-            declared_in = index_of(p.complete_class);
-        EntityIndex owner = declared_in;
-        while (owner != c && owner &&
+            declared_in = p.complete_class.value();
+        sema::Scope owner = declared_in;
+        while (owner != c && !owner.is_global() &&
                entity_table[owner].kind == Entity::Kind::ClassType &&
                !entity_table[owner].enclosing.is_global())
-            owner = entity_table[owner].enclosing;
+            owner = owner.parent();
         if (owner != c)
             continue;
         pending_defaults[entry].claimed = true;
@@ -390,7 +390,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(sema::Class c)
         for (const auto &default_parameter :
              member_default_parameters.run(p.first, p.count))
             function_parameters.append(default_parameter);
-        ScopedValue in_owner(current_scope, scope_at(owner));
+        ScopedValue in_owner(current_scope, owner);
         analysing_member_defaults = true;
         AnalysisResult r{};
         if (entity_table[owner].instantiation) {
