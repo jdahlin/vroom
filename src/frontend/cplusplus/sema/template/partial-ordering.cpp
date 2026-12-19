@@ -260,10 +260,9 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
     case Type::Kind::Pointer:
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
-        return orderable(r.operand, packs, pack_argument, value_kinds);
+    /* (an array of unknown bound, T[], is ordered by its element) */
     case Type::Kind::Array:
-        return (r.bound_known || r.entity) &&
-               orderable(r.operand, packs, pack_argument, value_kinds);
+        return orderable(r.operand, packs, pack_argument, value_kinds);
     case Type::Kind::Function: {
         if (!orderable(r.operand, packs, pack_argument, value_kinds))
             return false;
