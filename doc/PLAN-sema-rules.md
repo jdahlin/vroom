@@ -17,9 +17,13 @@ and implementation choices separately.
 
 ## What should a reviewer see?
 
-Open `declaration/enum-specifier.cpp` at `enum_specifier_rules`, then follow
-`EnumerationDefinition` in `declaration/enumeration.cpp` and the handles in
-`src/include/frontend/cplusplus/sema/enum.h`. The grammar supplies the parts,
+On main at `dfdb604811`, `enum_specifier_rules` in
+`declaration/enum-specifier.cpp` keeps the previous value and range locally.
+`Enum::define` in `declaration/enumeration.cpp` handles the closing brace.
+
+In [#1478 at 119a1702a7](https://github.com/jdahlin/vroom/blob/119a1702a7/src/frontend/cplusplus/sema/declaration/enumeration.cpp#L359),
+`EnumerationDefinition` takes ownership of that state and its `finish`
+operation handles the closing brace. The grammar supplies the parts,
 the head answers redeclaration questions, and one definition owns the
 previous value, range and closing brace. A reader can see when each name
 becomes visible and when its type changes. Keep that ordering explicit.
@@ -330,7 +334,7 @@ the new interfaces only. Existing behavior remains available throughout.
 
 | Series | Start after | PRs in order | Witnesses |
 |---|---|---|---|
-| C — class | U2, D6 | C1 class-specifier and class completion → C2 base-clause lookup merge → C3 access paths → C4 friend → C5 bit-field → C6 class layout queries in class.cpp | Incomplete class, virtual diamond, inaccessible base, friend and zero-width field |
+| C — class | C1 needs U2 and D6. C2 also needs U4. | C1 class-specifier and class completion → C2 base-clause lookup merge → C3 access paths → C4 friend → C5 bit-field → C6 class layout queries in class.cpp | Incomplete class, virtual diamond, inaccessible base, friend and zero-width field |
 | X — expression | B5, Y3 | X1 expression dispatch and meaning → X2 primary-expression → X3 id-expression → X4 member-access after C3 → X5 pointer-to-member-operator after TY9 | Value category, qualified name, object access and ambiguous base |
 | V — expression and overload | X3, Y3 | V1 standard-conversions by conversion family → V2 pointer-to-member-conversions after TY9 → V3 implicit-conversion-sequence → V4 conversion-ranking | Promotion vs conversion, qualification, reference binding and ties |
 | O — overload | V4, C3 | O1 call-candidates → O2 operator-candidates → O3 builtin-candidates → O4 overload-resolution → O5 function-address → O6 operator-function → O7 literal-operator | ADL, hidden friend, deleted best candidate, address of overload and suffix lookup |
