@@ -1012,12 +1012,12 @@ bool SemanticAnalysis::constraint_type_in(sema::TemplateName t,
     if (!ft || !function_templates[ft].parameter_count)
         return false;
     const struct FunctionTemplate &f = function_templates[ft];
-    EntityIndex scope =
-        entity_table[template_parameter_entities[f.first_parameter]].enclosing;
+    sema::Scope scope = scope_at(
+        entity_table[template_parameter_entities[f.first_parameter]].enclosing);
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    ScopedValue in_scope(current_scope, scope_at(scope));
+    ScopedValue in_scope(current_scope, scope);
     /* an enclosing template's parameter, bound in the specialization to
        its argument: shadowed in a temporary scope without mutating entities */
     Optional<sema::Declared> rebind_scope;
@@ -1190,12 +1190,12 @@ bool SemanticAnalysis::constraint_requirement_parameters_in(
     if (!ft || !function_templates[ft].parameter_count)
         return false;
     const struct FunctionTemplate &f = function_templates[ft];
-    EntityIndex scope =
-        entity_table[template_parameter_entities[f.first_parameter]].enclosing;
+    sema::Scope scope = scope_at(
+        entity_table[template_parameter_entities[f.first_parameter]].enclosing);
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    ScopedValue in_scope(current_scope, scope_at(scope));
+    ScopedValue in_scope(current_scope, scope);
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         FunctionParameterGuard saved(*this);
@@ -1416,7 +1416,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
        template's member alias) */
     ScopedValue<Optional<sema::Class>> outside_class(defining_class, {});
     ScopedValue own_access(unrelated_access_context, false);
-    EntityIndex scope =
+    sema::Scope scope =
         argument_scope(ft.first_parameter, ft.parameter_count, values.data(),
                        declared_or_none(template_lexical_outer(ft)));
     for (uint32_t i = 0; i < ft.parameter_count && satisfied; i++) {
@@ -1523,7 +1523,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                 arguments.append(make_pack({}));
             AnalysisResult r = AnalysisResult::WellFormed;
             if (rest != 1 || defaulted_tail)
-                r = template_id_arguments_in(x.constraint, ct, scope_at(scope),
+                r = template_id_arguments_in(x.constraint, ct, scope,
                                              arguments);
             if (r != AnalysisResult::WellFormed)
                 return r;
@@ -1554,12 +1554,12 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                 constraint, "temp.constr",
                 "a constraint whose satisfaction depends on itself");
     constraints_in_progress.append(key);
-    sema::Scope constraint_scope = scope_at(scope);
+    sema::Scope constraint_scope = scope;
     if (is_trailing && lambda_declarator) {
         /* [basic.scope.param]/1: the lambda-declarator's parameters are in
            scope in its requires-clause */
         FunctionParameterGuard saved(*this);
-        ScopedValue<sema::Scope> saved_scope(current_scope, scope_at(scope));
+        ScopedValue<sema::Scope> saved_scope(current_scope, scope);
         substituting++;
         SubstitutionMark mark = mark_substitution();
         QualifiedType type = QualifiedType::make(
@@ -1581,7 +1581,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         /* [basic.scope.param]/1: function parameters are in scope in a
            trailing requires-clause */
         FunctionParameterGuard saved(*this);
-        ScopedValue<sema::Scope> saved_scope(current_scope, scope_at(scope));
+        ScopedValue<sema::Scope> saved_scope(current_scope, scope);
         ScopedValue<TokenIndex> saved_horizon(lookup_horizon,
                                               horizon_of(ft.declaration));
         sema::Scope owner = entity_table[ft.entity].enclosing;
@@ -1595,8 +1595,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         substituting++;
         SubstitutionMark mark = mark_substitution();
         AnalysisResult pr = function_template_declarator(
-            ft.declarator, lead, class_or_none(member_of), scope_at(scope), s,
-            m, type);
+            ft.declarator, lead, class_or_none(member_of), scope, s, m, type);
         substituting--;
         if (pr == AnalysisResult::WellFormed) {
             open_parameter_scope();

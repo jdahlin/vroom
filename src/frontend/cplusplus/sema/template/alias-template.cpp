@@ -539,7 +539,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                 id, "an alias template-id whose constraints are not satisfied",
                 "temp.names");
     }
-    EntityIndex scope =
+    sema::Scope scope =
         argument_scope(ft.first_parameter, ft.parameter_count, arguments.data(),
                        declared_or_none(entity_table[ft.entity].enclosing),
                        {forwarded.data(), forwarded.size()});
@@ -547,7 +547,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();
     Analysed<TypedefMeaning> expansion = [&] {
-        ScopedValue in_scope(current_scope, scope_at(scope));
+        ScopedValue in_scope(current_scope, scope);
         ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
         ScopedValue not_expanding(expanding, false);
         ScopedValue<AliasLocus> locus(
@@ -577,7 +577,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     }
     if (kept.template_id && alias_keeps_arguments(kept)) {
         size_t refusals = unsupported.size();
-        ScopedValue in_scope(current_scope, scope_at(scope));
+        ScopedValue in_scope(current_scope, scope);
         ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
         ScopedValue not_expanding(expanding, false);
         ScopedValue<AliasLocus> locus(
