@@ -1953,8 +1953,9 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
     OwnedArray<SyntaxRef> parameters;
     /* (the template-head analysed at namespace scope, as written: Y's
        enclosing classes are the specializations of further levels) */
-    EntityIndex home = entity_table[c].enclosing;
-    while (home && entity_table[home].kind == Entity::Kind::ClassType)
+    sema::Scope home = scope_at(entity_table[c].enclosing);
+    while (!home.is_global() &&
+           entity_table[home].kind == Entity::Kind::ClassType)
         home = entity_table[home].enclosing;
     InstantiationContext context;
     enter_instantiation(context, scope_at(home), o.declaration);

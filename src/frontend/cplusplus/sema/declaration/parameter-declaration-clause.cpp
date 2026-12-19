@@ -1390,8 +1390,9 @@ bool SemanticAnalysis::substituted_void(SyntaxRef n)
             continue;
         if (entity_table[e].argument_bound)
             return true;
-        EntityIndex in = entity_table[e].enclosing;
-        if (entity_table[e].kind == Entity::Kind::TypedefName && in &&
+        sema::Scope in = scope_at(entity_table[e].enclosing);
+        if (entity_table[e].kind == Entity::Kind::TypedefName &&
+            !in.is_global() &&
             entity_table[in].kind == Entity::Kind::ClassType &&
             entity_table[in].instantiation)
             return true;

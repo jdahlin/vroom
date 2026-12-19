@@ -894,8 +894,9 @@ static bool written_signature(SemanticAnalysis &a, sema::Function f,
 {
     trailing = false;
     const Entity &x = a.entity_table[f];
-    EntityIndex closure = x.enclosing;
-    if (closure && a.entity_table[closure].kind == Entity::Kind::ClassType &&
+    sema::Scope closure = a.scope_at(x.enclosing);
+    if (!closure.is_global() &&
+        a.entity_table[closure].kind == Entity::Kind::ClassType &&
         a.entity_table[closure].details().lambda &&
         (a.entity_table[closure].details().call_operator == f ||
          (a.entity_table[f].instantiation &&
@@ -1087,9 +1088,10 @@ static bool pretty_function(SemanticAnalysis &a, sema::Function f,
        prints as one without a trailing return type ("auto C<int>::
        (lambda)::operator()(int) const [T = int]"); in a function template
        clang prints the pattern's parameters, not followed */
-    EntityIndex closure = x.enclosing;
+    sema::Scope closure = a.scope_at(x.enclosing);
     bool lambda_call =
-        closure && a.entity_table[closure].kind == Entity::Kind::ClassType &&
+        !closure.is_global() &&
+        a.entity_table[closure].kind == Entity::Kind::ClassType &&
         a.entity_table[closure].details().lambda &&
         (a.entity_table[closure].details().call_operator == f ||
          (x.instantiation &&

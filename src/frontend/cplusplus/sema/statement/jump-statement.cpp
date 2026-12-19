@@ -465,8 +465,9 @@ SemanticAnalysis::implicitly_movable(SyntaxElement operand)
     /* [class.copy.elision]/3: the variable must be declared in the
        innermost function or lambda. A captured local belongs to the
        enclosing function. */
-    EntityIndex owner = entity_table[e].enclosing;
-    while (owner && entity_table[owner].kind != Entity::Kind::Function)
+    sema::Scope owner = scope_at(entity_table[e].enclosing);
+    while (!owner.is_global() &&
+           entity_table[owner].kind != Entity::Kind::Function)
         owner = entity_table[owner].enclosing;
     if (owner != index_of(function_state.function))
         return {};

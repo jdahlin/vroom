@@ -1056,8 +1056,8 @@ AnalysisResult SemanticAnalysis::address_of_bit_field(TokenIndex t)
 uint64_t SemanticAnalysis::member_pointer_offset(sema::Field member) const
 {
     uint64_t offset = entity_table[member].details().offset;
-    for (EntityIndex c = entity_table[member].enclosing;
-         c && entity_table[c].kind == Entity::Kind::ClassType &&
+    for (sema::Scope c = scope_at(entity_table[member].enclosing);
+         !c.is_global() && entity_table[c].kind == Entity::Kind::ClassType &&
          entity_table[c].details().anonymous_object &&
          entity_table[entity_table[c].details().anonymous_object]
              .nonstatic_member;) {
@@ -1081,12 +1081,12 @@ SemanticAnalysis::member_pointer_constant(TokenIndex t, sema::FieldOrFunction e,
                                           sema::Class naming)
 {
     const Entity &x = entity_table[e];
-    EntityIndex c = x.enclosing;
+    sema::Scope c = scope_at(x.enclosing);
     /* [expr.unary.op]/3.1 with [class.union.anon]/1: a variant member of
        an anonymous union is a member of the class whose member the
        union's unnamed object is (cwg1800: &A::n has type int A::*); its
        offset is the objects' plus its own (member_pointer_offset) */
-    while (c && x.kind == Entity::Kind::Variable &&
+    while (!c.is_global() && x.kind == Entity::Kind::Variable &&
            entity_table[c].kind == Entity::Kind::ClassType &&
            entity_table[c].details().anonymous_object &&
            entity_table[entity_table[c].details().anonymous_object]
@@ -1096,7 +1096,7 @@ SemanticAnalysis::member_pointer_constant(TokenIndex t, sema::FieldOrFunction e,
         return not_supported_because(
             current_declaration, "expr.unary.op",
             "a pointer to a member that is neither a variable nor a function");
-    if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
+    if (c.is_global() || entity_table[c].kind != Entity::Kind::ClassType ||
         (!entity_table[c].name && !entity_table[c].details().lambda &&
          /* ([dcl.typedef]/9's typedef name for linkage names it) */
          !entity_table[c].details().linkage_name))

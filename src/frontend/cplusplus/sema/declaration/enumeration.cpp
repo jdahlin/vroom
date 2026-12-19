@@ -436,8 +436,9 @@ AnalysisResult
 SemanticAnalysis::member_access_allowed(TokenIndex t, sema::Declared e,
                                         Optional<sema::Class> through)
 {
-    EntityIndex enclosing = entity_table[e].enclosing;
-    if (enclosing && entity_table[enclosing].kind == Entity::Kind::ClassType &&
+    sema::Scope enclosing = scope_at(entity_table[e].enclosing);
+    if (!enclosing.is_global() &&
+        entity_table[enclosing].kind == Entity::Kind::ClassType &&
         (!accessible(e, class_or_none(index_of(through))) ||
          !accessible_through(e, class_or_none(index_of(through))))) {
         VTRY(denied, access_error(t,

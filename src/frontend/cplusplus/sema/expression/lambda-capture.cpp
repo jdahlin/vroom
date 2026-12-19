@@ -771,8 +771,9 @@ bool SemanticAnalysis::local_reachable(
         for (size_t k = lambdas.size(); k-- > 0;)
             if (index_of(lambdas[k].enclosing_function) == owner)
                 return true;
-        EntityIndex c = entity_table[f].enclosing;
-        while (c && entity_table[c].kind != Entity::Kind::ClassType)
+        sema::Scope c = scope_at(entity_table[f].enclosing);
+        while (!c.is_global() &&
+               entity_table[c].kind != Entity::Kind::ClassType)
             c = entity_table[c].enclosing;
         sema::Scope outer;
         for (const GenericClosure &g : generic_closures)
