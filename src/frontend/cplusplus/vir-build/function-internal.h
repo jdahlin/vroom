@@ -651,10 +651,11 @@ class Emitter
       public:
         explicit FullExpression(Emitter &e)
             : emitter(e), mark(e.cleanups.size()), outer(e.full_expression),
-              outer_branches(e.branches)
+              outer_branches(e.branches), kept(e.keep_temporaries)
         {
             e.full_expression = true;
             e.branches = 0;
+            e.keep_temporaries = false;
         }
         FullExpression(const FullExpression &) = delete;
         FullExpression &operator=(const FullExpression &) = delete;
@@ -662,11 +663,13 @@ class Emitter
         {
             emitter.full_expression = outer;
             emitter.branches = outer_branches;
-            if (emitter.cleanups.size() > mark)
+            if (!kept && emitter.cleanups.size() > mark)
                 emitter.cleanups.resize(mark);
         }
         bool end()
         {
+            if (kept)
+                return true;
             if (!emitter.b->is_terminated())
                 for (auto i = emitter.cleanups.size(); i-- > mark;) {
                     const Cleanup &c = emitter.cleanups[i];
@@ -685,7 +688,12 @@ class Emitter
         uint32_t mark;
         bool outer;
         uint32_t outer_branches;
+        bool kept;
     };
+    /* [expr.await]/3: the awaiter's initializer is no full-expression: the
+       operand's temporaries live to the end of the one the await is in,
+       across the suspension (the next FullExpression leaves them to it) */
+    bool keep_temporaries = false;
     void temporary_made(QualifiedType t, Value object);
     /* [class.temporary]/6: the node whose temporary a reference bound to
        the glvalue index extends (the C lowering's bound_temporary) */

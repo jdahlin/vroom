@@ -346,7 +346,10 @@ bool Emitter::await_begin(const SemanticNode &n)
     if (!in_coroutine || resume_labels.empty())
         return refuse("an await expression outside a coroutine's body");
     auto awaited = n.as<SemanticNode::Kind::Await>();
-    if (!statement(awaited.declaration()))
+    keep_temporaries = true;
+    bool declared = statement(awaited.declaration());
+    keep_temporaries = false;
+    if (!declared)
         return false;
     Label resume = b->label(), later = b->label(), suspended = b->label();
     auto state = static_cast<int64_t>(resume_labels.size());
