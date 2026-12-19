@@ -4778,7 +4778,7 @@ class SemanticAnalysis
         uint32_t name = 0;
         /* [temp.friend]/1: a function template (its entity) all of whose
            specializations are friends */
-        EntityIndex template_entity = 0;
+        Optional<sema::Declared> template_entity;
     };
     /* a parameter with pass_object_size was analysed since the last
        function declaration took its flags */
@@ -4787,7 +4787,7 @@ class SemanticAnalysis
     /* a member function that a using-declaration in class c made more
        accessible than it is declared ([namespace.udecl]/19) */
     struct UsingAccess {
-        EntityIndex member = 0;
+        sema::Declared member;
         sema::Class c;
         Access access = Access::Public;
     };
@@ -5077,7 +5077,7 @@ class SemanticAnalysis
     {
         friends_by_entity.update(friends, [](const FriendRecord &f) {
             if (f.template_entity)
-                return f.template_entity;
+                return index_of(f.template_entity);
             return index_of(f.befriended);
         });
         friends_by_name.update(friends,

@@ -2541,7 +2541,7 @@ bool SemanticAnalysis::accessible_here(sema::Declared member,
             /* ([temp.friend]/1: a function template's, by its entity) */
             EntityIndex named = index_of(f.befriended);
             if (!named)
-                named = f.template_entity;
+                named = index_of(f.template_entity);
             /* (one not declared before is recorded by its name) */
             if (!named) {
                 if (friend_names_class(f, scope_at(friend_function_head.scope),
