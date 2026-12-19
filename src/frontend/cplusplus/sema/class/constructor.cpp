@@ -1872,7 +1872,7 @@ SemanticIndex SemanticAnalysis::mark_value_initialization(SemanticIndex node)
     if (made.kind != SemanticNode::Kind::Construct ||
         made.as<SemanticNode::Kind::Construct>().arguments_count())
         return node;
-    const Entity &chosen = entity_table[made.entity_b()];
+    const Entity &chosen = made.declared_b().entity();
     /* [dcl.init]/8: zero-initialized first unless the default constructor
        is user-provided: X() = default's, and the implicitly-declared one
        of a class without it */

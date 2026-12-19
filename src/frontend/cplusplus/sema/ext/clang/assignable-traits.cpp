@@ -63,7 +63,7 @@ SemanticAnalysis::operation_triviality(SemanticIndex node) const
         }
         case SemanticNode::Kind::Construct:
             /* (a trivial one that is not public is a call, for its access) */
-            if (!entity_table[s.entity_b()].trivial)
+            if (!s.declared_b().entity().trivial)
                 return Triviality::NotTrivial;
             break;
         case SemanticNode::Kind::Call:

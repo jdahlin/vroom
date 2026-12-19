@@ -458,7 +458,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
     while (semantics[named].kind == SemanticNode::Kind::Conversion)
         named = semantics[named].as<SemanticNode::Kind::Conversion>().operand();
     if (member && semantics[named].kind == SemanticNode::Kind::Entity &&
-        entity_table[semantics[named].entity_a()].enclosing !=
+        semantics[named].declared_a().entity().enclosing !=
             entity_table[function_state.function].enclosing)
         return ill_formed(n,
                           "member function cannot perform a tail call to a "
@@ -467,8 +467,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
     /* clang refuses a [[noreturn]] callee, not a GNU noreturn one; the
        entity keeps one flag for both */
     if (semantics[named].kind == SemanticNode::Kind::Entity &&
-        entity_table[semantics[named].entity_a()].gnu_flags.has(
-            GnuFlag::Noreturn))
+        semantics[named].declared_a().entity().gnu_flags.has(GnuFlag::Noreturn))
         return not_supported_because(n, "dcl.attr",
                                      "a musttail call of a noreturn function");
     if (!musttail_similar(x.operand, y.operand))

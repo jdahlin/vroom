@@ -1363,7 +1363,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             bool nothrow =
                 callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].gnu_flags.has(GnuFlag::Nothrow);
+                callee.declared_a().entity().gnu_flags.has(GnuFlag::Nothrow);
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
             bool quiet = f->non_throwing();
@@ -1372,7 +1372,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                type does not say it */
             if (callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].exceptions.allows ==
+                callee.declared_a().entity().exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
@@ -1387,14 +1387,14 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         n, "expr.unary.noexcept",
                         "noexcept of an indirect call before C++N");
                 ExceptionSpecification::Allowance allows =
-                    entity_table[callee.entity_a()].exceptions.allows;
+                    callee.declared_a().entity().exceptions.allows;
                 if (allows == ExceptionSpecification::Allowance::Unknown)
                     return not_supported_because(
                         n, "expr.unary.noexcept",
                         "noexcept of a call whose specification is not known");
                 /* a constructor or assignment operator with none written
                    may be defaulted, its specification its subobjects' */
-                const Entity &called = entity_table[callee.entity_a()];
+                const Entity &called = callee.declared_a().entity();
                 /* (an implicitly declared assignment operator's type says
                    whether it is non-throwing: implicit_assignments) */
                 const bool implicit_assignment =
@@ -1426,7 +1426,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             bool scalar_comparison =
                 callee.kind == SemanticNode::Kind::Entity &&
                 callee.as<SemanticNode::Kind::Entity>().entity() &&
-                entity_table[callee.entity_a()].compares_scalars;
+                callee.declared_a().entity().compares_scalars;
             if (!quiet && !scalar_comparison) {
                 throwing = true;
                 break;

@@ -244,6 +244,27 @@ inline DirectSubobjects Class::direct_subobjects() const
 
 namespace cplusplus
 {
+inline sema::Declared SemanticNode::declared_a() const
+{
+    return sema::current_analysis().declared_of(entity_a());
+}
+inline sema::Declared SemanticNode::declared_b() const
+{
+    return sema::current_analysis().declared_of(entity_b());
+}
+inline sema::Variable SemanticNode::variable_a() const
+{
+    return sema::current_analysis().variable_of(entity_a());
+}
+inline sema::Function SemanticNode::function_a() const
+{
+    return sema::current_analysis().function_of(entity_a());
+}
+inline sema::Function SemanticNode::function_b() const
+{
+    return sema::current_analysis().function_of(entity_b());
+}
+
 inline sema::Declared OverloadSteps::value(const Source &, Position at)
 {
     return sema::current_analysis().declared_of(at);

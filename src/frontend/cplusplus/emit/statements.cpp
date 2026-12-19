@@ -19,7 +19,7 @@ bool CEmitter::unreached_static(const SemanticNode &n)
             n.entity_a(),
             n.as<SemanticNode::Kind::DeclarationStatement>().initializer()))
         return false;
-    uint32_t s = symbol(analysis.declared_of(n.entity_a()), n.at);
+    uint32_t s = symbol(n.declared_a(), n.at);
     if (s) {
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
         cc::ast_builder_symbol_keep(c, s);

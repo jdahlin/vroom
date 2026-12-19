@@ -843,10 +843,10 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
         bool automatic_read =
             read && semantics[read].kind == SemanticNode::Kind::Entity &&
             semantics[read].as<SemanticNode::Kind::Entity>().entity() &&
-            entity_table[semantics[read].entity_a()].kind ==
+            semantics[read].declared_a().entity().kind ==
                 Entity::Kind::Variable &&
-            entity_table[semantics[read].entity_a()].automatic &&
-            !entity_table[semantics[read].entity_a()].constexpr_;
+            semantics[read].declared_a().entity().automatic &&
+            !semantics[read].declared_a().entity().constexpr_;
         if (constant_required && !instantiation_depth &&
             ((evaluation_trace.not_constant_certain &&
               not_constant_by_variable_read()) ||
@@ -942,7 +942,7 @@ bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
             if (read.kind != SemanticNode::Kind::Entity ||
                 !read.as<SemanticNode::Kind::Entity>().entity())
                 return true;
-            const Entity &v = entity_table[read.entity_a()];
+            const Entity &v = read.declared_a().entity();
             return v.kind != Entity::Kind::Variable || v.automatic ||
                    !v.definition || !v.type.cv().has(cv_const) ||
                    v.type.cv().has(cv_volatile) || !is_integral(v.type);
@@ -983,7 +983,7 @@ bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
                          .operand();
         if (semantics[callee].kind == SemanticNode::Kind::Entity &&
             semantics[callee].as<SemanticNode::Kind::Entity>().entity()) {
-            const Entity &f = entity_table[semantics[callee].entity_a()];
+            const Entity &f = semantics[callee].declared_a().entity();
             if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
                 !(f.gnu_flags &
                   (GnuFlag::CompilerBuiltin | GnuFlag::LibraryFunction)))

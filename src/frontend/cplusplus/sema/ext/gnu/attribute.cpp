@@ -1575,9 +1575,9 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
         SemanticIndex named =
             semantics[m.node].as<SemanticNode::Kind::Call>().callee();
         if (named && semantics[named].kind == SemanticNode::Kind::Entity &&
-            entity_table[semantics[named].entity_a()].kind ==
+            semantics[named].declared_a().entity().kind ==
                 Entity::Kind::Function &&
-            !entity_table[semantics[named].entity_a()].nonstatic_member) {
+            !semantics[named].declared_a().entity().nonstatic_member) {
             term.kind = EnableIfTerm::Kind::Call;
             callee.kind = EnableIfTerm::Kind::External;
             callee.entity = semantics[named].entity_a();

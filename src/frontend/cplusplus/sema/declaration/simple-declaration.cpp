@@ -2783,7 +2783,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 semantics[value.node].kind ==
                     SemanticNode::Kind::InitializerList ||
                 (semantics[value.node].kind == SemanticNode::Kind::Construct &&
-                 entity_table[semantics[value.node].entity_b()].special ==
+                 semantics[value.node].declared_b().entity().special ==
                      Entity::SpecialMember::Constructor &&
                  defaults_member(class_of(element),
                                  ImplicitMember::DefaultConstructor));

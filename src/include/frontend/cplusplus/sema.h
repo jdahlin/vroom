@@ -2503,6 +2503,12 @@ class SemanticNode
         check_payload(holds_entity_b());
         return entity_index_in(b);
     }
+    /* the entity as a handle (defined with the handles, sema/class.h) */
+    sema::Declared declared_a() const;
+    sema::Declared declared_b() const;
+    sema::Variable variable_a() const;
+    sema::Function function_a() const;
+    sema::Function function_b() const;
     void set_entity_a(EntityIndex e)
     {
         check_payload(kind == Kind::None || holds_entity_a());
