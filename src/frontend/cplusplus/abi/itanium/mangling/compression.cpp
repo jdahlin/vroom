@@ -151,9 +151,15 @@ bool ItaniumMangler::same_candidate(QualifiedType a, QualifiedType b) const
 }
 
 /* a namespace seen as a prefix before */
-bool ItaniumMangler::substitution(EntityIndex scope)
+bool ItaniumMangler::substitution(sema::Declared scope)
 {
-    size_t i = candidate_of(scope);
+    return substitution_of_scope(scope);
+}
+
+/* (the builtin template's candidate has no entity: a scope of its own) */
+bool ItaniumMangler::substitution_of_scope(EntityIndex scope)
+{
+    size_t i = candidate_at_scope(scope);
     if (i == no_candidate)
         return false;
     enc.substitution(i);
@@ -163,7 +169,12 @@ bool ItaniumMangler::substitution(EntityIndex scope)
 /* the candidate a namespace or template seen as a prefix before is;
    no_candidate for one not seen.  A template template-parameter named by its
    level (TL0__) is that candidate only inside its constraint */
-size_t ItaniumMangler::candidate_of(EntityIndex scope) const
+size_t ItaniumMangler::candidate_of(sema::Declared scope) const
+{
+    return candidate_at_scope(scope);
+}
+
+size_t ItaniumMangler::candidate_at_scope(EntityIndex scope) const
 {
     for (size_t i = 0; i < enc.candidate_count(); i++)
         if (enc.candidate_at(i).scope == scope &&

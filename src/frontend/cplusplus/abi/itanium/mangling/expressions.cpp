@@ -113,7 +113,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
     if (analysis.partial_pattern_count(analysis.class_of(of))) {
         /* (with template-args: the template's name, the candidate it is
            anywhere) */
-        if (!substitution(written)) {
+        if (!substitution(analysis.declared_of(written))) {
             if (space && !prefix(analysis.scope_at(space)))
                 return false;
             if (!source_name(table[of].name))

@@ -25,7 +25,7 @@ bool ItaniumMangler::class_template_args(EntityIndex c)
          x.kind != Entity::Kind::TemplateSpecialization) ||
         !x.instantiation)
         return true;
-    add_candidate(analysis.specialized_template(c));
+    add_candidate(analysis.declared_of(analysis.specialized_template(c)));
     return template_args(c);
 }
 
@@ -333,7 +333,7 @@ bool ItaniumMangler::own_pack_expansion(QualifiedType pattern)
  */
 bool ItaniumMangler::template_template_arg(EntityIndex t, uint32_t parameter)
 {
-    if (substitution(t))
+    if (substitution(analysis.declared_of(t)))
         return true;
     Candidate x;
     x.scope = t;
@@ -602,7 +602,7 @@ bool ItaniumMangler::dependent_template_name_arg(TypeIndex member)
         analysis.entity_table[r.entity].kind != Entity::Kind::DependentMember)
         return refuse("a dependent template-name argument of another form");
     const Entity &m = analysis.entity_table[r.entity];
-    if (substitution(r.entity))
+    if (substitution(analysis.declared_of(r.entity)))
         return true;
     enc.write(Terminal::SrUnresolvedScope);
     TypeIndex q = type_index_in(m.value);
@@ -618,7 +618,7 @@ bool ItaniumMangler::dependent_template_name_arg(TypeIndex member)
     }
     if (!source_name(m.name))
         return false;
-    add_candidate(r.entity);
+    add_candidate(analysis.declared_of(r.entity));
     return true;
 }
 

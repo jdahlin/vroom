@@ -403,14 +403,14 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
        template-prefix the concept's prefix and name, or its substitution */
     if (wrapped)
         enc.write(Terminal::NNestedName);
-    if (!substitution(analysis.index_of(found))) {
+    if (!substitution(found.value())) {
         if (wrapped) {
             if (!prefix(scope) || !unqualified_name(found.value()))
                 return false;
         } else if (!unscoped_name(found.value())) {
             return false;
         }
-        add_candidate(analysis.index_of(found));
+        add_candidate(found.value());
     }
     if (!template_args_of_constraint(t, q))
         return false;

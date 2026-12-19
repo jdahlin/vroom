@@ -74,7 +74,8 @@ bool ItaniumMangler::prefix_of_dependent_member(TypeIndex q)
                the same way, typename sp<int>::get<Y>::type) */
             return false;
         } else if (prefix.instantiation &&
-                   substitution(analysis.specialized_template(c))) {
+                   substitution(analysis.declared_of(
+                       analysis.specialized_template(c)))) {
             /* ns::Q<args> with ns::Q seen: its <substitution>, then the
                arguments */
             if (!template_args(c))
@@ -128,8 +129,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
                <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <template-prefix> <template-args> E
 
            with the <template-prefix> a <substitution> */
-        size_t seen =
-            candidate_of(analysis.scope_at(analysis.specialized_template(c)));
+        size_t seen = candidate_of(
+            analysis.declared_of(analysis.specialized_template(c)));
         if (seen != no_candidate) {
             enc.write(Terminal::NNestedName);
             enc.substitution(seen);
@@ -138,8 +139,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
             enc.write(Terminal::EEnd);
             return true;
         }
-    } else if (x.instantiation &&
-               substitution(analysis.specialized_template(c))) {
+    } else if (x.instantiation && substitution(analysis.declared_of(
+                                      analysis.specialized_template(c)))) {
         return template_args(c);
     }
     if (x.instantiation &&
@@ -780,7 +781,7 @@ bool ItaniumMangler::typename_head_of_written(SyntaxElement head)
     /* (one candidate per element of a pack the qualifier names) */
     EntityIndex pseudo{0x80000000U + n.index().index() * 64U +
                        (pack_element & 63U)};
-    if (substitution(pseudo))
+    if (substitution_of_scope(pseudo))
         return true;
     for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
@@ -792,7 +793,7 @@ bool ItaniumMangler::typename_head_of_written(SyntaxElement head)
             !source_name(analysis.token_identifier(named.name().token())))
             return false;
         enc.write(Terminal::EEnd);
-        add_candidate(pseudo);
+        add_scope_candidate(pseudo);
         operand_dependent = true;
         return true;
     }
@@ -903,7 +904,7 @@ bool ItaniumMangler::make_integer_seq_of_written(QualifiedType t)
         return false;
     /* (the builtin template's name a candidate as a template prefix is; no
        entity: a scope of its own) */
-    if (!substitution(EntityIndex{UINT32_MAX})) {
+    if (!substitution_of_scope(EntityIndex{UINT32_MAX})) {
         enc.source_name("__make_integer_seq");
         Candidate builtin;
         builtin.scope = EntityIndex{UINT32_MAX};
