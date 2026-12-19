@@ -78,7 +78,8 @@ Start with I1–I3, then B1–B3. Run the TY infrastructure
 series alongside lookup. Migrate enum first, then move type access one
 rule at a time in the clause series below.
 Use B3 as the first review of the approach
-outside enum. I4–I6 are independent, demand-driven infrastructure. Take
+outside enum. I4–I6 and the [shared patterns](#shared-patterns-found-outside-the-type-table)
+are demand-driven infrastructure. Take
 them when the first consumer needs them. Avoid a front-end-wide API change
 before trying the API on a single rule.
 
@@ -334,6 +335,116 @@ bool deduces_noexcept(QualifiedType pattern, size_t explicit_count)
 
 The function view returns a parameter only for a dependent noexcept specifier backed by a parameter. Its typed position replaces the generic entity value.
 
+### Shared patterns found outside the type table
+
+These examples come from [the #1478 review tree at 675ae08ab8](https://github.com/jdahlin/vroom/tree/675ae08ab8/src/frontend/cplusplus/sema).
+They describe migration targets, not confirmed defects. The left column
+links to the current operation. The middle column sketches a proposed
+interface or invariant. The last column belongs in the caller's regression
+tests. Preserve the existing type examples above as the TY acceptance cases.
+
+Add these families to I1. For scale, the sema .cpp files at that revision
+contain 780 occurrences of `semantics[` and 407 of `function_templates[`.
+A table access inside its owner is expected. Review what the caller must
+know before counting a use as a migration target.
+
+Each numbered row in this section is a separate infrastructure PR. Start
+after the listed prerequisites. Reuse an existing interface if it covers
+the examples. Then take each caller below in its named clause step, one
+lettered PR per example if the changes are independent. The prerequisites
+apply to that caller only. A shared PR must not sweep its consumers. When
+several families meet at one expression, migrate it once after all its
+prerequisites land. For example, P1 needs the entity and node views
+before replacing a nested lookup. Continue the TY, lookup and other
+unrelated work in parallel.
+
+| PR | Needs | Shared change | First consumer |
+|---|---|---|---|
+| I7 | I2, I3 | Inventory implicit conversions from sema::Node to EntityIndex. Add missing typed queries on handles and explicit writes on declaration objects. Keep the compatibility conversion until Q2/Q4 review the last users. | J4, class properties in initialization |
+| I8 | I1 | Extend generated syntax views or a shared parts object for one grammar alternative at a time. Test absent children and source positions. | D5, then J3 for parenthesized declarators |
+| I9 | I2, I7 | Expose template identity, parameter ranges and guide links from existing template handles. Keep template argument positions distinct from table offsets. | T1, template declarations |
+| I10 | I5, I9 | Audit legal combinations of template state. Put named queries over today's storage and change representation only after testing the combinations. | T3 for aliases, R6 for guides |
+| I11 | I2, I7 | Extend SemanticNode's existing typed accessors with checked, optional child projections. Keep indices stable and reacquire a view after tree growth. | P1, direct and indirect calls |
+| I12 | I2 | Document and test try_substitution, probe_substitution and scoped restoration. Add a scoped operation only for a lifetime they cannot represent. | R3, requirements |
+| I13 | I2, TY10 | Give ranking a typed outcome and an explicit policy for a missing viable function. Keep legacy output arguments at one adapter until O4. | O4, ranking |
+| I14 | I11, TY4 | Separate evaluator object identity, element places and allocation state. Provide a checked query on the evaluation state. | K3, address evaluation |
+
+#### I7 — entity handles that still expose storage
+
+A typed parameter alone does not close this boundary.
+[Node::operator EntityIndex](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/include/frontend/cplusplus/sema/node-type.h#L34)
+allows a handle to flow straight back into the table. Track implicit
+conversions as well as explicitly spelled index types.
+
+| Before | After | Acceptance |
+|---|---|---|
+| [initializer.cpp L291–292](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/declaration/initializer.cpp#L291-L292) J4 reads lambda and destructor fields through a class type's entity. | Project to a class once and ask `is_closure_type()` and `destructor()`. | Preserve the distinction between an absent destructor record and a declared destructor. |
+| [constructor.cpp L3681–3696](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/class/constructor.cpp#L3681-L3696) M1 gets a typed destructor, unwraps it repeatedly and updates three fields. | Ask the function about constraints and special-member properties. Let the class writer record an uncalled trivial destructor in one operation. | Unsatisfied constraint still diagnoses. A virtual destructor never takes the trivial shortcut. |
+
+#### I8 — grammar reconstructed from offsets and tokens
+
+| Before | After | Acceptance |
+|---|---|---|
+| [constructor.cpp L45–68](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/class/constructor.cpp#L45-L68) J3 checks four child positions to recognize a parenthesized special member. | D5 exposes the parenthesized declarator-id and parameters through DeclaratorParts. J3 decides whether the name denotes a constructor or destructor. | Check ordinary, parenthesized and wrapped declarators separately. |
+| [argument-deduction.cpp L246–262](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/template/argument-deduction.cpp#L246-L262) R1 scans the entire alias definition for a typename token. | T3 exposes the defining type syntax. R1 identifies the non-deduced part of the qualified name using that structure. | Compare a qualified dependent member with an unrelated nested typename. Isolate any change of verdict in a separate fix. |
+
+Keep token inspection when spelling is itself the rule. Generate a view
+only if the parser already preserves the structure. Otherwise schedule the
+parser change and its generated output together before moving the caller.
+
+#### I9 — template metadata and parallel ranges
+
+| Before | After | Acceptance |
+|---|---|---|
+| [constraints.cpp L762–778](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/template/constraints.cpp#L762-L778) T1 maps a template name to a record separately for head and trailing constraints. | Expose the declaration through the template handle and keep the two constraint queries distinct. | Missing record, head only, trailing only and both present. |
+| [constraints.cpp L180–191](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/template/constraints.cpp#L180-L191) R3 computes the second parameter as `first_parameter + 1` and tests the first separately. | Ask a concept's parameter range whether it accepts the supplied arguments. Preserve the special single-argument rule. | One parameter, trailing pack, leading pack and wrong arity. |
+| [argument-deduction.cpp L1370–1382](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/template/argument-deduction.cpp#L1370-L1382) R6 follows a guide record to a second template and compares a stored value with its parameter count. | Compare `parameter.position()` with `guide.class_template().parameters().size()` after the existing guide checks. | Separate the last class parameter from the first constructor parameter. |
+
+#### I10 — flags, alternatives and predicates
+
+| Before | After | Acceptance |
+|---|---|---|
+| [sema.h L9551–9568](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/include/frontend/cplusplus/sema.h#L9551-L9568) T3 sees is_class, is_alias, is_variable, is_concept and is_parameter on FunctionTemplate. | Audit construction sites for overlapping roles. Expose a declaration kind for exclusive alternatives and keep orthogonal roles independent. | Include ordinary functions with no special kind and template template-parameters standing for a class. |
+| [sema.h L9585–9594](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/include/frontend/cplusplus/sema.h#L9585-L9594) R6 sees implicit_guide, explicit_guide and explicit_conditional. | Separate guide origin from the explicit-specifier and its unevaluated expression. Use named predicates at the caller. | An implicitly generated guide can come from an explicit constructor. Test conditional explicit before and after substitution. |
+
+#### I11 — semantic tree traversal
+
+| Before | After | Acceptance |
+|---|---|---|
+| [postfix-expression.cpp L4591–4609](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/expression/postfix-expression.cpp#L4591-L4609) P1 repeatedly indexes the right side of a comma node and then the entity table. | A checked comma view gives the right operand. Project its entity to a function for default argument lookup. | Preserve evaluation of the object expression in a static call, including side effects. An ordinary comma expression need not name a function. |
+| [postfix-expression.cpp L4960–4972](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/expression/postfix-expression.cpp#L4960-L4972) P1 decodes call, callee and entity to identify a deferred comparison. | Use `call.direct_callee()` and query its implemented operator. Leave indirect calls without a direct callee. | Check deferred equality, three-way comparison and an indirect call. |
+| [constant-evaluation.cpp L1478–1508](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/expression/constant-evaluation.cpp#L1478-L1508) K3 reads a conversion's kind from the general record and its operand from a typed view. | Read both from the same conversion view. Keep the evaluator responsible for address and lvalue rules. | Array decay and a null pointer conversion take different paths. |
+
+#### I12 — temporary state and rollback
+
+| Before | After | Acceptance |
+|---|---|---|
+| [constraints.cpp L329–359](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/template/constraints.cpp#L329-L359) R3 marks local parameter substitution, then evaluates requirements under two counters. | Bound the parameter rollback to the parameter list. Restore unevaluated and substitution depth independently on every exit. | A bad local parameter leaves the requirement unsatisfied. Later requirements short-circuit and the next declaration sees the original scope. |
+| [constraints.cpp L560–593](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/template/constraints.cpp#L560-L593) R3 manually decrements substitution depth on early return and again on the normal path. | Scope the depth around expression analysis only. Retain the lookup horizon, atom range and surviving expression until constant evaluation finishes. | Distinguish invalid mapping, immediate substitution failure, hard error and unsupported evaluation. |
+
+Compare the [existing substitution helpers](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/include/frontend/cplusplus/sema.h#L12314-L12345)
+before generalizing. Restoring a counter and rolling back semantic writes
+are separate decisions. A probe that always undoes writes cannot replace a
+successful substitution whose result the caller still needs.
+
+#### I13 — overload results and candidate state
+
+| Before | After | Acceptance |
+|---|---|---|
+| [overload-resolution.cpp L614–638](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/overload/overload-resolution.cpp#L614-L638) O4 passes a chosen index, an optional output bool and a user-defined mode bool. | Return a typed selection through Analysed. Name the mode and the policy for no viable candidate. Keep the diagnostic at the original diagnostic location. | [overload-resolution.cpp L1243–1251](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/overload/overload-resolution.cpp#L1243-L1251) A permitted empty selection differs from unknown viability and a diagnosed failure. |
+| [overload-resolution.cpp L639–652](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/overload/overload-resolution.cpp#L639-L652) O4 coordinates a flat conversion array with parallel viability and unknown-default arrays. | Give each candidate a view of its row, naming the object conversion separately from written arguments. Keep contiguous storage. | [overload-resolution.cpp L1321–1330](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/overload/overload-resolution.cpp#L1321-L1330) An unknown default matters for a winning or competitive candidate. A clearly worse candidate must not block selection. |
+
+#### I14 — constant values and evaluator objects
+
+| Before | After | Acceptance |
+|---|---|---|
+| [constant-evaluation.cpp L1355–1364](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/expression/constant-evaluation.cpp#L1355-L1364) K3 checks pointer kind, count, an element tag and bounds before reading an entity. | Ask the state for a declared object behind the address, then ask its function whether it is immediate. | A null address, element place or missing object must not index the object array. |
+| [constant-evaluation.cpp L7570–7588](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/expression/constant-evaluation.cpp#L7570-L7588) K3 chooses a declared or allocated type by hand for a pointer conversion. | A checked object view supplies its declared or allocated type. Keep reference stripping and similarity in the conversion rule. | Raw storage and unknown objects retain the unknown outcome. A known incompatible type remains non-constant. |
+
+At Q5 compare the I1 inventory with each migrated family. Record storage
+exceptions by owner, any adapters left, and the next clause for uncovered
+callers. Do not prohibit all indexing or token access by textual pattern.
+
 ### Finish the reference case
 
 These are follow-ups to #1478 if still open on main. They can run alongside
@@ -452,5 +563,6 @@ language rules through the same interfaces as their standard callers.
 | Step | State | Next action |
 |---|---|---|
 | I1 | Proposed | Reconcile #1476 and #1478 with main and publish the inventory. |
+| I7–I14 | Proposed | Add the eight shared patterns to I1. Track each example under its owning clause. |
 | TY1 | Proposed | Classify the type table accesses in I1 and identify reusable views. |
 | E1–E4 | Review findings | Reproduce against the landed enum code before scheduling fixes. |
