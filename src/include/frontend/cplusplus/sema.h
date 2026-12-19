@@ -6345,7 +6345,7 @@ class SemanticAnalysis
         /* [basic.def.odr]/9: named in function `function` (a local
            class's member), where the variable is not odr-usable: an
            odr-use is ill-formed (resolve_not_odr_usable_uses) */
-        EntityIndex not_odr_usable_in;
+        Optional<sema::Function> not_odr_usable_in;
     };
     OwnedArray<PendingUse> pending_uses;
     AnalysisResult resolve_not_odr_usable_uses(sema::Function function);

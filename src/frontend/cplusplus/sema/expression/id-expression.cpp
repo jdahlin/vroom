@@ -548,7 +548,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
             current_declaration, "dcl.init",
             "a use of an array variable of unknown bound");
     bool deferred_use = false;
-    EntityIndex not_odr_usable_in = {};
+    Optional<sema::Function> not_odr_usable_in;
     QualifiedType captured_view;
     m.category = ValueCategory::Lvalue;
     m.type = x.type;
@@ -632,7 +632,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t,
                        odr-use the enclosing function's local variable */
                 } else if (!forced_odr_use && known_constant) {
                     deferred_use = true;
-                    not_odr_usable_in = index_of(function_state.function);
+                    not_odr_usable_in = function_state.function;
                 } else if (x.usable == Constness::NotConstant && !reference &&
                            !forced_odr_use) {
                     /* (a reference to an object of static storage is usable
