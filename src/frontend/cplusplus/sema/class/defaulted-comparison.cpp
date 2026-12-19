@@ -402,7 +402,8 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
             "convert to the result type");
     }
     VTRY(r1, r);
-    if (potential_constant(compared.node) == Constness::NotConstant)
+    if (potential_constant(compared.node) == Constness::NotConstant ||
+        calls_non_constexpr(compared.node))
         constant = false;
     /* the variable c of type R, initialized by the comparison */
     sema::Variable v = make_automatic_variable(current_scope, 0, category);
@@ -647,12 +648,20 @@ bool SemanticAnalysis::calls_non_constexpr(SemanticIndex node) const
         if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
             !f.instantiation)
             return true;
-        /* (x <=> y) @ 0: the comparison an argument makes */
+        /* (x <=> y) @ 0: the comparison the object, or an argument, makes */
+        if (call_node.object() && calls_non_constexpr(call_node.object()))
+            return true;
         NodeList items = semantics.nodes(call_node.arguments_first());
         for (uint32_t k = 0; k < call_node.arguments_count(); k++)
             if (calls_non_constexpr(items[k]))
                 return true;
         return false;
+    }
+    case SemanticNode::Kind::Conditional: {
+        auto chosen = x.as<SemanticNode::Kind::Conditional>();
+        return calls_non_constexpr(chosen.condition()) ||
+               calls_non_constexpr(chosen.when_true()) ||
+               calls_non_constexpr(chosen.when_false());
     }
     case SemanticNode::Kind::Unary:
         return calls_non_constexpr(x.as<SemanticNode::Kind::Unary>().operand());

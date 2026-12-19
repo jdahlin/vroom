@@ -347,6 +347,44 @@ Each was checked against the code; fix with a test in src/test/cxx/run.
   record of its own (class instantiation analyses members directly): suppress
   only when another compared record accounts for it.
 
+## C++ front end: review findings of PR #1469 not fixed there
+Each was checked against the code or the reviewer's trace; none was introduced by
+the typed-handle conversion, and each needs its own test (src/test/cxx/run or diag).
+- Modules: `ItaniumMangler::mangled_name` refuses every name of a unit with any
+  module keyword; only names attached to a named module need the module-name
+  rule (an entity has no attachment mark yet, symbols.cpp).  `export const int x`
+  gets internal linkage (`const_object` ignores `exporting`), and an exported
+  namespace's `static` declaration passes (the head scan stops at the brace).
+- Defaulted comparison (defaulted-comparison.cpp): a defaulted relational
+  operator ignores a direct friend `operator<` that wins once the defaulted
+  member is excluded; its secondary operator accepts an explicit `operator
+  bool` result; a defaulted `auto operator<=>` is synthesized from `==` and `<`
+  (clang deletes it); an explicit `constexpr` on the C++23 success path is
+  cleared by `constexpr_compatible`; an unrelated `<=>` declaration blocks
+  synthesis (the lookup is by name, not by the overload result).
+- Coroutines (coroutine-definition.cpp): a viable deleted `promise_type(int, int)`
+  falls back to `promise_type()`; `get_return_object()` and
+  `get_return_object_on_allocation_failure()` results are not checked against
+  the return type; a `operator delete(void*, int)` passes for the usual
+  deallocation function; the nothrow allocation check compares by spelling,
+  not `std::nothrow_t`'s identity; awaiter members are called on the prvalue
+  (clang: an lvalue); an await-expression in a decltype operand inside a
+  discarded branch is accepted.
+- Constructor and member requires-clauses are evaluated before the
+  parameters are declared (class-specifier.cpp, `member_declarator_constraint`):
+  `A(int x) requires(sizeof(x) == sizeof(int))` sees an outer `x`.
+- Variable templates (variable-template.cpp): redeclarations are merged without
+  comparing requires-clauses.
+- Class template argument deduction (postfix-expression.cpp): the aggregate
+  candidate probes elements with `implicit_conversion` (no conversion
+  functions), and is formed although a written guide exists.
+- `__builtin_strlen(&z)` of a scalar has no extent: `evaluate_builtin_fold`
+  reports `NotConstant`, which `BuiltinFold::String` maps to a rule failure
+  (constant-evaluation.cpp); it should be Unknown.
+- cxx-sema `--by-std` runs the judges unforked (suite-cxx-sema.cpp), so a
+  compiler fault ends the harness; the children would have to hand their
+  tallies back.
+
 ## Tier 1: silent wrong code
 
 - [ ] **arm64: unary minus on `__int128` vector lanes keeps 32 bits.**
