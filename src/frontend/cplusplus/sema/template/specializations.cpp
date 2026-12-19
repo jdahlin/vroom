@@ -652,7 +652,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                        longer this function's */
                     for (auto &postponed_bodie : postponed_bodies)
                         if (index_of(postponed_bodie.function) == match)
-                            postponed_bodie.c = 0;
+                            postponed_bodie.c = {};
                     if (deleted_body) {
                         entity_table[match].deleted = true;
                         entity_table[match].defined = true;

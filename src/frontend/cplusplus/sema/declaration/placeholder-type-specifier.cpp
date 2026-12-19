@@ -1014,15 +1014,15 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
             const TemplateMemberDefinition &d =
                 template_member_definitions[b.member_definition - 1];
             uint32_t id = member_definition_lookup_id(d, d.name);
-            if (b.c != entity_table[e].enclosing || !id ||
+            if (index_of(b.c) != entity_table[e].enclosing || !id ||
                 id != entity_table[e].name)
                 continue;
         } else if (!declared_by(e, b.body) ||
-                   b.c != entity_table[e].enclosing) {
+                   index_of(b.c) != entity_table[e].enclosing) {
             continue;
         }
         const PostponedBody taken = b;
-        b.c = 0;
+        b.c = {};
         if (taken.function)
             entity_table[taken.function].member_body_deferred = false;
         {
@@ -1043,7 +1043,7 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
                    immediate context of a substitution).  The outcome is kept on
                    the member (defined, unsupported_body) */
                 (void)instantiated_member_body(
-                    class_of(taken.c), taken.body,
+                    class_of(index_of(taken.c)), taken.body,
                     static_cast<bool>(taken.function));
                 leave_instantiation(context);
             }
