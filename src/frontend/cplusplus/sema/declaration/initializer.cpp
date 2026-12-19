@@ -3077,7 +3077,8 @@ bool SemanticAnalysis::empty_list_runs_code(QualifiedType type) const
     for (sema::Function k : constructors_of(x))
         if (!entity_table[k].implicit)
             return true;
-    for (sema::Field member_index : class_of(t.entity).members())
+    const sema::Class walked_class = class_of(t.entity);
+    for (sema::Field member_index : walked_class.members())
         if (entity_table[member_index].details().default_initializer)
             return true;
     OwnedArray<sema::Class> classes;

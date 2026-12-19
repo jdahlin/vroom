@@ -400,7 +400,8 @@ bool SemanticAnalysis::variant_initialized(sema::Field m) const
     if (t.kind != Type::Kind::ClassType ||
         entity_table[t.entity].details().anonymous_object != m)
         return false;
-    for (sema::Field member : class_of(t.entity).members())
+    const sema::Class walked_class = class_of(t.entity);
+    for (sema::Field member : walked_class.members())
         if (variant_initialized(member))
             return true;
     return false;

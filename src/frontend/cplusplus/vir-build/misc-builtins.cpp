@@ -37,13 +37,15 @@ bool Emitter::object_bits(QualifiedType t, uint64_t base,
     if (a.class_of(k.entity).polymorphic())
         for (uint64_t i = 0; i < 8 && base + i < bits.size(); i++)
             bits[base + i] = 0xff;
-    for (sema::Base bi : a.class_of(k.entity).bases()) {
+    const sema::Class walked_class = a.class_of(k.entity);
+    for (sema::Base bi : walked_class.bases()) {
         const Entity &base_class = a.entity_table[bi];
         if (!object_bits(base_class.type, base + base_class.details().offset,
                          bits))
             return false;
     }
-    for (sema::Field m : a.class_of(k.entity).members()) {
+    const sema::Class walked_class_2 = a.class_of(k.entity);
+    for (sema::Field m : walked_class_2.members()) {
         const Entity &member = a.entity_table[m];
         if (member.base_subobject)
             continue;

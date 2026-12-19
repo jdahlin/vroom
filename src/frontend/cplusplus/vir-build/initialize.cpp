@@ -608,10 +608,12 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         EntityIndex chosen;
         if (n.as<SemanticNode::Kind::InitializerList>().union_member())
             chosen = n.entity_a();
-        else
-            for (sema::Field m : a.class_of(k.entity).members())
+        else {
+            const sema::Class union_class = a.class_of(k.entity);
+            for (sema::Field m : union_class.members())
                 if (!chosen && a.initializer_member(a.field_of(m)))
                     chosen = m;
+        }
         if (initializer_list_node.elements_count() != 1 || !chosen ||
             a.entity_table[chosen].bit_field || a.holds_data_member_pointer(t))
             return refuse("a list of a union not built yet");
@@ -629,7 +631,8 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         at_offset = 0;
     }
     uint32_t i = 0;
-    for (sema::Field m : a.class_of(k.entity).members()) {
+    const sema::Class walked_class = a.class_of(k.entity);
+    for (sema::Field m : walked_class.members()) {
         const Entity &member = a.entity_table[m];
         /* [class.bit]/2: an unnamed bit-field is no member */
         if (member.bit_field && !a.initializer_member(a.field_of(m)))
