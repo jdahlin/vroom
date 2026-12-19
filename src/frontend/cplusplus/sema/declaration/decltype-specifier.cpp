@@ -1353,7 +1353,7 @@ TypeIndex SemanticAnalysis::dependent_written_type(
         written_bindings.append(b);
     entity_table[e].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::Dependent, e), cv_none);
-    dependent_written_types.append(e);
+    dependent_written_types.append(declared_of(e));
     return entity_table[e].type.unqualified();
 }
 

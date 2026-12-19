@@ -155,7 +155,7 @@ TypeIndex SemanticAnalysis::dependent_member_type(TypeIndex qualifier,
 
 /* a dependent type of kind, hash-consed in list on name and value: the
    same for the same parts ([temp.over.link]) */
-TypeIndex SemanticAnalysis::dependent_type(OwnedArray<EntityIndex> &list,
+TypeIndex SemanticAnalysis::dependent_type(OwnedArray<sema::Declared> &list,
                                            RecordChains &by_operand,
                                            Entity::Kind kind, uint32_t name,
                                            uint64_t value)
@@ -177,7 +177,7 @@ TypeIndex SemanticAnalysis::dependent_type(OwnedArray<EntityIndex> &list,
     entity_table[e].value = value;
     entity_table[e].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::Dependent, e), cv_none);
-    list.append(e);
+    list.append(declared_of(e));
     return entity_table[e].type.unqualified();
 }
 
