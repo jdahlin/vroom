@@ -12,6 +12,7 @@
 #ifndef VCC_BIN_VTEST_SUITE_H
 #define VCC_BIN_VTEST_SUITE_H
 
+#include "common/cmdlib.h"
 #include <array>
 #include <stddef.h>
 #include "common/attributes.h"
@@ -21,6 +22,49 @@
 
 namespace vtest_suite
 {
+
+/* the options of a suite process, `vtest --help`'s list: one table (cli.cpp) for parsing, operands and the help */
+enum class Opt {
+    ProgressFile = 1,
+    Jobs,
+    Node,
+    Markers,
+    Keyword,
+    Level,
+    Vflags,
+    CaseTimeout,
+    Timeout,
+    OutDir,
+    Record,
+    Junit,
+    CpuMask,
+    CpuClaim,
+    Break,
+    Pie,
+    Pic,
+    Why,
+    Bless,
+    MsvcRoot,
+    Keep,
+    Full,
+    Isolate,
+    Progress,
+    Verbose,
+    Compiler,
+    Program,
+    Set,
+    Coverage,
+    Replay,
+    Order,
+    Quiet,
+    StopFirst,
+    Report,
+    NoCapture,
+    Durations,
+    MaxFail,
+    Failed
+};
+const common::CmdlibOption *option_table();
 
 /* an array that grows by doubling */
 template <class T> struct Array {

@@ -408,23 +408,8 @@ void junit_write(const Options &o, const char *suite, Array<Case> &cases,
 
 void usage()
 {
-    fprintf(
-        stderr,
-        "usage: vtest all [-j N] [-O L] [--vflags F]   every suite this host "
-        "can run\n       vtest SUITE --collect-only [--why] [-k TEXT]... [-O "
-        "L]\n"
-        "       vtest SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
-        "[--timeout MS] [-d OUTDIR]\n"
-        "                         [--junit FILE] [--bless] [--keep] [--full] "
-        "[--isolate] [--coverage FILE] [-q] "
-        "[--pie|--pic]\n"
-        "                         [--msvc-root DIR]  the Windows target, run "
-        "by Wine\n"
-        "                         [-x] [--failed]    -x: report the first "
-        "failure only;\n"
-        "                         --failed: only the cases that failed "
-        "last time\n"
-        "suites:");
+    fprintf(stderr,
+            "usage: vtest [OPTIONS] [SUITE[::ID]...]  (vtest --help)\nsuites:");
     for (const Suite *s = suite_first(); s; s = s->next)
         fprintf(stderr, " %s", s->name);
     fprintf(stderr, "\n");
@@ -974,159 +959,191 @@ int suite_main(int argc, char **argv)
     const char *progress_mode_name = "dots";
     bool progress_verbose = false;
     o.jobs = port::task_jobs_from_environment(port::task_cpus_probe().granted);
-    for (int i = 3; i < argc; i++) {
-        if (!strcmp(argv[i], "--progress-file") && i + 1 < argc)
-            progress_file_set(argv[++i]);
-        else if (!strcmp(argv[i], "-j") && i + 1 < argc)
-            o.jobs = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--node") && i + 1 < argc) {
+    const common::CmdlibOption *table = option_table();
+    for (int i = 3; i < argc;) {
+        const char *value = nullptr;
+        int id = common::cmdlib_match(table, argc - i, argv + i, &value);
+        if (!id) {
+            for (const common::CmdlibOption *c = table; c->spelling; c++)
+                if (c->metavar && !c->attached &&
+                    !strcmp(argv[i], c->spelling)) {
+                    fprintf(stderr, "vtest: %s needs a value\n", argv[i]);
+                    return 4;
+                }
+            fprintf(stderr, "vtest: unknown option %s (vtest --help)\n",
+                    argv[i]);
+            return 4;
+        }
+        i++;
+        if (value && i < argc && value == argv[i])
+            i++; /* the operand was the next argument */
+        switch (static_cast<Opt>(id)) {
+        case Opt::ProgressFile:
+            progress_file_set(value);
+            break;
+        case Opt::Jobs:
+            o.jobs = atoi(value);
+            break;
+        case Opt::Node: {
             /* SUITE::ID names one suite's case: another suite's is not this one's, and an id is matched whole */
-            char *node = argv[++i];
-            char *colons = strstr(node, "::");
+            const char *colons = strstr(value, "::");
             if (!colons)
-                o.nodes.add() = node;
-            else if (!strncmp(node, suite->name, strlen(suite->name)) &&
-                     colons == node + strlen(suite->name)) {
+                o.nodes.add() = const_cast<char *>(value);
+            else if (!strncmp(value, suite->name, strlen(suite->name)) &&
+                     colons == value + strlen(suite->name)) {
                 o.nodes.add() = text_format("\x01%s", colons + 2);
                 o.nodes.add() =
                     text_format("\x01%s/%s", suite->name, colons + 2);
             }
-        } else if (!strcmp(argv[i], "-m") && i + 1 < argc) {
-            if (const char *why = marker_error(argv[i + 1])) {
-                fprintf(stderr, "vtest: -m '%s': %s\n", argv[i + 1], why);
+            break;
+        }
+        case Opt::Markers:
+            if (const char *why = marker_error(value)) {
+                fprintf(stderr, "vtest: -m '%s': %s\n", value, why);
                 return 4;
             }
-            o.markers = argv[++i];
-        } else if (!strcmp(argv[i], "-k") && i + 1 < argc) {
+            o.markers = const_cast<char *>(value);
+            break;
+        case Opt::Keyword:
             if (o.filters.n) {
                 fprintf(stderr, "vtest: one -k expression, as pytest's: "
                                 "-k 'a or b'\n");
                 return 4;
             }
-            if (const char *why = select_error(argv[i + 1])) {
-                fprintf(stderr, "vtest: -k '%s': %s\n", argv[i + 1], why);
+            if (const char *why = select_error(value)) {
+                fprintf(stderr, "vtest: -k '%s': %s\n", value, why);
                 return 4;
             }
-            o.filters.add() = argv[++i];
-        } else if (!strcmp(argv[i], "-O") && i + 1 < argc) {
-            const char *l = argv[++i];
-            o.level = l;
-            if (l[0] != '-')
-                o.level = text_format("-O%s", l);
-        } else if (!strcmp(argv[i], "--vflags") && i + 1 < argc) {
-            char *copy = text_dup(argv[++i]);
+            o.filters.add() = const_cast<char *>(value);
+            break;
+        case Opt::Level:
+            o.level = value;
+            if (value[0] != '-')
+                o.level = text_format("-O%s", value);
+            break;
+        case Opt::Vflags: {
+            char *copy = text_dup(value);
             for (char *rest = copy, *w = nullptr; (w = strsep(&rest, " \t"));)
                 if (*w)
                     o.vflags.add() = w;
-        } else if (!strcmp(argv[i], "--case-timeout") && i + 1 < argc)
-            o.case_deadline_milliseconds = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
-            o.timeout_milliseconds = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "-d") && i + 1 < argc)
-            o.out_directory = argv[++i];
-        else if (!strcmp(argv[i], "--record") && i + 1 < argc)
-            o.record = argv[++i];
-        else if (!strcmp(argv[i], "--junit") && i + 1 < argc)
-            o.junit = argv[++i];
-        else if (!strcmp(argv[i], "--cpu-mask") && i + 1 < argc)
-            o.cpu_mask = argv[++i];
-        else if (!strcmp(argv[i], "--cpu-claim") && i + 1 < argc)
-            o.cpu_claim = argv[++i];
-        else if (!strcmp(argv[i], "--break") && i + 1 < argc)
-            o.break_how = argv[++i];
-        else if (!strcmp(argv[i], "--pie"))
+            break;
+        }
+        case Opt::CaseTimeout:
+            o.case_deadline_milliseconds = atoi(value);
+            break;
+        case Opt::Timeout:
+            o.timeout_milliseconds = atoi(value);
+            break;
+        case Opt::OutDir:
+            o.out_directory = value;
+            break;
+        case Opt::Record:
+            o.record = value;
+            break;
+        case Opt::Junit:
+            o.junit = value;
+            break;
+        case Opt::CpuMask:
+            o.cpu_mask = value;
+            break;
+        case Opt::CpuClaim:
+            o.cpu_claim = value;
+            break;
+        case Opt::Break:
+            o.break_how = value;
+            break;
+        case Opt::Pie:
             o.pic = "-fPIE";
-        else if (!strcmp(argv[i], "--pic"))
+            break;
+        case Opt::Pic:
             o.pic = "-fPIC";
-        else if (!strcmp(argv[i], "--why"))
+            break;
+        case Opt::Why:
             o.why = true;
-        else if (!strcmp(argv[i], "--bless"))
+            break;
+        case Opt::Bless:
             o.bless = true;
-        else if (!strcmp(argv[i], "--msvc-root") && i + 1 < argc)
-            o.msvc_root = argv[++i];
-        else if (!strcmp(argv[i], "--keep"))
+            break;
+        case Opt::MsvcRoot:
+            o.msvc_root = value;
+            break;
+        case Opt::Keep:
             o.keep = true;
-        else if (!strcmp(argv[i], "--full"))
+            break;
+        case Opt::Full:
             o.full = true;
-        else if (!strcmp(argv[i], "--isolate"))
+            break;
+        case Opt::Isolate:
             o.isolate = true;
-        else if (!strncmp(argv[i], "--progress=", 11))
-            progress_mode_name = argv[i] + 11;
-        else if (!strcmp(argv[i], "-v"))
+            break;
+        case Opt::Progress:
+            progress_mode_name = value;
+            break;
+        case Opt::Verbose:
             progress_verbose = true;
-        else if (!strncmp(argv[i], "--compiler=", 11) ||
-                 (!strcmp(argv[i], "--compiler") && i + 1 < argc)) {
-            const char *mode = argv[i] + 11;
-            if (!strcmp(argv[i], "--compiler"))
-                mode = argv[++i];
-            if (strcmp(mode, "auto") && strcmp(mode, "inprocess") &&
-                strcmp(mode, "process")) {
+            break;
+        case Opt::Compiler:
+        case Opt::Program: {
+            const char *name = "compiler";
+            if (static_cast<Opt>(id) == Opt::Program)
+                name = "program";
+            if (strcmp(value, "auto") && strcmp(value, "inprocess") &&
+                strcmp(value, "process")) {
                 fprintf(stderr,
-                        "vtest: --compiler takes auto, inprocess or process, "
+                        "vtest: --%s takes auto, inprocess or process, "
                         "not %s\n",
-                        mode);
+                        name, value);
                 return 2;
             }
-            o.compiler = mode;
-        } else if (!strncmp(argv[i], "--program=", 10) ||
-                   (!strcmp(argv[i], "--program") && i + 1 < argc)) {
-            const char *mode = argv[i] + 10;
-            if (!strcmp(argv[i], "--program"))
-                mode = argv[++i];
-            if (strcmp(mode, "auto") && strcmp(mode, "inprocess") &&
-                strcmp(mode, "process")) {
-                fprintf(stderr,
-                        "vtest: --program takes auto, inprocess or process, "
-                        "not %s\n",
-                        mode);
-                return 2;
-            }
-            o.program = mode;
-        } else if (!strcmp(argv[i], "--set") && i + 1 < argc)
-            i++; /* (validated and kept by options_apply in main) */
-        else if (!strcmp(argv[i], "--coverage") && i + 1 < argc)
-            o.coverage = argv[++i];
-        else if (!strcmp(argv[i], "--replay") && i + 1 < argc)
-            o.replay = argv[++i];
-        else if (!strcmp(argv[i], "--order") && i + 1 < argc) {
-            const char *ord = argv[++i];
-            if (!strcmp(ord, "canonical"))
+            if (static_cast<Opt>(id) == Opt::Program)
+                o.program = value;
+            else
+                o.compiler = value;
+            break;
+        }
+        case Opt::Set:
+            break; /* (validated and kept by options_apply in main) */
+        case Opt::Coverage:
+            o.coverage = value;
+            break;
+        case Opt::Replay:
+            o.replay = value;
+            break;
+        case Opt::Order:
+            if (!strcmp(value, "canonical"))
                 o.order = Options::Order::Canonical;
-            else if (!strcmp(ord, "lpt"))
+            else if (!strcmp(value, "lpt"))
                 o.order = Options::Order::Lpt;
-            else if (!strncmp(ord, "seed:", 5)) {
+            else if (!strncmp(value, "seed:", 5)) {
                 o.order = Options::Order::Seed;
-                o.seed = strtoull(ord + 5, nullptr, 10);
+                o.seed = strtoull(value + 5, nullptr, 10);
             } else {
                 usage();
                 return 2;
             }
-        } else if (!strcmp(argv[i], "-q"))
+            break;
+        case Opt::Quiet:
             o.quiet = true;
-        else if (!strcmp(argv[i], "-x")) {
+            break;
+        case Opt::StopFirst:
             o.first = true;
             o.max_failures = 1;
-        } else if (!strcmp(argv[i], "-r") && i + 1 < argc) {
-            o.report = argv[++i];
-        } else if (!strncmp(argv[i], "-r", 2) && argv[i][2]) {
-            o.report = argv[i] + 2;
-        } else if (!strcmp(argv[i], "-s")) {
-            /* pytest's no-capture: a suite's output is never captured */
-        } else if (!strcmp(argv[i], "--durations") && i + 1 < argc) {
-            o.durations = atoi(argv[++i]);
-        } else if (!strcmp(argv[i], "--maxfail") && i + 1 < argc) {
-            o.max_failures = atoi(argv[++i]);
+            break;
+        case Opt::Report:
+            o.report = value;
+            break;
+        case Opt::NoCapture:
+            break; /* pytest's no-capture: accepted, see SEP-3 */
+        case Opt::Durations:
+            o.durations = atoi(value);
+            break;
+        case Opt::MaxFail:
+            o.max_failures = atoi(value);
             o.first = o.max_failures > 0;
-        } else if (!strcmp(argv[i], "--failed"))
+            break;
+        case Opt::Failed:
             o.failed_only = true;
-        else if (!strcmp(argv[i], "-m") || !strcmp(argv[i], "-r") ||
-                 !strcmp(argv[i], "--durations") ||
-                 !strcmp(argv[i], "--maxfail")) {
-            fprintf(stderr, "vtest: %s needs a value\n", argv[i]);
-            return 4;
-        } else {
-            usage();
-            return 2;
+            break;
         }
     }
     if (o.coverage) /* (the lists are built in order, from state the workers would share) */
