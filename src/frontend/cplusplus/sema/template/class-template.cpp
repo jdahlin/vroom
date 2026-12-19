@@ -230,7 +230,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                                          scope, first));
     /* [temp.res]/6: the members' constructs that depend on no template
        parameter, checked here */
-    class_template_definition_checks(n, specifier, name, outer, first,
+    class_template_definition_checks(n, specifier, name, outer, scope, first,
                                      parameters.size());
     if (specifier.is(SyntaxKind::ClassSpecifier))
         template_member_elaborated_classes(specifier, outer, first,

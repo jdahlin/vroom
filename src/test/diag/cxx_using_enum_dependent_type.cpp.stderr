@@ -1,13 +1,13 @@
 cxx_using_enum_dependent_type.cpp:8:43: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
     8 | template <class T> struct X1 { using enum T; };
       |                                           ^
-cxx_using_enum_dependent_type.cpp:9:45: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+cxx_using_enum_dependent_type.cpp:9:43: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
     9 | template <class T> struct X2 { using enum A<T>; };
-      |                                             ^
+      |                                           ^
 cxx_using_enum_dependent_type.cpp:10:43: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
    10 | template <class T> void f1() { using enum T; }
       |                                           ^
-cxx_using_enum_dependent_type.cpp:11:45: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+cxx_using_enum_dependent_type.cpp:11:43: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
    11 | template <class T> void f2() { using enum A<T>; }
-      |                                             ^
+      |                                           ^
 4 errors generated.

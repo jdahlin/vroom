@@ -4214,6 +4214,7 @@ class SemanticAnalysis
     /* [temp.res]/6, /8: a template's definition checked before any
        instantiation (template/definition-check.cpp) */
     void definition_checks(SyntaxRef n, SyntaxRef declarator, SyntaxRef body,
+                           sema::Scope parameter_scope,
                            uint32_t first_parameter, uint32_t count);
     void type_parameter_names(SyntaxRef head,
                               OwnedArray<uint32_t> &names) const;
@@ -4228,10 +4229,13 @@ class SemanticAnalysis
     void undeclared_operands(SyntaxRef body);
     void undeclared_mem_initializer_ids(SyntaxRef body);
     void atomic_function_qualifiers(SyntaxRef members);
-    /* [enum.udecl]/1: a using-enum-declaration in the template definition n
-       names none of its parameters (a dependent type) */
-    void dependent_using_enum(SyntaxRef n,
-                              const OwnedArray<uint32_t> &parameters);
+    /* [enum.udecl]/1: no using-enum-declaration in the template definition n
+       names a dependent type, judged by the type the name resolves to
+       (template/dependent-using-enum.cpp) */
+    enum class UsingEnumDependence : uint8_t { No, Yes, Unknown };
+    struct UsingEnumProbe;
+    void dependent_using_enum(SyntaxRef n, sema::Scope parameters,
+                              uint32_t injected, SyntaxRef base_clause);
     /* the tokens a template's definition reported an error at (those two
        functions): [impl.clang] not reported again by its instantiations */
     OwnedArray<TokenIndex> reported_definition_errors;
@@ -4247,6 +4251,7 @@ class SemanticAnalysis
                                             size_t parameter_count);
     void class_template_definition_checks(SyntaxRef n, SyntaxRef specifier,
                                           uint32_t name, sema::Scope outer,
+                                          sema::Scope parameter_scope,
                                           uint32_t first, uint32_t count);
     bool ambiguous_injected_base(sema::Scope outer, SyntaxRef base_clause,
                                  SyntaxRef members, uint32_t name,

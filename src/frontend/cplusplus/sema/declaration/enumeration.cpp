@@ -553,6 +553,12 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
         return not_supported_because(
             n, "enum.udecl",
             "a using enum without an elaborated-enum-specifier");
+    /* [impl.clang] a using-enum-declaration whose name the template's
+       definition showed dependent is an error of the definition (clang
+       does not instantiate it): not reported again */
+    if (instantiation_depth &&
+        reported_at_definition(first_element(n.elements(1)).first_token() + 1))
+        return AnalysisResult::WellFormed;
     TypeIndex type;
     if (const AnalysisResult r =
             elaborated_enum_specifier(

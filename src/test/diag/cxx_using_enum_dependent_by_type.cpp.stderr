@@ -1,0 +1,28 @@
+cxx_using_enum_dependent_by_type.cpp:18:16: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+   18 |     using enum U;
+      |                ^
+cxx_using_enum_dependent_by_type.cpp:20:16: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+   20 |     using enum F;
+      |                ^
+cxx_using_enum_dependent_by_type.cpp:22:24: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+   22 |     using enum Nested::G;
+      |                        ^
+cxx_using_enum_dependent_by_type.cpp:23:16: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+   23 |     using enum Members;
+      |                ^
+cxx_using_enum_dependent_by_type.cpp:27:16: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+   27 |     using enum V;
+      |                ^
+cxx_using_enum_dependent_by_type.cpp:29:16: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+   29 |     using enum L;
+      |                ^
+cxx_using_enum_dependent_by_type.cpp:32:16: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+   32 |     using enum Twice<T>;
+      |                ^
+cxx_using_enum_dependent_by_type.cpp:34:83: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+   34 | template <template <class> class C> void template_template() { using enum C<int>::F; }
+      |                                                                                   ^
+cxx_using_enum_dependent_by_type.cpp:35:50: error: the elaborated-enum-specifier of a using-enum-declaration shall not name a dependent type ([enum.udecl])
+   35 | template <int N> void value() { using enum S<N>::F; }
+      |                                                  ^
+9 errors generated.

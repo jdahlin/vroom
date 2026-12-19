@@ -343,7 +343,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     /* [temp.res]/6: the definition's constructs that depend on no
        template parameter, checked here */
     if (defines && !defining_class && is_namespace(declared_or_none(outer)))
-        definition_checks(n, tail[1], tail[2 + trailing], first,
+        definition_checks(n, tail[1], tail[2 + trailing], scope, first,
                           parameters.size());
     GnuAttributeSet attributes;
     VTRY_SET(r,

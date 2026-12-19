@@ -2751,7 +2751,6 @@ SemaCXX/cxx20-p0388-unbound-ary.cpp:32 -std=c++17
 SemaCXX/cxx20-p0388-unbound-ary.cpp:41 -std=c++17
 SemaCXX/cxx20-p0388-unbound-ary.cpp:56 -std=c++17
 SemaCXX/cxx20-p0388-unbound-ary.cpp:68 -std=c++17
-SemaCXX/cxx20-using-enum.cpp:144 -std=c++20
 SemaCXX/cxx20-using-enum.cpp:197 -std=c++20
 SemaCXX/cxx20-using-enum.cpp:214 -std=c++20
 SemaCXX/cxx20-using-enum.cpp:231 -std=c++20
