@@ -523,8 +523,8 @@ bool SemanticAnalysis::collect_written_expansion(
    not analyse is left out (the mangler then has no encoding) */
 /* the class template a simple-type-specifier with no template arguments
    names, C or N::C; none for another form */
-EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
-                                                         bool alias)
+Optional<sema::Declared>
+SemanticAnalysis::placeholder_template_named(SyntaxElement x, bool alias)
 {
     LookupResult named;
     if (x.is_token()) {
@@ -562,7 +562,7 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
     const Entity &k = entity_table[e];
     if (k.kind == Entity::Kind::ClassType && k.instantiation)
         return {};
-    return function_templates[ct].entity;
+    return declared_or_none(function_templates[ct].entity);
 }
 
 void SemanticAnalysis::collect_written_casts(SyntaxElement x,
@@ -722,7 +722,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         x.is(SyntaxKind::PostfixExpression) && x.size() >= 3 &&
         first_element(x.elements(1)).is(PreprocessingOpOrPunc::LeftParenthesis);
     if (parenthesized) {
-        if (EntityIndex ct = placeholder_template_named(head)) {
+        if (Optional<sema::Declared> ct = placeholder_template_named(head)) {
             WrittenBinding b;
             SyntaxRef whole = x;
             b.cast = whole.index().index();
@@ -756,7 +756,8 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     if (sole_specifier &&
         (sole_specifier.is_identifier() ||
          sole_specifier.is(SyntaxKind::SimpleTypeSpecifier))) {
-        if (EntityIndex ct = placeholder_template_named(sole_specifier, true)) {
+        if (Optional<sema::Declared> ct =
+                placeholder_template_named(sole_specifier, true)) {
             WrittenBinding b;
             SyntaxRef ar = x;
             b.cast = ar.index().index();
@@ -1283,7 +1284,7 @@ TypeIndex SemanticAnalysis::dependent_written_type(
                            binding.type.bits);
             h = mix(h, static_cast<uint64_t>(binding.element) << 32 |
                            binding.pack_position);
-            h = mix(h, binding.placeholder.index());
+            h = mix(h, index_of(binding.placeholder).index());
         }
         return static_cast<size_t>(h >> 48);
     };
