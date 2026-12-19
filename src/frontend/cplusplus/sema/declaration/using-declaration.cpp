@@ -848,12 +848,12 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         /* [namespace.udecl]/1, [namespace.udir]/6: the functions of
            several namespaces the using-directives of the one named
            nominate are each introduced, joined as one overload set */
-        OwnedArray<EntityIndex> declared;
+        OwnedArray<sema::Declared> declared;
         LookupResult again = with_value(collected_names, declared, [&] {
             return lookup_qualified(q.entity, name, LookupFilter::Any);
         });
         if (functions_of_several_namespaces(again, declared)) {
-            for (EntityIndex d : declared) {
+            for (sema::Declared d : declared) {
                 entity_table[d].named_by_using = true;
                 EntityIndex prior = entity_table.find(current_scope, name);
                 if (!prior) {
