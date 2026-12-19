@@ -360,7 +360,8 @@ uint64_t ItaniumMangler::constraint_level(sema::Declared t) const
     const Entities &table = analysis.entity_table;
     uint64_t level = 0;
     bool lambda = static_cast<bool>(table[table[t].enclosing].details().lambda);
-    for (EntityIndex s = table[t].enclosing; s; s = table[s].enclosing) {
+    for (sema::Scope s = analysis.scope_at(table[t].enclosing); !s.is_global();
+         s = s.parent()) {
         if (table[s].instantiation && table[s].kind == Entity::Kind::ClassType)
             level++;
         /* (the specialization of the function template holding the lambda) */

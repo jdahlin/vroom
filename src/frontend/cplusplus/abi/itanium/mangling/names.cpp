@@ -202,7 +202,8 @@ bool ItaniumMangler::in_inline_namespace(sema::Declared e) const
 bool ItaniumMangler::in_unnamed_namespace(sema::Declared e) const
 {
     const Entities &table = analysis.entity_table;
-    for (EntityIndex s = table[e].enclosing; s; s = table[s].enclosing)
+    for (sema::Scope s = analysis.scope_at(table[e].enclosing); !s.is_global();
+         s = s.parent())
         if (table[s].kind == Entity::Kind::NamespaceEntity && !table[s].name)
             return true;
     return false;
@@ -380,7 +381,8 @@ TokenIndex ItaniumMangler::implicit_abi_tag(sema::Declared e)
     TokenIndex tag = class_abi_tag(record(x.type).operand);
     if (!tag || x.instantiation)
         return TokenIndex{};
-    for (EntityIndex s = x.enclosing; s; s = table[s].enclosing)
+    for (sema::Scope s = analysis.scope_at(x.enclosing); !s.is_global();
+         s = s.parent())
         if (table[s].abi_tag && same_tag(table[s].abi_tag, tag))
             return TokenIndex{};
     CheckedSpan<const QualifiedType> parameters =
