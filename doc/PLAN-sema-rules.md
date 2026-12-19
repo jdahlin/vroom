@@ -120,10 +120,10 @@ introduce_using_enum(declaration, scope)
     check_access(named.binding(), named.naming_class());
     enumeration = require_non_dependent_enumeration(named);
     require_reachable_definition(enumeration);
-    check_repeated_using(scope, declaration, enumeration);
-
-    for (auto enumerator : enumeration.enumerators())
+    for (auto enumerator : enumeration.enumerators()) {
+        check_member_conflict(scope, declaration, enumerator);
         introduce_using(scope, declaration, enumerator);
+    }
 }
 ```
 
@@ -131,8 +131,15 @@ introduce_using_enum(declaration, scope)
 |---|---|---|
 | Resolve and check the written name | B3 and C3 supply lookup and access information. Keep the selected alias binding even when its type is already known. Use existing access machinery until C3 lands. | A private member alias fails at its use. A public alias of the same enum succeeds. |
 | Establish the enumeration | Use the TY4 projection and the dependency result from E2 or T4. Ask the existing member-enum machinery for a definition when required. | An opaque declaration alone is ill-formed here. An abandoned definition remains unsupported. A dependent alias is checked at template definition time. |
-| Check declaration identity | U4 owns repetition in the destination scope. Run this check even for an empty list. | Repeating a using-enum-declaration of an empty enum in a class still reaches the duplicate check. |
+| Check declaration identity | U4 checks each introduced enumerator under [enum.udecl]/2. | Repeating an empty enum in a class introduces no members and passes the per-enumerator check. |
 | Introduce each name | U1 and U2 share the binding writer with individual imports. Preserve access and source location. | Test a conflict on the second name and check what lookup and diagnostics see afterwards. |
+
+Keep the Clang compatibility decision explicit. With `enum class E {};`
+and `struct S { using enum E; using enum E; };`, the per-enumerator
+model accepts the second declaration. Clang and [#1478's using_declared_once](https://github.com/jdahlin/vroom/blob/675ae08ab8/src/frontend/cplusplus/sema/declaration/using-declaration.cpp#L383-L389)
+reject it. Preserve that behavior in the mechanical migration with a
+separate whole-declaration check before the loop. Test both empty and
+nonempty cases and review any policy change separately.
 
 The order above is a review proposal. Verify diagnostic precedence and
 recovery against the landed implementation. Keep E1–E4 behavior fixes
