@@ -11132,7 +11132,7 @@ class SemanticAnalysis
     struct PostponedBody {
         Optional<sema::Declared> c;
         SyntaxRef body;
-        EntityIndex scope;
+        Optional<sema::Scope> scope;
         SyntaxRef declaration;
         Optional<sema::Declared> function;
         /* a member definition outside the class (template_member_definitions

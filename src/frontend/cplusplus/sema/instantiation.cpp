@@ -2292,7 +2292,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             if (b.c && b.implicit) {
                 postponed_bodies[i].c = {};
                 InstantiationContext context;
-                enter_instantiation(context, scope_at(b.scope), b.declaration);
+                enter_instantiation(context, b.scope.value(), b.declaration);
                 (void)implicit_definitions(class_of(index_of(b.c)), b.body);
                 leave_instantiation(context);
                 progress = true;
@@ -2304,7 +2304,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 postponed_bodies[i].c = {};
                 entity_table[b.function].member_body_deferred = false;
                 InstantiationContext context;
-                enter_instantiation(context, scope_at(b.scope), b.declaration);
+                enter_instantiation(context, b.scope.value(), b.declaration);
                 ScopedValue<SourceOrder> ordinary(source_order,
                                                   source_order_here());
                 for (uint32_t k = 0; k < b.parameter_count; k++)
@@ -2350,7 +2350,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             if (b.function)
                 entity_table[b.function].member_body_deferred = false;
             InstantiationContext context;
-            enter_instantiation(context, scope_at(b.scope), b.declaration);
+            enter_instantiation(context, b.scope.value(), b.declaration);
             /* [temp.explicit]/10: an explicit instantiation definition
                of the class instantiates the members defined at that
                point: one ill-formed for these arguments makes the
