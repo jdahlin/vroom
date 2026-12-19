@@ -815,7 +815,8 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                 declaration, "dcl.struct.bind",
                 "static bindings of members of a base class"));
         uint32_t k = 0;
-        for (sema::Field x : class_of(holder.value()).members()) {
+        const sema::Class held_class = class_of(holder.value());
+        for (sema::Field x : held_class.members()) {
             if (!binding_data_member(entity_table[x]))
                 continue;
             if (!automatic && entity_table[x].access != Access::Public)

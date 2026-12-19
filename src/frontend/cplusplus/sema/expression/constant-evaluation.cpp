@@ -7006,7 +7006,8 @@ Constness SemanticAnalysis::static_part_order(const ConstantEvaluation &state,
         mb.nonstatic_member && ma.enclosing == mb.enclosing && !ma.bit_field &&
         !mb.bit_field && is_class_entity(ma.enclosing) &&
         !entity_table[ma.enclosing].union_) {
-        for (sema::Field m : ma.enclosing.to_class().members()) {
+        const sema::Class held_class = ma.enclosing.to_class();
+        for (sema::Field m : held_class.members()) {
             if (m == EntityIndex(ka)) {
                 order = -1;
                 return Constness::Constant;

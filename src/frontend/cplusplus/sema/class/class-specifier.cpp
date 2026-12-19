@@ -349,13 +349,15 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(sema::Scope c,
     if (!u.is_union()) {
         VTRY(struct_members, cxx03_union_members(u, n));
     }
-    if (entity_table[c].union_ && variant_initialized(field_of(e)))
+    if (entity_table[c].union_ && variant_initialized(field_of(e))) {
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
-        for (sema::Field member : c.to_class().members())
+        const sema::Class held_class = c.to_class();
+        for (sema::Field member : held_class.members())
             if (member != e && variant_initialized(field_of(member)))
                 return ill_formed(n, "initializing multiple members of union",
                                   "class.union");
+    }
     return bind_anonymous_members(c, n, u);
 }
 

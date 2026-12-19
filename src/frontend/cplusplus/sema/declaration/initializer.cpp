@@ -3106,12 +3106,14 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         /* [abi:closure-types] a lambda in it is the data member's, one
            closure type with the constructors' */
         Optional<sema::Field> initialized = {};
-        if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
-            for (sema::Field k : owner->to_class().members()) {
+        if (owner && entity_table[owner].kind == Entity::Kind::ClassType) {
+            const sema::Class held_class = owner->to_class();
+            for (sema::Field k : held_class.members()) {
                 if (entity_table[k].details().default_initializer ==
                     default_initializer)
                     initialized = k;
             }
+        }
         ScopedValue<Optional<sema::Field>> of_member(initialized_member,
                                                      initialized);
         if (initializer_names_nothing(default_initializer)) {
