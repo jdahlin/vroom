@@ -11185,8 +11185,9 @@ class SemanticAnalysis
        one is missing or undefined */
     Optional<sema::Class> nested_member_class(SyntaxRef qualifier,
                                               sema::Class specialization);
-    EntityIndex member_definition_owner(const TemplateMemberDefinition &o,
-                                        sema::Class specialization);
+    Optional<sema::Class>
+    member_definition_owner(const TemplateMemberDefinition &o,
+                            sema::Class specialization);
     bool member_definition_written(TokenIndex name, sema::TemplateName pattern);
     Optional<sema::Declared> sole_member_pattern(sema::Declared f_declared,
                                                  sema::Class c,
