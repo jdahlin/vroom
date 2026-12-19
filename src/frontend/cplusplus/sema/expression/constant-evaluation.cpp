@@ -5099,7 +5099,7 @@ bool SemanticAnalysis::find_base_subobject(ConstantEvaluation &state,
             return true;
         }
     for (uint32_t i = 0; i < k.member_count; i++) {
-        EntityIndex member = class_members[k.first_member + i];
+        sema::Field member = class_members[k.first_member + i];
         if (entity_table[member].base_subobject &&
             find_base_subobject(state, element_place | (o.first + i), base,
                                 out))
@@ -11812,7 +11812,7 @@ SemanticIndex SemanticAnalysis::subobject_tree(
         return {};
     const Entity &k = entity_table[whole.designator];
     for (uint32_t i = 0; i < k.member_count && i < whole.count; i++) {
-        EntityIndex member = class_members[k.first_member + i];
+        sema::Field member = class_members[k.first_member + i];
         const Entity &me = entity_table[member];
         Type::Kind mk = type_table[me.type.unqualified()].kind;
         /* (a reference designates another object; an empty base has no
@@ -12061,7 +12061,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
         QualifiedType et = record.operand;
         if (v.kind == ConstantValue::Kind::ClassObject) {
             const Entity &x = entity_table[v.designator];
-            EntityIndex member = class_members[x.first_member + i];
+            sema::Field member = class_members[x.first_member + i];
             /* (an unnamed bit-field has no element of the list) */
             if (!initializer_member(field_of(member)))
                 continue;
