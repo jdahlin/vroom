@@ -254,9 +254,9 @@ void SemanticAnalysis::implicit_assignments(sema::Class c, bool named)
     if (moves)
         declare_assignment(c, ImplicitMember::MoveAssignment, cv_none);
     uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
-    for (EntityIndex f = entity_table.find(c, name);
-         f && entity_table[f].enclosing == c;
-         f = entity_table[f].details().next_overload) {
+    for (sema::Declared f : overloads_of(c.scope().bound(name))) {
+        if (f.enclosing() != c)
+            break;
         if (!entity_table[f].implicit && !function_of(f).deleted_as_declared())
             continue;
         ImplicitMember kind = ImplicitMember::CopyAssignment;
@@ -310,12 +310,13 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(sema::Class c,
 {
     uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
     OwnedArray<sema::Function> operators;
-    for (EntityIndex f = entity_table.find(c, name);
-         f && entity_table[f].enclosing == c;
-         f = entity_table[f].details().next_overload)
+    for (sema::Declared f : overloads_of(c.scope().bound(name))) {
+        if (f.enclosing() != c)
+            break;
         if (entity_table[f].implicit && !entity_table[f].deleted &&
             !entity_table[f].definition && (named || !entity_table[f].trivial))
             operators.append(function_of(f));
+    }
     QualifiedType self = QualifiedType::make(c.type().unqualified(), cv_none);
     QualifiedType returns =
         QualifiedType::make(type_table.lvalue_reference_to(self), cv_none);

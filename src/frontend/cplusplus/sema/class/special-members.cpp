@@ -62,11 +62,12 @@ void SemanticAnalysis::declared_special_members(
     OwnedArray<sema::Function> declared;
     if (assigns(kind)) {
         uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
-        for (EntityIndex f = entity_table.find(c, name);
-             f && entity_table[f].enclosing == c;
-             f = entity_table[f].details().next_overload)
+        for (sema::Declared f : overloads_of(c.scope().bound(name))) {
+            if (f.enclosing() != c)
+                break;
             if (Optional<sema::Function> function = as_function(f))
                 declared.append(function.value());
+        }
     } else {
         every_constructor(c, declared);
     }
