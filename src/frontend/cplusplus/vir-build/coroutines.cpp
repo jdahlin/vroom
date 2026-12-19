@@ -410,8 +410,8 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
     const Entity &x = a.entity_table[r.function];
     const SemanticNode &body = node(x.definition);
     auto parts = body.as<SemanticNode::Kind::FunctionBody>();
-    if (parts.handlers() || parts.member_initializers() || parts.destructions())
-        return refuse("a coroutine with a function-try-block");
+    if (parts.member_initializers() || parts.destructions())
+        return refuse("a coroutine with member initializers");
     Signature signature;
     signature.parameter(Scalar::Ptr);
     FunctionBuilder builder(f, r.target, r.symbol, signature, r.windows);
@@ -463,7 +463,13 @@ bool Emitter::build_coroutine_resume(vir::Function *f)
         !run(c))
         return false;
     debug_body = parts.block();
+    /* [dcl.fct.def.coroutine]/5: a function-try-block is the body, a try
+       statement inside the promise's own */
+    if (parts.handlers())
+        begin_try(node(parts.handlers()));
     if (!statement(parts.block()))
+        return false;
+    if (parts.handlers() && !end_try(node(parts.handlers()), false))
         return false;
     if (!b->is_terminated()) {
         /* [stmt.return.coroutine]/3: flowing off the end is co_return; */
