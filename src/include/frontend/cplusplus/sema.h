@@ -9342,7 +9342,7 @@ class SemanticAnalysis
        made with, and a log of the specializations given to a record later
        (set_instantiation_specialization), by entity */
     struct LateSpecialization {
-        EntityIndex specialization;
+        Optional<sema::Declared> specialization;
         uint32_t index;
     };
     OwnedArray<LateSpecialization> late_specializations;
