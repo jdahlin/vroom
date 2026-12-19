@@ -375,7 +375,7 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
        float'", whatever converts to T) */
     const sema::Class c = class_of(m.type);
     OwnedArray<sema::Function> functions;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     if (!unknown && entity_table[c].kind == Entity::Kind::ClassType &&
         c.complete() && visible_conversion_functions(c, functions, templates) &&
         templates.empty()) {

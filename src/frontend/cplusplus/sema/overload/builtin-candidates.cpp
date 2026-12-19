@@ -150,7 +150,7 @@ AnalysisResult SemanticAnalysis::builtin_operand(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
     OwnedArray<sema::Function> functions;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     if (!visible_conversion_functions(class_of(m.type), functions, templates))
         return not_supported_because(n, "over.built",
                                      "a built-in operator on a class whose "
@@ -408,7 +408,7 @@ AnalysisResult SemanticAnalysis::surrogate_candidates(
     SyntaxRef n, sema::Class c, OwnedArray<OverloadCandidate> &candidates)
 {
     OwnedArray<sema::Function> functions;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     if (!visible_conversion_functions(c, functions, templates))
         return not_supported_because(n, "over.call.object",
                                      "a call of an object whose conversion "

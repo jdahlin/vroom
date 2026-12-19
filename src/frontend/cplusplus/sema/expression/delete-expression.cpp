@@ -58,7 +58,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         const sema::Class cls = class_of(operand.type);
         require_complete(cls);
         OwnedArray<sema::Function> functions;
-        OwnedArray<EntityIndex> templates;
+        OwnedArray<sema::Declared> templates;
         QualifiedType to;
         unsigned pointers = 0;
         bool followed = visible_conversion_functions(cls, functions, templates);

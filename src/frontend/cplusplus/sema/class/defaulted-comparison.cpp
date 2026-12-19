@@ -440,18 +440,18 @@ AnalysisResult SemanticAnalysis::category_value(TokenIndex at,
 {
     const sema::Class c = class_of(source);
     bool ambiguous = false;
-    EntityIndex e = index_of(
+    const Optional<sema::Declared> e =
         class_member_lookup(c,
                             tokens.files.identifiers.intern(
                                 name, static_cast<uint32_t>(strlen(name))) +
                                 1,
-                            ambiguous));
+                            ambiguous);
     if (!e || ambiguous)
         return not_supported_because(
             current_declaration, "class.spaceship",
             "a comparison category type without the expected result member");
     ExpressionMeaning value;
-    VTRY(r, named_entity(at, declared_of(e), value, false));
+    VTRY(r, named_entity(at, e.value(), value, false));
     if (source.unqualified() != category.unqualified()) {
         AnalysisResult converted =
             explicit_conversion(SyntaxRef(current_declaration), category, value,
@@ -804,23 +804,25 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                 if (is_floating(mem.type()))
                     cname = "partial_ordering";
             }
-            EntityIndex std_ns = entity_table.find(
-                0, tokens.files.identifiers.intern("std", 3) + 1);
-            EntityIndex cat_e = {};
-            if (std_ns && is_namespace(declared_or_none(std_ns)))
-                cat_e = index_of(
+            Optional<sema::Class> cat_class;
+            const Optional<sema::Scope> std_ = std_scope();
+            if (std_) {
+                const Optional<sema::Declared> found =
                     lookup_in_namespace(
-                        scope_at(std_ns),
+                        std_.value(),
                         tokens.files.identifiers.intern(cname, strlen(cname)) +
                             1,
                         LookupFilter::Types)
-                        .entity);
-            if (!cat_e || entity_table[cat_e].kind != Entity::Kind::ClassType)
+                        .entity;
+                if (found)
+                    cat_class = found->as_class();
+            }
+            if (!cat_class)
                 return not_supported_because(
                     current_declaration, "class.spaceship",
                     "deduced defaulted operator<=> without <compare>");
-            category = QualifiedType::make(
-                entity_table[cat_e].type.unqualified(), cv_none);
+            category =
+                QualifiedType::make(cat_class->type().unqualified(), cv_none);
             entity_table[last_declared].type =
                 replace_placeholder(entity_table[last_declared].type, category);
             function_state.deduced = true;
@@ -998,9 +1000,11 @@ SemanticAnalysis::defaulted_comparison_class(sema::Function f)
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind != Type::Kind::ClassType)
         return {};
-    const EntityIndex c = k.entity;
-    if (friend_naming(f, [&](EntityIndex granting) { return granting == c; }))
-        return class_or_none(c);
+    const Optional<sema::Class> c = as_class(t);
+    if (!c)
+        return {};
+    if (friend_naming(f, [&](sema::Class granting) { return granting == *c; }))
+        return c;
     return {};
 }
 

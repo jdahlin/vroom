@@ -326,7 +326,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
             "a using of a conversion function of a class not found as a base");
     const sema::Class c = defining_class.value();
     OwnedArray<sema::Function> functions;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     if (!visible_conversion_functions(q.entity.to_class(), functions,
                                       templates))
         return not_supported_because(

@@ -724,7 +724,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                           "contextual integral conversion",
                           "expr.const");
     OwnedArray<sema::Function> functions;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     bool followed = visible_conversion_functions(cls, functions, templates);
     TypeIndex to = {};
     unsigned types = 0, integral_functions = 0;

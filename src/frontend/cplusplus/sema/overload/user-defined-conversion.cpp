@@ -43,7 +43,7 @@ bool SemanticAnalysis::conversion_function_candidates(
     if (source.kind != Type::Kind::ClassType)
         return true;
     OwnedArray<sema::Function> functions;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     require_complete(declared_or_none(source.entity));
     if (!visible_conversion_functions(class_of(a.type), functions, templates) ||
         !deduce_conversion_templates(templates, to, functions, !direct))

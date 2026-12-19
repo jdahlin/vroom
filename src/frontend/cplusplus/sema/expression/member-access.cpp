@@ -1057,7 +1057,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
            base; with no template among them, none of that type is no
            member (clang: "no member named 'operator long'") */
         OwnedArray<sema::Function> visible;
-        OwnedArray<EntityIndex> visible_templates;
+        OwnedArray<sema::Declared> visible_templates;
         const sema::Class cls = class_of(c);
         bool named =
             !visible_conversion_functions(cls, visible, visible_templates) ||

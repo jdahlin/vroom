@@ -1382,7 +1382,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
     VTRY(r, conversion_type(conversion, target));
     require_complete(c);
     OwnedArray<sema::Function> functions;
-    OwnedArray<EntityIndex> templates;
+    OwnedArray<sema::Declared> templates;
     if (!visible_conversion_functions(c, functions, templates) ||
         !templates.empty())
         return not_supported_because(n, "class.conv.fct",

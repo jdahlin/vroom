@@ -3214,6 +3214,29 @@ class SemanticAnalysis
     {
         return entity_table.size();
     }
+    /* the entities created from a point on (a class's members declared since
+       its body began): a mark, how many came after it, the i'th of them */
+    struct EntityMark {
+        uint32_t first;
+    };
+    EntityMark entity_mark() const
+    {
+        return EntityMark{entity_table.size()};
+    }
+    uint32_t entities_created_since(EntityMark mark) const
+    {
+        return entity_table.size() - mark.first;
+    }
+    sema::Declared entity_created_since(EntityMark mark, uint32_t i) const
+    {
+        return declared_of(EntityIndex{mark.first + i});
+    }
+    /* the mark just after class c: what was created after it, its members
+       included */
+    EntityMark entity_mark_after(sema::Class c) const
+    {
+        return EntityMark{c.index().index() + 1};
+    }
     sema::VariableDeclaration new_variable(uint32_t name, sema::Scope scope);
     sema::TypedefDeclaration new_typedef(uint32_t name, sema::Scope scope);
     sema::NamespaceDeclaration new_namespace(uint32_t name, sema::Scope scope);
@@ -12325,7 +12348,7 @@ class SemanticAnalysis
        template, which analysis does not follow */
     bool visible_conversion_functions(
         sema::Class c, OwnedArray<sema::Function> &out,
-        Optional<OwnedArray<EntityIndex> &> templates = {});
+        Optional<OwnedArray<sema::Declared> &> templates = {});
     /* (implicit_only: [over.match.copy]/1.2, [over.match.ref]/1.1 a
        copy-initialization's, whose explicit templates are no candidates
        and are not deduced) */
@@ -12333,7 +12356,7 @@ class SemanticAnalysis
     QualifiedType qualification_deduced_argument(QualifiedType p,
                                                  QualifiedType a);
     bool deduce_conversion_templates(
-        const OwnedArray<EntityIndex> &conv_templates, QualifiedType to,
+        const OwnedArray<sema::Declared> &conv_templates, QualifiedType to,
         OwnedArray<sema::Function> &candidates, bool implicit_only = false);
     /* conversion function template g is declared explicit (not
        explicit(bool)) */
