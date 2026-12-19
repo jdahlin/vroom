@@ -176,8 +176,8 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
     sema::Scope param_scope = open_scope({}, true);
     if (claims)
         claim_scope = param_scope;
-    ScopedValue<EntityIndex> default_params(default_argument_param_scope,
-                                            param_scope);
+    ScopedValue<Optional<sema::Scope>> default_params(
+        default_argument_param_scope, as_scope(param_scope));
     for (size_t i = 0; i < count; i++) {
         const ParameterMeaning &p = function_parameters[i];
         if (p.id && !p.pack_name) {

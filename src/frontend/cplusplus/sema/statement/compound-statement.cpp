@@ -51,8 +51,8 @@ AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, SemanticIndex &built)
         items.append(c);
     }
     AnalysisResult result = AnalysisResult::WellFormed;
-    ScopedValue<EntityIndex> defaults_scope(block_defaults_scope,
-                                            current_scope);
+    ScopedValue<Optional<sema::Scope>> defaults_scope(
+        block_defaults_scope, Optional<sema::Scope>{current_scope});
     ScopedValue place(claim_place);
     ScopedValue place_scope(claim_scope);
     OwnedArray<SemanticIndex> statements;
