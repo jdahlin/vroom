@@ -8261,9 +8261,9 @@ class SemanticAnalysis
        enclosing function's of a lambda */
     bool has_this_object();
     bool nonstatic_overload_set_alone(TokenIndex t, sema::Function e);
-    TemplateRef member_function_template_of(sema::Declared held) const
+    TemplateRef member_function_template_of(Optional<sema::Declared> held) const
     {
-        return function_template_of(declared_or_none(held), true);
+        return function_template_of(held, true);
     }
     /* the held name of the member function templates that the class
        member e found by name stands for: e itself when it is that name,

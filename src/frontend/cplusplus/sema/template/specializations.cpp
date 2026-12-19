@@ -2142,7 +2142,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
                 held = member_templates_of(declared_or_none(held));
         }
         if (held)
-            ft = member_function_template_of(declared_of(held));
+            ft = member_function_template_of(declared_or_none(held));
     } else if (m.qualified_namespace) {
         owner_scope = m.namespace_qualifier;
         /* [temp.explicit]/3: in an enclosing namespace of the template */
