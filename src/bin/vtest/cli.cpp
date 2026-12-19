@@ -158,8 +158,10 @@ void path_nodes(const char *path, Array<char *> *nodes)
     if (strncmp(path, "src/test/", 9))
         return;
     struct stat st = {};
-    if (stat(path, &st))
-        return;
+    if (stat(path, &st)) {
+        fprintf(stderr, "vtest: no such test input '%s'\n", path);
+        exit(4);
+    }
     static constexpr std::array<const char *, 5> suffixes = {
         ".c", ".cpp", ".vir", ".s", ".S"};
     Array<char *> files;

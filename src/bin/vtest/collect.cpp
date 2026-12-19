@@ -623,13 +623,16 @@ bool select_not(Select *s)
             s->error = "a word is missing";
         return false;
     }
-    char *word = text_dup(s->at);
+    char *word = static_cast<char *>(malloc(n + 1));
+    memcpy(word, s->at, n);
     word[n] = 0;
     for (char *p = word; *p; p++)
         if (*p >= 'A' && *p <= 'Z')
             *p = static_cast<char>(*p - 'A' + 'a');
     s->at += n;
-    return strstr(s->name, word) != nullptr;
+    bool found = strstr(s->name, word) != nullptr;
+    free(word);
+    return found;
 }
 
 bool select_and(Select *s)
