@@ -161,10 +161,10 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                           "temp.class.spec");
     /* [namespace.def]/8: an unqualified template-id looks in the inline
        namespaces of its scope */
-    EntityIndex primary_home = entity_table[primary.entity].enclosing;
-    while (primary_home != outer && primary_home &&
+    sema::Scope primary_home = scope_at(entity_table[primary.entity].enclosing);
+    while (primary_home != outer && !primary_home.is_global() &&
            entity_table[primary_home].inline_)
-        primary_home = entity_table[primary_home].enclosing;
+        primary_home = primary_home.parent();
     if (parameters.empty() || function_templates[vt].name != index_of(named) ||
         primary_home != outer)
         return not_supported_because(n, "temp.class.spec",
