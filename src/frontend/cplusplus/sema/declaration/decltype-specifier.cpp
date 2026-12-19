@@ -652,12 +652,19 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         } else if (braced.size() == 2) {
             TypeIndex q = 0;
             Qualifiers cv = cv_none;
-            if (made_type.is(SyntaxKind::SimpleTemplateId))
+            if (made_type.is(SyntaxKind::SimpleTemplateId)) {
                 ok = template_type(made_type, {}, false, q) ==
                      AnalysisResult::WellFormed;
-            else
-                ok = qualified_type_name(made_type, q, cv) ==
-                     AnalysisResult::WellFormed;
+            } else {
+                QualifiedType qualified;
+                if (qualified_type_name(made_type).into(qualified) ==
+                    AnalysisResult::WellFormed) {
+                    q = qualified.unqualified();
+                    cv = qualified.cv();
+                    ok = true;
+                } else
+                    ok = false;
+            }
             ok = ok && q;
             t = QualifiedType::make(q, cv);
         }
@@ -738,15 +745,14 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
        cv <type> (cast the simple-type-specifier's node) */
     if (parenthesized && head.is(SyntaxKind::SimpleTypeSpecifier)) {
         size_t unsupported_before = unsupported.size();
-        TypeIndex named = 0;
-        Qualifiers named_cv = cv_none;
-        AnalysisResult r = qualified_type_name(head, named, named_cv);
+        QualifiedType named;
+        AnalysisResult r = qualified_type_name(head).into(named);
         unsupported.resize(unsupported_before);
-        if (r == AnalysisResult::WellFormed && named) {
+        if (r == AnalysisResult::WellFormed && named.unqualified()) {
             WrittenBinding b;
             SyntaxRef ar = head;
             b.cast = ar.index().index();
-            b.type = QualifiedType::make(named, named_cv);
+            b.type = named;
             found.append(b);
         }
     }

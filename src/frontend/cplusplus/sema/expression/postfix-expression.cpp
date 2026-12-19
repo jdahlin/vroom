@@ -437,7 +437,9 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
     }
     if ((parenthesized || braced) && !deduced_ct &&
         head.is(SyntaxKind::SimpleTypeSpecifier)) {
-        VTRY(r, qualified_type_name(head, named, named_cv));
+        VTRY_VALUE(qualified, qualified_type_name(head));
+        named = qualified.unqualified();
+        named_cv = qualified.cv();
         if (type_table[named].kind == Type::Kind::ClassType)
             class_named = as_class(type_table[named].entity);
     }

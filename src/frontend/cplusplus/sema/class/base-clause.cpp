@@ -54,9 +54,8 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
           first_element(name.elements()).is(SyntaxKind::NestedNameSpecifier) &&
           first_element(name.elements(1)).is(StandardKeyword::Template) &&
           first_element(name.elements(2)).is(SyntaxKind::SimpleTemplateId)))) {
-        TypeIndex t = 0;
-        Qualifiers cv = cv_none;
-        VTRY(r, qualified_type_name(name, t, cv));
+        VTRY_VALUE(named, qualified_type_name(name));
+        TypeIndex t = named.unqualified();
         id = last_element(name.elements()).first_token();
         if (type_table[t].kind != Type::Kind::ClassType)
             return not_supported_because(

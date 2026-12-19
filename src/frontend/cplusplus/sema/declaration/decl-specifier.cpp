@@ -363,10 +363,12 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 r = template_type(c, {}, false, class_type, named_cv);
                 cv |= named_cv;
             } else if (c.is(SyntaxKind::SimpleTypeSpecifier)) {
-                Qualifiers named_cv = cv_none;
-                r = qualified_type_name(c, class_type, named_cv,
-                                        allow_placeholder);
-                cv |= named_cv;
+                QualifiedType qualified;
+                r = qualified_type_name(c, allow_placeholder).into(qualified);
+                if (r == AnalysisResult::WellFormed) {
+                    class_type = qualified.unqualified();
+                    cv |= qualified.cv();
+                }
             } else if (c.is(SyntaxKind::TypenameSpecifier)) {
                 Qualifiers named_cv = cv_none;
                 r = typename_type(c, class_type, named_cv);
@@ -1279,12 +1281,11 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
  * ([namespace.qual]) or of a class that is a type, a nested class or
  * enumeration or a member typedef-name ([class.nest]/1, [class.mem]/3).
  */
-AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
-                                                     TypeIndex &type,
-                                                     Qualifiers &cv,
-                                                     bool allow_placeholder)
+Analysed<QualifiedType>
+SemanticAnalysis::qualified_type_name(SyntaxRef n, bool allow_placeholder)
 {
-    cv = cv_none;
+    TypeIndex type{};
+    Qualifiers cv = cv_none;
     DeclarationTail written(n, 0);
     if (n.size() != 2 || !written.first.is(SyntaxKind::NestedNameSpecifier) ||
         !written.second.is_identifier()) {
@@ -1305,8 +1306,9 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
                 return not_supported_because(
                     n, "temp.names",
                     "a template-id qualified by neither namespace nor class");
-            return template_type(last_element(n.elements()), scope.entity, true,
-                                 type, cv);
+            VTRY(made, template_type(last_element(n.elements()), scope.entity,
+                                     true, type, cv));
+            return QualifiedType::make(type, cv);
         }
         return not_supported_because(
             n, "dcl.type.simple",
@@ -1318,8 +1320,9 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
         /* [temp.res]/5: a qualified name in a context the parser assumes
            names a type (C++20's implicit typename), with a dependent
            nested-name-specifier: typename Q::name */
-        type = dependent_member_type(scope.dependent, tokens.identifier(t));
-        return AnalysisResult::WellFormed;
+        return QualifiedType::make(
+            dependent_member_type(scope.dependent, tokens.identifier(t)),
+            cv_none);
     }
     LookupResult found = lookup_qualified(scope.entity, tokens.identifier(t),
                                           LookupFilter::Types);
@@ -1399,13 +1402,14 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
             if (alias_template_defaulted(n, cand.value(), aliased, defaulted)) {
                 if (defaulted != AnalysisResult::WellFormed)
                     return defaulted;
-                type = aliased;
-                return AnalysisResult::WellFormed;
+                return QualifiedType::make(aliased, cv_none);
             }
         }
     }
-    return named_member_type(n, t, e, "basic.lookup.qual", type, cv,
-                             allow_placeholder, declared_or_none(scope.entity));
+    VTRY(named,
+         named_member_type(n, t, e, "basic.lookup.qual", type, cv,
+                           allow_placeholder, declared_or_none(scope.entity)));
+    return QualifiedType::make(type, cv);
 }
 
 /*
