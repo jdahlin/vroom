@@ -252,7 +252,8 @@ struct Options {
     Array<char *> vflags;      /* more flags for vcc alone */
     Array<char *>
         nodes; /* --node ID: exact ids (pytest's path::id); none: all */
-    Array<char *> filters; /* the one -k expression; none: all */
+    char *markers = nullptr; /* the one -m expression; null: all */
+    Array<char *> filters;   /* the one -k expression; none: all */
     int jobs = 0;
     int timeout_milliseconds = 20000;
     int case_deadline_milliseconds =
@@ -263,6 +264,8 @@ struct Options {
         nullptr; /* --record DIR: the run archive, DIR/run.jsonl (run-record.h) */
     /* --msvc-root: on x86-64 Linux, build for the Windows target against this msvc-wine install, run by Wine */
     const char *msvc_root = nullptr;
+    int max_failures =
+        0; /* --maxfail N (-x is 1): stop judging after N failures */
     bool first =
         false; /* -x: report the first failure only (and stop judging after it where cases are judged one by one) */
     bool failed_only =
@@ -353,6 +356,11 @@ void case_drop(Collected *c, const char *name, const char *why);
 bool case_selected(const Options &o, const char *name);
 /* -k EXPRESSION (pytest's: and, or, not, parentheses, case-insensitive substrings of the id) */
 const char *select_error(const char *expression);
+/* -m EXPRESSION: the same grammar over markers, a word being a marker (a `//% tags` word) of the case, exactly */
+const char *marker_error(const char *expression);
+void case_tag_add(
+    const char *test,
+    const char *tag); /* the cases of TEST (and TEST[rows]) carry TAG */
 bool select_matches(const char *expression, const char *name);
 /* remember the failures of this run for --failed: SELECTED are the cases this run covered, FAILED those that failed;
    the failures of cases it did not cover stay */

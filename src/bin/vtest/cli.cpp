@@ -39,7 +39,7 @@ constexpr std::array<Retired, 13> retired = {{
 }};
 
 /* options that take the next argument as their value: it is never a suite name */
-constexpr std::array<const char *, 22> value_options = {
+constexpr std::array<const char *, 24> value_options = {
     "-j",          "-n",         "-O",
     "-k",          "--vflags",   "--order",
     "--program",   "--compiler", "--record",
@@ -47,7 +47,7 @@ constexpr std::array<const char *, 22> value_options = {
     "--cpu-claim", "--break",    "--msvc-root",
     "--timeout",   "--coverage", "--case-timeout",
     "--progress",  "--set",      "--replay",
-    "--node"};
+    "--node",      "--maxfail",  "-m"};
 
 /* tools: the option names the part and takes its operand; the rest of the line is the part's */
 struct Tool {
@@ -207,6 +207,8 @@ void usage_print(FILE *out)
         "  -k EXPRESSION       pytest's: words, and, or, not, parentheses; a "
         "word is "
         "a case-insensitive substring of the id\n"
+        "  -m EXPRESSION       the same over markers (`//% tags`)   "
+        "--maxfail N   stop after N failures\n"
         "  -x                  stop at the first failure          --lf     "
         "only what failed last time\n"
         "  -j N, -n N          jobs                               -O L     the "

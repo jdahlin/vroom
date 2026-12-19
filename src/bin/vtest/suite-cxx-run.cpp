@@ -176,6 +176,8 @@ struct RunContext {
 
 void run_declare(Test &test, const RunContext *ctx)
 {
+    for (char *tag : ctx->spec->tags)
+        test.tag(tag);
     const Host &h = *ctx->h;
     const Options &o = *ctx->o;
     const char *name = ctx->name;

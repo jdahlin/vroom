@@ -572,6 +572,8 @@ namespace
 struct Select {
     const char *at = nullptr;
     const char *name = nullptr; /* lower case */
+    const Array<char *> *tags =
+        nullptr; /* -m: a word is one of these, exactly */
     const char *error = nullptr;
 };
 
@@ -626,11 +628,17 @@ bool select_not(Select *s)
     char *word = static_cast<char *>(malloc(n + 1));
     memcpy(word, s->at, n);
     word[n] = 0;
-    for (char *p = word; *p; p++)
-        if (*p >= 'A' && *p <= 'Z')
-            *p = static_cast<char>(*p - 'A' + 'a');
     s->at += n;
-    bool found = strstr(s->name, word) != nullptr;
+    bool found = false;
+    if (s->tags) {
+        for (const char *tag : *s->tags)
+            found |= !strcmp(tag, word);
+    } else {
+        for (char *p = word; *p; p++)
+            if (*p >= 'A' && *p <= 'Z')
+                *p = static_cast<char>(*p - 'A' + 'a');
+        found = strstr(s->name, word) != nullptr;
+    }
     free(word);
     return found;
 }
@@ -663,9 +671,10 @@ bool select_or(Select *s)
 }
 
 bool select_evaluate(const char *expression, const char *name,
-                     const char **error)
+                     const char **error, const Array<char *> *tags = nullptr)
 {
     Select s;
+    s.tags = tags;
     char *lower = text_dup(name);
     for (char *p = lower; *p; p++)
         if (*p >= 'A' && *p <= 'Z')
@@ -702,6 +711,35 @@ bool select_matches(const char *expression, const char *name)
     return select_evaluate(expression, name, nullptr);
 }
 
+const char *marker_error(const char *expression)
+{
+    const char *error = nullptr;
+    Array<char *> none;
+    select_evaluate(expression, "", &error, &none);
+    return error;
+}
+
+namespace
+{
+struct TagRow {
+    char *test = nullptr;
+    Array<char *> tags;
+};
+Array<TagRow> tag_rows;
+} // namespace
+
+void case_tag_add(const char *test, const char *tag)
+{
+    for (TagRow &r : tag_rows)
+        if (!strcmp(r.test, test)) {
+            r.tags.add() = text_dup(tag);
+            return;
+        }
+    TagRow &r = tag_rows.add();
+    r.test = text_dup(test);
+    r.tags.add() = text_dup(tag);
+}
+
 /* a pytest node id selects a case named NODE or NODE[params], whatever suite or directory comes before it */
 static bool node_matches(const char *node, const char *name)
 {
@@ -724,6 +762,15 @@ static bool node_matches(const char *node, const char *name)
 
 bool case_selected(const Options &o, const char *name)
 {
+    if (o.markers) {
+        Array<char *> tags;
+        for (const TagRow &r : tag_rows)
+            if (node_matches(r.test, name))
+                for (char *t : r.tags)
+                    tags.add() = t;
+        if (!select_evaluate(o.markers, name, nullptr, &tags))
+            return false;
+    }
     if (o.nodes.n) {
         bool listed = false;
         for (int i = 0; i < o.nodes.n && !listed; i++)

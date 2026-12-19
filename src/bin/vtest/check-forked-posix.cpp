@@ -110,7 +110,7 @@ void run_isolated(Pool *pool, int width)
                 pool->verdicts[next].outcome = "ERROR";
                 pool->verdicts[next].judged = true;
                 next++;
-                if (pool->first)
+                if (pool->first && pool_failure_reached(pool))
                     stopped = true;
                 continue;
             }
@@ -138,7 +138,9 @@ void run_isolated(Pool *pool, int width)
         for (int i = 0; i < running.n; i++)
             if (running[i].pid == done) {
                 child_finish(pool, running[i], status);
-                if (pool->first && pool->verdicts[running[i].slot].why)
+                if (pool->first && pool->verdicts[running[i].slot].why &&
+                    verdict_is_failure(pool->verdicts[running[i].slot].why) &&
+                    pool_failure_reached(pool))
                     stopped = true;
                 running[i] = running[running.n - 1];
                 running.n--;
@@ -166,6 +168,7 @@ struct SharedState {
     std::array<Fault, 64> fault; /* per worker (max_workers) */
     std::atomic<int> next;
     std::atomic<bool> stop;
+    std::atomic<int> failures; /* --maxfail: counted by every worker */
     std::array<std::atomic<int>, max_workers> current_slot;
     std::array<std::atomic<int64_t>, max_workers>
         started_ns; /* when the worker's case began (0: between cases) */
@@ -287,8 +290,10 @@ char *fault_evidence(const SharedState *shared, int worker_id)
             !write_all(verdict_fd, why, rec.length))
             _exit(3);
         if (why) {
+            bool failure = verdict_is_failure(why);
             free(why);
-            if (pool->first)
+            if (pool->first && failure &&
+                shared->failures.fetch_add(1) + 1 >= pool->max_failures)
                 shared->stop.store(true, std::memory_order_relaxed);
         }
         shared->started_ns[static_cast<size_t>(worker_id)].store(
@@ -407,6 +412,7 @@ void run_forked(Pool *pool, int width)
             pool->started_by[i] = -1;
     }
     shared->next.store(0, std::memory_order_relaxed);
+    shared->failures.store(0, std::memory_order_relaxed);
     shared->stop.store(false, std::memory_order_relaxed);
     for (int i = 0; i < max_workers; i++) {
         shared->current_slot[static_cast<size_t>(i)].store(
@@ -502,7 +508,8 @@ void run_forked(Pool *pool, int width)
                     }
                 }
                 had_failure = true;
-                if (pool->first)
+                if (pool->first &&
+                    shared->failures.fetch_add(1) + 1 >= pool->max_failures)
                     shared->stop.store(true, std::memory_order_relaxed);
             }
             if (had_failure)

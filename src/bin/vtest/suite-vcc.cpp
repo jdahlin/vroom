@@ -157,6 +157,8 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
                              .compile(row_flags)
                              .with_runtime()
                              .settings_from_source();
+            for (char *tag : spec.tags)
+                test.tag(tag);
             const char *bug = directive_xfail(spec, h, o);
             char *xfail = directive_text(source, "vcc-xfail");
             if (!xfail && bug)
