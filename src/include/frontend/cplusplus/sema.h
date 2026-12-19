@@ -3454,7 +3454,7 @@ class SemanticAnalysis
     OwnedArray<EntityIndex> class_virtual_bases;
     /* the classes of the vbase offsets of the virtual tables
        (dynamic_class::first_vbase_entry) */
-    OwnedArray<EntityIndex> vbase_entries;
+    OwnedArray<sema::Class> vbase_entries;
     /* the virtual base subobject of class c whose class is v, 0 if v is
        no virtual base of c */
     Optional<sema::Field> virtual_base_of(sema::Class c, sema::Class v) const;
@@ -3491,7 +3491,7 @@ class SemanticAnalysis
        return type), and what a return-adjusting thunk adds to the
        overrider's result to make that ([class.virtual]/8, set by
        dynamic_class_offsets) */
-    OwnedArray<EntityIndex> vtable_returns;
+    OwnedArray<Optional<sema::Class>> vtable_returns;
     OwnedArray<int64_t> vtable_return_adjustments;
     Optional<sema::Class> returned_class(sema::Function f) const;
     uint64_t base_path_offset(sema::Class c, sema::Class base) const;

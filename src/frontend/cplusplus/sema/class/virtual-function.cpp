@@ -315,7 +315,7 @@ AnalysisResult SemanticAnalysis::virtual_member(sema::Class c, sema::Function e,
             Optional<sema::Class> returned = returned_class(e);
             if (returned && vtable_returns[k] &&
                 base_subobjects(returned.value(),
-                                declared_or_none(vtable_returns[k])) > 1)
+                                declared_of(vtable_returns[k].value())) > 1)
                 return not_supported_because(
                     declaration, "class.virtual",
                     "a covariant return whose class has an overridden "
@@ -921,12 +921,11 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             uint32_t use = first;
             if (entity_table[v.f].special != Entity::SpecialMember::Destructor)
                 use = last;
-            Optional<sema::Scope> expected =
-                optional_scope(vtable_returns[d.first_slot + use]);
+            Optional<sema::Class> expected = vtable_returns[d.first_slot + use];
             Optional<bool> unchanged = true;
             if (returned && expected)
                 unchanged = returned_at_start(returned.value(),
-                                              expected->to_class(), c, primary);
+                                              expected.value(), c, primary);
             if (!unchanged)
                 return not_supported_because(
                     v.declaration, "class.virtual",
@@ -935,7 +934,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
             /* [abi:vtable-components]: a result that needs adjusting:
                "a new slot", the overridden one keeping its return type */
             if (unchanged.value()) {
-                vtable_returns[d.first_slot + use] = scope_of(returned);
+                vtable_returns[d.first_slot + use] = returned;
                 entity_table.set(entity_table[v.f], &EntityDetails::vtable_slot,
                                  use);
                 continue;
@@ -955,7 +954,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
         for (uint32_t k = 0; k < entries; k++) {
             vtable_slots.append(v.f);
             vtable_adjustments.append(0);
-            vtable_returns.append(scope_of(returned));
+            vtable_returns.append(returned);
             vtable_return_adjustments.append(0);
             vtable_own.append(true);
             d.slot_count++;
@@ -981,9 +980,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(sema::Class c,
     for (sema::Class v : virtual_order) {
         bool seen = false;
         for (uint32_t k = d.first_vbase_entry; k < vbase_entries.size(); k++)
-            seen = seen || vbase_entries[k] == v.index();
+            seen = seen || vbase_entries[k] == v;
         if (!seen)
-            vbase_entries.append(v.index());
+            vbase_entries.append(v);
     }
     d.vbase_entry_count = vbase_entries.size() - d.first_vbase_entry;
     /* then the secondary virtual tables: the primary base's own secondary
@@ -1281,8 +1280,7 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
             uint32_t slot = group.first_slot + k;
             if (vtable_own[slot])
                 vtable_adjustments[slot] = -static_cast<int64_t>(group.offset);
-            Optional<sema::Scope> expected =
-                optional_scope(vtable_returns[slot]);
+            Optional<sema::Class> expected = vtable_returns[slot];
             if (!expected)
                 continue;
             Optional<sema::Class> returned =
@@ -1291,7 +1289,7 @@ void SemanticAnalysis::dynamic_class_offsets(sema::Class c)
             vtable_return_adjustments[slot] = 0;
             /* (an override recovered after a return type error returns no
                class: nothing to adjust) */
-            if (!returned || scope_of(returned) == expected)
+            if (!returned || returned == expected)
                 continue;
             vtable_return_adjustments[slot] = static_cast<int64_t>(
                 base_path_offset(returned.value(), expected->to_class()));
