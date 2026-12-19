@@ -85,7 +85,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n,
             k++;
         if (k == default_argument_scopes.size())
             default_argument_scopes.append(
-                {.function = f, .scope = current_scope});
+                {.function = function_of(f), .scope = current_scope});
         else if (default_argument_scopes[k].scope == current_scope)
             new_set = false;
         else
