@@ -864,7 +864,8 @@ AnalysisResult SemanticAnalysis::member_template_call(
         EntityIndex callee;
         if (explicit_object_pending && entity_table[f].explicit_object)
             callee = index_of(f);
-        ScopedValue<EntityIndex> callee_scope(explicit_object_callee, callee);
+        ScopedValue<Optional<sema::Function>> callee_scope(
+            explicit_object_callee, as_function(callee));
         return static_member_call(n, function_of(index_of(f)), object,
                                   arguments, early, m, through);
     }

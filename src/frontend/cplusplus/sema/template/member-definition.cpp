@@ -2284,7 +2284,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
         r = with_value(defining_class, {}, [&] {
             return class_specialization_definition(inner, only, parameters);
         });
-        member_partial_class = 0;
+        member_partial_class = {};
         leave_instantiation(context);
         if (r != AnalysisResult::WellFormed)
             return member_definition_unsupported(declaration, recorded,

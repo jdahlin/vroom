@@ -3132,8 +3132,8 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
         ResolvingCall scope(resolving_calls);
         VTRY(r, resolve_call(n, syntax, all, set, {}, f));
     }
-    ScopedValue<EntityIndex> callee_scope(explicit_object_callee,
-                                          index_of(f.entity));
+    ScopedValue<Optional<sema::Function>> callee_scope(
+        explicit_object_callee, as_function(index_of(f.entity)));
     return call_with(n, f, f.type, {}, {}, syntax, all, m);
 }
 
@@ -4609,7 +4609,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
             semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
                 .entity_a();
     if (called && entity_table[called].explicit_object &&
-        explicit_object_callee != called) {
+        index_of(explicit_object_callee) != called) {
         /* [over.match.funcs]/4, [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): an
            explicit object member function is called through an object
            expression: by its name alone it is ill-formed (with a *this

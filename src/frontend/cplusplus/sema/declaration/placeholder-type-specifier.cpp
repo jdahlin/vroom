@@ -494,7 +494,7 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
         invented_parameter = new_typedef(0, global_scope());
         entity_table[invented_parameter].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::TemplateParameter,
-                                 invented_parameter),
+                                 invented_parameter.value()),
             cv_none);
         entity_table[invented_parameter].value = 0;
     }

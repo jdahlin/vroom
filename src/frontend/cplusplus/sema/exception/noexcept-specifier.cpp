@@ -223,7 +223,8 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(sema::Class c)
            of namespace std, declared in a system header, names std::swap
            by the swap of its own specification (libstdc++'s
            noexcept(noexcept(swap(member, other.member)))), not itself */
-        ScopedValue<EntityIndex> hack_class(swap_hack_class, EntityIndex{});
+        ScopedValue<Optional<sema::Class>> hack_class(swap_hack_class,
+                                                      Optional<sema::Class>{});
         ScopedValue<uint32_t> hack_name(swap_hack_name, 0);
         if (named(p.function, "swap") &&
             !p.specifier.dynamic_exception_specification() &&
