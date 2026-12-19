@@ -12,6 +12,18 @@
 namespace cplusplus
 {
 
+/* [dcl.enum]/2: the enum-key: "enum" declares an unscoped enumeration, "enum
+   class" or "enum struct" a scoped one */
+enum class EnumKind : uint8_t { Unscoped, Scoped };
+
+/* [dcl.enum]/1: what declares an enumeration: an enum-specifier, or an
+   opaque-enum-declaration (its enum-head and no enumerator-list, [dcl.enum]/3) */
+enum class EnumDeclarationKind : uint8_t { Specifier, Opaque };
+
+/* [ext:gnu_attributes] packed on an enumeration: its underlying type is the
+   smallest that holds its values, from char up, not from int up */
+enum class EnumPacking : uint8_t { Natural, Packed };
+
 /*
  * [dcl.enum]: what an enumeration's declarations determine.  Its
  * enum-specifier (enum-specifier.cpp) works a record out and
@@ -23,7 +35,8 @@ namespace cplusplus
 struct EnumProperties {
     /* whether it is scoped ([dcl.enum]/2) and whether its underlying type
        is fixed ([dcl.enum]/5) */
-    bool scoped = false, fixed_underlying = false;
+    EnumKind kind = EnumKind::Unscoped;
+    bool fixed_underlying = false;
     /* its underlying type once it is complete (none before: [dcl.enum]/6, a
        fixed one is complete after its enum-base) */
     FundamentalType underlying = FundamentalType::None;

@@ -32,11 +32,11 @@ unsigned signed_bits(common::Int128 v)
 
 } // namespace
 
-void EnumerationDeclaration::declare_head(bool scoped,
+void EnumerationDeclaration::declare_head(EnumKind kind,
                                           Optional<FundamentalType> fixed) const
 {
     EnumProperties head;
-    head.scoped = scoped;
+    head.kind = kind;
     head.fixed_underlying = fixed.has_value();
     head.underlying = fixed.value_or(FundamentalType::None);
     if (fixed)
@@ -92,7 +92,7 @@ EnumerationDefinition::EnumerationDefinition(SemanticAnalysis &context,
        first without an initializer, an unspecified signed integral type
        (clang's: int) */
     if (fixed_type)
-        previous_type = *fixed_type;
+        previous.type = *fixed_type;
 }
 
 EnumerationDefinition::~EnumerationDefinition()
@@ -121,11 +121,11 @@ Analysed<EnumeratorValue> EnumerationDefinition::next_value(TokenIndex at)
 {
     const ImplementationDefinedBehavior &b = analysis.tokens.files.behavior;
     EnumeratorValue next;
-    next.type = previous_type;
-    next.unknown = value_unknown;
-    if (value_unknown)
+    next.type = previous.type;
+    next.unknown = previous.unknown;
+    if (previous.unknown)
         return next;
-    next.value = previous + 1;
+    next.value = previous.value + 1;
     if (integer_holds(b, next.type, next.value))
         return next;
     if (fixed_type)
@@ -167,12 +167,11 @@ Analysed<EnumeratorValue> EnumerationDefinition::converted_value(
     const ImplementationDefinedBehavior &b = analysis.tokens.files.behavior;
     EnumeratorValue converted;
     converted.value = given;
-    value_unknown = false;
     if (!fixed_type) {
         converted.type = given_type;
         return converted;
     }
-    converted.type = previous_type;
+    converted.type = previous.type;
     /* "the constant-expression in the enumerator-definition shall be a
        converted constant expression of the underlying type": [expr.const]/10,
        no narrowing.  bool to an integer type is an integral promotion
@@ -190,10 +189,9 @@ Analysed<EnumeratorValue> EnumerationDefinition::converted_value(
 
 EnumeratorValue EnumerationDefinition::unknown_value()
 {
-    value_unknown = true;
     gave_up = true;
     EnumeratorValue none;
-    none.type = previous_type;
+    none.type = previous.type;
     none.unknown = true;
     return none;
 }
@@ -269,8 +267,7 @@ AnalysisResult EnumerationDefinition::declare(SyntaxRef n, TokenIndex at,
         common::keep_max(negative_bits, signed_bits(value.value));
     else if (!value.unknown && active_bits(value.value) > positive_bits)
         positive_bits = active_bits(value.value);
-    previous = value.value;
-    previous_type = value.type;
+    previous = value;
     uint32_t name = analysis.tokens.identifier(at);
     Optional<Declared> hidden = {};
     if (const AnalysisResult allowed = check_name(n, at, name, hidden);
@@ -300,7 +297,7 @@ void EnumerationDefinition::wrap_value(Enumerator enumerator,
    enumerator prior to the closing brace is determined as follows ..."; the
    underlying type is clang's */
 bool EnumerationDefinition::choose_underlying(EnumProperties &known,
-                                              bool packed) const
+                                              EnumPacking packing) const
 {
     const ImplementationDefinedBehavior &b = analysis.tokens.files.behavior;
     static constexpr auto signed_types = std::to_array<FundamentalType>(
@@ -314,13 +311,13 @@ bool EnumerationDefinition::choose_underlying(EnumProperties &known,
     /* the first type of the right signedness that holds the bits: from int
        ([dcl.enum]/7, clang's choice), from char when packed */
     size_t first = 2;
-    if (packed)
+    if (packing == EnumPacking::Packed)
         first = 0;
     unsigned int_width = fundamental_type_width(b, FundamentalType::Int);
     /* [impl.clang] the Microsoft ABI's targets: an enumeration whose
        enumerators fit an int is an int, not an unsigned (clang's
        ActOnEnumBody under isWindowsMSVCEnvironment) */
-    if (b.microsoft_abi && !packed && !negative_bits &&
+    if (b.microsoft_abi && packing == EnumPacking::Natural && !negative_bits &&
         positive_bits < int_width) {
         known.underlying = FundamentalType::Int;
         known.promoted = FundamentalType::Int;
@@ -358,7 +355,8 @@ bool EnumerationDefinition::choose_underlying(EnumProperties &known,
     return fits;
 }
 
-AnalysisResult EnumerationDefinition::finish(bool packed, TokenIndex name_at)
+AnalysisResult EnumerationDefinition::finish(EnumPacking packing,
+                                             TokenIndex name_at)
 {
     /* [dcl.enum]/5: after the closing brace each enumerator has the type of
        its enumeration; one without a fixed underlying type is not complete
@@ -374,7 +372,7 @@ AnalysisResult EnumerationDefinition::finish(bool packed, TokenIndex name_at)
            is as if the enumeration had a single enumerator with value 0" */
         if (declared.empty())
             positive_bits = 1;
-        fits = choose_underlying(known, packed);
+        fits = choose_underlying(known, packing);
     }
     record_enumerators(known);
     declaration.publish(known);
@@ -583,8 +581,8 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
         return not_supported_because(
             n, "enum.udecl",
             "a using enum of an enumeration whose definition was not analysed");
-    if (const AnalysisResult once = using_declared_once(
-            scope, enumeration, UsingTarget::Enumeration, n.first_token());
+    if (const AnalysisResult once =
+            using_declared_once(scope, enumeration, n.first_token());
         once != AnalysisResult::WellFormed)
         return once;
     for (sema::Enumerator enumerator : enumeration.enumerators()) {

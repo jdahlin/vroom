@@ -428,7 +428,7 @@ bool SemanticAnalysis::promote_enumeration(ExpressionMeaning &m)
     if (!enumeration)
         return false;
     const EnumProperties &p = enumeration->properties();
-    if (p.scoped)
+    if (p.kind == EnumKind::Scoped)
         return false;
     enumeration_as_underlying(m);
     /* (a fixed one's bit-field promotes as [conv.prom]/5 says) */

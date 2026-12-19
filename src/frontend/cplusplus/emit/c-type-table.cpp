@@ -710,7 +710,7 @@ cc::AstQualifiedType CTypeTable::debug_enum_type(sema::Enumeration enumeration,
     debug_scope(e, scope.get());
     cc::AstQualifiedType made = cc::ast_builder_type_debug_enum(
         c, name.data(), name.size(), scope.data(), scope.size(), underlying,
-        enumerators.data(), enumerators.size(), known.scoped);
+        enumerators.data(), enumerators.size(), known.kind == EnumKind::Scoped);
     debug_enums[e] = made;
     return made;
 }

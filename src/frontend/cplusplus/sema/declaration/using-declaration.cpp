@@ -282,7 +282,7 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
                 entity_table.set(entity_table[last.value()],
                                  &EntityDetails::next_overload, s);
             else
-                entity_table.bind(c, name, s, true);
+                entity_table.bind_using(c, name, s);
             last = s;
         }
     }
@@ -388,7 +388,6 @@ bool SemanticAnalysis::no_own_member_templates(sema::Class c,
  */
 AnalysisResult SemanticAnalysis::using_declared_once(sema::Scope scope,
                                                      sema::Declared target,
-                                                     UsingTarget what,
                                                      TokenIndex at)
 {
     if (!scope.class_scope())
@@ -401,9 +400,11 @@ AnalysisResult SemanticAnalysis::using_declared_once(sema::Scope scope,
          i = using_enumerator_declarations[i - 1].previous_in_scope) {
         const UsingEnumeratorDeclaration &u =
             using_enumerator_declarations[i - 1];
-        if (u.target != target || u.what != what)
+        if (u.target != target)
             continue;
-        if (what == UsingTarget::Enumeration)
+        /* (an enumerator and its enumeration are two targets: clang takes
+           them for two declarations) */
+        if (target.as_enumeration())
             return ill_formed_at_token(at,
                                        "a using-enum-declaration shall not be "
                                        "repeated where multiple declarations "
@@ -416,11 +417,18 @@ AnalysisResult SemanticAnalysis::using_declared_once(sema::Scope scope,
                                    "namespace.udecl");
     }
     using_enumerator_declarations.append(
-        {.target = target, .what = what, .previous_in_scope = latest});
+        {.target = target, .previous_in_scope = latest});
     if (using_enumerator_latest.size() <= at_scope)
         using_enumerator_latest.resize_zeroed(at_scope + 1);
     using_enumerator_latest[at_scope] = using_enumerator_declarations.size();
     return AnalysisResult::WellFormed;
+}
+
+Access SemanticAnalysis::introduced_access(sema::Scope scope) const
+{
+    if (scope.class_scope())
+        return declaration_access;
+    return Access::Public;
 }
 
 /*
@@ -451,7 +459,8 @@ AnalysisResult SemanticAnalysis::introduce_using(SyntaxRef n, sema::Scope scope,
        access ([namespace.udecl]/19 has each declaration give its own) */
     if (prior && e.is_same_constant_as(prior.value())) {
         if (scope.class_scope() && scope.bound_by_using(e.name()))
-            entity_table.bind(scope, e.name(), e, true, declaration_access);
+            entity_table.bind_using(scope, e.name(), e,
+                                    introduced_access(scope));
         return AnalysisResult::WellFormed;
     }
     if (prior) {
@@ -479,10 +488,7 @@ AnalysisResult SemanticAnalysis::introduce_using(SyntaxRef n, sema::Scope scope,
                 "a using of an enumerator beside a declaration of the name");
         }
     }
-    if (scope.class_scope())
-        entity_table.bind(scope, e.name(), e, true, declaration_access);
-    else
-        entity_table.bind(scope, e.name(), e, true);
+    entity_table.bind_using(scope, e.name(), e, introduced_access(scope));
     return AnalysisResult::WellFormed;
 }
 
@@ -538,7 +544,7 @@ AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
     sema::Scope scope = current_scope;
     if (defining_class)
         scope = scope_of(defining_class);
-    VTRY(once, using_declared_once(scope, e, UsingTarget::Enumerator, t));
+    VTRY(once, using_declared_once(scope, e, t));
     VTRY(introduced, introduce_using(n, scope, e, t));
     used(t, e);
     return AnalysisResult::WellFormed;
@@ -637,7 +643,7 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
             entity_table[prior].type == t.type;
         if (!prior || prior == imported || same_alias) {
             if (!prior || same_alias)
-                entity_table.bind(current_scope, name, imported.value(), true);
+                entity_table.bind_using(current_scope, name, imported.value());
             used(t.name, imported.value());
             return AnalysisResult::WellFormed;
         }
@@ -793,7 +799,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 n, "namespace.udecl",
                 "a using of a template name already bound otherwise");
         if (!prior)
-            entity_table.bind(current_scope, name, held.value(), true);
+            entity_table.bind_using(current_scope, name, held.value());
         used(t, held);
         return AnalysisResult::WellFormed;
     }
@@ -824,8 +830,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     n, "a using-declaration shall name an accessible member",
                     "namespace.udecl");
             if (!prior)
-                entity_table.bind(scope_of(defining_class), name,
-                                  index_of(held), true, declaration_access);
+                entity_table.bind_using(scope_of(defining_class), name,
+                                        held.value(), declaration_access);
             if (entity_table[index_of(held)].access != declaration_access)
                 using_accesses.append({.member = held.value(),
                                        .c = defining_class.value(),
@@ -858,10 +864,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                access (LLVM's ilist_detail::NodeAccess, whose protected
                static templates a derived class makes public) */
             if (class_base_template_using)
-                entity_table.bind(scope, name, held.value(), true,
-                                  declaration_access);
+                entity_table.bind_using(scope, name, held.value(),
+                                        declaration_access);
             else
-                entity_table.bind(scope, name, held.value(), true);
+                entity_table.bind_using(scope, name, held.value());
         } else if (prior != held && class_base_template_using &&
                    entity_table[prior.value()].kind == Entity::Kind::Function &&
                    entity_table[prior.value()].enclosing == scope &&
@@ -882,7 +888,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 overload_set(function_or_none(index_of(prior)), functions);
                 prior = new_held_name(name, scope);
                 entity_table[prior.value()].held_by_template = true;
-                entity_table.bind(scope, name, prior.value(), true);
+                entity_table.bind_using(scope, name, prior.value());
                 for (sema::Function f : functions)
                     template_name_functions.append(
                         {.name = index_of(prior), .function = function_of(f)});
@@ -983,7 +989,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 Optional<sema::Declared> prior =
                     find_declared(current_scope, name);
                 if (!prior) {
-                    entity_table.bind(current_scope, name, d, true);
+                    entity_table.bind_using(current_scope, name, d);
                     continue;
                 }
                 if (entity_table[prior].kind != Entity::Kind::Function)
@@ -1201,8 +1207,8 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                             c, function_of(head.value()),
                             declared_of(
                                 entity_table[e].details().member_templates));
-                    entity_table.bind(c, name, head.value(), true,
-                                      declaration_access);
+                    entity_table.bind_using(c, name, head.value(),
+                                            declaration_access);
                 }
                 used(t, e);
                 return AnalysisResult::WellFormed;
@@ -1237,7 +1243,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             used(t, e);
             return AnalysisResult::WellFormed;
         }
-        entity_table.bind(c, name, e, true, declaration_access);
+        entity_table.bind_using(c, name, e, declaration_access);
         used(t, e);
         return AnalysisResult::WellFormed;
     }
@@ -1268,7 +1274,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         record_using_defaults(function_of(e), q.entity, name);
     }
     if (!prior_found) {
-        entity_table.bind(scope, name, e, true);
+        entity_table.bind_using(scope, name, e);
         if (kind == Entity::Kind::ClassType ||
             kind == Entity::Kind::TypedefName)
             using_type_sites.append({.scope = scope, .name = name, .at = t});
@@ -1366,7 +1372,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         h.name = name;
         h.hidden = declared_of(prior);
         using_hidden_types.append(h);
-        entity_table.bind(scope, name, e, true);
+        entity_table.bind_using(scope, name, e);
         used(t, e);
         return AnalysisResult::WellFormed;
     }
@@ -1399,7 +1405,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             /* (an aligned one keeps its name: the class has not its
                alignment) */
             !entity_table[prior].details().alignment)
-            entity_table.bind(scope, name, e, true);
+            entity_table.bind_using(scope, name, e);
         used(t, e);
         return AnalysisResult::WellFormed;
     }
@@ -1415,7 +1421,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     if (scope.namespace_scope() && kind == Entity::Kind::Variable &&
         entity_table[e].details().hidden_type == prior &&
         entity_table.bound_by_using(scope, name)) {
-        entity_table.bind(scope, name, e, true);
+        entity_table.bind_using(scope, name, e);
         used(t, e);
         return AnalysisResult::WellFormed;
     }

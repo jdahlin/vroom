@@ -654,7 +654,7 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
         }
         const EnumProperties &was =
             as_enumeration(index_of(member))->properties();
-        if (was.scoped != scoped || !was.fixed_underlying ||
+        if ((was.kind == EnumKind::Scoped) != scoped || !was.fixed_underlying ||
             was.underlying != fixed) {
             result = ill_formed_at_token(id,
                                          "each redeclaration of an "

@@ -173,7 +173,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         const EnumProperties &e = as_enumeration(f.entity)->properties();
         if (!e.complete())
             return of_form(Sequence::Form::Unknown);
-        if (e.scoped || !arithmetic_type(tf))
+        if (e.kind == EnumKind::Scoped || !arithmetic_type(tf))
             return of_form(Sequence::Form::Bad);
         if (e.fixed_underlying && tf == e.underlying) {
             s.rank = 1;

@@ -29,9 +29,13 @@ class Enumeration : public Declared
     }
     /* what its declarations determine so far */
     const EnumProperties &properties() const;
+    EnumKind kind() const
+    {
+        return properties().kind;
+    }
     bool scoped() const
     {
-        return properties().scoped;
+        return kind() == EnumKind::Scoped;
     }
     /* [dcl.enum]/5: its underlying type is fixed */
     bool fixed_underlying() const
@@ -103,7 +107,7 @@ class EnumerationDeclaration : public Declaring<Enumeration>
                     Optional<Declared> hider) const;
     /* the enum-head (enum-key, enum-base): [dcl.enum]/6, a fixed underlying
        type, if there is one, makes it complete */
-    void declare_head(bool scoped, Optional<FundamentalType> fixed) const;
+    void declare_head(EnumKind kind, Optional<FundamentalType> fixed) const;
     /* another declaration of it, at the current declaration */
     void redeclare() const;
     /* a definition analysis gave up in leaves it incomplete */
@@ -173,7 +177,7 @@ class EnumerationDefinition
        enumerators takes its value in it and the type of its enumeration; an
        enumeration whose list had an unknown value stays incomplete, and the
        result is Unsupported */
-    AnalysisResult finish(bool packed, TokenIndex name_at);
+    AnalysisResult finish(EnumPacking packing, TokenIndex name_at);
 
   private:
     friend class Enumeration;
@@ -188,7 +192,7 @@ class EnumerationDefinition
                                Optional<Declared> hidden) const;
     /* [dcl.enum]/7: the underlying type of known from the bits, false when
        none holds them (the widest of the signedness is used) */
-    bool choose_underlying(EnumProperties &known, bool packed) const;
+    bool choose_underlying(EnumProperties &known, EnumPacking packing) const;
     /* [dcl.enum]/5: each enumerator has the type of its enumeration */
     void type_enumerators() const;
     /* an enumerator's value in the underlying type once chosen */
@@ -200,13 +204,11 @@ class EnumerationDefinition
     Enumeration enumeration;
     EnumerationDeclaration declaration;
     OwnedArray<Enumerator> declared;
-    /* what the previous enumerator was ([dcl.enum]/2, /5) */
-    common::Int128 previous = -1;
-    FundamentalType previous_type = FundamentalType::Int;
+    /* what the previous enumerator was ([dcl.enum]/2, /5): before the first,
+       -1 of type int; one after a refused initializer, with none of its
+       own, has no known value either (unknown) */
+    EnumeratorValue previous = {.value = -1};
     Optional<FundamentalType> fixed_type;
-    /* an enumerator after a refused initializer, with none of its own, has
-       no known value either */
-    bool value_unknown = false;
     bool gave_up = false;
     bool recorded = false;
     unsigned positive_bits = 0, negative_bits = 0;

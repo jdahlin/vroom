@@ -6,6 +6,7 @@
 #define VCC_FRONTEND_CPLUSPLUS_SYNTAX_PARTS_H
 
 #include "frontend/cplusplus/owned.h"
+#include "frontend/cplusplus/sema/enum-properties.h"
 #include "frontend/cplusplus/syntax.h"
 
 namespace cplusplus
@@ -126,10 +127,10 @@ inline BinaryParts binary_of(SyntaxElement e)
  *                      enumerator-list , enumerator-definition
  */
 struct EnumParts {
-    /* an opaque-enum-declaration: no enumerator-list */
-    bool opaque = false;
-    /* an enum-key of enum class or enum struct */
-    bool scoped = false;
+    /* an enum-specifier, or an opaque-enum-declaration: no enumerator-list */
+    EnumDeclarationKind declaration = EnumDeclarationKind::Specifier;
+    /* an enum-key of enum, or of enum class or enum struct */
+    EnumKind kind = EnumKind::Unscoped;
     /* the enum-head-name's identifier and nested-name-specifier, or none */
     SyntaxElement identifier;
     NestedNameSpecifier qualifier;
@@ -147,7 +148,9 @@ struct EnumParts {
 inline EnumParts enum_parts_of(SyntaxRef n)
 {
     EnumParts parts;
-    parts.opaque = n.is(SyntaxKind::OpaqueEnumDeclaration);
+    if (n.is(SyntaxKind::OpaqueEnumDeclaration))
+        parts.declaration = EnumDeclarationKind::Opaque;
+    const bool opaque = parts.declaration == EnumDeclarationKind::Opaque;
     OwnedArray<SyntaxElement> head;
     bool headed = false;
     for (SyntaxElement c : n.elements()) {
@@ -181,11 +184,11 @@ inline EnumParts enum_parts_of(SyntaxRef n)
         const bool keyword =
             c.is_token() && c.keyword() == StandardKeyword::Enum;
         const bool terminator =
-            parts.opaque && c.is(PreprocessingOpOrPunc::Semicolon);
+            opaque && c.is(PreprocessingOpOrPunc::Semicolon);
         if (keyword || terminator)
             continue;
         if (c.is(SyntaxKind::EnumKey)) {
-            parts.scoped = true;
+            parts.kind = EnumKind::Scoped;
             continue;
         }
         if (c.is(SyntaxKind::EnumBase)) {
@@ -197,7 +200,7 @@ inline EnumParts enum_parts_of(SyntaxRef n)
             continue;
         }
         if (EnumHeadName named = c.enum_head_name();
-            !parts.opaque && named && named.nested_name_specifier() &&
+            !opaque && named && named.nested_name_specifier() &&
             named.identifier()) {
             parts.qualifier = named.nested_name_specifier();
             parts.identifier = named.identifier();

@@ -1637,7 +1637,8 @@ AnalysisResult SemanticAnalysis::template_argument_for(
        ...>, long_short an enumerator) */
     if (auto enumeration = enumeration_of(m.type)) {
         const EnumProperties &en = enumeration->properties();
-        if (!en.scoped && en.promoted != FundamentalType::None)
+        if (en.kind == EnumKind::Unscoped &&
+            en.promoted != FundamentalType::None)
             m.type = QualifiedType::make(type_table.fundamental(en.promoted),
                                          cv_none);
     }

@@ -1569,6 +1569,13 @@ class Entities
         bind(EntityIndex(scope), name, EntityIndex(e), by_using_declaration,
              using_access);
     }
+    /* [namespace.udecl]/1: a using-declaration binds the name to e in scope,
+       in a class with the access of the declaration ([namespace.udecl]/19) */
+    void bind_using(sema::Scope scope, uint32_t name, sema::Declared e,
+                    Access using_access = Access::Public)
+    {
+        bind(scope, name, e, true, using_access);
+    }
     /* whether the name is bound in the scope by a using-declaration
        ([namespace.udecl]) and not declared there */
     bool bound_by_using(EntityIndex scope, uint32_t name) const;
@@ -5374,15 +5381,17 @@ class SemanticAnalysis
        chain links copies of them (entity::using_shadow_of) */
     /* [namespace.udecl]/1, [enum.udecl]/2: the enumerator e introduced into
        scope as by a using-declaration (n: the declaration, at: its token) */
+    /* [namespace.udecl]/19: the access of what a using-declaration introduces
+       into scope: that of the declaration in a class, else none to give */
+    Access introduced_access(sema::Scope scope) const;
     AnalysisResult introduce_using(SyntaxRef n, sema::Scope scope,
                                    sema::Enumerator e, TokenIndex at);
     /* [namespace.udecl]/9: the using-declaration at `at` is not one of the
        class scope's own that already names the same thing: an enumerator
        (by a using-declarator) or an enumeration (by a using-enum-declaration,
        whose enumerators it introduces) */
-    enum class UsingTarget : uint8_t { Enumerator, Enumeration };
     AnalysisResult using_declared_once(sema::Scope scope, sema::Declared target,
-                                       UsingTarget what, TokenIndex at);
+                                       TokenIndex at);
     /* [namespace.udecl]/1: the enumerator e a using-declarator at t names,
        introduced into the declaration's scope */
     AnalysisResult using_enumerator(UsingDeclarator n, TokenIndex t,
@@ -5732,7 +5741,7 @@ class SemanticAnalysis
                                         GnuFlags &flags);
     /* [dcl.enum]/1: the attributes c of an enum-head, which nothing
        generated depends on (a layout or symbol attribute is refused) */
-    AnalysisResult enum_head_attributes(SyntaxElement c, bool &packed);
+    AnalysisResult enum_head_attributes(SyntaxElement c, EnumPacking &packing);
     /* whether a visibility attribute (not type_visibility) is among c's
        tokens: a class's, which -fvisibility= gives way to */
     bool has_visibility_attribute(SyntaxElement c) const;
@@ -9686,7 +9695,6 @@ class SemanticAnalysis
        not the names it introduced (using_declared_once) */
     struct UsingEnumeratorDeclaration {
         sema::Declared target;
-        UsingTarget what = UsingTarget::Enumerator;
         /* the scope's declaration before this one (a position + 1; 0 none) */
         uint32_t previous_in_scope = 0;
     };

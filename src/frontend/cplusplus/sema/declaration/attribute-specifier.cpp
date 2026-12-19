@@ -637,14 +637,14 @@ AnalysisResult SemanticAnalysis::attributes_appertain(SyntaxElement c,
 /* [dcl.enum]/1: "The optional attribute-specifier-seq in the enum-head and
    the opaque-enum-declaration appertains to the enumeration" */
 AnalysisResult SemanticAnalysis::enum_head_attributes(SyntaxElement c,
-                                                      bool &packed)
+                                                      EnumPacking &packing)
 {
     GnuFlags flags;
     VTRY(r, attributes_appertain(c, AttributeSubject::Enumeration, flags));
     /* [ext:gnu_attributes] packed: the smallest underlying type
        (EnumerationDefinition::choose_underlying) */
     if (flags.has(GnuFlag::Packed)) {
-        packed = true;
+        packing = EnumPacking::Packed;
         flags -= GnuFlag::Packed;
     }
     /* aligned, visibility: the enumeration's layout or symbols */
