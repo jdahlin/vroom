@@ -874,7 +874,7 @@ AnalysisResult SemanticAnalysis::resolve_pending_uses(LambdaContext &l)
         if (result != AnalysisResult::WellFormed)
             continue;
         ExpressionMeaning access;
-        EntityIndex outer_this = function_state.this_entity;
+        Optional<sema::Declared> outer_this = function_state.this_entity;
         function_state.this_entity = u.this_entity;
         EntityIndex member = {};
         for (size_t k = l.first_capture; k < lambda_captures.size(); k++)

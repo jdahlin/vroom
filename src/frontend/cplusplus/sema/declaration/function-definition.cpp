@@ -388,7 +388,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     entity_table[parameters].enclosing = scope_at(f);
     OwnedArray<uint32_t> parameter_entities;
     function_state.function = function_or_none(f);
-    function_state.this_entity = 0;
+    function_state.this_entity = {};
     if (entity_table[f].nonstatic_member) {
         /* [class.this]/1: "The type of this in a member function whose
            type has a cv-qualifier-seq cv and whose class is X is "pointer
@@ -408,7 +408,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
             entity_table[c].kind == Entity::Kind::ClassType &&
             entity_table[c].instantiation;
         parameter_entities.append(t.index());
-        function_state.this_entity = t;
+        function_state.this_entity = declared_or_none(t);
     }
     /* [temp.variadic]/2: a function parameter pack's elements, whose
        name is the pack's */
@@ -862,7 +862,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     current_scope = outer_scope;
     function_state.active = false;
     function_state.function = none_value;
-    function_state.this_entity = 0;
+    function_state.this_entity = {};
     return result;
 }
 

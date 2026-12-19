@@ -42,7 +42,7 @@ AnalysisResult SemanticAnalysis::this_pointer(TokenIndex t,
    class */
 bool SemanticAnalysis::this_outside_local_class() const
 {
-    EntityIndex e = function_state.this_entity;
+    EntityIndex e = index_of(function_state.this_entity);
     if (!e || !defining_class ||
         entity_table[scope_of(defining_class)].details().lambda)
         return false;
@@ -66,7 +66,7 @@ bool SemanticAnalysis::this_outside_local_class() const
 AnalysisResult SemanticAnalysis::function_this(TokenIndex t,
                                                ExpressionMeaning &m)
 {
-    EntityIndex e = function_state.this_entity;
+    EntityIndex e = index_of(function_state.this_entity);
     /* a generic lambda's specialization: its lambda-declarator analysed
        again, away from the member function the lambda-expression is in,
        whose this it names ([expr.prim.this]/2); in an unevaluated operand
