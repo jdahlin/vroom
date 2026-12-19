@@ -59,6 +59,37 @@ bool Emitter::complex_wide_initialize(const Address &x, QualifiedType t,
             handled = false;
             return false;
         }
+        /* [conv.double] of each part: the operand evaluated once, as bytes;
+           a part widened from a scalar, or converted from another wide */
+        if (n.conversion() == ConversionKind::Floating &&
+            complex(
+                node(n.as<SemanticNode::Kind::Conversion>().operand()).type)) {
+            SemanticIndex operand =
+                n.as<SemanticNode::Kind::Conversion>().operand();
+            QualifiedType source = record(node(operand).type).operand;
+            uint64_t from_size = a.size_of_type(source);
+            Address bytes;
+            if (!object_bytes(operand, bytes))
+                return false;
+            Address from_imaginary = {
+                .at = b->offset(bytes.at, static_cast<int64_t>(from_size)),
+                .align = align_at(bytes.align, from_size)};
+            if (wide(source)) {
+                Wide from = wide_kind(source);
+                return wide_convert(x, w, bytes, from) &&
+                       wide_convert(imaginary, w, from_imaginary, from);
+            }
+            Scalar from = Scalar::I64;
+            if (!scalar_of(source, from))
+                return refuse("a complex of a part that is not a scalar");
+            Value re = b->load(
+                {.address = bytes.at, .scalar = from, .align = bytes.align});
+            Value im = b->load({.address = from_imaginary.at,
+                                .scalar = from,
+                                .align = from_imaginary.align});
+            return wide_from_scalar(x, w, re, from) &&
+                   wide_from_scalar(imaginary, w, im, from);
+        }
         return refuse("a conversion to a complex long double");
     default:
         return refuse("a complex long double value");
