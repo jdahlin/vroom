@@ -1427,7 +1427,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         auto q = x.constraint;
         uint32_t parts = q.size();
         uint32_t name_at = 0;
-        sema::Scope lookup_scope = scope_at(template_lexical_outer(ft));
+        sema::Scope lookup_scope = template_lexical_outer(ft);
         bool qualified = false;
         DeclarationTail written(SyntaxRef(q), 0);
         SyntaxElement concept_name = written.first;
