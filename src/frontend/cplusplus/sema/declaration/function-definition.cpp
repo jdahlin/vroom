@@ -872,7 +872,8 @@ TokenIndex SemanticAnalysis::non_literal_variable(SemanticIndex block)
     ConstexprBody found;
     walk_constexpr_body(semantics, block, found);
     for (SemanticIndex v : found.variables) {
-        const Entity &e = semantics[v].declared_a().entity();
+        const sema::Declared e_handle = semantics[v].declared_a();
+        const Entity &e = e_handle.entity();
         if (e.automatic && literal_type(e.type) == Constness::NotConstant)
             return semantics[v].at;
     }

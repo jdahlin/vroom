@@ -949,7 +949,8 @@ bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
             if (read.kind != SemanticNode::Kind::Entity ||
                 !read.as<SemanticNode::Kind::Entity>().entity())
                 return true;
-            const Entity &v = read.declared_a().entity();
+            const sema::Declared v_handle = read.declared_a();
+            const Entity &v = v_handle.entity();
             return v.kind != Entity::Kind::Variable || v.automatic ||
                    !v.definition || !v.type.cv().has(cv_const) ||
                    v.type.cv().has(cv_volatile) || !is_integral(v.type);
@@ -990,7 +991,8 @@ bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
                          .operand();
         if (semantics[callee].kind == SemanticNode::Kind::Entity &&
             semantics[callee].as<SemanticNode::Kind::Entity>().entity()) {
-            const Entity &f = semantics[callee].declared_a().entity();
+            const sema::Declared f_handle = semantics[callee].declared_a();
+            const Entity &f = f_handle.entity();
             if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
                 !(f.gnu_flags &
                   (GnuFlag::CompilerBuiltin | GnuFlag::LibraryFunction)))

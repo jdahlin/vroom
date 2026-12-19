@@ -1873,7 +1873,8 @@ SemanticIndex SemanticAnalysis::mark_value_initialization(SemanticIndex node)
     if (made.kind != SemanticNode::Kind::Construct ||
         made.as<SemanticNode::Kind::Construct>().arguments_count())
         return node;
-    const Entity &chosen = made.declared_b().entity();
+    const sema::Declared chosen_handle = made.declared_b();
+    const Entity &chosen = chosen_handle.entity();
     /* [dcl.init]/8: zero-initialized first unless the default constructor
        is user-provided: X() = default's, and the implicitly-declared one
        of a class without it */
@@ -5228,8 +5229,9 @@ AnalysisResult SemanticAnalysis::parenthesized_values(
         if (w.is(SyntaxKind::BracedInitList))
             return class_list_initialization(n, written, type, true, result);
     /* (a reference member's temporary: the list's path has its storage) */
-    for (sema::Field member_index :
-         class_of(type_table[type.unqualified()].entity).members()) {
+    const sema::Class held_class =
+        class_of(type_table[type.unqualified()].entity);
+    for (sema::Field member_index : held_class.members()) {
         Type::Kind k = type_table[member_index.type().unqualified()].kind;
         if (k == Type::Kind::LvalueReference ||
             k == Type::Kind::RvalueReference)

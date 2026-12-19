@@ -1555,7 +1555,8 @@ SemanticAnalysis::returned_variable(SemanticIndex operand) const
     const SemanticNode &named = semantics[argument];
     if (named.kind != SemanticNode::Kind::Entity)
         return {};
-    const Entity &x = named.declared_a().entity();
+    const sema::Declared x_handle = named.declared_a();
+    const Entity &x = x_handle.entity();
     if (!x.automatic_variable() ||
         x.type.unqualified() != n.type.unqualified() || x.type.cv() ||
         entity_table[x.enclosing].parameter_scope)

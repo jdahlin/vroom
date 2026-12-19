@@ -1625,7 +1625,8 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                                              "dependent type");
             }
             require_complete(declared_or_none(st.entity));
-            const Entity &x = declared_of(st.entity).entity();
+            const sema::Declared x_handle = declared_of(st.entity);
+            const Entity &x = x_handle.entity();
             if (!incomplete_allowed &&
                 !declared_of(st.entity).entity().details().size &&
                 st.entity != scope_of(defining_class) && !x.defined) {
@@ -1816,7 +1817,8 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 !declared_of(e).entity().details().size)
                 define_deferred_member_class(class_of(e), true);
         }
-        const Entity &x = declared_of(e).entity();
+        const sema::Declared x_handle = declared_of(e);
+        const Entity &x = x_handle.entity();
         if (x.kind == Entity::Kind::ClassType) {
             /* [basic.lookup.qual]/1 with [class.qual]: the class's members
                are looked up, so it is complete or being defined */

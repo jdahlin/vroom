@@ -1397,7 +1397,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         "noexcept of a call whose specification is not known");
                 /* a constructor or assignment operator with none written
                    may be defaulted, its specification its subobjects' */
-                const Entity &called = callee.declared_a().entity();
+                const sema::Declared called_handle = callee.declared_a();
+                const Entity &called = called_handle.entity();
                 /* (an implicitly declared assignment operator's type says
                    whether it is non-throwing: implicit_assignments) */
                 const bool implicit_assignment =

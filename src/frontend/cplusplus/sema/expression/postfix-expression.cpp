@@ -1391,12 +1391,13 @@ SemanticAnalysis::aggregate_element(QualifiedType t,
        non-static data members */
     if (aggregate->is_union())
         return AggregateDeduction::Unknown;
-    for (sema::Base b : aggregate.value().bases()) {
+    const sema::Class held_class = aggregate.value();
+    for (sema::Base b : held_class.bases()) {
         AggregateDeduction r = aggregate_element(entity_table[b].type, state);
         if (r != AggregateDeduction::Deduced)
             return r;
     }
-    for (sema::Field member : aggregate.value().members()) {
+    for (sema::Field member : held_class.members()) {
         if (!entity_table[member].name)
             return AggregateDeduction::Unknown;
         AggregateDeduction r = aggregate_element(member.type(), state);

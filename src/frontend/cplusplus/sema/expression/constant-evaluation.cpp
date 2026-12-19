@@ -2331,7 +2331,9 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             if (!is_object_value(v)) {
                 if (semantics[init].kind == SemanticNode::Kind::Entity &&
                     c_class && !empty_class(*c_class) && !state.potential) {
-                    const Entity &ie = semantics[init].declared_a().entity();
+                    const sema::Declared ie_handle =
+                        semantics[init].declared_a();
+                    const Entity &ie = ie_handle.entity();
                     if (ie.kind == Entity::Kind::Variable && !ie.constexpr_)
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::read_non_constexpr_variable);
@@ -2807,7 +2809,8 @@ bool SemanticAnalysis::captured_reference_outside(
     if (semantics[of].kind != SemanticNode::Kind::Entity ||
         !semantics[of].as<SemanticNode::Kind::Entity>().entity())
         return false;
-    const Entity &self = semantics[of].declared_a().entity();
+    const sema::Declared self_handle = semantics[of].declared_a();
+    const Entity &self = self_handle.entity();
     if (self.kind != Entity::Kind::Variable || self.name ||
         !closure_this(self) ||
         frame_object(state, semantics[of].declared_a()) != no_frame_object)
@@ -4619,7 +4622,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
            variable of the enclosing function, a parameter or a local, is
            one only when constexpr, whose value analysis does not keep:
            unknown) */
-        const Entity &e = x.declared_a().entity();
+        const sema::Declared e_handle = x.declared_a();
+        const Entity &e = e_handle.entity();
         /* [expr.const]/5.1: `this` (the one variable of no name), "except
            in a constexpr function that is being evaluated as part of E":
            no invocation of the evaluation has it */
@@ -4719,7 +4723,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
        whose lifetime did not begin within the evaluation */
     if (!scalar && x.kind == SemanticNode::Kind::Entity && !state.potential &&
         frame_object(state, x.declared_a()) == no_frame_object) {
-        const Entity &e = x.declared_a().entity();
+        const sema::Declared e_handle = x.declared_a();
+        const Entity &e = e_handle.entity();
         QualifiedType et = e.type;
         et = referenced_type(et);
         if (e.automatic_variable() && !e.constexpr_ &&
@@ -4740,7 +4745,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         if (semantics[root].kind == SemanticNode::Kind::Entity &&
             frame_object(state, semantics[root].declared_a()) ==
                 no_frame_object) {
-            const Entity &e = semantics[root].declared_a().entity();
+            const sema::Declared e_handle = semantics[root].declared_a();
+            const Entity &e = e_handle.entity();
             if (e.automatic_variable() && !e.constexpr_ &&
                 type_table[e.type.unqualified()].kind == Type::Kind::ClassType)
                 return CONST_NOT_CONSTANT;
@@ -4756,7 +4762,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
     if (tk == Type::Kind::ClassType && x.kind == SemanticNode::Kind::Entity &&
         x.as<SemanticNode::Kind::Entity>().entity() &&
         frame_object(state, x.declared_a()) == no_frame_object) {
-        const Entity &e = x.declared_a().entity();
+        const sema::Declared e_handle = x.declared_a();
+        const Entity &e = e_handle.entity();
         const sema::Class c = class_of(x.type);
         if (e.kind == Entity::Kind::Variable && empty_class(c) &&
             copy_reads_nothing(c) &&
@@ -4974,7 +4981,8 @@ bool SemanticAnalysis::empty_base_of_initialized_variable(
 {
     if (!base || !initialized_static_object(state, place))
         return false;
-    const Entity &b = base.value().entity();
+    const sema::Declared b_handle = base.value();
+    const Entity &b = b_handle.entity();
     const struct Type &bt = type_table[b.type.unqualified()];
     return !b.virtual_base && bt.kind == Type::Kind::ClassType &&
            is_class_entity(bt.entity) && empty_class(class_of(b.type));
@@ -5148,8 +5156,8 @@ Constness SemanticAnalysis::derived_object_place(
             whole.value.kind != ConstantValue::Kind::ClassObject ||
             !whole.value.designator)
             return CONST_UNKNOWN;
-        for (sema::Field member_index :
-             class_of(whole.value.designator).members())
+        const sema::Class held_class = class_of(whole.value.designator);
+        for (sema::Field member_index : held_class.members())
             if (member_index == base)
                 return CONST_UNKNOWN;
         return CONST_NOT_CONSTANT_NOTE(rule_note::cast_dynamic_type);
@@ -10877,7 +10885,8 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                                                uint32_t place)
 {
     const SemanticNode x = semantics[node];
-    const Entity &k = x.declared_b().entity();
+    const sema::Declared k_handle = x.declared_b();
+    const Entity &k = k_handle.entity();
     Optional<sema::Class> c_entity =
         evaluated_class(entity_table[k.enclosing].type);
     if (c_entity)

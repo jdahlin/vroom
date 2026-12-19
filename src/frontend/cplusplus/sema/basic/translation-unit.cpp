@@ -234,7 +234,8 @@ uint8_t SemanticAnalysis::default_argument_closure_context(
 bool SemanticAnalysis::unit_local_uncached(sema::Declared e) const
 {
     for (EntityIndex k = e; k; k = declared_of(k).entity().enclosing) {
-        const Entity &x = declared_of(k).entity();
+        const sema::Declared x_handle = declared_of(k);
+        const Entity &x = x_handle.entity();
         if (x.kind == Entity::Kind::ClassType &&
             !x.details().closure_variable) {
             bool namespace_scope = x.enclosing.is_global() ||
@@ -284,7 +285,8 @@ bool SemanticAnalysis::type_without_external_linkage(QualifiedType t,
     switch (record.kind) {
     case Type::Kind::ClassType:
     case Type::Kind::Enumeration: {
-        const Entity &x = declared_of(record.entity).entity();
+        const sema::Declared x_handle = declared_of(record.entity);
+        const Entity &x = x_handle.entity();
         if (x.kind != Entity::Kind::ClassType &&
             x.kind != Entity::Kind::Enumeration)
             return false;
@@ -512,7 +514,8 @@ AnalysisResult SemanticAnalysis::declare_variable_rules(
                              instantiations.at_index(k).argument_count, done));
             }
         }
-        const Entity &c = declared_of(record.entity).entity();
+        const sema::Declared c_handle = declared_of(record.entity);
+        const Entity &c = c_handle.entity();
         if (c.kind != Entity::Kind::ClassType) {
             /* a class whose definition was not analysed: a lazily
                declared specialization whose definition failed says why
@@ -911,7 +914,8 @@ AnalysisResult SemanticAnalysis::find_prior_declaration(
         if (!prior && c_language && is_namespace(declared_or_none(scope)) &&
             (kind == Entity::Kind::Function || kind == Entity::Kind::Variable))
             if (EntityIndex e = c_linkage_entity(name, kind)) {
-                const Entity &x = declared_of(e).entity();
+                const sema::Declared x_handle = declared_of(e);
+                const Entity &x = x_handle.entity();
                 /* [impl.clang] the library function a builtin declares
                    implicitly is noexcept, and a declaration of the
                    library's name without noexcept is of it */
@@ -1009,7 +1013,8 @@ AnalysisResult SemanticAnalysis::declare(
             prior.value().entity().held_by_template &&
             function_template_of(prior)) {
             if (EntityIndex e = c_linkage_entity(name, kind)) {
-                const Entity &x = declared_of(e).entity();
+                const sema::Declared x_handle = declared_of(e);
+                const Entity &x = x_handle.entity();
                 bool library = x.gnu_flags.has(GnuFlag::LibraryFunction);
                 if (x.type == type ||
                     (library && differ_in_exceptions(x.type, type))) {
@@ -1218,7 +1223,8 @@ AnalysisResult SemanticAnalysis::declare(
     if (kind == Entity::Kind::TypedefName && !type.cv() && s.declares_class &&
         (record.kind == Type::Kind::ClassType ||
          record.kind == Type::Kind::Enumeration)) {
-        const Entity &c = declared_of(record.entity).entity();
+        const sema::Declared c_handle = declared_of(record.entity);
+        const Entity &c = c_handle.entity();
         if (!c.name && !c.details().linkage_name) {
             const sema::DeclaredDeclaration named =
                 declaration_of(declared_of(record.entity));
@@ -1228,7 +1234,8 @@ AnalysisResult SemanticAnalysis::declare(
                class_specifier) */
             for (EntityIndex k = record.entity + 1; k.index() < entity_count();
                  k++) {
-                const Entity &m = declared_of(k).entity();
+                const sema::Declared m_handle = declared_of(k);
+                const Entity &m = m_handle.entity();
                 if (m.kind == Entity::Kind::ClassType && !m.name &&
                     !m.details().linkage_name && !m.details().lambda &&
                     !m.enclosing.is_global() &&
@@ -1823,7 +1830,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         same_signature(function_of(here.value()), type)) {
         target = here;
     } else if (here) {
-        const Entity &x = here.value().entity();
+        const sema::Declared x_handle = here.value();
+        const Entity &x = x_handle.entity();
         if (x.kind == Entity::Kind::None ||
             scope_at(block).bound_by_using(name))
             return not_supported_because(declaration, "basic.scope.declarative",
@@ -2105,7 +2113,8 @@ AnalysisResult SemanticAnalysis::declare_local(
     if (hides)
         prior = {};
     if (prior) {
-        const Entity &e = prior.value().entity();
+        const sema::Declared e_handle = prior.value();
+        const Entity &e = e_handle.entity();
         if (e.kind == Entity::Kind::None)
             return not_supported_because(declaration, "basic.scope.declarative",
                                          "a local redeclaration of a name from "
@@ -2274,7 +2283,8 @@ bool SemanticAnalysis::plain_function_version(SyntaxRef declaration,
     /* (every earlier declaration of its name a version's definition) */
     if (Optional<sema::Declared> prior =
             scope_at(current_scope).bound(tokens.identifier(id))) {
-        const Entity &x = prior.value().entity();
+        const sema::Declared x_handle = prior.value();
+        const Entity &x = x_handle.entity();
         if (x.kind != Entity::Kind::Function || x.c_language_linkage ||
             x.details().next_overload || !x.first_declaration)
             return false;

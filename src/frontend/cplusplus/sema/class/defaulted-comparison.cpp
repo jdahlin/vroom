@@ -343,7 +343,8 @@ bool SemanticAnalysis::may_throw_comparison(SemanticIndex node) const
                          .operand();
         if (semantics[callee].kind != SemanticNode::Kind::Entity)
             return true;
-        const Entity &f = semantics[callee].declared_a().entity();
+        const sema::Declared f_handle = semantics[callee].declared_a();
+        const Entity &f = f_handle.entity();
         if (f.exceptions.allows != ExceptionSpecification::Allowance::None &&
             !type_table[f.type.unqualified()].non_throwing)
             return true;
@@ -644,7 +645,8 @@ bool SemanticAnalysis::calls_non_constexpr(SemanticIndex node) const
                          .operand();
         if (semantics[callee].kind != SemanticNode::Kind::Entity)
             return false;
-        const Entity &f = semantics[callee].declared_a().entity();
+        const sema::Declared f_handle = semantics[callee].declared_a();
+        const Entity &f = f_handle.entity();
         if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
             !f.instantiation)
             return true;
@@ -744,7 +746,6 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
 {
     const sema::Class compared = defaulted_comparison.value();
     ScopedValue<Optional<sema::Class>> clear_compared(defaulted_comparison, {});
-    const Entity x = entity_table[compared];
     entity_table[last_declared].inline_ = true;
     const sema::Class compared_class = compared;
     entity_table[last_declared].compares_scalars =
