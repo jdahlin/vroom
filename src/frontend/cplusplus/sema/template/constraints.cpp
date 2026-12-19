@@ -918,9 +918,10 @@ bool SemanticAnalysis::outer_parameter_clashes(sema::TemplateName t,
    behind: the records it adds are dropped) */
 bool SemanticAnalysis::constraint_type(sema::TemplateName t,
                                        SyntaxElement written,
-                                       QualifiedType &type) const
+                                       QualifiedType &type,
+                                       SyntaxElement requirement_list) const
 {
-    return lazy().constraint_type_in(t, written, type);
+    return lazy().constraint_type_in(t, written, type, requirement_list);
 }
 
 /*
@@ -1012,7 +1013,8 @@ void SemanticAnalysis::constraint_rebind(sema::TemplateName t,
 
 bool SemanticAnalysis::constraint_type_in(sema::TemplateName t,
                                           SyntaxElement written,
-                                          QualifiedType &type)
+                                          QualifiedType &type,
+                                          SyntaxElement requirement_list)
 {
     TemplateRef ft = template_record(t);
     if (!ft || !function_templates[ft].parameter_count)
@@ -1029,6 +1031,20 @@ bool SemanticAnalysis::constraint_type_in(sema::TemplateName t,
     Optional<sema::Declared> rebind_scope;
     constraint_rebind(t, written, 0, rebind_scope);
     AnalysisResult r = AnalysisResult::WellFormed;
+    /* [expr.prim.req]/3: the local parameters of the requires-expression the
+       type is written in are in scope for it (decltype(f(arg))) */
+    FunctionParameterGuard parameters_in_scope(*this);
+    if (requirement_list) {
+        QualifiedType unused = QualifiedType::make(
+            type_table.fundamental(FundamentalType::Void), cv_none);
+        if (function(requirement_list, unused) != AnalysisResult::WellFormed) {
+            expressions.resize(expressions_before);
+            name_uses.resize(uses_before);
+            unsupported.resize(unsupported_before);
+            return false;
+        }
+        open_parameter_scope();
+    }
     {
         /* (A...: the expansion of the pattern's type) */
         bool expansion = ends_in_ellipsis(written);

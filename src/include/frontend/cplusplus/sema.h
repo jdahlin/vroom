@@ -12081,7 +12081,8 @@ class SemanticAnalysis
     /* the type a type-id written in t's requires-clause names, analysed in
        t's template-parameter scope (what [abi:mangle.template-args] spells) */
     bool constraint_type(sema::TemplateName t, SyntaxElement written,
-                         QualifiedType &type) const;
+                         QualifiedType &type,
+                         SyntaxElement requirement_list = {}) const;
     /* the type of member_class's member alias that token i names, in the
        terms of the parameters of the partial specialization member_class
        is of (what [impl.clang] mangles for it in a requires-clause);
@@ -12093,7 +12094,8 @@ class SemanticAnalysis
                            unsigned depth,
                            Optional<sema::Declared> &rebind_scope);
     bool constraint_type_in(sema::TemplateName t, SyntaxElement written,
-                            QualifiedType &type);
+                            QualifiedType &type,
+                            SyntaxElement requirement_list);
     bool constraint_requirement_parameters_in(
         sema::TemplateName t, SyntaxElement list, QualifiedType &function_type,
         OwnedArray<RequirementParameter> &names);

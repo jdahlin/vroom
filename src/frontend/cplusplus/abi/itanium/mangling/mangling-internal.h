@@ -387,6 +387,8 @@ class ItaniumMangler
         requirement_parameters;
     /* a requires-clause is being mangled */
     bool constraint_clause = false;
+    /* the parameter-declaration-clause of that requires-expression */
+    SyntaxElement requirement_list;
     /* the requires-clause being mangled is a template-head's */
     bool in_head_constraint = false;
     /* writing the type after "Tn" of a template argument */

@@ -56,6 +56,7 @@ ItaniumMangler::requires_expression_of_written(SyntaxElement expression)
     ScopedValue<
         Optional<const OwnedArray<SemanticAnalysis::RequirementParameter> &>>
         in_parameters(requirement_parameters, parameters);
+    ScopedValue<SyntaxElement> in_list(requirement_list, written.parameters());
     for (SyntaxElement requirement :
          body.requirements().items(SyntaxKind::RequirementSeq)) {
         if (requirement.is(SyntaxKind::SimpleRequirement)) {
@@ -346,7 +347,7 @@ bool ItaniumMangler::constraint_written_type(sema::Declared t,
 {
     QualifiedType argument;
     if (!analysis.constraint_type(analysis.template_name_of(t), written,
-                                  argument))
+                                  argument, requirement_list))
         return false;
     EntityIndex level_of = 0;
     if (constraint_level(t))
