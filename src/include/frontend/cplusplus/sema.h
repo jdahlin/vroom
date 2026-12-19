@@ -4597,7 +4597,7 @@ class SemanticAnalysis
        scope's name sees (a later redeclaration's are not; [namespace.udecl]
        /11 would see them, CWG 1) */
     struct UsingDefaultsView {
-        EntityIndex function;
+        Optional<sema::Declared> function;
         EntityIndex scope;
         uint32_t seen = 0;
     };
@@ -12135,7 +12135,7 @@ class SemanticAnalysis
        defined where it must be complete (complete_member_class), else at
        the specialization's end if it then can be */
     struct DeferredMemberClass {
-        EntityIndex member = 0;
+        Optional<sema::Declared> member;
         SyntaxRef specifier = 0;
         SyntaxRef declaration = 0;
     };
