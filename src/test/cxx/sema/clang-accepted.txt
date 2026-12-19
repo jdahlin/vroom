@@ -2037,7 +2037,6 @@ SemaCXX/alias-template.cpp:111 -std=c++14
 SemaCXX/alias-template.cpp:112 -std=c++14
 SemaCXX/alias-template.cpp:113 -std=c++14
 SemaCXX/alias-template.cpp:114 -std=c++14
-SemaCXX/alias-template.cpp:131 -std=c++14
 SemaCXX/alias-template.cpp:14 -std=c++14
 SemaCXX/alias-template.cpp:157 -std=c++14
 SemaCXX/alias-template.cpp:158 -std=c++14

@@ -554,9 +554,11 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
             n, "enum.udecl",
             "a using enum without an elaborated-enum-specifier");
     TypeIndex type;
-    if (const AnalysisResult r = elaborated_enum_specifier(
-            ElaboratedEnumSpecifier(first_element(n.elements(1))),
-            ElaboratedEnumUse::UsingEnumDeclaration, type);
+    if (const AnalysisResult r =
+            elaborated_enum_specifier(
+                ElaboratedEnumSpecifier(first_element(n.elements(1))),
+                ElaboratedEnumUse::UsingEnumDeclaration)
+                .into(type);
         r != AnalysisResult::WellFormed)
         return r;
     const struct Type &t = type_table[type];

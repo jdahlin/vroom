@@ -20,7 +20,8 @@ namespace cplusplus
  * template-parameters' types, then per template-id (alias_template_type).
  */
 AnalysisResult
-SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
+SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias,
+                                            Access access)
 {
     sema::Scope outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
@@ -92,6 +93,10 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
     record.definition = alias;
     record.is_alias = true;
     hold_template_name(record, name, outer);
+    /* [class.access]/1: a member alias template has the access in force
+       where it is declared (its name is found as the held name) */
+    entity_table[record.entity].access = access;
+    entity_table[record.name].access = access;
     return AnalysisResult::WellFormed;
 }
 

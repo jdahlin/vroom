@@ -8461,12 +8461,10 @@ class SemanticAnalysis
                                     sema::Scope &scope);
     /* [enum.udecl]/1 (CWG2621): a using-enum-declaration's simple-template-id,
        the type it names */
-    AnalysisResult enum_named_by_template_id(ElaboratedEnumSpecifier n,
-                                             TypeIndex &type);
+    Analysed<TypeIndex> enum_named_by_template_id(ElaboratedEnumSpecifier n);
     /* [dcl.type.elab]: enum identifier, the enumeration's type */
-    AnalysisResult elaborated_enum_specifier(ElaboratedEnumSpecifier n,
-                                             ElaboratedEnumUse use,
-                                             TypeIndex &type);
+    Analysed<TypeIndex> elaborated_enum_specifier(ElaboratedEnumSpecifier n,
+                                                  ElaboratedEnumUse use);
     /* [dcl.enum]: an enumerator named by an id-expression */
     AnalysisResult enumerator_value(TokenIndex t, sema::Enumerator e,
                                     ExpressionMeaning &m, FoundAs found_as);
@@ -10199,9 +10197,11 @@ class SemanticAnalysis
     bool template_id_name(SyntaxRef id, LookupResult &x,
                           Optional<sema::Declared> &named,
                           Optional<sema::Scope> qualifier = {}) const;
-    /* [temp.alias]/1: an alias template defined at namespace scope */
+    /* [temp.alias]/1: an alias template defined at namespace scope, or a
+       member of a class, with the access in force there ([class.access]/1) */
     AnalysisResult alias_template_definition(SyntaxRef n,
-                                             AliasDeclaration alias);
+                                             AliasDeclaration alias,
+                                             Access access = Access::Public);
     /* [temp.alias]/2: the type a simple-template-id naming the alias
        template at denotes */
     /* [ext:clang_builtin_templates] __builtin_common_type<Template,

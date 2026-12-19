@@ -654,9 +654,8 @@ SemanticAnalysis::enumerator_list(SyntaxRef n, const EnumHeadMeaning &head,
  * nested-name-specifier_opt simple-template-id".  The specialization is a
  * type, which the caller requires to be an enumeration.
  */
-AnalysisResult
-SemanticAnalysis::enum_named_by_template_id(ElaboratedEnumSpecifier n,
-                                            TypeIndex &type)
+Analysed<TypeIndex>
+SemanticAnalysis::enum_named_by_template_id(ElaboratedEnumSpecifier n)
 {
     sema::Scope scope;
     bool qualified = false;
@@ -671,8 +670,15 @@ SemanticAnalysis::enum_named_by_template_id(ElaboratedEnumSpecifier n,
                 n, "temp.names",
                 "a template-id qualified by neither namespace nor class");
     }
+    /* (template_type checks a member alias template's access by
+       [class.access]/4 as the identifier path does) */
+    TypeIndex type;
     Qualifiers cv = cv_none;
-    return template_type(n.simple_template_id(), scope, qualified, type, cv);
+    if (const AnalysisResult r =
+            template_type(n.simple_template_id(), scope, qualified, type, cv);
+        r != AnalysisResult::WellFormed)
+        return r;
+    return type;
 }
 
 /*
@@ -687,11 +693,12 @@ SemanticAnalysis::enum_named_by_template_id(ElaboratedEnumSpecifier n,
  * declaration to which the name in the elaborated-type-specifier refers":
  * an enumeration not declared yet is not declared by it.
  */
-AnalysisResult SemanticAnalysis::elaborated_enum_specifier(
-    ElaboratedEnumSpecifier n, ElaboratedEnumUse use, TypeIndex &type)
+Analysed<TypeIndex>
+SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
+                                            ElaboratedEnumUse use)
 {
     if (n.simple_template_id())
-        return enum_named_by_template_id(n, type);
+        return enum_named_by_template_id(n);
     Optional<sema::Declared> e = {};
     /* the parts an enum-head-name in a decl-specifier-seq, beside each
        other in a using-enum-declaration */
@@ -768,7 +775,11 @@ AnalysisResult SemanticAnalysis::elaborated_enum_specifier(
             n, "dcl.type.elab",
             "an elaborated enum specifier that is no plain name");
     }
-    return elaborated_enum_type(n, e, use, type);
+    TypeIndex type;
+    if (const AnalysisResult r = elaborated_enum_type(n, e, use, type);
+        r != AnalysisResult::WellFormed)
+        return r;
+    return type;
 }
 
 } // namespace cplusplus

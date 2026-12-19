@@ -1,0 +1,10 @@
+cxx_using_enum_alias_template_access.cpp:39:15: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   39 | using enum X::A<E>;
+      |               ^
+cxx_using_enum_alias_template_access.cpp:40:15: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   40 | using enum D::P<E>;
+      |               ^
+cxx_using_enum_alias_template_access.cpp:43:19: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+   43 |     using enum X::A<E>;
+      |                   ^
+3 errors generated.
