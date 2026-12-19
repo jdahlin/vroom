@@ -310,7 +310,7 @@ struct SemanticAnalysis::UsingEnumProbe {
     }
 };
 
-/* where clang reports a using-enum-declaration's name: the unqualified
+/* [impl.clang] where clang reports a using-enum-declaration's name: the unqualified
    name's start, a qualified name's last identifier */
 static TokenIndex name_position(SyntaxRef specifier)
 {
