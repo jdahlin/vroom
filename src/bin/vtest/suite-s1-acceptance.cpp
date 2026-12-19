@@ -682,7 +682,7 @@ char *judge_cli(Context *c)
     }
     /* review of the PR: a directory that selects many suites, the fail-fast of isolated mode, `--replay`'s operand, one
        archive directory per suite of a session */
-    static constexpr std::array<Row, 25> rows = {
+    static constexpr std::array<Row, 31> rows = {
         {{.arguments = "--list-runs", .expected = "verify "},
          {.arguments = "diag --verify-each --collect-only",
           .expected = "diag: "},
@@ -715,6 +715,16 @@ char *judge_cli(Context *c)
           .expected = "3 passed, 2 failed, 4 not run"},
          {.arguments = "probe-params --durations 1 -s",
           .expected = "slowest 1 durations"},
+         {.arguments = "--help",
+          .expected = "options (a long one also as --name=VALUE)"},
+         {.arguments = "probe-params --maxfail=2 --progress=none",
+          .expected = "3 passed, 0 failed, 1 skipped"},
+         {.arguments = "probe-params -r; echo rc=$?", .expected = "rc=4"},
+         {.arguments = "probe-env probe-leak --bogus; echo rc=$?",
+          .expected = "rc=4"},
+         {.arguments = "probe-env probe-leak --node=nonesuch; echo rc=$?",
+          .expected = "rc=5"},
+         {.arguments = "probe-params --bogus; echo rc=$?", .expected = "rc=4"},
          {.arguments = "probe-params -rfs",
           .expected = "SKIPPED transition[kind=range,target=a64]"},
          {.arguments = "probe-params --durations 0",

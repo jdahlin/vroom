@@ -38,17 +38,221 @@ constexpr std::array<Retired, 13> retired = {{
     {.word = "run", .now = "vtest --run NAME"},
 }};
 
-/* options that take the next argument as their value: it is never a suite name */
-constexpr std::array<const char *, 26> value_options = {
-    "-j",          "-n",         "-O",
-    "-k",          "--vflags",   "--order",
-    "--program",   "--compiler", "--record",
-    "--junit",     "-d",         "--cpu-mask",
-    "--cpu-claim", "--break",    "--msvc-root",
-    "--timeout",   "--coverage", "--case-timeout",
-    "--progress",  "--set",      "--replay",
-    "--node",      "--maxfail",  "-m",
-    "--durations", "-r"};
+constexpr std::array<common::CmdlibOption, 42> option_rows = {
+    {{.id = static_cast<int>(Opt::Keyword),
+      .spelling = "-k",
+      .metavar = "EXPRESSION",
+      .description =
+          "select cases: words, and, or, not, parentheses; a word is a "
+          "case-insensitive substring of the id",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Markers),
+      .spelling = "-m",
+      .metavar = "EXPRESSION",
+      .description =
+          "select cases by their `//% tags` the same way (exact words)",
+      .attached = false},
+     {.id = static_cast<int>(Opt::StopFirst),
+      .spelling = "-x",
+      .metavar = nullptr,
+      .description = "stop at the first failure",
+      .attached = false},
+     {.id = static_cast<int>(Opt::MaxFail),
+      .spelling = "--maxfail",
+      .metavar = "N",
+      .description = "stop after N failures",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Failed),
+      .spelling = "--failed",
+      .metavar = nullptr,
+      .description = "only the cases that failed last time (--lf)",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Jobs),
+      .spelling = "-j",
+      .metavar = "N",
+      .description = "jobs",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Jobs),
+      .spelling = "-n",
+      .metavar = "N",
+      .description = "jobs, as pytest-xdist's -n",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Level),
+      .spelling = "-O",
+      .metavar = "L",
+      .description = "the optimization level",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Verbose),
+      .spelling = "-v",
+      .metavar = nullptr,
+      .description = "a line per case",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Quiet),
+      .spelling = "-q",
+      .metavar = nullptr,
+      .description = "fewer lines",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Progress),
+      .spelling = "--progress",
+      .metavar = "MODE",
+      .description = "dots or none",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Report),
+      .spelling = "-r",
+      .metavar = "LETTERS",
+      .description = "short summary: f failed, s skipped, p passed, a all but "
+                     "passed, A all",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Report),
+      .spelling = "-r",
+      .metavar = "LETTERS",
+      .description = "",
+      .attached = true},
+     {.id = static_cast<int>(Opt::Durations),
+      .spelling = "--durations",
+      .metavar = "N",
+      .description = "print the N slowest cases (0: all)",
+      .attached = false},
+     {.id = static_cast<int>(Opt::NoCapture),
+      .spelling = "-s",
+      .metavar = nullptr,
+      .description = "accepted: pytest's no-capture (see SEP-3)",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Node),
+      .spelling = "--node",
+      .metavar = "ID",
+      .description =
+          "one case, PATH::ID or SUITE::ID (what the translation of those "
+          "arguments passes)",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Order),
+      .spelling = "--order",
+      .metavar = "ORDER",
+      .description = "canonical, lpt or seed:N",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Vflags),
+      .spelling = "--vflags",
+      .metavar = "FLAGS",
+      .description = "flags for vcc alone",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Program),
+      .spelling = "--program",
+      .metavar = "MODE",
+      .description = "auto, inprocess or process: how a test program is run",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Compiler),
+      .spelling = "--compiler",
+      .metavar = "MODE",
+      .description = "auto, inprocess or process: how a test is compiled",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Timeout),
+      .spelling = "--timeout",
+      .metavar = "MS",
+      .description = "a suite's overall time",
+      .attached = false},
+     {.id = static_cast<int>(Opt::CaseTimeout),
+      .spelling = "--case-timeout",
+      .metavar = "MS",
+      .description = "a case's time",
+      .attached = false},
+     {.id = static_cast<int>(Opt::OutDir),
+      .spelling = "-d",
+      .metavar = "OUTDIR",
+      .description = "where build and run files go",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Record),
+      .spelling = "--record",
+      .metavar = "DIR",
+      .description = "write the run archive, DIR/run.jsonl",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Junit),
+      .spelling = "--junit",
+      .metavar = "FILE",
+      .description = "write a JUnit report",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Replay),
+      .spelling = "--replay",
+      .metavar = "FILE",
+      .description = "run exactly the case ids listed in FILE",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Coverage),
+      .spelling = "--coverage",
+      .metavar = "FILE",
+      .description = "write the coverage of the run to FILE",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Why),
+      .spelling = "--why",
+      .metavar = nullptr,
+      .description =
+          "with --collect-only: also the dropped cases and the expansion shape",
+      .attached = false},
+     {.id = static_cast<int>(Opt::ByStd),
+      .spelling = "--by-std",
+      .metavar = nullptr,
+      .description = "cxx-sema: a table of declarations per -std",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Bless),
+      .spelling = "--bless",
+      .metavar = nullptr,
+      .description = "rewrite expectations",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Keep),
+      .spelling = "--keep",
+      .metavar = nullptr,
+      .description = "keep the build files",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Full),
+      .spelling = "--full",
+      .metavar = nullptr,
+      .description = "the whole corpus, not the fewest sources",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Isolate),
+      .spelling = "--isolate",
+      .metavar = nullptr,
+      .description = "one forked process per case",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Pie),
+      .spelling = "--pie",
+      .metavar = nullptr,
+      .description = "compile position-independent executables",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Pic),
+      .spelling = "--pic",
+      .metavar = nullptr,
+      .description = "compile position-independent code",
+      .attached = false},
+     {.id = static_cast<int>(Opt::CpuMask),
+      .spelling = "--cpu-mask",
+      .metavar = "F,G",
+      .description = "pretend these CPU features are absent",
+      .attached = false},
+     {.id = static_cast<int>(Opt::CpuClaim),
+      .spelling = "--cpu-claim",
+      .metavar = "F,G",
+      .description = "pretend these CPU features are present",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Break),
+      .spelling = "--break",
+      .metavar = "HOW",
+      .description = "test the watchdog: trap or hang",
+      .attached = false},
+     {.id = static_cast<int>(Opt::MsvcRoot),
+      .spelling = "--msvc-root",
+      .metavar = "DIR",
+      .description =
+          "the Windows target, run by Wine, against this msvc-wine install",
+      .attached = false},
+     {.id = static_cast<int>(Opt::Set),
+      .spelling = "--set",
+      .metavar = "KEY=VALUE",
+      .description = "a registered option (listed below)",
+      .attached = false},
+     {.id = static_cast<int>(Opt::ProgressFile),
+      .spelling = "--progress-file",
+      .metavar = "FILE",
+      .description = "write the dots to FILE",
+      .attached = false},
+     {.id = 0}}};
 
 /* tools: the option names the part and takes its operand; the rest of the line is the part's */
 struct Tool {
@@ -70,11 +274,28 @@ constexpr std::array<Tool, 8> tools = {{
 
 bool takes_value(const char *argument)
 {
-    bool value = false;
-    for (const char *option : value_options)
-        if (!strcmp(argument, option))
-            value = true;
-    return value;
+    bool found = false;
+    for (const common::CmdlibOption &o : option_rows)
+        if (o.spelling && o.metavar && !o.attached &&
+            !strcmp(argument, o.spelling))
+            found = true;
+    return found;
+}
+
+/* the '=' of --name=VALUE for a long option of the table that takes a value, else null */
+const char *long_option_equals(const char *argument)
+{
+    const auto *equals = strchr(argument, '=');
+    if (strncmp(argument, "--", 2) || !equals)
+        return nullptr;
+    auto length = static_cast<size_t>(equals - argument);
+    const char *found = nullptr;
+    for (const common::CmdlibOption &o : option_rows)
+        if (o.spelling && o.metavar && !o.attached &&
+            strlen(o.spelling) == length &&
+            !strncmp(o.spelling, argument, length))
+            found = equals;
+    return found;
 }
 
 bool suite_named(const char *name, size_t length)
@@ -204,28 +425,25 @@ void usage_print(FILE *out)
         "that "
         "cover it; under src/test only its files' cases; PATH::ID one case\n"
         "\n"
-        "selecting and running\n"
-        "  -k EXPRESSION       pytest's: words, and, or, not, parentheses; a "
-        "word is "
-        "a case-insensitive substring of the id\n"
-        "  -m EXPRESSION       the same over markers (`//% tags`)   "
-        "--maxfail N   stop after N failures\n"
-        "  -x                  stop at the first failure          --lf     "
-        "only what failed last time\n"
-        "  -j N, -n N          jobs                               -O L     the "
-        "optimization level\n"
-        "  -v, -q              a line per case / fewer lines      "
-        "--progress=dots|none\n"
         "  --collect-only, --co  list a suite's cases, run nothing (one "
         "SUITE)\n"
-        "  --vflags F  --program auto|inprocess|process  --compiler "
-        "auto|inprocess|process\n"
-        "  --junit FILE  --record DIR  --bless  --keep  --isolate  --timeout "
-        "MS  -d OUTDIR\n"
+        "  --lf                  as --failed\n"
+        "  --verify-each         the checks policy: VIR's verifier around "
+        "every pass\n"
         "\n"
-        "  --set KEY=VALUE     a registered option (below)\n"
-        "\n"
-        "tools\n"
+        "options (a long one also as --name=VALUE)\n",
+        out);
+    for (const common::CmdlibOption &o : option_rows) {
+        if (!o.spelling || o.attached)
+            continue;
+        std::array<char, 48> head = {};
+        snprintf(head.data(), head.size(), "%s", o.spelling);
+        if (o.metavar)
+            snprintf(head.data(), head.size(), "%s %s", o.spelling, o.metavar);
+        fprintf(out, "  %-26s %s\n", head.data(), o.description);
+    }
+    fputs(
+        "\ntools\n"
         "  --check NAME|all    the source checks             --gen NAME "
         "[--check]   the generators\n"
         "  --snapshot NAME     record clang's answers        --msvc-run "
@@ -250,6 +468,11 @@ char **vector_make(int capacity)
 }
 
 } // namespace
+
+const common::CmdlibOption *option_table()
+{
+    return option_rows.data();
+}
 
 char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
 {
@@ -325,6 +548,11 @@ char **cli_translate(int argc, char **argv, int *new_argc, int *exit_code)
         } else if (!strcmp(a, "-n") && i + 1 < argc) {
             rest[rest_count++] = const_cast<char *>("-j");
             rest[rest_count++] = argv[++i];
+        } else if (const char *equals = long_option_equals(a)) {
+            /* --name=VALUE is --name VALUE: everything after this sees the one form */
+            rest[rest_count++] =
+                text_format("%.*s", static_cast<int>(equals - a), a);
+            rest[rest_count++] = const_cast<char *>(equals + 1);
         } else if (a[0] == '-') {
             rest[rest_count++] = argv[i];
             if (takes_value(a) && i + 1 < argc)
