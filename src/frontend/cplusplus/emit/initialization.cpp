@@ -98,8 +98,10 @@ CEmitter::DataAddress CEmitter::extended_member_data(sema::Declared e,
         offset += static_cast<int64_t>(
             analysis.entity_table[member].details().offset);
     }
-    extended_temporaries.append(
-        {.reference = e, .symbol = s, .type = t, .addend = offset});
+    extended_temporaries.append({.reference = analysis.variable_of(e),
+                                 .symbol = s,
+                                 .type = t,
+                                 .addend = offset});
     return {.symbol = s, .addend = offset};
 }
 
@@ -144,8 +146,10 @@ CEmitter::DataAddress CEmitter::extended_temporary_data(sema::Declared e,
     static_root = {};
     if (!bytes)
         return {};
-    extended_temporaries.append(
-        {.reference = e, .symbol = s, .type = t, .addend = 0});
+    extended_temporaries.append({.reference = analysis.variable_of(e),
+                                 .symbol = s,
+                                 .type = t,
+                                 .addend = 0});
     return {.symbol = s, .addend = 0};
 }
 

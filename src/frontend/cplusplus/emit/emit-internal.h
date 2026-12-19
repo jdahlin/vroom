@@ -108,7 +108,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        its thread wrapper _ZTW, which runs its initialization function
        _ZTH first (static-storage.cpp) */
     struct ThreadSymbols {
-        EntityIndex variable;
+        sema::Variable variable;
         uint32_t wrapper{}, init{};
     };
     OwnedArray<ThreadSymbols> thread_variables;
@@ -116,7 +116,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        constant data: its symbol, made once (extended_temporary_data), and
        named by &r in another static initializer */
     struct ExtendedTemporarySymbol {
-        EntityIndex reference;
+        sema::Variable reference;
         uint32_t symbol{};
         cc::AstQualifiedType type{};
         /* a member of the temporary: its offset */
@@ -157,7 +157,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t nan_function = 0, nanf_function = 0, noop_frame = 0;
     /* the guard variables made, by their entity: a function body lowered
        again (a member template's) defines its guard once */
-    OwnedArray<EntityIndex> guarded_entities;
+    OwnedArray<sema::Declared> guarded_entities;
     OwnedArray<uint32_t> guards;
     /* what a static's initialization made, for the VIR builder: a
        temporary of static storage, or (temporary 0) the static array
@@ -396,7 +396,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        the address point of the table it then points to; variant: a
        destructor's (1 complete object, 0 deleting) */
     struct ThunkRecord {
-        EntityIndex f;
+        sema::Function f;
         /* result: what a covariant one adds to f's */
         int64_t adjustment = 0, vcall = 0, result = 0;
         int variant = 2;
