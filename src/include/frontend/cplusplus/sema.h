@@ -3446,9 +3446,9 @@ class SemanticAnalysis
        whether used or not */
     OwnedArray<sema::Variable> weak_static_members;
     /* the non-static data members of the classes (entity::first_member) */
-    OwnedArray<EntityIndex> class_members;
+    OwnedArray<sema::Field> class_members;
     /* the direct base class subobjects of the classes (entity::first_base) */
-    OwnedArray<EntityIndex> class_bases;
+    OwnedArray<sema::Base> class_bases;
     /* the virtual base subobjects of the classes
        (entity::first_virtual_base) */
     OwnedArray<EntityIndex> class_virtual_bases;
