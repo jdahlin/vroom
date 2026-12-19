@@ -1042,8 +1042,9 @@ bool SemanticAnalysis::deduce_member_body_now(sema::Function e)
                    its body breaks is an error ([temp.deduct]/8: not in the
                    immediate context of a substitution).  The outcome is kept on
                    the member (defined, unsupported_body) */
-                (void)instantiated_member_body(class_of(taken.c), taken.body,
-                                               taken.function != 0);
+                (void)instantiated_member_body(
+                    class_of(taken.c), taken.body,
+                    static_cast<bool>(taken.function));
                 leave_instantiation(context);
             }
         }
