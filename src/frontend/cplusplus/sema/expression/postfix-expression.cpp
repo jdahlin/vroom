@@ -4288,6 +4288,11 @@ AnalysisResult SemanticAnalysis::template_call(
                function is selected by overload resolution." */
             sema::Function c = candidates[chosen].function.value();
             VTRY_SET(r, deleted_use(name, c));
+            /* [temp.inst]/4, [temp.friend]/1: a friend declaration's
+               template-id declared the specialization, a function of the
+               set that no deduction instantiates: its use needs the
+               definition */
+            VTRY_SET(r, need_specialization_definition(n, c));
             r = with_value(overloaded_callee, name,
                            [&] { return named_entity(name, c, f); });
             return r;
