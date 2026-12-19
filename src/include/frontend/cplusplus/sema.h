@@ -5904,7 +5904,7 @@ class SemanticAnalysis
     Optional<sema::Variable> initializing_variable;
     /* the non-static data member whose default member initializer is
        analysed (in a constructor), 0 elsewhere */
-    EntityIndex initialized_member = 0;
+    Optional<sema::Field> initialized_member;
     EntityIndex dmi_enclosing_function;
     /* [dcl.spec.auto]/11: a use of e, whose type may have an undeduced
        placeholder */
@@ -9499,7 +9499,7 @@ class SemanticAnalysis
         /* the use's require_complete_class: not the instantiated body's */
         uint32_t require_complete = 0;
         /* the data member whose default initializer is analysed */
-        EntityIndex initialized_member;
+        Optional<sema::Field> initialized_member;
         EntityIndex dmi_enclosing_function;
         /* the declaration or deduction whose closures are kept */
         EntityIndex closure_reuse;
