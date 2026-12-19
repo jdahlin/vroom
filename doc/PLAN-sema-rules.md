@@ -640,6 +640,8 @@ integration PR, link the sketch and explain any changes to its decisions.
 
 | Step | State | Next action |
 |---|---|---|
+| I2 | In review | #1483: `qualified_type_name` returns `Analysed<QualifiedType>`. |
+| I3 | In review | #1484: typed read and writer were already on main (#1478); one caller migrated, class-specifier.cpp `bound_by_using_access` callers left. |
 | I1 | In review | Inventory in [audit/sema-infrastructure.md](audit/sema-infrastructure.md), base d6e5d49ce1, #1478 merged, #1476 closed. Not re-traced: I7-I14 rows, ADL, untyped output parameters. |
 | B3 | Design pilot | Sketch qualified lookup before changing its callers. Trace a hidden type, an ambiguous lookup and an inaccessible binding. |
 | I7–I14 | Proposed | Add the eight shared patterns to I1. Track each example under its owning clause. |
