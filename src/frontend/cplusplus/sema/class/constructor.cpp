@@ -2385,8 +2385,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     const sema::Class c = current_class().value();
     TokenIndex at = current_declaration.first_token();
     if (defining_defaulted_member)
-        at = default_constructor_location(
-            function_of(index_of(function_state.function)), at);
+        at = default_constructor_location(function_state.function.value(), at);
     OwnedArray<SyntaxElement> items;
     OwnedArray<bool> item_expands;
     OwnedArray<SyntaxElement> mem_list;
