@@ -2248,6 +2248,33 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 n, "basic.lookup.elab",
                 "an elaborated class name whose lookup is unknown");
         c = index_of(found.entity);
+        /* ([basic.scope.pdecl]/7.2 in an instantiation: the template's own
+           analysis of this elaborated-type-specifier declared the class,
+           in the namespace around it, at a token the instantiation's
+           lookup horizon excludes: Boost.Intrusive's list_base_hook in a
+           member class of a class template with `const struct tag &`) */
+        if (!c && !declarable && instantiation_depth) {
+            LookupResult all;
+            {
+                ScopedValue<TokenIndex> unbounded(lookup_horizon, TokenIndex());
+                all = lookup_unqualified(name, LookupFilter::Types);
+            }
+            if (all.entity && !all.unknown && !all.ambiguous &&
+                entity_table[all.entity].kind == Entity::Kind::ClassType) {
+                c = index_of(all.entity);
+            } else if (!all.entity && !all.unknown && !all.ambiguous) {
+                /* (the template's analysis left a member's parameters
+                   for the instantiation: it declares the class in the
+                   namespace around the classes) */
+                sema::Scope around = target;
+                while (entity_table[around].kind == Entity::Kind::ClassType)
+                    around = around.parent();
+                if (around.namespace_scope()) {
+                    target = around;
+                    declarable = true;
+                }
+            }
+        }
         if (!c) {
             if (!declarable)
                 return not_supported_because(
