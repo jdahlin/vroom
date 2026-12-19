@@ -1751,7 +1751,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
     if (skipped_member_body) {
         PostponedBody b = {};
         b.c = x.specialization;
-        b.function = index_of(skipped_member_body);
+        b.function = declared_or_none(index_of(skipped_member_body));
         b.member_definition = member + 1;
         b.instantiation = index;
         postponed_bodies.append(b);

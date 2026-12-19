@@ -9859,7 +9859,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
 EntityIndex SemanticAnalysis::postponed_body_key(const PostponedBody &b)
 {
     if (b.function)
-        return b.function;
+        return index_of(b.function);
     if (b.member_definition || b.implicit)
         return b.c;
     return {};

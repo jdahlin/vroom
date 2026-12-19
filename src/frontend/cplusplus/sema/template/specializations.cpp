@@ -651,7 +651,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     /* the template's body, queued with the class, is no
                        longer this function's */
                     for (auto &postponed_bodie : postponed_bodies)
-                        if (postponed_bodie.function == match)
+                        if (index_of(postponed_bodie.function) == match)
                             postponed_bodie.c = 0;
                     if (deleted_body) {
                         entity_table[match].deleted = true;

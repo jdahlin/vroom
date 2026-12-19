@@ -1546,7 +1546,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                               .body = body,
                               .scope = postponed_scope,
                               .declaration = postponed_declaration,
-                              .function = f});
+                              .function = declared_or_none(f)});
             return true;
         }
         return false;
@@ -1625,7 +1625,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                               .body = body,
                               .scope = postponed_scope,
                               .declaration = postponed_declaration,
-                              .function = body_fn});
+                              .function = declared_or_none(body_fn)});
         }
         for (size_t i = nested_start; i < nested_bodies.size(); i++) {
             PostponedBody b{.c = nested_bodies[i].c,

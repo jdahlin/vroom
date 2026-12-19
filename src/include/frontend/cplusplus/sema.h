@@ -11134,7 +11134,7 @@ class SemanticAnalysis
         SyntaxRef body;
         EntityIndex scope;
         SyntaxRef declaration;
-        EntityIndex function = 0;
+        Optional<sema::Declared> function;
         /* a member definition outside the class (template_member_definitions
            index + 1) of the specialization instantiations[instantiation]:
            defined when a member it may define is needed ([temp.inst]/2-4) */

@@ -2310,12 +2310,13 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 for (uint32_t k = 0; k < b.parameter_count; k++)
                     function_parameters.append(
                         postponed_parameters[b.first_parameter + k]);
-                last_declared = b.function;
+                last_declared = index_of(b.function);
                 entity_table[b.function].defined = true;
                 size_t unsupported_before = unsupported.size();
                 AnalysisResult r = analyse_any_function_body(
                     b.body, b.body.function_definition().function_body());
-                (void)defer_unsupported_body(b.body, function_of(b.function),
+                (void)defer_unsupported_body(b.body,
+                                             function_of(b.function.value()),
                                              unsupported_before, r);
                 leave_instantiation(context);
                 progress = true;
@@ -2325,7 +2326,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&
                         (b.after_explicit_instantiation ||
-                         explicitly_instantiated(declared_of(b.function)) !=
+                         explicitly_instantiated(b.function.value()) !=
                              EntityDetails::InstantiationKind::Definition))
                         continue;
                 } else if (!member_definition_wanted(b)) {
@@ -2342,7 +2343,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                class's virtual table needs it, [temp.inst]/11) */
             if (!b.c || (b.function && !entity_table[b.function].virtual_ &&
                          !entity_table[b.function].member_definition_needed &&
-                         explicitly_instantiated(declared_of(b.function)) !=
+                         explicitly_instantiated(b.function.value()) !=
                              EntityDetails::InstantiationKind::Definition))
                 continue;
             postponed_bodies[i].c = 0;
@@ -2366,7 +2367,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             uint32_t dependent_before = dependent_errors;
             uint32_t independent_before = independent_errors;
             AnalysisResult r = instantiated_member_body(
-                class_of(b.c), b.body, b.function != 0 || explicit_, failure);
+                class_of(b.c), b.body, b.function || explicit_, failure);
             /* (as instantiate_definition's) */
             bool dependent = dependent_errors > dependent_before &&
                              independent_errors == independent_before;
