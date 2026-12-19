@@ -17,8 +17,23 @@ template <class T> struct box {
     }
 };
 
+/* (defined after the template: the instance finds it) */
+struct later_tag {};
+
+template <class T> struct holder {
+    struct op {
+        T value;
+        int g(const struct later_tag &) const
+        {
+            return value;
+        }
+    };
+    op q;
+};
+
 int main()
 {
     box<int> b;
-    return b.make(0).value;
+    holder<int> h{};
+    return b.make(0).value + h.q.value;
 }

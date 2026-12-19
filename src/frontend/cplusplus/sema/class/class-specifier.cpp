@@ -755,7 +755,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                    entity_table[around].kind == Entity::Kind::ClassType &&
                    (!entity_table[around].instantiation ||
                     instantiation_depth ||
-                    is_explicit_specialization(EntityIndex(around))))
+                    is_explicit_specialization(around.to_class())))
                 around = around.parent();
             if (!declared ||
                 entity_table[q.entity].kind != Entity::Kind::ClassType ||
@@ -2230,6 +2230,20 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
            one in target: a class of the name declared in target since is
            that one, redeclared (LLVM's `size_t (*)(class IO &, T &)` in a
            class template before class IO)) */
+        /* (in a class template's instance a class the elaborated-type-specifier
+           declares is the namespace's around the classes, as in the
+           template's definition) */
+        sema::Scope place = target;
+        bool placeable = declarable;
+        if (!placeable && instantiation_depth) {
+            sema::Scope around = target;
+            while (entity_table[around].kind == Entity::Kind::ClassType)
+                around = around.parent();
+            if (around.namespace_scope()) {
+                place = around;
+                placeable = true;
+            }
+        }
         if (found.unknown && found.declared_late && instantiation_depth) {
             TokenIndex horizon = lookup_horizon;
             LookupResult all;
@@ -2239,7 +2253,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
             }
             if (all.entity && !all.unknown && !all.ambiguous &&
                 entity_table[all.entity].kind == Entity::Kind::ClassType &&
-                declarable && entity_table[all.entity].enclosing == target &&
+                placeable && entity_table[all.entity].enclosing == place &&
                 declaring_token(all.entity.value()) >= horizon)
                 found = all;
         }
@@ -2249,11 +2263,11 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 "an elaborated class name whose lookup is unknown");
         c = index_of(found.entity);
         /* ([basic.scope.pdecl]/7.2 in an instantiation: the template's own
-           analysis of this elaborated-type-specifier declared the class,
-           in the namespace around it, at a token the instantiation's
-           lookup horizon excludes: Boost.Intrusive's list_base_hook in a
-           member class of a class template with `const struct tag &`) */
-        if (!c && !declarable && instantiation_depth) {
+           analysis left this elaborated-type-specifier of a member's
+           parameter for the instance, which declares the class in the
+           namespace around the classes; one declared there before is
+           that class) */
+        if (!c && !declarable && placeable) {
             LookupResult all;
             {
                 ScopedValue<TokenIndex> unbounded(lookup_horizon, TokenIndex());
@@ -2263,16 +2277,8 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
                 entity_table[all.entity].kind == Entity::Kind::ClassType) {
                 c = index_of(all.entity);
             } else if (!all.entity && !all.unknown && !all.ambiguous) {
-                /* (the template's analysis left a member's parameters
-                   for the instantiation: it declares the class in the
-                   namespace around the classes) */
-                sema::Scope around = target;
-                while (entity_table[around].kind == Entity::Kind::ClassType)
-                    around = around.parent();
-                if (around.namespace_scope()) {
-                    target = around;
-                    declarable = true;
-                }
+                target = place;
+                declarable = true;
             }
         }
         if (!c) {
