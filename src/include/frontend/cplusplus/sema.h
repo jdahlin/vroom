@@ -9453,7 +9453,7 @@ class SemanticAnalysis
     struct BoundTemplateTemplate {
         uint32_t name = 0;
         EntityIndex target;
-        EntityIndex parameter;
+        Optional<sema::Declared> parameter;
     };
     OwnedArray<BoundTemplateTemplate> bound_template_templates;
     /* ... by name; function_templates by primary (partial specializations) */
@@ -9789,7 +9789,7 @@ class SemanticAnalysis
     /* the alias template specializations (dependent_specialization) whose
        alias_expansion clang mangles with arguments kept: that form */
     struct AliasMangledExpansion {
-        EntityIndex specialization;
+        Optional<sema::Declared> specialization;
         QualifiedType type;
     };
     OwnedArray<AliasMangledExpansion> alias_mangled_expansions;
@@ -9798,8 +9798,7 @@ class SemanticAnalysis
 
   public:
     /* ... of the specialization e, none if it is its alias_expansion */
-    QualifiedType
-    alias_mangled_expansion_of(Optional<sema::Declared> e_declared) const;
+    QualifiedType alias_mangled_expansion_of(Optional<sema::Declared> e) const;
 
   private:
     TokenIndex declaring_token(sema::Declared e) const;
