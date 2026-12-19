@@ -2165,10 +2165,10 @@ bool SemanticAnalysis::emitted_functions_needed()
     /* OPTIMIZATION: the functions and variables made since the last call
        join the candidates; a function marked needed leaves them (each
        round of instantiate_pending walked every entity) */
-    for (uint32_t i = emitted_scanned; i < entity_table.size(); i++) {
-        Entity::Kind k = entities[EntityIndex{i}].kind;
+    for (sema::Declared d : declared_from(emitted_scanned)) {
+        Entity::Kind k = entities[d].kind;
         if (k == Entity::Kind::Function || k == Entity::Kind::Variable)
-            emitted_candidates.append(declared_of(EntityIndex{i}));
+            emitted_candidates.append(d);
     }
     common::keep_max(emitted_scanned, entity_table.size());
     size_t kept = 0;
@@ -2263,15 +2263,18 @@ bool SemanticAnalysis::early_instantiation_changed() const
     for (size_t i = 0; i < early_found.size(); i++)
         if (bound_signature(early_searched[i]) != early_found[i])
             return true;
-    for (size_t i = prefix_entities; i < entity_table.size(); i++) {
-        const Entity &x = entity_table[EntityIndex{static_cast<uint32_t>(i)}];
+    bool joined = false;
+    for (sema::Declared d : declared_from(prefix_entities)) {
+        const Entity &x = entity_table[d];
         /* an inline namespace joins its enclosing one's search */
         if (x.kind == Entity::Kind::NamespaceEntity && x.inline_ &&
             !x.enclosing.is_global() &&
-            x.enclosing.index().index() < prefix_entities)
-            return true;
+            x.enclosing.index().index() < prefix_entities) {
+            joined = true;
+            break;
+        }
     }
-    return false;
+    return joined;
 }
 
 /* [temp.point]/7: the definitions of the specializations used, after the

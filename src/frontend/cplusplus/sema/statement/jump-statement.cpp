@@ -458,8 +458,7 @@ SemanticAnalysis::implicitly_movable(SyntaxElement operand)
     if (!named.is_token() ||
         tokens[named.token()].kind != TokenKind::Identifier)
         return {};
-    const Optional<sema::Declared> e =
-        declared_or_none(lookup(tokens.identifier(named.token())));
+    const Optional<sema::Declared> e = lookup(tokens.identifier(named.token()));
     if (!e || !e.value().entity().automatic)
         return {};
     /* [class.copy.elision]/3: the variable must be declared in the

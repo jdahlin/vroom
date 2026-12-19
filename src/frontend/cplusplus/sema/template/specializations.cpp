@@ -2670,8 +2670,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
 void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
                                                             sema::Class c)
 {
-    for (size_t number = 1; number < entity_table.size(); number++) {
-        const sema::Declared e = declared_numbered(number).value();
+    for (sema::Declared e : declared_from(1)) {
         if (entity_table[e].enclosing != c ||
             entity_table[e].kind != Entity::Kind::Variable ||
             entity_table[e].nonstatic_member || !entity_table[e].name)

@@ -1089,7 +1089,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                 if (head) {
                     sema::Declared templates = own;
                     if (entity_table[own].enclosing != c) {
-                        templates = declared_of(make_held_name(name, c));
+                        templates = make_held_name(name, c);
                         entity_table.set(entity_table[templates],
                                          &EntityDetails::using_shadow_of, own);
                     }

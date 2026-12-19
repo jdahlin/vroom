@@ -3287,14 +3287,10 @@ class SemanticAnalysis
     sema::DeclaredDeclaration new_entity(Entity::Kind kind, uint32_t name,
                                          sema::Scope scope);
     /* the entity with C language linkage of that name and kind, 0 if none */
-    EntityIndex c_linkage_entity(uint32_t name, Entity::Kind kind) const
+    Optional<sema::Declared> c_linkage_entity(uint32_t name,
+                                              Entity::Kind kind) const
     {
-        return entity_table.find_c_linkage(name, kind);
-    }
-    /* how many entities the table holds (entities are numbered from 0) */
-    uint32_t entity_count() const
-    {
-        return entity_table.size();
+        return declared_or_none(entity_table.find_c_linkage(name, kind));
     }
     /* the entities created from a point on (a class's members declared since
        its body began): a mark, how many came after it, the i'th of them */
@@ -3318,6 +3314,64 @@ class SemanticAnalysis
     EntityMark entity_mark_after(sema::Class c) const
     {
         return EntityMark{c.index().index() + 1};
+    }
+    /* the entities of numbers first, first + 1, ... up to the table's end as
+       it is when each is reached (entities made in the loop are visited) */
+    class DeclaredRange
+    {
+      public:
+        class Iterator
+        {
+          public:
+            sema::Declared operator*() const
+            {
+                return analysis->declared_numbered(number).value();
+            }
+            Iterator &operator++()
+            {
+                number++;
+                return *this;
+            }
+            bool operator!=(const Iterator &) const
+            {
+                return number < analysis->entity_table.size();
+            }
+
+          private:
+            friend class DeclaredRange;
+            const SemanticAnalysis *analysis;
+            uint32_t number;
+            Iterator(const SemanticAnalysis *a, uint32_t n)
+                : analysis(a), number(n)
+            {
+            }
+        };
+        Iterator begin() const
+        {
+            return Iterator(analysis, first);
+        }
+        Iterator end() const
+        {
+            return Iterator(analysis, first);
+        }
+
+      private:
+        friend class SemanticAnalysis;
+        const SemanticAnalysis *analysis;
+        uint32_t first;
+        DeclaredRange(const SemanticAnalysis *a, uint32_t f)
+            : analysis(a), first(f)
+        {
+        }
+    };
+    DeclaredRange declared_from(uint32_t first_number) const
+    {
+        return DeclaredRange(this, first_number);
+    }
+    DeclaredRange declared_after(sema::Declared d) const
+    {
+        const EntityIndex e = d;
+        return DeclaredRange(this, e.index() + 1);
     }
     sema::VariableDeclaration new_variable(uint32_t name, sema::Scope scope);
     sema::TypedefDeclaration new_typedef(uint32_t name, sema::Scope scope);
@@ -4560,7 +4614,7 @@ class SemanticAnalysis
        refused */
     void note_held(sema::Declared e);
     void note_unknown_scope(sema::Scope scope);
-    EntityIndex make_held_name(uint32_t name, sema::Scope scope);
+    sema::DeclaredDeclaration make_held_name(uint32_t name, sema::Scope scope);
     bool declared_by(sema::Declared e, SyntaxRef node) const;
     AnalysisResult declare_local(SyntaxRef declaration, TokenIndex id,
                                  Entity::Kind kind, QualifiedType type,
@@ -4569,7 +4623,7 @@ class SemanticAnalysis
     /* [basic.lookup.unqual]/1: the entity an unqualified name finds from
        the current scope out, 0 if none or if what it finds is not one
        entity analysis has (lookup_unqualified says which) */
-    EntityIndex lookup(uint32_t name) const;
+    Optional<sema::Declared> lookup(uint32_t name) const;
     /* ---- name lookup ([basic.lookup], basic/name-lookup.cpp) ---- */
     /* which declarations a lookup considers */
     /* what a lookup found */
@@ -4769,8 +4823,7 @@ class SemanticAnalysis
        elaborated_scanned */
     mutable OwnedArray<uint32_t> elaborated_first;
     mutable TokenIndex elaborated_scanned{1u};
-    void found_also(LookupResult &r, sema::Declared e,
-                    Optional<sema::Declared> in_declared) const;
+    void found_also(LookupResult &r, sema::Declared e, sema::Scope in) const;
     /* [basic.lookup.argdep]: the functions named name in the namespaces
        associated with arguments of these types, added to found (each
        once); false if one of those namespaces has a declaration of the
@@ -5020,9 +5073,10 @@ class SemanticAnalysis
     Optional<sema::Function>
     function_beside_template(sema::Declared name_declared, QualifiedType type,
                              Optional<sema::Scope> scope_scope = {}) const;
-    EntityIndex linked_function(Optional<sema::Function> first,
-                                sema::Scope space, uint32_t name,
-                                QualifiedType type, bool enable_if) const;
+    Optional<sema::Function> linked_function(Optional<sema::Function> first,
+                                             sema::Scope space, uint32_t name,
+                                             QualifiedType type,
+                                             bool enable_if) const;
     void declare_name(SyntaxRef declaration, sema::Declared entity,
                       TokenIndex id, QualifiedType type, bool claimable,
                       SyntaxRef outermost = {});
@@ -6187,15 +6241,18 @@ class SemanticAnalysis
                             const ExceptionSpecification &exceptions,
                             bool definition, uint32_t name, sema::Scope scope,
                             Entity::Linkage implied, bool const_object,
-                            EntityIndex overloads, EntityIndex held_name,
-                            EntityIndex using_tail, EntityIndex hides,
+                            Optional<sema::Declared> overloads,
+                            Optional<sema::Declared> held_name,
+                            Optional<sema::Declared> using_tail,
+                            Optional<sema::Declared> hides,
                             Optional<sema::Declared> &declared_entity);
     AnalysisResult declare_redeclaration(
         SyntaxRef declaration, TokenIndex id, Entity::Kind kind,
         QualifiedType &type, const Specified &s,
         const ExceptionSpecification &exceptions, bool definition,
-        sema::Declared prior, EntityIndex overloads, Entity::Linkage implied,
-        bool in_unnamed, Optional<sema::Declared> &declared_entity);
+        sema::Declared prior, Optional<sema::Declared> overloads,
+        Entity::Linkage implied, bool in_unnamed,
+        Optional<sema::Declared> &declared_entity);
     AnalysisResult find_prior_declaration(SyntaxRef declaration, TokenIndex id,
                                           Entity::Kind kind, QualifiedType type,
                                           const Specified &s, bool definition,

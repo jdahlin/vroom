@@ -232,9 +232,8 @@ AnalysisResult Enum::introduce_enumerators(SemanticAnalysis &analysis,
     bool any = false, seen = false;
     /* (the enumerators are made after their enumeration's entity, an
        opaque declaration's too) */
-    for (size_t number = id.index() + 1; number < entity_table.size();
-         number++) {
-        sema::Declared en = analysis.declared_numbered(number).value();
+    for (sema::Declared en :
+         analysis.declared_after(analysis.declared_of(id))) {
         const Entity &x = entity_table[en];
         /* (an unscoped enumeration's enumerators are declared in the
            scope that encloses it, [basic.scope.enum]/1: they have its type) */

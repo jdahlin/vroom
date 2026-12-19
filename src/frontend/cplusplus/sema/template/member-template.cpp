@@ -259,8 +259,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
         prior =
             declared_or_none(entity_table[head2].details().member_templates);
         if (!prior) {
-            /* (make_held_name is name-lookup.cpp's, still raw) */
-            prior = declared_of(make_held_name(name, c));
+            prior = make_held_name(name, c);
             entity_table.set(entity_table[head2],
                              &EntityDetails::member_templates, prior.value());
         }
@@ -278,7 +277,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
                              prior.value());
             const sema::FunctionDeclaration shadow =
                 new_function(name, copy.enclosing);
-            const sema::Declared held = declared_of(make_held_name(name, c));
+            const sema::Declared held = make_held_name(name, c);
             entity_table.set(entity_table[held],
                              &EntityDetails::using_shadow_of,
                              copy.details().member_templates);
@@ -306,7 +305,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
             entity_table.bind(c, name, shadow);
             prior = held;
         } else if (member_function_template_of(prior)) {
-            const sema::Declared held = declared_of(make_held_name(name, c));
+            const sema::Declared held = make_held_name(name, c);
             entity_table.set(entity_table[held],
                              &EntityDetails::using_shadow_of, prior.value());
             entity_table.bind(c, name, held);
@@ -410,7 +409,7 @@ AnalysisResult SemanticAnalysis::member_function_template(sema::Class c,
         prior =
             declared_or_none(entity_table[c].details().constructor_templates);
         if (!prior) {
-            prior = declared_of(make_held_name(name, c));
+            prior = make_held_name(name, c);
             entity_table.set(entity_table[c],
                              &EntityDetails::constructor_templates,
                              prior.value());

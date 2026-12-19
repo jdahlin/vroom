@@ -80,13 +80,13 @@ void SemanticAnalysis::implicit_allocation_functions()
  * chain's final link.
  */
 static bool find_declared_overload(const SemanticAnalysis &analysis,
-                                   EntityIndex first, EntityIndex e,
-                                   EntityIndex &last)
+                                   sema::Declared first, sema::Declared e,
+                                   sema::Declared &last)
 {
-    const QualifiedType type = analysis.declared_of(e).type();
+    const QualifiedType type = e.type();
     for (sema::Declared overload : analysis.overloads_of(first)) {
         last = overload;
-        if (overload != e && analysis.declared_of(overload).type() == type)
+        if (overload != e && overload.type() == type)
             return true;
     }
     return false;
@@ -119,13 +119,13 @@ void SemanticAnalysis::declare_implicit_allocation_function(
        unrecorded */
     if (!allocation)
         e.declare_nothrow();
-    EntityIndex first = index_of(global_scope().bound(name));
+    const Optional<sema::Declared> first = global_scope().bound(name);
     if (!first) {
         e.bind_in(global_scope());
         return;
     }
-    EntityIndex last = first;
-    if (find_declared_overload(*this, first, e, last))
+    sema::Declared last = first.value();
+    if (find_declared_overload(*this, first.value(), e, last))
         /* the program declared it already: the same function */
         return;
     e.follow(function_of(last));
@@ -218,20 +218,20 @@ Optional<sema::Declared> SemanticAnalysis::allocation_builtin(uint32_t name)
         return {};
     implicit_allocation_functions();
     implicit_aligned_allocation_functions();
-    EntityIndex found =
-        index_of(global_scope().bound(allocation_function_name(kind)));
+    const Optional<sema::Declared> found =
+        global_scope().bound(allocation_function_name(kind));
     /* a name a global allocation function template holds (LLVM's
        operator new(size_t, BumpPtrAllocatorImpl<...> &)): its functions,
        the replaceable ones among them, are template_name_functions' */
-    if (found && declared_of(found).entity().kind == Entity::Kind::None &&
-        declared_of(found).entity().held_by_template) {
+    if (found && found.value().entity().kind == Entity::Kind::None &&
+        found.value().entity().held_by_template) {
         OwnedArray<sema::Function> functions;
-        inline_set_functions(declared_of(found), functions);
+        inline_set_functions(found.value(), functions);
         if (functions.empty())
             return {};
         return functions[0];
     }
-    return declared_or_none(found);
+    return found;
 }
 
 /* whether the type t is the class or enumeration of that kind and NAME in
