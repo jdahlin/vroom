@@ -206,7 +206,8 @@ void Emitter::describe_indirect(EntityIndex e, Value address)
    of a variable e of type t; the coroutine's destroy function finds its
    parameter copies by them */
 bool Emitter::local_footprint(Optional<sema::Declared> e, QualifiedType t,
-                              uint64_t &size, uint32_t &align, bool &object, Scalar &s)
+                              uint64_t &size, uint32_t &align, bool &object,
+                              Scalar &s)
 {
     s = Scalar::I64;
     Type::Kind k = record(t).kind;
@@ -237,8 +238,7 @@ bool Emitter::local_footprint(Optional<sema::Declared> e, QualifiedType t,
     return true;
 }
 
-bool Emitter::add_local(Optional<sema::Declared> e, QualifiedType t,
-                        Local &l)
+bool Emitter::add_local(Optional<sema::Declared> e, QualifiedType t, Local &l)
 {
     uint64_t size = 0;
     uint32_t align = 1;

@@ -29,7 +29,7 @@ bool SemanticAnalysis::deduces_noexcept(QualifiedType p,
    type without it ([conv.fctptr]/1); none (bits 0) for any other type */
 QualifiedType SemanticAnalysis::throwing_function_pointer(QualifiedType a)
 {
-    /* ([conv.fctptr]/2: a pointer to member function the same) */
+    /* (a pointer to member function the same, [conv.fctptr]/1) */
     const struct Type &named = type_table[a.unqualified()];
     if (named.kind == Type::Kind::PointerToMember && !named.bound) {
         const QualifiedType g = with_non_throwing(named.operand, false);

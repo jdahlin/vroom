@@ -8,7 +8,7 @@
    with a switch on the frame's state to the point of each suspension.  Its
    destroy function destroys the promise and frees the frame.
 
-   The frame ([abi:coroutines], as clang's, which __builtin_coro_promise and
+   The frame (as clang's, which __builtin_coro_promise and
    the handle's functions read): the resume and destroy functions, then the
    promise at its alignment, the state, the parameters, and the rest of
    the variables and temporaries in the order the lowering asks for them.

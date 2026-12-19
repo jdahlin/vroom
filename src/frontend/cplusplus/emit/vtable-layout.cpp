@@ -280,8 +280,9 @@ uint32_t VtableLayout::vbase_offset_index(sema::Class k, sema::Class v) const
     return 3 + index + vcalls;
 }
 
-int64_t VtableLayout::vcall_offset_offset(
-    const VtableGroup &g, uint32_t i, Optional<sema::Class> table_class) const
+int64_t
+VtableLayout::vcall_offset_offset(const VtableGroup &g, uint32_t i,
+                                  Optional<sema::Class> table_class) const
 {
     if (!g.in_virtual_base) {
         /* the primary table of a class whose primary chain ends in a
@@ -329,8 +330,8 @@ int64_t VtableLayout::vcall_offset_offset(
        come before them) */
     uint32_t vbases = 0;
     if (!primary_virtual_class(g.subobject_class.value()))
-        vbases = analysis.dynamic_of(g.subobject_class.value())
-                     ->vbase_entry_count;
+        vbases =
+            analysis.dynamic_of(g.subobject_class.value())->vbase_entry_count;
     for (uint32_t j = 0; j < entries.size(); j++)
         if (entries[j].f == own ||
             analysis.overrides_function(analysis.function_of(own),
