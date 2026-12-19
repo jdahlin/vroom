@@ -158,7 +158,8 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
            parameter's), a candidate apart from the T_ the signature names
            (V8's OrderedHashTable<..>::Shrink<HandleType>: clang's objects
            named another symbol than vcc's) */
-        if (leveled_template && constraint_level(leveled_template) &&
+        if (leveled_template &&
+            constraint_level(analysis.declared_of(leveled_template)) &&
             analysis.constraint_parameter_is_own(
                 analysis.template_name_of(leveled_template), t2)) {
             if (!template_param_of_constraint(leveled_template, t2))

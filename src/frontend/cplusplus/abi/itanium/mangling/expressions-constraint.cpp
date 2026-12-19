@@ -12,7 +12,7 @@ namespace cplusplus
  * names are looked up from t's declaration, and a template parameter keeps
  * its level.
  */
-bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
+bool ItaniumMangler::expression_of_constraint(sema::Declared t, SyntaxElement c)
 {
     EntityIndex level_of = 0;
     if (constraint_level(t))
@@ -73,10 +73,12 @@ ItaniumMangler::requires_expression_of_written(SyntaxElement expression)
                     if (part.is(SyntaxKind::SimpleTemplateId))
                         named = part;
             enc.write(Terminal::TTypeRequirement);
-            if (!constraint_written_type(encoding_template, named))
+            if (!constraint_written_type(
+                    analysis.declared_of(encoding_template), named))
                 return Form::Failed;
         } else if (!requirement.is(SyntaxKind::CompoundRequirement) ||
-                   !compound_requirement(encoding_template, requirement)) {
+                   !compound_requirement(
+                       analysis.declared_of(encoding_template), requirement)) {
             return Form::Failed;
         }
     }
@@ -103,7 +105,7 @@ EntityIndex ItaniumMangler::constraint_callee(SyntaxElement callee) const
 
 /* { e } noexcept -> C<args>; in t's requires-clause, C a concept named
    unqualified */
-bool ItaniumMangler::compound_requirement(EntityIndex t, SyntaxElement req)
+bool ItaniumMangler::compound_requirement(sema::Declared t, SyntaxElement req)
 {
     CompoundRequirementWritten written = CompoundRequirement(req).written();
     if (!written)
@@ -129,7 +131,7 @@ bool ItaniumMangler::compound_requirement(EntityIndex t, SyntaxElement req)
 /* the namespace a nested-name-specifier written in t's requires-clause
    names, one or more namespaces (the first found from t's scope, as
    written: std, not its inline namespace); false for another */
-bool ItaniumMangler::constraint_namespace(EntityIndex t,
+bool ItaniumMangler::constraint_namespace(sema::Declared t,
                                           SyntaxElement qualifier,
                                           EntityIndex &scope) const
 {
@@ -156,7 +158,7 @@ bool ItaniumMangler::constraint_namespace(EntityIndex t,
 }
 
 /* one type argument written in t's requires-clause */
-bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
+bool ItaniumMangler::type_argument_of_constraint(sema::Declared t,
                                                  SyntaxElement written)
 {
     SyntaxElement a = written;
@@ -314,7 +316,8 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
 /* the <template-args> of a template-id c written in t's requires-clause:
    I, each argument (one of t's parameters, a fundamental type keyword or
    a class of t's scope), E */
-bool ItaniumMangler::template_args_of_constraint(EntityIndex t, SyntaxElement c)
+bool ItaniumMangler::template_args_of_constraint(sema::Declared t,
+                                                 SyntaxElement c)
 {
     enc.write(Terminal::ITemplateArgs);
     /* (more than one argument: a template-argument-list) */
@@ -334,7 +337,7 @@ bool ItaniumMangler::template_args_of_constraint(EntityIndex t, SyntaxElement c)
 
 /* a type written in t's requires-clause, analysed in the template's
    parameter scope, its template parameters keeping their level */
-bool ItaniumMangler::constraint_written_type(EntityIndex t,
+bool ItaniumMangler::constraint_written_type(sema::Declared t,
                                              SyntaxElement written)
 {
     QualifiedType argument;
@@ -352,7 +355,7 @@ bool ItaniumMangler::constraint_written_type(EntityIndex t,
 /* the number of class template specializations t is a member of; for a
    generic lambda's call operator, of function template specializations
    too */
-uint64_t ItaniumMangler::constraint_level(EntityIndex t) const
+uint64_t ItaniumMangler::constraint_level(sema::Declared t) const
 {
     const Entities &table = analysis.entity_table;
     uint64_t level = 0;
@@ -371,7 +374,7 @@ uint64_t ItaniumMangler::constraint_level(EntityIndex t) const
 /* [impl.clang]: a type-constraint of t's: its concept as a <name>, with
    the template-args written, the concept then a substitution candidate
    ([abi:mangling-compression]'s template-prefix) */
-bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
+bool ItaniumMangler::type_constraint(sema::Declared t, SyntaxElement q)
 {
     TypeConstraintNamed named;
     if (q.is(SyntaxKind::TypeConstraint))
@@ -439,7 +442,7 @@ bool ItaniumMangler::template_param_of_constraint(EntityIndex t,
                                                   sema::Declared parameter)
 {
     const Entities &table = analysis.entity_table;
-    uint64_t level = constraint_level(t);
+    uint64_t level = constraint_level(analysis.declared_of(t));
     if (!level ||
         !analysis.constraint_parameter_is_own(
             analysis.template_name_of(t), analysis.declared_of(parameter))) {
