@@ -1374,6 +1374,16 @@ int SemanticAnalysis::deduce_from_base(QualifiedType p, QualifiedType a,
     if (!argument_class.defined()) {
         if (!argument_class.instantiated() && !argument_class.complete())
             return 0;
+        /* (a specialization of a template that has no definition, boost
+           python's null_ok<T> declared and used only as a pointer, can
+           never be complete: no bases) */
+        if (entity_table[argument_class.index()].instantiation &&
+            !entity_table[instantiations
+                              .at_index(entity_table[argument_class.index()]
+                                            .instantiation.index())
+                              .template_entity]
+                 .defined)
+            return 0;
         return -1;
     }
     int found = 0;
