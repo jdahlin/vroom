@@ -94,7 +94,7 @@ static void unqualified_function_name(SemanticAnalysis &a, sema::Function f,
         append_identifier(a, x.name, out);
 }
 
-static void spell_arguments(SemanticAnalysis &a, EntityIndex spec,
+static void spell_arguments(SemanticAnalysis &a, sema::Class spec,
                             OwnedBuffer &out);
 
 static void append(OwnedBuffer &out, const char *text)
@@ -116,20 +116,20 @@ static void append_number(OwnedBuffer &out, uint64_t v)
 
 static void spell_type(SemanticAnalysis &a, QualifiedType t, OwnedBuffer &decl,
                        OwnedBuffer &out);
-static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
+static void spell_argument(SemanticAnalysis &a, sema::Declared spec, uint32_t i,
                            uint32_t element, OwnedBuffer &out);
 static void type_scope_prefix(SemanticAnalysis &a, EntityIndex e,
                               EntityIndex child, OwnedBuffer &out);
 
 /* the arguments of a specialization: "<int, 3>" (the pack's elements
    flat); a function template's own go in brackets, named */
-static void spell_arguments(SemanticAnalysis &a, EntityIndex spec,
+static void spell_arguments(SemanticAnalysis &a, sema::Class spec,
                             OwnedBuffer &out)
 {
     bool first = true;
-    uint32_t count = a.shown_template_arguments(a.class_of(spec));
+    uint32_t count = a.shown_template_arguments(spec);
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t pack = a.specialization_pack(a.declared_of(spec), i);
+        uint32_t pack = a.specialization_pack(spec, i);
         uint32_t n = 1;
         if (pack)
             n = pack - 1;
@@ -145,15 +145,14 @@ static void spell_arguments(SemanticAnalysis &a, EntityIndex spec,
     }
 }
 
-static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
+static void spell_argument(SemanticAnalysis &a, sema::Declared spec, uint32_t i,
                            uint32_t element, OwnedBuffer &out)
 {
     uint64_t v = 0;
     bool negative = false;
     uint32_t parameter = 0;
     Optional<sema::Declared> named;
-    if (a.specialization_template_name(a.declared_of(spec), i, named, parameter,
-                                       element)) {
+    if (a.specialization_template_name(spec, i, named, parameter, element)) {
         /* a template template-argument: the template's name */
         if (!named) {
             a.pretty_sugar_lost = true;
@@ -164,16 +163,12 @@ static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
         append_identifier(a, a.entity_table[named].name, out);
         return;
     }
-    if (!a.specialization_value(a.declared_of(spec), i, v, negative, parameter,
-                                element)) {
+    if (!a.specialization_value(spec, i, v, negative, parameter, element)) {
         OwnedBuffer none;
-        spell_type(a,
-                   a.specialization_argument(a.declared_of(spec), i, element),
-                   none, out);
+        spell_type(a, a.specialization_argument(spec, i, element), none, out);
         return;
     }
-    QualifiedType t =
-        a.specialization_argument(a.declared_of(spec), i, element);
+    QualifiedType t = a.specialization_argument(spec, i, element);
     const Type &r = a.type_table[t.unqualified()];
     if (r.kind == Type::Kind::Fundamental &&
         r.fundamental == FundamentalType::Bool) {
@@ -244,7 +239,7 @@ static void type_scope_prefix(SemanticAnalysis &a, EntityIndex e,
         if (x.kind == Entity::Kind::ClassType && x.instantiation &&
             a.specialized_template(e)) {
             common::buffer_string_append(out.get(), "<");
-            spell_arguments(a, e, out);
+            spell_arguments(a, a.class_of(e), out);
             common::buffer_string_append(out.get(), ">");
         }
         common::buffer_string_append(out.get(), "::");
@@ -282,7 +277,7 @@ static void spell_class(SemanticAnalysis &a, EntityIndex e, OwnedBuffer &out)
         append(out, "(unnamed struct)");
     if (x.instantiation && a.specialized_template(e)) {
         append(out, "<");
-        spell_arguments(a, e, out);
+        spell_arguments(a, a.class_of(e), out);
         append(out, ">");
     }
 }
@@ -502,14 +497,14 @@ static bool spell_invented(SemanticAnalysis &a, SyntaxElement list,
     return false;
 }
 
-static void spell_bindings(SemanticAnalysis &a, EntityIndex tmpl,
-                           EntityIndex spec, bool &any, OwnedBuffer &out,
+static void spell_bindings(SemanticAnalysis &a, sema::Declared tmpl,
+                           sema::Declared spec, bool &any, OwnedBuffer &out,
                            SyntaxElement lambda_parameters = SyntaxElement())
 {
-    uint32_t count = a.specialization_argument_count(a.declared_of(spec));
+    uint32_t count = a.specialization_argument_count(spec);
     for (uint32_t i = 0; i < count; i++) {
         /* [impl.clang] clang leaves an unnamed template-parameter out */
-        if (!a.template_parameter_name(a.declared_of(tmpl), i))
+        if (!a.template_parameter_name(tmpl, i))
             continue;
         if (any)
             append(out, ", ");
@@ -517,8 +512,8 @@ static void spell_bindings(SemanticAnalysis &a, EntityIndex tmpl,
             append(out, " [");
         any = true;
         size_t length = 0;
-        const char *named = a.identifier_text(
-            a.template_parameter_name(a.declared_of(tmpl), i), &length);
+        const char *named =
+            a.identifier_text(a.template_parameter_name(tmpl, i), &length);
         if (length > 5 && !memcmp(named, "auto:", 5)) {
             uint32_t place = i;
             if (!lambda_parameters ||
@@ -530,11 +525,10 @@ static void spell_bindings(SemanticAnalysis &a, EntityIndex tmpl,
                                       static_cast<size_t>(n));
             }
         } else {
-            append_identifier(
-                a, a.template_parameter_name(a.declared_of(tmpl), i), out);
+            append_identifier(a, a.template_parameter_name(tmpl, i), out);
         }
         append(out, " = ");
-        uint32_t pack = a.specialization_pack(a.declared_of(spec), i);
+        uint32_t pack = a.specialization_pack(spec, i);
         if (!pack) {
             spell_argument(a, spec, i, 0, out);
             continue;
@@ -1042,7 +1036,7 @@ static bool function_prefix(SemanticAnalysis &a, EntityIndex e,
         if (x.kind == Entity::Kind::ClassType && x.instantiation &&
             a.specialized_template(e)) {
             append(out, "<");
-            spell_arguments(a, e, out);
+            spell_arguments(a, a.class_of(e), out);
             append(out, ">");
         }
         append(out, "::");
@@ -1159,8 +1153,8 @@ static bool pretty_function(SemanticAnalysis &a, sema::Function f,
     }
     bool any = false;
     for (size_t i = chain.size(); i-- > 0;)
-        spell_bindings(a, a.index_of(a.specialized_template(chain[i])),
-                       chain[i], any, out, parameters);
+        spell_bindings(a, a.specialized_template(chain[i]).value(),
+                       a.declared_of(chain[i]), any, out, parameters);
     if (any)
         append(out, "]");
     return true;
