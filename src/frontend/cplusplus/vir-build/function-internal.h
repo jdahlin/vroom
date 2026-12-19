@@ -1057,11 +1057,11 @@ class Emitter
                       Optional<const Address &> into = {}, Value vtt = {});
     /* [class.cdtor]: a constructor's or destructor's object (its `this`)
        and the VTT a base object variant was given */
-    EntityIndex structor_this;
+    Optional<sema::Declared> structor_this;
     /* a member function's this, loaded once from its slot after the parameters are
        stored, as clang's -O0 (this1 = load this.addr): every read of this is that value
        (it cannot change, [expr.prim.this]/2: a prvalue) */
-    EntityIndex this_entity;
+    Optional<sema::Declared> this_entity;
     Value this_value;
     Value vtt_parameter;
     /* [ext:clang_musttail] the objects the caller made for the parameters

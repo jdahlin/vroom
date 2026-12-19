@@ -497,7 +497,7 @@ bool Emitter::build(vir::Function *f)
     }
     auto count = arguments.size();
     if (r.variant)
-        structor_this = entity_index_in(items[0]);
+        structor_this = a.declared_or_none(entity_index_in(items[0]));
     /* SPEC-vir.md 9.3: every param first */
     if (has_result && result_argument.aggregate &&
         result_argument.passing.kind == Passing::Kind::Result)
@@ -583,11 +583,11 @@ bool Emitter::build(vir::Function *f)
             return false;
         b->store(l.place, v);
         if (with_this && i == 0)
-            this_entity = e;
+            this_entity = a.declared_or_none(e);
     }
     if (this_entity)
         for (const Local &l : locals)
-            if (l.entity == a.declared_or_none(this_entity) && !l.reference)
+            if (l.entity == this_entity && !l.reference)
                 this_value = b->load(l.place);
     /* (always_inline too is left out, as by the C front end) */
     if (r.instruments && !x.gnu_flags.has(GnuFlag::NoInstrument) &&
@@ -720,7 +720,7 @@ bool Emitter::complete_destructor(const SemanticNode &body)
         return refuse("a destructor variant without a symbol");
     Local self;
     for (const Local &l : locals)
-        if (l.entity == a.declared_or_none(structor_this))
+        if (l.entity == structor_this)
             self = l;
     pending_structor = true;
     Value first_operand_3624 = b->symbol_address(base.index);
@@ -751,7 +751,8 @@ bool Emitter::at_this(SemanticIndex n) const
     for (;;) {
         const SemanticNode &x = node(n);
         if (x.kind == SemanticNode::Kind::Entity)
-            return structor_this && x.entity_a() == structor_this;
+            return structor_this &&
+                   a.declared_or_none(x.entity_a()) == structor_this;
         if (x.kind == SemanticNode::Kind::Address)
             n = x.as<SemanticNode::Kind::Address>().operand();
         else if (x.kind == SemanticNode::Kind::Indirection)
