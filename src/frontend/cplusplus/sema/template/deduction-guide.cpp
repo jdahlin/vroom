@@ -185,8 +185,22 @@ AnalysisResult SemanticAnalysis::deduction_guide_type(SyntaxRef guide,
                                                       QualifiedType &type)
 {
     GuideParts g = guide_parts_of(guide);
+    /* [temp.deduct.guide]/1: the template-id's arguments may name the
+       parameters (decltype(f(aw))): the parameters are analysed first and
+       in scope for the template-id, then the function type is made with
+       the class as its return type */
     TypeIndex returned = 0;
-    VTRY(r, template_type(g.id, {}, false, returned));
+    {
+        QualifiedType placeholder = QualifiedType::make(
+            type_table.fundamental(FundamentalType::Void), cv_none);
+        function_cv = cv_none;
+        function_ref = RefQualifier::None;
+        function_parameters.clear();
+        VTRY(p, function(g.parameters, placeholder));
+        ScopedValue in_scope(current_scope);
+        open_parameter_scope();
+        VTRY(r, template_type(g.id, {}, false, returned));
+    }
     type = QualifiedType::make(returned, cv_none);
     function_cv = cv_none;
     function_ref = RefQualifier::None;
