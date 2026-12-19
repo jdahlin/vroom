@@ -7426,6 +7426,9 @@ class SemanticAnalysis
     void member_pointer_qualification(ExpressionMeaning &m, QualifiedType to);
     bool same_pointer_level(const struct Type &x, const struct Type &y) const;
     bool qualification_convertible(QualifiedType from, QualifiedType to) const;
+    /* [basic.type.qualifier]/3: the cv-qualifiers of t, an array's those of
+       its element */
+    Qualifiers qualifiers_through_arrays(QualifiedType t) const;
     /* [conv.fctptr]/1: whether a prvalue of type from (pointer to noexcept
        function) converts to type to (pointer to function) */
     bool noexcept_function_pair(QualifiedType a, QualifiedType b) const;

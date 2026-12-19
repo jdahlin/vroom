@@ -356,7 +356,8 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
     if (fp.kind == Type::Kind::Function && tp.kind == Type::Kind::Function)
         return of_form(Sequence::Form::Bad);
     /* ([ext:microsoft_unaligned] __unaligned may be dropped) */
-    bool cv_kept = !pointee.cv().without(target_pointee.cv() | cv_unaligned);
+    const Qualifiers pointee_cv = qualifiers_through_arrays(pointee);
+    bool cv_kept = !pointee_cv.without(target_pointee.cv() | cv_unaligned);
     /* [conv.ptr]/2: "A prvalue of type "pointer to cv T", where T is an
        object type, can be converted to a prvalue of type "pointer to cv
        void"" (then a qualification conversion) */
@@ -366,7 +367,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
             return of_form(Sequence::Form::Bad);
         s.to_void_pointer = true;
         s.qualification_after =
-            static_cast<bool>(target_pointee.cv().without(pointee.cv()));
+            static_cast<bool>(target_pointee.cv().without(pointee_cv));
         if (fp.kind == Type::Kind::ClassType)
             s.base_from = class_of(fp.entity);
         return s;

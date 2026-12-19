@@ -826,6 +826,17 @@ bool SemanticAnalysis::same_pointer_level(const struct Type &x,
            y.kind == Type::Kind::PointerToMember && x.entity == y.entity;
 }
 
+Qualifiers SemanticAnalysis::qualifiers_through_arrays(QualifiedType t) const
+{
+    Qualifiers cv = t.cv();
+    for (QualifiedType e = t;
+         type_table[e.unqualified()].kind == Type::Kind::Array;) {
+        e = type_table[e.unqualified()].operand;
+        cv |= e.cv();
+    }
+    return cv;
+}
+
 /*
  * [conv.qual]/3: "A prvalue of type T1 can be converted to type T2 if the
  * cv-combined type of T1 and T2 is T2."  The cv-combined type T3 has, at
@@ -1220,7 +1231,8 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
         if (!converts && tp.kind == Type::Kind::Fundamental &&
             tp.fundamental == FundamentalType::Void &&
             is_object_pointer(m.type) &&
-            !pointee.cv().without(target_pointee.cv() | cv_unaligned))
+            !qualifiers_through_arrays(pointee).without(target_pointee.cv() |
+                                                        cv_unaligned))
             converts = true;
         /* [diff.lex]/3: "String literals made const. ... char* p =
            "abc"; // valid in C, invalid in C++": C++03's deprecated
