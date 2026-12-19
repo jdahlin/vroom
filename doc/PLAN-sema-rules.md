@@ -640,7 +640,7 @@ integration PR, link the sketch and explain any changes to its decisions.
 
 | Step | State | Next action |
 |---|---|---|
-| I1 | Proposed | Reconcile #1476 and #1478 with main and publish the inventory. |
+| I1 | In review | Inventory in [audit/sema-infrastructure.md](audit/sema-infrastructure.md), base d6e5d49ce1, #1478 merged, #1476 closed. Not re-traced: I7-I14 rows, ADL, untyped output parameters. |
 | B3 | Design pilot | Sketch qualified lookup before changing its callers. Trace a hidden type, an ambiguous lookup and an inaccessible binding. |
 | I7–I14 | Proposed | Add the eight shared patterns to I1. Track each example under its owning clause. |
 | TY1 | Proposed | Classify the type table accesses in I1 and identify reusable views. |
