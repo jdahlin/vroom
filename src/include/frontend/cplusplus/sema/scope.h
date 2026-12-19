@@ -26,9 +26,10 @@ inline Entity &ScopeDeclaration::record() const
 {
     return writer->entity_table[index()];
 }
-inline EntityIndex Scope::bound(uint32_t name) const
+inline Optional<Declared> Scope::bound(uint32_t name) const
 {
-    return current_analysis().entity_table.find(index(), name);
+    return current_analysis().declared_or_none(
+        current_analysis().entity_table.find(index(), name));
 }
 inline Optional<Declared> Scope::find(uint32_t name, LookupFilter filter) const
 {

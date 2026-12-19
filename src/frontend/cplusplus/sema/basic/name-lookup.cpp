@@ -76,7 +76,7 @@ Optional<sema::Declared>
 SemanticAnalysis::declared_in(sema::Scope scope, uint32_t name,
                               LookupFilter filter) const
 {
-    Optional<sema::Declared> found = declared_or_none(scope.bound(name));
+    Optional<sema::Declared> found = scope.bound(name);
     /* [temp.variadic]/7: in a pack expansion's pattern analysed for one
        element, a pack's name is that element (variadic-template.cpp) */
     if (found && expanding && found->entity().kind == Entity::Kind::Pack &&
@@ -836,9 +836,9 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                    the class is a member of */
                 EntityIndex in = declared_of(e).entity().enclosing;
                 if (declared_of(e).entity().kind == Entity::Kind::ClassType &&
-                    scope_at(e).bound(name) == e)
+                    scope_at(e).bound(name) == declared_or_none(e))
                     in = e;
-                if (scope_at(in).bound(name) == e)
+                if (scope_at(in).bound(name) == declared_or_none(e))
                     e = index_of(scope_at(in).find(name, filter));
                 if (e && !r.entity)
                     r.naming_class = declared_or_none(s);
@@ -1109,7 +1109,7 @@ SemanticAnalysis::qualified_found(sema::Scope scope, uint32_t name,
         if (!e)
             return r;
         EntityIndex in = declared_of(e).entity().enclosing;
-        if (scope_at(in).bound(name) == e)
+        if (scope_at(in).bound(name) == declared_or_none(e))
             e = index_of(scope_at(in).find(name, filter));
         if (e)
             found_also(r, declared_of(e), declared_or_none(in));
@@ -1365,7 +1365,7 @@ bool SemanticAnalysis::argument_dependent_lookup(
     for (sema::Scope n : namespaces) {
         if (record_searches)
             note_search(n, name);
-        EntityIndex e = n.bound(name);
+        EntityIndex e = index_of(n.bound(name));
         if (!e && n.entity().unknown_names)
             return false;
         /* (a name analysis holds: the one the caller found already, a
@@ -1907,12 +1907,12 @@ namespace cplusplus
 
 Optional<sema::Scope> SemanticAnalysis::std_scope() const
 {
-    const EntityIndex found =
+    Optional<sema::Declared> found =
         global_scope().bound(tokens.files.identifiers.intern("std", 3) + 1);
-    if (!found || !is_namespace(declared_or_none(found)) ||
-        !scope_at(found).std_namespace())
+    if (!found || !is_namespace(found) ||
+        !scope_at(found.value()).std_namespace())
         return {};
-    return scope_at(found);
+    return scope_at(found.value());
 }
 
 } // namespace cplusplus
