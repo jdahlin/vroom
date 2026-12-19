@@ -13021,13 +13021,13 @@ struct AbiNames {
 
     /* entity e's symbol; a constructor's or destructor's variant: 1 the
        complete object's, 2 the base object's; when false, why */
-    bool symbol(EntityIndex e, common::Buffer *out, int variant,
+    bool symbol(sema::Declared e, common::Buffer *out, int variant,
                 common::Buffer *why) const;
-    bool symbol(EntityIndex e, common::Buffer *out, int variant) const;
+    bool symbol(sema::Declared e, common::Buffer *out, int variant) const;
     /* the symbol of a thread-local's wrapper or initializer function is a
        prefix and this name */
-    bool thread_wrapper_symbol(EntityIndex e, common::Buffer *out) const;
-    bool reference_temporary(EntityIndex e, uint32_t index,
+    bool thread_wrapper_symbol(sema::Declared e, common::Buffer *out) const;
+    bool reference_temporary(sema::Declared e, uint32_t index,
                              common::Buffer *out) const;
     /* type t's type_info object (0), its name string (1) or that string's
        characters (2) */
@@ -13036,7 +13036,7 @@ struct AbiNames {
     bool vtt(sema::Class c, common::Buffer *out) const;
     bool construction_vtable(sema::Class c, uint64_t offset, sema::Class base,
                              common::Buffer *out) const;
-    bool guard_variable(EntityIndex e, common::Buffer *out) const;
+    bool guard_variable(sema::Declared e, common::Buffer *out) const;
     bool thunk(sema::Function f, int variant, int64_t adjustment, int64_t vcall,
                int64_t result, common::Buffer *out) const;
     /* the virtual table of the run-time library's class NAME */

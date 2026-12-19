@@ -6,7 +6,7 @@
 
 namespace cplusplus
 {
-bool AbiNames::symbol(EntityIndex e, common::Buffer *out, int variant,
+bool AbiNames::symbol(sema::Declared e, common::Buffer *out, int variant,
                       common::Buffer *why) const
 {
     /* the Microsoft target names what its mangler covers ([msvc.function]);
@@ -21,20 +21,21 @@ bool AbiNames::symbol(EntityIndex e, common::Buffer *out, int variant,
     return itanium_symbol_name(analysis, tokens.pp, e, out, variant, why);
 }
 
-bool AbiNames::symbol(EntityIndex e, common::Buffer *out, int variant) const
+bool AbiNames::symbol(sema::Declared e, common::Buffer *out, int variant) const
 {
     OwnedBuffer why;
     return symbol(e, out, variant, why.get());
 }
 
 /* no Microsoft rule: a thread-local needs no wrapper there */
-bool AbiNames::thread_wrapper_symbol(EntityIndex e, common::Buffer *out) const
+bool AbiNames::thread_wrapper_symbol(sema::Declared e,
+                                     common::Buffer *out) const
 {
     return itanium_symbol_name(analysis, tokens.pp, e, out, 0);
 }
 
 /* no Microsoft rule */
-bool AbiNames::reference_temporary(EntityIndex e, uint32_t index,
+bool AbiNames::reference_temporary(sema::Declared e, uint32_t index,
                                    common::Buffer *out) const
 {
     return itanium_reference_temporary_name(analysis, tokens.pp, e, index, out);
@@ -68,7 +69,7 @@ bool AbiNames::construction_vtable(sema::Class c, uint64_t offset,
 }
 
 /* no Microsoft rule: ?$TSS0@ and _Init_thread_epoch */
-bool AbiNames::guard_variable(EntityIndex e, common::Buffer *out) const
+bool AbiNames::guard_variable(sema::Declared e, common::Buffer *out) const
 {
     return itanium_guard_variable_name(analysis, tokens.pp, e, out);
 }

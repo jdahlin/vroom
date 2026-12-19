@@ -1652,8 +1652,7 @@ bool CEmitter::translation_unit()
         if (!x.defined || x.instantiation) {
             OwnedBuffer probe;
             analysis.number_closures = false;
-            bool mangled =
-                abi().symbol(analysis.index_of(d.entity), probe.get(), 0);
+            bool mangled = abi().symbol(d.entity.value(), probe.get(), 0);
             analysis.number_closures = true;
             if (!mangled)
                 continue;
