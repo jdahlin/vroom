@@ -177,7 +177,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     runtime_symbol(uint32_t &slot, const char *name,
                    cc::AstQualifiedType result,
                    CheckedSpan<const cc::AstQualifiedType> parameters = {});
-    uint32_t guard_symbol(sema::Declared e, EntityIndex function,
+    uint32_t guard_symbol(sema::Declared e, sema::Function function,
                           TokenIndex at);
     bool guarded_static_symbols(sema::Declared e);
     uint32_t local_function(const char *name, size_t length);

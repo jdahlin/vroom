@@ -23,7 +23,7 @@ struct SeenBases {
     }
 };
 
-uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
+uint32_t vmi_flags(const SemanticAnalysis &analysis, sema::Base base,
                    SeenBases &seen)
 {
     const Entity &b = analysis.entity_table[base];

@@ -162,13 +162,13 @@ void CEmitter::static_destruction(sema::Declared e, TokenIndex at)
 
 /* [abi:guards]: the guard variable of local static e (in function), made
    once; 0 after a failure */
-uint32_t CEmitter::guard_symbol(sema::Declared e, EntityIndex function,
+uint32_t CEmitter::guard_symbol(sema::Declared e, sema::Function function,
                                 TokenIndex at)
 {
     bool weak_guard = analysis.entity_table[function].inline_ &&
                       analysis.entity_table[function].linkage_of_name !=
                           Entity::Linkage::Internal &&
-                      !analysis.unit_local(analysis.declared_of(function));
+                      !analysis.unit_local(function);
     OwnedBuffer guard_name;
     if (!abi().guard_variable(e, guard_name.get())) {
         fail("an entity whose symbol is not mangled", at);
@@ -228,15 +228,16 @@ uint32_t CEmitter::guard_symbol(sema::Declared e, EntityIndex function,
    goes */
 bool CEmitter::guarded_static_symbols(sema::Declared e)
 {
-    EntityIndex function = enclosing_function(e);
+    Optional<sema::Function> function =
+        analysis.function_or_none(enclosing_function(e));
     if (!function)
         return false;
     uint32_t s = symbol(e, TokenIndex());
     if (!s)
         return false;
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
-    cc::ast_builder_symbol_with_function(c, s, symbols[function]);
-    uint32_t guard = guard_symbol(e, function, TokenIndex());
+    cc::ast_builder_symbol_with_function(c, s, symbols[function.value()]);
+    uint32_t guard = guard_symbol(e, function.value(), TokenIndex());
     if (!guard)
         return false;
     cc::AstQualifiedType i64 =
