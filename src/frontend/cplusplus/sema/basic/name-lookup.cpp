@@ -381,14 +381,11 @@ SemanticAnalysis::renamed_parameter(Optional<sema::Class> s_class,
 
 /* whether some declaration of the entity is in a header the unit has
    included, or in no header of the prefix at all */
-bool SemanticAnalysis::declaration_visible(
-    Optional<sema::Declared> e_declared) const
+bool SemanticAnalysis::declaration_visible(sema::Declared declared) const
 {
-    EntityIndex e = index_of(e_declared);
-    DeclarationIndex d = declared_of(e).entity().first_declaration;
+    DeclarationIndex d = declared.entity().first_declaration;
     if (!d)
         return true;
-    const sema::Declared declared = declared_of(e);
     for (; d; d = declared.next_declaration(d)) {
         SyntaxRef node = declared.declaration_node(d);
         if (!node ||
@@ -397,7 +394,7 @@ bool SemanticAnalysis::declaration_visible(
     }
     bool redeclared_in_file = false;
     for (const Redeclaration &again : redeclarations)
-        if (index_of(again.entity) == e && !tokens.pp.hidden(again.location))
+        if (again.entity == declared && !tokens.pp.hidden(again.location))
             redeclared_in_file = true;
     return redeclared_in_file;
 }
@@ -486,7 +483,7 @@ void SemanticAnalysis::note_visibility(Optional<sema::Declared> found_declared,
         instantiation_depth || finishing || querying)
         return;
     for (sema::Declared e : overloads_of(found))
-        if (declaration_visible(declared_or_none(e))) {
+        if (declaration_visible(e)) {
             if (!in_hidden_code())
                 note_binding(declared_or_none(found), name, from);
             return;
@@ -525,7 +522,7 @@ void SemanticAnalysis::note_chosen(Optional<sema::Declared> e) const
         implicit = !instantiations.at_index(e->entity().instantiation.index())
                         .explicit_specialization;
     if (!implicit && index_of(e).index() < prefix_entities &&
-        !declaration_visible(e)) {
+        !declaration_visible(e.value())) {
         note_hidden(e);
         return;
     }
@@ -534,7 +531,8 @@ void SemanticAnalysis::note_chosen(Optional<sema::Declared> e) const
         if (Optional<sema::Declared> pattern =
                 specialized_template(index_of(e)))
             e = pattern;
-    if (index_of(e).index() < prefix_entities && !declaration_visible(e))
+    if (index_of(e).index() < prefix_entities &&
+        !declaration_visible(e.value()))
         note_hidden(e);
 }
 

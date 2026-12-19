@@ -4542,7 +4542,7 @@ class SemanticAnalysis
         SourceLocation location = 0;
     };
     OwnedArray<UsingSite> using_sites;
-    bool declaration_visible(Optional<sema::Declared> e_declared) const;
+    bool declaration_visible(sema::Declared declared) const;
     void note_hidden(Optional<sema::Declared> e) const;
     bool in_hidden_code() const;
     void note_chosen(Optional<sema::Declared> e) const;
