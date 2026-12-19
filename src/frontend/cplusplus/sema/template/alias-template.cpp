@@ -619,9 +619,10 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
                 fn = optional_scope(entity_table[index_of(fn)].enclosing);
             /* (a member alias template's lambda is the class's, which
                clang mangles S<int>::$_0: no function) */
-            EntityIndex owner = entity_table[ft.entity].enclosing;
-            if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
-                entity_table[c].enclosing = scope_at(owner);
+            sema::Scope owner = scope_at(entity_table[ft.entity].enclosing);
+            if (!owner.is_global() &&
+                entity_table[owner].kind == Entity::Kind::ClassType)
+                entity_table[c].enclosing = owner;
             else if (fn)
                 entity_table[c].enclosing = saved_scope;
         }
