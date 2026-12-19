@@ -91,10 +91,6 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
        base is virtual is not laid out: unknown) */
     Optional<sema::Class> primary_virtual =
         primary_virtual_class(g.subobject_class.value());
-    uint32_t shared = 0;
-    if (primary_virtual)
-        shared =
-            analysis.dynamic_of(primary_virtual.value())->vbase_entry_count;
     auto primary_vcalls = [&]() {
         OwnedArray<VcallEntry> entries;
         vcall_functions(primary_virtual.value(), entries);
@@ -144,13 +140,13 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
     };
     for (auto [i, entry] : enumerate(analysis.vbase_entries.run(
              sd->first_vbase_entry, sd->vbase_entry_count))) {
-        if (primary_virtual && i == shared)
+        if (primary_virtual && i == 0)
             primary_vcalls();
         sema::Class v = entry;
         out.append(static_cast<int64_t>(virtual_base_offset(t.layout, v)) -
                    static_cast<int64_t>(t.base_offset) - at);
     }
-    if (primary_virtual && shared >= sd->vbase_entry_count)
+    if (primary_virtual && sd->vbase_entry_count == 0)
         primary_vcalls();
     /* the primary table of a virtual base: in the layout's table, or the
        construction table of a virtual base */
@@ -272,11 +268,11 @@ uint32_t VtableLayout::vbase_offset_index(sema::Class k, sema::Class v) const
         index++;
     if (!d || index == d->vbase_entry_count)
         return 0;
-    /* the vcall offsets of a primary virtual base lie between its own
-       vbase offsets and those of the classes deriving from it */
+    /* the vcall offsets of a primary virtual base are nearest the address
+       point, before every vbase offset (clang's layout of M: virtual H) */
     uint32_t vcalls = 0;
     Optional<sema::Class> a = primary_virtual_class(k);
-    if (a && analysis.dynamic_of(a.value())->vbase_entry_count <= index) {
+    if (a) {
         OwnedArray<VcallEntry> entries;
         vcall_functions(a.value(), entries);
         vcalls = entries.size();
