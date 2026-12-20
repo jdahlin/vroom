@@ -723,6 +723,11 @@ DataMember Context::declare_data_member(Location at, Name name, Type type)
                                .internal = false}));
 }
 
+void Context::name_for_linkage(Declaration unnamed, Name name)
+{
+    storage.declarations[unnamed.index()].name = name;
+}
+
 void Context::declare_type_alias(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(

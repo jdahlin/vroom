@@ -109,6 +109,8 @@ class DeclarationRules
     /* [dcl.enum]/3 */
     Checked opaque_enum_declaration(OpaqueEnumDeclaration written);
     Checked using_enum_declaration(UsingEnumDeclaration written);
+    Checked named_types(SyntaxElement id, Type returns,
+                        ParameterList parameters);
     /* [dcl.fct.def.general] */
     Analysed<Function> function_definition(syntax::FunctionDefinition written);
     /* [namespace.def] */

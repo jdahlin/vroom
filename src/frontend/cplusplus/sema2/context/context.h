@@ -245,6 +245,9 @@ class Context : public Diagnostics
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope */
     void declare_type_alias(Location at, Name name, Type type);
+    /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
+       linkage */
+    void name_for_linkage(Declaration unnamed, Name name);
     /* [class.mem]/7: the class is complete at the closing } */
     void define_class(Class defined);
     /* [class.access]: a non-static data member of `c` has `access` */

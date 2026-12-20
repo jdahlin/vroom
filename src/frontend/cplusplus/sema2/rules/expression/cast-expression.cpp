@@ -62,6 +62,12 @@ ExpressionRules::enumeration_cast(Expression value, Type result)
        then to the enumeration type."; "A value of floating-point type can
        also be explicitly converted to an enumeration type." */
     if (result.is_enumeration()) {
+        /* (to a bool underlying type the conversion is [conv.bool]'s:
+           nonzero is true) */
+        if (result.fundamental_type() == FundamentalType::Bool &&
+            (from.is_integral() || from.is_enumeration() ||
+             from.is_floating_point()))
+            return Optional<ConversionKind>(ConversionKind::Boolean);
         if (from.is_integral() || from.is_enumeration())
             return Optional<ConversionKind>(ConversionKind::Integral);
         if (from.is_floating_point())

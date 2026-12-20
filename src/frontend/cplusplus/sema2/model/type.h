@@ -288,7 +288,9 @@ class Type
     constexpr bool is_scalar() const;
     /* [basic.fundamental]: which fundamental type (None: another form;
        of an enumeration, its underlying type: its values'
-       representation, [basic.fundamental]/10) */
+       representation, [basic.fundamental]/10).  A representation, not a
+       category: whether the type is fundamental is form(), whether it is
+       integral is_integral() */
     constexpr FundamentalType fundamental_type() const
     {
         return stored_.which;

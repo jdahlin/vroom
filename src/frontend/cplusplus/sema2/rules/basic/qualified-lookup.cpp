@@ -46,6 +46,28 @@ static Optional<QualifiedRegion> region_of(Declaration found)
     return none_value;
 }
 
+/* [basic.lookup.qual]/1: the unqualified lookup of a nested-name-specifier's
+   first name, which finds what may precede `::` and goes on past a
+   variable or function of the name (a local `int E` hides no enumeration
+   `E` there) */
+static Optional<Declaration> qualifier_lookup(Context &context, Name name)
+{
+    Optional<Declaration> first;
+    for (Optional<Scope> region = context.scope(); region;
+         region = region->enclosing()) {
+        auto found = region->find(name);
+        if (!found)
+            continue;
+        if (!first)
+            first = found;
+        if (found->as_namespace() || found->as_class() ||
+            found->as_enumeration() || found->as_type_alias() ||
+            found->as_template() || found->as_template_parameter())
+            return found;
+    }
+    return first;
+}
+
 Analysed<QualifiedRegion> nested_name_specifier(Context &context,
                                                 NestedNameSpecifier written)
 {
@@ -66,7 +88,7 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
            unqualified one, "only namespaces, types, and templates whose
            specializations are types" considered */
         if (!region.scope && !region.enumeration)
-            found = context.unqualified_lookup(name).first();
+            found = qualifier_lookup(context, name);
         else if (region.enumeration)
             return context.ill_formed(id, "basic.lookup.qual",
                                       "'{}' is not a class, namespace, or "

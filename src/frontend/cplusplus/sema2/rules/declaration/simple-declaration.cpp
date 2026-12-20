@@ -138,6 +138,14 @@ Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type)
     Name name = context.name(id);
     auto previous = context.scope().find(name);
     if (!previous) {
+        /* [dcl.typedef]/9: "If the typedef declaration defines an unnamed
+           class or enumeration, the first typedef-name declared by the
+           declaration to be that type is used to denote the type for
+           linkage purposes only" (and clang names it so in messages) */
+        if (auto enumeration = type.as_enumeration();
+            enumeration && enumeration->name() == Name(0) &&
+            enumeration->scope() == context.scope())
+            context.name_for_linkage(*enumeration, name);
         context.declare_type_alias(context.location(id), name, type);
         return done;
     }
@@ -270,6 +278,8 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     /* [basic.start.main]/2: main's two forms, () and (int, char **) */
     if (is_main && (!parameters.empty() || parameters.variadic()))
         return context.not_yet(id, "basic.start.main", "main's parameters");
+    if (Checked named = named_types(id, returns, parameters); !named)
+        return named.failure();
     Name name = context.name(id);
     for (Declaration previous : context.declarations_here(name)) {
         /* [basic.scope.declarative]/4: declarations of one name in one
@@ -325,6 +335,32 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     return context.declare_function(context.location(id), name, returns,
                                     meaning.parameters, is_main,
                                     constexpr_.kind, static_);
+}
+
+/* an unnamed enumeration that no typedef names for linkage, of a type
+   (through pointers) */
+static bool unnamed_enumeration(Type type)
+{
+    while (auto pointer = type.as_pointer())
+        type = pointer->pointee();
+    auto enumeration = type.as_enumeration();
+    return enumeration && enumeration->name() == Name(0);
+}
+
+/* [basic.link]/4: an unnamed enumeration has linkage only through a
+   typedef-name or an enumerator for linkage purposes; a function of one
+   that has neither clang gives internal linkage and a symbol of its own
+   (`_Z1f3$_0`, [impl.clang]): refused */
+Checked DeclarationRules::named_types(SyntaxElement id, Type returns,
+                                      ParameterList parameters)
+{
+    bool unnamed = unnamed_enumeration(returns);
+    for (Parameter parameter : parameters)
+        unnamed = unnamed || unnamed_enumeration(parameter.type);
+    if (unnamed)
+        return context.not_yet(id, "basic.link",
+                               "a function of an unnamed enumeration type");
+    return done;
 }
 
 /* clang's messages of a redeclaration whose exception specification is

@@ -196,7 +196,9 @@ Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
     Expression right = unconverted(shown.right());
     if (!useful_to_print(left) && !useful_to_print(right))
         return failed;
-    if (left.type().fundamental_type() == FundamentalType::Bool &&
+    if (left.type().is_integral() &&
+        left.type().fundamental_type() == FundamentalType::Bool &&
+        right.type().is_integral() &&
         right.type().fundamental_type() == FundamentalType::Bool)
         return failed;
     InitializationRules initialization(context);

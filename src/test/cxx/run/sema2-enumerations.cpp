@@ -5,7 +5,10 @@
    enumeration ([expr.arith.conv]/1.1), the casts of [expr.static.cast]/9,
    /10, qualified names of enumerators ([basic.lookup.qual]) and the
    enumerators a using-enum-declaration brings into a namespace, a class
-   and a block ([enum.udecl]/2); the exit
+   and a block ([enum.udecl]/2), an unnamed enumeration's typedef-name for
+   linkage ([dcl.typedef]/9), a cast to a bool-based enumeration
+   ([conv.bool]), the type traits of enumerations and a qualifier a local
+   variable does not hide ([basic.lookup.qual]/1); the exit
    status counts the results that differ from the standard's (0). */
 enum Colour { red, green = 5, blue };
 enum class Size : short { small = -2, large = 300 };
@@ -24,6 +27,17 @@ struct Basket {
     using enum Fruit;
 };
 using Alias = Size;
+typedef enum { none, some } Unnamed;
+enum class Flag : bool { off = false, on = true };
+enum Plain { plain };
+int linked(Unnamed u)
+{
+    return u;
+}
+Flag flag(int i)
+{
+    return static_cast<Flag>(i);
+}
 int differs(long long got, long long want)
 {
     return got != want;
@@ -60,7 +74,25 @@ int used()
            differs(static_cast<int>(Basket::orange), 3) +
            differs(static_cast<int>(large), 300);
 }
+int checked()
+{
+    int Fruit = 0;
+    return differs(linked(some), 1) + differs(flag(2) == Flag::on, 1) +
+           differs(flag(256) == Flag::on, 1) + differs(flag(0) == Flag::off, 1) +
+           differs(static_cast<Flag>(2) == Flag::on, 1) +
+           differs(static_cast<int>(Fruit::apple), 4) + Fruit;
+}
+int traits()
+{
+    return differs(__is_enum(Flag) + 2 * __is_scoped_enum(Flag) +
+                       4 * __is_compound(Flag) + 8 * __is_fundamental(Flag),
+                   7) +
+           differs(__is_enum(const Plain) + 2 * __is_scoped_enum(Plain) +
+                       4 * __is_compound(volatile Plain) +
+                       8 * __is_fundamental(Plain),
+                   5);
+}
 int main()
 {
-    return run(green, Size::small, 300) + used();
+    return run(green, Size::small, 300) + used() + checked() + traits();
 }

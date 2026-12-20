@@ -1031,12 +1031,21 @@ Enumeration::Enumerators Enumeration::enumerators() const
     return {home, e.first, e.count};
 }
 
+/* by its name in the scope its enumerators are declared in: the
+   enumeration's own (scoped) or the one it is in (unscoped), where the
+   name may be another's */
 Optional<Enumerator> Enumeration::enumerator(Name name) const
 {
-    for (Enumerator e : enumerators())
-        if (e.name() == name)
-            return e;
-    return none_value;
+    Scope declared_in = members();
+    if (!is_scoped())
+        declared_in = scope();
+    auto found = declared_in.find(name);
+    if (!found)
+        return none_value;
+    auto e = found->as_enumerator();
+    if (!e || !(e->enumeration() == *this))
+        return none_value;
+    return e;
 }
 
 Enumerator Enumeration::Enumerators::Iterator::operator*() const
