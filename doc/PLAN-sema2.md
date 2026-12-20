@@ -645,6 +645,10 @@ operator), -Wunused-value and -Wunused-comparison.  Not yet: pointer
 operands of +, - and comparisons, floating-point operands, &&, ||, ?:,
 assignments.  `vtest sema2`: 21,470 -> 21,263 refusals, 7 agree, 0 wrong.
 `vtest sema2-model` at N = 8000: 1,720, 5,558, 3,322, 3,614, 6,189, 8,209.
+[ext:gnu_int128]: `__int128`, `signed __int128` and `unsigned __int128`
+are types (a row each in Table 14's keys, mangled `n` and `o`); a constant
+of them that fits 64 bits folds, an operation on one does not yet, and
+their objects are not lowered (VIR's builder has no 128-bit scalar).
 
 ## Open questions
 

@@ -1,0 +1,1 @@
+sema2-int128.cpp:8:26: error: -fsema2 does not analyse an operation on a type of more than 64 bits yet [expr.const]

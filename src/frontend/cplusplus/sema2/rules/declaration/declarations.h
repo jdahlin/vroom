@@ -32,6 +32,8 @@ class SimpleTypeKeywords
   public:
     /* false: a keyword no row of Table 14 has */
     bool add(StandardKeyword keyword);
+    /* [ext:gnu_int128]: the keyword __int128 */
+    bool add_int128();
     /* Table 14: the type of the row the keywords are, if one is */
     Optional<FundamentalType> type() const;
 

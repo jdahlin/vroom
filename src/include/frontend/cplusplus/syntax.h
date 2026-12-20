@@ -358,6 +358,15 @@ class SyntaxElement : public SyntaxRef
         return syntax_ambient->p.keyword_of(
             syntax_ambient->tokens[TokenIndex{c.index()}]);
     }
+    /* the extension keyword this child is ([ext:...]): none for a node or
+       another token */
+    ExtensionKeyword extension_keyword() const
+    {
+        if (!c.is_token())
+            return ExtensionKeyword::None;
+        return syntax_ambient->p.extension_keyword_of(
+            syntax_ambient->tokens[TokenIndex{c.index()}]);
+    }
     bool is_identifier() const
     {
         return c.is_token() &&

@@ -722,6 +722,12 @@ Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
 {
     Optional<Scalar> from = scalar_of(e.operand().type());
     Optional<Scalar> to = scalar_of(e.type());
+    /* a constant of a type with no scalar (__int128) converted to one
+       that has: its value */
+    if (!from && to) {
+        if (auto known = constant(e))
+            return b.integer(codegen::gen::scalar_type(*to), *known);
+    }
     if (!from || !to) {
         refuse(e.where(), "conv", "lowering a conversion of this type");
         return b.integer(vir::Type::I32, 0);

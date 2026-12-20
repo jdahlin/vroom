@@ -127,7 +127,10 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         if (specifier.is(StandardKeyword::Auto))
             return context.not_yet(specifier, "dcl.spec.auto",
                                    "a placeholder type");
-        if (!keywords.add(specifier.keyword()))
+        bool added = keywords.add(specifier.keyword());
+        if (specifier.extension_keyword() == ExtensionKeyword::Int128)
+            added = keywords.add_int128();
+        if (!added)
             return context.not_yet(specifier, "dcl.type.simple",
                                    "this type-specifier");
         /* [dcl.type]/2: "at most one defining-type-specifier", but for the
@@ -203,7 +206,9 @@ static constexpr std::array table_14_keywords{
     StandardKeyword::WcharT,  StandardKeyword::Float,
     StandardKeyword::Double,  StandardKeyword::Void,
 };
-static_assert(2 * table_14_keywords.size() <= 32);
+static_assert(2 * table_14_keywords.size() <= 30);
+/* [ext:gnu_int128]: the field of __int128, after the table's keywords */
+static constexpr uint32_t int128_field = 2 * table_14_keywords.size();
 
 /* the field of a keyword in a key; 32 (no field: a shift by it is no
    constant expression) for a keyword not among them */
@@ -280,6 +285,12 @@ static constexpr std::array table_14{
     row(FundamentalType::Double, {Kw::Double}),
     row(FundamentalType::LongDouble, {Kw::Long, Kw::Double}),
     row(FundamentalType::Void, {Kw::Void}),
+    /* [ext:gnu_int128]: __int128, signed __int128 and unsigned __int128 */
+    Table14Row{.key = 1u << int128_field, .type = FundamentalType::Int128},
+    Table14Row{.key = key_of({Kw::Signed}) + (1u << int128_field),
+               .type = FundamentalType::Int128},
+    Table14Row{.key = key_of({Kw::Unsigned}) + (1u << int128_field),
+               .type = FundamentalType::UnsignedInt128},
 };
 
 /* the index of the row of key, table_14.size() for none */
@@ -314,6 +325,13 @@ bool SimpleTypeKeywords::add(StandardKeyword keyword)
     /* (a field saturates: three of a keyword are no row) */
     if (((key >> field) & 3) < 3)
         key += 1u << field;
+    return true;
+}
+
+bool SimpleTypeKeywords::add_int128()
+{
+    if (((key >> int128_field) & 3) < 3)
+        key += 1u << int128_field;
     return true;
 }
 

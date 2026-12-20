@@ -593,7 +593,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
             return Optional<uint64_t>(value.value);
         if (value.fault == OperationFault::NotModelled)
             return refuse(report, prvalue.where(), "expr.const",
-                          "a constant of more than 64 bits");
+                          "an operation on a type of more than 64 bits");
         if (report == Report::Notes)
             note_fault(prvalue, value, 0);
         return Optional<uint64_t>();
@@ -615,7 +615,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
             return Optional<uint64_t>(value.value);
         if (value.fault == OperationFault::NotModelled)
             return refuse(report, prvalue.where(), "expr.const",
-                          "a constant of more than 64 bits");
+                          "an operation on a type of more than 64 bits");
         if (report == Report::Notes)
             note_fault(prvalue, value, **right);
         return Optional<uint64_t>();

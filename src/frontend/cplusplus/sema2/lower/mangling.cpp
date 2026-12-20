@@ -307,6 +307,11 @@ static itanium::Builtin builtin(FundamentalType which)
         return itanium::Builtin::LongLongInt;
     case FundamentalType::UnsignedLongLongInt:
         return itanium::Builtin::UnsignedLongLongInt;
+    /* [ext:gnu_int128] */
+    case FundamentalType::Int128:
+        return itanium::Builtin::Int128;
+    case FundamentalType::UnsignedInt128:
+        return itanium::Builtin::UnsignedInt128;
     case FundamentalType::Float:
         return itanium::Builtin::Float;
     case FundamentalType::Double:
