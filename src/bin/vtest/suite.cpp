@@ -1034,7 +1034,7 @@ int suite_main(int argc, char **argv)
             break;
         }
         case Opt::CaseTimeout:
-            o.case_deadline_milliseconds = atoi(value);
+            o.case_deadline_milliseconds = std::max(0, atoi(value));
             break;
         case Opt::Timeout:
             o.timeout_milliseconds = atoi(value);

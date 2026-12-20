@@ -302,7 +302,7 @@ struct Options {
     int jobs = 0;
     int timeout_milliseconds = 20000;
     int case_deadline_milliseconds =
-        120000; /* --case-timeout: a check case judged in a forked worker is killed after this (TIMEOUT) */
+        -1; /* --case-timeout overrides the test marker, 0 disables */
     bool why = false, list = false, bless = false, keep = false, quiet = false;
     bool by_std =
         false; /* --by-std: cxx-sema's verdicts per -std, as a table */

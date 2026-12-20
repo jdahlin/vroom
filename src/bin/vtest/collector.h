@@ -142,11 +142,12 @@ class Test
     Test &directory(
         const char *
             path); /* the case runs in this directory (default: the source's) */
-    Test &xfail(const char *item);   /* a known failure: the TODO.md item */
-    Test &timeout(int milliseconds); /* the case's limit */
-    Test &output_free();             /* only the exit status is checked */
-    Test &link_only();               /* built and linked, not run */
-    Test &compile_only();            /* compiled, not linked or run */
+    Test &xfail(const char *item); /* a known failure: the TODO.md item */
+    Test &
+    timeout(int milliseconds); /* program or forked judge, per expanded case */
+    Test &output_free();       /* only the exit status is checked */
+    Test &link_only();         /* built and linked, not run */
+    Test &compile_only();      /* compiled, not linked or run */
     Test &
     needs_process(); /* linked for the system's loader, run in a process of its own */
     Test &stdin_text(const char *text); /* what the program reads */

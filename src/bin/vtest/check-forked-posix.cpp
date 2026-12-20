@@ -75,7 +75,7 @@ void child_finish(Pool *pool, const Child &child, int status)
     if (child.killed) {
         result =
             text_format("the case ran past %d ms and its process was killed",
-                        pool->deadline_milliseconds);
+                        pool->deadline_milliseconds(child.slot));
         pool->verdicts[child.slot].outcome = "TIMEOUT";
     } else if (WIFSIGNALED(status)) {
         result = text_format("crashed: signal %d", WTERMSIG(status));
@@ -127,14 +127,15 @@ void run_isolated(Pool *pool, int width)
             break;
         if (done == 0) {
             /* nothing has ended: kill what ran past its deadline, then wait a little */
-            if (pool->deadline_milliseconds > 0)
-                for (int i = 0; i < running.n; i++)
-                    if (!running[i].killed &&
-                        monotonic_ns() - running[i].started_ns >
-                            int64_t{pool->deadline_milliseconds} * 1000000) {
-                        running[i].killed = true;
-                        kill(running[i].pid, SIGKILL);
-                    }
+            int64_t now = monotonic_ns();
+            for (Child &child : running) {
+                int limit = pool->deadline_milliseconds(child.slot);
+                if (!child.killed && limit > 0 &&
+                    now - child.started_ns > int64_t{limit} * 1000000) {
+                    child.killed = true;
+                    kill(child.pid, SIGKILL);
+                }
+            }
             usleep(2000);
             continue;
         }
@@ -452,17 +453,22 @@ void run_forked(Pool *pool, int width)
         pid_t done = waitpid(-1, &status, WNOHANG);
         if (done == 0) {
             /* nothing has ended: a case past its deadline is killed, here, where a hung worker cannot stop the check */
-            if (pool->deadline_milliseconds > 0) {
+            if (pool->deadline_override != 0) {
                 int64_t now = monotonic_ns();
                 for (int i = 0; i < width; i++) {
                     Worker &w = workers[static_cast<size_t>(i)];
                     int64_t began =
                         shared->started_ns[static_cast<size_t>(i)].load(
                             std::memory_order_acquire);
-                    if (w.alive && !timed_out[static_cast<size_t>(i)] &&
-                        began &&
-                        now - began >
-                            int64_t{pool->deadline_milliseconds} * 1000000) {
+                    if (!w.alive || timed_out[static_cast<size_t>(i)] || !began)
+                        continue;
+                    int slot =
+                        shared->current_slot[static_cast<size_t>(i)].load(
+                            std::memory_order_acquire);
+                    if (slot < 0)
+                        continue;
+                    int limit = pool->deadline_milliseconds(slot);
+                    if (now - began > int64_t{limit} * 1000000) {
                         /* the worker may have finished that case and begun another since: the kill is for this one */
                         if (shared->started_ns[static_cast<size_t>(i)].load(
                                 std::memory_order_acquire) != began)
@@ -504,7 +510,7 @@ void run_forked(Pool *pool, int width)
                     if (timed_out[static_cast<size_t>(i)]) {
                         pool->verdicts[slot].why = text_format(
                             "the case ran past %d ms and its worker was killed",
-                            pool->deadline_milliseconds);
+                            pool->deadline_milliseconds(slot));
                         pool->verdicts[slot].outcome = "TIMEOUT";
                     } else if (WIFSIGNALED(status)) {
                         pool->verdicts[slot].why =

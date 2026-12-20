@@ -1,62 +1,73 @@
-/*
- * The probe-outcomes suite: the cases of tests/outcomes.tsv, each doing what its BEHAVIOUR column says (pass, fail,
- * a fault, an abort, an exit status).  Not run by `vtest`: the s1-acceptance suite runs it as a child.
- */
+/* Each probe runs its C main in a worker so signals, exit and hangs reach the supervisor. */
 #include "check.h"
+#include "collect.h"
 #include "collector.h"
-#include <signal.h>
+#include "outcome-probes.h"
+#include <array>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
-#include <string.h>
 
 namespace vtest_suite
 {
 
-namespace
-{
+#include "vtest-probes.inc"
 
-Array<char *> behaviours;
-
-char *judge(void *, const Instance &instance)
+const char *collect_outcome_probes(const Host &host,
+                                   Array<OutcomeProbe> &probes)
 {
-    int index = instance.index;
-    const char *what = behaviours[index];
-    if (!strcmp(what, "fail"))
-        return text_dup("fails on purpose");
-    if (!strcmp(what, "segv"))
-        raise(SIGSEGV);
-    if (!strcmp(what, "abort"))
-        abort();
-    if (!strcmp(what, "hang"))
-        for (;;)
-            pause();
-    if (!strcmp(what, "exit3"))
-        exit(3);
+    for (const OutcomeProbe &compiled : compiled_probes) {
+        OutcomeProbe &probe = probes.add();
+        probe = compiled;
+        char *path = text_format("%s/src/test/vtest-outcomes/%s",
+                                 host.source_root, probe.file);
+        size_t length = 0;
+        char *source = file_text(path, &length);
+        if (!source)
+            return text_format("cannot read %s", path);
+        probe.expected = directive_text(source, "vtest-outcome");
+        if (!probe.expected || !*probe.expected)
+            return text_format("%s: missing vtest-outcome", path);
+        if (char *value = directive_text(source, "vtest-timeout-ms")) {
+            char *end = nullptr;
+            errno = 0;
+            long ms = strtol(value, &end, 10);
+            if (errno || *end || ms <= 0 || ms > INT_MAX)
+                return text_format("%s: invalid vtest-timeout-ms: %s", path,
+                                   value);
+            probe.timeout_ms = static_cast<int>(ms);
+        }
+        free(source);
+    }
     return nullptr;
 }
 
-int run_suite(const Host &h, const Options &o)
+namespace
 {
-    size_t length = 0;
-    char *text = file_text(
-        text_format("%s/src/bin/vtest/tests/outcomes.tsv", h.source_root),
-        &length);
-    if (!text) {
-        fprintf(stderr, "probe-outcomes: no tests/outcomes.tsv\n");
+
+char *judge(void *data, const Instance &instance)
+{
+    auto &probes = *static_cast<Array<OutcomeProbe> *>(data);
+    if (probes[instance.index].run())
+        return text_dup("fails on purpose");
+    return nullptr;
+}
+
+int run_suite(const Host &host, const Options &o)
+{
+    Array<OutcomeProbe> probes;
+    if (const char *error = collect_outcome_probes(host, probes)) {
+        fprintf(stderr, "probe-outcomes: %s\n", error);
         return 2;
     }
     Collector collector;
-    for (char *line = strtok(text, "\n"); line; line = strtok(nullptr, "\n")) {
-        if (*line == '#')
-            continue;
-        char *copy = text_dup(line);
-        char *id = strsep(&copy, "\t");
-        char *what = strsep(&copy, "\t");
-        collector.test(id);
-        behaviours.add() = what;
+    for (const OutcomeProbe &probe : probes) {
+        Test &test = collector.test(probe.id);
+        if (probe.timeout_ms)
+            test.timeout(probe.timeout_ms);
     }
-    return collector_run("probe-outcomes", collector, judge, nullptr, o, true);
+    return collector_run("probe-outcomes", collector, judge, &probes, o, true);
 }
 
 Suite probe_suite = {.name = "probe-outcomes",

@@ -52,9 +52,19 @@ attachment files); outcomes CRASH, ERROR and TIMEOUT with incident links;
 `vtest --report DIR --junit-xml FILE`; archives of every `vtest_suite` uploaded by the x86
 jobs; expected and actual bytes of an output mismatch kept as files.
 
-Also built: start records with the worker that took a case; a hard deadline for check cases in forked
-workers (`--case-timeout MS`, default 120 s: the worker is killed, the case is TIMEOUT, a fresh worker goes
-on); a recording policy for restricted inputs (`work/spec` bytes never enter the archive, an omission reason
+Start records identify the worker that took each case. On POSIX, vtest enforces a hard deadline for check cases in forked
+workers. Mark a test with `collector.test("name").timeout(2000)` to give
+each expanded case 2000 ms. Unmarked cases have 120 s. An explicit
+`--case-timeout MS` overrides both limits (0 disables them). The parent
+kills a timed-out worker, records TIMEOUT with the effective limit and
+continues with a fresh worker. This also applies to isolated processes.
+Each C file in `src/test/vtest-outcomes/` declares its expected result
+with a comment such as `/* vtest-outcome: TIMEOUT */`. Only the hang
+probe adds `/* vtest-timeout-ms: 2000 */`. The numeric filename prefix
+sets fail-fast order. The worker calls the compiled C entry point
+directly and reads the directives from source at collection time.
+
+Also built are a recording policy for restricted inputs (`work/spec` bytes never enter the archive, an omission reason
 does); `vtest --report DIR --summary FILE` (Markdown job summary and `::error` annotations, appended to
 `GITHUB_STEP_SUMMARY` by the x86 jobs); `vtest --prune PARENT`; `vtest --rerun DIR --case ID --root NEW` for a moved checkout, and a
 refusal to rerun with another vtest build; the catalogue has pass, fail, SIGSEGV, abort, exit status and hang
@@ -391,7 +401,7 @@ compare totals against known outcomes and executable lines.
 ### S1 acceptance
 
 Extend `vtest-self` through its existing CTest entry with a permanent child
-catalogue under `src/bin/vtest/tests/`. Reuse `src/test/vtest/{bad,segv,hang}.c`
+catalogue under `src/test/vtest-outcomes/`. Reuse `src/test/vtest/{bad,segv,hang}.c`
 for compile failure, program crash and timeout. Give every outcome a case.
 Include state leakage, two failures released from a barrier, wrong output,
 wrong-stage XFAIL, XPASS, blocked setup, fail-fast and corrupt archives.

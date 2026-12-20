@@ -1,12 +1,13 @@
 /*
  * The s1-acceptance suite (doc/SEP-3.md, "S1 acceptance"): the real vtest as a child runs the probe-outcomes
  * catalogue at -j 1 and -j 6 under two order seeds, uncached, and the archive, `vtest show` and the JUnit report
- * are checked against tests/outcomes.tsv, whose expected outcomes were written down apart from the runner:
+ * are checked against the expected outcomes declared alongside the probes in src/test/vtest-outcomes/:
  * one outcome per selected ID, the exit status, the counts.  Worker numbers, arrival order and times are ignored.
  */
 #include "check.h"
 #include "collector.h"
 #include "run-record.h"
+#include "outcome-probes.h"
 #include <algorithm>
 #include <array>
 #include <unistd.h>
@@ -22,10 +23,11 @@ namespace vtest_suite
 namespace
 {
 
-/* the fixture: the checkout, the shared work directory and the outcome table the catalogue run is judged against */
+/* the fixture: the checkout and the shared work directory */
 struct Context {
     const Host *host = nullptr;
-    Array<char *> ids, expected;
+    Array<OutcomeProbe> probes;
+    const char *hang_detail = nullptr;
 };
 
 Host suite_host;
@@ -41,20 +43,13 @@ const char *workspace_up(FixtureFrame &, Context &c)
             0777) &&
         errno != EEXIST)
         return "cannot make build/vtest-s1-acceptance";
-    size_t length = 0;
-    char *text = file_text(text_format("%s/src/bin/vtest/tests/outcomes.tsv",
-                                       suite_host.source_root),
-                           &length);
-    if (!text)
-        return "no tests/outcomes.tsv";
-    for (char *line = strtok(text, "\n"); line; line = strtok(nullptr, "\n")) {
-        if (*line == '#')
-            continue;
-        char *copy = text_dup(line);
-        c.ids.add() = strsep(&copy, "\t");
-        strsep(&copy, "\t");
-        c.expected.add() = copy;
-    }
+    if (const char *error = collect_outcome_probes(suite_host, c.probes))
+        return error;
+    for (const OutcomeProbe &probe : c.probes)
+        if (!strcmp(probe.id, "hang-1") && probe.timeout_ms)
+            c.hang_detail = text_format("ran past %d ms", probe.timeout_ms);
+    if (!c.hang_detail)
+        return "hang-1 needs a vtest-timeout-ms directive";
     return nullptr;
 }
 
@@ -135,10 +130,8 @@ char *judge_matrix_suite(Context *c, const char *suite)
         char *dir = text_format("%s/build/vtest-s1-acceptance/matrix-%s-%d",
                                 c->host->source_root, suite, run);
         shell(text_format("rm -rf '%s'", dir));
-        /* (a case timeout far above any case's time: the runs compare
-           outcomes, and a loaded machine must not turn one into TIMEOUT) */
         shell(text_format("cd '%s' && '%s' %s -j %d "
-                          "--case-timeout 20000 --order seed:%d "
+                          "--order seed:%d "
                           "--record '%s' -d '%s/work' >/dev/null 2>&1",
                           c->host->source_root, self, suite, 1 + 5 * (run % 2),
                           1 + run / 2, dir, dir));
@@ -337,7 +330,7 @@ char *judge_named_runs(Context *c)
 }
 
 /* terminal progress: dots, one symbol per outcome (a failure ends the line, its block follows), -v one line per case, a
-   mode that is not built is refused, and none of it changes the archive */
+   mode that is not built is refused. The verbose run overrides hang-1's timeout marker. */
 char *judge_progress(Context *c)
 {
     char *self = realpath("/proc/self/exe", nullptr);
@@ -346,12 +339,12 @@ char *judge_progress(Context *c)
     char *base =
         text_format("%s/build/vtest-s1-acceptance", c->host->source_root);
     shell(text_format("cd '%s' && '%s' probe-outcomes -d "
-                      "'%s/progress-build' --progress=dots --case-timeout 2000 "
+                      "'%s/progress-build' --progress=dots "
                       "--order canonical --record '%s/progress-a' > "
                       "'%s/progress-dots.txt' 2>&1",
                       c->host->source_root, self, base, base, base));
     shell(text_format("cd '%s' && '%s' probe-outcomes -d "
-                      "'%s/progress-build' -v --case-timeout 2000 "
+                      "'%s/progress-build' -v --case-timeout 1500 "
                       "--order canonical --record '%s/progress-b' > "
                       "'%s/progress-verbose.txt' 2>&1",
                       c->host->source_root, self, base, base, base));
@@ -361,11 +354,13 @@ char *judge_progress(Context *c)
         file_text(text_format("%s/progress-verbose.txt", base), &length);
     if (!dots || !strstr(dots, "...F\nFAIL fail-1") ||
         !strstr(dots, "\nC\nFAIL crash-segv") ||
-        !strstr(dots, "\nE\nFAIL exit-3") || !strstr(dots, "\nT\nFAIL hang-1"))
+        !strstr(dots, "\nE\nFAIL exit-3") ||
+        !strstr(dots, "\nT\nFAIL hang-1") || !strstr(dots, c->hang_detail))
         return text_format("dots output: %s", text_or_empty(dots));
     if (!verbose || !strstr(verbose, "PASS        pass-1") ||
         !strstr(verbose, "CRASH       crash-segv") ||
-        !strstr(verbose, "TIMEOUT     hang-1"))
+        !strstr(verbose, "TIMEOUT     hang-1") ||
+        !strstr(verbose, "ran past 1500 ms"))
         return text_format("-v output: %s", text_or_empty(verbose));
     RunSummary a, b;
     if (!run_record_read(text_format("%s/progress-a", base), &a) ||
@@ -438,12 +433,13 @@ char *judge_compiler_modes(Context *c)
                     c->host->source_root);
     shell(text_format("cd '%s' && timeout 60 '%s' probe-outcomes -d "
                       "'%s/build/vtest-s1-acceptance/isolated-build' "
-                      "--compiler process --case-timeout 2000 > '%s' 2>&1",
+                      "--compiler process > '%s' 2>&1",
                       c->host->source_root, self, c->host->source_root,
                       outcomes));
     size_t outcomes_length = 0;
     char *outcomes_text = file_text(outcomes, &outcomes_length);
-    if (!outcomes_text || !strstr(outcomes_text, "3 passed, 6 failed"))
+    if (!outcomes_text || !strstr(outcomes_text, "3 passed, 6 failed") ||
+        !strstr(outcomes_text, c->hang_detail))
         return text_format("probe-outcomes --compiler process: %s",
                            text_or_empty(outcomes_text));
     if (shell(text_format(
@@ -491,7 +487,7 @@ char *judge_selection(Context *c)
     }
     shell(text_format("cd '%s' && '%s' probe-outcomes -d "
                       "'%s/build/vtest-s1-acceptance/selection-build' -k "
-                      "'pass-1 or fail-2' --case-timeout 2000 "
+                      "'pass-1 or fail-2' "
                       "> '%s' 2>&1",
                       c->host->source_root, self, c->host->source_root, list));
     size_t length = 0;
@@ -513,14 +509,13 @@ char *judge_failed_and_order(Context *c)
         text_format("%s/build/vtest-s1-acceptance", c->host->source_root);
     char *cwd = text_format("%s/failed-cwd", base);
     shell(text_format("rm -rf '%s' && mkdir -p '%s'", cwd, cwd));
-    const char *common = "--case-timeout 2000";
     shell(text_format("cd '%s' && '%s' probe-outcomes -d '%s/failed-out' "
-                      "%s >/dev/null 2>&1",
-                      cwd, self, base, common));
+                      ">/dev/null 2>&1",
+                      cwd, self, base));
     char *again = text_format("%s/failed-again.txt", base);
     shell(text_format("cd '%s' && '%s' probe-outcomes -d '%s/failed-out' "
-                      "%s --failed > '%s' 2>&1",
-                      cwd, self, base, common, again));
+                      "--failed > '%s' 2>&1",
+                      cwd, self, base, again));
     size_t length = 0;
     char *text = file_text(again, &length);
     if (!text || !strstr(text, "0 passed, 6 failed"))
@@ -532,9 +527,9 @@ char *judge_failed_and_order(Context *c)
         char *dir = text_format("%s/order-%zu", base, k);
         shell(text_format("rm -rf '%s'", dir));
         shell(text_format("cd '%s' && '%s' probe-outcomes -d "
-                          "'%s/failed-out' %s --order seed:%d --record '%s' "
+                          "'%s/failed-out' --order seed:%d --record '%s' "
                           ">/dev/null 2>&1",
-                          cwd, self, base, common, seeds[k], dir));
+                          cwd, self, base, seeds[k], dir));
         RunSummary s;
         if (!run_record_read(dir, &s))
             return text_format("order run %zu has no archive", k);
@@ -560,8 +555,7 @@ char *judge_crash_frames(Context *c)
                              c->host->source_root);
     char *shown = text_format("%s.txt", base);
     shell(text_format(
-        "rm -rf '%s' && cd '%s' && '%s' probe-outcomes --case-timeout "
-        "2000 -d "
+        "rm -rf '%s' && cd '%s' && '%s' probe-outcomes -d "
         "'%s/build' --record '%s' "
         ">/dev/null 2>&1; '%s' --show '%s' --case crash-segv > '%s' 2>&1",
         base, c->host->source_root, self, base, base, self, base, shown));
@@ -933,29 +927,29 @@ char *judge_fail_fast(Context *c)
     char *dir = text_format("%s/build/vtest-s1-acceptance/fail-fast",
                             c->host->source_root);
     shell(text_format("rm -rf '%s'", dir));
-    int status = shell(text_format(
-        "cd '%s' && '%s' probe-outcomes -j 1 -x --case-timeout 2000 "
-        "--order canonical --record '%s' >/dev/null 2>&1",
-        c->host->source_root, self, dir));
+    int status =
+        shell(text_format("cd '%s' && '%s' probe-outcomes -j 1 -x "
+                          "--order canonical --record '%s' >/dev/null 2>&1",
+                          c->host->source_root, self, dir));
     if (status != 1)
         return text_format("the child exited with %d, expected 1", status);
     RunSummary s;
     if (!run_record_read(dir, &s) || !s.complete)
         return text_format("the archive: %s", text_or_empty(s.problem));
-    if (s.results_list.n != c->ids.n)
+    if (s.results_list.n != c->probes.n)
         return text_format("%d outcomes for %d cases", s.results_list.n,
-                           c->ids.n);
+                           c->probes.n);
     /* pass-1..3 PASS, fail-1 FAIL, then NOT-RUN: the table's first failure is the fourth row */
-    for (int i = 0; i < c->ids.n; i++) {
+    for (int i = 0; i < c->probes.n; i++) {
         const char *want = "NOT-RUN";
         if (i < 3)
             want = "PASS";
         else if (i == 3)
             want = "FAIL";
         for (int k = 0; k < s.results_list.n; k++)
-            if (!strcmp(s.results_list[k].id, c->ids[i]) &&
+            if (!strcmp(s.results_list[k].id, c->probes[i].id) &&
                 strcmp(s.results_list[k].outcome, want))
-                return text_format("%s: %s, expected %s", c->ids[i],
+                return text_format("%s: %s, expected %s", c->probes[i].id,
                                    s.results_list[k].outcome, want);
     }
     return nullptr;
@@ -1012,11 +1006,11 @@ char *judge(void *, const Instance &instance)
     char *dir = text_format("%s/build/vtest-s1-acceptance/run-%d",
                             c->host->source_root, index);
     shell(text_format("rm -rf '%s'", dir));
-    int status = shell(text_format(
-        "cd '%s' && '%s' probe-outcomes -j %d --case-timeout 2000 --order "
-        "seed:%d --record '%s' "
-        ">/dev/null 2>&1",
-        c->host->source_root, self, jobs, seed, dir));
+    int status =
+        shell(text_format("cd '%s' && '%s' probe-outcomes -j %d --order "
+                          "seed:%d --record '%s' "
+                          ">/dev/null 2>&1",
+                          c->host->source_root, self, jobs, seed, dir));
     if (status != 1)
         return text_format("the child exited with %d, expected 1", status);
     RunSummary s;
@@ -1025,25 +1019,26 @@ char *judge(void *, const Instance &instance)
     if (!s.complete)
         return text_format("the archive is incomplete: %s",
                            text_or_empty(s.problem));
-    if (s.results_list.n != c->ids.n)
+    if (s.results_list.n != c->probes.n)
         return text_format("%d outcomes for %d cases", s.results_list.n,
-                           c->ids.n);
-    for (int i = 0; i < c->ids.n; i++) {
+                           c->probes.n);
+    for (const OutcomeProbe &probe : c->probes) {
         int found = 0;
         for (int k = 0; k < s.results_list.n; k++) {
-            if (strcmp(s.results_list[k].id, c->ids[i]))
+            if (strcmp(s.results_list[k].id, probe.id))
                 continue;
             found++;
-            if (strcmp(s.results_list[k].outcome, c->expected[i]))
-                return text_format("%s: %s, expected %s", c->ids[i],
-                                   s.results_list[k].outcome, c->expected[i]);
+            if (strcmp(s.results_list[k].outcome, probe.expected))
+                return text_format("%s: %s, expected %s", probe.id,
+                                   s.results_list[k].outcome, probe.expected);
         }
         if (found != 1)
-            return text_format("%s has %d outcomes", c->ids[i], found);
+            return text_format("%s has %d outcomes", probe.id, found);
     }
     /* every case that ran has a start record (the -x run's NOT-RUN cases have none) */
-    if (s.starts != c->ids.n)
-        return text_format("%d start records for %d cases", s.starts, c->ids.n);
+    if (s.starts != c->probes.n)
+        return text_format("%d start records for %d cases", s.starts,
+                           c->probes.n);
     /* each crash or error is explained by an incident record */
     int linked = 0;
     for (int k = 0; k < s.results_list.n; k++)
