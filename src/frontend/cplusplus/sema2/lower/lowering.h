@@ -63,6 +63,10 @@ class Lowering
     Table<DeclarationIndex, Optional<codegen::gen::Value>> locals;
     /* of the compound assignment being lowered, E1's value ([expr.ass]/6) */
     Optional<codegen::gen::Value> assigned_value;
+    /* of the assignment being lowered, its right operand, emitted first,
+       and its value ([expr.ass]/1) */
+    Optional<ExpressionIndex> assigned_operand;
+    Optional<codegen::gen::Value> operand_value;
     /* [ext:clang_vla] the stack as it was before the innermost block's
        first variable length array, given back where the block ends */
     Optional<codegen::gen::Value> block_stack;

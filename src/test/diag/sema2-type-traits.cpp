@@ -33,3 +33,12 @@ static_assert(((N + 1)) * 2 == 3);
 static_assert(((N == 3)));
 static_assert(((N)) == 3);
 static_assert((false));
+/* each trait's completeness: an array's element for most class
+   properties, but none for an unbounded array's destructibility, and
+   the type itself for empty, aggregate, polymorphic, abstract, final */
+struct Later;
+bool trivial_elements = __is_trivial(Later[2]);
+bool destructible_elements = __is_destructible(Later[2]);
+bool empty_itself = __is_empty(const Later);
+bool destructible_written = __is_destructible(const Later[2][3]);
+bool pod_elements = __is_pod(const Later[2][3]);

@@ -26,24 +26,14 @@ namespace cplusplus::sema2
    noexcept(true)." */
 Analysed<bool> DeclarationRules::noexcept_specifier(SyntaxElement written)
 {
-    std::array<SyntaxElement, 4> parts{};
-    uint32_t count = 0;
-    for (SyntaxElement e : written.elements()) {
-        if (count == parts.size())
-            return context.not_yet(written, "except.spec",
-                                   "this noexcept-specifier");
-        parts[count++] = e;
-    }
-    if (count == 1 && parts[0].keyword() == StandardKeyword::Noexcept)
-        return true;
-    /* [diff.cpp17.except]/1: throw ( ), which the parser keeps as a
-       noexcept-specifier, is noexcept(true) [impl.clang] */
-    if (count == 3 && parts[0].keyword() == StandardKeyword::Throw)
-        return true;
-    if (count != 4 || parts[0].keyword() != StandardKeyword::Noexcept)
+    if (!syntax::is_noexcept_specifier(written))
         return context.not_yet(written, "except.spec",
                                "a dynamic-exception-specification");
-    SyntaxElement argument = parts[2];
+    /* (noexcept alone; [diff.cpp17.except]/1: throw ( ), which clang still
+       takes as noexcept(true) [impl.clang]) */
+    SyntaxElement argument = syntax::noexcept_argument(written);
+    if (!argument)
+        return true;
     auto analysed = ExpressionRules(context).expression(argument);
     if (!analysed)
         return analysed.failure();

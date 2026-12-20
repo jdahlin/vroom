@@ -646,6 +646,9 @@ void Lowering::static_local(Variable v)
 /* a prvalue's value: an int's, or a pointer's */
 Value Lowering::expression(Expression e, FunctionBuilder &b)
 {
+    /* (an assignment's right operand, emitted before its object) */
+    if (assigned_operand && *assigned_operand == e.index())
+        return *operand_value;
     if (auto known = constant(e)) {
         if (auto scalar = scalar_of(e.type()))
             return constant_value(*scalar, *known, b);
@@ -933,16 +936,27 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         refuse(e.where(), "expr.ass", "lowering an assignment of this type");
         return b.integer(vir::Type::Ptr, 0);
     }
+    /* [expr.ass]/1: "The right operand is sequenced before the left
+       operand"; "the assignment is sequenced after the value computation
+       of the right and left operands": the right operand's value, then
+       the object, then of E1 op= E2 E1's value and the operation */
+    Value right = expression(e.assigned_operand(), b);
     const codegen::gen::Place access = {.address = address(object, b),
                                         .scalar = *scalar,
                                         .align = scalar_bytes(*scalar),
                                         .is_volatile =
                                             object.type().is_volatile()};
     Optional<Value> outer = assigned_value;
+    Optional<ExpressionIndex> outer_operand = assigned_operand;
+    Optional<Value> outer_operand_value = operand_value;
     if (e.compound_operator())
         assigned_value = b.load(access);
+    assigned_operand = e.assigned_operand().index();
+    operand_value = right;
     Value value = expression(e.assigned_value(), b);
     assigned_value = outer;
+    assigned_operand = outer_operand;
+    operand_value = outer_operand_value;
     b.store(access, value);
     return access.address;
 }

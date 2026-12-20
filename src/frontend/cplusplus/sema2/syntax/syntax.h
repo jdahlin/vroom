@@ -17,6 +17,8 @@ namespace cplusplus::sema2::syntax
 
 /* the syntax views sema2 names as syntax::X */
 using cplusplus::AliasDeclaration;
+using cplusplus::Assignment;
+using cplusplus::ClangTypeTraitExpression;
 using cplusplus::ClassHead;
 using cplusplus::ClassSpecifier;
 using cplusplus::CompoundStatement;
@@ -36,6 +38,8 @@ using cplusplus::MemberSpecification;
 using cplusplus::NamedNamespaceDefinition;
 using cplusplus::NamespaceBody;
 using cplusplus::NestedNamespaceDefinition;
+using cplusplus::NoexceptExpression;
+using cplusplus::NoexceptSpecifier;
 using cplusplus::NoptrAbstractDeclarator;
 using cplusplus::ParameterDeclaration;
 using cplusplus::ParametersAndQualifiers;
@@ -499,6 +503,98 @@ inline SyntaxElement static_assert_message(StaticAssertDeclaration d)
         if (comma)
             return e;
         comma = e.is(PreprocessingOpOrPunc::Comma);
+    }
+    return {};
+}
+
+/* [expr.ass]/1:
+ *     assignment-expression:
+ *         logical-or-expression assignment-operator initializer-clause
+ * its parts ({} when the node holds other than three) */
+struct AssignmentParts {
+    SyntaxElement left, op, right;
+};
+inline AssignmentParts assignment_parts(Assignment a)
+{
+    if (a.size() != 3)
+        return {};
+    return {.left = a[0], .op = a[1], .right = a[2]};
+}
+
+/* [ext:clang_type_traits]: keyword ( type-id , type-id ... ): the keyword,
+ * and up to `out`'s size of the arguments between the parentheses; the
+ * count of all of them */
+inline SyntaxElement type_trait_keyword(ClangTypeTraitExpression e)
+{
+    return e[0];
+}
+inline uint32_t type_trait_arguments(ClangTypeTraitExpression e,
+                                     std::array<SyntaxElement, 2> &out)
+{
+    uint32_t count = 0;
+    bool inside = false;
+    for (SyntaxElement element : e.elements()) {
+        if (!inside) {
+            inside = element.is(PreprocessingOpOrPunc::LeftParenthesis);
+            continue;
+        }
+        if (element.is(PreprocessingOpOrPunc::Comma) ||
+            element.is(PreprocessingOpOrPunc::RightParenthesis))
+            continue;
+        if (count < out.size())
+            out[count] = element;
+        count++;
+    }
+    return count;
+}
+
+/*
+ * [expr.unary.noexcept]:
+ *
+ *     noexcept-expression:
+ *         noexcept ( expression )
+ *
+ * the expression: the element after the `(`
+ */
+inline SyntaxElement noexcept_operand(NoexceptExpression e)
+{
+    bool open = false;
+    for (SyntaxElement element : e.elements()) {
+        if (open)
+            return element;
+        open = element.is(PreprocessingOpOrPunc::LeftParenthesis);
+    }
+    return {};
+}
+
+/*
+ * [except.spec]/1:
+ *
+ *     noexcept-specifier:
+ *         noexcept ( constant-expression )
+ *         noexcept
+ *
+ * and throw ( ), which the parse keeps as one ([diff.cpp17.except]/1);
+ * another dynamic-exception-specification is a node of its own.  Whether
+ * `spec` is one of these, and its constant-expression ({} without one)
+ */
+inline bool is_noexcept_specifier(SyntaxElement spec)
+{
+    if (spec.is_token())
+        return spec.keyword() == StandardKeyword::Noexcept;
+    return NoexceptSpecifier::accepts(spec.kind());
+}
+inline SyntaxElement noexcept_argument(SyntaxElement spec)
+{
+    if (spec.is_token())
+        return {};
+    bool open = false;
+    for (SyntaxElement element : spec.elements()) {
+        if (open && element.is(PreprocessingOpOrPunc::RightParenthesis))
+            return {};
+        if (open)
+            return element;
+        open = element.is(PreprocessingOpOrPunc::LeftParenthesis);
     }
     return {};
 }

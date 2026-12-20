@@ -83,6 +83,38 @@ int volatiles()
     int v = seen;
     return v;
 }
+/* [expr.ass]/1: "The right operand is sequenced before the left
+   operand": the right operand's effects come before the object is
+   formed, and of E1 op= E2 before E1 is read */
+int order_x;
+int order_y;
+int *order_place()
+{
+    order_x = 4;
+    return &order_y;
+}
+int order_change()
+{
+    order_x = 2;
+    return 3;
+}
+int order_compound()
+{
+    int v = 1;
+    v += (v = 2);
+    return v;
+}
+int order_simple()
+{
+    *order_place() = order_change();
+    return order_x;
+}
+int order_compound_place()
+{
+    *order_place() += order_change();
+    return order_x * 10 + order_y;
+}
+
 int main()
 {
     int wrong = (simple(5) != 11) + (global != 6);
@@ -90,5 +122,7 @@ int main()
     wrong = wrong + (floating(2.0) != 14.0);
     wrong = wrong + (references(4) != 89);
     wrong = wrong + (pointers() != 3409) + (volatiles() != 3);
+    wrong = wrong + (order_compound() != 4) + (order_simple() != 4);
+    wrong = wrong + (order_compound_place() != 46);
     return wrong;
 }

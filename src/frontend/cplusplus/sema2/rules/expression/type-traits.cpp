@@ -19,124 +19,83 @@
 namespace cplusplus::sema2
 {
 
-enum class Trait : uint8_t {
-    /* of a type's category ([meta.unary.cat], [meta.unary.comp],
-       [meta.unary.prop]) */
-    IsVoid,
-    IsIntegral,
-    IsFloatingPoint,
-    IsArithmetic,
-    IsArray,
-    IsBoundedArray,
-    IsUnboundedArray,
-    IsPointer,
-    IsLvalueReference,
-    IsRvalueReference,
-    IsReference,
-    IsFunction,
-    IsEnum,
-    IsScopedEnum,
-    IsClass,
-    IsUnion,
-    IsMemberPointer,
-    IsMemberFunctionPointer,
-    IsMemberObjectPointer,
-    IsFundamental,
-    IsScalar,
-    IsCompound,
-    IsObject,
-    IsConst,
-    IsVolatile,
-    IsSigned,
-    IsUnsigned,
-    ArrayRank,
-    /* of a class's properties ([class.prop], [basic.types]) */
-    IsTrivial,
-    IsTriviallyCopyable,
-    IsTriviallyDestructible,
-    IsStandardLayout,
-    IsPod,
-    IsLiteral,
-    IsAggregate,
-    IsEmpty,
-    IsPolymorphic,
-    IsAbstract,
-    IsFinal,
-    HasVirtualDestructor,
-    IsDestructible,
-    IsNothrowDestructible,
-    /* [meta.rel] */
-    IsSame,
-};
-
 /* the keywords: clang's spellings of each trait (the first, the one its
    printer gives) */
 struct TraitSpelling {
     const char *name;
-    Trait trait;
+    TypeTraitKind trait;
 };
 static constexpr std::array trait_names = {
-    TraitSpelling{.name = "__is_void", .trait = Trait::IsVoid},
-    TraitSpelling{.name = "__is_integral", .trait = Trait::IsIntegral},
+    TraitSpelling{.name = "__is_void", .trait = TypeTraitKind::IsVoid},
+    TraitSpelling{.name = "__is_integral", .trait = TypeTraitKind::IsIntegral},
     TraitSpelling{.name = "__is_floating_point",
-                  .trait = Trait::IsFloatingPoint},
-    TraitSpelling{.name = "__is_arithmetic", .trait = Trait::IsArithmetic},
-    TraitSpelling{.name = "__is_array", .trait = Trait::IsArray},
-    TraitSpelling{.name = "__is_bounded_array", .trait = Trait::IsBoundedArray},
+                  .trait = TypeTraitKind::IsFloatingPoint},
+    TraitSpelling{.name = "__is_arithmetic",
+                  .trait = TypeTraitKind::IsArithmetic},
+    TraitSpelling{.name = "__is_array", .trait = TypeTraitKind::IsArray},
+    TraitSpelling{.name = "__is_bounded_array",
+                  .trait = TypeTraitKind::IsBoundedArray},
     TraitSpelling{.name = "__is_unbounded_array",
-                  .trait = Trait::IsUnboundedArray},
-    TraitSpelling{.name = "__is_pointer", .trait = Trait::IsPointer},
+                  .trait = TypeTraitKind::IsUnboundedArray},
+    TraitSpelling{.name = "__is_pointer", .trait = TypeTraitKind::IsPointer},
     TraitSpelling{.name = "__is_lvalue_reference",
-                  .trait = Trait::IsLvalueReference},
+                  .trait = TypeTraitKind::IsLvalueReference},
     TraitSpelling{.name = "__is_rvalue_reference",
-                  .trait = Trait::IsRvalueReference},
-    TraitSpelling{.name = "__is_reference", .trait = Trait::IsReference},
-    TraitSpelling{.name = "__is_function", .trait = Trait::IsFunction},
-    TraitSpelling{.name = "__is_enum", .trait = Trait::IsEnum},
-    TraitSpelling{.name = "__is_scoped_enum", .trait = Trait::IsScopedEnum},
-    TraitSpelling{.name = "__is_class", .trait = Trait::IsClass},
-    TraitSpelling{.name = "__is_union", .trait = Trait::IsUnion},
+                  .trait = TypeTraitKind::IsRvalueReference},
+    TraitSpelling{.name = "__is_reference",
+                  .trait = TypeTraitKind::IsReference},
+    TraitSpelling{.name = "__is_function", .trait = TypeTraitKind::IsFunction},
+    TraitSpelling{.name = "__is_enum", .trait = TypeTraitKind::IsEnum},
+    TraitSpelling{.name = "__is_scoped_enum",
+                  .trait = TypeTraitKind::IsScopedEnum},
+    TraitSpelling{.name = "__is_class", .trait = TypeTraitKind::IsClass},
+    TraitSpelling{.name = "__is_union", .trait = TypeTraitKind::IsUnion},
     TraitSpelling{.name = "__is_member_pointer",
-                  .trait = Trait::IsMemberPointer},
+                  .trait = TypeTraitKind::IsMemberPointer},
     TraitSpelling{.name = "__is_member_function_pointer",
-                  .trait = Trait::IsMemberFunctionPointer},
+                  .trait = TypeTraitKind::IsMemberFunctionPointer},
     TraitSpelling{.name = "__is_member_object_pointer",
-                  .trait = Trait::IsMemberObjectPointer},
-    TraitSpelling{.name = "__is_fundamental", .trait = Trait::IsFundamental},
-    TraitSpelling{.name = "__is_scalar", .trait = Trait::IsScalar},
-    TraitSpelling{.name = "__is_compound", .trait = Trait::IsCompound},
-    TraitSpelling{.name = "__is_object", .trait = Trait::IsObject},
-    TraitSpelling{.name = "__is_const", .trait = Trait::IsConst},
-    TraitSpelling{.name = "__is_volatile", .trait = Trait::IsVolatile},
-    TraitSpelling{.name = "__is_signed", .trait = Trait::IsSigned},
-    TraitSpelling{.name = "__is_unsigned", .trait = Trait::IsUnsigned},
-    TraitSpelling{.name = "__array_rank", .trait = Trait::ArrayRank},
-    TraitSpelling{.name = "__is_trivial", .trait = Trait::IsTrivial},
+                  .trait = TypeTraitKind::IsMemberObjectPointer},
+    TraitSpelling{.name = "__is_fundamental",
+                  .trait = TypeTraitKind::IsFundamental},
+    TraitSpelling{.name = "__is_scalar", .trait = TypeTraitKind::IsScalar},
+    TraitSpelling{.name = "__is_compound", .trait = TypeTraitKind::IsCompound},
+    TraitSpelling{.name = "__is_object", .trait = TypeTraitKind::IsObject},
+    TraitSpelling{.name = "__is_const", .trait = TypeTraitKind::IsConst},
+    TraitSpelling{.name = "__is_volatile", .trait = TypeTraitKind::IsVolatile},
+    TraitSpelling{.name = "__is_signed", .trait = TypeTraitKind::IsSigned},
+    TraitSpelling{.name = "__is_unsigned", .trait = TypeTraitKind::IsUnsigned},
+    TraitSpelling{.name = "__array_rank", .trait = TypeTraitKind::ArrayRank},
+    TraitSpelling{.name = "__is_trivial", .trait = TypeTraitKind::IsTrivial},
     TraitSpelling{.name = "__is_trivially_copyable",
-                  .trait = Trait::IsTriviallyCopyable},
+                  .trait = TypeTraitKind::IsTriviallyCopyable},
     TraitSpelling{.name = "__is_trivially_destructible",
-                  .trait = Trait::IsTriviallyDestructible},
+                  .trait = TypeTraitKind::IsTriviallyDestructible},
     TraitSpelling{.name = "__is_standard_layout",
-                  .trait = Trait::IsStandardLayout},
-    TraitSpelling{.name = "__is_pod", .trait = Trait::IsPod},
-    TraitSpelling{.name = "__is_literal", .trait = Trait::IsLiteral},
+                  .trait = TypeTraitKind::IsStandardLayout},
+    TraitSpelling{.name = "__is_pod", .trait = TypeTraitKind::IsPod},
+    TraitSpelling{.name = "__is_literal", .trait = TypeTraitKind::IsLiteral},
     /* (clang's other spellings of a trait) */
-    TraitSpelling{.name = "__is_literal_type", .trait = Trait::IsLiteral},
-    TraitSpelling{.name = "__is_aggregate", .trait = Trait::IsAggregate},
-    TraitSpelling{.name = "__is_empty", .trait = Trait::IsEmpty},
-    TraitSpelling{.name = "__is_polymorphic", .trait = Trait::IsPolymorphic},
-    TraitSpelling{.name = "__is_abstract", .trait = Trait::IsAbstract},
-    TraitSpelling{.name = "__is_final", .trait = Trait::IsFinal},
+    TraitSpelling{.name = "__is_literal_type",
+                  .trait = TypeTraitKind::IsLiteral},
+    TraitSpelling{.name = "__is_aggregate",
+                  .trait = TypeTraitKind::IsAggregate},
+    TraitSpelling{.name = "__is_empty", .trait = TypeTraitKind::IsEmpty},
+    TraitSpelling{.name = "__is_polymorphic",
+                  .trait = TypeTraitKind::IsPolymorphic},
+    TraitSpelling{.name = "__is_abstract", .trait = TypeTraitKind::IsAbstract},
+    TraitSpelling{.name = "__is_final", .trait = TypeTraitKind::IsFinal},
     TraitSpelling{.name = "__has_virtual_destructor",
-                  .trait = Trait::HasVirtualDestructor},
-    TraitSpelling{.name = "__is_destructible", .trait = Trait::IsDestructible},
+                  .trait = TypeTraitKind::HasVirtualDestructor},
+    TraitSpelling{.name = "__is_destructible",
+                  .trait = TypeTraitKind::IsDestructible},
     TraitSpelling{.name = "__is_nothrow_destructible",
-                  .trait = Trait::IsNothrowDestructible},
-    TraitSpelling{.name = "__is_same", .trait = Trait::IsSame},
-    TraitSpelling{.name = "__is_same_as", .trait = Trait::IsSame},
+                  .trait = TypeTraitKind::IsNothrowDestructible},
+    TraitSpelling{.name = "__is_same", .trait = TypeTraitKind::IsSame},
+    TraitSpelling{.name = "__is_same_as", .trait = TypeTraitKind::IsSame},
 };
 
-static Optional<Trait> trait_named(const char *s, size_t n)
+static Optional<TypeTraitKind> trait_named(const char *s, size_t n)
 {
     for (const TraitSpelling &k : trait_names)
         if (strlen(k.name) == n && memcmp(k.name, s, n) == 0)
@@ -164,35 +123,101 @@ static WithoutExtents without_extents(Type t)
     return w;
 }
 
-/* [class.prop]/3: a standard-layout class "has the same access control
-   ([class.access]) for all non-static data members" and members of
-   standard-layout types (its other conditions: no virtual function or
-   base class, which the model has not) */
-static bool standard_layout(Class c)
+/* [basic.types]/1: "A class that has been declared but not defined ... is
+   an incompletely-defined object type"; [impl.clang] which traits require
+   a complete class (clang's "incomplete type 'T' used in type trait
+   expression"), each named: an array's element, except where an array of
+   unknown bound is answered without it, or the type itself */
+enum class Completeness : uint8_t {
+    None,
+    Element,
+    BoundedElement,
+    Itself,
+};
+static Completeness completeness(TypeTraitKind trait)
 {
-    uint8_t access = c.data_member_access();
-    bool standard = (access & (access - 1)) == 0;
-    for (Declaration d : c.members()) {
-        auto member = d.as_data_member();
-        if (!member)
-            continue;
-        Type e = without_extents(member->type()).element;
-        if (auto inner = e.unqualified().as_class())
-            standard = standard && standard_layout(*inner);
+    switch (trait) {
+    case TypeTraitKind::IsTrivial:
+    case TypeTraitKind::IsTriviallyCopyable:
+    case TypeTraitKind::IsStandardLayout:
+    case TypeTraitKind::IsPod:
+    case TypeTraitKind::IsLiteral:
+    case TypeTraitKind::HasVirtualDestructor:
+        return Completeness::Element;
+    case TypeTraitKind::IsTriviallyDestructible:
+    case TypeTraitKind::IsDestructible:
+    case TypeTraitKind::IsNothrowDestructible:
+        return Completeness::BoundedElement;
+    case TypeTraitKind::IsAggregate:
+    case TypeTraitKind::IsEmpty:
+    case TypeTraitKind::IsPolymorphic:
+    case TypeTraitKind::IsAbstract:
+    case TypeTraitKind::IsFinal:
+        return Completeness::Itself;
+    case TypeTraitKind::IsVoid:
+    case TypeTraitKind::IsIntegral:
+    case TypeTraitKind::IsFloatingPoint:
+    case TypeTraitKind::IsArithmetic:
+    case TypeTraitKind::IsArray:
+    case TypeTraitKind::IsBoundedArray:
+    case TypeTraitKind::IsUnboundedArray:
+    case TypeTraitKind::IsPointer:
+    case TypeTraitKind::IsLvalueReference:
+    case TypeTraitKind::IsRvalueReference:
+    case TypeTraitKind::IsReference:
+    case TypeTraitKind::IsFunction:
+    case TypeTraitKind::IsEnum:
+    case TypeTraitKind::IsScopedEnum:
+    case TypeTraitKind::IsClass:
+    case TypeTraitKind::IsUnion:
+    case TypeTraitKind::IsMemberPointer:
+    case TypeTraitKind::IsMemberFunctionPointer:
+    case TypeTraitKind::IsMemberObjectPointer:
+    case TypeTraitKind::IsFundamental:
+    case TypeTraitKind::IsScalar:
+    case TypeTraitKind::IsCompound:
+    case TypeTraitKind::IsObject:
+    case TypeTraitKind::IsConst:
+    case TypeTraitKind::IsVolatile:
+    case TypeTraitKind::IsSigned:
+    case TypeTraitKind::IsUnsigned:
+    case TypeTraitKind::ArrayRank:
+    case TypeTraitKind::IsSame:
+        return Completeness::None;
     }
-    return standard;
+    return Completeness::None;
 }
 
-/* [basic.types]/1: "A class that has been declared but not defined ... is
-   an incompletely-defined object type"; which traits require a complete
-   class (clang's "incomplete type 'T' used in type trait expression") */
-static bool needs_complete_class(Trait trait)
+/* the type clang names when the class whose completeness `trait` asks
+   of `t` is incomplete: the class for an array's element, `t` as written
+   otherwise */
+static Optional<Type> incomplete_class(TypeTraitKind trait, Type t)
 {
-    return trait >= Trait::IsTrivial && trait <= Trait::IsNothrowDestructible;
+    WithoutExtents w = without_extents(t);
+    Type e = w.element.unqualified();
+    switch (completeness(trait)) {
+    case Completeness::None:
+        return none_value;
+    case Completeness::Itself:
+        if (w.array)
+            return none_value;
+        break;
+    case Completeness::BoundedElement:
+        if (w.unbounded)
+            return none_value;
+        break;
+    case Completeness::Element:
+        if (e.as_class() && !e.is_complete())
+            return e;
+        return none_value;
+    }
+    if (e.as_class() && !e.is_complete())
+        return t;
+    return none_value;
 }
 
 /* the answer of a trait of one type */
-static uint64_t answer(Context &context, Trait trait, Type t)
+static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
 {
     /* (an array's cv-qualifiers are its elements', [basic.type.qualifier]/3:
        it is its own unqualified type here) */
@@ -217,96 +242,99 @@ static uint64_t answer(Context &context, Trait trait, Type t)
        a function, a reference and void are not object types) */
     bool object = !function && !reference && !is_void;
     switch (trait) {
-    case Trait::IsVoid:
+    case TypeTraitKind::IsVoid:
         return is_void;
-    case Trait::IsIntegral:
+    case TypeTraitKind::IsIntegral:
         return u.is_integral();
-    case Trait::IsFloatingPoint:
+    case TypeTraitKind::IsFloatingPoint:
         return u.is_floating_point();
-    case Trait::IsArithmetic:
+    case TypeTraitKind::IsArithmetic:
         return u.is_arithmetic();
-    case Trait::IsArray:
+    case TypeTraitKind::IsArray:
         return static_cast<bool>(u.as_array());
-    case Trait::IsBoundedArray:
+    case TypeTraitKind::IsBoundedArray:
         return u.as_array() && u.as_array()->has_bound();
-    case Trait::IsUnboundedArray:
+    case TypeTraitKind::IsUnboundedArray:
         return u.as_array() && !u.as_array()->has_bound();
-    case Trait::IsPointer:
+    case TypeTraitKind::IsPointer:
         return static_cast<bool>(u.as_pointer());
-    case Trait::IsLvalueReference:
+    case TypeTraitKind::IsLvalueReference:
         return reference && u.as_reference()->is_lvalue();
-    case Trait::IsRvalueReference:
+    case TypeTraitKind::IsRvalueReference:
         return reference && !u.as_reference()->is_lvalue();
-    case Trait::IsReference:
+    case TypeTraitKind::IsReference:
         return reference;
-    case Trait::IsFunction:
+    case TypeTraitKind::IsFunction:
         return function;
     /* (no enumeration or member pointer in the model yet) */
-    case Trait::IsEnum:
-    case Trait::IsScopedEnum:
-    case Trait::IsMemberPointer:
-    case Trait::IsMemberFunctionPointer:
-    case Trait::IsMemberObjectPointer:
+    case TypeTraitKind::IsEnum:
+    case TypeTraitKind::IsScopedEnum:
+    case TypeTraitKind::IsMemberPointer:
+    case TypeTraitKind::IsMemberFunctionPointer:
+    case TypeTraitKind::IsMemberObjectPointer:
         return false;
-    case Trait::IsClass:
+    case TypeTraitKind::IsClass:
         return u.as_class() && !is_union;
-    case Trait::IsUnion:
+    case TypeTraitKind::IsUnion:
         return is_union;
-    case Trait::IsFundamental:
+    case TypeTraitKind::IsFundamental:
         return fundamental;
-    case Trait::IsScalar:
+    case TypeTraitKind::IsScalar:
         return u.is_scalar();
     /* [basic.compound]/1 */
-    case Trait::IsCompound:
+    case TypeTraitKind::IsCompound:
         return !fundamental;
     /* [basic.types]/8: "An object type is a (possibly cv-qualified) type
        that is not a function type, not a reference type, and not cv
        void." */
-    case Trait::IsObject:
+    case TypeTraitKind::IsObject:
         return object;
     /* [basic.type.qualifier]/3: an array's cv-qualifiers are its
        elements' */
-    case Trait::IsConst:
+    case TypeTraitKind::IsConst:
         return w.element.is_const();
-    case Trait::IsVolatile:
+    case TypeTraitKind::IsVolatile:
         return w.element.is_volatile();
     /* [meta.unary.prop] is_signed: "If is_arithmetic_v<T> is true, the
        same result as T(-1) < T(0); otherwise, false" */
-    case Trait::IsSigned:
+    case TypeTraitKind::IsSigned:
         return u.is_floating_point() ||
                (u.is_integral() &&
                 u.fundamental_type() != FundamentalType::Bool &&
                 context.is_signed(u.fundamental_type()));
-    case Trait::IsUnsigned:
+    case TypeTraitKind::IsUnsigned:
         return u.is_integral() &&
                (u.fundamental_type() == FundamentalType::Bool ||
                 !context.is_signed(u.fundamental_type()));
     /* [meta.unary.prop.query] rank: the number of dimensions */
-    case Trait::ArrayRank: {
+    case TypeTraitKind::ArrayRank: {
         uint64_t rank = 0;
-        for (Type k = u; auto array = k.as_array(); k = array->element())
+        Type k = u;
+        while (auto array = k.as_array()) {
+            k = array->element();
             rank++;
+        }
         return rank;
     }
     /* [class.prop]/1, /2: trivially copyable and trivial classes; a scalar
        is ([basic.types]/9) */
-    case Trait::IsTrivial:
-    case Trait::IsTriviallyCopyable:
+    case TypeTraitKind::IsTrivial:
+    case TypeTraitKind::IsTriviallyCopyable:
         return object;
-    case Trait::IsStandardLayout:
+    case TypeTraitKind::IsStandardLayout:
         if (c)
-            return standard_layout(*c);
+            return c->is_standard_layout();
         return object;
-    case Trait::IsPod:
-        return object && (!c || standard_layout(*c));
+    case TypeTraitKind::IsPod:
+        return object && (!c || c->is_standard_layout());
     /* [basic.types]/10: void, a scalar, a reference, an array of literal
        type, a literal class (of the model, its members' types are) */
-    case Trait::IsLiteral:
+    case TypeTraitKind::IsLiteral:
         return !function;
     /* [dcl.init.aggr]/1: an array, or a class with "no private or
        protected direct non-static data members" (and no user-declared
        constructor, virtual function or base class: not in the model) */
-    case Trait::IsAggregate:
+    case TypeTraitKind::IsAggregate:
         if (u.as_array())
             return true;
         if (auto k = u.as_class())
@@ -316,24 +344,24 @@ static uint64_t answer(Context &context, Trait trait, Type t)
     /* [meta.unary.prop] is_empty: "T is a class type, but not a union type,
        with no non-static data members other than subobjects of zero size"
        (no virtual function or base class in the model) */
-    case Trait::IsEmpty:
+    case TypeTraitKind::IsEmpty:
         return c && !is_union && !u.as_array() && c->data_member_access() == 0;
     /* (no virtual function, abstract class or class-virt-specifier in the
        model) */
-    case Trait::IsPolymorphic:
-    case Trait::IsAbstract:
-    case Trait::IsFinal:
-    case Trait::HasVirtualDestructor:
+    case TypeTraitKind::IsPolymorphic:
+    case TypeTraitKind::IsAbstract:
+    case TypeTraitKind::IsFinal:
+    case TypeTraitKind::HasVirtualDestructor:
         return false;
     /* [meta.unary.prop] is_destructible: "Either T is a reference type, or
        T is a complete object type for which the expression
        declval<U&>().~U() is well-formed"; a class of the model's
        destructor is trivial and does not throw */
-    case Trait::IsTriviallyDestructible:
-    case Trait::IsDestructible:
-    case Trait::IsNothrowDestructible:
+    case TypeTraitKind::IsTriviallyDestructible:
+    case TypeTraitKind::IsDestructible:
+    case TypeTraitKind::IsNothrowDestructible:
         return !function && !is_void && !w.unbounded;
-    case Trait::IsSame:
+    case TypeTraitKind::IsSame:
         break;
     }
     return false;
@@ -352,10 +380,10 @@ static Optional<SyntaxElement> trait_type_id(SyntaxElement argument)
     return first;
 }
 
-const char *type_trait_keyword(uint8_t trait)
+const char *type_trait_keyword(TypeTraitKind trait)
 {
     for (const TraitSpelling &k : trait_names)
-        if (static_cast<uint8_t>(k.trait) == trait)
+        if (k.trait == trait)
             return k.name;
     return "";
 }
@@ -363,32 +391,21 @@ const char *type_trait_keyword(uint8_t trait)
 Analysed<Expression>
 ExpressionRules::type_trait(ClangTypeTraitExpression written)
 {
-    /* the keyword, '(', the arguments with their commas, ')' */
     std::array<SyntaxElement, 2> argument{};
-    SyntaxElement keyword;
-    uint32_t elements = 0, arguments = 0;
-    for (SyntaxElement e : written.elements()) {
-        if (elements == 0)
-            keyword = e;
-        else if (elements % 2 == 0) {
-            if (arguments < argument.size())
-                argument[arguments] = e;
-            arguments++;
-        }
-        elements++;
-    }
+    SyntaxElement keyword = syntax::type_trait_keyword(written);
+    uint32_t arguments = syntax::type_trait_arguments(written, argument);
     std::array<char, 64> text{};
     common::Buffer spelled{};
     buffer_fixed(&spelled, text.data(), text.size());
     size_t length = context.spelling(keyword, &spelled);
-    Optional<Trait> trait;
+    Optional<TypeTraitKind> trait;
     if (!spelled.failed)
         trait = trait_named(spelled.p, length);
     if (!trait)
         return context.not_yet(written, "ext:clang_type_traits",
                                "this type trait");
     uint32_t arity = 1;
-    if (*trait == Trait::IsSame)
+    if (*trait == TypeTraitKind::IsSame)
         arity = 2;
     /* [impl.clang] how many arguments each takes is not grammar */
     if (arguments != arity)
@@ -410,23 +427,21 @@ ExpressionRules::type_trait(ClangTypeTraitExpression written)
         types[i] = *type;
     }
     Location at = context.location(keyword);
-    auto which = static_cast<uint8_t>(*trait);
-    if (*trait == Trait::IsSame)
+    TypeTraitKind which = *trait;
+    if (*trait == TypeTraitKind::IsSame)
         return context.type_trait(at, Type::fundamental(FundamentalType::Bool),
                                   types[0] == types[1], which,
                                   {types.data(), 2});
-    if (needs_complete_class(*trait)) {
-        Type e = without_extents(types[0]).element.unqualified();
-        if (auto c = e.as_class(); c && !e.is_complete()) {
-            Failed failed = context.ill_formed(
-                keyword, "ext:clang_type_traits",
-                "incomplete type '{}' used in type trait expression", e);
-            context.note(c->where(), "forward declaration of '{}'", e);
-            return failed;
-        }
+    if (auto named = incomplete_class(*trait, types[0])) {
+        Failed failed = context.ill_formed(
+            keyword, "ext:clang_type_traits",
+            "incomplete type '{}' used in type trait expression", *named);
+        Type c = without_extents(*named).element.unqualified();
+        context.note(c.as_class()->where(), "forward declaration of '{}'", c);
+        return failed;
     }
     Type result = Type::fundamental(FundamentalType::Bool);
-    if (*trait == Trait::ArrayRank)
+    if (*trait == TypeTraitKind::ArrayRank)
         result = Type::fundamental(context.size_type());
     return context.type_trait(
         at, result, static_cast<uint32_t>(answer(context, *trait, types[0])),

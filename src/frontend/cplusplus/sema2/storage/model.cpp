@@ -74,6 +74,13 @@ Expression Expression::assigned_object() const
                        .assignment.object};
 }
 
+Expression Expression::assigned_operand() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Assignment)
+                       .assignment.operand};
+}
+
 Expression Expression::assigned_value() const
 {
     return {*home, home->expressions[slot]
@@ -369,7 +376,7 @@ uint32_t Expression::parentheses() const
     return home->expressions[slot].parentheses;
 }
 
-uint8_t Expression::trait() const
+TypeTraitKind Expression::trait() const
 {
     const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
     return home->type_traits[v.type_trait.record].trait;
@@ -558,6 +565,12 @@ uint8_t Class::data_member_access() const
 {
     return home->classes[home->declarations[slot].detail.class_record()]
         .data_member_access;
+}
+
+bool Class::is_standard_layout() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .standard_layout;
 }
 
 Type DataMember::type() const

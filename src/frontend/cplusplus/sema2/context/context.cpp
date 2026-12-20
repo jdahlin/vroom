@@ -29,7 +29,8 @@ void Context::parenthesized(Expression e)
 }
 
 Expression Context::type_trait(Location at, Type type, uint32_t value,
-                               uint8_t trait, CheckedSpan<const Type> arguments)
+                               TypeTraitKind trait,
+                               CheckedSpan<const Type> arguments)
 {
     Storage::TypeTraitRecord record{
         .trait = trait, .arity = static_cast<uint8_t>(arguments.size())};
@@ -163,7 +164,8 @@ Expression Context::address_of(Location at, Expression operand, Type pointer)
                       .payload = {.unary = {.glvalue = operand.index()}}}));
 }
 
-Expression Context::assignment(Location at, Expression object, Expression value,
+Expression Context::assignment(Location at, Expression object,
+                               Expression operand, Expression value,
                                Optional<BinaryOperator> compound)
 {
     binaries++;
@@ -178,6 +180,7 @@ Expression Context::assignment(Location at, Expression object, Expression value,
                       .where = at,
                       .payload = {.assignment = {.object = object.index(),
                                                  .value = value.index(),
+                                                 .operand = operand.index(),
                                                  .op = op,
                                                  .compound = static_cast<bool>(
                                                      compound)}}}));
@@ -608,9 +611,33 @@ void Context::declare_type_alias(Location at, Name name, Type type)
              .internal = false});
 }
 
+/* [class.prop]/3: a standard-layout class "has the same access control
+   ([class.access]) for all non-static data members" and members of
+   standard-layout types (its other conditions: no virtual function or
+   base class, which the model has not); each member's class is complete
+   before it, so its answer is already known */
+static bool standard_layout(Class c)
+{
+    uint8_t access = c.data_member_access();
+    bool standard = (access & (access - 1)) == 0;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type e = member->type();
+        while (auto array = e.as_array())
+            e = array->element();
+        if (auto inner = e.unqualified().as_class())
+            standard = standard && inner->is_standard_layout();
+    }
+    return standard;
+}
+
 void Context::define_class(Class defined)
 {
     storage.declarations[defined.index()].defined = true;
+    storage.classes[storage.declarations[defined.index()].detail.class_record()]
+        .standard_layout = standard_layout(defined);
 }
 
 void Context::data_member_accessed(Class c, MemberAccess access)

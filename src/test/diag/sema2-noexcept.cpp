@@ -16,3 +16,10 @@ static_assert(!noexcept(q = u(2)));
 static_assert(noexcept(g()));
 static_assert(noexcept((u(1))));
 static_assert(!noexcept(f()), "f is noexcept");
+/* one walk: a non-throwing call with a throwing argument throws; a nested
+   noexcept is an unevaluated leaf, neither throwing nor (beyond its own
+   warning) an effect of the outer operand */
+int quiet(int) noexcept;
+static_assert(noexcept(quiet(u(1))), "argument");
+static_assert(noexcept(quiet(1) + noexcept(u(2))));
+static_assert(!noexcept(noexcept(q = 3)), "nested");

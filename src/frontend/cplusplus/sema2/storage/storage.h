@@ -186,7 +186,9 @@ struct Storage {
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */
         struct Assigning {
-            ExpressionIndex object, value;
+            /* the value is computed from `operand`, the right operand's
+               prvalue, emitted before the object ([expr.ass]/1) */
+            ExpressionIndex object, value, operand;
             BinaryOperator op{};
             bool compound = false;
         };
@@ -283,6 +285,8 @@ struct Storage {
         ClassKey key{};
         /* the MemberAccess bits of its non-static data members */
         uint8_t data_member_access = 0;
+        /* [class.prop]/3: found once, when the class is completed */
+        bool standard_layout = false;
     };
     struct TemplateRecord {
         DeclarationKind templated{};
@@ -324,7 +328,7 @@ struct Storage {
     /* a TypeTrait's keyword and types */
     struct TypeTraitRecord {
         std::array<StoredType, 2> arguments;
-        uint8_t trait = 0;
+        TypeTraitKind trait{};
         uint8_t arity = 0;
     };
     Table<TypeTraitIndex, TypeTraitRecord> type_traits;

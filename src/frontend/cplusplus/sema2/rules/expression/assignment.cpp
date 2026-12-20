@@ -95,55 +95,58 @@ Failed ExpressionRules::not_modifiable(SyntaxElement op, Expression left)
    to E1 = E1 op E2 except that E1 is evaluated only once" */
 Analysed<Expression> ExpressionRules::assignment(Assignment written)
 {
-    std::array<SyntaxElement, 3> parts{};
-    uint32_t count = 0;
-    for (SyntaxElement e : written.elements())
-        if (count < 3)
-            parts[count++] = e;
-    AssignmentOperator op = assignment_operator(parts[1]);
-    if (count != 3 || !op.known)
+    syntax::AssignmentParts parts = syntax::assignment_parts(written);
+    if (!parts.op)
         return context.not_yet(written, "expr.ass", "this assignment");
-    auto left = expression(parts[0]);
+    AssignmentOperator op = assignment_operator(parts.op);
+    if (!op.known)
+        return context.not_yet(written, "expr.ass", "this assignment");
+    auto left = expression(parts.left);
     if (!left)
         return left.failure();
-    auto right = expression(parts[2]);
+    auto right = expression(parts.right);
     if (!right)
         return right.failure();
     /* [over.match.oper]/1: an operand of class type may find an operator
        function */
     if (left->type().as_class() || right->type().as_class())
-        return context.not_yet(parts[1], "over.match.oper",
+        return context.not_yet(parts.op, "over.match.oper",
                                "an assignment of an operand of class type");
     Type type = left->type();
     if (!left->is_lvalue() || type.is_const() || type.as_array() ||
         type.as_function_type())
-        return not_modifiable(parts[1], *left);
+        return not_modifiable(parts.op, *left);
     if (auto reference = type.as_reference())
-        return context.not_yet(parts[1], "expr.ass",
+        return context.not_yet(parts.op, "expr.ass",
                                "an assignment to a reference's type");
     Type target = type.unqualified();
-    Location at = context.location(parts[1]);
+    Location at = context.location(parts.op);
+    /* [expr.ass]/1: "The right operand is sequenced before the left
+       operand": its value apart, computed first */
+    auto operand = InitializationRules(context).pointer_value(*right);
+    if (!operand)
+        return operand.failure();
     if (!op.compound) {
         InitializationRules initialization(
             context,
-            {.kind = InitializedEntity::Kind::Assignment, .written = parts[1]});
-        auto value = initialization.copy_initialize(target, *right);
+            {.kind = InitializedEntity::Kind::Assignment, .written = parts.op});
+        auto value = initialization.copy_initialize(target, *operand);
         if (!value)
             return value.failure();
-        return context.assignment(at, *left, *value, none_value);
+        return context.assignment(at, *left, *operand, *value, none_value);
     }
     /* [expr.ass]/6: "For += and -=, E1 shall either have arithmetic type
        or be a pointer to a possibly cv-qualified completely-defined object
        type.  In all other cases, E1 shall have arithmetic type." */
     Expression old = context.assigned(at, target);
-    auto computed = binary_values(parts[1], *op.compound, old, *right);
+    auto computed = binary_values(parts.op, *op.compound, old, *operand);
     if (!computed)
         return computed.failure();
     InitializationRules initialization(context);
     auto value = initialization.copy_initialize(target, *computed);
     if (!value)
         return value.failure();
-    return context.assignment(at, *left, *value, op.compound);
+    return context.assignment(at, *left, *operand, *value, op.compound);
 }
 
 } // namespace cplusplus::sema2

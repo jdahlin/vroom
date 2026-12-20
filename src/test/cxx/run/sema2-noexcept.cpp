@@ -34,6 +34,13 @@ static_assert(noexcept(one()));
 static_assert(!noexcept(maybe(1)));
 static_assert(noexcept(noexcept(maybe(1))));
 bool constant = noexcept(one() + two());
+int quiet(int x) noexcept
+{
+    return x;
+}
+static_assert(!noexcept(quiet(maybe(1))));
+static_assert(noexcept(quiet(1) + noexcept(maybe(2))));
+static_assert(noexcept(noexcept(maybe(3))));
 int main()
 {
     int wrong = 0;

@@ -32,3 +32,13 @@ sema2-type-traits.cpp:33:19: note: expression evaluates to '2 == 3'
 sema2-type-traits.cpp:34:15: error: static assertion failed due to requirement '((N)) == 3' [dcl.pre]
 sema2-type-traits.cpp:34:21: note: expression evaluates to '2 == 3'
 sema2-type-traits.cpp:35:15: error: static assertion failed [dcl.pre]
+sema2-type-traits.cpp:40:25: error: incomplete type 'Later' used in type trait expression [ext:clang_type_traits]
+sema2-type-traits.cpp:39:8: note: forward declaration of 'Later'
+sema2-type-traits.cpp:41:30: error: incomplete type 'Later[2]' used in type trait expression [ext:clang_type_traits]
+sema2-type-traits.cpp:39:8: note: forward declaration of 'Later'
+sema2-type-traits.cpp:42:21: error: incomplete type 'const Later' used in type trait expression [ext:clang_type_traits]
+sema2-type-traits.cpp:39:8: note: forward declaration of 'Later'
+sema2-type-traits.cpp:43:29: error: incomplete type 'const Later[2][3]' used in type trait expression [ext:clang_type_traits]
+sema2-type-traits.cpp:39:8: note: forward declaration of 'Later'
+sema2-type-traits.cpp:44:21: error: incomplete type 'Later' used in type trait expression [ext:clang_type_traits]
+sema2-type-traits.cpp:39:8: note: forward declaration of 'Later'

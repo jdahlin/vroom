@@ -45,7 +45,8 @@ class Context : public Diagnostics
     /* [expr.unary.noexcept]: noexcept(`operand`), `value` its result */
     Expression noexcept_result(Location at, Type type, Expression operand,
                                bool value);
-    Expression type_trait(Location at, Type type, uint32_t value, uint8_t trait,
+    Expression type_trait(Location at, Type type, uint32_t value,
+                          TypeTraitKind trait,
                           CheckedSpan<const Type> arguments);
     /* [expr.prim.id.unqual]/2: an id-expression naming the variable, an
        lvalue of its type */
@@ -76,8 +77,8 @@ class Context : public Diagnostics
                      Type type);
     /* [expr.ass]: `object` (a modifiable lvalue) given `value`, of E1 op=
        E2 by `compound`; and E1's value inside that value */
-    Expression assignment(Location at, Expression object, Expression value,
-                          Optional<BinaryOperator> compound);
+    Expression assignment(Location at, Expression object, Expression operand,
+                          Expression value, Optional<BinaryOperator> compound);
     Expression assigned(Location at, Type type);
     /* how many operators (binary or unary) were applied: a
        full-expression applied none when the count did not change while it

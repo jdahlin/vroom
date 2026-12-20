@@ -11,3 +11,6 @@ sema2-noexcept.cpp:15:27: warning: expression with side effects has no effect in
 sema2-noexcept.cpp:16:15: error: static assertion failed due to requirement 'noexcept(g())' [dcl.pre]
 sema2-noexcept.cpp:17:15: error: static assertion failed due to requirement 'noexcept((u(1)))' [dcl.pre]
 sema2-noexcept.cpp:18:15: error: static assertion failed due to requirement '!noexcept(f())': f is noexcept [dcl.pre]
+sema2-noexcept.cpp:23:15: error: static assertion failed due to requirement 'noexcept(quiet(u(1)))': argument [dcl.pre]
+sema2-noexcept.cpp:25:36: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
+sema2-noexcept.cpp:25:15: error: static assertion failed due to requirement '!noexcept(noexcept(q = 3))': nested [dcl.pre]

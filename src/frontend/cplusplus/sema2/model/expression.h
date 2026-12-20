@@ -5,6 +5,7 @@
 
 #include "handle.h"
 #include "location.h"
+#include "type-trait.h"
 #include "type.h"
 
 namespace cplusplus::sema2
@@ -134,7 +135,7 @@ class Expression : public Handle<ExpressionIndex>
     uint32_t parentheses() const;
     /* a TypeTrait's keyword (TypeTraitKeyword's spelling) and the types
        it asks about, one or two */
-    uint8_t trait() const;
+    TypeTraitKind trait() const;
     uint32_t trait_arity() const;
     Type trait_argument(uint32_t i) const;
     /* [expr.prim.id.unqual]/2: the variable a Name designates */
@@ -164,6 +165,10 @@ class Expression : public Handle<ExpressionIndex>
        op */
     Expression assigned_object() const;
     Expression assigned_value() const;
+    /* the right operand's prvalue, which assigned_value() is computed
+       from: [expr.ass]/1, "The right operand is sequenced before the left
+       operand" */
+    Expression assigned_operand() const;
     Optional<BinaryOperator> compound_operator() const;
     /* [expr.call]/1: the function a Call calls */
     Function called() const;
