@@ -43,7 +43,7 @@ vcc builds with MSVC (`cl`) on Windows x64 with the same commands as on Linux an
 cd src
 cmake --preset vcc
 cmake --build --preset vcc
-ctest --preset vcc
+cmake --build --preset tests-vcc
 ```
 
 What has to be installed, each on `PATH` (CI's `windows-2025` runner has all four):
@@ -51,7 +51,7 @@ What has to be installed, each on `PATH` (CI's `windows-2025` runner has all fou
 | Tool | Version | Why |
 | --- | --- | --- |
 | Visual Studio or Build Tools with the C++ x64 tools (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`) | VS 2022 or later; 14.52 (VS 18) is what we test | `cl`, `link`, the Windows SDK; found through `vswhere` |
-| CMake | 3.25 or later | the build and `ctest` (presets, workflow presets) |
+| CMake | 3.25 or later | the build (presets, workflow presets) |
 | Ninja | any recent | the generator the presets name |
 | Python 3 | 3.9 or later | generates the builtin tables (`tools/gen-builtin-registrations.py`) |
 
@@ -85,13 +85,11 @@ build/linux/src/vtest vir -j 6     # the IR parser, printer and verifier
 build/linux/src/vtest --check all --check  # source checks
 ```
 
-Tests are CMake's: configure and build as above, then run them with CTest from `src/`:
+Every test is listed in CMake ([src/tests.cmake](src/tests.cmake)) and run by vtest: configure and build as above, then
 
 ```
-cd src
-cmake --preset vcc && cmake --build --preset vcc
-ctest --preset vcc                 # every test in src/tests.cmake
-ctest --preset x86                 # one label (x86, vtest, vir); or ctest --test-dir ../build/cmake/vcc -L vtest -R NAME
+build/linux/src/vtest --tests                  # every test of the vcc preset (cmake --build --preset tests-vcc does the same)
+build/linux/src/vtest --tests --preset x86     # one label's (x86, vtest, vir, ...); -L LABEL -R NAME pick more finely
 ```
 
 A new test is a `vcc_test(...)` line in [src/tests.cmake](src/tests.cmake); programs a test compiles and runs go through vtest (one build process, one run process, see [contributor notes](AGENTS.md)).

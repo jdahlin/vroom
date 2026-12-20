@@ -1403,7 +1403,7 @@ a swap is only on a commutative instruction, block parameters at edges, and
 that every callee-saved register written is in the reported set. It runs
 after allocation whenever the verifier does (section 12), and `fuzz-vir` runs
 the allocator with a random number of registers. `viralloc` and
-`ctest -R vir-alloc` run it on a synthetic target (any number of registers,
+`vtest --tests -R vir-alloc` run it on a synthetic target (any number of registers,
 x86-like constraints) until V2 brings real input.
 
 ## 16. Tools

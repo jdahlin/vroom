@@ -1,6 +1,6 @@
 # Plan: no test runs clang
 
-Goal (from the user, 2026-12-18): **no test of `ctest` or CI invokes clang** (the
+Goal (from the user, 2026-12-18): **no test of the test list (`vtest --tests`) or CI invokes clang** (the
 compiler, clang-tidy, clang-query, clang-format).  clang-tidy and clang-format
 stay in the **pre-commit hook** only, which CI runs on the changed files; a
 style rule is not a separate unit test.  What was done and what is left:
@@ -48,7 +48,7 @@ third), which is better: the whole tree then, not the staged files.
 
 **N4: clang as a reference stays out of CI.**  `--clang` of `cxx-mangle-unit`,
 `vtest snapshot ...`, `gen-spec-examples.py`'s wrapping step, `gen-*` scripts
-that run clang: developer commands, never from `ctest`.  Add a vtest check
+that run clang: developer commands, never from `vtest --tests`.  Add a vtest check
 (`vtest --check no-clang-in-tests`) that fails when a `vcc_test()`/`ci_test()`
 body or a suite run by them names `clang`, `clang++`, `clang-tidy`,
 `clang-query` or `$LLVM/bin/clang*`, with the developer commands in an allowlist
@@ -63,7 +63,7 @@ vcc's own reader (`vnm`, `vobjcopy` exist; a DWARF verifier is the large one,
 PLAN-debuginfo.md D5).  Recommendation: (a) now, (b) per tool when its own reader
 exists.  Needs the user's yes.
 
-**N6: measure.**  `ctest --preset vcc -L fast` before and after; record in this
+**N6: measure.**  `vtest --tests -L fast` before and after; record in this
 file: CI wall time of the `generic` job (cxx-lint was ~60 s, cxx-lambda-escape
 ~128 s, cxx-files-alone ~116 s under load; the last two are now one 13 s target).
 

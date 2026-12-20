@@ -1,0 +1,33 @@
+test	ok
+command	true
+LABELS	fast
+test	bad
+command	false
+test	re
+command	sh
+command	-c
+command	echo one; echo two
+PASS_REGULAR_EXPRESSION	one.two
+test	skip
+command	sh
+command	-c
+command	exit 77
+SKIP_RETURN_CODE	77
+test	setup
+command	false
+FIXTURES_SETUP	fx
+test	user
+command	true
+FIXTURES_REQUIRED	fx
+test	slow
+command	sleep
+command	5
+TIMEOUT	1
+test	wf
+command	false
+WILL_FAIL	TRUE
+test	env
+command	sh
+command	-c
+command	test "$FOO" = "a;b"
+ENVIRONMENT	FOO=a;b

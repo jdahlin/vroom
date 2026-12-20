@@ -55,6 +55,7 @@
 #include "option.h"
 #include "fpu-state.h"
 #include "named-run.h"
+#include "test-list.h"
 #include "run-record.h"
 #include <host/posix.h>
 #include <stdio.h>
@@ -1900,6 +1901,8 @@ int main(int argc, char **argv)
     if (argc > 1 &&
         (!strcmp(argv[1], "--run") || !strcmp(argv[1], "--list-runs")))
         return vtest_suite::named_run_main(argc, argv);
+    if (argc > 1 && !strcmp(argv[1], "--tests"))
+        return vtest_suite::test_list_main(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "show"))
         return vtest_suite::run_record_show(argc - 2, argv + 2);
     if (argc > 1 && (!strcmp(argv[1], "suite") || !strcmp(argv[1], "collect")))
