@@ -173,9 +173,14 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
    parameter object" */
 Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
 {
-    auto found = context.unqualified_lookup(context.name(identifier)).first();
+    Name name = context.name(identifier);
+    auto found = context.unqualified_lookup(name).first();
     /* [basic.lookup]/1: the name is declared before its use (clang:
-       "use of undeclared identifier") */
+       "use of undeclared identifier"); [lex.name]/3: a reserved one is
+       the implementation's, a builtin sema2 declares none of yet */
+    if (!found && context.is_reserved(name))
+        return context.not_yet(identifier, "lex.name",
+                               "a builtin of the implementation");
     if (!found)
         return context.ill_formed(identifier, "basic.lookup.unqual",
                                   "a name that is not declared");

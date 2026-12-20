@@ -35,6 +35,10 @@ class SourceReader
     const char *spelling(Name name, size_t *length) const;
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
+    /* [lex.name]/3: the name is reserved to the implementation: it has a
+       double underscore, or begins with an underscore and an uppercase
+       letter (what the implementation declares itself, its builtins) */
+    bool is_reserved(Name name) const;
     /* [lex.literal.kinds]: the literal token's kind, and of an integer
        literal its type ([lex.icon]/3) and value, as the lexer found them */
     LiteralKind literal_kind(SyntaxElement literal);
