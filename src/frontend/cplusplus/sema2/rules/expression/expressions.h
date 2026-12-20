@@ -110,8 +110,6 @@ class ExpressionRules
                                  const ScratchFrame<Expression> &arguments);
     Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
-    /* [class.access]: `member` may be named here */
-    Checked accessible(SyntaxElement at, Declaration member);
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);
     /* [expr.prim.this] */

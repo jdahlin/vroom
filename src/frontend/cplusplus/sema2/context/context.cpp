@@ -518,7 +518,7 @@ void Context::chain_name(Name name, DeclarationIndex made)
         storage.names.add(current.index(), name, made);
 }
 
-void Context::declare_using(Location at, Declaration target)
+Declaration Context::declare_using(Location at, Declaration target)
 {
     Name name = target.name();
     DeclarationIndex made = storage.declarations.append(
@@ -532,6 +532,7 @@ void Context::declare_using(Location at, Declaration target)
          .next = none_value,
          .same_name = none_value});
     chain_name(name, made);
+    return {storage, made};
 }
 
 FunctionParameters Context::parameters_start() const

@@ -4,6 +4,7 @@
 #include "expressions.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
+#include "../class/access.h"
 #include "../../model/namespace.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
@@ -241,6 +242,10 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
         return found.failure();
     if (found->empty())
         return not_found_in(context, identifier, *region, "member");
+    if (Checked checked =
+            AccessRules(context).accessible_found(identifier, *found);
+        !checked)
+        return checked.failure();
     /* [class.qual]: a class's member named so waits for C3's static
        members */
     if (region->kind() == QualifiedRegion::Kind::Class &&

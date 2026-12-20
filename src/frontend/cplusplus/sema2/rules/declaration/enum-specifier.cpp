@@ -712,7 +712,9 @@ DeclarationRules::enumeration_named(ElaboratedEnumSpecifier written,
  * of the named enumeration as if by a using-declaration for each
  * enumerator."
  */
-Checked DeclarationRules::using_enum_declaration(UsingEnumDeclaration written)
+Checked
+DeclarationRules::using_enum_declaration(UsingEnumDeclaration written,
+                                         Optional<MemberAccessGiven> member)
 {
     ElaboratedEnumSpecifier specifier = written.elaborated_enum_specifier();
     auto named = enumeration_named(specifier, true);
@@ -740,7 +742,11 @@ Checked DeclarationRules::using_enum_declaration(UsingEnumDeclaration written)
             context.note(earlier->where(), "conflicting declaration");
             return failed;
         }
-        context.declare_using(context.location(id), e);
+        /* (a using-declaration is no entity of the class's member list:
+           its access is given here, [namespace.udecl]/19) */
+        Declaration made = context.declare_using(context.location(id), e);
+        if (member)
+            context.member_accessed(made, member->access, member->written);
     }
     return done;
 }

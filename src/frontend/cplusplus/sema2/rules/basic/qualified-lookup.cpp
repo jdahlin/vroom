@@ -15,6 +15,7 @@
  */
 #include "qualified-lookup.h"
 #include "name-lookup.h"
+#include "../class/access.h"
 
 namespace cplusplus::sema2
 {
@@ -121,6 +122,10 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
             auto in = QualifiedNameRules(context).lookup(*region, name, id);
             if (!in)
                 return in.failure();
+            if (Checked checked =
+                    AccessRules(context).accessible_found(id, *in);
+                !checked)
+                return checked.failure();
             found = in->first();
         }
         if (!found && region)

@@ -6,6 +6,7 @@
  */
 #include "expressions.h"
 #include "../basic/name-lookup.h"
+#include "../class/access.h"
 #include "../basic/qualified-lookup.h"
 #include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
@@ -394,7 +395,8 @@ Analysed<Expression> ExpressionRules::member_function_call(
     auto best = resolution.best_viable_function();
     if (!best)
         return best.failure();
-    if (Checked checked = accessible(callee, *best); !checked)
+    if (Checked checked = AccessRules(context).accessible(callee, *best);
+        !checked)
         return checked.failure();
     if (best->constexpr_kind() == ConstexprKind::Consteval)
         return context.not_yet(callee, "expr.const", "an immediate invocation");

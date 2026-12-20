@@ -110,7 +110,15 @@ class DeclarationRules
     Checked alias_declaration(syntax::AliasDeclaration written);
     /* [dcl.enum]/3 */
     Checked opaque_enum_declaration(OpaqueEnumDeclaration written);
-    Checked using_enum_declaration(UsingEnumDeclaration written);
+    /* (`member`: in a member-specification, the access its
+       using-declarators get, [class.access]/1, and whether an
+       access-specifier wrote it) */
+    struct MemberAccessGiven {
+        MemberAccess access;
+        bool written;
+    };
+    Checked using_enum_declaration(UsingEnumDeclaration written,
+                                   Optional<MemberAccessGiven> member = {});
     Checked named_types(SyntaxElement id, Type returns,
                         ParameterList parameters);
     /* [dcl.fct.def.general] */

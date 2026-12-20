@@ -16,6 +16,7 @@
 #include "declarations.h"
 #include "../basic/name-lookup.h"
 #include "../basic/qualified-lookup.h"
+#include "../class/access.h"
 #include "../../model/namespace.h"
 
 #include <array>
@@ -281,6 +282,10 @@ Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
     auto in = QualifiedNameRules(context).lookup(*region, name, identifier);
     if (!in)
         return in.failure();
+    if (Checked checked =
+            AccessRules(context).accessible_found(identifier, *in);
+        !checked)
+        return checked.failure();
     /* clang: "no type named 'v' in namespace 'N'" when it finds nothing
        or no type */
     Optional<Declaration> found = in->first();

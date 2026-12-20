@@ -231,7 +231,11 @@ void DeclarationRules::member_specification(
                member-declaration */
             [&](OpaqueEnumDeclaration d) { (void)opaque_enum_declaration(d); },
             /* [enum.udecl]/3: its enumerators become members */
-            [&](UsingEnumDeclaration d) { (void)using_enum_declaration(d); },
+            [&](UsingEnumDeclaration d) {
+                (void)using_enum_declaration(
+                    d, MemberAccessGiven{.access = access,
+                                         .written = access_written});
+            },
             [&](FunctionDefinition d) {
                 member_function_definition(d, bodies);
             },
