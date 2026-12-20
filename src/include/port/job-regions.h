@@ -72,8 +72,19 @@ static inline VUSE VRETNONNULL void *job_region_map(size_t n)
 {
     void *p = port::vaddress_reserve(n);
 
-    if (!p)
+    if (!p) {
+#ifdef _WIN32
+        /* (VirtualAlloc sets no errno: its own error, and how much) */
+        static char why[160];
+        snprintf(why, sizeof why,
+                 "cannot map memory for a job region: %zu bytes, Windows "
+                 "error %lu",
+                 n, GetLastError());
+        common::job_fail(why);
+#else
         common::job_fail_errno("cannot map memory for a job region");
+#endif
+    }
     return p;
 }
 
