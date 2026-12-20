@@ -138,10 +138,14 @@ class ExpressionRules
                                     const ScratchFrame<SyntaxElement> &written);
     /* [expr.call]/1: a call of a function lvalue or through a prvalue of
        function pointer type */
+    /* (`analysed`: the callee, when the call's rule analysed it already:
+       each expression is analysed once) */
     Analysed<Expression>
-    call_through(PostfixOperationCall call,
+    call_through(PostfixOperationCall call, Optional<Expression> analysed,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written);
+    /* [expr.ref]/6: E1.E2 of a member found by member_lookup */
+    Analysed<Expression> member_expression(const MemberLookup &member);
     /* [expr.call]/7, /12: each argument passed to its parameter, of
        `parameters`, or through the ellipsis, appended to `converted` */
     Analysed<bool> pass_arguments(SyntaxElement callee,

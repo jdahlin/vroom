@@ -945,8 +945,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     case ExpressionKind::LvalueToRvalue: {
         /* a call's glvalue (of a function returning a reference): the
            call's own rule, /5.2 */
-        if (prvalue.operand().kind() == ExpressionKind::Call ||
-            prvalue.operand().kind() == ExpressionKind::IndirectCall ||
+        if (prvalue.operand().is_call() ||
             prvalue.operand().kind() == ExpressionKind::Assignment)
             return evaluate(prvalue.operand(), report);
         /* /5.8: through a pointer, the object it points to (addresses are

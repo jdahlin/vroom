@@ -181,6 +181,15 @@ class Expression : public Handle<ExpressionIndex>
        operand a Conversion converts; [expr.unary.op]: the operand of &, *
        or a Unary; [expr.unary.noexcept]: noexcept's */
     Expression operand() const;
+    /* [expr.call]: a call, of whatever callee (a function named, a member
+       function for an object, a pointer's): the view of consumers that
+       need no more than the call (arguments(), its result) */
+    bool is_call() const
+    {
+        return kind() == ExpressionKind::Call ||
+               kind() == ExpressionKind::MemberCall ||
+               kind() == ExpressionKind::IndirectCall;
+    }
     /* Member: the object expression (of E1->E2, *E1), the member, and
        whether it was written with -> */
     Expression object() const;

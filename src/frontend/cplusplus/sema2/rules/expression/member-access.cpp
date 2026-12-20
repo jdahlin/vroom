@@ -99,18 +99,22 @@ ExpressionRules::member_access(PostfixOperationMemberAccess written)
     auto looked_up = member_lookup(written);
     if (!looked_up)
         return looked_up.failure();
-    auto data_member = looked_up->found.first()->as_data_member();
+    return member_expression(*looked_up);
+}
+
+Analysed<Expression>
+ExpressionRules::member_expression(const MemberLookup &member)
+{
+    auto data_member = member.found.first()->as_data_member();
     if (data_member)
-        if (Checked checked = accessible(looked_up->member, *data_member);
-            !checked)
+        if (Checked checked = accessible(member.member, *data_member); !checked)
             return checked.failure();
     if (!data_member)
-        return context.not_yet(looked_up->member, "expr.ref",
+        return context.not_yet(member.member, "expr.ref",
                                "a member other than a non-static data "
                                "member");
-    return data_member_access(context.location(looked_up->member),
-                              looked_up->object, *data_member,
-                              looked_up->arrow);
+    return data_member_access(context.location(member.member), member.object,
+                              *data_member, member.arrow);
 }
 
 /* [expr.ref]/6.2: "If E2 is a non-static data member and the type of E1

@@ -26,7 +26,8 @@
  *                 readable the bound is not checked)
  *
  * A separate depth workload lowers two addition chains to assembly and bounds the
- * number of constant probes. The timing above still covers analysis alone.
+ * number of constant probes; a chain workload bounds the expressions of a chain of
+ * member calls, p->next()->self()..., to linear in its length. The timing above still covers analysis alone.
  *
  * references is the one where a scope's names grow with N; arity and overloads keep the names fixed,
  * so that they measure calls and overload selection, not lookup in a growing scope.
@@ -238,6 +239,54 @@ bool check_lowering_depth(int depth)
     return ok;
 }
 
+/* A chain of `depth` calls through members, p->next()->next()...: each
+   expression analysed once makes records linear in the chain (an object
+   analysed again for its call doubled them per call). */
+bool check_call_chain(int depth)
+{
+    char *path = text_format("build/vtest-sema2-model/chain-%d.cpp", depth);
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "sema2-model: cannot write %s\n", path);
+        free(path);
+        return false;
+    }
+    fputs("struct S { S *(*next)(); S *self(); };\nS *f(S *p) { return p", f);
+    for (int i = 0; i < depth; i++)
+        fputs("->next()->self()", f);
+    fputs("; }\n", f);
+    if (fclose(f)) {
+        free(path);
+        return false;
+    }
+    std::array<char *, 4> args = {
+        text_dup("-std=c++20"), text_dup("-fsyntax-only"), text_dup("-fsema2"),
+        text_dup("-fcxx-sema2-statistics")};
+    std::array<char *, 5> all = {args[0], args[1], args[2], args[3], path};
+    char *diagnostics = nullptr;
+    int status = compile_capture(nullptr, all.data(),
+                                 static_cast<int>(all.size()), &diagnostics);
+    for (char *arg : all)
+        free(arg);
+    const char *report = strstr(text_or_empty(diagnostics),
+                                "sema2-statistics: table\texpressions\t");
+    unsigned long records = 0;
+    bool measured =
+        report && sscanf(report, "sema2-statistics: table\texpressions\t%lu",
+                         &records) == 1;
+    /* Each link is two calls, each a few records (the callee's member, its
+       pointer's read, the object's address, the call). */
+    bool ok = status == 0 && measured &&
+              records <= 16UL * static_cast<unsigned long>(depth) + 16;
+    if (ok)
+        printf("sema2-model: call chain %d, %lu expressions\n", depth, records);
+    else
+        printf("FAIL chain-%d: expected expressions linear in the chain\n%s",
+               depth, text_or_empty(diagnostics));
+    free(diagnostics);
+    return ok;
+}
+
 int run_sema2_model(const Host &, const Options &o)
 {
     static constexpr std::array<const char *, 7> shapes = {
@@ -330,6 +379,10 @@ int run_sema2_model(const Host &, const Options &o)
     if (!o.filters.n || strstr("depth", o.filters.v[0]))
         for (int depth : {32, 128})
             if (!check_lowering_depth(depth))
+                failures++;
+    if (!o.filters.n || strstr("chain", o.filters.v[0]))
+        for (int depth : {8, 64})
+            if (!check_call_chain(depth))
                 failures++;
     printf("sema2-model: %d workloads failed\n", failures);
     return failures != 0;

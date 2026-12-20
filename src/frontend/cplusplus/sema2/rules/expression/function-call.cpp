@@ -96,11 +96,16 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                         member->object, member->found,
                                         arguments, written_arguments,
                                         context.last_location(written.node));
-        /* (a data member's value is called through: [expr.call]/1) */
+        /* (a data member's value is called through: [expr.call]/1;
+           its object, analysed already, is not analysed again) */
         if (!member->found.first()->as_data_member())
             return context.not_yet(member->member, "class.mem",
                                    "a call of a member other than a "
                                    "function or data member");
+        auto target = member_expression(*member);
+        if (!target)
+            return target.failure();
+        return call_through(written, *target, arguments, written_arguments);
     }
 
     if (name_written.is_identifier()) {
@@ -185,7 +190,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
                                   written_arguments);
         }
     }
-    return call_through(written, arguments, written_arguments);
+    return call_through(written, none_value, arguments, written_arguments);
 }
 
 /* [expr.call]/7: "When a function is called, each parameter shall be
@@ -414,20 +419,25 @@ Analysed<Expression> ExpressionRules::member_function_call(
    function pointer type" */
 Analysed<Expression>
 ExpressionRules::call_through(PostfixOperationCall call,
+                              Optional<Expression> analysed,
                               const ScratchFrame<Expression> &arguments,
                               const ScratchFrame<SyntaxElement> &written)
 {
     SyntaxElement callee = call.callee();
-    auto target = expression(callee);
-    if (!target)
-        return target.failure();
-    Type type = target->type();
+    if (!analysed) {
+        auto target = expression(callee);
+        if (!target)
+            return target.failure();
+        return call_through(call, *target, arguments, written);
+    }
+    Expression target = *analysed;
+    Type type = target.type();
     /* [over.call.object]: an object of class type is called by its
        operator() or a surrogate call function */
     if (type.as_class())
         return context.not_yet(callee, "over.call.object",
                                "a call of an object of class type");
-    auto pointer = InitializationRules(context).pointer_value(*target);
+    auto pointer = InitializationRules(context).pointer_value(target);
     if (!pointer)
         return pointer.failure();
     auto to = pointer->type().as_pointer();

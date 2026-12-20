@@ -91,16 +91,16 @@ void Lowering::initialize_object(Expression initializer, Value at,
                                  FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(initializer.type());
+    if (initializer.is_call()) {
+        (void)call(initializer, b, at);
+        return;
+    }
     switch (initializer.kind()) {
     case ExpressionKind::LvalueToRvalue: {
         Value from = address(initializer.operand(), b);
         b.copy(at, layout.alignment, from, layout.alignment, layout.size);
         return;
     }
-    case ExpressionKind::Call:
-    case ExpressionKind::IndirectCall:
-        (void)call(initializer, b, at);
-        return;
     default:
         refuse(initializer.where(), "dcl.init",
                "lowering this initializer of an object of class type");
