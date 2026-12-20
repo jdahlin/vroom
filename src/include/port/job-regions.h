@@ -82,14 +82,17 @@ static inline VUSE VRETNONNULL void *job_region_map(size_t n)
         K32GetProcessMemoryInfo(GetCurrentProcess(),
                                 reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&c),
                                 sizeof c);
-        static char why[256];
+        static char why[320];
         snprintf(
             why, sizeof why,
             "cannot map memory for a job region: %zu bytes, Windows "
-            "error %lu (commit: this process %zu MB, free %llu of %llu MB)",
+            "error %lu (commit: this process %zu MB, free %llu of %llu MB; "
+            "lazy ranges taken %d; VCC_VMREG_CHECK %d)",
             n, error, c.PrivateUsage >> 20,
             static_cast<unsigned long long>(m.ullAvailPageFile >> 20),
-            static_cast<unsigned long long>(m.ullTotalPageFile >> 20));
+            static_cast<unsigned long long>(m.ullTotalPageFile >> 20),
+            port::detail::lazy_used.load(),
+            getenv("VCC_VMREG_CHECK") != nullptr);
         common::job_fail(why);
 #else
         common::job_fail_errno("cannot map memory for a job region");
