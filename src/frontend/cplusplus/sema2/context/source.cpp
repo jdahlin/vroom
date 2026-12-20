@@ -151,6 +151,13 @@ unsigned SourceReader::width(FundamentalType type) const
 
 /* [basic.fundamental]/1: the signed integer types; /7: whether char is
    signed is the implementation's; /8: wchar_t's underlying type */
+FundamentalType SourceReader::size_type() const
+{
+    if (width(FundamentalType::UnsignedLongInt) < 64)
+        return FundamentalType::UnsignedLongLongInt;
+    return FundamentalType::UnsignedLongInt;
+}
+
 bool SourceReader::is_signed(FundamentalType type) const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;

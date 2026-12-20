@@ -133,6 +133,9 @@ struct Storage {
         StoredType type;
         ValueCategory category{};
         ExpressionKind kind{};
+        /* how many parentheses it is written in ([expr.prim.paren]), which
+           change nothing but how it is printed */
+        uint8_t parentheses = 0;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */
@@ -169,6 +172,12 @@ struct Storage {
             ExpressionIndex operand;
             UnaryOperator op{};
         };
+        /* TypeTrait: its value, and its keyword and types in the
+           storage's type_traits */
+        struct TypeTraitValue {
+            uint32_t value;
+            TypeTraitIndex record;
+        };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */
         struct Assigning {
@@ -187,6 +196,7 @@ struct Storage {
             Operands binary;
             UnaryOperand unary_operation;
             Assigning assignment;
+            TypeTraitValue type_trait;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const
@@ -265,6 +275,8 @@ struct Storage {
     struct ClassRecord {
         ScopeIndex members;
         ClassKey key{};
+        /* the MemberAccess bits of its non-static data members */
+        uint8_t data_member_access = 0;
     };
     struct TemplateRecord {
         DeclarationKind templated{};
@@ -303,6 +315,13 @@ struct Storage {
     Table<NamespaceRecordIndex, NamespaceRecord> namespaces;
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;
+    /* a TypeTrait's keyword and types */
+    struct TypeTraitRecord {
+        std::array<StoredType, 2> arguments;
+        uint8_t trait = 0;
+        uint8_t arity = 0;
+    };
+    Table<TypeTraitIndex, TypeTraitRecord> type_traits;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
     TypeInterner compound_types;
 };

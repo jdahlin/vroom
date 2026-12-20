@@ -78,6 +78,7 @@ using FunctionRecordIndex = Index<struct FunctionRecordTag>;
 using VariableRecordIndex = Index<struct VariableRecordTag>;
 using NamespaceRecordIndex = Index<struct NamespaceRecordTag>;
 using ClassRecordIndex = Index<struct ClassRecordTag>;
+using TypeTraitIndex = Index<struct TypeTraitTag>;
 using TemplateRecordIndex = Index<struct TemplateRecordTag>;
 using CompoundTypeIndex = Index<struct CompoundTypeTag>;
 

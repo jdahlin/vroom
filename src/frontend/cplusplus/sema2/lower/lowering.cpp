@@ -249,6 +249,7 @@ Optional<int64_t> Lowering::constant(Expression e)
 {
     switch (e.kind()) {
     case ExpressionKind::Literal:
+    case ExpressionKind::TypeTrait:
         return static_cast<int64_t>(e.value());
     case ExpressionKind::LvalueToRvalue: {
         /* (a call's lvalue, of a function returning a reference, is no
@@ -522,6 +523,7 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
     case ExpressionKind::Assigned:
+    case ExpressionKind::TypeTrait:
         return;
     }
 }
@@ -715,6 +717,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
     case ExpressionKind::Name:
     case ExpressionKind::Indirection:
     case ExpressionKind::Assignment:
+    case ExpressionKind::TypeTrait:
         break;
     }
     refuse(e.where(), "expr", "lowering this prvalue");
@@ -900,6 +903,7 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Assignment:
         return assign(e, b);
     case ExpressionKind::Assigned:
+    case ExpressionKind::TypeTrait:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Conversion:

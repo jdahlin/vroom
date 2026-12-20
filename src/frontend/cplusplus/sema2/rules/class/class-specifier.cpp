@@ -171,15 +171,38 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
  *         access-specifier ':' member-specification_opt
  *
  * (the parse gives a member function's function-definition in place of
- * its member-declaration; access is not checked yet)
+ * its member-declaration; access is not checked yet, but recorded of the
+ * data members, for the properties of [class.prop])
  */
 void DeclarationRules::member_specification(
     syntax::MemberSpecification written, OwnedArray<MemberFunctionBody> *bodies)
 {
+    Class defined = *context.scope().owner()->as_class();
+    /* [class.access]/2: "Members of a class defined with the keyword class
+       are private by default.  Members of a class defined with the
+       keywords struct or union are public by default." */
+    MemberAccess access = MemberAccess::Public;
+    if (defined.key() == ClassKey::Class)
+        access = MemberAccess::Private;
     for (SyntaxElement e : written.elements()) {
         /* (an access-specifier and its colon) */
-        if (e.is_token())
+        if (e.is_token()) {
+            switch (e.keyword()) {
+            case StandardKeyword::Public:
+                access = MemberAccess::Public;
+                break;
+            case StandardKeyword::Protected:
+                access = MemberAccess::Protected;
+                break;
+            case StandardKeyword::Private:
+                access = MemberAccess::Private;
+                break;
+            default:
+                break;
+            }
             continue;
+        }
+        Optional<Declaration> before = context.scope().last();
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
@@ -198,6 +221,9 @@ void DeclarationRules::member_specification(
                 member_function_definition(d, bodies);
             },
         });
+        for (Declaration member : context.scope().members_after(before))
+            if (member.kind() == DeclarationKind::DataMember)
+                context.data_member_accessed(defined, access);
     }
 }
 

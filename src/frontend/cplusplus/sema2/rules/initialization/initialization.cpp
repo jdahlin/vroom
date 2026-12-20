@@ -610,6 +610,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
 {
     switch (prvalue.kind()) {
     case ExpressionKind::Literal:
+    case ExpressionKind::TypeTrait:
         return Optional<uint64_t>(prvalue.value());
     case ExpressionKind::LvalueToRvalue: {
         /* a call's glvalue (of a function returning a reference): the
@@ -904,6 +905,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
 {
     switch (e.kind()) {
     case ExpressionKind::Literal:
+    case ExpressionKind::TypeTrait:
         return e.value();
     case ExpressionKind::LvalueToRvalue:
         if (e.operand().kind() == ExpressionKind::Name) {

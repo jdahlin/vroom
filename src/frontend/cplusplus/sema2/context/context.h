@@ -38,6 +38,12 @@ class Context : public Diagnostics
 
     /* [expr.prim.literal]/1: a literal of type `type`, a prvalue */
     Expression prvalue_literal(Location at, Type type, uint64_t value);
+    /* [expr.prim.paren]/1: `e` written in parentheses */
+    void parenthesized(Expression e);
+    /* [ext:clang_type_traits]: the trait `trait` of `arguments`, whose
+       answer is `value`, a prvalue of `type` */
+    Expression type_trait(Location at, Type type, uint32_t value, uint8_t trait,
+                          CheckedSpan<const Type> arguments);
     /* [expr.prim.id.unqual]/2: an id-expression naming the variable, an
        lvalue of its type */
     Expression name_expression(Location at, Variable variable);
@@ -196,6 +202,8 @@ class Context : public Diagnostics
     void declare_type_alias(Location at, Name name, Type type);
     /* [class.mem]/7: the class is complete at the closing } */
     void define_class(Class defined);
+    /* [class.access]: a non-static data member of `c` has `access` */
+    void data_member_accessed(Class c, MemberAccess access);
     /* [basic.lookup.unqual]/1: the declarations of this name in the
        current scope or, outward, the first scope enclosing it that has
        one ([basic.lookup]/1: lookup stops there), a function's overloads

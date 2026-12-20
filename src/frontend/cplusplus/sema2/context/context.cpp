@@ -21,6 +21,31 @@ Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
                              .high = static_cast<uint32_t>(value >> 32)}}}));
 }
 
+void Context::parenthesized(Expression e)
+{
+    uint8_t &count = storage.expressions[e.index()].parentheses;
+    if (count < UINT8_MAX)
+        count++;
+}
+
+Expression Context::type_trait(Location at, Type type, uint32_t value,
+                               uint8_t trait, CheckedSpan<const Type> arguments)
+{
+    Storage::TypeTraitRecord record{
+        .trait = trait, .arity = static_cast<uint8_t>(arguments.size())};
+    for (size_t i = 0; i < arguments.size(); i++)
+        record.arguments[i] = arguments[i].stored();
+    TypeTraitIndex index = storage.type_traits.append(record);
+    return Expression(
+        storage,
+        storage.expressions.append(
+            {.type = type.stored(),
+             .category = ValueCategory::Prvalue,
+             .kind = ExpressionKind::TypeTrait,
+             .where = at,
+             .payload = {.type_trait = {.value = value, .record = index}}}));
+}
+
 /* [expr.type]/1: an expression's type, a reference's adjusted to T */
 static Type referred_type(Type type)
 {
@@ -566,6 +591,12 @@ void Context::declare_type_alias(Location at, Name name, Type type)
 void Context::define_class(Class defined)
 {
     storage.declarations[defined.index()].defined = true;
+}
+
+void Context::data_member_accessed(Class c, MemberAccess access)
+{
+    storage.classes[storage.declarations[c.index()].detail.class_record()]
+        .data_member_access |= static_cast<uint8_t>(access);
 }
 
 LookupResult Context::unqualified_lookup(Name name) const

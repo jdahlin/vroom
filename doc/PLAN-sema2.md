@@ -748,6 +748,24 @@ volatile assignment's result (/5).  A pointer += or -= waits for pointer
 arithmetic, a class's assignment for overload resolution.  vtest sema2:
 20,840 -> 20,797 refusals.
 
+### Type traits (T25)
+
+[ext:clang_type_traits], the old analysis's ext/clang/type-traits.cpp and
+class-traits.cpp for the types the model has: the traits of a type's
+category, `__array_rank`, `__is_same`, and the class properties trivial,
+trivially copyable and destructible, standard layout, POD, literal,
+aggregate, empty, polymorphic, abstract, final, virtual destructor and
+destructible.  A class of the model has only implicit special members and
+no virtual function, base or default member initializer, so it is
+trivial; its other properties are its members' and their accesses (now
+recorded on the class).  A trait is a `TypeTrait` expression, a constant
+that keeps its keyword and types (a side table) so that a failed
+static_assert prints it as clang does; parentheses are recorded too.
+clang's errors: an incomplete class (with the forward declaration noted)
+and the number of arguments.  Checked against clang's answers for every
+trait of 50 types (2,221 answers; 1,600 checked in as
+sema2-type-trait-answers.cpp).  vtest sema2: 20,797 -> 20,293 refusals.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

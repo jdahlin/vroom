@@ -22,8 +22,12 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
            primary expression whose type, value, and value category are
            identical to those of E." */
         [&](ParenthesizedOrThis e) -> Result {
-            if (auto inner = e.parenthesized())
-                return expression(inner.expression());
+            if (auto inner = e.parenthesized()) {
+                auto analysed = expression(inner.expression());
+                if (analysed)
+                    context.parenthesized(*analysed);
+                return analysed;
+            }
             return context.not_yet(e, "expr.prim.paren",
                                    "a statement expression");
         },
@@ -129,9 +133,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](GnuVaArgExpression e) -> Result {
             return context.not_yet(e, "ext:gnu_va_arg", "__builtin_va_arg");
         },
-        [&](ClangTypeTraitExpression e) -> Result {
-            return context.not_yet(e, "ext:clang_type_traits", "a type trait");
-        },
+        [&](ClangTypeTraitExpression e) -> Result { return type_trait(e); },
         [&](ClangBitCastExpression e) -> Result {
             return context.not_yet(e, "ext:clang_bit_cast",
                                    "__builtin_bit_cast");

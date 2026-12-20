@@ -31,6 +31,7 @@ class ExpressionPrinter
     {
     }
     void print(Expression e, unsigned allowed = 99);
+    void print_written(Expression e, unsigned allowed);
     /* a value of the model of `type`, as clang prints an APValue */
     void value(uint64_t v, Type type);
 
@@ -200,6 +201,19 @@ void ExpressionPrinter::literal(Expression e)
 void ExpressionPrinter::print(Expression e, unsigned allowed)
 {
     e = written_expression(e);
+    /* ([expr.prim.paren]: as written; clang prints its ParenExpr) */
+    uint32_t parentheses = e.parentheses();
+    for (uint32_t i = 0; i < parentheses; i++)
+        out.append("(");
+    if (parentheses)
+        allowed = 16;
+    print_written(e, allowed);
+    for (uint32_t i = 0; i < parentheses; i++)
+        out.append(")");
+}
+
+void ExpressionPrinter::print_written(Expression e, unsigned allowed)
+{
     switch (e.kind()) {
     case ExpressionKind::Literal:
         literal(e);
@@ -297,6 +311,18 @@ void ExpressionPrinter::print(Expression e, unsigned allowed)
             out.append(")");
         return;
     }
+    /* [ext:clang_type_traits]: its keyword and types, as clang prints
+       them */
+    case ExpressionKind::TypeTrait:
+        out.append(type_trait_keyword(e.trait()));
+        out.append("(");
+        for (uint32_t i = 0; i < e.trait_arity(); i++) {
+            if (i)
+                out.append(", ");
+            context.format(out, "{}", e.trait_argument(i));
+        }
+        out.append(")");
+        return;
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Assigned:
         return;
@@ -493,19 +519,21 @@ Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
     Expression shown = written_expression(condition);
     DiagnosticText requirement;
     if (shown.kind() != ExpressionKind::Literal)
-        ExpressionPrinter(context, requirement).print(shown);
-    Failed failed =
-        assertion_failed(context,
-                         context.location(syntax::without_parentheses(
-                             syntax::static_assert_condition(written))),
-                         requirement.text(), storage_text.data());
+        ExpressionPrinter(context, requirement).print_written(shown, 99);
+    /* [impl.clang] the failed requirement is reported without its
+       parentheses; with none to print, the condition as written */
+    SyntaxElement reported = syntax::static_assert_condition(written);
+    if (shown.kind() != ExpressionKind::Literal)
+        reported = syntax::without_parentheses(reported);
+    Failed failed = assertion_failed(context, context.location(reported),
+                                     requirement.text(), storage_text.data());
     if (shown.kind() != ExpressionKind::Binary)
         return failed;
     Expression left = unconverted(shown.left());
     Expression right = unconverted(shown.right());
     if (!useful_to_print(left) && !useful_to_print(right))
         return failed;
-    if (left.type().fundamental_type() == FundamentalType::Bool ||
+    if (left.type().fundamental_type() == FundamentalType::Bool &&
         right.type().fundamental_type() == FundamentalType::Bool)
         return failed;
     InitializationRules initialization(context);

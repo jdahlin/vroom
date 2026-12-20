@@ -352,9 +352,36 @@ Optional<Expression> Variable::initializer() const
 
 uint64_t Expression::value() const
 {
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::TypeTrait)
+        return record.payload.type_trait.value;
     Storage::ExpressionRecord::Literal literal =
-        home->expressions[slot].of(ExpressionKind::Literal).literal;
+        record.of(ExpressionKind::Literal).literal;
     return uint64_t{literal.high} << 32 | literal.low;
+}
+
+uint32_t Expression::parentheses() const
+{
+    return home->expressions[slot].parentheses;
+}
+
+uint8_t Expression::trait() const
+{
+    const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
+    return home->type_traits[v.type_trait.record].trait;
+}
+
+uint32_t Expression::trait_arity() const
+{
+    const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
+    return home->type_traits[v.type_trait.record].arity;
+}
+
+Type Expression::trait_argument(uint32_t i) const
+{
+    const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
+    return Type::bound(*home,
+                       home->type_traits[v.type_trait.record].arguments[i]);
 }
 
 bool Scope::is_global() const
@@ -521,6 +548,12 @@ Scope Class::members() const
 ClassKey Class::key() const
 {
     return home->classes[home->declarations[slot].detail.class_record()].key;
+}
+
+uint8_t Class::data_member_access() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .data_member_access;
 }
 
 Type DataMember::type() const

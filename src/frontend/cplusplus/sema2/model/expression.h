@@ -36,6 +36,7 @@ enum class ExpressionKind : uint8_t {
                        the left operand (an lvalue) */
     Assigned,       /* [expr.ass]/6: in E1 op= E2's value, E1's value (E1
                        evaluated once, by its Assignment), a prvalue */
+    TypeTrait,      /* [ext:clang_type_traits]: a constant, a prvalue */
 };
 
 /* [expr.unary.op]/7-/10: the arithmetic unary operators */
@@ -125,6 +126,13 @@ class Expression : public Handle<ExpressionIndex>
     Location where() const;
     /* [expr.prim.literal]: an integer literal's value */
     uint64_t value() const;
+    /* [expr.prim.paren]: how many parentheses it is written in */
+    uint32_t parentheses() const;
+    /* a TypeTrait's keyword (TypeTraitKeyword's spelling) and the types
+       it asks about, one or two */
+    uint8_t trait() const;
+    uint32_t trait_arity() const;
+    Type trait_argument(uint32_t i) const;
     /* [expr.prim.id.unqual]/2: the variable a Name designates */
     Declaration named() const;
     /* [conv.lval]: the glvalue an LvalueToRvalue converts; [conv]: the

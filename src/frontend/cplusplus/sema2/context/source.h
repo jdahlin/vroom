@@ -90,6 +90,10 @@ class SourceReader
        wchar_t's and long's widths) */
     unsigned width(FundamentalType type) const;
     bool is_signed(FundamentalType type) const;
+    /* [support.types.layout]/3: "The type size_t is an
+       implementation-defined unsigned integer type": unsigned long, or
+       unsigned long long where long is narrower than 64 bits (Windows) */
+    FundamentalType size_type() const;
     /* [conv.integral]/3: "Otherwise, the result is the unique value of the
        destination type that is congruent to the source integer modulo 2^N,
        where N is the width of the destination type"; [conv.bool]/1: zero
