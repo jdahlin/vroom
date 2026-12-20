@@ -66,6 +66,11 @@ class DiagnosticText
             digits[--at] = '-';
         append(digits.data() + at, digits.size() - at);
     }
+    /* [impl.clang] a floating-point value as clang's diagnostics print
+       it (APFloat's toString): rounded to `precision` significant digits,
+       trailing zeros dropped, in scientific notation ("1.0E+10", "3.0E-5")
+       when plain digits would need more than three zeros of padding */
+    void append_floating(double value, unsigned precision);
     bool empty() const
     {
         return used == 0;

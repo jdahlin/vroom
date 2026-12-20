@@ -155,6 +155,11 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
     uint32_t s =
         cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
                                object_type(unit, scalar), storage, flags, 0);
+    /* a float's bytes are its own 32 bits (the model keeps the double of
+       the same value) */
+    if (scalar == codegen::gen::Scalar::F32)
+        value = std::bit_cast<uint32_t>(
+            static_cast<float>(std::bit_cast<double>(value)));
     /* (zero: no bytes, the object goes to .bss) */
     if (value) {
         /* the targets are little-endian: the value's low bytes, as many

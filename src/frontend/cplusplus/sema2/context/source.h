@@ -29,6 +29,11 @@ enum class OperationFault : uint8_t {
                            equal to the width of the promoted left operand" */
     ShiftCountTooLarge,
     NotModelled, /* an operand wider than the model's 64 bits */
+    OutOfRange,  /* [conv.fpint]/1: "The behavior is undefined if the
+                    truncated value cannot be represented in the
+                    destination type" */
+    NotANumber,  /* [expr.pre]/4: a floating-point result "not
+                    mathematically defined" (clang: a NaN) */
 };
 
 struct OperationValue {
@@ -66,6 +71,18 @@ class SourceReader
     LiteralKind literal_kind(SyntaxElement literal);
     Type integer_literal_type(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);
+    /* [lex.fcon]/1: a float or double literal's value, as the model keeps
+       a floating-point value: the bits of a double holding it (a float's
+       is exactly a double's); none for a long double literal or one the
+       lexer could not evaluate */
+    Optional<uint64_t> floating_literal_value(SyntaxElement literal);
+    /* [conv.prom], [conv.integral], [conv.bool], [conv.fpprom],
+       [conv.double], [conv.fpint]: the value of the arithmetic type `to`
+       of `value`, a value of the model of `from` (float and double, no
+       long double); a value the destination cannot represent is
+       OutOfRange */
+    OperationValue converted_value(uint64_t value, FundamentalType from,
+                                   FundamentalType to) const;
     /* [basic.fundamental]/1-/3: the target's width in bits of an integral
        type, and whether it is signed ([impl.defined]: char's signedness,
        wchar_t's and long's widths) */

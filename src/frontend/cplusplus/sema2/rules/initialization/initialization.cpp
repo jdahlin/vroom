@@ -5,6 +5,8 @@
 #include "../conversion/standard-conversions.h"
 #include "../expression/expressions.h"
 
+#include <bit>
+
 namespace cplusplus::sema2
 {
 
@@ -147,6 +149,25 @@ Failed InitializationRules::no_conversion(Type destination,
 }
 
 /* the function type a type is or points to */
+/* [impl.clang] the significant digits clang prints of a float's or a
+   double's value, p the bits of its significand: in a note, APFloat's
+   default (2 + p * 59 / 196), and in a -Wliteral-conversion warning
+   ((p * 59 + 195) / 196) */
+static unsigned significand_bits(FundamentalType type)
+{
+    if (type == FundamentalType::Float)
+        return 24;
+    return 53;
+}
+static unsigned note_digits(FundamentalType type)
+{
+    return 2 + significand_bits(type) * 59 / 196;
+}
+static unsigned warning_digits(FundamentalType type)
+{
+    return (significand_bits(type) * 59 + 195) / 196;
+}
+
 static Optional<FunctionType> function_of(Type type)
 {
     if (auto pointer = type.as_pointer())
@@ -231,8 +252,46 @@ void InitializationRules::warn_changed_value(Type destination,
                                              Expression initializer,
                                              Expression converted)
 {
-    if (converted.kind() != ExpressionKind::Conversion ||
-        converted.conversion() != ConversionKind::Integral)
+    if (converted.kind() != ExpressionKind::Conversion)
+        return;
+    if (converted.operand().type().is_floating_point() &&
+        (converted.conversion() == ConversionKind::FloatingIntegral ||
+         converted.conversion() == ConversionKind::Boolean)) {
+        warn_literal_conversion(destination, converted);
+        return;
+    }
+    /* [impl.clang] -Wimplicit-const-int-float-conversion: an integer
+       constant the conversion to a floating-point type rounds
+       ([conv.fpint]/2) */
+    if (converted.conversion() == ConversionKind::FloatingIntegral) {
+        auto known = evaluate(converted.operand(), Report::Nothing);
+        if (!known || !*known)
+            return;
+        FundamentalType from = converted.operand().type().fundamental_type();
+        bool from_signed = context.is_signed(from);
+        common::Int128 before = **known;
+        if (from_signed)
+            before = static_cast<int64_t>(**known);
+        OperationValue value = context.converted_value(
+            **known, from, converted.type().fundamental_type());
+        auto after =
+            static_cast<common::Int128>(std::bit_cast<double>(value.value));
+        if (before == after)
+            return;
+        DiagnosticText message;
+        message.append("implicit conversion from '");
+        context.append_type(message, initializer.type());
+        message.append("' to '");
+        context.append_type(message, destination.unqualified());
+        message.append("' changes value from ");
+        message.append_integer(before, '\0');
+        message.append(" to ");
+        message.append_integer(after, '\0');
+        context.warning(converted.operand().where(),
+                        "implicit-const-int-float-conversion", message.text());
+        return;
+    }
+    if (converted.conversion() != ConversionKind::Integral)
         return;
     auto known = evaluate(converted.operand(), Report::Nothing);
     if (!known || !*known)
@@ -260,6 +319,62 @@ void InitializationRules::warn_changed_value(Type destination,
     message.append(" to ");
     message.append_integer(after, to_signed);
     context.warning(initializer.where(), "constant-conversion", message.text());
+}
+
+/* [impl.clang] clang's -Wliteral-conversion: of a floating-point literal
+   (in parentheses, after a unary + or -) converted to an integer type or
+   bool, "implicit conversion from 'S' to 'D' changes value from X to Y"
+   when the value changes, and "implicit conversion of out of range value
+   from 'S' to 'D' is undefined" ([conv.fpint]/1) */
+void InitializationRules::warn_literal_conversion(Type destination,
+                                                  Expression converted)
+{
+    Expression source = converted.operand();
+    Expression literal = source;
+    if (literal.kind() == ExpressionKind::Unary &&
+        (literal.unary_operator() == UnaryOperator::Minus ||
+         literal.unary_operator() == UnaryOperator::Plus))
+        literal = literal.operand();
+    if (literal.kind() != ExpressionKind::Literal)
+        return;
+    auto known = evaluate(source, Report::Nothing);
+    if (!known || !*known)
+        return;
+    FundamentalType from = source.type().fundamental_type();
+    FundamentalType to = converted.type().fundamental_type();
+    OperationValue value = context.converted_value(**known, from, to);
+    DiagnosticText message;
+    if (value.fault == OperationFault::OutOfRange) {
+        message.append("implicit conversion of out of range value from '");
+        context.append_type(message, source.type());
+        message.append("' to '");
+        context.append_type(message, destination);
+        message.append("' is undefined");
+        context.warning(source.where(), "literal-conversion", message.text());
+        return;
+    }
+    auto before = std::bit_cast<double>(**known);
+    auto after = static_cast<double>(static_cast<int64_t>(value.value));
+    if (!context.is_signed(to))
+        after = static_cast<double>(value.value);
+    if (before == after)
+        return;
+    message.append("implicit conversion from '");
+    context.append_type(message, source.type());
+    message.append("' to '");
+    context.append_type(message, destination.unqualified());
+    message.append("' changes value from ");
+    message.append_floating(before, warning_digits(from));
+    message.append(" to ");
+    if (to == FundamentalType::Bool) {
+        if (value.value == 0)
+            message.append("false");
+        else
+            message.append("true");
+    } else {
+        message.append_integer(value.value, context.is_signed(to));
+    }
+    context.warning(source.where(), "literal-conversion", message.text());
 }
 
 /* the refusal of what constant evaluation does not analyse yet, unless
@@ -557,16 +672,26 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         case ConversionKind::FunctionToPointer:
             return refuse(report, prvalue.where(), "expr.const",
                           "an address constant");
-        /* [conv.prom], [conv.integral]/3, [conv.bool]/1: the value of the
-           destination type */
+        /* [conv.prom], [conv.integral]/3, [conv.bool]/1, [conv.fpprom],
+           [conv.double], [conv.fpint]: the value of the destination
+           type */
         case ConversionKind::IntegralPromotion:
         case ConversionKind::Integral:
-        case ConversionKind::Boolean: {
+        case ConversionKind::Boolean:
+        case ConversionKind::FloatingPromotion:
+        case ConversionKind::FloatingConversion:
+        case ConversionKind::FloatingIntegral: {
             auto operand = evaluate(prvalue.operand(), report);
             if (!operand || !*operand)
                 return operand;
-            return Optional<uint64_t>(context.integral_value(
-                **operand, prvalue.type().fundamental_type()));
+            OperationValue value = context.converted_value(
+                **operand, prvalue.operand().type().fundamental_type(),
+                prvalue.type().fundamental_type());
+            if (value.fault == OperationFault::None)
+                return Optional<uint64_t>(value.value);
+            if (report == Report::Notes)
+                note_fault(prvalue, value, **operand);
+            return Optional<uint64_t>();
         }
         case ConversionKind::NullPointer:
         case ConversionKind::PointerToVoid:
@@ -624,8 +749,10 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     return Optional<uint64_t>();
 }
 
-void InitializationRules::explain_not_constant(Expression prvalue)
+void InitializationRules::explain_not_constant(Expression prvalue,
+                                               Type declared)
 {
+    variable_type = declared;
     (void)evaluate(prvalue, Report::Notes);
 }
 
@@ -662,6 +789,25 @@ void InitializationRules::note_fault(Expression binary,
         message.append(" bits)");
         break;
     }
+    /* (a conversion's: `right` is its operand's value, the type the
+       declared one's, cv-qualifiers kept, as clang's) */
+    case OperationFault::OutOfRange: {
+        FundamentalType from = binary.operand().type().fundamental_type();
+        message.append("value ");
+        message.append_floating(std::bit_cast<double>(right),
+                                note_digits(from));
+        message.append(" is outside the range of representable values of "
+                       "type '");
+        Type shown = binary.type();
+        if (variable_type)
+            shown = *variable_type;
+        context.append_type(message, shown);
+        message.append("'");
+        break;
+    }
+    case OperationFault::NotANumber:
+        message.append("floating point arithmetic produces a NaN");
+        break;
     case OperationFault::None:
     case OperationFault::NotModelled:
         return;
@@ -737,8 +883,16 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         case ConversionKind::IntegralPromotion:
         case ConversionKind::Integral:
         case ConversionKind::Boolean:
-            return context.integral_value(*operand,
-                                          e.type().fundamental_type());
+        case ConversionKind::FloatingPromotion:
+        case ConversionKind::FloatingConversion:
+        case ConversionKind::FloatingIntegral: {
+            OperationValue value = context.converted_value(
+                *operand, e.operand().type().fundamental_type(),
+                e.type().fundamental_type());
+            if (value.fault != OperationFault::None)
+                return none_value;
+            return value.value;
+        }
         default:
             return none_value;
         }
@@ -797,6 +951,9 @@ void InitializationRules::warn_fault(Expression binary,
                                      const OperationValue &value,
                                      bool known_left)
 {
+    /* (clang warns of an integer operation's alone) */
+    if (binary.type().is_floating_point())
+        return;
     switch (value.fault) {
     case OperationFault::DivisionByZero:
         if (binary.binary_operator() == BinaryOperator::Remainder)
@@ -833,6 +990,8 @@ void InitializationRules::warn_fault(Expression binary,
         context.warning(binary.where(), "integer-overflow", message.text());
         return;
     }
+    case OperationFault::OutOfRange:
+    case OperationFault::NotANumber:
     case OperationFault::None:
     case OperationFault::NotModelled:
         return;

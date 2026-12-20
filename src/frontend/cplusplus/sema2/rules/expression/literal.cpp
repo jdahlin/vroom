@@ -1,5 +1,6 @@
 /*
- * literal.cpp: [expr.prim.literal] Literals, [lex.icon] Integer literals.
+ * literal.cpp: [expr.prim.literal] Literals, [lex.icon] Integer literals,
+ * [lex.fcon] Floating-point literals.
  */
 #include "expressions.h"
 
@@ -19,7 +20,7 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
     case LiteralKind::BooleanLiteral:
         return integral_literal(token);
     case LiteralKind::FloatingPointLiteral:
-        return context.not_yet(token, "lex.fcon", "a floating-point-literal");
+        return floating_literal(token);
     case LiteralKind::StringLiteral:
         return context.not_yet(token, "lex.string", "a string-literal");
     case LiteralKind::PointerLiteral:
@@ -50,6 +51,19 @@ Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token)
         context.location(token), type,
         context.integral_value(context.integer_literal_value(token),
                                type.fundamental_type()));
+}
+
+/* [lex.fcon]/1: "The type of a floating-point-literal is determined by its
+   floating-point-suffix as specified in Table 10"; the lexer has chosen it
+   and computed the value (a long double's is not in the model yet) */
+Analysed<Expression> ExpressionRules::floating_literal(SyntaxElement token)
+{
+    Type type = context.integer_literal_type(token);
+    auto value = context.floating_literal_value(token);
+    if (!value)
+        return context.not_yet(token, "lex.fcon",
+                               "a long double floating-point-literal");
+    return context.prvalue_literal(context.location(token), type, *value);
 }
 
 } // namespace cplusplus::sema2

@@ -78,9 +78,9 @@ static bool compares(BinaryOperator op)
 
 /* [expr.mul]/2, [expr.add]/1, [expr.shift]/1, [expr.rel]/2, [expr.eq]/2,
    [expr.bit.and]/1, [expr.xor]/1, [expr.or]/1: what an operand of
-   arithmetic type may be: an integral one here; a pointer (of +, -, the
-   relational and equality operators), a floating-point or an enumeration
-   operand is not in the model yet */
+   arithmetic type may be: an integral or floating-point one here; a
+   pointer (of +, -, the relational and equality operators) or an
+   enumeration operand is not in the model yet */
 Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
                                                        BinaryOperands parts)
 {
@@ -113,11 +113,17 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
                      *op == BinaryOperator::Subtract))
         return context.not_yet(parts.op, "expr.add",
                                "an operator on a pointer operand");
-    if ((x.is_floating_point() && y.is_arithmetic()) ||
-        (y.is_floating_point() && x.is_arithmetic()))
-        return context.not_yet(parts.op, "expr.arith.conv",
-                               "a floating-point operand");
-    if (!x.is_integral() || !y.is_integral())
+    /* [expr.mul]/2: "the operands of % shall have integral or unscoped
+       enumeration type"; [expr.shift]/1, [expr.bit.and]/1, [expr.xor]/1,
+       [expr.or]/1 likewise; the others' "arithmetic" */
+    bool integral_only = !compares(*op) && *op != BinaryOperator::Multiply &&
+                         *op != BinaryOperator::Divide &&
+                         *op != BinaryOperator::Add &&
+                         *op != BinaryOperator::Subtract;
+    bool operands = x.is_integral() && y.is_integral();
+    if (!integral_only)
+        operands = x.is_arithmetic() && y.is_arithmetic();
+    if (!operands)
         return invalid_operands(parts.op, *left, *right);
     Expression l = *a;
     Expression r = *b;
@@ -138,6 +144,9 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
         auto common = conversions.usual_arithmetic(l, r);
         if (!common)
             return common.failure();
+        if (common->fundamental_type() == FundamentalType::LongDouble)
+            return context.not_yet(parts.op, "expr.arith.conv",
+                                   "an operator on a long double operand");
         if (!compares(*op))
             type = *common;
     }

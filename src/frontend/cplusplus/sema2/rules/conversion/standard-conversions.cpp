@@ -118,26 +118,47 @@ Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
        value is converted to false; any other value is converted to true"
        (std::nullptr_t's only by direct-initialization, which is not
        analysed yet) */
+    FundamentalType from = source.fundamental_type();
+    /* (a long double's values are not in the model yet) */
+    if ((from == FundamentalType::LongDouble ||
+         to == FundamentalType::LongDouble) &&
+        !(source == destination) &&
+        (source.is_arithmetic() && destination.is_arithmetic()))
+        return context.not_yet(value.where(), "conv.double",
+                               "a conversion of long double");
     if (to == FundamentalType::Bool &&
-        (source.is_integral() || source.as_pointer()) &&
+        (source.is_integral() || source.is_floating_point() ||
+         source.as_pointer()) &&
         !(source == destination))
         return Optional<Expression>(
             context.convert(value, destination, ConversionKind::Boolean));
-    /* [conv.fpprom], [conv.fpconv]: of two floating-point types;
-       [conv.fpint]: between one and an integer type */
-    if (source.fundamental_type() == FundamentalType::Float &&
-        destination.fundamental_type() == FundamentalType::Double)
-        return context.not_yet(value.where(), "conv.fpprom",
-                               "a floating-point promotion");
-    if (source.is_floating_point() && destination.is_floating_point())
-        return context.not_yet(value.where(), "conv.fpconv",
-                               "a conversion of a floating-point type");
-    if (source.is_floating_point() || destination.is_floating_point())
-        return context.not_yet(value.where(), "conv.fpint",
-                               "a floating-integral conversion");
+    if (source.is_floating_point() &&
+        (destination.is_floating_point() || destination.is_integral())) {
+        if (from == to)
+            return Optional<Expression>(value);
+        /* [conv.fpprom]/1: "A prvalue of type float can be converted to a
+           prvalue of type double.  The value is unchanged." */
+        if (from == FundamentalType::Float && to == FundamentalType::Double)
+            return Optional<Expression>(context.convert(
+                value, destination, ConversionKind::FloatingPromotion));
+        /* [conv.double]/1: "A prvalue of floating-point type can be
+           converted to a prvalue of another floating-point type." */
+        if (destination.is_floating_point())
+            return Optional<Expression>(context.convert(
+                value, destination, ConversionKind::FloatingConversion));
+        /* [conv.fpint]/1: "A prvalue of a floating-point type can be
+           converted to a prvalue of an integer type." */
+        return Optional<Expression>(context.convert(
+            value, destination, ConversionKind::FloatingIntegral));
+    }
+    /* [conv.fpint]/2: "A prvalue of an integer type or of an unscoped
+       enumeration type can be converted to a prvalue of a floating-point
+       type." */
+    if (destination.is_floating_point() && source.is_integral())
+        return Optional<Expression>(context.convert(
+            value, destination, ConversionKind::FloatingIntegral));
     if (!source.is_integral() || !destination.is_integral())
         return Optional<Expression>();
-    FundamentalType from = source.fundamental_type();
     /* [basic.fundamental]/1: a bit-precise integer's width is its own,
        which the model does not keep ([ext:bit_int]) */
     if (from == FundamentalType::BitPreciseInt ||
@@ -163,10 +184,15 @@ Analysed<Optional<Expression>> ConversionRules::arithmetic(Expression value,
 Analysed<Expression> ConversionRules::promote(Expression prvalue)
 {
     Type source = prvalue.type().unqualified();
-    if (source.is_floating_point())
-        return context.not_yet(prvalue.where(), "conv.fpprom",
-                               "a floating-point argument through an "
-                               "ellipsis");
+    /* [expr.call]/12: "If the argument has ... a floating-point type that
+       is subject to the floating-point promotion ([conv.fpprom]), the
+       value of the argument is converted to the promoted type before the
+       call" (float alone is: another floating-point type is passed as it
+       is) */
+    if (source.fundamental_type() == FundamentalType::Float)
+        return context.convert(prvalue,
+                               Type::fundamental(FundamentalType::Double),
+                               ConversionKind::FloatingPromotion);
     if (!source.is_integral())
         return prvalue;
     FundamentalType to = promoted(source.fundamental_type());

@@ -5,7 +5,10 @@
 
 #include "../model/class.h"
 
+#include <array>
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 namespace cplusplus::sema2
 {
@@ -171,6 +174,79 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
 void Diagnostics::append_type(DiagnosticText &out, Type type) const
 {
     spell(*this, out, type, DiagnosticText());
+}
+
+void DiagnosticText::append_floating(double value, unsigned precision)
+{
+    if (isnan(value)) {
+        append("NaN");
+        return;
+    }
+    if (signbit(value))
+        append("-");
+    if (isinf(value)) {
+        if (!signbit(value))
+            append("+");
+        append("Inf");
+        return;
+    }
+    if (value == 0) {
+        append("0");
+        return;
+    }
+    /* the exact value's leading digits, correctly rounded: "d.ddde+X" */
+    std::array<char, 48> printed{};
+    snprintf(printed.data(), printed.size(), "%.*e",
+             static_cast<int>(precision) - 1, fabs(value));
+    std::array<char, 40> digits{};
+    unsigned count = 0;
+    const char *p = printed.data();
+    for (; *p != 'e'; p++)
+        if (*p != '.')
+            digits[count++] = *p;
+    int exponent = atoi(p + 1);
+    while (count > 1 && digits[count - 1] == '0')
+        count--;
+    /* the power of ten of the last digit, and the format: plain digits
+       unless that needs more than three zeros of padding (or more digits
+       than the precision) */
+    int last = exponent - static_cast<int>(count - 1);
+    bool scientific = false;
+    if (last >= 0)
+        scientific =
+            last > 3 || count + static_cast<unsigned>(last) > precision;
+    else if (exponent < 0)
+        scientific = -exponent > 3;
+    if (scientific) {
+        append(digits.data(), 1);
+        append(".");
+        if (count == 1)
+            append("0");
+        else
+            append(digits.data() + 1, count - 1);
+        append("E");
+        if (exponent >= 0)
+            append("+");
+        append_integer(common::Int128{exponent}, '\0');
+        return;
+    }
+    if (last >= 0) {
+        append(digits.data(), count);
+        for (int i = 0; i < last; i++)
+            append("0");
+        return;
+    }
+    if (exponent < 0) {
+        append("0.");
+        for (int i = -1; i > exponent; i--)
+            append("0");
+        append(digits.data(), count);
+        return;
+    }
+    auto whole = static_cast<unsigned>(exponent) + 1;
+    append(digits.data(), whole);
+    append(".");
+    append(digits.data() + whole, count - whole);
 }
 
 } // namespace cplusplus::sema2

@@ -456,7 +456,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         if (!constant)
             return constant.failure();
         if (!*constant)
-            return not_constant(id, initialization, *value);
+            return not_constant(id, initialization, *value, defined->type());
     } else if (context.binary_count() != binaries) {
         initialization.check_full_expression(*value);
     }
@@ -467,7 +467,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
 /* [dcl.constexpr]/10: clang's error, and its note of why */
 Failed DeclarationRules::not_constant(SyntaxElement id,
                                       InitializationRules &initialization,
-                                      Expression value)
+                                      Expression value, Type declared)
 {
     DiagnosticText message;
     size_t length = 0;
@@ -476,7 +476,7 @@ Failed DeclarationRules::not_constant(SyntaxElement id,
     message.append(name, length);
     message.append("' must be initialized by a constant expression");
     Failed failed = context.ill_formed(id, "dcl.constexpr", message.text());
-    initialization.explain_not_constant(value);
+    initialization.explain_not_constant(value, declared);
     return failed;
 }
 

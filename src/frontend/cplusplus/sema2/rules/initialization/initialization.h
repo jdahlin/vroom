@@ -55,9 +55,10 @@ class InitializationRules
     /* [conv.array], [conv.func], [conv.lval]: `e` as a prvalue, an array
        or a function as a pointer */
     Analysed<Expression> pointer_value(Expression e);
-    /* [expr.const]: the notes that say why `prvalue`, found not to be a
-       constant expression, is not one */
-    void explain_not_constant(Expression prvalue);
+    /* [expr.const]: the notes that say why `prvalue`, the initializer of
+       a variable of type `declared`, found not to be a constant
+       expression, is not one */
+    void explain_not_constant(Expression prvalue, Type declared);
     /* [intro.execution]/5: the warnings of clang's on the operations of a
        full-expression whose operands are known: a division by zero, a
        shift count out of range, an overflow ([expr.pre]/4) */
@@ -80,6 +81,10 @@ class InitializationRules
     [[gnu::cold, gnu::noinline]] void warn_changed_value(Type destination,
                                                          Expression initializer,
                                                          Expression converted);
+    /* [impl.clang] -Wliteral-conversion: a floating-point literal whose
+       value the conversion `converted` changes */
+    [[gnu::cold, gnu::noinline]] void
+    warn_literal_conversion(Type destination, Expression converted);
     /* [expr.const]: the value of a constant expression, reporting what
        is not analysed yet (or, silent, giving no value for it; or with a
        note at the first operation that has no value, as clang's) */
@@ -103,6 +108,8 @@ class InitializationRules
     Context &context;
     InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
                              .written = {}};
+    /* the variable's type, in explain_not_constant's notes */
+    Optional<Type> variable_type;
 };
 
 } // namespace cplusplus::sema2

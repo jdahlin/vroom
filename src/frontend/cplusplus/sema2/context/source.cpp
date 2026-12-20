@@ -4,6 +4,9 @@
 #include "source.h"
 
 #include "common/constant-arithmetic.h"
+#include "common/softfloat.h"
+#include <bit>
+#include <math.h>
 
 #include <array>
 #include <string.h>
@@ -81,6 +84,21 @@ Type SourceReader::integer_literal_type(SyntaxElement literal)
 uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
 {
     return tokens.files.value_of(tokens[literal.token()]).value;
+}
+
+Optional<uint64_t> SourceReader::floating_literal_value(SyntaxElement literal)
+{
+    const Token &token = tokens[literal.token()];
+    if (!token.value_known || (token.type != FundamentalType::Float &&
+                               token.type != FundamentalType::Double))
+        return none_value;
+    uint64_t bits = tokens.files.value_of(token).floating_bits_low;
+    /* (a float literal's are a float's 32: kept as the double of the same
+       value) */
+    if (token.type == FundamentalType::Float)
+        return std::bit_cast<uint64_t>(static_cast<double>(
+            std::bit_cast<float>(static_cast<uint32_t>(bits))));
+    return bits;
 }
 
 /* [basic.fundamental]/1, /2: the standard integer types' widths are
@@ -220,11 +238,139 @@ static Optional<common::Comparison> comparison(BinaryOperator op)
     }
 }
 
+static bool is_floating(FundamentalType type)
+{
+    return type == FundamentalType::Float || type == FundamentalType::Double;
+}
+
+static double floating(uint64_t value)
+{
+    return std::bit_cast<double>(value);
+}
+
+static OperationValue valued(uint64_t value)
+{
+    return {.value = value, .fault = OperationFault::None, .exact = 0};
+}
+
+static OperationValue faulted(OperationFault fault)
+{
+    return {.value = 0, .fault = fault, .exact = 0};
+}
+
+OperationValue SourceReader::converted_value(uint64_t value,
+                                             FundamentalType from,
+                                             FundamentalType to) const
+{
+    if (!is_floating(from) && !is_floating(to))
+        return valued(integral_value(value, to));
+    if (!is_floating(from)) {
+        /* [conv.fpint]/2: "If the value being converted is in the range
+           of values that can be represented but the value cannot be
+           represented exactly, it is an implementation-defined choice of
+           either the next lower or higher representable value": the
+           nearest, as the targets' conversion instructions round (once,
+           to the destination's format) */
+        bool is_signed = this->is_signed(from);
+        if (to == FundamentalType::Float) {
+            auto f = static_cast<float>(value);
+            if (is_signed)
+                f = static_cast<float>(static_cast<int64_t>(value));
+            return valued(std::bit_cast<uint64_t>(static_cast<double>(f)));
+        }
+        auto d = static_cast<double>(value);
+        if (is_signed)
+            d = static_cast<double>(static_cast<int64_t>(value));
+        return valued(std::bit_cast<uint64_t>(d));
+    }
+    double d = floating(value);
+    /* [conv.bool]/1: "A zero value ... is converted to false; any other
+       value is converted to true" (a NaN is no zero) */
+    if (to == FundamentalType::Bool)
+        return valued(static_cast<uint64_t>(d != 0));
+    /* [conv.double]/1 (a value beyond float's range is the infinity, as
+       clang folds it, [impl.clang]); [conv.fpprom]/1: the value
+       unchanged */
+    if (to == FundamentalType::Float)
+        return valued(std::bit_cast<uint64_t>(
+            static_cast<double>(static_cast<float>(d))));
+    if (to == FundamentalType::Double)
+        return valued(value);
+    /* [conv.fpint]/1: "The conversion truncates; that is, the fractional
+       part is discarded.  The behavior is undefined if the truncated value
+       cannot be represented in the destination type." */
+    double t = trunc(d);
+    unsigned bits = width(to);
+    double low = 0;
+    double high = ldexp(1.0, static_cast<int>(bits));
+    if (is_signed(to)) {
+        low = -ldexp(1.0, static_cast<int>(bits) - 1);
+        high = -low;
+    }
+    if (!(t >= low && t < high) || bits > 64)
+        return faulted(OperationFault::OutOfRange);
+    if (t < 0)
+        return valued(static_cast<uint64_t>(static_cast<int64_t>(t)));
+    return valued(static_cast<uint64_t>(t));
+}
+
+static common::FloatOperation floating_operation(BinaryOperator op)
+{
+    switch (op) {
+    case BinaryOperator::Add:
+        return common::FloatOperation::Add;
+    case BinaryOperator::Subtract:
+        return common::FloatOperation::Subtract;
+    case BinaryOperator::Multiply:
+        return common::FloatOperation::Multiply;
+    default:
+        return common::FloatOperation::Divide;
+    }
+}
+
+/* [expr.mul], [expr.add], [expr.rel], [expr.eq] of floating-point
+   operands of the type `type` */
+static OperationValue floating_binary(BinaryOperator op, uint64_t left,
+                                      FundamentalType type, uint64_t right,
+                                      Optional<common::Comparison> compared)
+{
+    common::UInt128 a = common::softfloat_of_double(floating(left));
+    common::UInt128 b = common::softfloat_of_double(floating(right));
+    /* IEEE-754: a NaN is unordered, only != holds */
+    if (compared)
+        return valued(common::float_compare(*compared, a, b));
+    /* [expr.mul]/4: "If the second operand of / or % is zero the behavior
+       is undefined" */
+    if (op == BinaryOperator::Divide && floating(right) == 0)
+        return faulted(OperationFault::DivisionByZero);
+    common::FloatFormat format = common::FloatFormat::Binary64;
+    if (type == FundamentalType::Float)
+        format = common::FloatFormat::Binary32;
+    common::FloatResult result =
+        common::float_operate(floating_operation(op), format,
+                              common::FloatRounding::NearestEven, a, b);
+    if (!result.folded)
+        return faulted(OperationFault::NotModelled);
+    /* [expr.pre]/4: an operation with no mathematical result (a NaN) is
+       undefined; a result beyond the type's range is the infinity, as
+       clang folds it ([impl.clang]) */
+    double r = common::softfloat_to_double(result.value);
+    if (isnan(r))
+        return faulted(OperationFault::NotANumber);
+    return valued(std::bit_cast<uint64_t>(r));
+}
+
 OperationValue SourceReader::binary_value(BinaryOperator op, uint64_t left,
                                           FundamentalType left_type,
                                           uint64_t right,
                                           FundamentalType right_type) const
 {
+    if (is_floating(left_type)) {
+        /* (the rounding mode a pragma sets, [cfenv.syn]: not modelled) */
+        if (tokens.files.floating_point_pragma_seen)
+            return faulted(OperationFault::NotModelled);
+        return floating_binary(op, left, left_type, right, comparison(op));
+    }
     unsigned bits = width(left_type);
     bool is_signed = this->is_signed(left_type);
     if (bits > 64 || width(right_type) > 64)
@@ -271,6 +417,13 @@ OperationValue SourceReader::binary_value(BinaryOperator op, uint64_t left,
 OperationValue SourceReader::unary_value(UnaryOperator op, uint64_t operand,
                                          FundamentalType type) const
 {
+    /* [expr.unary.op]/8: the negative of a floating-point value: its sign
+       flipped (of a NaN and a zero too) */
+    if (is_floating(type)) {
+        if (op == UnaryOperator::Minus)
+            return valued(operand ^ (uint64_t{1} << 63));
+        return valued(operand);
+    }
     unsigned bits = width(type);
     bool is_signed = this->is_signed(type);
     if (bits > 64)

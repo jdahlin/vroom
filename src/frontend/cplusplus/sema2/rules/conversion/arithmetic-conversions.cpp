@@ -1,7 +1,7 @@
 /*
  * arithmetic-conversions.cpp: [expr.arith.conv] Usual arithmetic
- * conversions, of integral operands (the model has no floating-point or
- * enumeration values yet).
+ * conversions, of integral and floating-point operands (the model has no
+ * enumeration or long double values yet).
  */
 #include "standard-conversions.h"
 
@@ -51,9 +51,24 @@ Analysed<Type> ConversionRules::usual_arithmetic(Expression &left,
        converted to long double."; "Otherwise, if either operand is double,
        the other shall be converted to double."; "Otherwise, if either
        operand is float, the other shall be converted to float." */
-    if (a.is_floating_point() || b.is_floating_point())
-        return context.not_yet(left.where(), "expr.arith.conv",
-                               "a floating-point operand");
+    if (a.is_floating_point() || b.is_floating_point()) {
+        Type common = Type::fundamental(FundamentalType::Float);
+        if (a.fundamental_type() == FundamentalType::LongDouble ||
+            b.fundamental_type() == FundamentalType::LongDouble)
+            common = Type::fundamental(FundamentalType::LongDouble);
+        else if (a.fundamental_type() == FundamentalType::Double ||
+                 b.fundamental_type() == FundamentalType::Double)
+            common = Type::fundamental(FundamentalType::Double);
+        auto l = arithmetic(left, common);
+        if (!l)
+            return l.failure();
+        auto r = arithmetic(right, common);
+        if (!r)
+            return r.failure();
+        left = **l;
+        right = **r;
+        return common;
+    }
     /* "Otherwise, the integral promotions ([conv.prom]) shall be performed
        on both operands." */
     FundamentalType x = promoted(a.fundamental_type());

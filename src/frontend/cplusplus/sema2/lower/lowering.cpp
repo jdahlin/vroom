@@ -4,6 +4,8 @@
 #include "lowering.h"
 #include "mangling.h"
 
+#include <bit>
+
 namespace cplusplus::sema2
 {
 
@@ -19,6 +21,15 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
 {
     if (type.as_pointer() || type.as_reference())
         return Scalar::Ptr;
+    /* [basic.fundamental]/12: float and double are IEEE-754's binary32 and
+       binary64 on the targets (long double is not lowered yet) */
+    if (type.is_floating_point()) {
+        if (type.fundamental_type() == FundamentalType::Float)
+            return Scalar::F32;
+        if (type.fundamental_type() == FundamentalType::Double)
+            return Scalar::F64;
+        return none_value;
+    }
     if (!type.is_integral())
         return none_value;
     FundamentalType which = type.fundamental_type();
@@ -46,6 +57,16 @@ Optional<Scalar> Lowering::scalar_of(Type type) const
         /* (__int128 and _BitInt: two registers or more, not lowered yet) */
         return none_value;
     }
+}
+
+/* a constant of the model (a float's or a double's: the bits of a double)
+   in a register of the scalar's type */
+static Value constant_value(Scalar scalar, int64_t value, FunctionBuilder &b)
+{
+    vir::Type type = codegen::gen::scalar_type(scalar);
+    if (codegen::gen::scalar_is_float(scalar))
+        return b.floating(type, std::bit_cast<double>(value));
+    return b.integer(type, value);
 }
 
 /* a scalar's size and alignment in memory: an int's 4, a pointer's 8 (the
@@ -250,16 +271,25 @@ Optional<int64_t> Lowering::constant(Expression e)
         case ConversionKind::Qualification:
         case ConversionKind::PointerToVoid:
             return constant(e.operand());
-        /* [conv.prom], [conv.integral]/3, [conv.bool]/1: the destination
-           type's value of the operand's */
+        /* [conv.prom], [conv.integral]/3, [conv.bool]/1, [conv.fpprom],
+           [conv.double], [conv.fpint]: the destination type's value of the
+           operand's */
         case ConversionKind::IntegralPromotion:
         case ConversionKind::Integral:
-        case ConversionKind::Boolean: {
+        case ConversionKind::Boolean:
+        case ConversionKind::FloatingPromotion:
+        case ConversionKind::FloatingConversion:
+        case ConversionKind::FloatingIntegral: {
             auto operand = constant(e.operand());
             if (!operand)
                 return none_value;
-            return static_cast<int64_t>(context.integral_value(
-                static_cast<uint64_t>(*operand), e.type().fundamental_type()));
+            OperationValue value =
+                context.converted_value(static_cast<uint64_t>(*operand),
+                                        e.operand().type().fundamental_type(),
+                                        e.type().fundamental_type());
+            if (value.fault != OperationFault::None)
+                return none_value;
+            return static_cast<int64_t>(value.value);
         }
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
@@ -533,7 +563,7 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
 {
     if (auto known = constant(e)) {
         if (auto scalar = scalar_of(e.type()))
-            return b.integer(codegen::gen::scalar_type(*scalar), *known);
+            return constant_value(*scalar, *known, b);
         refuse(e.where(), "basic.fundamental", "a value of this type");
         return b.integer(vir::Type::I32, 0);
     }
@@ -579,6 +609,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         case ConversionKind::IntegralPromotion:
         case ConversionKind::Integral:
         case ConversionKind::Boolean:
+        case ConversionKind::FloatingPromotion:
+        case ConversionKind::FloatingConversion:
+        case ConversionKind::FloatingIntegral:
             return arithmetic_conversion(e, b);
         }
         break;
@@ -616,6 +649,9 @@ Value Lowering::unary(Expression e, FunctionBuilder &b)
     /* /8: "The negative of an unsigned quantity is computed by subtracting
        its value from 2^n" (a signed one's out of range is undefined) */
     case UnaryOperator::Minus: {
+        /* (a floating-point value's: its sign flipped, -0.0 of 0.0) */
+        if (codegen::gen::scalar_is_float(*scalar))
+            return b.negate(value);
         bool is_signed = context.is_signed(e.type().fundamental_type());
         return b.binary(Binary::Sub, b.integer(type, 0), value, is_signed,
                         is_signed);
@@ -726,7 +762,7 @@ Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
        that has: its value */
     if (!from && to) {
         if (auto known = constant(e))
-            return b.integer(codegen::gen::scalar_type(*to), *known);
+            return constant_value(*to, *known, b);
     }
     if (!from || !to) {
         refuse(e.where(), "conv", "lowering a conversion of this type");
@@ -734,7 +770,7 @@ Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
     }
     Value value = expression(e.operand(), b);
     if (e.conversion() == ConversionKind::Boolean) {
-        Value zero = b.integer(codegen::gen::scalar_type(*from), 0);
+        Value zero = constant_value(*from, 0, b);
         return b.compare(codegen::gen::Compare::Ne, value, zero, false);
     }
     return b.convert(value, *from, *to);

@@ -650,6 +650,25 @@ are types (a row each in Table 14's keys, mangled `n` and `o`); a constant
 of them that fits 64 bits folds, an operation on one does not yet, and
 their objects are not lowered (VIR's builder has no 128-bit scalar).
 
+### Floating point (T19)
+
+float and double are in the model: a value is the bits of a double
+holding it (a float's exactly), as the old analysis kept them.  Floating
+literals ([lex.fcon]), [conv.fpprom], [conv.double], [conv.fpint] both
+ways, [conv.bool] of a float, floats through an ellipsis ([expr.call]/12),
+the usual arithmetic conversions and the operators `* / + -`, the
+comparisons and unary `+ - !` on them.  Folding is `float_operate` /
+`float_compare` (ported from the old `fold_binary`; nothing folds after a
+floating-point pragma), conversions the old `arithmetic_value`'s rules;
+lowering is VIR's F32/F64 arithmetic, `fcmp` and conversions.  Clang's
+diagnostics: "invalid operands" of `%`, shifts and bitwise operators,
+"invalid argument type" of `~`, the constexpr notes "division by zero",
+"floating point arithmetic produces a NaN", "value X is outside the range
+of representable values", -Wliteral-conversion and
+-Wimplicit-const-int-float-conversion, the numbers printed as APFloat's
+`toString`.  long double (x87 on x86-64) is a refusal: its literals,
+conversions and operators.  vtest sema2: 21,260 -> 21,213 refusals.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

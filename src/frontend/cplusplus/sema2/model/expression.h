@@ -61,19 +61,24 @@ enum class BinaryOperator : uint8_t {
 
 /* [conv]: the standard conversions the model has, besides [conv.lval] */
 enum class ConversionKind : uint8_t {
-    NullPointer,       /* [conv.ptr]/1: a null pointer constant to a pointer */
-    PointerToVoid,     /* [conv.ptr]/2: "pointer to cv T" to "pointer to cv
+    NullPointer,        /* [conv.ptr]/1: a null pointer constant to a pointer */
+    PointerToVoid,      /* [conv.ptr]/2: "pointer to cv T" to "pointer to cv
                       void", with [conv.qual] after it */
-    Qualification,     /* [conv.qual]: cv-qualifiers added below the top */
-    ArrayToPointer,    /* [conv.array]: an array glvalue to a pointer to its
+    Qualification,      /* [conv.qual]: cv-qualifiers added below the top */
+    ArrayToPointer,     /* [conv.array]: an array glvalue to a pointer to its
                        first element */
-    FunctionToPointer, /* [conv.func]: a function lvalue to a pointer to
+    FunctionToPointer,  /* [conv.func]: a function lvalue to a pointer to
                           it */
-    IntegralPromotion, /* [conv.prom]: an integer type of lower rank to the
+    IntegralPromotion,  /* [conv.prom]: an integer type of lower rank to the
                           type it promotes to */
-    Integral,          /* [conv.integral]: an integer type to another */
-    Boolean,           /* [conv.bool]: an integer or pointer to bool, zero
-                          false */
+    Integral,           /* [conv.integral]: an integer type to another */
+    Boolean,            /* [conv.bool]: an arithmetic value or pointer to
+                          bool, zero false */
+    FloatingPromotion,  /* [conv.fpprom]: float to double */
+    FloatingConversion, /* [conv.double]: a floating-point type to
+                           another */
+    FloatingIntegral,   /* [conv.fpint]: a floating-point type to an
+                           integer type, or the reverse */
 };
 
 class Expression : public Handle<ExpressionIndex>

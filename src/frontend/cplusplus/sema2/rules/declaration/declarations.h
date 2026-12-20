@@ -146,7 +146,7 @@ class DeclarationRules
     Type earlier_bound(SyntaxElement id, Type type);
     [[gnu::cold, gnu::noinline]] Failed
     not_constant(SyntaxElement id, InitializationRules &initialization,
-                 Expression value);
+                 Expression value, Type declared);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);

@@ -297,9 +297,12 @@ Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
     /* /8: "The operand of the unary - operator shall have arithmetic or
        unscoped enumeration type"; /10: "The operand of ~ shall have
        integral or unscoped enumeration type" */
-    if (type.is_floating_point() && op != UnaryOperator::Complement)
-        return context.not_yet(written, "expr.unary.op",
-                               "a floating-point operand");
+    if (type.is_floating_point() && op != UnaryOperator::Complement) {
+        if (type.fundamental_type() == FundamentalType::LongDouble)
+            return context.not_yet(written, "expr.unary.op",
+                                   "an operator on a long double operand");
+        return context.unary(at, op, *value, type);
+    }
     if (!type.is_integral())
         return invalid_argument(written, *operand);
     /* "Integral promotion is performed on integral or enumeration operands.
