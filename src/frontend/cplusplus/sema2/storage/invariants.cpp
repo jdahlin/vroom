@@ -69,9 +69,14 @@ static_assert(plain<Storage::ExpressionRecord::Payload> &&
               plain<Storage::StatementRecord::Payload> &&
               alignof(Storage::ExpressionRecord) == 4 &&
               alignof(Storage::StatementRecord) == 4);
-/* a record holds no storage pointer for its type: a type is its
-   fundamental kind and a class's declaration index */
+/* a record holds no storage pointer for its type: a type is its form,
+   its fundamental kind, and a class's declaration index or a compound
+   type's record index in one union */
 static_assert(sizeof(StoredType) == 8 && alignof(StoredType) == 4);
+/* a compound type is its kind and the stored type it is made from, and
+   trivially copyable, so the interner's table moves with realloc and
+   compares records as values */
+static_assert(plain<CompoundTypeRecord> && sizeof(CompoundTypeRecord) == 12);
 
 /* a declaration's kind comes with its record: no detail is made from a
    kind or a record alone, or without either */

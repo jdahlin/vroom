@@ -153,18 +153,32 @@ See the [sema style guide](STYLE-sema.md) for examples and review checks.
 A rule holds a `Type` (`model/type.h`): what it asks ([basic.types],
 `is_int`, `as_class`, `==`) needs the storage a class's declaration is in,
 so a `Type` carries it (16 bytes; none for a fundamental type).  A record
-holds a `StoredType`: the fundamental type and, for a class type, its
-declaration's index (8 bytes, no pointer); storage binds it again
-(`Type::bound`) when a rule asks for the type, and a record stores
-`type.stored()`.  Two types are the same when their stored forms are: a
-translation unit has one storage, where a class is its declaration.  A
-canonical type table, a four-byte `TypeIndex` into records interned once,
-was the other choice; it costs a lookup on every type made and a table to
-keep, for two kinds of type that fit in 8 bytes without one.  It becomes
-right with the first compound type ([basic.compound]: cv-qualifiers,
-pointers, references, arrays, function types), whose structure will not
-fit a fixed record and whose identity wants interning: then `StoredType`
-becomes that index, and `Type`'s interface stays.
+holds a `StoredType` (8 bytes, no pointer): its form (`TypeForm`), the
+fundamental type, and in one union a class's declaration index or a
+compound type's record index; storage binds it again (`Type::bound`) when
+a rule asks for the type, and a record stores `type.stored()`.
+
+Compound types ([basic.compound]) are interned (T1,
+`storage/type-interner.h`): one `CompoundTypeRecord` (its kind and the
+`StoredType` it is made from, 12 bytes) per structurally distinct type in
+the translation unit, found through an open-addressing index of record
+indexes (4 bytes a slot).  So two types are the same exactly when their
+stored forms are, whatever their depth: `==` is one compare of 8 bytes and
+the storage pointer.  A type's parts are of its own storage
+(`Type::pointer_to` checks it): a class of another storage is another
+declaration, though its index may be the same.  Fundamental and class
+types make no record: most types a program names are one of the two, and
+they cost no lookup.  The other choice, every type a four-byte index into
+interned records (the old analysis' `TypeIndex`), makes `int` a lookup too
+and moves nothing a rule asks into the 8 bytes.
+
+A rule reads a compound type through its projection, made only from a
+type of that kind: `Type::as_pointer()` is an `Optional<PointerType>`
+whose `pointee()` binds the record's element.  Each kind gets its
+projection with the first rule that reads it ([dcl.ref], [dcl.array],
+[dcl.fct] next).  Qualifiers, spelling and typedef identity are not in
+the record: cv-qualification comes with T2 at the level it qualifies,
+and a typedef's identity stays with the declaration that named it.
 
 ## Records of several kinds
 
@@ -455,6 +469,20 @@ sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only
 -fsema2 -fcxx-sema2-statistics F.cpp`.  The generated sources stay in
 `build/vtest-sema2-model/`.
 
+### Interning (T1)
+
+`CompoundTypeRecord` is 12 bytes; `StoredType` stays 8 and `Type` 16.
+The six `vtest sema2-model` workloads make no compound type and stay
+within 0.5% of S2-A's instructions per N at N = 8000 (declarations 1,653,
+functions 5,227, references 3,209, nesting 3,497, arity 5,886, overloads
+7,853).  The interner alone (a scratch program over `Type::pointer_to`,
+user-space instructions, one run on one CPU, release build): a type
+already interned costs about 107 instructions (`int*` made 100,000
+times), a new one about 214 with the index's rehashes (100,000 levels of
+pointer); the same 100,000 levels made again cost about 104 each and make
+no record.  100,000 types grew the peak RSS by 2.3 MB: 131,072 records of
+12 bytes and 262,144 slots of 4.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -511,6 +539,22 @@ sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only
   `SourceReader` and `Diagnostics` apart from `Context`; the layers
   checked.  Each part has its section above; doc/STYLE-sema.md is the
   style a sema2 change follows.
+- **T1-T16** (in progress): types and declarators ([basic.types],
+  [basic.compound], [dcl.meaning], [dcl.fct]), one commit each.
+  - **T1** (done): compound types interned per storage, pointers first
+    ("Types"); `PointerType`; the mangler refuses a compound type until
+    T14.  No declarator makes one yet: the model's tests do
+    (`sema2-model-test`: identity, projection, another storage's class,
+    3000 levels made twice).
+  - T2 fundamental classification and cv-qualification; T3 declarators
+    composed through the grammar views, parentheses, pointers; T4 pointer
+    qualification and the invalid ones; T5 references and collapsing;
+    T6 arrays; T7 abstract declarators and type-ids; T8 function types
+    and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
+    alias declarations; T11 redeclarations and overloads across compound
+    types; T12 pointer initialization, `nullptr`, qualification
+    conversions; T13 `&`, `*`, array-to-pointer; T14 Itanium mangling of
+    compound types; T15 lowering; T16 review.
 - then the rest of `[stmt]`, the architectural prototype, then types;
   variables, aliases, enumerations; lookup and namespaces; expressions and
   conversions; initialization; functions and calls; overload resolution;

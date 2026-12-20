@@ -62,6 +62,7 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
     representation<Parameter>(fd, "Parameter");
     representation<ParameterRecord>(fd, "ParameterRecord");
     representation<StoredType>(fd, "StoredType");
+    representation<CompoundTypeRecord>(fd, "CompoundTypeRecord");
     representation<FunctionParameters>(fd, "FunctionParameters");
     representation<TemplateParameter>(fd, "TemplateParameter");
     representation<Storage::ExpressionRecord>(fd, "ExpressionRecord");
@@ -97,6 +98,19 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
     table(fd, "templates", storage.templates);
     table(fd, "classes", storage.classes);
     table(fd, "template_parameters", storage.template_parameters);
+    table(fd, "compound_types", storage.compound_types.table());
+    /* the compound types' index: its slots, 4 bytes each
+       (type-interner.h) */
+    {
+        uint32_t room = storage.compound_types.room();
+        uint32_t growths = 0;
+        if (room)
+            growths = static_cast<uint32_t>(std::bit_width(room / 64));
+        dprintf(
+            fd,
+            "sema2-statistics: table\tcompound_type_index\t%u\t%u\t%zu\t%u\n",
+            storage.compound_types.size(), room, size_t{4}, growths);
+    }
 }
 
 } // namespace cplusplus::sema2

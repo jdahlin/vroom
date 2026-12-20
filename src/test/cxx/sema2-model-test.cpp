@@ -2,7 +2,7 @@
  * sema2-model-test.cpp: the checks of sema2's storage that only a failing
  * program reaches (doc/PLAN-sema2.md, "How the code reads"): an index run
  * past the last position, which would wrap to none, and a scope walked
- * from another scope's member.  Each case runs under a job's jump buffer,
+ * from another scope's member, a pointer to another storage's class.  Each case runs under a job's jump buffer,
  * so the internal error VBUG reports comes back here; no record is
  * allocated to reach the end of a table's positions.  ctest sema2-model-test.
  */
@@ -168,6 +168,81 @@ void class_identity(OneClass &x, OneClass &y)
     VCHECK(!(int_ == x.type()));
 }
 
+/* [dcl.ptr]/1, [basic.types]: "pointer to T" is one type per T: made
+   twice from the same parts it is the same record, so the same type;
+   from other parts, another; a class of another storage is another T
+   though its declaration has the same index */
+void pointer_identity(OneClass &x, OneClass &y)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    Type void_ = Type::fundamental(FundamentalType::Void);
+    Type p = Type::pointer_to(x.storage, int_);
+    VCHECK(p == Type::pointer_to(x.storage, int_));
+    VCHECK(!(p == Type::pointer_to(x.storage, void_)));
+    VCHECK(!(p == int_));
+    Type pp = Type::pointer_to(x.storage, p);
+    VCHECK(!(pp == p));
+    VCHECK(pp == Type::pointer_to(x.storage, Type::pointer_to(x.storage, int_)));
+    /* int*, void*, int** */
+    VCHECK(x.storage.compound_types.size() == 3);
+    /* the same records in y first, so the class pointers share a slot */
+    (void)Type::pointer_to(y.storage, Type::pointer_to(y.storage, int_));
+    (void)Type::pointer_to(y.storage, void_);
+    Type to_x = Type::pointer_to(x.storage, x.type());
+    Type to_y = Type::pointer_to(y.storage, y.type());
+    VCHECK(to_x.stored() == to_y.stored());
+    VCHECK(!(to_x == to_y));
+    /* the projection: a pointer's pointee, and none of another form */
+    VCHECK(pp.as_pointer()->pointee() == p);
+    VCHECK(p.as_pointer()->pointee() == int_);
+    VCHECK(*to_x.as_pointer()->pointee().as_class() == *x.type().as_class());
+    VCHECK(!int_.as_pointer() && !x.type().as_pointer());
+    VCHECK(!p.as_class() && p.form() == TypeForm::Compound);
+    VCHECK(p.fundamental_type() == FundamentalType::None);
+    VCHECK(p.is_complete() && !p.is_int() && !p.is_void());
+}
+
+/* two classes, one per storage */
+struct TwoClasses {
+    OneClass x, y;
+};
+
+/* the record holds its pointee as its own storage's: a class of another
+   storage is refused, not stored as a declaration of this one */
+void pointer_to_another_storages_class(TwoClasses &two)
+{
+    (void)Type::pointer_to(two.x.storage, two.y.type());
+}
+void pointer_to_its_own_storages_class(TwoClasses &two)
+{
+    (void)Type::pointer_to(two.x.storage, two.x.type());
+}
+
+/* identity across the index's growth: 3000 levels of pointer, made twice,
+   are 3000 records, each found again after the rehashes */
+struct Empty {
+    Storage storage;
+};
+void pointer_chain(Empty &empty)
+{
+    Storage &storage = empty.storage;
+    constexpr uint32_t depth = 3000;
+    Type made = Type::fundamental(FundamentalType::Int);
+    for (uint32_t i = 0; i < depth; i++)
+        made = Type::pointer_to(storage, made);
+    Type again = Type::fundamental(FundamentalType::Int);
+    for (uint32_t i = 0; i < depth; i++)
+        again = Type::pointer_to(storage, again);
+    VCHECK(made == again);
+    VCHECK(storage.compound_types.size() == depth);
+    VCHECK(storage.compound_types.room() >= depth * 4 / 3);
+    uint32_t levels = 0;
+    for (Optional<PointerType> p = made.as_pointer(); p;
+         p = p->pointee().as_pointer())
+        levels++;
+    VCHECK(levels == depth);
+}
+
 /* a record of zero bytes (only the context makes a Location) */
 template <typename Record> Record zeroed()
 {
@@ -322,6 +397,15 @@ int main()
     OneClass x;
     OneClass y;
     class_identity(x, y);
+    pointer_identity(x, y);
+    TwoClasses two_classes;
+    expect(fails(two_classes, pointer_to_another_storages_class), true,
+           "a pointer to another storage's class");
+    expect(fails(two_classes, pointer_to_its_own_storages_class), false,
+           "a pointer to its own storage's class");
+    Empty empty;
+    expect(fails(empty, pointer_chain), false,
+           "3000 levels of pointer, made twice");
     printf("sema2-model-test: %d failures\n", failures);
     return failures != 0;
 }
