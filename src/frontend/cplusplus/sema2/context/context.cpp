@@ -99,31 +99,38 @@ uint64_t Context::integer_literal_value(SyntaxElement literal)
 Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
 {
     return Expression(
-        storage, storage.expressions.append({.type = type.stored(),
-                                             .category = ValueCategory::Prvalue,
-                                             .kind = ExpressionKind::Literal,
-                                             .where = at,
-                                             .value = value}));
+        storage,
+        storage.expressions.append(
+            {.type = type.stored(),
+             .category = ValueCategory::Prvalue,
+             .kind = ExpressionKind::Literal,
+             .where = at,
+             .payload = {
+                 .literal = {.low = static_cast<uint32_t>(value),
+                             .high = static_cast<uint32_t>(value >> 32)}}}));
 }
 
 Expression Context::name_expression(Location at, Variable variable)
 {
     return Expression(
-        storage, storage.expressions.append({.type = variable.type().stored(),
-                                             .category = ValueCategory::Lvalue,
-                                             .kind = ExpressionKind::Name,
-                                             .where = at,
-                                             .named = variable.index()}));
+        storage, storage.expressions.append(
+                     {.type = variable.type().stored(),
+                      .category = ValueCategory::Lvalue,
+                      .kind = ExpressionKind::Name,
+                      .where = at,
+                      .payload = {.name = {.declaration = variable.index()}}}));
 }
 
 Expression Context::lvalue_to_rvalue(Expression glvalue)
 {
-    return Expression(storage, storage.expressions.append(
-                                   {.type = glvalue.type().stored(),
-                                    .category = ValueCategory::Prvalue,
-                                    .kind = ExpressionKind::LvalueToRvalue,
-                                    .where = glvalue.where(),
-                                    .operand = glvalue.index()}));
+    return Expression(
+        storage,
+        storage.expressions.append(
+            {.type = glvalue.type().stored(),
+             .category = ValueCategory::Prvalue,
+             .kind = ExpressionKind::LvalueToRvalue,
+             .where = glvalue.where(),
+             .payload = {.lvalue_to_rvalue = {.glvalue = glvalue.index()}}}));
 }
 
 /* a run of a list: the elements' indexes, appended together */
@@ -144,13 +151,14 @@ Expression Context::call(Location at, Function function,
        an xvalue if the result type is an rvalue reference to object type,
        and a prvalue otherwise" (no reference types yet) */
     Run<ExpressionIndex> run = list(storage.expression_lists, arguments);
-    return Expression(storage, storage.expressions.append(
-                                   {.type = function.return_type().stored(),
-                                    .category = ValueCategory::Prvalue,
-                                    .kind = ExpressionKind::Call,
-                                    .where = at,
-                                    .named = function.index(),
-                                    .arguments = run}));
+    return Expression(storage,
+                      storage.expressions.append(
+                          {.type = function.return_type().stored(),
+                           .category = ValueCategory::Prvalue,
+                           .kind = ExpressionKind::Call,
+                           .where = at,
+                           .payload = {.call = {.function = function.index(),
+                                                .arguments = run}}}));
 }
 
 /* an operand's index, or none */
@@ -164,10 +172,10 @@ static Optional<ExpressionIndex> index_of(Optional<Expression> e)
 Statement Context::expression_statement(Location at,
                                         Optional<Expression> operand)
 {
-    return Statement(
-        storage, storage.statements.append({.kind = StatementKind::Expression,
-                                            .where = at,
-                                            .operand = index_of(operand)}));
+    return Statement(storage, storage.statements.append(
+                                  {.kind = StatementKind::Expression,
+                                   .where = at,
+                                   .payload = {.operand = index_of(operand)}}));
 }
 
 void Context::initialize_variable(Variable variable, Expression initializer)
@@ -179,10 +187,10 @@ void Context::initialize_variable(Variable variable, Expression initializer)
 
 Statement Context::return_statement(Location at, Optional<Expression> operand)
 {
-    return Statement(storage,
-                     storage.statements.append({.kind = StatementKind::Return,
-                                                .where = at,
-                                                .operand = index_of(operand)}));
+    return Statement(storage, storage.statements.append(
+                                  {.kind = StatementKind::Return,
+                                   .where = at,
+                                   .payload = {.operand = index_of(operand)}}));
 }
 
 Statement Context::compound_statement(Location at,
@@ -190,9 +198,9 @@ Statement Context::compound_statement(Location at,
 {
     Run<StatementIndex> run = list(storage.statement_lists, statements);
     return Statement(
-        storage,
-        storage.statements.append(
-            {.kind = StatementKind::Compound, .where = at, .statements = run}));
+        storage, storage.statements.append({.kind = StatementKind::Compound,
+                                            .where = at,
+                                            .payload = {.statements = run}}));
 }
 
 Statement Context::declaration_statement(Location at,
@@ -202,7 +210,7 @@ Statement Context::declaration_statement(Location at,
     return Statement(
         storage, storage.statements.append({.kind = StatementKind::Declaration,
                                             .where = at,
-                                            .variables = run}));
+                                            .payload = {.variables = run}}));
 }
 
 void Context::enter_function(Type returns, ParameterList parameters)

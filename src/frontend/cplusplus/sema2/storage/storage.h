@@ -121,29 +121,74 @@ struct ParameterRecord {
 };
 
 struct Storage {
+    /* what every expression has, and what its kind has beyond that: one
+       payload struct per kind, in a union whose member is the one `kind`
+       names.  A payload is written when the record is made and read only
+       by the model's accessor of its kind, which checks the kind first
+       (an inactive member is never read).  Every payload is trivially
+       copyable, so the records still move with realloc */
     struct ExpressionRecord {
         StoredType type;
         ValueCategory category{};
         ExpressionKind kind{};
         Location where;
-        /* Literal: [lex.icon] an integer literal's value */
-        uint64_t value = 0;
-        /* Name: the variable; Call: the function */
-        Optional<DeclarationIndex> named;
+        /* Literal: [lex.icon] an integer literal's value, in two halves
+           (a uint64_t would make every record 8-aligned) */
+        struct Literal {
+            uint32_t low, high;
+        };
+        /* Name: the variable it names */
+        struct Named {
+            DeclarationIndex declaration;
+        };
         /* LvalueToRvalue: the glvalue */
-        Optional<ExpressionIndex> operand;
-        /* Call: its arguments */
-        Run<ExpressionIndex> arguments;
+        struct Converted {
+            ExpressionIndex glvalue;
+        };
+        /* Call: the function and its arguments */
+        struct Called {
+            DeclarationIndex function;
+            Run<ExpressionIndex> arguments;
+        };
+        union Payload {
+            Literal literal{};
+            Named name;
+            Converted lvalue_to_rvalue;
+            Called call;
+        } payload;
+        /* the payload of `expected`, which the record's kind must be */
+        const Payload &of(ExpressionKind expected) const
+        {
+            if (kind != expected) [[unlikely]]
+                VBUG("an expression's payload read as another kind's");
+            return payload;
+        }
     };
+    /* the same for statements */
     struct StatementRecord {
         StatementKind kind{};
         Location where;
-        /* Return, Expression */
-        Optional<ExpressionIndex> operand;
-        /* Compound: its statements */
-        Run<StatementIndex> statements;
-        /* Declaration: its variables */
-        Run<DeclarationIndex> variables;
+        union Payload {
+            /* Return, Expression: the operand, if any */
+            Optional<ExpressionIndex> operand;
+            /* Compound: its statements */
+            Run<StatementIndex> statements;
+            /* Declaration: its variables */
+            Run<DeclarationIndex> variables;
+        } payload;
+        const Payload &of(StatementKind expected) const
+        {
+            if (kind != expected) [[unlikely]]
+                VBUG("a statement's payload read as another kind's");
+            return payload;
+        }
+        /* of either of two kinds that share a payload */
+        const Payload &of(StatementKind expected, StatementKind or_) const
+        {
+            if (kind != expected && kind != or_) [[unlikely]]
+                VBUG("a statement's payload read as another kind's");
+            return payload;
+        }
     };
     /* (no default: a record is made with its detail) */
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)

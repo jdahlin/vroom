@@ -139,6 +139,23 @@ pointers, references, arrays, function types), whose structure will not
 fit a fixed record and whose identity wants interning: then `StoredType`
 becomes that index, and `Type`'s interface stays.
 
+## Records of several kinds
+
+An expression's and a statement's record is what every one has (type,
+category, kind, place) and a payload: one small struct per kind, in a
+union whose member is the one the kind names (`Storage::ExpressionRecord`
+and `StatementRecord`).  The context writes the payload with the record;
+the model's accessor of a kind reads it through `of(kind)`, which checks
+the kind first, so an inactive member is never read.  Every payload is
+trivially copyable and 4-aligned: records move with realloc, and an
+integer literal's 64-bit value is two halves, so that no record is
+8-aligned for it.  A new kind adds a payload no larger than the largest
+(today a call's: function and argument run, 12 bytes) at no cost to the
+others; one that needs more gets a table of its own, its payload an index
+there.  Measured: `ExpressionRecord` 40 -> 28 bytes, `StatementRecord`
+28 -> 16; table bytes 15-29% less in every workload, instructions within
+2%.
+
 ## Names and locations
 
 The model never holds a token.  An entity's name is a `Name`

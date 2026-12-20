@@ -42,6 +42,12 @@ static_assert(plain<Storage::ExpressionRecord> &&
               plain<Storage::ScopeRecord> && plain<Storage::FunctionRecord> &&
               plain<Storage::VariableRecord> && plain<StoredType> &&
               plain<ParameterRecord>);
+/* a kind's payload in a union: trivially copyable, so records still move
+   with realloc, and 4-aligned (a literal's value in two halves) */
+static_assert(plain<Storage::ExpressionRecord::Payload> &&
+              plain<Storage::StatementRecord::Payload> &&
+              alignof(Storage::ExpressionRecord) == 4 &&
+              alignof(Storage::StatementRecord) == 4);
 /* a record holds no storage pointer for its type: a type is its
    fundamental kind and a class's declaration index */
 static_assert(sizeof(StoredType) == 8 && alignof(StoredType) == 4);

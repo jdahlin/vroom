@@ -25,27 +25,34 @@ ExpressionKind Expression::kind() const
 
 Declaration Expression::named() const
 {
-    return {*home, *home->expressions[slot].named};
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Name).name.declaration};
 }
 
 Expression Expression::operand() const
 {
-    return {*home, *home->expressions[slot].operand};
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::LvalueToRvalue)
+                       .lvalue_to_rvalue.glvalue};
 }
 
 Function Expression::called() const
 {
-    return {*home, *home->expressions[slot].named};
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Call).call.function};
 }
 
 uint32_t Expression::argument_count() const
 {
-    return home->expressions[slot].arguments.count;
+    return home->expressions[slot]
+        .of(ExpressionKind::Call)
+        .call.arguments.count;
 }
 
 Expression Expression::argument(uint32_t i) const
 {
-    Run<ExpressionIndex> arguments = home->expressions[slot].arguments;
+    Run<ExpressionIndex> arguments =
+        home->expressions[slot].of(ExpressionKind::Call).call.arguments;
     check_element(i < arguments.count);
     return {*home, home->expression_lists[arguments.first.after(i)]};
 }
@@ -67,29 +74,36 @@ Location Statement::where() const
 
 Optional<Expression> Statement::operand() const
 {
-    return handle<Expression>(*home, home->statements[slot].operand);
+    return handle<Expression>(
+        *home, home->statements[slot]
+                   .of(StatementKind::Return, StatementKind::Expression)
+                   .operand);
 }
 
 uint32_t Statement::statement_count() const
 {
-    return home->statements[slot].statements.count;
+    return home->statements[slot].of(StatementKind::Compound).statements.count;
 }
 
 uint32_t Statement::variable_count() const
 {
-    return home->statements[slot].variables.count;
+    return home->statements[slot]
+        .of(StatementKind::Declaration)
+        .variables.count;
 }
 
 Variable Statement::variable(uint32_t i) const
 {
-    Run<DeclarationIndex> variables = home->statements[slot].variables;
+    Run<DeclarationIndex> variables =
+        home->statements[slot].of(StatementKind::Declaration).variables;
     check_element(i < variables.count);
     return {*home, home->variable_lists[variables.first.after(i)]};
 }
 
 Statement Statement::statement(uint32_t i) const
 {
-    Run<StatementIndex> statements = home->statements[slot].statements;
+    Run<StatementIndex> statements =
+        home->statements[slot].of(StatementKind::Compound).statements;
     check_element(i < statements.count);
     return {*home, home->statement_lists[statements.first.after(i)]};
 }
@@ -246,7 +260,9 @@ Optional<Expression> Variable::initializer() const
 
 uint64_t Expression::value() const
 {
-    return home->expressions[slot].value;
+    Storage::ExpressionRecord::Literal literal =
+        home->expressions[slot].of(ExpressionKind::Literal).literal;
+    return uint64_t{literal.high} << 32 | literal.low;
 }
 
 bool Scope::is_global() const

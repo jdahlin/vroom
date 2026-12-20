@@ -129,6 +129,46 @@ void detail_read_as_another_kind()
     (void)two.storage.declarations[two.declared].detail.function_record();
 }
 
+/* a record of zero bytes (only the context makes a Location) */
+template <typename Record> Record zeroed()
+{
+    return std::bit_cast<Record>(std::array<unsigned char, sizeof(Record)>{});
+}
+
+/* a literal's value, stored in two halves, read whole */
+struct OneLiteral {
+    Storage storage;
+    ExpressionIndex literal;
+    OneLiteral()
+    {
+        auto record = zeroed<Storage::ExpressionRecord>();
+        record.kind = ExpressionKind::Literal;
+        record.payload.literal = {.low = 0x89abcdefU, .high = 0x01234567U};
+        literal = storage.expressions.append(record);
+    }
+};
+void literal_value_whole()
+{
+    OneLiteral one;
+    VCHECK(Expression(one.storage, one.literal).value() == 0x0123456789abcdefULL);
+}
+/* a literal's payload read as a call's */
+void literal_read_as_call()
+{
+    OneLiteral one;
+    (void)Expression(one.storage, one.literal).called();
+}
+/* a compound statement's payload read as a return's operand */
+void compound_read_as_return()
+{
+    Storage storage;
+    auto record = zeroed<Storage::StatementRecord>();
+    record.kind = StatementKind::Compound;
+    record.payload.statements = {};
+    StatementIndex compound = storage.statements.append(record);
+    (void)Statement(storage, compound).operand();
+}
+
 int failures = 0;
 
 void expect(bool failed, bool expected, const char *name)
@@ -160,6 +200,11 @@ int main()
            "a variable's detail read as a variable's");
     expect(fails(detail_read_as_another_kind), true,
            "a variable's detail read as a function's");
+    expect(fails(literal_value_whole), false, "a literal's value, both halves");
+    expect(fails(literal_read_as_call), true,
+           "a literal's payload read as a call's");
+    expect(fails(compound_read_as_return), true,
+           "a compound statement's payload read as an operand");
     printf("sema2-model-test: %d failures\n", failures);
     return failures != 0;
 }
