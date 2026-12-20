@@ -50,21 +50,8 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
             if (SyntaxElement inner = syntax::parenthesized_declarator(d))
                 return declarator(inner, specified, composed);
             uint32_t first = syntax::first_declarator_suffix(d);
-            /* [dcl.decl]/4: after the noptr-declarator, `[ ]` suffixes or
-               parameters-and-qualifiers; the parse keeps there too the
-               attribute-specifier-seq after a declarator-id
-               ([dcl.attr.grammar]/5) and GNU attributes
-               ([ext:gnu_attributes]), neither analysed yet */
-            for (uint32_t at = first; at < d.size(); at++) {
-                if (d[at].is(PreprocessingOpOrPunc::LeftBracket)) {
-                    if (!d[at + 1].is(PreprocessingOpOrPunc::RightBracket))
-                        at++;
-                    at++;
-                } else if (!ParametersAndQualifiers::accepts(d[at].kind())) {
-                    return context.not_yet(d[at], "dcl.attr.grammar",
-                                           "an attribute in a declarator");
-                }
-            }
+            if (Checked known = declarator_suffixes(d, first); !known)
+                return known.failure();
             if (d.parameters_and_qualifiers() && d.size() != first + 1) {
                 /* [dcl.array]/1: an array's element "shall not be ... a
                    function type"; [dcl.fct]/11: "Functions shall not
@@ -75,8 +62,13 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                 return context.ill_formed(d[first + 1], "dcl.fct",
                                           "a function returning an array");
             }
-            if (!d.parameters_and_qualifiers())
-                return array_declarator(d, first, specified);
+            if (!d.parameters_and_qualifiers()) {
+                auto array = array_suffixes(d, first, specified);
+                if (!array)
+                    return array.failure();
+                return declarator(syntax::declarator_before_parameters(d),
+                                  *array, true);
+            }
             /* D1 is the declarator-id: a function of a name (a function
                returned, pointed to or in an array, D1 another declarator,
                comes with T9) */
@@ -142,9 +134,27 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
 /* [dcl.array]/1: in `T D1 [ constant-expression_opt ]` D1's type is
    "array of N T"; /3: the suffixes of D1 [N][M] apply from the last,
    "array of N array of M T" */
-Analysed<DeclaratorMeaning>
-DeclarationRules::array_declarator(SuffixedDeclarator written, uint32_t first,
-                                   Type element)
+/* [dcl.decl]/4: after a noptr-declarator, `[ ]` suffixes or
+   parameters-and-qualifiers; the parse keeps there too the
+   attribute-specifier-seq after a declarator-id ([dcl.attr.grammar]/5)
+   and GNU attributes ([ext:gnu_attributes]), neither analysed yet */
+Checked DeclarationRules::declarator_suffixes(SyntaxRef written, uint32_t first)
+{
+    for (uint32_t at = first; at < written.size(); at++) {
+        if (written[at].is(PreprocessingOpOrPunc::LeftBracket)) {
+            if (!written[at + 1].is(PreprocessingOpOrPunc::RightBracket))
+                at++;
+            at++;
+        } else if (!ParametersAndQualifiers::accepts(written[at].kind())) {
+            return context.not_yet(written[at], "dcl.attr.grammar",
+                                   "an attribute in a declarator");
+        }
+    }
+    return done;
+}
+
+Analysed<Type> DeclarationRules::array_suffixes(SyntaxRef written,
+                                                uint32_t first, Type element)
 {
     /* each suffix's `[`, and its bound (none for `[]`) */
     OwnedArray<SyntaxElement> brackets;
@@ -167,8 +177,64 @@ DeclarationRules::array_declarator(SuffixedDeclarator written, uint32_t first,
             return array.failure();
         type = *array;
     }
-    return declarator(syntax::declarator_before_parameters(written), type,
-                      true);
+    return type;
+}
+
+/*
+ * [dcl.name]/1:
+ *
+ *     ptr-abstract-declarator:
+ *         noptr-abstract-declarator
+ *         ptr-operator ptr-abstract-declarator_opt
+ *     noptr-abstract-declarator:
+ *         noptr-abstract-declarator_opt parameters-and-qualifiers
+ *         noptr-abstract-declarator_opt [ constant-expression_opt ] attribute-specifier-seq_opt
+ *         ( ptr-abstract-declarator )
+ *
+ * [dcl.name]/1: "It is possible to identify uniquely the location in the
+ * abstract-declarator where the identifier would appear if the
+ * construction were a declarator in a declaration": the type is the one
+ * that declarator would give it, composed the same way ([dcl.meaning])
+ */
+Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
+                                                     Type specified,
+                                                     bool composed)
+{
+    return syntax::PtrAbstractDeclarator(written).visit(Overloaded{
+        [&](syntax::PtrAbstractDeclarator d) -> Analysed<Type> {
+            return context.not_yet(d, "dcl.name", "this abstract-declarator");
+        },
+        [&](syntax::PtrOperator op) -> Analysed<Type> {
+            return ptr_operator(op, specified, composed);
+        },
+        [&](syntax::PointerAbstractDeclarator d) -> Analysed<Type> {
+            auto made = ptr_operator(syntax::abstract_ptr_operator(d),
+                                     specified, composed);
+            if (!made)
+                return made.failure();
+            if (SyntaxElement inner = syntax::abstract_inner(d))
+                return abstract_declarator(inner, *made, true);
+            return *made;
+        },
+        [&](syntax::NoptrAbstractDeclarator d) -> Analysed<Type> {
+            SyntaxElement inner = syntax::abstract_parenthesized(d);
+            uint32_t first = 0;
+            if (inner)
+                first = 3;
+            if (Checked known = declarator_suffixes(d, first); !known)
+                return known.failure();
+            /* [dcl.fct]: a function type as a type-id (T8, T9) */
+            if (d.parameters_and_qualifiers())
+                return context.not_yet(d.parameters_and_qualifiers(), "dcl.fct",
+                                       "an abstract function declarator");
+            auto array = array_suffixes(d, first, specified);
+            if (!array)
+                return array.failure();
+            if (inner)
+                return abstract_declarator(inner, *array, true);
+            return *array;
+        },
+    });
 }
 
 /* [dcl.array]/1: "array of N T" (or /4, of unknown bound) */
@@ -396,7 +462,14 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
     /* a declarator other than the identifier: its type and declarator-id
        ([dcl.meaning]); an abstract-declarator comes with T7 */
     SyntaxElement id = parts.identifier;
-    if (parts.declarator) {
+    /* [dcl.fct]/3: an abstract-declarator, a parameter with no name */
+    if (parts.declarator &&
+        syntax::PtrAbstractDeclarator::accepts(parts.declarator.kind())) {
+        auto abstract = abstract_declarator(parts.declarator, *type);
+        if (!abstract)
+            return abstract.failure();
+        parameter.type = *abstract;
+    } else if (parts.declarator) {
         if (!syntax::Declarator::accepts(parts.declarator.kind()))
             return context.not_yet(
                 parts.declarator,

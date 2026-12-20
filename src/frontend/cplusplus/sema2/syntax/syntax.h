@@ -34,8 +34,11 @@ using cplusplus::MemberSpecification;
 using cplusplus::NamedNamespaceDefinition;
 using cplusplus::NamespaceBody;
 using cplusplus::NestedNamespaceDefinition;
+using cplusplus::NoptrAbstractDeclarator;
 using cplusplus::ParameterDeclaration;
 using cplusplus::ParametersAndQualifiers;
+using cplusplus::PointerAbstractDeclarator;
+using cplusplus::PtrAbstractDeclarator;
 using cplusplus::PtrOperator;
 using cplusplus::SimpleDeclaration;
 using cplusplus::Statement;
@@ -103,6 +106,28 @@ inline void ptr_operator_qualifiers(PtrOperator op,
 inline SyntaxElement parenthesized_declarator(SuffixedDeclarator d)
 {
     if (!d[0].is(PreprocessingOpOrPunc::LeftParenthesis) || d.size() != 3)
+        return {};
+    return d[1];
+}
+
+/* [dcl.name]/1: ptr-operator ptr-abstract-declarator_opt: the
+ * ptr-operator, and the abstract-declarator after it (none when absent) */
+inline PtrOperator abstract_ptr_operator(PointerAbstractDeclarator d)
+{
+    return {d[0]};
+}
+inline SyntaxElement abstract_inner(PointerAbstractDeclarator d)
+{
+    if (d.size() < 2)
+        return {};
+    return d[1];
+}
+
+/* [dcl.name]/1: ( ptr-abstract-declarator ) at the front of a
+ * noptr-abstract-declarator, kept in its node as three elements */
+inline SyntaxElement abstract_parenthesized(NoptrAbstractDeclarator d)
+{
+    if (!d[0].is(PreprocessingOpOrPunc::LeftParenthesis))
         return {};
     return d[1];
 }
