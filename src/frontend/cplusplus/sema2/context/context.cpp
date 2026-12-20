@@ -4,6 +4,7 @@
  */
 #include "context.h"
 
+#include <array>
 #include <stdio.h>
 #include <string.h>
 
@@ -72,9 +73,9 @@ Name Context::name(SyntaxElement identifier)
 
 bool Context::spells(SyntaxElement identifier, const char *text)
 {
-    char storage_text[256];
-    common::Buffer spelling;
-    buffer_fixed(&spelling, storage_text, sizeof storage_text);
+    std::array<char, 256> storage_text{};
+    common::Buffer spelling{};
+    buffer_fixed(&spelling, storage_text.data(), storage_text.size());
     size_t n = tokens.spelling(identifier.token(), &spelling);
     return !spelling.failed && n == strlen(text) &&
            !memcmp(spelling.p, text, n);
@@ -350,7 +351,7 @@ Context::declare_template(Location at, Name name, DeclarationKind templated,
         declare(DeclarationKind::Template, name, at,
                 {.detail = record, .defined = false, .internal = false});
     current = parameters_region;
-    return Template(storage, declared);
+    return {storage, declared};
 }
 
 Scope Context::template_parameter_scope(
@@ -396,7 +397,7 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
                                          .internal = false});
     storage.classes.append(
         {.members = region(declared, ScopeKind::Class), .key = key});
-    return Class(storage, declared);
+    return {storage, declared};
 }
 
 DataMember Context::declare_data_member(Location at, Name name, Type type)
@@ -448,7 +449,7 @@ Namespace Context::declare_namespace(Location at, Name name, bool inline_)
     storage.namespaces.append(
         {.members = region(declared, ScopeKind::Namespace),
          .inline_ = inline_});
-    return Namespace(storage, declared);
+    return {storage, declared};
 }
 
 } // namespace cplusplus::sema2

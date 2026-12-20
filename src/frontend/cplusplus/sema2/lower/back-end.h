@@ -15,7 +15,7 @@
 namespace cc
 {
 struct Context;
-}
+} // namespace cc
 
 namespace cplusplus::sema2
 {

@@ -49,14 +49,17 @@ class DeclarationDetail
     {
         return VariableRecordIndex::at(position);
     }
+    // NOLINTNEXTLINE(readability-identifier-naming): `namespace` is a keyword
     NamespaceRecordIndex namespace_() const
     {
         return NamespaceRecordIndex::at(position);
     }
+    // NOLINTNEXTLINE(readability-identifier-naming): `class` is a keyword
     ClassRecordIndex class_() const
     {
         return ClassRecordIndex::at(position);
     }
+    // NOLINTNEXTLINE(readability-identifier-naming): `template` is a keyword
     TemplateRecordIndex template_() const
     {
         return TemplateRecordIndex::at(position);
@@ -112,29 +115,29 @@ struct Storage {
            that is in (none: the global namespace's) */
         Optional<DeclarationIndex> owner;
         Optional<ScopeIndex> enclosing;
-        ScopeKind kind;
+        ScopeKind kind{};
         /* its members, a list through DeclarationRecord::next */
         Optional<DeclarationIndex> first, last;
     };
     struct NamespaceRecord {
         ScopeIndex members;
-        bool inline_;
+        bool inline_ = false;
     };
     struct ClassRecord {
         ScopeIndex members;
-        ClassKey key;
+        ClassKey key{};
     };
     struct TemplateRecord {
-        DeclarationKind templated;
+        DeclarationKind templated{};
         /* its parameters, from first on */
         TemplateParameterIndex first;
-        uint32_t count;
+        uint32_t count = 0;
     };
     struct FunctionRecord {
         Type return_type;
         FunctionParameters parameters, definition_parameters;
         Optional<ScopeIndex> parameter_scope;
-        ConstexprKind constexpr_kind;
+        ConstexprKind constexpr_kind{};
         Optional<StatementIndex> body;
         bool main = false;
     };

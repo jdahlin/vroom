@@ -67,11 +67,11 @@ class ParameterList
     }
     Iterator begin() const
     {
-        return Iterator(home, list.first);
+        return {home, list.first};
     }
     Iterator end() const
     {
-        return Iterator(home, list.first.after(list.count));
+        return {home, list.first.after(list.count)};
     }
     bool empty() const
     {

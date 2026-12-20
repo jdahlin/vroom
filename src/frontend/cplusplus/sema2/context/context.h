@@ -102,7 +102,7 @@ class Context
     void drop_parameters(FunctionParameters list);
     ParameterList parameter_list(FunctionParameters list) const
     {
-        return ParameterList(storage, list);
+        return {storage, list};
     }
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body,
@@ -173,8 +173,8 @@ class Context
     /* what a new declaration's record says beyond its kind, name and place */
     struct Declared {
         DeclarationDetail detail;
-        bool defined;
-        bool internal;
+        bool defined = false;
+        bool internal = false;
     };
     DeclarationIndex declare(DeclarationKind kind, Name name, Location at,
                              Declared declared);
