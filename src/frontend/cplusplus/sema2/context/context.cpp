@@ -116,8 +116,8 @@ Statement Context::compound_statement(Location at,
                                       const OwnedArray<Statement> &statements)
 {
     uint32_t first = storage.statement_lists.size();
-    for (uint32_t i = 0; i < statements.size(); i++)
-        storage.statement_lists.append(statements[i].index());
+    for (Statement statement : statements)
+        storage.statement_lists.append(statement.index());
     storage.statements.append({.kind = StatementKind::Compound,
                                .where = at,
                                .operand = none_value,
@@ -195,8 +195,8 @@ Context::declare_template(Location at, Name name, DeclarationKind templated,
                           const OwnedArray<TemplateParameter> &parameters)
 {
     uint32_t first = storage.template_parameters.size();
-    for (uint32_t i = 0; i < parameters.size(); i++)
-        storage.template_parameters.append(parameters[i]);
+    for (const TemplateParameter &parameter : parameters)
+        storage.template_parameters.append(parameter);
     storage.templates.append(
         {.templated = templated, .first = first, .count = parameters.size()});
     return Template(storage, declare(DeclarationKind::Template, name, at, false,

@@ -69,14 +69,17 @@ bool DeclarationRules::template_head(syntax::TemplateHead written,
     }
     /* [temp.local]/6: "The name of a template-parameter shall not be
        redeclared within its scope" */
-    for (uint32_t i = 0; i < parameters->size(); i++)
-        for (uint32_t j = 0; j < i; j++)
-            if ((*parameters)[i].name && (*parameters)[j].name &&
-                *(*parameters)[i].name == *(*parameters)[j].name) {
-                context.ill_formed((*parameters)[i].where, "temp.local",
+    for (const TemplateParameter &parameter : *parameters)
+        for (const TemplateParameter &earlier : *parameters) {
+            if (&earlier == &parameter)
+                break;
+            if (parameter.name && earlier.name &&
+                *parameter.name == *earlier.name) {
+                context.ill_formed(parameter.where, "temp.local",
                                    "redeclaration of a template parameter");
                 return false;
             }
+        }
     return true;
 }
 
@@ -252,15 +255,14 @@ void DeclarationRules::templated_simple_declaration(
        have a default template-argument supplied or be a template parameter
        pack." */
     bool defaulted = false;
-    for (uint32_t i = 0; i < parameters.size(); i++) {
-        if (defaulted && !parameters[i].default_argument &&
-            !parameters[i].pack) {
-            context.ill_formed(parameters[i].where, "temp.param",
+    for (const TemplateParameter &parameter : parameters) {
+        if (defaulted && !parameter.default_argument && !parameter.pack) {
+            context.ill_formed(parameter.where, "temp.param",
                                "a template parameter missing a default "
                                "argument after one that has one");
             return;
         }
-        defaulted = defaulted || parameters[i].default_argument;
+        defaulted = defaulted || parameter.default_argument;
     }
     /* [temp.pre]/3: a variable template; its initializer analysed as far
        as it depends on no parameter */
@@ -308,8 +310,8 @@ Analysed<Template> DeclarationRules::template_named(
     Name name = context.name(id);
     /* [temp.local]/6: "A template-parameter shall not have the same name
        as the template name." */
-    for (uint32_t i = 0; i < parameters.size(); i++)
-        if (parameters[i].name && *parameters[i].name == name)
+    for (const TemplateParameter &parameter : parameters)
+        if (parameter.name && *parameter.name == name)
             return context.ill_formed(id, "temp.local",
                                       "a template parameter with the name "
                                       "of its template");
