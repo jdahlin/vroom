@@ -218,7 +218,10 @@ relative one or one from the include root:
 | `lower/` | `rules/`, `syntax/` | lowering reads the model |
 
 `sema2.cpp`, at the top, is the entry point and the only file that names
-both `rules/` and `lower/`.  The model's handles are defined in
+both `rules/` and `lower/`.  The check reads direct includes only: a
+rule includes `context.h`, which includes `storage.h`, so a rule can
+still name a record.  That a rule never does is a rule of review, not of
+the check.  The model's handles are defined in
 `storage/model.cpp`, which may read the records.
 
 ## Context
@@ -262,13 +265,29 @@ libstdc++; "v++" means vcc's own front end parses the header
 | --- | --- | --- |
 | `std::optional` (allowed) | Not for indexes or handles: `cplusplus::Optional` | `std::optional<DeclarationIndex>` is 8 bytes, `Optional` 4: index 0 is the empty state, and records hold many.  `std::optional` stays fine for a value with no spare state |
 | `std::variant` (banned) | No: a kind and a union (`ExpressionRecord::Payload`) | `variant<3 payloads of 8 bytes>` is 12 bytes, as the union with its kind, but its access throws `bad_variant_access` and the kind is in the record already; `of(kind)` checks the read |
-| `std::expected` (`<expected>`, not allowed) | No, for `Analysed<T>`: see "Results of analysis" | parses in v++ and leaves no undefined symbol under `-fno-exceptions` with `*`; but an analysis's failure carries no value (its diagnostic is already reported), so `expected<T, Empty>` is `Optional` with a longer name, 8 bytes for an index against 4 |
+| `std::expected` (`<expected>`, not allowed) | Not yet, for `Analysed<T>`: see below | parses in v++ and leaves no undefined symbol under `-fno-exceptions` with `*`; `expected<T, Failure>` is what `Analysed<T>` is, and smaller for a handle |
 | `std::span` (`<span>`, not allowed) | No: `CheckedSpan` (`owned.h`) | v++ parses it now; `CheckedSpan` checks each index in release builds, `span::operator[]` does not |
 | `std::ranges`, `<ranges>` (banned) | No | the model's ranges are four begin/end/size types (`SizedRange` in invariants.cpp); views would add templates for the one filter lookup needed, now the name index's chain |
 | `<concepts>`, `<type_traits>` (allowed) | Yes | invariants.cpp states the model's contracts as concepts |
 | `std::bit_cast`, `bit_width` (`<bit>`, allowed) | Yes | statistics' growth count, test records |
 | `<algorithm>` (allowed) | When a sort or search needs it | nothing in sema2 needs one yet |
 | `std::to_underlying`, `std::unreachable` (C++23, `<utility>`) | Yes where an enum indexes or a switch is exhaustive | already in `enum-array.h` |
+
+`Analysed<T>` against `std::expected<T, Failure>` (clang++ 23,
+libstdc++, `-std=gnu++23 -fno-exceptions -fno-rtti`, x86-64), in bytes:
+
+| T | `Analysed<T>` | `std::expected<T, Failure>` |
+| --- | ---: | ---: |
+| `DeclarationIndex` | 8 | 8 |
+| `Expression` | 32 | 24 |
+| `Type` | 32 | 24 |
+| `Done` | 3 | 2 |
+
+`Analysed` keeps the failure beside an `Optional`, whose own flag pads
+a 16-byte handle to 24 before the failure's byte; `expected` keeps one
+discriminant.  Results live on the stack for one call, so the 8 bytes
+cost little, and the allowlist stays as it is; folding the failure into
+the `Optional`'s flag would close the gap without the header.
 
 ## Overload resolution
 
@@ -412,8 +431,9 @@ sema2-model [-k WORKLOAD]`; one file: `v++ -std=c++20 -fsyntax-only
   `noptr-declarator parameters-and-qualifiers`' noptr-declarator); sema2
   reads them in `syntax/syntax.h`, one named reader per production, until
   the views have them.
-- `Analysed<T>` (an Optional: none after a diagnostic) stands in for the
-  error design.
+- Substitution failure, speculation and recovery after an error: their
+  rules decide whether they are a third `Failure` or a context of their
+  own ("Results of analysis").
 
 ## Steps
 
