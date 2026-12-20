@@ -1,0 +1,8 @@
+sema2-refusal-then-syntax-error.cpp:5:1: error: -fsema2 does not analyse an attribute-declaration yet [dcl.pre]
+sema2-refusal-then-syntax-error.cpp:7:5: error: redefinition of a variable [basic.def.odr]
+sema2-refusal-then-syntax-error.cpp:7:12: error: redefinition of a variable [basic.def.odr]
+vcc: note: -fsema2: not analysed after syntax errors
+sema2-refusal-then-syntax-error.cpp:8:9: error: expected an expression ([expr.prim])
+    8 | int b = ;             /* syntax error */
+      |         ^
+1 error generated.

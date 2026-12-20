@@ -859,9 +859,17 @@ each one is parsed"), which the old analysis never reached.
 
 Why, in order:
 
-1. Speed: one declaration analysed while its tokens are warm, and the
-   unit of work a header analysed once and shared between translation
-   units needs (a header's declarations are a run of top-level ones).
+1. The unit of work a header analysed once and shared between
+   translation units needs (a header's declarations are a run of
+   top-level ones).  Not speed by itself: measured 2026-12-20 on 60,000
+   generated declarations sema2 accepts (`-fsyntax-only`, one CPU, perf
+   stat -r 8, one binary), handing each over as it is parsed costs 8.6%
+   more cycles (1778M) than analysing all of them after the parse (1638M)
+   for the same instructions: 26% more L1 instruction-cache misses and
+   40% more branch misses, from going back and forth between the
+   parser's code and sema2's; data-cache misses do not fall.  Batches of
+   8 declarations bring the instruction-cache misses back down, batches
+   of 1024 leave +2% (1670M).  Peak RSS is the same (126 MB).
 2. Answers for the parser.  `DeclaredNames` stays the parser's lookup: it
    answers what a name is from the syntax alone.  Where that needs types
    (a member template through an object of a non-dependent type,
@@ -886,8 +894,10 @@ What holds it together:
 - A declaration the parser kept as tokens (`Unparsed`) is handed over as
   the declaration-seq's range gives it, not through `as<Declaration>()`,
   whose kind check would make it empty.
-- `-fcxx-sema2-statistics`' interval is the sum of the calls; the parse
-  between them is not counted.
+- With `-fcxx-sema2-statistics` the declarations are queued and analysed
+  in `finish`, one interval as before: a clock and counter read per
+  declaration would cost about as much as a small declaration's analysis
+  and make the numbers incomparable with earlier runs.
 
 ## Open questions
 

@@ -187,6 +187,14 @@ void run_one(Run &r)
         r.detail = text_format("status %d", status);
         return;
     }
+    /* sema2 did not finish: the parser's or the preprocessor's errors.  It
+       analysed the declarations before the first, whose refusals are not
+       read */
+    if (strstr(diagnostics, "-fsema2: not analysed after syntax errors") ||
+        strstr(diagnostics, ": fatal error: ")) {
+        r.outcome = Outcome::NotParsed;
+        return;
+    }
     /* a refusal anywhere (a header's too) decides: sema2 has no rule yet;
        those in the test's file are tallied, as cxx-sema counts the
        declarations that start in it */
@@ -213,15 +221,6 @@ void run_one(Run &r)
         line = end;
         if (*line)
             line++;
-    }
-    /* sema2 did not finish: the parser's or the preprocessor's errors (it
-       analysed the declarations before the first, whose refusals do not
-       count) */
-    if (strstr(diagnostics, "-fsema2: not analysed after syntax errors") ||
-        strstr(diagnostics, ": fatal error: ")) {
-        r.outcome = Outcome::NotParsed;
-        r.refusals.n = 0;
-        return;
     }
     if (refused) {
         r.outcome = Outcome::NotYet;
