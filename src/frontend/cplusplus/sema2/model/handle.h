@@ -43,6 +43,7 @@ template <typename I> class Handle
     friend class Type;
     /* (a lookup's walk reads its first declaration's storage) */
     friend class LookupResult;
+    friend class LookupEntry;
     /* (Optional's empty state alone: see SEMA2_HANDLE_OPTIONAL) */
     Handle() = default;
     Handle(const Storage &storage, I record) : home(&storage), slot(record)

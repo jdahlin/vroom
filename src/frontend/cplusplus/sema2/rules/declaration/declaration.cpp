@@ -44,12 +44,8 @@ void DeclarationRules::declaration(syntax::Declaration written)
             context.not_yet(d, "dcl.pre", "an attribute-declaration");
         },
         [&](AliasDeclaration d) { (void)alias_declaration(d); },
-        [&](OpaqueEnumDeclaration d) {
-            context.not_yet(d, "dcl.enum", "an opaque-enum-declaration");
-        },
-        [&](UsingEnumDeclaration d) {
-            context.not_yet(d, "enum.udecl", "a using-enum-declaration");
-        },
+        [&](OpaqueEnumDeclaration d) { (void)opaque_enum_declaration(d); },
+        [&](UsingEnumDeclaration d) { (void)using_enum_declaration(d); },
         [&](AsmDeclaration d) {
             context.not_yet(d, "dcl.asm", "an asm-declaration");
         },

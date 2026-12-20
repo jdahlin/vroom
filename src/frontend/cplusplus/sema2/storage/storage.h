@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../model/class.h"
+#include "../model/enumeration.h"
 #include "../model/function.h"
 #include "../model/namespace.h"
 #include "../model/template.h"
@@ -51,6 +52,18 @@ class DeclarationDetail
     {
         return {DeclarationKind::Class, i.position()};
     }
+    static DeclarationDetail enumeration(EnumerationRecordIndex i)
+    {
+        return {DeclarationKind::Enumeration, i.position()};
+    }
+    static DeclarationDetail enumerator(EnumeratorRecordIndex i)
+    {
+        return {DeclarationKind::Enumerator, i.position()};
+    }
+    static DeclarationDetail using_target(DeclarationIndex i)
+    {
+        return {DeclarationKind::Using, i.position()};
+    }
     // NOLINTNEXTLINE(readability-identifier-naming): `template` is a keyword
     static DeclarationDetail template_(TemplateRecordIndex i)
     {
@@ -88,6 +101,21 @@ class DeclarationDetail
     {
         expect(kind_ == DeclarationKind::Class);
         return ClassRecordIndex::at(position);
+    }
+    EnumerationRecordIndex enumeration_record() const
+    {
+        expect(kind_ == DeclarationKind::Enumeration);
+        return EnumerationRecordIndex::at(position);
+    }
+    EnumeratorRecordIndex enumerator_record() const
+    {
+        expect(kind_ == DeclarationKind::Enumerator);
+        return EnumeratorRecordIndex::at(position);
+    }
+    DeclarationIndex using_target() const
+    {
+        expect(kind_ == DeclarationKind::Using);
+        return DeclarationIndex::at(position);
     }
     TemplateRecordIndex template_record() const
     {
@@ -290,6 +318,28 @@ struct Storage {
         /* [class.prop]/3: found once, when the class is completed */
         bool standard_layout = false;
     };
+    struct EnumerationRecord {
+        ScopeIndex members;
+        /* its enumerators, consecutive declarations from `first` */
+        Optional<DeclarationIndex> first;
+        uint32_t count = 0;
+        /* [dcl.enum]/5: None until fixed or found at the closing brace */
+        FundamentalType underlying = FundamentalType::None;
+        /* [conv.prom]/3, /4 */
+        FundamentalType promotion = FundamentalType::None;
+        bool scoped = false;
+        bool fixed = false;
+        /* [dcl.enum]/8: the width M of the values of one not fixed, and
+           whether they are signed */
+        uint8_t value_bits = 0;
+        bool signed_values = false;
+    };
+    struct EnumeratorRecord {
+        DeclarationIndex enumeration;
+        /* [dcl.enum]/5: its type before the closing brace */
+        FundamentalType initial{};
+        uint64_t value = 0;
+    };
     struct TemplateRecord {
         DeclarationKind templated{};
         /* its parameters, from first on */
@@ -327,6 +377,8 @@ struct Storage {
     Table<NamespaceRecordIndex, NamespaceRecord> namespaces;
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;
+    Table<EnumerationRecordIndex, EnumerationRecord> enumerations;
+    Table<EnumeratorRecordIndex, EnumeratorRecord> enumerators;
     /* a TypeTrait's keyword and types */
     struct TypeTraitRecord {
         std::array<StoredType, 2> arguments;

@@ -1,0 +1,4 @@
+sema2-enum-warnings.cpp:4:46: warning: incremented enumerator value 18446744073709551616 is not representable in the largest integer type [-Wenum-too-large]
+sema2-enum-warnings.cpp:5:6: warning: enumeration values exceed range of largest integer [-Wenum-too-large]
+sema2-enum-warnings.cpp:8:10: warning: class member cannot be redeclared [-Wredeclared-class-member]
+sema2-enum-warnings.cpp:10:16: warning: class member cannot be redeclared [-Wredeclared-class-member]

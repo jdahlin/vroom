@@ -109,6 +109,8 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
     table(fd, "namespaces", storage.namespaces);
     table(fd, "templates", storage.templates);
     table(fd, "classes", storage.classes);
+    table(fd, "enumerations", storage.enumerations);
+    table(fd, "enumerators", storage.enumerators);
     table(fd, "template_parameters", storage.template_parameters);
     table(fd, "compound_types", storage.compound_types.table());
     /* the compound types' index: its slots, 4 bytes each

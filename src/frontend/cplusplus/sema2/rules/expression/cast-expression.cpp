@@ -39,6 +39,61 @@ Failed ExpressionRules::no_cast(SyntaxElement at, WrittenCast kinds,
                               operand.type(), to);
 }
 
+/* the conversion a static_cast of a value of enumeration type, or to one,
+   performs (none: it has none) */
+Analysed<Optional<ConversionKind>>
+ExpressionRules::enumeration_cast(Expression value, Type result)
+{
+    Type from = value.type().unqualified();
+    if (from == result)
+        return Optional<ConversionKind>(ConversionKind::Identity);
+    /* (a long double's, a _Float16's and a __bf16's values are not in
+       the model yet) */
+    auto unmodelled = unmodelled_floating(from.fundamental_type());
+    if (!unmodelled)
+        unmodelled = unmodelled_floating(result.fundamental_type());
+    if (unmodelled && (from.is_floating_point() || result.is_floating_point()))
+        return context.not_yet(value.where(), "conv.double",
+                               unmodelled->conversion);
+    /* [expr.static.cast]/10: "A value of integral or enumeration type can
+       be explicitly converted to a complete enumeration type.  If the
+       enumeration type has a fixed underlying type, the value is first
+       converted to that type by integral conversion, if necessary, and
+       then to the enumeration type."; "A value of floating-point type can
+       also be explicitly converted to an enumeration type." */
+    if (result.is_enumeration()) {
+        /* (to a bool underlying type the conversion is [conv.bool]'s:
+           nonzero is true) */
+        if (result.representation() == FundamentalType::Bool &&
+            (from.is_integral() || from.is_enumeration() ||
+             from.is_floating_point()))
+            return Optional<ConversionKind>(ConversionKind::Boolean);
+        if (from.is_integral() || from.is_enumeration())
+            return Optional<ConversionKind>(ConversionKind::Integral);
+        if (from.is_floating_point())
+            return Optional<ConversionKind>(ConversionKind::FloatingIntegral);
+        return Optional<ConversionKind>();
+    }
+    /* [expr.static.cast]/4: an unscoped enumeration's implicit
+       conversions ([conv.prom], [conv.integral], [conv.bool],
+       [conv.fpint]) */
+    if (from.is_unscoped_enumeration())
+        return ConversionRules(context).arithmetic_kind(value, result);
+    /* /9: "A value of a scoped enumeration type can be explicitly
+       converted to an integral type; the result is the same as that of
+       converting to the enumeration's underlying type and then to the
+       destination type.  A value of a scoped enumeration type can also be
+       explicitly converted to a floating-point type" */
+    if (result.fundamental_type() == FundamentalType::Bool &&
+        result.is_integral())
+        return Optional<ConversionKind>(ConversionKind::Boolean);
+    if (result.is_integral())
+        return Optional<ConversionKind>(ConversionKind::Integral);
+    if (result.is_floating_point())
+        return Optional<ConversionKind>(ConversionKind::FloatingIntegral);
+    return Optional<ConversionKind>();
+}
+
 /* [expr.cast]/4: "The conversions performed by" a static_cast or a
    reinterpret_cast (each alone, or followed by a const_cast) "can be
    performed using the cast notation"; `kinds` says which a cast may
@@ -81,9 +136,18 @@ Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
        converted to its own type; such a cast yields the value of its
        operand." */
     if (kinds == WrittenCast::Reinterpret && from == result &&
-        (from.is_integral() || from.as_pointer()))
+        (from.is_integral() || from.is_enumeration() || from.as_pointer()))
         return context.cast(context.location(at), *value, result,
                             ConversionKind::Identity, kinds);
+    if (result.is_enumeration() || from.is_enumeration()) {
+        auto kind = enumeration_cast(*value, result);
+        if (!kind)
+            return kind.failure();
+        if (!*kind || !by_static)
+            return no_cast(at, kinds, *value, to);
+        return context.cast(context.location(at), *value, result, **kind,
+                            kinds);
+    }
     /* [expr.static.cast]/4 by [conv]: the standard conversions of
        arithmetic types, and a pointer to bool ([conv.bool]) */
     if (result.is_arithmetic() &&

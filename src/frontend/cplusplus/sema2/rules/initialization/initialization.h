@@ -92,6 +92,8 @@ class InitializationRules
        note at the first operation that has no value, as clang's) */
     enum class Report : uint8_t { Refusals, Nothing, Notes };
     Analysed<Optional<uint64_t>> evaluate(Expression prvalue, Report report);
+    bool within_enumeration(Expression conversion, uint64_t operand,
+                            Report report);
     Analysed<Optional<uint64_t>>
     refuse(Report report, Location at, const char *subclause, const char *what);
     [[gnu::cold, gnu::noinline]] void note_not_constant(Expression name,

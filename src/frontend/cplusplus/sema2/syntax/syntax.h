@@ -867,4 +867,177 @@ inline SyntaxElement trait_argument_type_id(SyntaxElement argument)
     return first;
 }
 
+/*
+ * [dcl.enum]/1:
+ *
+ *     enum-head:
+ *         enum-key attribute-specifier-seq_opt enum-head-name_opt enum-base_opt
+ *     opaque-enum-declaration:
+ *         enum-key attribute-specifier-seq_opt enum-head-name enum-base_opt ;
+ *
+ * the parts of an enum-specifier's or opaque-enum-declaration's head,
+ * whether the parse made an enum-head node of them or left them in the
+ * declaration (`enum {` keeps its keyword alone)
+ */
+struct EnumHeadParts {
+    /* enum class or enum struct (an enum-key node; `enum` alone is a
+       token) */
+    bool scoped = false;
+    SyntaxElement key;
+    /* the identifier, or an enum-head-name of a nested-name-specifier */
+    SyntaxElement name;
+    bool qualified = false;
+    SyntaxElement attributes;
+    SyntaxElement base;
+};
+inline void enum_head_part(SyntaxElement e, EnumHeadParts *parts)
+{
+    if (e.is_token()) {
+        if (e.keyword() == StandardKeyword::Enum)
+            parts->key = e;
+        else if (e.is_identifier())
+            parts->name = e;
+        return;
+    }
+    switch (e.kind()) {
+    case SyntaxKind::EnumHead:
+        for (SyntaxElement part : e.elements()) {
+            if (part.is(PreprocessingOpOrPunc::LeftBrace))
+                return;
+            enum_head_part(part, parts);
+        }
+        return;
+    case SyntaxKind::EnumKey:
+        parts->scoped = true;
+        parts->key = e;
+        return;
+    case SyntaxKind::EnumHeadName:
+        parts->name = e;
+        parts->qualified = true;
+        return;
+    case SyntaxKind::EnumBase:
+        parts->base = e;
+        return;
+    default:
+        parts->attributes = e;
+        return;
+    }
+}
+inline EnumHeadParts enum_head_parts(SyntaxRef written)
+{
+    EnumHeadParts parts;
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftBrace))
+            break;
+        enum_head_part(e, &parts);
+    }
+    return parts;
+}
+
+/*
+ * [dcl.type.elab]/1:
+ *
+ *     elaborated-enum-specifier:
+ *         enum nested-name-specifier_opt identifier
+ *
+ * its nested-name-specifier and identifier, whether the parse kept them in
+ * the node or in an enum-head-name of them (a declaration's decl-specifier;
+ * no identifier: a simple-template-id's)
+ */
+struct ElaboratedEnumParts {
+    NestedNameSpecifier nested;
+    SyntaxElement identifier;
+};
+inline ElaboratedEnumParts
+elaborated_enum_parts(ElaboratedEnumSpecifier written)
+{
+    for (SyntaxElement e : written.elements())
+        if (!e.is_token() && e.kind() == SyntaxKind::EnumHeadName) {
+            EnumHeadName name(e);
+            return {.nested = name.nested_name_specifier(),
+                    .identifier = name.identifier()};
+        }
+    return {.nested = written.nested_name_specifier(),
+            .identifier = written.identifier()};
+}
+
+/*
+ * [dcl.enum]/1:
+ *
+ *     enumerator-list:
+ *         enumerator-definition
+ *         enumerator-list , enumerator-definition
+ *
+ * an enum-specifier's enumerator-definitions in order, without the commas:
+ * an identifier token, or an enumerator-definition node
+ */
+template <typename Out> void enumerator_definitions(SyntaxRef written, Out *out)
+{
+    bool braced = false;
+    for (SyntaxElement e : written.elements()) {
+        if (!braced) {
+            braced = e.is(PreprocessingOpOrPunc::LeftBrace);
+            continue;
+        }
+        if (e.is(PreprocessingOpOrPunc::Comma) ||
+            e.is(PreprocessingOpOrPunc::RightBrace))
+            continue;
+        if (!e.is_token() && e.kind() == SyntaxKind::EnumeratorList) {
+            list_items(e, out);
+            continue;
+        }
+        out->append(e);
+    }
+}
+
+/*
+ * [expr.prim.id.qual]/1:
+ *
+ *     nested-name-specifier:
+ *         ::
+ *         type-name ::
+ *         namespace-name ::
+ *         nested-name-specifier identifier ::
+ *         ...
+ *
+ * its identifiers in order; whether it begins with the global ::, and
+ * whether it is made of identifiers alone (no template-id or
+ * decltype-specifier)
+ */
+struct NestedNameParts {
+    bool global = false;
+    bool plain = true;
+};
+template <typename Out>
+void nested_name_component(SyntaxElement e, NestedNameParts *parts, bool *first,
+                           Out *out)
+{
+    if (e.is(PreprocessingOpOrPunc::ColonColon)) {
+        if (*first)
+            parts->global = true;
+        *first = false;
+        return;
+    }
+    if (!e.is_token() && e.kind() == SyntaxKind::NestedNameSpecifier) {
+        for (SyntaxElement part : e.elements())
+            nested_name_component(part, parts, first, out);
+        return;
+    }
+    *first = false;
+    if (e.is_identifier()) {
+        out->append(e);
+        return;
+    }
+    parts->plain = false;
+}
+template <typename Out>
+NestedNameParts nested_name_components(SyntaxRef written, Out *out)
+{
+    NestedNameParts parts;
+    bool first = true;
+    for (SyntaxElement e : written.elements())
+        nested_name_component(e, &parts, &first, out);
+    return parts;
+}
+
 } // namespace cplusplus::sema2::syntax

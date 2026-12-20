@@ -161,7 +161,7 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         is_union = k->key() == ClassKey::Union;
     /* [basic.fundamental]/15: void, std::nullptr_t and the arithmetic
        types */
-    bool fundamental = u.fundamental_type() != FundamentalType::None;
+    bool fundamental = u.form() == TypeForm::Fundamental;
     /* (of a scalar and of a class of the model: trivial, [basic.types]/9;
        a function, a reference and void are not object types) */
     bool object = !function && !reference && !is_void;
@@ -190,9 +190,12 @@ static uint64_t answer(Context &context, TypeTraitKind trait, Type t)
         return reference;
     case TypeTraitKind::IsFunction:
         return function;
-    /* (no enumeration or member pointer in the model yet) */
+    /* [dcl.enum]/2: an enumeration type, scoped or unscoped */
     case TypeTraitKind::IsEnum:
+        return u.is_enumeration();
     case TypeTraitKind::IsScopedEnum:
+        return u.is_scoped_enumeration();
+    /* (no member pointer in the model yet) */
     case TypeTraitKind::IsMemberPointer:
     case TypeTraitKind::IsMemberFunctionPointer:
     case TypeTraitKind::IsMemberObjectPointer:

@@ -19,6 +19,11 @@
  *                 the function's own scope declares none
  *   arity         N call statements of functions of 0 to 7 parameters, the arguments 8 fixed locals
  *   overloads     N call statements of an overload set of 8 functions, the same 8 locals
+ *   enumerators   a scoped enumeration of N enumerators and N variables initialized from its last,
+ *                 E::eN-1: its tables must be in the report, and the instructions per N may not
+ *                 grow more than twofold from the smallest size to the largest (a walk of the
+ *                 enumerators per E::name grows sixteenfold; where the CPU's counters are not
+ *                 readable the bound is not checked)
  *
  * A separate depth workload lowers two addition chains to assembly and bounds the
  * number of constant probes. The timing above still covers analysis alone.
@@ -95,6 +100,15 @@ char *workload(const char *shape, int n)
             append(text, text_dup(");\n"));
         }
         append(text, text_dup("  return 0;\n}\n"));
+    } else if (!strcmp(shape, "enumerators")) {
+        append(text, text_dup("enum class E {"));
+        for (int i = 0; i < n; i++)
+            append(text,
+                   text_format("%se%d", choose_text(i > 0, ", ", " "), i));
+        append(text, text_dup(" };\n"));
+        for (int i = 0; i < n; i++)
+            append(text, text_format("E v%d = E::e%d;\n", i, n - 1));
+        append(text, text_dup("int main() { return 0; }\n"));
     } else {
         for (int a = 1; a <= 8; a++) {
             append(text, text_dup("int h("));
@@ -226,9 +240,9 @@ bool check_lowering_depth(int depth)
 
 int run_sema2_model(const Host &, const Options &o)
 {
-    static constexpr std::array<const char *, 6> shapes = {
-        "declarations", "functions", "references",
-        "nesting",      "arity",     "overloads"};
+    static constexpr std::array<const char *, 7> shapes = {
+        "declarations", "functions", "references", "nesting",
+        "arity",        "overloads", "enumerators"};
     static constexpr std::array<int, 3> sizes = {500, 2000, 8000};
     mkdir("build", 0777);
     mkdir("build/vtest-sema2-model", 0777);
@@ -242,6 +256,8 @@ int run_sema2_model(const Host &, const Options &o)
         /* the smallest size's temporary allocations, which no larger one
            may exceed */
         long long smallest_temporary = -1;
+        /* the smallest size's instructions per N (enumerators) */
+        unsigned long long smallest_per_n = 0;
         for (int n : sizes) {
             char *path =
                 text_format("build/vtest-sema2-model/%s-%d.cpp", shape, n);
@@ -281,6 +297,25 @@ int run_sema2_model(const Host &, const Options &o)
             long long temporary = static_cast<long long>(m.heap) -
                                   static_cast<long long>(m.grown) -
                                   static_cast<long long>(m.scratch);
+            unsigned long long per_n =
+                m.instructions / static_cast<unsigned long long>(n);
+            if (!strcmp(shape, "enumerators")) {
+                if (!strstr(diagnostics, "table\tenumerations\t") ||
+                    !strstr(diagnostics, "table\tenumerators\t")) {
+                    printf("FAIL %s-%d: no enumeration or enumerator table "
+                           "in the report\n",
+                           shape, n);
+                    failures++;
+                }
+                if (!smallest_per_n)
+                    smallest_per_n = per_n;
+                else if (per_n > 2 * smallest_per_n) {
+                    printf("FAIL %s-%d: %llu instructions per N, %llu at the "
+                           "smallest size: a lookup walks the enumerators\n",
+                           shape, n, per_n, smallest_per_n);
+                    failures++;
+                }
+            }
             if (smallest_temporary < 0)
                 smallest_temporary = temporary;
             else if (temporary > smallest_temporary) {

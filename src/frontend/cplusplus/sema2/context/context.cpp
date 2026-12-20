@@ -74,6 +74,18 @@ static Type referred_type(Type type)
     return type;
 }
 
+Expression Context::enumerator_expression(Location at, Enumerator enumerator)
+{
+    return Expression(
+        storage,
+        storage.expressions.append(
+            {.type = enumerator.type().stored(),
+             .category = ValueCategory::Prvalue,
+             .kind = ExpressionKind::Enumerator,
+             .where = at,
+             .payload = {.name = {.declaration = enumerator.index()}}}));
+}
+
 Expression Context::name_expression(Location at, Variable variable)
 {
     return Expression(
@@ -403,15 +415,7 @@ DeclarationIndex Context::declare(Name name, Location at, Declared declared)
          .scope = current.index(),
          .next = none_value,
          .same_name = none_value});
-    /* (its name's chain in the scope: an overload set, or a declaration
-       a later one hides) */
-    if (auto same = storage.names.first(current.index(), name)) {
-        DeclarationIndex tail = *same;
-        while (auto after = storage.declarations[tail].same_name)
-            tail = *after;
-        storage.declarations[tail].same_name = made;
-    } else
-        storage.names.add(current.index(), name, made);
+    chain_name(name, made);
     Storage::ScopeRecord &here = storage.scopes[current.index()];
     if (here.last)
         storage.declarations[*here.last].next = made;
@@ -419,6 +423,35 @@ DeclarationIndex Context::declare(Name name, Location at, Declared declared)
         here.first = made;
     here.last = made;
     return made;
+}
+
+/* its name's chain in the current scope: an overload set, or a
+   declaration a later one hides */
+void Context::chain_name(Name name, DeclarationIndex made)
+{
+    if (auto same = storage.names.first(current.index(), name)) {
+        DeclarationIndex tail = *same;
+        while (auto after = storage.declarations[tail].same_name)
+            tail = *after;
+        storage.declarations[tail].same_name = made;
+    } else
+        storage.names.add(current.index(), name, made);
+}
+
+void Context::declare_using(Location at, Declaration target)
+{
+    Name name = target.name();
+    DeclarationIndex made = storage.declarations.append(
+        {.name = name,
+         .where = at,
+         .defined = true,
+         .internal = false,
+         .c_language = false,
+         .detail = DeclarationDetail::using_target(target.index()),
+         .scope = current.index(),
+         .next = none_value,
+         .same_name = none_value});
+    chain_name(name, made);
 }
 
 FunctionParameters Context::parameters_start() const
@@ -626,6 +659,57 @@ Class Context::declare_class(Location at, Name name, ClassKey key)
     return {storage, declared};
 }
 
+Enumeration Context::declare_enumeration(Location at, Name name, bool scoped,
+                                         FundamentalType fixed,
+                                         FundamentalType promotion)
+{
+    DeclarationIndex declared = declare(
+        name, at,
+        {.detail = DeclarationDetail::enumeration(storage.enumerations.next()),
+         .defined = false,
+         .internal = false});
+    storage.enumerations.append(
+        {.members = region(declared, ScopeKind::Enumeration),
+         .first = none_value,
+         .underlying = fixed,
+         .promotion = promotion,
+         .scoped = scoped,
+         .fixed = fixed != FundamentalType::None});
+    return {storage, declared};
+}
+
+Enumerator Context::declare_enumerator(Location at, Name name, Enumeration of,
+                                       FundamentalType initial, uint64_t value)
+{
+    EnumeratorRecordIndex record = storage.enumerators.append(
+        {.enumeration = of.index(), .initial = initial, .value = value});
+    DeclarationIndex made =
+        declare(name, at,
+                {.detail = DeclarationDetail::enumerator(record),
+                 .defined = true,
+                 .internal = false});
+    Storage::EnumerationRecord &e =
+        storage.enumerations[storage.declarations[of.index()]
+                                 .detail.enumeration_record()];
+    if (!e.first)
+        e.first = made;
+    e.count++;
+    return {storage, made};
+}
+
+void Context::define_enumeration(Enumeration defined,
+                                 const EnumerationCompletion &completed)
+{
+    storage.declarations[defined.index()].defined = true;
+    Storage::EnumerationRecord &e =
+        storage.enumerations[storage.declarations[defined.index()]
+                                 .detail.enumeration_record()];
+    e.underlying = completed.underlying;
+    e.promotion = completed.promotion;
+    e.value_bits = static_cast<uint8_t>(completed.value_bits);
+    e.signed_values = completed.signed_values;
+}
+
 DataMember Context::declare_data_member(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(
@@ -635,6 +719,11 @@ DataMember Context::declare_data_member(Location at, Name name, Type type)
                               {.detail = DeclarationDetail::data_member(record),
                                .defined = true,
                                .internal = false}));
+}
+
+void Context::name_for_linkage(Declaration unnamed, Name name)
+{
+    storage.declarations[unnamed.index()].name = name;
 }
 
 void Context::declare_type_alias(Location at, Name name, Type type)
@@ -685,7 +774,7 @@ void Context::data_member_accessed(Class c, MemberAccess access)
 LookupResult Context::unqualified_lookup(Name name) const
 {
     for (Optional<Scope> region = current; region; region = region->enclosing())
-        if (auto found = region->find(name))
+        if (auto found = region->introduction(name))
             return LookupResult(found);
     return LookupResult(none_value);
 }

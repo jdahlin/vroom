@@ -372,12 +372,18 @@ void Mangler::type(Type written)
         writer.write(builtin(written.fundamental_type()));
         return;
     }
-    if (written.form() == TypeForm::Class && !qualified) {
-        Class class_ = *written.as_class();
-        if (substitution(class_))
+    if ((written.form() == TypeForm::Class ||
+         written.form() == TypeForm::Enumeration) &&
+        !qualified) {
+        Optional<Declaration> named;
+        if (auto class_ = written.as_class())
+            named = *class_;
+        if (auto enumeration = written.as_enumeration())
+            named = *enumeration;
+        if (substitution(*named))
             return;
-        name(class_);
-        candidates.append({.declaration = class_.index()});
+        name(*named);
+        candidates.append({.declaration = named->index()});
         return;
     }
     if (substitution(written))

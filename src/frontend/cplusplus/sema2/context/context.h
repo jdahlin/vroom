@@ -7,6 +7,7 @@
 #pragma once
 
 #include "../model/class.h"
+#include "../model/enumeration.h"
 #include "../model/function.h"
 #include "../model/namespace.h"
 #include "../model/lookup.h"
@@ -25,6 +26,39 @@ namespace cplusplus::sema2
 
 /* analysis's state: the translation unit's source and diagnostics (its
    bases, diagnostics.h), the model it builds, and where analysis is */
+/* [dcl.enum]/5, /7, /8: what an enumeration is at its closing brace:
+   its underlying type, the type it promotes to ([conv.prom]/3) and, of one
+   not fixed, the width of its values (/8's M; fixed: the underlying
+   type's range, none recorded) */
+class EnumerationCompletion
+{
+  public:
+    static EnumerationCompletion fixed(FundamentalType underlying,
+                                       FundamentalType promotion)
+    {
+        return {underlying, promotion, 0, false};
+    }
+    static EnumerationCompletion inferred(FundamentalType underlying,
+                                          FundamentalType promotion,
+                                          unsigned value_bits,
+                                          bool signed_values)
+    {
+        return {underlying, promotion, value_bits, signed_values};
+    }
+    FundamentalType underlying;
+    FundamentalType promotion;
+    unsigned value_bits;
+    bool signed_values;
+
+  private:
+    EnumerationCompletion(FundamentalType underlying, FundamentalType promotion,
+                          unsigned value_bits, bool signed_values)
+        : underlying(underlying), promotion(promotion), value_bits(value_bits),
+          signed_values(signed_values)
+    {
+    }
+};
+
 class Context : public Diagnostics
 {
   public:
@@ -60,6 +94,9 @@ class Context : public Diagnostics
     /* [expr.prim.id.unqual]/2: an id-expression naming the variable, an
        lvalue of its type */
     Expression name_expression(Location at, Variable variable);
+    /* [expr.prim.id.unqual]/2: an id-expression naming the enumerator, a
+       prvalue of its type */
+    Expression enumerator_expression(Location at, Enumerator enumerator);
     /* [conv.lval]/1: the prvalue of a glvalue's value */
     Expression lvalue_to_rvalue(Expression glvalue);
     /* [expr.prim.id.unqual]/2: a function's name, an lvalue of its type */
@@ -218,11 +255,31 @@ class Context : public Diagnostics
     /* [class.pre]: a class declared, not yet defined, a member of the
        current scope, with its region */
     Class declare_class(Location at, Name name, ClassKey key);
+    /* [dcl.enum]: an enumeration declared, a member of the current
+       scope, with its region (its enumerators' when scoped); the
+       underlying type `fixed` by an enum-base, or None */
+    Enumeration declare_enumeration(Location at, Name name, bool scoped,
+                                    FundamentalType fixed,
+                                    FundamentalType promotion);
+    /* [dcl.enum]/2: an enumerator of `of`, of `value` and of type
+       `initial` before the closing brace, a member of the current scope */
+    /* [namespace.udecl]/1: `target`'s name in the current scope, which
+       lookup finds as `target` */
+    void declare_using(Location at, Declaration target);
+    Enumerator declare_enumerator(Location at, Name name, Enumeration of,
+                                  FundamentalType initial, uint64_t value);
+    /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
+       what `completed` says */
+    void define_enumeration(Enumeration defined,
+                            const EnumerationCompletion &completed);
     /* [class.mem]: a non-static data member of the current class */
     DataMember declare_data_member(Location at, Name name, Type type);
     /* [dcl.typedef]/1: a typedef-name for `type`, a member of the current
        scope */
     void declare_type_alias(Location at, Name name, Type type);
+    /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
+       linkage */
+    void name_for_linkage(Declaration unnamed, Name name);
     /* [class.mem]/7: the class is complete at the closing } */
     void define_class(Class defined);
     /* [class.access]: a non-static data member of `c` has `access` */
@@ -237,7 +294,7 @@ class Context : public Diagnostics
        declaration redeclares or overloads */
     LookupResult declarations_here(Name name) const
     {
-        return LookupResult(current.find(name));
+        return LookupResult(current.introduction(name));
     }
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
@@ -285,6 +342,7 @@ class Context : public Diagnostics
         bool internal = false;
     };
     DeclarationIndex declare(Name name, Location at, Declared declared);
+    void chain_name(Name name, DeclarationIndex made);
     /* a new declarative region, in the current scope (none: the global
        namespace's) */
     ScopeIndex region(Optional<DeclarationIndex> owner, ScopeKind kind);

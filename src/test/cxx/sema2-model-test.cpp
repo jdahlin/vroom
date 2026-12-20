@@ -15,6 +15,7 @@
 #include "common/fail.h"
 #include "../../frontend/cplusplus/sema2/context/analysed.h"
 #include "../../frontend/cplusplus/sema2/context/restore.h"
+#include "../../frontend/cplusplus/sema2/model/lookup.h"
 #include "../../frontend/cplusplus/sema2/storage/storage.h"
 
 namespace cplusplus::sema2
@@ -118,6 +119,60 @@ void members_after_its_own_member(TwoScopes &two)
         all++;
     }
     VCHECK(after == 0 && all == 1);
+}
+
+/* [enum.udecl]/2: enum class E { a }; namespace N { using enum E; } and
+   a block with the same using-enum-declaration: the enumerator in E's
+   scope, a using-declaration's record for it in N's and the block's */
+struct UsingEnumerator {
+    Storage storage;
+    ScopeIndex n, e, block;
+    DeclarationIndex enumerator, in_n, in_block;
+    Name name{7};
+    DeclarationIndex declare(ScopeIndex scope, DeclarationDetail detail)
+    {
+        auto record = std::bit_cast<Storage::DeclarationRecord>(
+            std::array<unsigned char, sizeof(Storage::DeclarationRecord)>{});
+        record.name = name;
+        record.detail = detail;
+        record.scope = scope;
+        DeclarationIndex made = storage.declarations.append(record);
+        storage.names.add(scope, name, made);
+        return made;
+    }
+    UsingEnumerator()
+    {
+        n = storage.scopes.append({.kind = ScopeKind::Namespace});
+        e = storage.scopes.append({.kind = ScopeKind::Enumeration});
+        block = storage.scopes.append({.kind = ScopeKind::Block});
+        enumerator = declare(
+            e, DeclarationDetail::enumerator(storage.enumerators.append({})));
+        in_n = declare(n, DeclarationDetail::using_target(enumerator));
+        in_block = declare(block, DeclarationDetail::using_target(enumerator));
+    }
+};
+
+/* a lookup in N or the block stops there: its introduction is that
+   scope's using-declaration, its target E's enumerator; find() is the
+   target alone, and in E the enumerator introduces itself */
+void lookup_introduction_and_target(UsingEnumerator &u)
+{
+    Declaration target(u.storage, u.enumerator);
+    for (ScopeIndex where : {u.n, u.block}) {
+        Scope scope(u.storage, where);
+        auto introduced = scope.introduction(u.name);
+        VCHECK(introduced && introduced->kind() == DeclarationKind::Using);
+        LookupEntry entry(*introduced);
+        VCHECK(entry.is_using() && entry.scope() == scope);
+        VCHECK(entry.target() == target);
+        VCHECK(scope.find(u.name) == target);
+    }
+    VCHECK(!(LookupEntry(*Scope(u.storage, u.n).introduction(u.name))
+                 .introduction() ==
+             *Scope(u.storage, u.block).introduction(u.name)));
+    LookupEntry own(*Scope(u.storage, u.e).introduction(u.name));
+    VCHECK(!own.is_using() && own.introduction() == target &&
+           own.target() == target && own.scope() == Scope(u.storage, u.e));
 }
 
 /* a declaration's record read as its own kind's, and as another's */
@@ -371,6 +426,53 @@ void classification(OneClass &x)
     VCHECK(!x.type().is_scalar() && !x.type().is_integral());
 }
 
+/* [dcl.enum]/1: three enumerations of one storage, two of base int and
+   one of base bool */
+struct ThreeEnumerations {
+    Storage storage;
+    DeclarationIndex e, f, b;
+    DeclarationIndex declare()
+    {
+        auto record = std::bit_cast<Storage::DeclarationRecord>(
+            std::array<unsigned char, sizeof(Storage::DeclarationRecord)>{});
+        record.detail =
+            DeclarationDetail::enumeration(storage.enumerations.append({}));
+        return storage.declarations.append(record);
+    }
+    ThreeEnumerations() : e(declare()), f(declare()), b(declare()) {}
+    Type type(DeclarationIndex declared, FundamentalType base) const
+    {
+        return Type::bound(storage,
+                           StoredType::of_enumeration(declared, base));
+    }
+};
+
+/* [basic.types]/9, [basic.compound]/1, [dcl.enum]/8: an enumeration is a
+   scalar, compound type, neither fundamental nor integral, another type
+   than its underlying type and than another enumeration of the same base,
+   whose values are its underlying type's (representation(), which
+   fundamental_type() is not) */
+void enumeration_categories(ThreeEnumerations &three)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    Type e = three.type(three.e, FundamentalType::Int);
+    Type f = three.type(three.f, FundamentalType::Int);
+    Type b = three.type(three.b, FundamentalType::Bool);
+    for (Type t : {e, e.qualified({.const_ = true}), b}) {
+        VCHECK(t.is_enumeration() && t.is_scalar());
+        VCHECK(t.form() != TypeForm::Fundamental);
+        VCHECK(!t.is_integral() && !t.is_arithmetic());
+        VCHECK(t.fundamental_type() == FundamentalType::None);
+    }
+    VCHECK(e.representation() == FundamentalType::Int);
+    VCHECK(e.qualified({.const_ = true}).representation() ==
+           FundamentalType::Int);
+    VCHECK(b.representation() == FundamentalType::Bool);
+    VCHECK(!(e == f) && !(e == int_) && !(e == b));
+    VCHECK(e == three.type(three.e, FundamentalType::Int));
+    VCHECK(int_.representation() == FundamentalType::Int);
+}
+
 /* two classes, one per storage */
 struct TwoClasses {
     OneClass x, y;
@@ -566,6 +668,12 @@ int main()
            "a variable's detail read as a variable's");
     expect(fails(two, detail_read_as_another_kind), true,
            "a variable's detail read as a function's");
+    UsingEnumerator using_enumerator;
+    expect(fails(using_enumerator, lookup_introduction_and_target), false,
+           "a using-declaration's introduction and target");
+    ThreeEnumerations enumerations;
+    expect(fails(enumerations, enumeration_categories), false,
+           "an enumeration's category and representation");
     expect(fails(literal, literal_value_whole), false,
            "a literal's value, both halves");
     expect(fails(literal, literal_read_as_call), true,

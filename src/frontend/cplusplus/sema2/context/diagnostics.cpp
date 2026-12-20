@@ -4,6 +4,7 @@
 #include "diagnostics.h"
 
 #include "../model/class.h"
+#include "../model/enumeration.h"
 
 #include <array>
 #include <math.h>
@@ -161,6 +162,10 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
     if (auto class_ = type.as_class()) {
         size_t length = 0;
         const char *name = d.spelling(class_->name(), &length);
+        out.append(name, length);
+    } else if (auto enumeration = type.as_enumeration()) {
+        size_t length = 0;
+        const char *name = d.spelling(enumeration->name(), &length);
         out.append(name, length);
     } else if (type.fundamental_type() == FundamentalType::StdNullptrT) {
         out.append("std::nullptr_t");

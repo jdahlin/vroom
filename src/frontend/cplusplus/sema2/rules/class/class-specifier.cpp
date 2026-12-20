@@ -221,6 +221,11 @@ void DeclarationRules::member_specification(
             /* [class.mem]/3: a member alias-declaration declares a member
                typedef-name */
             [&](AliasDeclaration d) { (void)alias_declaration(d); },
+            /* [class.mem]/1: an opaque-enum-declaration is a
+               member-declaration */
+            [&](OpaqueEnumDeclaration d) { (void)opaque_enum_declaration(d); },
+            /* [enum.udecl]/3: its enumerators become members */
+            [&](UsingEnumDeclaration d) { (void)using_enum_declaration(d); },
             [&](FunctionDefinition d) {
                 member_function_definition(d, bodies);
             },
@@ -270,7 +275,7 @@ void DeclarationRules::member_declaration(
         return;
     /* [class.mem]/1: a member-declaration of a class and no declarator
        declares the class alone */
-    if (declarators.empty() && type->as_class())
+    if (declarators.empty() && (type->as_class() || type->is_enumeration()))
         return;
     if (declarators.empty()) {
         context.not_yet(written, "dcl.pre",
@@ -405,6 +410,10 @@ DeclarationRules::member_function(const DeclaratorMeaning &meaning,
     SyntaxElement id = meaning.id;
     Name name = context.name(id);
     ParameterList parameters = context.parameter_list(meaning.parameters);
+    if (Checked named = named_types(id, returns, parameters); !named) {
+        context.drop_parameters(meaning.parameters);
+        return named.failure();
+    }
     /* [class.mem]/5: "A member shall not be declared twice in the
        member-specification, except that a nested class or member class
        template can be declared and then later defined": a function of

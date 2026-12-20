@@ -809,6 +809,35 @@ drops noexcept, the conversion's "different exception specifications";
 its -Wunevaluated-expression for an operand with an assignment.  vtest
 sema2: 20,293 -> 20,171 refusals.
 
+### Enumerations (T27)
+
+[dcl.enum] and [enum.udecl], ported from the old analysis's rules
+(`rules/declaration/enum-specifier.cpp`).  The model has enumerations
+(`TypeForm::Enumeration`, whose `StoredType::which` is the underlying
+type, so lowering and the value conversions read an enumeration's values
+as that type; `model/enumeration.h`) and enumerators (a constant;
+`ExpressionKind::Enumerator` names one).  Unscoped and scoped
+enumerations, enum-bases, opaque-enum-declarations, redeclarations
+([dcl.enum]/3), the enumerators' values and their types before the
+closing brace (/5), the underlying and promotion types clang picks for
+one not fixed (/7, [conv.prom]/3), the values' width (/8, a cast outside
+them is no constant).  An enumeration in a class or a class template's
+body is analysed as one.  Conversions and operators: [conv.prom]/3, /4,
+the usual arithmetic conversions, a scoped enumeration compared only with
+its own type ([expr.arith.conv]/1.1), the casts of [expr.static.cast]/9,
+/10.  Qualified names through `rules/basic/qualified-lookup.cpp`
+([basic.lookup.qual]: `::`, a namespace, a class, an enumeration, a
+typedef-name of one).  `using enum` declares `DeclarationKind::Using`
+records, names that lookup resolves to the enumerator they stand for and
+that are no member of their scope's list.  clang's words for each error
+and its -Wenum-too-large and -Wredeclared-class-member
+(`src/test/diag/sema2-enum-*.cpp`, line for line as clang's); run test
+`src/test/cxx/run/sema2-enumerations.cpp`.  Not yet: attributes on an
+enumeration or an enumerator, a nested-name-specifier in an enum-head,
+an opaque unscoped declaration that declares, an enumeration named in its
+own enumerator-list, `_BitInt` bases, enumerations of a template
+specialization.  vtest sema2: 12 -> 16 agree, 20,171 -> 19,906 refusals.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

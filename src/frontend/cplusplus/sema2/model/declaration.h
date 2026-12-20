@@ -14,6 +14,8 @@ namespace cplusplus::sema2
 
 class Class;
 class DataMember;
+class Enumeration;
+class Enumerator;
 class Function;
 class Namespace;
 class Scope;
@@ -32,6 +34,13 @@ enum class DeclarationKind : uint8_t {
     DataMember,        /* [class.mem]: a non-static data member */
     TemplateParameter, /* [temp.param] */
     TypeAlias,         /* [dcl.typedef]: a typedef-name */
+    Enumeration,       /* [dcl.enum] */
+    Enumerator,        /* [dcl.enum]/2 */
+    /* [namespace.udecl]/1, [enum.udecl]/2: a name a using-declarator or a
+       using-enum-declaration introduces into a scope, for another
+       declaration; lookup finds that declaration, and it is no member of
+       the scope's list */
+    Using,
 };
 
 class Declaration : public Handle<DeclarationIndex>
@@ -65,6 +74,8 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<Template> as_template() const;
     Optional<Class> as_class() const;
     Optional<DataMember> as_data_member() const;
+    Optional<Enumeration> as_enumeration() const;
+    Optional<Enumerator> as_enumerator() const;
     /* [dcl.typedef]/1: the type a typedef-name names */
     Optional<Type> as_type_alias() const;
     /* [temp.param]: the kind of the template-parameter it is */

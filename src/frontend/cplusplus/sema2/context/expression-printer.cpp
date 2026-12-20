@@ -146,7 +146,7 @@ void ExpressionPrinter::character(uint64_t v)
 void ExpressionPrinter::literal(Expression e)
 {
     Type type = e.type();
-    FundamentalType which = type.fundamental_type();
+    FundamentalType which = type.representation();
     if (which == FundamentalType::Bool) {
         if (e.value())
             out.append("true");
@@ -299,6 +299,10 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
         print(e.operand());
         out.append(")");
         return;
+    /* [dcl.enum]: its name, as clang prints it */
+    case ExpressionKind::Enumerator:
+        context.format(out, "{}", e.named().name());
+        return;
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Assigned:
         return;
@@ -307,7 +311,7 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
 
 void ExpressionPrinter::value(uint64_t v, Type type)
 {
-    FundamentalType which = type.fundamental_type();
+    FundamentalType which = type.representation();
     if (which == FundamentalType::Bool) {
         if (v)
             out.append("true");

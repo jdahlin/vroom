@@ -302,7 +302,7 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     /* (the model keeps a signed value sign-extended); [impl.clang]
        "'a' declared as an array with a negative size", or of an abstract
        declarator "array size is negative" */
-    if (context.is_signed(prvalue.type().fundamental_type()) &&
+    if (context.is_signed(prvalue.type().representation()) &&
         static_cast<int64_t>(n) < 0) {
         if (!declared)
             return context.ill_formed(bound, "dcl.array",
