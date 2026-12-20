@@ -194,6 +194,16 @@ substitution failure ([temp.deduct]/8, no diagnostic), speculation and
 recovery after an error; their rules decide whether they are a third
 `Failure` or a context of their own.
 
+## Scoped state
+
+What analysis sets for a while (the current scope, the enclosing
+function's return type) is set through `Restore<T>` (`context/restore.h`):
+it saves the value when made and puts it back when it ends, on every
+path out, a failed rule's early return among them.  `EnteredScope`,
+`FunctionScope` and `BlockScope` are made of `Restore`s and say only what
+they set; `Context::template_parameter_scope` uses one directly.  A
+rule never assigns the state and restores it by hand.
+
 ## Standard library facilities
 
 Evaluated 2026-12-20 for sema2, against `vtest --check std-headers`'s

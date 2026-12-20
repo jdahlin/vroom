@@ -14,6 +14,7 @@
 
 #include "common/fail.h"
 #include "../../frontend/cplusplus/sema2/context/analysed.h"
+#include "../../frontend/cplusplus/sema2/context/restore.h"
 #include "../../frontend/cplusplus/sema2/storage/storage.h"
 
 namespace cplusplus::sema2
@@ -202,6 +203,35 @@ void failure_of_a_value()
     (void)value.failure();
 }
 
+/* [Restore]: nested, each puts back what it found, innermost first; a
+   rule's early return out of a scope restores as its end does */
+uint32_t state = 1;
+
+Checked inner_rule_fails()
+{
+    Restore<uint32_t> set(state, 3);
+    VCHECK(state == 3);
+    if (state == 3)
+        return Failed{Failure::Diagnosed};
+    return done;
+}
+
+void restored_in_order()
+{
+    {
+        Restore<uint32_t> outer(state, 2);
+        VCHECK(state == 2);
+        auto failed = inner_rule_fails();
+        VCHECK(!failed && state == 2);
+        {
+            Restore<uint32_t> kept(state);
+            state = 9;
+        }
+        VCHECK(state == 2);
+    }
+    VCHECK(state == 1);
+}
+
 void expect(bool failed, bool expected, const char *name)
 {
     if (failed == expected)
@@ -235,6 +265,8 @@ int main()
     expect(fails(failure_kept_through_types), false,
            "a refusal passed up stays a refusal");
     expect(fails(failure_of_a_value), true, "the failure of a value");
+    expect(fails(restored_in_order), false,
+           "scoped state restored innermost first, on an early return too");
     expect(fails(literal_read_as_call), true,
            "a literal's payload read as a call's");
     expect(fails(compound_read_as_return), true,

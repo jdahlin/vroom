@@ -382,8 +382,7 @@ Scope Context::template_parameter_scope(
 {
     Scope region(storage,
                  this->region(none_value, ScopeKind::TemplateParameters));
-    Scope saved = current;
-    current = region;
+    Restore<Scope> entered(current, region);
     for (const TemplateParameter &parameter : parameters)
         if (parameter.name)
             declare(*parameter.name, parameter.where,
@@ -391,7 +390,6 @@ Scope Context::template_parameter_scope(
                          DeclarationDetail::template_parameter(parameter.kind),
                      .defined = true,
                      .internal = false});
-    current = saved;
     return region;
 }
 

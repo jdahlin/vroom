@@ -15,6 +15,7 @@
 #include "../storage/storage.h"
 #include "analysed.h"
 #include "measurement.h"
+#include "restore.h"
 #include "frontend/cplusplus/syntax.h"
 
 namespace cplusplus::sema2
@@ -202,20 +203,12 @@ class EnteredScope
 {
   public:
     EnteredScope(Context &context, Scope entered)
-        : context(context), saved(context.current)
+        : current(context.current, entered)
     {
-        context.current = entered;
     }
-    ~EnteredScope()
-    {
-        context.current = saved;
-    }
-    EnteredScope(const EnteredScope &) = delete;
-    EnteredScope &operator=(const EnteredScope &) = delete;
 
   private:
-    Context &context;
-    Scope saved;
+    Restore<Scope> current;
 };
 
 /* [basic.scope.param], [dcl.fct.def.general]: while it lives, analysis is
@@ -225,44 +218,27 @@ class FunctionScope
 {
   public:
     FunctionScope(Context &context, Type return_type, ParameterList parameters)
-        : context(context), saved(context.return_type),
-          saved_scope(context.current)
+        : returns(context.return_type), current(context.current)
     {
         context.enter_function(return_type, parameters);
     }
-    ~FunctionScope()
-    {
-        context.return_type = saved;
-        context.current = saved_scope;
-    }
-    FunctionScope(const FunctionScope &) = delete;
-    FunctionScope &operator=(const FunctionScope &) = delete;
 
   private:
-    Context &context;
-    Optional<Type> saved;
-    Scope saved_scope;
+    Restore<Optional<Type>> returns;
+    Restore<Scope> current;
 };
 
 /* [basic.scope.block]/1: while it lives, analysis is in a new block scope */
 class BlockScope
 {
   public:
-    explicit BlockScope(Context &context)
-        : context(context), saved(context.current)
+    explicit BlockScope(Context &context) : current(context.current)
     {
         context.enter_block();
     }
-    ~BlockScope()
-    {
-        context.current = saved;
-    }
-    BlockScope(const BlockScope &) = delete;
-    BlockScope &operator=(const BlockScope &) = delete;
 
   private:
-    Context &context;
-    Scope saved;
+    Restore<Scope> current;
 };
 
 } // namespace cplusplus::sema2
