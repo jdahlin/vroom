@@ -21,6 +21,14 @@ hazards of the old code (output parameters, `VTRY`, sentinel indexes,
 positional child access, manual state restoration, raw table indexing) do
 not come across, because nothing comes across.
 
+What may come across is knowledge: the old analysis, lowering and
+mangler hold logic that real programs and clang's tests have proven
+(an ABI rule's corner, clang's behaviour where the standard leaves room,
+a case that once miscompiled).  Reading it and writing that logic again
+in sema2's terms is welcome, with its tests and a note of where it came
+from; calling the old code, including its headers or holding its types
+is not.
+
 With `-fsema2` the driver (`driver/compile.cpp`) runs sema2 in place of the
 old analysis, right after the parse.  There is no fallback: what sema2 has
 no rule for yet is an error naming its subclause ("-fsema2 does not analyse
