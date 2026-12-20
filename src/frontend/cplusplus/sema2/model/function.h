@@ -18,6 +18,77 @@ enum class ConstexprKind : uint8_t {
     Consteval,
 };
 
+/* [dcl.fct]/3: a parameter of the parameter-type-list: its type, after
+   /5's adjustments, and where it is declared */
+struct Parameter {
+    Type type;
+    Location where;
+};
+
+/* [dcl.fct]/3: where a function's parameters are, in the storage's list of
+   parameters, and whether the parameter-declaration-clause ends in an
+   ellipsis */
+struct FunctionParameters {
+    uint32_t first = 0, count = 0;
+    bool variadic = false;
+};
+
+/* [dcl.fct]/3: a function's parameters, in order */
+class ParameterList
+{
+  public:
+    class Iterator
+    {
+      public:
+        Iterator(const Storage *home, uint32_t at) : home(home), at(at)
+        {
+        }
+        Parameter operator*() const;
+        Iterator &operator++()
+        {
+            ++at;
+            return *this;
+        }
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.at == b.at;
+        }
+
+      private:
+        const Storage *home;
+        uint32_t at;
+    };
+    ParameterList(const Storage &home, FunctionParameters list)
+        : home(&home), list(list)
+    {
+    }
+    Iterator begin() const
+    {
+        return Iterator(home, list.first);
+    }
+    Iterator end() const
+    {
+        return Iterator(home, list.first + list.count);
+    }
+    bool empty() const
+    {
+        return list.count == 0;
+    }
+    /* "... with the ellipsis" */
+    bool variadic() const
+    {
+        return list.variadic;
+    }
+    /* [dcl.fct]/5: "The resulting list of transformed parameter types and
+       the presence or absence of the ellipsis ... is the function's
+       parameter-type-list": the two lists are the same */
+    friend bool operator==(ParameterList a, ParameterList b);
+
+  private:
+    const Storage *home;
+    FunctionParameters list;
+};
+
 class Function : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Function)
@@ -28,6 +99,8 @@ class Function : public Declaration
     /* [dcl.fct]/1: "function of (parameter-type-list) ... returning T":
        its return type T (no parameters yet) */
     Type return_type() const;
+    /* [dcl.fct]/3: its parameter-type-list */
+    ParameterList parameters() const;
     /* [dcl.fct.def.general]/1: the function-body's compound-statement,
        once a definition gives it one */
     Optional<Statement> body() const;

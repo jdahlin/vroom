@@ -51,8 +51,8 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
 
     /* the function, perhaps declared before */
     auto function =
-        function_declaration(meaning->id, *return_type, specifiers.constexpr_);
-    if (!function)
+        function_declaration(*meaning, *return_type, specifiers.constexpr_);
+    if (!function || !parameters_complete(*function))
         return none_value;
     /* [basic.def.odr]/1: "No translation unit shall contain more than one
        definition of any ... function" */
@@ -65,6 +65,22 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
         return none_value;
     context.define_function(*function, *body);
     return function;
+}
+
+/* [dcl.fct.def.general]/2: "The type of a parameter or the return type for
+   a function definition shall not be a (possibly cv-qualified) class type
+   that is incomplete or abstract within the function body unless the
+   function is deleted" */
+bool DeclarationRules::parameters_complete(Function function)
+{
+    for (Parameter parameter : function.parameters()) {
+        if (parameter.type.is_complete())
+            continue;
+        context.ill_formed(parameter.where, "dcl.fct.def.general",
+                           "a parameter of an incomplete type");
+        return false;
+    }
+    return true;
 }
 
 Analysed<Statement>

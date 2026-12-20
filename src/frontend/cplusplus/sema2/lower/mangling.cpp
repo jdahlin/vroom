@@ -3,6 +3,8 @@
  */
 #include "mangling.h"
 
+#include "common/fail.h"
+
 #include <string.h>
 
 namespace cplusplus::sema2
@@ -113,11 +115,10 @@ void Mangler::nested_name(Declaration entity)
  *              ::= <prefix> <unqualified-name>
  *              ::= <substitution>
  *
- * the namespaces around the entity, outermost first; ::std is the
- * <substitution> St ([abi:mangling-compression]).  An inline namespace is
- * written as any other.  (Each prefix is a substitution candidate, but
- * nothing in a name of no parameters and no template arguments can repeat
- * one: compression comes with parameter types.)
+ * the namespaces and classes around the entity, outermost first; ::std is
+ * the <substitution> St ([abi:mangling-compression]).  An inline namespace
+ * is written as any other.  Each prefix is a substitution candidate: one
+ * written before is its <substitution>.
  */
 void Mangler::prefix(Declaration enclosing)
 {
@@ -126,9 +127,33 @@ void Mangler::prefix(Declaration enclosing)
         writer.write(itanium::Terminal::StStdPrefix);
         return;
     }
+    if (substitution(enclosing))
+        return;
     if (!region.is_global())
         prefix(*region.owner());
     unqualified_name(enclosing);
+    candidates.append(enclosing.index());
+}
+
+/*
+ * [abi:mangling-compression]:
+ *
+ *     <substitution> ::= S_
+ *                    ::= S <seq-id> _
+ *
+ * "Logically, the substitutable components of a mangled name are
+ * considered left-to-right ... each component is numbered": the first is
+ * S_, the next S0_
+ */
+bool Mangler::substitution(Declaration entity)
+{
+    for (size_t i = 0; i < candidates.size(); i++) {
+        if (candidates[i] != entity.index())
+            continue;
+        writer.substitution(i);
+        return true;
+    }
+    return false;
 }
 
 /* [abi:mangling-compression]: "<substitution> ::= St # ::std::" */
@@ -186,8 +211,89 @@ void Mangler::source_name(Name identifier)
  */
 void Mangler::bare_function_type(Function function)
 {
-    (void)function; /* (no parameters yet) */
-    writer.write(itanium::Builtin::Void);
+    ParameterList parameters = function.parameters();
+    if (parameters.empty() && !parameters.variadic()) {
+        writer.write(itanium::Builtin::Void);
+        return;
+    }
+    for (Parameter parameter : parameters)
+        type(parameter.type);
+    /* [abi:mangling-builtin]: "<builtin-type> ::= z  # ellipsis" */
+    if (parameters.variadic())
+        writer.write(itanium::Terminal::ZEllipsis);
+}
+
+/* [abi:mangling-builtin]: the code of a fundamental type sema2 declares
+   ([dcl.type.simple] Table 14) */
+static itanium::Builtin builtin(FundamentalType which)
+{
+    switch (which) {
+    case FundamentalType::Void:
+        return itanium::Builtin::Void;
+    case FundamentalType::WcharT:
+        return itanium::Builtin::WcharT;
+    case FundamentalType::Bool:
+        return itanium::Builtin::Bool;
+    case FundamentalType::Char:
+        return itanium::Builtin::Char;
+    case FundamentalType::SignedChar:
+        return itanium::Builtin::SignedChar;
+    case FundamentalType::UnsignedChar:
+        return itanium::Builtin::UnsignedChar;
+    case FundamentalType::ShortInt:
+        return itanium::Builtin::ShortInt;
+    case FundamentalType::UnsignedShortInt:
+        return itanium::Builtin::UnsignedShortInt;
+    case FundamentalType::Int:
+        return itanium::Builtin::Int;
+    case FundamentalType::UnsignedInt:
+        return itanium::Builtin::UnsignedInt;
+    case FundamentalType::LongInt:
+        return itanium::Builtin::LongInt;
+    case FundamentalType::UnsignedLongInt:
+        return itanium::Builtin::UnsignedLongInt;
+    case FundamentalType::LongLongInt:
+        return itanium::Builtin::LongLongInt;
+    case FundamentalType::UnsignedLongLongInt:
+        return itanium::Builtin::UnsignedLongLongInt;
+    case FundamentalType::Float:
+        return itanium::Builtin::Float;
+    case FundamentalType::Double:
+        return itanium::Builtin::Double;
+    case FundamentalType::LongDouble:
+        return itanium::Builtin::LongDouble;
+    case FundamentalType::Char32T:
+        return itanium::Builtin::Char32T;
+    case FundamentalType::Char16T:
+        return itanium::Builtin::Char16T;
+    case FundamentalType::Char8T:
+        return itanium::Builtin::Char8T;
+    default:
+        VBUG("a fundamental type Table 14 has no row of");
+    }
+}
+
+/*
+ * [abi:mangling-type]:
+ *
+ *     <type> ::= <builtin-type>
+ *            ::= <class-enum-type>
+ *            ::= <substitution>
+ *
+ * [abi:mangling.named]: "<class-enum-type> ::= <name>";
+ * a class type is a substitution candidate once written
+ */
+void Mangler::type(Type written)
+{
+    auto class_ = written.as_class();
+    if (!class_) {
+        writer.write(builtin(written.fundamental_type()));
+        return;
+    }
+    if (substitution(*class_))
+        return;
+    name(*class_);
+    candidates.append(class_->index());
 }
 
 } // namespace cplusplus::sema2

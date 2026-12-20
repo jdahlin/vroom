@@ -129,16 +129,19 @@ void DeclarationRules::init_declarator(Type type, SyntaxElement written,
                             "an initializer of a function declarator");
             return;
         }
-        function_declaration(meaning->id, type, constexpr_);
+        function_declaration(*meaning, type, constexpr_);
         return;
     }
     variable_definition(meaning->id, type, constexpr_, parts.initializer);
 }
 
 Analysed<Function>
-DeclarationRules::function_declaration(SyntaxElement id, Type returns,
+DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
+                                       Type returns,
                                        ConstexprSpecifier constexpr_)
 {
+    SyntaxElement id = meaning.id;
+    ParameterList parameters = context.parameter_list(meaning.parameters);
     MainFunction main(context);
     bool is_main = main.names(id);
     if (is_main && !main.check_return_type(context.location(id), returns))
@@ -149,43 +152,54 @@ DeclarationRules::function_declaration(SyntaxElement id, Type returns,
     if (is_main && constexpr_.kind != ConstexprKind::None)
         return context.ill_formed(constexpr_.at, "basic.start.main",
                                   "main declared constexpr or consteval");
+    /* [basic.start.main]/2: main's two forms, () and (int, char **) */
+    if (is_main && (!parameters.empty() || parameters.variadic()))
+        return context.not_yet(id, "basic.start.main", "main's parameters");
     Name name = context.name(id);
-    auto previous = context.scope().find(name);
-    if (!previous)
-        return context.declare_function(context.location(id), name, returns,
-                                        is_main, constexpr_.kind);
-    /* [basic.scope.declarative]/4: declarations of one name in one
-       declarative region "shall all refer to the same entity, or all refer
-       to functions and function templates" */
-    auto function = previous->as_function();
-    if (previous->as_class())
-        return context.not_yet(id, "class.name",
-                               "a class and a variable or function of one "
-                               "name");
-    if (auto earlier = previous->as_template())
-        if (earlier->templated() == DeclarationKind::Function)
-            return context.not_yet(id, "over.load",
-                                   "a function and a function template of "
+    for (Declaration previous : context.scope()) {
+        if (!(previous.name() == name))
+            continue;
+        /* [basic.scope.declarative]/4: declarations of one name in one
+           declarative region "shall all refer to the same entity, or all
+           refer to functions and function templates" */
+        if (previous.as_class())
+            return context.not_yet(id, "class.name",
+                                   "a class and a variable or function of "
                                    "one name");
-    if (!function)
-        return context.ill_formed(id, "basic.scope.declarative",
-                                  "redefinition as a different kind of "
-                                  "entity");
-    /* [over.load]/2.1: "Function declarations that differ only in the
-       return type ... cannot be overloaded" (no parameters yet: the same
-       parameter-type-list, so the same function) */
-    if (!(function->return_type() == returns))
-        return context.ill_formed(id, "over.load",
-                                  "functions that differ only in their "
-                                  "return type cannot be overloaded");
-    /* [dcl.constexpr]/1: "If any declaration of a function or function
-       template has a constexpr or consteval specifier, then all its
-       declarations shall contain the same specifier." */
-    if (function->constexpr_kind() != constexpr_.kind)
-        return context.ill_formed(id, "dcl.constexpr",
-                                  "a redeclaration that differs in "
-                                  "constexpr or consteval");
-    return function;
+        if (auto earlier = previous.as_template())
+            if (earlier->templated() == DeclarationKind::Function)
+                return context.not_yet(id, "over.load",
+                                       "a function and a function template "
+                                       "of one name");
+        auto function = previous.as_function();
+        if (!function)
+            return context.ill_formed(id, "basic.scope.declarative",
+                                      "redefinition as a different kind of "
+                                      "entity");
+        /* [over.load]/1: another parameter-type-list, an overload */
+        if (!(function->parameters() == parameters))
+            continue;
+        /* [over.load]/2.1: "Function declarations that differ only in the
+           return type ... cannot be overloaded" */
+        if (!(function->return_type() == returns))
+            return context.ill_formed(id, "over.load",
+                                      "functions that differ only in their "
+                                      "return type cannot be overloaded");
+        /* [dcl.constexpr]/1: "If any declaration of a function or function
+           template has a constexpr or consteval specifier, then all its
+           declarations shall contain the same specifier." */
+        if (function->constexpr_kind() != constexpr_.kind)
+            return context.ill_formed(id, "dcl.constexpr",
+                                      "a redeclaration that differs in "
+                                      "constexpr or consteval");
+        /* [basic.def]/1: a redeclaration of the function: its first
+           declaration's parameters stand */
+        context.drop_parameters(meaning.parameters);
+        return function;
+    }
+    return context.declare_function(context.location(id), name, returns,
+                                    meaning.parameters, is_main,
+                                    constexpr_.kind);
 }
 
 bool DeclarationRules::constexpr_variable(SyntaxElement id,

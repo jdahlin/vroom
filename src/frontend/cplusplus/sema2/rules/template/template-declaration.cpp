@@ -266,6 +266,8 @@ void DeclarationRules::templated_simple_declaration(
                             "an initializer of a function declarator");
             return;
         }
+        if (!function_template_alone(*meaning))
+            return;
         template_named(meaning->id, DeclarationKind::Function, parameters,
                        false);
         return;
@@ -384,12 +386,30 @@ void DeclarationRules::templated_function_definition(
                         "no function");
         return;
     }
-    if (!template_named(meaning->id, DeclarationKind::Function, parameters,
+    if (!function_template_alone(*meaning) ||
+        !template_named(meaning->id, DeclarationKind::Function, parameters,
                         true))
         return;
     /* [temp.res]/8: the definition is checked as far as it is not
        dependent; nothing of it is kept until instantiation */
     function_body(written.function_body(), *return_type);
+}
+
+/* [temp.over.link]/1: "It is possible to overload function templates so
+   that two different function template specializations have the same
+   type": until their signatures are compared, a function template with
+   parameters is analysed only as the first declaration of its name */
+bool DeclarationRules::function_template_alone(const DeclaratorMeaning &meaning)
+{
+    ParameterList list = context.parameter_list(meaning.parameters);
+    if (list.empty() && !list.variadic())
+        return true;
+    if (!context.scope().enclosing()->find(context.name(meaning.id)))
+        return true;
+    context.not_yet(meaning.id, "temp.over.link",
+                    "a function template with parameters, redeclared or "
+                    "overloaded");
+    return false;
 }
 
 Analysed<Template> DeclarationRules::template_named(

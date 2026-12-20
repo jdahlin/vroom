@@ -116,6 +116,27 @@ Type Function::return_type() const
     return function_record(*home, slot).return_type;
 }
 
+ParameterList Function::parameters() const
+{
+    return ParameterList(*home, function_record(*home, slot).parameters);
+}
+
+Parameter ParameterList::Iterator::operator*() const
+{
+    return home->parameters[at];
+}
+
+bool operator==(ParameterList a, ParameterList b)
+{
+    if (a.list.count != b.list.count || a.list.variadic != b.list.variadic)
+        return false;
+    for (uint32_t i = 0; i < a.list.count; i++)
+        if (!(a.home->parameters[a.list.first + i].type ==
+              b.home->parameters[b.list.first + i].type))
+            return false;
+    return true;
+}
+
 Optional<Statement> Function::body() const
 {
     Optional<uint32_t> body = function_record(*home, slot).body;

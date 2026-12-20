@@ -15,6 +15,8 @@ namespace cplusplus::sema2
 struct DeclaratorMeaning {
     SyntaxElement id;      /* [dcl.meaning]/1: the declarator-id */
     bool function = false; /* [dcl.fct]/1 */
+    /* [dcl.fct]/3: a function's parameter-type-list */
+    FunctionParameters parameters;
 };
 
 /* [dcl.type.simple]/3: the simple-type-specifier keywords of a
@@ -85,7 +87,13 @@ class DeclarationRules
     /* [dcl.decl], [dcl.meaning] */
     Analysed<DeclaratorMeaning> declarator(SyntaxElement written);
     /* [dcl.fct]/4: parameters-and-qualifiers */
-    bool parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
+    Analysed<FunctionParameters>
+    parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
+    bool parameter_declaration(syntax::ParameterDeclaration written,
+                               FunctionParameters &list,
+                               OwnedArray<Name> &names);
+    /* [dcl.fct.def.general]/2: a definition's parameters are complete */
+    bool parameters_complete(Function function);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
        decl-specifiers specify `type` */
     void init_declarator(Type type, SyntaxElement written,
@@ -95,7 +103,8 @@ class DeclarationRules
     void typedef_name(SyntaxElement written, Type type);
     /* [dcl.fct]: the function a function declarator declares, new or
        redeclared */
-    Analysed<Function> function_declaration(SyntaxElement id, Type returns,
+    Analysed<Function> function_declaration(const DeclaratorMeaning &meaning,
+                                            Type returns,
                                             ConstexprSpecifier constexpr_);
     /* [dcl.pre]/11: the variable an object declaration defines */
     /* [dcl.constexpr]/1, /10: a variable may be constexpr, then
@@ -138,7 +147,9 @@ class DeclarationRules
                               OwnedArray<MemberFunctionBody> *bodies);
     void member_function_definition(syntax::FunctionDefinition written,
                                     OwnedArray<MemberFunctionBody> *bodies);
-    Analysed<Function> member_function(SyntaxElement id, Type returns,
+    bool function_template_alone(const DeclaratorMeaning &meaning);
+    Analysed<Function> member_function(const DeclaratorMeaning &meaning,
+                                       Type returns,
                                        ConstexprSpecifier constexpr_);
     void member_declaration(syntax::MemberSimpleDeclaration written);
     Analysed<DataMember> data_member(SyntaxElement id, Type type);

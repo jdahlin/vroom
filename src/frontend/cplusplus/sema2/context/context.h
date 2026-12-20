@@ -45,6 +45,8 @@ class Context
 
     /* where the syntax was written (a node: its first token) */
     Location location(SyntaxElement written);
+    /* the token after a node: where an omitted part after it would be */
+    Location location_after(SyntaxRef written);
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
     /* the name's identifier as written, NUL terminated, and its length */
@@ -68,8 +70,19 @@ class Context
                                  const OwnedArray<Statement> &statements);
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
-    Function declare_function(Location at, Name name, Type returns, bool main,
+    Function declare_function(Location at, Name name, Type returns,
+                              FunctionParameters parameters, bool main,
                               ConstexprKind constexpr_kind);
+    /* [dcl.fct]/3: the parameters a declarator gives are added after the
+       list's last, then kept by a function's declaration or dropped (a
+       redeclaration's) back to `first` */
+    FunctionParameters parameters_start() const;
+    void add_parameter(FunctionParameters &list, Parameter parameter);
+    void drop_parameters(FunctionParameters list);
+    ParameterList parameter_list(FunctionParameters list) const
+    {
+        return ParameterList(storage, list);
+    }
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body);
     /* [basic.pre]/6: a new variable, declared in the current scope; a

@@ -68,6 +68,8 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     /* [class.mem]/6: a function body is a complete-class context: analysed
        once the class is complete */
     for (const MemberFunctionBody &deferred : bodies) {
+        if (!parameters_complete(deferred.function))
+            continue;
         auto analysed = function_body(syntax::FunctionBody(deferred.body),
                                       deferred.function.return_type());
         if (analysed)
@@ -246,7 +248,7 @@ void DeclarationRules::member_declaration(
         if (!meaning)
             continue;
         if (meaning->function)
-            member_function(meaning->id, *type, flags.constexpr_);
+            member_function(*meaning, *type, flags.constexpr_);
         /* [dcl.constexpr]/1: a static data member may be constexpr, not a
            non-static one */
         else if (flags.constexpr_.kind != ConstexprKind::None)
@@ -291,7 +293,7 @@ void DeclarationRules::member_function_definition(
         return;
     }
     auto declared =
-        member_function(meaning->id, *return_type, specifiers.constexpr_);
+        member_function(*meaning, *return_type, specifiers.constexpr_);
     if (declared)
         bodies->append(
             {.function = *declared, .body = written.function_body()});
@@ -299,17 +301,27 @@ void DeclarationRules::member_function_definition(
 
 /* [class.mfct]: a member function the member-specification declares */
 Analysed<Function>
-DeclarationRules::member_function(SyntaxElement id, Type returns,
-                                  ConstexprSpecifier constexpr_)
+DeclarationRules::member_function(const DeclaratorMeaning &meaning,
+                                  Type returns, ConstexprSpecifier constexpr_)
 {
+    SyntaxElement id = meaning.id;
     Name name = context.name(id);
+    ParameterList parameters = context.parameter_list(meaning.parameters);
     /* [class.mem]/5: "A member shall not be declared twice in the
-       member-specification" (no parameters yet: a second declaration of
-       the name is never an overload) */
-    if (context.scope().find(name))
+       member-specification, except that a nested class or member class
+       template can be declared and then later defined": a function of
+       another parameter-type-list is an overload ([over.load]/1) */
+    for (Declaration previous : context.scope()) {
+        if (!(previous.name() == name))
+            continue;
+        auto function = previous.as_function();
+        if (function && !(function->parameters() == parameters))
+            continue;
+        context.drop_parameters(meaning.parameters);
         return context.ill_formed(id, "class.mem", "a member declared twice");
-    return context.declare_function(context.location(id), name, returns, false,
-                                    constexpr_.kind);
+    }
+    return context.declare_function(context.location(id), name, returns,
+                                    meaning.parameters, false, constexpr_.kind);
 }
 
 /* [class.mem]/3: a member-declarator of an object type declares a

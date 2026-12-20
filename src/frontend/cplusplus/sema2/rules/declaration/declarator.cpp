@@ -29,7 +29,8 @@ namespace cplusplus::sema2
 Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
 {
     if (written.is_identifier())
-        return DeclaratorMeaning{.id = written, .function = false};
+        return DeclaratorMeaning{
+            .id = written, .function = false, .parameters = {}};
     if (written.is_token())
         return context.not_yet(written, "dcl.meaning", "this declarator-id");
     return syntax::Declarator(written).visit(Overloaded{
@@ -39,14 +40,19 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
         [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
             if (!d.parameters_and_qualifiers())
                 return context.not_yet(d, "dcl.array", "an array declarator");
-            if (!parameters_and_qualifiers(d.parameters_and_qualifiers()))
+            auto parameters =
+                parameters_and_qualifiers(d.parameters_and_qualifiers());
+            if (!parameters)
                 return none_value;
             /* D1 is the declarator-id: a function of a name (a pointer
                to function, D1 parenthesized, is another declarator) */
             SyntaxElement d1 = syntax::declarator_before_parameters(d);
-            if (!d1.is_identifier())
+            if (!d1.is_identifier()) {
+                context.drop_parameters(*parameters);
                 return context.not_yet(d1, "dcl.meaning", "this declarator-id");
-            return DeclaratorMeaning{.id = d1, .function = true};
+            }
+            return DeclaratorMeaning{
+                .id = d1, .function = true, .parameters = *parameters};
         },
         [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
             return context.not_yet(d, "dcl.fct", "a trailing-return-type");
@@ -82,34 +88,134 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written)
     });
 }
 
-/* false, after the refusal `diagnosed` */
-static bool refused(NoneT diagnosed)
-{
-    (void)diagnosed;
-    return false;
-}
-
-/* [dcl.fct]/4: "If the parameter-declaration-clause is empty, the function
-   takes no arguments." */
-bool DeclarationRules::parameters_and_qualifiers(
+/*
+ * [dcl.fct]/3:
+ *
+ *     parameter-declaration-clause:
+ *         parameter-declaration-list_opt ..._opt
+ *         parameter-declaration-list , ...
+ *     parameter-declaration-list:
+ *         parameter-declaration
+ *         parameter-declaration-list , parameter-declaration
+ *
+ * the parameters, added to the storage's list; [dcl.fct]/4: "If the
+ * parameter-declaration-clause is empty, the function takes no arguments."
+ */
+Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     syntax::ParametersAndQualifiers written)
 {
-    if (written.parameter_declaration_clause())
-        return refused(context.not_yet(written.parameter_declaration_clause(),
-                                       "dcl.fct", "parameters"));
     if (written.cv_qualifier_seq())
-        return refused(context.not_yet(written.cv_qualifier_seq(), "class.this",
-                                       "a cv-qualifier-seq"));
+        return context.not_yet(written.cv_qualifier_seq(), "class.this",
+                               "a cv-qualifier-seq");
     if (written.noexcept_specifier())
-        return refused(context.not_yet(written.noexcept_specifier(),
-                                       "except.spec", "a noexcept-specifier"));
+        return context.not_yet(written.noexcept_specifier(), "except.spec",
+                               "a noexcept-specifier");
     /* (the ref-qualifier is a token after the parenthesis) */
     if (!written.back().is(PreprocessingOpOrPunc::RightParenthesis))
-        return refused(context.not_yet(written.back(), "class.mfct.non.static",
-                                       "a ref-qualifier"));
+        return context.not_yet(written.back(), "class.mfct.non.static",
+                               "a ref-qualifier");
     if (written.attribute_specifier_seq())
-        return refused(context.not_yet(written.attribute_specifier_seq(),
-                                       "dcl.attr.grammar", "an attribute"));
+        return context.not_yet(written.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
+    OwnedArray<SyntaxElement> declarations;
+    bool variadic =
+        syntax::parameter_declarations(SyntaxRef(written), &declarations);
+    FunctionParameters list = context.parameters_start();
+    list.variadic = variadic;
+    /* [basic.scope.param]: the parameters' names, one region */
+    OwnedArray<Name> names;
+    for (SyntaxElement declaration : declarations) {
+        if (!parameter_declaration(syntax::ParameterDeclaration(declaration),
+                                   list, names)) {
+            context.drop_parameters(list);
+            return none_value;
+        }
+    }
+    /* [dcl.fct]/4: "A parameter list consisting of a single unnamed
+       parameter of non-dependent type void is equivalent to an empty
+       parameter list.  Except for this special case, a parameter shall
+       not have type cv void." */
+    bool void_alone = false;
+    for (Parameter parameter : context.parameter_list(list)) {
+        if (!parameter.type.is_void())
+            continue;
+        if (list.count == 1 && !variadic && names.empty()) {
+            void_alone = true;
+            continue;
+        }
+        context.drop_parameters(list);
+        return context.ill_formed(parameter.where, "dcl.fct",
+                                  "a parameter of type void");
+    }
+    if (void_alone) {
+        context.drop_parameters(list);
+        list.count = 0;
+    }
+    return list;
+}
+
+/*
+ * [dcl.fct]/3:
+ *
+ *     parameter-declaration:
+ *         attribute-specifier-seq_opt decl-specifier-seq declarator
+ *         attribute-specifier-seq_opt decl-specifier-seq declarator = initializer-clause
+ *         attribute-specifier-seq_opt decl-specifier-seq abstract-declarator_opt
+ *         attribute-specifier-seq_opt decl-specifier-seq abstract-declarator_opt = initializer-clause
+ *
+ * one parameter, added to `list`; its name, if it has one, to `names`
+ */
+bool DeclarationRules::parameter_declaration(
+    syntax::ParameterDeclaration written, FunctionParameters &list,
+    OwnedArray<Name> &names)
+{
+    if (written.attribute_specifier_seq()) {
+        context.not_yet(written.attribute_specifier_seq(), "dcl.attr.grammar",
+                        "an attribute");
+        return false;
+    }
+    /* (no typedef, constexpr or consteval: [dcl.typedef]/1,
+       [dcl.constexpr]/1) */
+    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    if (!type)
+        return false;
+    /* (an unnamed parameter is where its omitted declarator would be) */
+    Parameter parameter{.type = *type,
+                        .where = context.location_after(
+                            SyntaxRef(written.decl_specifier_seq()))};
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(SyntaxKind::DeclSpecifierSeq))
+            continue;
+        if (e.is(PreprocessingOpOrPunc::Equal)) {
+            context.not_yet(e, "dcl.fct.default", "a default argument");
+            return false;
+        }
+        if (e.is(PreprocessingOpOrPunc::Ellipsis)) {
+            context.not_yet(e, "temp.variadic", "a function parameter pack");
+            return false;
+        }
+        if (!e.is_identifier()) {
+            context.not_yet(e, "dcl.meaning", "this parameter's declarator");
+            return false;
+        }
+        Name name = context.name(e);
+        /* [basic.scope.declarative]/4: two parameters of one name are two
+           entities of one name in one region */
+        for (Name earlier : names)
+            if (earlier == name) {
+                context.ill_formed(e, "basic.scope.declarative",
+                                   "two parameters of one name");
+                return false;
+            }
+        names.append(name);
+        parameter.where = context.location(e);
+    }
+    /* [dcl.fct]/5: "After determining the type of each parameter, any
+       parameter of type 'array of T' or of function type T is adjusted to
+       be 'pointer to T'.  After producing the list of parameter types, any
+       top-level cv-qualifiers modifying a parameter type are deleted":
+       none of these types has either */
+    context.add_parameter(list, parameter);
     return true;
 }
 

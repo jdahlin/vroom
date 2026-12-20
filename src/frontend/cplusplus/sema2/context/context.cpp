@@ -60,6 +60,11 @@ Location Context::location(SyntaxElement written)
     return Location(written.first_token());
 }
 
+Location Context::location_after(SyntaxRef written)
+{
+    return Location(written.end_token());
+}
+
 Name Context::name(SyntaxElement identifier)
 {
     return Name(tokens.identifier(identifier.token()));
@@ -164,10 +169,31 @@ uint32_t Context::declare(DeclarationKind kind, Name name, Location at,
     return declared;
 }
 
+FunctionParameters Context::parameters_start() const
+{
+    return {.first = static_cast<uint32_t>(storage.parameters.size()),
+            .count = 0,
+            .variadic = false};
+}
+
+void Context::add_parameter(FunctionParameters &list, Parameter parameter)
+{
+    storage.parameters.append(parameter);
+    list.count++;
+}
+
+void Context::drop_parameters(FunctionParameters list)
+{
+    if (list.first + list.count == storage.parameters.size())
+        storage.parameters.resize(list.first);
+}
+
 Function Context::declare_function(Location at, Name name, Type returns,
-                                   bool main, ConstexprKind constexpr_kind)
+                                   FunctionParameters parameters, bool main,
+                                   ConstexprKind constexpr_kind)
 {
     storage.functions.append({.return_type = returns,
+                              .parameters = parameters,
                               .constexpr_kind = constexpr_kind,
                               .body = none_value,
                               .main = main});

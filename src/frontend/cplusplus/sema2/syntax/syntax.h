@@ -94,6 +94,33 @@ inline SyntaxElement init_declarator_list(SimpleDeclaration d)
     return {};
 }
 
+/*
+ * [dcl.fct]/3:
+ *
+ *     parameter-declaration-clause:
+ *         parameter-declaration-list_opt ..._opt
+ *         parameter-declaration-list , ...
+ *
+ * the parameter-declarations of a node of the clause (the parse gives a
+ * clause or list of one as its parameter-declaration), in order; true when
+ * the clause ends in the ellipsis
+ */
+inline bool parameter_declarations(SyntaxRef clause,
+                                   OwnedArray<SyntaxElement> *out)
+{
+    bool variadic = false;
+    for (SyntaxElement e : clause.elements()) {
+        if (e.is(PreprocessingOpOrPunc::Ellipsis))
+            variadic = true;
+        else if (e.is(SyntaxKind::ParameterDeclaration))
+            out->append(e);
+        else if (e.is(SyntaxKind::ParameterDeclarationClause) ||
+                 e.is(SyntaxKind::ParameterDeclarationList))
+            variadic |= parameter_declarations(SyntaxRef(e), out);
+    }
+    return variadic;
+}
+
 /* the items of a comma-separated list node (init-declarator-list,
    member-declarator-list, ...), in order, without the commas */
 inline void list_items(SyntaxRef list, OwnedArray<SyntaxElement> *out)

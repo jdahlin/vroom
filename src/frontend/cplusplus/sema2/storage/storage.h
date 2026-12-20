@@ -63,6 +63,7 @@ struct Storage {
     };
     struct FunctionRecord {
         Type return_type;
+        FunctionParameters parameters;
         ConstexprKind constexpr_kind;
         Optional<uint32_t> body;
         bool main = false;
@@ -77,6 +78,7 @@ struct Storage {
     OwnedArray<uint32_t> statement_lists;
     OwnedArray<DeclarationRecord> declarations;
     OwnedArray<FunctionRecord> functions;
+    OwnedArray<Parameter> parameters;
     OwnedArray<VariableRecord> variables;
     OwnedArray<ScopeRecord> scopes;
     OwnedArray<NamespaceRecord> namespaces;

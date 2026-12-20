@@ -37,6 +37,11 @@ class Type
     {
         return !class_ && which == FundamentalType::Void;
     }
+    /* [basic.fundamental]: which fundamental type (None: a class type) */
+    FundamentalType fundamental_type() const
+    {
+        return which;
+    }
     /* the class, for a class type */
     Optional<Class> as_class() const;
     /* [basic.types]/5: "Incompletely-defined object types and cv void are
