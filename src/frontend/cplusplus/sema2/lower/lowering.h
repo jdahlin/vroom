@@ -45,6 +45,7 @@ class Lowering
     Optional<int64_t> constant(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value assign(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value arithmetic_conversion(Expression e,
                                               codegen::gen::FunctionBuilder &b);
     void discarded(Expression e, codegen::gen::FunctionBuilder &b);
@@ -60,6 +61,8 @@ class Lowering
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
     Table<DeclarationIndex, Optional<codegen::gen::Value>> locals;
+    /* of the compound assignment being lowered, E1's value ([expr.ass]/6) */
+    Optional<codegen::gen::Value> assigned_value;
     /* [ext:clang_vla] the stack as it was before the innermost block's
        first variable length array, given back where the block ends */
     Optional<codegen::gen::Value> block_stack;

@@ -44,8 +44,14 @@ class ExpressionRules
     }
     Analysed<Expression> binary_operation(SyntaxElement written,
                                           BinaryOperands parts);
+    /* the operator `op`, written at `at`, of two analysed operands */
+    Analysed<Expression> binary_values(SyntaxElement at, BinaryOperator op,
+                                       Expression left, Expression right);
     Failed invalid_operands(SyntaxElement op, Expression left,
                             Expression right);
+    /* [expr.ass] */
+    Analysed<Expression> assignment(Assignment written);
+    [[gnu::cold]] Failed not_modifiable(SyntaxElement op, Expression left);
     /* [expr.post] */
     Analysed<Expression> postfix_operation(PostfixOperation written);
     /* [expr.cast], [expr.type.conv], [expr.static.cast],

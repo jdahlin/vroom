@@ -46,6 +46,17 @@ Expression Context::name_expression(Location at, Variable variable)
 
 Expression Context::lvalue_to_rvalue(Expression glvalue)
 {
+    /* [expr.ass]/5: "A simple assignment whose left operand is of a
+       volatile-qualified type is deprecated ([depr.volatile.type]) unless
+       the (possibly parenthesized) assignment is a discarded-value
+       expression or an unevaluated operand" (clang warns of its value
+       read, at the assignment) */
+    if (glvalue.kind() == ExpressionKind::Assignment &&
+        !glvalue.compound_operator() && glvalue.type().is_volatile())
+        warning(glvalue.assigned_object().where(), "deprecated-volatile",
+                "use of result of assignment to object of volatile-qualified "
+                "type '{}' is deprecated",
+                glvalue.type());
     return Expression(
         storage,
         storage.expressions.append(
@@ -112,6 +123,36 @@ Expression Context::address_of(Location at, Expression operand, Type pointer)
                       .kind = ExpressionKind::AddressOf,
                       .where = at,
                       .payload = {.unary = {.glvalue = operand.index()}}}));
+}
+
+Expression Context::assignment(Location at, Expression object, Expression value,
+                               Optional<BinaryOperator> compound)
+{
+    binaries++;
+    BinaryOperator op = BinaryOperator::Add;
+    if (compound)
+        op = *compound;
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = object.type().stored(),
+                      .category = ValueCategory::Lvalue,
+                      .kind = ExpressionKind::Assignment,
+                      .where = at,
+                      .payload = {.assignment = {.object = object.index(),
+                                                 .value = value.index(),
+                                                 .op = op,
+                                                 .compound = static_cast<bool>(
+                                                     compound)}}}));
+}
+
+Expression Context::assigned(Location at, Type type)
+{
+    return Expression(
+        storage, storage.expressions.append({.type = type.stored(),
+                                             .category = ValueCategory::Prvalue,
+                                             .kind = ExpressionKind::Assigned,
+                                             .where = at,
+                                             .payload = {}}));
 }
 
 Expression Context::unary(Location at, UnaryOperator op, Expression operand,

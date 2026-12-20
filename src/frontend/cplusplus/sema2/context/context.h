@@ -65,6 +65,11 @@ class Context : public Diagnostics
     /* [expr.unary.op]/7-/10: op `operand`, a prvalue of `type` */
     Expression unary(Location at, UnaryOperator op, Expression operand,
                      Type type);
+    /* [expr.ass]: `object` (a modifiable lvalue) given `value`, of E1 op=
+       E2 by `compound`; and E1's value inside that value */
+    Expression assignment(Location at, Expression object, Expression value,
+                          Optional<BinaryOperator> compound);
+    Expression assigned(Location at, Type type);
     /* how many operators (binary or unary) were applied: a
        full-expression applied none when the count did not change while it
        was analysed */

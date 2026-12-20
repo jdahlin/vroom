@@ -121,6 +121,8 @@ Failed InitializationRules::no_conversion(Type destination,
         return context.ill_formed(entity.written, "over.match.viable",
                                   "no matching function for call to '{}'",
                                   context.name(entity.written));
+    if (entity.kind == InitializedEntity::Kind::Assignment)
+        return incompatible_assignment(destination, initializer);
     Location at = initializer.where();
     const char *object = "return object";
     if (entity.kind != InitializedEntity::Kind::Return) {
@@ -136,6 +138,33 @@ Failed InitializationRules::no_conversion(Type destination,
                    object, destination, category, initializer.type());
     function_mismatch(message, destination, initializer.type());
     return context.ill_formed(at, "dcl.init", message.text());
+}
+
+/* [expr.ass]/3: the right operand that converts to no value of the left
+   operand's type; clang's messages, which C's assignment rules shaped */
+Failed InitializationRules::incompatible_assignment(Type destination,
+                                                    Expression initializer)
+{
+    Type source = initializer.type().unqualified();
+    Optional<PointerType> to = destination.as_pointer();
+    Optional<PointerType> from = source.as_pointer();
+    const char *pattern = "assigning to '{}' from incompatible type '{}'";
+    if (to && from && !from->pointee().is_void()) {
+        pattern = "incompatible pointer types assigning to '{}' from '{}'";
+        if (to->pointee().unqualified() == from->pointee().unqualified())
+            pattern = "assigning to '{}' from '{}' discards qualifiers";
+    } else if (to && source.is_integral()) {
+        pattern = "incompatible integer to pointer conversion assigning to "
+                  "'{}' from '{}'";
+    } else if (from && destination.is_integral()) {
+        pattern = "incompatible pointer to integer conversion assigning to "
+                  "'{}' from '{}'";
+        if (from->pointee().unqualified() == destination.unqualified())
+            pattern = "incompatible pointer to integer conversion assigning "
+                      "to '{}' from '{}'; dereference with *";
+    }
+    return context.ill_formed(initializer.where(), "expr.ass", pattern,
+                              destination, source);
 }
 
 /* the function type a type is or points to */
@@ -585,7 +614,8 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     case ExpressionKind::LvalueToRvalue: {
         /* a call's glvalue (of a function returning a reference): the
            call's own rule, /5.2 */
-        if (prvalue.operand().kind() == ExpressionKind::Call)
+        if (prvalue.operand().kind() == ExpressionKind::Call ||
+            prvalue.operand().kind() == ExpressionKind::Assignment)
             return evaluate(prvalue.operand(), report);
         /* /5.8: through a pointer, the object it points to (addresses are
            not modelled yet) */
@@ -656,6 +686,21 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         return refuse(report, prvalue.where(), "expr.const",
                       "the constant evaluation of a call");
     case ExpressionKind::Name:
+        return Optional<uint64_t>();
+    /* /5.16: "a modification of an object ([expr.ass], [expr.post.incr],
+       [expr.pre.incr]) unless it is applied to a non-volatile lvalue of
+       literal type that refers to a non-volatile object whose lifetime
+       began within the evaluation of E" (no object's lifetime begins in
+       the expressions evaluated here: a constexpr function's body is not
+       yet) */
+    case ExpressionKind::Assignment:
+        if (report == Report::Notes)
+            context.note(prvalue.where(),
+                         "a constant expression cannot modify an object "
+                         "that is visible outside that {}",
+                         "expression");
+        return Optional<uint64_t>();
+    case ExpressionKind::Assigned:
         return Optional<uint64_t>();
     /* a null pointer's value is the constant's; a qualification or void
        conversion keeps its operand's */
@@ -900,6 +945,11 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
         (void)warn_operations(e.operand());
         return none_value;
     case ExpressionKind::Name:
+    case ExpressionKind::Assigned:
+        return none_value;
+    case ExpressionKind::Assignment:
+        (void)warn_operations(e.assigned_object());
+        (void)warn_operations(e.assigned_value());
         return none_value;
     case ExpressionKind::Unary: {
         auto operand = warn_operations(e.operand());

@@ -732,6 +732,22 @@ treated as extern (/8); another language is clang's "unknown linkage
 language".  vtest sema2: 21,178 -> 20,840 refusals, four runs more
 agreeing.
 
+### Assignment (T24)
+
+[expr.ass], the old analysis's rule on sema2's model: `=` converts the
+right operand as copy-initialization does ([expr.ass]/3), `op=` is
+E1 = E1 op E2 with E1 evaluated once (/6: an `Assigned` value stands for
+E1's inside E1 op E2, and the lowering reads E1's object once), the
+result an lvalue of the left operand.  clang's messages: "cannot assign
+to variable 'x' with const-qualified type", "expression is not
+assignable", "array type 'T' is not assignable", the C-shaped
+"incompatible ... assigning to 'T' from 'U'" family, "a constant
+expression cannot modify an object that is visible outside that
+expression" ([expr.const]/5.16), and -Wdeprecated-volatile of a used
+volatile assignment's result (/5).  A pointer += or -= waits for pointer
+arithmetic, a class's assignment for overload resolution.  vtest sema2:
+20,840 -> 20,797 refusals.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

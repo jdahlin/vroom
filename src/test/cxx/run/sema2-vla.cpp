@@ -34,7 +34,16 @@ int after_block(int n)
     char f[n];
     return given(f, n);
 }
+/* [expr.ass]: the array's first element written, and read back */
+int written(int n)
+{
+    int a[n];
+    *a = n * 7;
+    *a += 1;
+    return *a;
+}
 int main()
 {
-    return one(3) - 3 + blocks(5) - 15 + after_block(2) - 2;
+    return one(3) - 3 + blocks(5) - 15 + after_block(2) - 2 + written(3) -
+           22;
 }

@@ -65,6 +65,29 @@ Expression Expression::right() const
             home->expressions[slot].of(ExpressionKind::Binary).binary.right};
 }
 
+Expression Expression::assigned_object() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Assignment)
+                       .assignment.object};
+}
+
+Expression Expression::assigned_value() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Assignment)
+                       .assignment.value};
+}
+
+Optional<BinaryOperator> Expression::compound_operator() const
+{
+    const auto &a =
+        home->expressions[slot].of(ExpressionKind::Assignment).assignment;
+    if (!a.compound)
+        return none_value;
+    return a.op;
+}
+
 ConversionKind Expression::conversion() const
 {
     return home->expressions[slot]

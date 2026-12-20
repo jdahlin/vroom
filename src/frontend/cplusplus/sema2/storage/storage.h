@@ -169,6 +169,13 @@ struct Storage {
             ExpressionIndex operand;
             UnaryOperator op{};
         };
+        /* Assignment: the object, its new value, and of a compound
+           assignment the operator */
+        struct Assigning {
+            ExpressionIndex object, value;
+            BinaryOperator op{};
+            bool compound = false;
+        };
         union Payload {
             Literal literal{};
             Named name;
@@ -179,6 +186,7 @@ struct Storage {
             Converted unary;
             Operands binary;
             UnaryOperand unary_operation;
+            Assigning assignment;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const

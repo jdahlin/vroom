@@ -107,9 +107,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](ThrowExpression e) -> Result {
             return context.not_yet(e, "expr.throw", "a throw-expression");
         },
-        [&](Assignment e) -> Result {
-            return context.not_yet(e, "expr.ass", "an assignment");
-        },
+        [&](Assignment e) -> Result { return assignment(e); },
         [&](CommaExpression e) -> Result {
             return context.not_yet(e, "expr.comma", "a comma operator");
         },

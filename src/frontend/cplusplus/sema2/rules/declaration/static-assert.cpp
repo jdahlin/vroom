@@ -279,7 +279,26 @@ void ExpressionPrinter::print(Expression e, unsigned allowed)
             out.append(")");
         return;
     }
+    /* [expr.ass]: E1 = E2, or E1 op= E2 (whose value is E1 op E2) */
+    case ExpressionKind::Assignment: {
+        bool parenthesized = 14 > allowed;
+        if (parenthesized)
+            out.append("(");
+        print(e.assigned_object(), 13);
+        Expression right = e.assigned_value();
+        out.append(" ");
+        if (auto op = e.compound_operator()) {
+            out.append(binary_spelling(*op).text);
+            right = written_expression(right).right();
+        }
+        out.append("= ");
+        print(right, 14);
+        if (parenthesized)
+            out.append(")");
+        return;
+    }
     case ExpressionKind::LvalueToRvalue:
+    case ExpressionKind::Assigned:
         return;
     }
 }

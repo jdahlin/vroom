@@ -16,7 +16,7 @@ namespace cplusplus::sema2
    name are found only for a diagnostic: nothing is looked up on the way
    to success) */
 struct InitializedEntity {
-    enum class Kind : uint8_t { Variable, Return, Argument };
+    enum class Kind : uint8_t { Variable, Return, Argument, Assignment };
     Kind kind;
     SyntaxElement written;
 };
@@ -72,6 +72,8 @@ class InitializationRules
                                             Expression initializer);
     /* [dcl.init]/17.9: no standard conversion sequence converts the
        initializer to the destination type, diagnosed as clang does */
+    [[gnu::cold, gnu::noinline]] Failed
+    incompatible_assignment(Type destination, Expression initializer);
     [[gnu::cold, gnu::noinline]] Failed no_conversion(Type destination,
                                                       Expression initializer);
     [[gnu::cold, gnu::noinline]] void

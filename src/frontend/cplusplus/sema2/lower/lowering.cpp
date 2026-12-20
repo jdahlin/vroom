@@ -332,6 +332,8 @@ Optional<int64_t> Lowering::constant(Expression e)
     case ExpressionKind::Call:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
+    case ExpressionKind::Assignment:
+    case ExpressionKind::Assigned:
         return none_value;
     }
     return none_value;
@@ -514,8 +516,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
         discarded(e.left(), b);
         discarded(e.right(), b);
         return;
+    case ExpressionKind::Assignment:
+        (void)assign(e, b);
+        return;
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
+    case ExpressionKind::Assigned:
         return;
     }
 }
@@ -700,9 +706,15 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return binary(e, b);
     case ExpressionKind::Unary:
         return unary(e, b);
+    /* [expr.ass]/6: E1's value, read once by its assignment */
+    case ExpressionKind::Assigned:
+        if (assigned_value)
+            return *assigned_value;
+        break;
     case ExpressionKind::Literal:
     case ExpressionKind::Name:
     case ExpressionKind::Indirection:
+    case ExpressionKind::Assignment:
         break;
     }
     refuse(e.where(), "expr", "lowering this prvalue");
@@ -883,6 +895,11 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
        lvalue: the address it returns */
     case ExpressionKind::Call:
         return call(e, b);
+    /* [expr.ass]/1: "their result is an lvalue referring to the left
+       operand" */
+    case ExpressionKind::Assignment:
+        return assign(e, b);
+    case ExpressionKind::Assigned:
     case ExpressionKind::Literal:
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Conversion:
@@ -893,6 +910,31 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     }
     refuse(e.where(), "basic.lval", "lowering this glvalue");
     return b.integer(vir::Type::Ptr, 0);
+}
+
+/* [expr.ass]/2: the left operand's object given the right operand's
+   value; /6: of E1 op= E2, E1 evaluated once (its address), and read for
+   E1 op E2; the left operand's address */
+Value Lowering::assign(Expression e, FunctionBuilder &b)
+{
+    Expression object = e.assigned_object();
+    Optional<Scalar> scalar = scalar_of(object.type());
+    if (!scalar) {
+        refuse(e.where(), "expr.ass", "lowering an assignment of this type");
+        return b.integer(vir::Type::Ptr, 0);
+    }
+    const codegen::gen::Place access = {.address = address(object, b),
+                                        .scalar = *scalar,
+                                        .align = scalar_bytes(*scalar),
+                                        .is_volatile =
+                                            object.type().is_volatile()};
+    Optional<Value> outer = assigned_value;
+    if (e.compound_operator())
+        assigned_value = b.load(access);
+    Value value = expression(e.assigned_value(), b);
+    assigned_value = outer;
+    b.store(access, value);
+    return access.address;
 }
 
 /* a variable's object: a local's slot, or a symbol's address */

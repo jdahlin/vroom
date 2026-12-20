@@ -93,43 +93,51 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
     auto right = expression(parts.right);
     if (!right)
         return right.failure();
+    return binary_values(parts.op, *op, *left, *right);
+}
+
+Analysed<Expression> ExpressionRules::binary_values(SyntaxElement at,
+                                                    BinaryOperator op,
+                                                    Expression left,
+                                                    Expression right)
+{
     /* [over.match.oper]/1: an operand of class type may find an operator
        function */
-    if (left->type().as_class() || right->type().as_class())
-        return context.not_yet(parts.op, "over.match.oper",
+    if (left.type().as_class() || right.type().as_class())
+        return context.not_yet(at, "over.match.oper",
                                "an operator on an operand of class type");
     InitializationRules initialization(context);
-    auto a = initialization.pointer_value(*left);
+    auto a = initialization.pointer_value(left);
     if (!a)
         return a.failure();
-    auto b = initialization.pointer_value(*right);
+    auto b = initialization.pointer_value(right);
     if (!b)
         return b.failure();
     Type x = a->type().unqualified();
     Type y = b->type().unqualified();
     Type null = Type::fundamental(FundamentalType::StdNullptrT);
     bool pointers = x.as_pointer() || y.as_pointer() || x == null || y == null;
-    if (pointers && (compares(*op) || *op == BinaryOperator::Add ||
-                     *op == BinaryOperator::Subtract))
-        return context.not_yet(parts.op, "expr.add",
+    if (pointers && (compares(op) || op == BinaryOperator::Add ||
+                     op == BinaryOperator::Subtract))
+        return context.not_yet(at, "expr.add",
                                "an operator on a pointer operand");
     /* [expr.mul]/2: "the operands of % shall have integral or unscoped
        enumeration type"; [expr.shift]/1, [expr.bit.and]/1, [expr.xor]/1,
        [expr.or]/1 likewise; the others' "arithmetic" */
-    bool integral_only = !compares(*op) && *op != BinaryOperator::Multiply &&
-                         *op != BinaryOperator::Divide &&
-                         *op != BinaryOperator::Add &&
-                         *op != BinaryOperator::Subtract;
+    bool integral_only = !compares(op) && op != BinaryOperator::Multiply &&
+                         op != BinaryOperator::Divide &&
+                         op != BinaryOperator::Add &&
+                         op != BinaryOperator::Subtract;
     bool operands = x.is_integral() && y.is_integral();
     if (!integral_only)
         operands = x.is_arithmetic() && y.is_arithmetic();
     if (!operands)
-        return invalid_operands(parts.op, *left, *right);
+        return invalid_operands(at, left, right);
     Expression l = *a;
     Expression r = *b;
     ConversionRules conversions(context);
     Type type = Type::fundamental(FundamentalType::Bool);
-    if (*op == BinaryOperator::ShiftLeft || *op == BinaryOperator::ShiftRight) {
+    if (op == BinaryOperator::ShiftLeft || op == BinaryOperator::ShiftRight) {
         /* [expr.shift]/1: "integral promotions are performed.  The type of
            the result is that of the promoted left operand." */
         FundamentalType promoted = conversions.promoted(x.fundamental_type());
@@ -145,12 +153,12 @@ Analysed<Expression> ExpressionRules::binary_operation(SyntaxElement written,
         if (!common)
             return common.failure();
         if (auto unmodelled = unmodelled_floating(common->fundamental_type()))
-            return context.not_yet(parts.op, "expr.arith.conv",
+            return context.not_yet(at, "expr.arith.conv",
                                    unmodelled->operation);
-        if (!compares(*op))
+        if (!compares(op))
             type = *common;
     }
-    return context.binary(context.location(parts.op), *op, l, r, type);
+    return context.binary(context.location(at), op, l, r, type);
 }
 
 /* clang: "invalid operands to binary expression ('A' and 'B')", of the

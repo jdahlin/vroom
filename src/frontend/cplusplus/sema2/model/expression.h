@@ -32,6 +32,10 @@ enum class ExpressionKind : uint8_t {
                        arithmetic operands, a prvalue */
     Unary,          /* [expr.unary.op]/7-/10: +, -, ! or ~ of an arithmetic
                        operand, a prvalue */
+    Assignment,     /* [expr.ass]: the left operand's object given a value,
+                       the left operand (an lvalue) */
+    Assigned,       /* [expr.ass]/6: in E1 op= E2's value, E1's value (E1
+                       evaluated once, by its Assignment), a prvalue */
 };
 
 /* [expr.unary.op]/7-/10: the arithmetic unary operators */
@@ -108,6 +112,10 @@ class Expression : public Handle<ExpressionIndex>
     Type type() const;
     /* [basic.lval]/1 */
     ValueCategory category() const;
+    bool is_lvalue() const
+    {
+        return category() == ValueCategory::Lvalue;
+    }
     bool is_prvalue() const
     {
         return category() == ValueCategory::Prvalue;
@@ -139,6 +147,12 @@ class Expression : public Handle<ExpressionIndex>
     BinaryOperator binary_operator() const;
     Expression left() const;
     Expression right() const;
+    /* an Assignment's object (an lvalue), the value it is given (of a
+       compound assignment, computed from Assigned), and of E1 op= E2 its
+       op */
+    Expression assigned_object() const;
+    Expression assigned_value() const;
+    Optional<BinaryOperator> compound_operator() const;
     /* [expr.call]/1: the function a Call calls */
     Function called() const;
     /* [expr.call]/7: a Call's arguments, each converted to its parameter's
