@@ -238,6 +238,14 @@ void Context::define_class(Class defined)
     storage.declarations[defined.index()].defined = true;
 }
 
+Optional<Declaration> Context::lookup(Name name) const
+{
+    for (Optional<Scope> region = current; region; region = region->enclosing())
+        if (auto found = region->find(name))
+            return found;
+    return none_value;
+}
+
 Namespace Context::declare_namespace(Location at, Name name, bool inline_)
 {
     uint32_t declared = declare(DeclarationKind::Namespace, name, at, true,

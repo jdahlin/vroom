@@ -94,6 +94,9 @@ class Context
     DataMember declare_data_member(Location at, Name name, Type type);
     /* [class.mem]/7: the class is complete at the closing } */
     void define_class(Class defined);
+    /* [basic.lookup.unqual]/1: the declaration of this name in the
+       current scope or, outward, the scopes enclosing it */
+    Optional<Declaration> lookup(Name name) const;
     /* [basic.scope.namespace]/4: the global namespace's region */
     Scope global_scope() const
     {

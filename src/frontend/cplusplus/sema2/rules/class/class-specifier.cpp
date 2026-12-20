@@ -18,38 +18,6 @@
 namespace cplusplus::sema2
 {
 
-bool DeclarationRules::class_declaration(syntax::DeclSpecifierSeq specifiers,
-                                         SyntaxElement declarators)
-{
-    SyntaxElement only;
-    uint32_t count = 0;
-    for (SyntaxElement e : specifiers.elements()) {
-        only = e;
-        count++;
-    }
-    if (count != 1 || only.is_token())
-        return false;
-    using namespace syntax;
-    bool is_class = DeclSpecifier(only).visit(Overloaded{
-        [&](DeclSpecifier) { return false; },
-        [&](ClassSpecifier) { return true; },
-        [&](ElaboratedClassSpecifier) { return true; },
-    });
-    if (!is_class)
-        return false;
-    if (declarators) {
-        context.not_yet(declarators, "class.pre",
-                        "a declarator whose type is a class");
-        return true;
-    }
-    DeclSpecifier(only).visit(Overloaded{
-        [&](DeclSpecifier) {},
-        [&](ClassSpecifier c) { class_specifier(c); },
-        [&](ElaboratedClassSpecifier c) { elaborated_class(c); },
-    });
-    return true;
-}
-
 /* [class.pre]/1: class-key ::= class | struct | union */
 static Optional<ClassKey> class_key(SyntaxElement keyword)
 {
@@ -65,32 +33,30 @@ static Optional<ClassKey> class_key(SyntaxElement keyword)
     }
 }
 
-void DeclarationRules::class_specifier(syntax::ClassSpecifier written)
+Analysed<Class>
+DeclarationRules::class_specifier(syntax::ClassSpecifier written)
 {
     syntax::ClassHead head = written.class_head();
     if (head.attribute_specifier_seq()) {
-        context.not_yet(head.attribute_specifier_seq(), "dcl.attr.grammar",
-                        "an attribute");
-        return;
+        return context.not_yet(head.attribute_specifier_seq(),
+                               "dcl.attr.grammar", "an attribute");
     }
     if (head.base_clause()) {
-        context.not_yet(head.base_clause(), "class.derived", "a base-clause");
-        return;
+        return context.not_yet(head.base_clause(), "class.derived",
+                               "a base-clause");
     }
     if (!head.identifier()) {
-        context.not_yet(head, "class.pre",
-                        "an unnamed class or a class-head-name with a "
-                        "nested-name-specifier");
-        return;
+        return context.not_yet(head, "class.pre",
+                               "an unnamed class or a class-head-name with "
+                               "a nested-name-specifier");
     }
     auto key = class_key(head[0]);
     if (!key) {
-        context.not_yet(head, "class.pre", "this class-head");
-        return;
+        return context.not_yet(head, "class.pre", "this class-head");
     }
     auto defined = class_named(head[0], head.identifier(), *key, true);
     if (!defined)
-        return;
+        return none_value;
     {
         EnteredScope body(context, defined->members());
         if (written.member_specification())
@@ -99,6 +65,7 @@ void DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     /* [class.mem]/7: "A class is considered a completely-defined object
        type (or complete type) at the closing } of the class-specifier." */
     context.define_class(*defined);
+    return defined;
 }
 
 /*
@@ -109,18 +76,32 @@ void DeclarationRules::class_specifier(syntax::ClassSpecifier written)
  * [class.name]/2: "A class declaration introduces the class name into the
  * scope where it is declared"; the class-key alone and an identifier
  */
-void DeclarationRules::elaborated_class(
-    syntax::ElaboratedClassSpecifier written)
+Analysed<Class>
+DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
+                                   bool declaration_alone)
 {
     auto key = class_key(written[0]);
     if (!key || written.attribute_specifier_seq() ||
         written.nested_name_specifier() || written.simple_template_id() ||
-        !written.identifier()) {
-        context.not_yet(written, "dcl.type.elab",
-                        "this elaborated-type-specifier");
-        return;
-    }
-    class_named(written[0], written.identifier(), *key, false);
+        !written.identifier())
+        return context.not_yet(written, "dcl.type.elab",
+                               "this elaborated-type-specifier");
+    /* [dcl.type.elab]/2: "class-key attribute-specifier-seq_opt identifier
+       ;" alone declares the class in the current scope; otherwise the
+       identifier is looked up first ([basic.lookup.elab]) and names the
+       class found, or declares one ([basic.scope.pdecl]/7) */
+    if (!declaration_alone)
+        if (auto found = context.lookup(context.name(written.identifier())))
+            if (auto named = found->as_class()) {
+                if ((*key == ClassKey::Union) !=
+                    (named->key() == ClassKey::Union))
+                    return context.ill_formed(written[0], "dcl.type.elab",
+                                              "a class-key that does not "
+                                              "agree with the class's "
+                                              "declaration");
+                return named;
+            }
+    return class_named(written[0], written.identifier(), *key, false);
 }
 
 Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
@@ -202,7 +183,6 @@ void DeclarationRules::member_declaration(
 {
     Optional<syntax::DeclSpecifierSeq> specifiers;
     OwnedArray<SyntaxElement> declarators;
-    SyntaxElement first_declarator;
     for (SyntaxElement e : written.elements()) {
         if (e.is(SyntaxKind::DeclSpecifierSeq)) {
             specifiers = syntax::DeclSpecifierSeq(e);
@@ -210,12 +190,10 @@ void DeclarationRules::member_declaration(
             context.not_yet(e, "dcl.attr.grammar", "an attribute");
             return;
         } else if (e.is(SyntaxKind::MemberDeclaratorList)) {
-            first_declarator = e;
             for (SyntaxElement d : SyntaxRef(e).elements())
                 if (!d.is(PreprocessingOpOrPunc::Comma))
                     declarators.append(d);
         } else if (!e.is(PreprocessingOpOrPunc::Semicolon)) {
-            first_declarator = e;
             declarators.append(e);
         }
     }
@@ -224,10 +202,12 @@ void DeclarationRules::member_declaration(
                         "a member-declaration without decl-specifiers");
         return;
     }
-    if (class_declaration(*specifiers, first_declarator))
-        return;
-    auto type = decl_specifier_seq(*specifiers);
+    auto type = decl_specifier_seq(*specifiers, declarators.size() != 0);
     if (!type)
+        return;
+    /* [class.mem]/1: a member-declaration of a class and no declarator
+       declares the class alone */
+    if (!declarators.size() && type->as_class())
         return;
     if (!declarators.size()) {
         context.not_yet(written, "dcl.pre",

@@ -29,11 +29,12 @@ void DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
         return;
     }
     SyntaxElement list = syntax::init_declarator_list(written);
-    if (class_declaration(written.decl_specifier_seq(), list))
-        return;
     /* (first: an enumeration it declares is refused as such) */
-    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    auto type = decl_specifier_seq(written.decl_specifier_seq(), bool(list));
     if (!type)
+        return;
+    /* [dcl.pre]/5: a class it declares is the whole declaration */
+    if (!list && type->as_class())
         return;
     /* [dcl.pre]/5: "the optional init-declarator-list can be omitted only
        when declaring a class or enumeration" (clang warns, as an extension:

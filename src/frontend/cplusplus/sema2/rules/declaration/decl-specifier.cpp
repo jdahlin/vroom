@@ -19,14 +19,39 @@ namespace cplusplus::sema2
 {
 
 Analysed<Type>
-DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written)
+DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
+                                     bool declarators)
 {
     SimpleTypeKeywords keywords;
+    /* a class type: a class-specifier, an elaborated-type-specifier, or a
+       type-name ([dcl.type.simple]) */
+    Optional<Type> named;
     for (SyntaxElement specifier : written.elements()) {
-        if (specifier.is_node())
-            return context.not_yet(specifier,
-                                   syntax_kind_subclause(specifier.kind()),
-                                   syntax_kind_name(specifier.kind()));
+        if (specifier.is_node()) {
+            using namespace syntax;
+            auto specified = DeclSpecifier(specifier).visit(Overloaded{
+                [&](DeclSpecifier s) -> Analysed<Class> {
+                    return context.not_yet(s, syntax_kind_subclause(s.kind()),
+                                           syntax_kind_name(s.kind()));
+                },
+                [&](ClassSpecifier s) -> Analysed<Class> {
+                    return class_specifier(s);
+                },
+                [&](ElaboratedClassSpecifier s) -> Analysed<Class> {
+                    return elaborated_class(s, !declarators);
+                },
+            });
+            if (!specified)
+                return none_value;
+            named = Type::of_class(*specified);
+            continue;
+        }
+        if (specifier.is_identifier()) {
+            named = type_name(specifier);
+            if (!named)
+                return none_value;
+            continue;
+        }
         switch (specifier.keyword()) {
         /* [dcl.stc] */
         case StandardKeyword::Static:
@@ -73,11 +98,31 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written)
                                       "a type-specifier that cannot be "
                                       "combined with the ones before it");
     }
+    /* (the parser gives no keyword beside a class: [dcl.type]/2) */
+    if (named)
+        return named;
     auto type = keywords.type();
     if (!type)
         return context.not_yet(written, "dcl.spec.auto",
                                "a declaration without a type-specifier");
     return Type::fundamental(*type);
+}
+
+/* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
+   class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
+Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)
+{
+    auto found = context.lookup(context.name(identifier));
+    if (!found)
+        return context.ill_formed(identifier, "basic.lookup.unqual",
+                                  "a type-name that names nothing declared");
+    if (found->as_class())
+        return Type::of_class(*found);
+    if (found->as_template())
+        return context.not_yet(identifier, "temp.names",
+                               "a template-name as a type");
+    return context.ill_formed(identifier, "dcl.type.simple",
+                              "a type-name that names no type");
 }
 
 /*

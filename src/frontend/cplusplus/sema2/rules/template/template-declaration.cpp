@@ -229,15 +229,14 @@ void DeclarationRules::templated_simple_declaration(
                         "an attribute");
         return;
     }
+    SyntaxElement list = syntax::init_declarator_list(written);
+    if (!list) {
+        context.not_yet(written, "temp.class", "a class template");
+        return;
+    }
     auto type = decl_specifier_seq(written.decl_specifier_seq());
     if (!type)
         return;
-    SyntaxElement list = syntax::init_declarator_list(written);
-    if (!list) {
-        context.not_yet(written, "dcl.pre",
-                        "a template-declaration without declarators");
-        return;
-    }
     /* (the parser keeps one of more declarators as tokens) */
     OwnedArray<SyntaxElement> declarators;
     syntax::init_declarators(list, &declarators);

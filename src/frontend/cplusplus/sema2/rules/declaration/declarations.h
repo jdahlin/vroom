@@ -71,7 +71,8 @@ class DeclarationRules
 
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
-    Analysed<Type> decl_specifier_seq(syntax::DeclSpecifierSeq written);
+    Analysed<Type> decl_specifier_seq(syntax::DeclSpecifierSeq written,
+                                      bool declarators = true);
     /* [dcl.decl], [dcl.meaning] */
     Analysed<DeclaratorMeaning> declarator(SyntaxElement written);
     /* [dcl.fct]/4: parameters-and-qualifiers */
@@ -101,12 +102,14 @@ class DeclarationRules
     void namespace_body(Namespace entered,
                         Optional<syntax::DeclarationSeq> declarations);
 
-    /* [class.pre]: a declaration whose decl-specifiers are a class-specifier
-       or elaborated-type-specifier alone; false: they are something else */
-    bool class_declaration(syntax::DeclSpecifierSeq specifiers,
-                           SyntaxElement declarators);
-    void class_specifier(syntax::ClassSpecifier written);
-    void elaborated_class(syntax::ElaboratedClassSpecifier written);
+    /* [class.pre]: the class a class-specifier defines, or an
+       elaborated-type-specifier names or declares (alone: the whole
+       declaration, no declarator) */
+    Analysed<Class> class_specifier(syntax::ClassSpecifier written);
+    Analysed<Class> elaborated_class(syntax::ElaboratedClassSpecifier written,
+                                     bool declaration_alone);
+    /* [dcl.type.simple]: the class a type-name names */
+    Analysed<Type> type_name(SyntaxElement identifier);
     /* [class.pre]: the class a declaration of this name declares, new or
        redeclared */
     Analysed<Class> class_named(SyntaxElement key_at, SyntaxElement id,

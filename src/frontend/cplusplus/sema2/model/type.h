@@ -8,10 +8,14 @@
 
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/optional.h"
+#include "declaration.h"
 
 namespace cplusplus::sema2
 {
 
+class Class;
+
+/* a fundamental type or a class type ([basic.compound]/1.4) */
 class Type
 {
   public:
@@ -20,32 +24,28 @@ class Type
     {
         return Type(which);
     }
+    /* [class.pre]/1: "A class is a type" */
+    static Type of_class(Declaration declared);
     /* [basic.fundamental]/2: "There are five standard signed integer
        types": int is one */
     bool is_int() const
     {
-        return which == FundamentalType::Int;
+        return !class_ && which == FundamentalType::Int;
     }
     /* [basic.fundamental]/13: cv void */
     bool is_void() const
     {
-        return which == FundamentalType::Void;
+        return !class_ && which == FundamentalType::Void;
     }
+    /* the class, for a class type */
+    Optional<Class> as_class() const;
     /* [basic.types]/5: "Incompletely-defined object types and cv void are
-       incomplete types" */
-    bool is_complete() const
-    {
-        return !is_void();
-    }
-    /* [basic.fundamental]/1, /9: the type as the standard spells it */
-    const char *name() const
-    {
-        return fundamental_type_name(which);
-    }
+       incomplete types": a class declared but not (yet) defined, void */
+    bool is_complete() const;
     /* [basic.types]: the two are the same type */
     friend bool operator==(Type a, Type b)
     {
-        return a.which == b.which;
+        return a.which == b.which && a.class_ == b.class_;
     }
 
   private:
@@ -56,6 +56,7 @@ class Type
     {
     }
     FundamentalType which = FundamentalType::None;
+    Optional<Declaration> class_;
 };
 
 } // namespace cplusplus::sema2

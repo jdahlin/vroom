@@ -267,4 +267,25 @@ Type DataMember::type() const
     return variable_record(*home, slot).type;
 }
 
+Type Type::of_class(Declaration declared)
+{
+    Type type;
+    type.class_ = declared;
+    return type;
+}
+
+Optional<Class> Type::as_class() const
+{
+    if (!class_)
+        return none_value;
+    return class_->as_class();
+}
+
+bool Type::is_complete() const
+{
+    if (auto c = as_class())
+        return c->is_defined();
+    return !is_void();
+}
+
 } // namespace cplusplus::sema2
