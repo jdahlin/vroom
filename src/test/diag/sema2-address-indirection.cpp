@@ -39,3 +39,5 @@ int k()
 }
 void v();
 void (&&rv)() = v;                 /* [dcl.init.ref]/5.3.1: a function lvalue */
+volatile int elements[3];
+void discard_array() { elements; } /* [expr.context]/2: an array is not read */

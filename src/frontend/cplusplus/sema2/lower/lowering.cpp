@@ -142,9 +142,11 @@ void Lowering::parameter_slots(Function f, FunctionBuilder &b)
             continue;
         Scalar scalar = *scalar_of(parameter.type);
         Value slot = local_slot(*(*variable).as_variable(), scalar, b);
-        b.store(
-            {.address = slot, .scalar = scalar, .align = scalar_bytes(scalar)},
-            b.from_piece(piece, scalar));
+        b.store({.address = slot,
+                 .scalar = scalar,
+                 .align = scalar_bytes(scalar),
+                 .is_volatile = parameter.type.is_volatile()},
+                b.from_piece(piece, scalar));
         ++variable;
     }
 }
@@ -296,7 +298,8 @@ void Lowering::local_variable(Variable v, FunctionBuilder &b)
     if (auto initializer = v.initializer())
         b.store({.address = slot,
                  .scalar = *scalar,
-                 .align = scalar_bytes(*scalar)},
+                 .align = scalar_bytes(*scalar),
+                 .is_volatile = v.type().is_volatile()},
                 initial_value(v.type(), *initializer, b));
 }
 
@@ -320,7 +323,15 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Call:
         call(e, b);
         return;
+    /* (a volatile object is read: the analysis converted it for that,
+       [expr.context]/2) */
     case ExpressionKind::LvalueToRvalue:
+        if (e.operand().type().is_volatile()) {
+            (void)expression(e, b);
+            return;
+        }
+        discarded(e.operand(), b);
+        return;
     case ExpressionKind::Conversion:
     case ExpressionKind::AddressOf:
     case ExpressionKind::Indirection:
@@ -469,9 +480,13 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
             if (variable && variable->is_constexpr())
                 return expression(*variable->initializer(), b);
         }
+        /* [intro.execution]/7: a volatile object's read is a side
+           effect, kept as written */
         Value at = address(e.operand(), b);
-        return b.load(
-            {.address = at, .scalar = *scalar, .align = scalar_bytes(*scalar)});
+        return b.load({.address = at,
+                       .scalar = *scalar,
+                       .align = scalar_bytes(*scalar),
+                       .is_volatile = e.operand().type().is_volatile()});
     }
     case ExpressionKind::Conversion:
         switch (e.conversion()) {

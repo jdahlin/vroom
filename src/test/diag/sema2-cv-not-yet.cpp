@@ -7,3 +7,6 @@ struct S {
 struct T {
 };
 const T t;                    /* [dcl.init]/7: a class type */
+struct Volatile { int m; };
+volatile Volatile volatile_object;
+void discard_volatile_object() { volatile_object; } /* [expr.context]/2 */

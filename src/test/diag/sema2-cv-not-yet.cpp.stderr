@@ -1,2 +1,3 @@
 sema2-cv-not-yet.cpp:5:15: error: -fsema2 does not analyse a cv-qualified or reference data member yet [class.default.ctor]
 sema2-cv-not-yet.cpp:9:9: error: -fsema2 does not analyse a const object of class type default-initialized yet [dcl.init]
+sema2-cv-not-yet.cpp:12:34: error: -fsema2 does not analyse a discarded volatile object of class type yet [expr.context]
