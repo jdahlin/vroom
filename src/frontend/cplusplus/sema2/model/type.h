@@ -71,11 +71,12 @@ class Type
     /* [basic.types]/5: "Incompletely-defined object types and cv void are
        incomplete types": a class declared but not (yet) defined, void */
     bool is_complete() const;
-    /* [basic.types]: the two are the same type (one translation unit's
-       storage: a class is its declaration's index there) */
+    /* [basic.types]: the two are the same type: a class is its
+       declaration's index in its storage, so the same index in another
+       storage is another class (a fundamental type has no storage) */
     friend bool operator==(Type a, Type b)
     {
-        return a.stored_ == b.stored_;
+        return a.home == b.home && a.stored_ == b.stored_;
     }
 
   private:

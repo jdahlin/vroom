@@ -134,6 +134,40 @@ void detail_read_as_another_kind(TwoScopes &two)
     (void)two.storage.declarations[two.declared].detail.function_record();
 }
 
+/* a class, the first declaration of its storage */
+struct OneClass {
+    Storage storage;
+    DeclarationIndex declared;
+    OneClass()
+    {
+        auto record = std::bit_cast<Storage::DeclarationRecord>(
+            std::array<unsigned char, sizeof(Storage::DeclarationRecord)>{});
+        record.detail =
+            DeclarationDetail::class_type(storage.classes.append({}));
+        declared = storage.declarations.append(record);
+    }
+    Type type() const
+    {
+        return Type::of_class(Declaration(storage, declared));
+    }
+};
+
+/* [basic.types]: a type is its storage's: the classes in the same slot of
+   two storages are two types; one class bound twice is one; fundamental
+   types need no storage */
+void class_identity(OneClass &x, OneClass &y)
+{
+    VCHECK(!(x.type() == y.type()));
+    VCHECK(!(*x.type().as_class() == *y.type().as_class()));
+    VCHECK(x.type() == x.type());
+    VCHECK(x.type() == Type::bound(x.storage, x.type().stored()));
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    VCHECK(int_ == Type::fundamental(FundamentalType::Int));
+    VCHECK(int_ == Type::bound(x.storage, int_.stored()));
+    VCHECK(!(int_ == Type::fundamental(FundamentalType::Void)));
+    VCHECK(!(int_ == x.type()));
+}
+
 /* a record of zero bytes (only the context makes a Location) */
 template <typename Record> Record zeroed()
 {
@@ -285,6 +319,9 @@ int main()
            "a refusal passed up stays a refusal");
     expect(fails(nothing, failure_of_a_value), true, "the failure of a value");
     restored_in_order();
+    OneClass x;
+    OneClass y;
+    class_identity(x, y);
     printf("sema2-model-test: %d failures\n", failures);
     return failures != 0;
 }
