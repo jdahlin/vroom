@@ -591,12 +591,17 @@ int collector_run(const char *suite, Collector &collector, InstanceJudge judge,
     for (int k = 0; k < run.instances.n; k++) {
         bool *needed = nullptr;
         for (const Test *t : collector.tests_) {
-            if (strcmp(t->name_, run.instances[k].test) || !t->uses_.n)
+            if (strcmp(t->name_, run.instances[k].test))
                 continue;
+            if (forked)
+                cases.timeouts.add() = t->recipe_.timeout_milliseconds;
+            if (!t->uses_.n)
+                break;
             needed = static_cast<bool *>(
                 calloc(static_cast<size_t>(slots) + 1, sizeof(bool)));
             for (int u : t->uses_)
                 needed[u] = true;
+            break;
         }
         if (needed) {
             FixtureRun scan(collector.fixtures_);

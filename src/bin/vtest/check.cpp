@@ -294,7 +294,7 @@ int check_run(CheckCases *cases, const Options &o)
             run_record_case(&record, cases->names[pool.picked[i]]);
         fflush(record.file); /* the selection is on disk before anything runs */
     }
-    pool.deadline_milliseconds = o.case_deadline_milliseconds;
+    pool.deadline_override = o.case_deadline_milliseconds;
     port::task_budget_set(width);
     if (cases->forked) {
         /* children are forked from the main thread only: the pool is not used */

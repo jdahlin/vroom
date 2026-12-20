@@ -34,6 +34,8 @@ using JudgeFunction = char *(*)(void *context, int index);
 struct CheckCases {
     const char *suite = nullptr;
     Array<char *> names;
+    Array<int>
+        timeouts; /* Test::timeout in ms by collected index, 0 inherits */
     Array<char *> skipped; /* "name: reason", dropped at collection */
     JudgeFunction judge = nullptr;
     void *context = nullptr;

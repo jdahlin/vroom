@@ -53,7 +53,9 @@ int run_suite(const Host &h, const Options &o)
         char *copy = text_dup(line);
         char *id = strsep(&copy, "\t");
         char *what = strsep(&copy, "\t");
-        collector.test(id);
+        Test &test = collector.test(id);
+        if (!strcmp(what, "hang"))
+            test.timeout(2000);
         behaviours.add() = what;
     }
     return collector_run("probe-outcomes", collector, judge, nullptr, o, true);

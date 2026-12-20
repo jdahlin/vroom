@@ -37,8 +37,19 @@ struct Pool {
     std::atomic<int> threads{0};
     int *started_by =
         nullptr; /* shared memory, one int per slot: the worker that took it, -1 before */
-    int deadline_milliseconds =
-        0; /* a forked worker's case longer than this is killed: TIMEOUT (0: none) */
+    int deadline_override = -1;
+    /* Slots follow selection, replay and shuffling. Markers follow the original test. */
+    int deadline_milliseconds(int slot) const
+    {
+        if (deadline_override >= 0)
+            return deadline_override;
+        if (cases->timeouts.n) {
+            int marked = cases->timeouts[picked[slot]];
+            if (marked > 0)
+                return marked;
+        }
+        return 120000;
+    }
     bool first = false; /* -x or --maxfail: stop after max_failures failures */
     int max_failures = 0;
     std::atomic<int> failures{0};
