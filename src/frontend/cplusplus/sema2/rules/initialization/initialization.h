@@ -108,7 +108,8 @@ class InitializationRules
     Context &context;
     InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
                              .written = {}};
-    /* the variable's type, in explain_not_constant's notes */
+    /* the variable's type, in explain_not_constant's notes (of an implicit
+       conversion; a cast's shows its own type, as clang) */
     Optional<Type> variable_type;
 };
 

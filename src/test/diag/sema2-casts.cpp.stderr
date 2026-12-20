@@ -1,0 +1,11 @@
+sema2-casts.cpp:12:24: error: reinterpret_cast from 'int' to 'unsigned int' is not allowed [expr.reinterpret.cast]
+sema2-casts.cpp:13:26: error: static_cast from 'int *' to 'long' is not allowed [expr.static.cast]
+sema2-casts.cpp:14:18: error: reinterpret_cast from 'int' to 'void' is not allowed [expr.reinterpret.cast]
+sema2-casts.cpp:15:27: error: excess elements in scalar initializer [dcl.init]
+sema2-casts.cpp:17:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-casts.cpp:17:24: note: value 1.0E+10 is outside the range of representable values of type 'int'
+sema2-casts.cpp:18:20: warning: implicit conversion of out of range value from 'double' to 'const int' is undefined [-Wliteral-conversion]
+sema2-casts.cpp:18:15: error: constexpr variable 'm2' must be initialized by a constant expression [dcl.constexpr]
+sema2-casts.cpp:18:20: note: value 1.0E+10 is outside the range of representable values of type 'const int'
+sema2-casts.cpp:19:9: error: reinterpret_cast from 'double' to 'int' is not allowed [expr.reinterpret.cast]
+sema2-casts.cpp:20:6: error: variable has incomplete type 'void' [basic.def]

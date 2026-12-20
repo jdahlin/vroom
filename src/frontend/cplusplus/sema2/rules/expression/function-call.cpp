@@ -16,8 +16,22 @@ namespace cplusplus::sema2
 Analysed<Expression>
 ExpressionRules::postfix_operation(PostfixOperation written)
 {
-    if (auto call = written.call())
+    if (auto call = written.call()) {
+        if (call.callee().keyword() != StandardKeyword::None ||
+            call.callee().extension_keyword() != ExtensionKeyword::None)
+            return type_conversion(written, call.callee(), call.arguments());
         return function_call(call);
+    }
+    if (auto cast = written.named_cast())
+        return named_cast(written, cast);
+    if (auto conversion = written.type_conversion()) {
+        if (conversion.braced())
+            return context.not_yet(written, "expr.type.conv",
+                                   "a type conversion of a "
+                                   "braced-init-list");
+        return type_conversion(written, conversion.type(),
+                               conversion.arguments());
+    }
     return context.not_yet(written, "expr.post", "a postfix-expression");
 }
 

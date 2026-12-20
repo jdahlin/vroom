@@ -72,6 +72,13 @@ ConversionKind Expression::conversion() const
         .conversion.conversion;
 }
 
+bool Expression::is_explicit() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Conversion)
+        .conversion.explicit_;
+}
+
 Function Expression::called() const
 {
     return {*home,

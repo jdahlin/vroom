@@ -276,7 +276,7 @@ void DeclarationRules::templated_simple_declaration(
         return;
     if (!type->is_complete()) {
         context.ill_formed(meaning->id, "basic.def",
-                           "a variable of an incomplete type");
+                           "variable has incomplete type '{}'", *type);
         return;
     }
     if (!constexpr_variable(meaning->id, specifiers.constexpr_,

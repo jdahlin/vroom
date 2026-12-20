@@ -79,6 +79,8 @@ enum class ConversionKind : uint8_t {
                            another */
     FloatingIntegral,   /* [conv.fpint]: a floating-point type to an
                            integer type, or the reverse */
+    ToVoid,             /* [expr.static.cast]/6: any expression to cv void,
+                           a discarded-value expression */
 };
 
 class Expression : public Handle<ExpressionIndex>
@@ -109,6 +111,8 @@ class Expression : public Handle<ExpressionIndex>
     Expression operand() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;
+    /* a Conversion a cast wrote ([expr.cast], [expr.static.cast]) */
+    bool is_explicit() const;
     /* a Unary's operator (its operand is operand()) */
     UnaryOperator unary_operator() const;
     /* a Binary's operator and its operands (after the usual arithmetic

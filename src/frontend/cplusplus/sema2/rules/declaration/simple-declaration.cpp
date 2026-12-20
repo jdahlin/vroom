@@ -116,6 +116,23 @@ Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
     return declare_typedef_name(written.identifier(), aliased);
 }
 
+/* [basic.def]/5, in clang's words: an array of unknown bound, or the
+   incomplete type an array is of */
+Failed DeclarationRules::incomplete_variable(SyntaxElement id, Type type)
+{
+    Type incomplete = type;
+    while (auto array = incomplete.as_array()) {
+        if (!array->has_bound() && !array->is_variable())
+            return context.ill_formed(id, "dcl.array",
+                                      "definition of variable with array "
+                                      "type needs an explicit size or an "
+                                      "initializer");
+        incomplete = array->element();
+    }
+    return context.ill_formed(id, "basic.def",
+                              "variable has incomplete type '{}'", incomplete);
+}
+
 Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type)
 {
     Name name = context.name(id);
@@ -379,8 +396,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     /* (an array's bound may come from its initializer, [dcl.array]/7:
        the initialization decides) */
     if (defines && !type.is_complete() && !(initializer && type.as_array()))
-        return context.ill_formed(id, "basic.def",
-                                  "a variable of an incomplete type");
+        return incomplete_variable(id, type);
     /* [dcl.ref]/5: "The declaration of a reference shall contain an
        initializer ... except when the declaration contains an explicit
        extern specifier" (a member or a parameter is not declared here) */

@@ -52,7 +52,8 @@ class Context : public Diagnostics
     /* [expr.unary.op]/1: *operand, an lvalue of type `object` */
     Expression indirection(Location at, Expression operand, Type object);
     /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue */
-    Expression convert(Expression prvalue, Type to, ConversionKind conversion);
+    Expression convert(Expression prvalue, Type to, ConversionKind conversion,
+                       bool explicit_ = false);
     /* [expr.mul] to [expr.or]: `left` op `right`, a prvalue of `type` */
     Expression binary(Location at, BinaryOperator op, Expression left,
                       Expression right, Type type);

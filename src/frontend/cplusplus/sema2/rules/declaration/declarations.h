@@ -97,6 +97,11 @@ class DeclarationRules
     void nested_namespace_definition(syntax::NestedNamespaceDefinition written);
     /* [temp.pre] */
     void template_declaration(syntax::TemplateDeclaration written);
+    /* [dcl.name]/1: the type a type-id names */
+    Analysed<Type> type_id(SyntaxElement written);
+    /* [dcl.type.simple]: the type one simple-type-specifier names (of
+       [expr.type.conv]) */
+    Analysed<Type> simple_type_specifier(SyntaxElement written);
 
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
@@ -146,6 +151,8 @@ class DeclarationRules
     Checked typedef_name(SyntaxElement written, Type type);
     /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
     Checked declare_typedef_name(SyntaxElement id, Type type);
+    [[gnu::cold, gnu::noinline]] Failed incomplete_variable(SyntaxElement id,
+                                                            Type type);
     Type earlier_bound(SyntaxElement id, Type type);
     [[gnu::cold, gnu::noinline]] Failed
     not_constant(SyntaxElement id, InitializationRules &initialization,

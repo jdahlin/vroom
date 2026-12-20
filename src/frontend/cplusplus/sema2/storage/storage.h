@@ -151,6 +151,8 @@ struct Storage {
         struct ConvertedValue {
             ExpressionIndex prvalue;
             ConversionKind conversion;
+            /* written as a cast ([expr.cast], [expr.static.cast]) */
+            bool explicit_;
         };
         /* Call: the function and its arguments */
         struct Called {

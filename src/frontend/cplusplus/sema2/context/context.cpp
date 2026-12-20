@@ -60,7 +60,7 @@ Expression Context::lvalue_to_rvalue(Expression glvalue)
 }
 
 Expression Context::convert(Expression prvalue, Type to,
-                            ConversionKind conversion)
+                            ConversionKind conversion, bool explicit_)
 {
     return Expression(
         storage, storage.expressions.append(
@@ -69,7 +69,8 @@ Expression Context::convert(Expression prvalue, Type to,
                       .kind = ExpressionKind::Conversion,
                       .where = prvalue.where(),
                       .payload = {.conversion = {.prvalue = prvalue.index(),
-                                                 .conversion = conversion}}}));
+                                                 .conversion = conversion,
+                                                 .explicit_ = explicit_}}}));
 }
 
 Type Context::type_of(Function function)

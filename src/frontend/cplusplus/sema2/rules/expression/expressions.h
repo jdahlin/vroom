@@ -48,6 +48,19 @@ class ExpressionRules
                             Expression right);
     /* [expr.post] */
     Analysed<Expression> postfix_operation(PostfixOperation written);
+    /* [expr.cast], [expr.type.conv], [expr.static.cast],
+       [expr.reinterpret.cast]: which casts a cast may perform */
+    enum class CastKinds : uint8_t { Static, Reinterpret, Either };
+    Analysed<Expression> cast_notation(CastNotation written);
+    Analysed<Expression> named_cast(PostfixOperation at,
+                                    PostfixOperationNamedCast written);
+    Analysed<Expression> type_conversion(SyntaxElement at, SyntaxElement type,
+                                         SyntaxElement list);
+    Analysed<Expression> explicit_conversion(SyntaxElement at, Type to,
+                                             Expression operand,
+                                             CastKinds kinds);
+    [[gnu::cold, gnu::noinline]] Failed
+    no_cast(SyntaxElement at, CastKinds kinds, Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
     /* [expr.prim.literal] */

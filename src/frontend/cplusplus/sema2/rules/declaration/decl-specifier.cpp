@@ -167,6 +167,41 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     return Type::fundamental(*type).qualified(cv);
 }
 
+/* [dcl.name]/1: "the name of a type ... syntactically a declaration for a
+   variable or function of that type that omits the name" */
+Analysed<Type> DeclarationRules::type_id(SyntaxElement written)
+{
+    cplusplus::TypeId view(written);
+    auto type = decl_specifier_seq(view.type_specifier_seq(), false);
+    if (!type)
+        return type;
+    SyntaxElement abstract = view.abstract_declarator();
+    if (!abstract)
+        return type;
+    if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
+        return context.not_yet(abstract, syntax_kind_subclause(abstract.kind()),
+                               syntax_kind_name(abstract.kind()));
+    return abstract_declarator(abstract, *type);
+}
+
+Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
+{
+    if (written.is_identifier())
+        return type_name(written);
+    if (written.is_node())
+        return context.not_yet(written, syntax_kind_subclause(written.kind()),
+                               syntax_kind_name(written.kind()));
+    SimpleTypeKeywords keywords;
+    bool added = keywords.add(written.keyword());
+    if (written.extension_keyword() == ExtensionKeyword::Int128)
+        added = keywords.add_int128();
+    auto type = keywords.type();
+    if (!added || !type)
+        return context.not_yet(written, "dcl.type.simple",
+                               "this type-specifier");
+    return Type::fundamental(*type);
+}
+
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
    class-name, found by unqualified name lookup ([basic.lookup.unqual]/1) */
 Analysed<Type> DeclarationRules::type_name(SyntaxElement identifier)

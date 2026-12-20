@@ -1,5 +1,5 @@
 sema2-declaration-statement-ill-formed.cpp:7:9: error: a parameter redeclared in the function's outermost block [basic.scope.block]
 sema2-declaration-statement-ill-formed.cpp:13:9: error: redefinition of a variable [basic.def.odr]
-sema2-declaration-statement-ill-formed.cpp:18:7: error: a variable of an incomplete type [basic.def]
+sema2-declaration-statement-ill-formed.cpp:18:7: error: variable has incomplete type 'S' [basic.def]
 sema2-declaration-statement-ill-formed.cpp:23:18: error: a parameter redeclared in the function's outermost block [basic.scope.block]
 sema2-declaration-statement-ill-formed.cpp:28:19: error: a constexpr variable without an initializer [dcl.constexpr]

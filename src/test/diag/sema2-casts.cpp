@@ -1,0 +1,20 @@
+/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* sema2: casts of arithmetic types, as clang diagnoses them */
+int f(double d, int i, int *p)
+{
+    (void)d;
+    static_cast<void>(i);
+    int a = (int)d + static_cast<int>(2.5) + int(d) + (char)i;
+    bool b = (bool)p + static_cast<bool>(p);
+    double e = double(i) / (float)3 + reinterpret_cast<int>(i);
+    return a + b + (int)e + (unsigned char)(i);
+}
+int g1(int i) { return reinterpret_cast<unsigned>(i); }
+long g2(int *p) { return static_cast<long>(p); }
+void g3(int i) { reinterpret_cast<void>(i); }
+int g4(double d) { return int(d, d); }
+constexpr int k = (int)3.9 + static_cast<char>(300) + int(2.5);
+constexpr int m = (int)1e10;
+constexpr int m2 = 1e10;
+int n = reinterpret_cast<int>(1.5);
+void v = (void)0;

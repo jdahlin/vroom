@@ -685,6 +685,23 @@ constant bound are frame slots now, and an array argument decays to a
 pointer before overload resolution ([over.ics.scs]/3: an Exact Match).
 vtest sema2: 21,213 -> 21,203 refusals.
 
+### Casts (T21)
+
+The cast notation, the functional notation of one expression (a
+keyword's `T(e)`, which parses as a call, too) and `static_cast` and
+`reinterpret_cast`, as the old analysis's `explicit_conversion`: its
+branches in its order, each whose types sema2 has no model of yet (a
+reference, a class, an array, an enumeration, between pointers, between
+a pointer and an integer by `reinterpret_cast`, `const_cast`,
+`dynamic_cast`) a refusal where it stands.  An arithmetic cast is the
+standard conversion it performs, marked explicit (a constant's note
+shows the cast's type, not the variable's, as clang), `(void)e` the
+conversion `ToVoid` that lowering discards; clang's "static_cast from
+'T' to 'U' is not allowed" and its reinterpret_cast twin, "excess
+elements in scalar initializer".  An incomplete variable gets clang's
+messages too.  vtest sema2: 21,203 -> 21,178 refusals, one run more
+agreeing.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,

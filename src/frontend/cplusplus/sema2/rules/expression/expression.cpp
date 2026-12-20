@@ -74,9 +74,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](DeleteExpression e) -> Result {
             return context.not_yet(e, "expr.delete", "a delete-expression");
         },
-        [&](CastNotation e) -> Result {
-            return context.not_yet(e, "expr.cast", "a cast");
-        },
+        [&](CastNotation e) -> Result { return cast_notation(e); },
         [&](PointerToMemberOperation e) -> Result {
             return context.not_yet(e, "expr.mptr.oper",
                                    "a pointer-to-member operator");

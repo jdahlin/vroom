@@ -293,6 +293,7 @@ Optional<int64_t> Lowering::constant(Expression e)
         }
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
+        case ConversionKind::ToVoid:
             break;
         }
         return none_value;
@@ -680,6 +681,9 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         case ConversionKind::FloatingConversion:
         case ConversionKind::FloatingIntegral:
             return arithmetic_conversion(e, b);
+        /* (a void value is only discarded: lowered by discarded()) */
+        case ConversionKind::ToVoid:
+            break;
         }
         break;
     /* [expr.unary.op]/3: the operand's address */

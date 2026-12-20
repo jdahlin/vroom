@@ -637,6 +637,9 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
         case ConversionKind::FunctionToPointer:
             return refuse(report, prvalue.where(), "expr.const",
                           "an address constant");
+        /* (a void expression has no value to be constant) */
+        case ConversionKind::ToVoid:
+            return Optional<uint64_t>();
         /* [conv.prom], [conv.integral]/3, [conv.bool]/1, [conv.fpprom],
            [conv.double], [conv.fpint]: the value of the destination
            type */
@@ -753,7 +756,7 @@ void InitializationRules::note_fault(Expression binary,
     case OperationFault::OutOfRange: {
         FundamentalType from = binary.operand().type().fundamental_type();
         Type shown = binary.type();
-        if (variable_type)
+        if (variable_type && !binary.is_explicit())
             shown = *variable_type;
         context.note(at,
                      "value {} is outside the range of representable values "
