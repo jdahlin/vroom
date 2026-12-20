@@ -452,20 +452,49 @@ Optional<Type> Declaration::as_type_alias() const
 
 Type Type::of_class(Declaration declared)
 {
-    return bound(*declared.home, {.class_ = declared.index()});
+    return bound(*declared.home, StoredType::of_class(declared.index()));
+}
+
+Type Type::pointer_to(Storage &storage, Type pointee)
+{
+    /* the record holds the pointee as its storage's: a type of another
+       storage would mean another declaration there */
+    VCHECK(!pointee.home || pointee.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::Pointer, .element = pointee.stored_});
+    return bound(storage, StoredType::compound(made));
 }
 
 Optional<Class> Type::as_class() const
 {
-    if (!stored_.class_)
+    auto declared = stored_.class_declaration();
+    if (!declared)
         return none_value;
-    return Declaration(*home, *stored_.class_).as_class();
+    return Declaration(*home, *declared).as_class();
+}
+
+Optional<PointerType> Type::as_pointer() const
+{
+    auto record = stored_.compound_record();
+    if (!record || home->compound_types[*record].kind != CompoundKind::Pointer)
+        return none_value;
+    return PointerType(*this);
+}
+
+Type PointerType::pointee() const
+{
+    const Storage &storage = *pointer.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*pointer.stored_.compound_record()].element);
 }
 
 bool Type::is_complete() const
 {
     if (auto c = as_class())
         return c->is_defined();
+    /* [basic.compound]/3: a pointer is an object type, complete whatever
+       it points to */
     return !is_void();
 }
 

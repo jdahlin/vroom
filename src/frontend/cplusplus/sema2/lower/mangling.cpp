@@ -314,15 +314,23 @@ static itanium::Builtin builtin(FundamentalType which)
  */
 void Mangler::type(Type written)
 {
-    auto class_ = written.as_class();
-    if (!class_) {
+    switch (written.form()) {
+    case TypeForm::Fundamental:
         writer.write(builtin(written.fundamental_type()));
         return;
-    }
-    if (substitution(*class_))
+    case TypeForm::Class: {
+        Class class_ = *written.as_class();
+        if (substitution(class_))
+            return;
+        name(class_);
+        candidates.append(class_.index());
         return;
-    name(*class_);
-    candidates.append(class_->index());
+    }
+    case TypeForm::Compound:
+        /* [abi:mangling-type] <pointer-type> and its substitutions come
+           with the first declarator that makes one (doc/PLAN-sema2.md T14) */
+        VBUG("a compound type reached the mangler");
+    }
 }
 
 } // namespace cplusplus::sema2

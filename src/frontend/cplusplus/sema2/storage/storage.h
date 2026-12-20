@@ -10,6 +10,7 @@
 #include "../model/template.h"
 #include "../model/variable.h"
 #include "name-index.h"
+#include "type-interner.h"
 #include "table.h"
 #include "common/fail.h"
 
@@ -258,6 +259,7 @@ struct Storage {
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
+    TypeInterner compound_types;
 };
 
 /* the handle of an optional index */
