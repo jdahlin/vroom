@@ -700,9 +700,10 @@ measure the analysis).
     the referred type, a call returning one an lvalue or xvalue
     ([expr.type]/1, [expr.call]/14).  Refused: binding to a temporary
     (5.3, 5.4), a call of a function with a reference parameter
-    ([over.ics.ref]), reference members (T13), constexpr references,
-    `int &(&r)` (clang accepts, GCC and [dcl.ref]/5 reject), and in
-    lowering every read through a reference (T14).
+    ([over.ics.ref]), reference members ([class.default.ctor]),
+    constexpr references, `int &(&r)` (clang accepts, GCC and
+    [dcl.ref]/5 reject), and in lowering every read through a
+    reference (lowered since T15).
   - **T6** (done): arrays of N and of unknown bound, interned with
     their bound (`CompoundTypeRecord` 16 bytes); suffixes composed from
     the last ([dcl.array]/3); a bound a constant expression of type int
@@ -800,6 +801,22 @@ measure the analysis).
     namespace-scope pointer or reference initialized with an address
     (an address constant needs a relocation), objects of other types
     (arrays, classes, other arithmetic types).
+  - **T16** (done): review of T1-T15, by a reviewer reading the
+    branch's diff without running it, and the PR's own review.  Fixed,
+    each in its own commit with a test that fails without it: an
+    rvalue reference to function bound to a function lvalue
+    ([dcl.init.ref]/5.3.1) was rejected; a discarded `*g();` dropped
+    the call; volatile objects were read and written as plain ones and
+    a discarded volatile glvalue not read ([expr.context]/2); a
+    constexpr object was not const ([dcl.constexpr]/10), so an extern
+    const redeclared constexpr was rejected; a const integral variable
+    was not usable in constant expressions ([expr.const]/4); the
+    address of a constexpr variable was refused with another rule's
+    message.  Checked and found to hold: an array argument to an
+    overloaded function (refused at [conv.array] before overload
+    resolution), cv through a typedef-name of a reference type
+    (dropped, [dcl.ref]/1).  CodeRabbit skipped the PR (over 100
+    files).
   - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound

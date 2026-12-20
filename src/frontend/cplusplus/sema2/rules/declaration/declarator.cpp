@@ -494,7 +494,7 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                "a function parameter pack");
     }
     /* a declarator other than the identifier: its type and declarator-id
-       ([dcl.meaning]); an abstract-declarator comes with T7 */
+       ([dcl.meaning]); an abstract-declarator is read below */
     SyntaxElement id = parts.identifier;
     /* [dcl.fct]/3: an abstract-declarator, a parameter with no name */
     if (parts.declarator &&

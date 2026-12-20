@@ -8,5 +8,5 @@ int &h(int &p);
 int i = h(x);                  /* [over.ics.ref] */
 constexpr const int &j = x;    /* [dcl.constexpr] */
 struct S {
-    int &member;               /* T13 */
+    int &member;               /* [class.default.ctor] */
 };
