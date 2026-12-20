@@ -30,7 +30,7 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
        type-name ([dcl.type.simple]) */
     Optional<Type> named;
-    for (SyntaxElement specifier : written.elements()) {
+    for (SyntaxElement specifier : syntax::decl_specifiers(written)) {
         if (specifier.is_node()) {
             auto specified = DeclSpecifier(specifier).visit(Overloaded{
                 [&](DeclSpecifier s) -> Analysed<Class> {
@@ -127,7 +127,10 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         if (specifier.is(StandardKeyword::Auto))
             return context.not_yet(specifier, "dcl.spec.auto",
                                    "a placeholder type");
-        if (!keywords.add(specifier.keyword()))
+        bool added = keywords.add(specifier.keyword());
+        if (specifier.extension_keyword() != ExtensionKeyword::None)
+            added = keywords.add(specifier.extension_keyword());
+        if (!added)
             return context.not_yet(specifier, "dcl.type.simple",
                                    "this type-specifier");
         /* [dcl.type]/2: "at most one defining-type-specifier", but for the
@@ -162,6 +165,41 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
         return context.not_yet(written, "dcl.spec.auto",
                                "a declaration without a type-specifier");
     return Type::fundamental(*type).qualified(cv);
+}
+
+/* [dcl.name]/1: "the name of a type ... syntactically a declaration for a
+   variable or function of that type that omits the name" */
+Analysed<Type> DeclarationRules::type_id(SyntaxElement written)
+{
+    cplusplus::TypeId view(written);
+    auto type = decl_specifier_seq(view.type_specifier_seq(), false);
+    if (!type)
+        return type;
+    SyntaxElement abstract = view.abstract_declarator();
+    if (!abstract)
+        return type;
+    if (!syntax::PtrAbstractDeclarator::accepts(abstract.kind()))
+        return context.not_yet(abstract, syntax_kind_subclause(abstract.kind()),
+                               syntax_kind_name(abstract.kind()));
+    return abstract_declarator(abstract, *type);
+}
+
+Analysed<Type> DeclarationRules::simple_type_specifier(SyntaxElement written)
+{
+    if (written.is_identifier())
+        return type_name(written);
+    if (written.is_node())
+        return context.not_yet(written, syntax_kind_subclause(written.kind()),
+                               syntax_kind_name(written.kind()));
+    SimpleTypeKeywords keywords;
+    bool added = keywords.add(written.keyword());
+    if (written.extension_keyword() != ExtensionKeyword::None)
+        added = keywords.add(written.extension_keyword());
+    auto type = keywords.type();
+    if (!added || !type)
+        return context.not_yet(written, "dcl.type.simple",
+                               "this type-specifier");
+    return Type::fundamental(*type);
 }
 
 /* [dcl.type.simple]/1: a type-name, an identifier; [class.name]/1: a
@@ -203,7 +241,9 @@ static constexpr std::array table_14_keywords{
     StandardKeyword::WcharT,  StandardKeyword::Float,
     StandardKeyword::Double,  StandardKeyword::Void,
 };
-static_assert(2 * table_14_keywords.size() <= 32);
+static_assert(2 * table_14_keywords.size() <= 30);
+/* [ext:gnu_int128]: the field of __int128, after the table's keywords */
+static constexpr uint32_t int128_field = 2 * table_14_keywords.size();
 
 /* the field of a keyword in a key; 32 (no field: a shift by it is no
    constant expression) for a keyword not among them */
@@ -280,6 +320,12 @@ static constexpr std::array table_14{
     row(FundamentalType::Double, {Kw::Double}),
     row(FundamentalType::LongDouble, {Kw::Long, Kw::Double}),
     row(FundamentalType::Void, {Kw::Void}),
+    /* [ext:gnu_int128]: __int128, signed __int128 and unsigned __int128 */
+    Table14Row{.key = 1u << int128_field, .type = FundamentalType::Int128},
+    Table14Row{.key = key_of({Kw::Signed}) + (1u << int128_field),
+               .type = FundamentalType::Int128},
+    Table14Row{.key = key_of({Kw::Unsigned}) + (1u << int128_field),
+               .type = FundamentalType::UnsignedInt128},
 };
 
 /* the index of the row of key, table_14.size() for none */
@@ -317,8 +363,34 @@ bool SimpleTypeKeywords::add(StandardKeyword keyword)
     return true;
 }
 
+bool SimpleTypeKeywords::add(ExtensionKeyword keyword)
+{
+    switch (keyword) {
+    case ExtensionKeyword::Int128:
+        if (((key >> int128_field) & 3) < 3)
+            key += 1u << int128_field;
+        return true;
+    case ExtensionKeyword::Float16:
+        alone = FundamentalType::Float16;
+        alone_count++;
+        return true;
+    case ExtensionKeyword::Bfloat16:
+        alone = FundamentalType::Bfloat16;
+        alone_count++;
+        return true;
+    default:
+        return false;
+    }
+}
+
 Optional<FundamentalType> SimpleTypeKeywords::type() const
 {
+    /* [ext:clang_float16]: _Float16 and __bf16 combine with no other
+       keyword */
+    if (alone_count == 1 && key == 0)
+        return alone;
+    if (alone_count != 0)
+        return none_value;
     uint32_t i = row_index(key);
     if (i == table_14.size())
         return none_value;

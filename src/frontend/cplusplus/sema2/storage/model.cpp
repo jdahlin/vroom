@@ -37,8 +37,64 @@ Expression Expression::operand() const
     if (record.kind == ExpressionKind::AddressOf ||
         record.kind == ExpressionKind::Indirection)
         return {*home, record.payload.unary.glvalue};
+    if (record.kind == ExpressionKind::Unary)
+        return {*home, record.payload.unary_operation.operand};
+    if (record.kind == ExpressionKind::Noexcept)
+        return {*home, record.payload.noexcept_.operand};
     return {*home,
             record.of(ExpressionKind::LvalueToRvalue).lvalue_to_rvalue.glvalue};
+}
+
+UnaryOperator Expression::unary_operator() const
+{
+    return home->expressions[slot].of(ExpressionKind::Unary).unary_operation.op;
+}
+
+BinaryOperator Expression::binary_operator() const
+{
+    return home->expressions[slot].of(ExpressionKind::Binary).binary.op;
+}
+
+Expression Expression::left() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Binary).binary.left};
+}
+
+Expression Expression::right() const
+{
+    return {*home,
+            home->expressions[slot].of(ExpressionKind::Binary).binary.right};
+}
+
+Expression Expression::assigned_object() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Assignment)
+                       .assignment.object};
+}
+
+Expression Expression::assigned_operand() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Assignment)
+                       .assignment.operand};
+}
+
+Expression Expression::assigned_value() const
+{
+    return {*home, home->expressions[slot]
+                       .of(ExpressionKind::Assignment)
+                       .assignment.value};
+}
+
+Optional<BinaryOperator> Expression::compound_operator() const
+{
+    const auto &a =
+        home->expressions[slot].of(ExpressionKind::Assignment).assignment;
+    if (!a.compound)
+        return none_value;
+    return a.op;
 }
 
 ConversionKind Expression::conversion() const
@@ -46,6 +102,13 @@ ConversionKind Expression::conversion() const
     return home->expressions[slot]
         .of(ExpressionKind::Conversion)
         .conversion.conversion;
+}
+
+WrittenCast Expression::written_cast() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::Conversion)
+        .conversion.written;
 }
 
 Function Expression::called() const
@@ -246,6 +309,16 @@ bool Variable::is_constexpr() const
     return variable_record(*home, slot).constexpr_;
 }
 
+ConstantState Variable::constant_state() const
+{
+    return variable_record(*home, slot).constant;
+}
+
+uint64_t Variable::constant_value() const
+{
+    return variable_record(*home, slot).value;
+}
+
 bool Variable::is_potentially_constant() const
 {
     Type t = type();
@@ -259,6 +332,11 @@ bool Variable::is_potentially_constant() const
 StorageDuration Variable::storage_duration() const
 {
     return variable_record(*home, slot).duration;
+}
+
+bool Declaration::has_c_language_linkage() const
+{
+    return home->declarations[slot].c_language;
 }
 
 bool Declaration::has_internal_linkage() const
@@ -283,9 +361,53 @@ Optional<Expression> Variable::initializer() const
 
 uint64_t Expression::value() const
 {
+    const Storage::ExpressionRecord &record = home->expressions[slot];
+    if (record.kind == ExpressionKind::TypeTrait)
+        return record.payload.type_trait.value;
+    if (record.kind == ExpressionKind::Noexcept)
+        return record.payload.noexcept_.value;
     Storage::ExpressionRecord::Literal literal =
-        home->expressions[slot].of(ExpressionKind::Literal).literal;
+        record.of(ExpressionKind::Literal).literal;
     return uint64_t{literal.high} << 32 | literal.low;
+}
+
+LiteralCategory Expression::literal_category() const
+{
+    return home->expressions[slot].of(ExpressionKind::Literal).literal.category;
+}
+
+bool Expression::is_null_pointer_constant() const
+{
+    if (!is_prvalue())
+        return false;
+    if (type().fundamental_type() == FundamentalType::StdNullptrT)
+        return true;
+    return kind() == ExpressionKind::Literal &&
+           literal_category() == LiteralCategory::Integer && value() == 0;
+}
+
+uint32_t Expression::parentheses() const
+{
+    return home->expressions[slot].parentheses;
+}
+
+TypeTraitKind Expression::trait() const
+{
+    const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
+    return home->type_traits[v.type_trait.record].trait;
+}
+
+uint32_t Expression::trait_arity() const
+{
+    const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
+    return home->type_traits[v.type_trait.record].arity;
+}
+
+Type Expression::trait_argument(uint32_t i) const
+{
+    const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
+    return Type::bound(*home,
+                       home->type_traits[v.type_trait.record].arguments[i]);
 }
 
 bool Scope::is_global() const
@@ -454,6 +576,18 @@ ClassKey Class::key() const
     return home->classes[home->declarations[slot].detail.class_record()].key;
 }
 
+uint8_t Class::data_member_access() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .data_member_access;
+}
+
+bool Class::is_standard_layout() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .standard_layout;
+}
+
 Type DataMember::type() const
 {
     return Type::bound(*home, variable_record(*home, slot).type);
@@ -544,6 +678,9 @@ Type Type::qualified_in(Storage &storage, Type type, CvQualifiers added)
     Type element = qualified_in(storage, array->element(), added);
     if (array->has_bound())
         return array_of(storage, element, array->bound());
+    if (array->is_variable())
+        return array_of_variable_bound(storage, element,
+                                       array->variable_bound());
     return array_of_unknown_bound(storage, element);
 }
 
@@ -556,8 +693,20 @@ Type Type::array_of_unknown_bound(Storage &storage, Type element)
     return Type::bound(storage, StoredType::compound(made));
 }
 
+Type Type::array_of_variable_bound(Storage &storage, Type element,
+                                   ExpressionIndex bound)
+{
+    VCHECK(!element.home || element.home == &storage);
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = CompoundKind::VariableLengthArray,
+         .element = element.stored_,
+         .bound = TypeInterner::bound_expression(bound)});
+    return Type::bound(storage, StoredType::compound(made));
+}
+
 Type Type::function_of(Storage &storage, Type returns,
-                       const OwnedArray<Type> &parameters, bool variadic)
+                       CheckedSpan<const Type> parameters, bool variadic,
+                       bool non_throwing)
 {
     VCHECK(!returns.home || returns.home == &storage);
     /* the links from the last parameter's: each names the next */
@@ -571,8 +720,12 @@ Type Type::function_of(Storage &storage, Type returns,
         next = TypeInterner::link_to(link);
     }
     CompoundKind kind = CompoundKind::Function;
-    if (variadic)
+    if (variadic && non_throwing)
+        kind = CompoundKind::NoexceptVariadicFunction;
+    else if (variadic)
         kind = CompoundKind::VariadicFunction;
+    else if (non_throwing)
+        kind = CompoundKind::NoexceptFunction;
     CompoundTypeIndex made = storage.compound_types.intern(
         {.kind = kind, .element = returns.stored_, .bound = next});
     return Type::bound(storage, StoredType::compound(made));
@@ -585,7 +738,9 @@ Optional<FunctionType> Type::compound_as_function_type() const
         return none_value;
     CompoundKind kind = home->compound_types[*record].kind;
     if (kind != CompoundKind::Function &&
-        kind != CompoundKind::VariadicFunction)
+        kind != CompoundKind::VariadicFunction &&
+        kind != CompoundKind::NoexceptFunction &&
+        kind != CompoundKind::NoexceptVariadicFunction)
         return none_value;
     return FunctionType(*this);
 }
@@ -601,21 +756,51 @@ Type FunctionType::return_type() const
 bool FunctionType::is_variadic() const
 {
     const Storage &storage = *function.home;
-    return storage.compound_types[*function.stored_.compound_record()].kind ==
-           CompoundKind::VariadicFunction;
+    CompoundKind kind =
+        storage.compound_types[*function.stored_.compound_record()].kind;
+    return kind == CompoundKind::VariadicFunction ||
+           kind == CompoundKind::NoexceptVariadicFunction;
 }
 
-void FunctionType::parameter_types(OwnedArray<Type> *out) const
+bool FunctionType::is_noexcept() const
 {
     const Storage &storage = *function.home;
-    uint32_t next =
-        storage.compound_types[*function.stored_.compound_record()].bound;
-    while (next != 0) {
-        const CompoundTypeRecord &link =
-            storage.compound_types[TypeInterner::linked(next)];
-        out->append(Type::bound(storage, link.element));
-        next = link.bound;
-    }
+    CompoundKind kind =
+        storage.compound_types[*function.stored_.compound_record()].kind;
+    return kind == CompoundKind::NoexceptFunction ||
+           kind == CompoundKind::NoexceptVariadicFunction;
+}
+
+Type FunctionType::without_noexcept(Storage &storage) const
+{
+    CompoundTypeRecord record =
+        storage.compound_types[*function.stored_.compound_record()];
+    if (record.kind == CompoundKind::NoexceptFunction)
+        record.kind = CompoundKind::Function;
+    if (record.kind == CompoundKind::NoexceptVariadicFunction)
+        record.kind = CompoundKind::VariadicFunction;
+    return Type::bound(
+        storage, StoredType::compound(storage.compound_types.intern(record)));
+}
+
+FunctionType::ParameterTypes FunctionType::parameter_types() const
+{
+    const Storage &storage = *function.home;
+    return {&storage,
+            storage.compound_types[*function.stored_.compound_record()].bound};
+}
+
+Type FunctionType::ParameterTypes::Iterator::operator*() const
+{
+    return Type::bound(
+        *storage, storage->compound_types[TypeInterner::linked(link)].element);
+}
+
+FunctionType::ParameterTypes::Iterator &
+FunctionType::ParameterTypes::Iterator::operator++()
+{
+    link = storage->compound_types[TypeInterner::linked(link)].bound;
+    return *this;
 }
 
 Optional<ArrayType> Type::compound_as_array() const
@@ -625,7 +810,8 @@ Optional<ArrayType> Type::compound_as_array() const
         return none_value;
     CompoundKind kind = home->compound_types[*record].kind;
     if (kind != CompoundKind::Array &&
-        kind != CompoundKind::ArrayOfUnknownBound)
+        kind != CompoundKind::ArrayOfUnknownBound &&
+        kind != CompoundKind::VariableLengthArray)
         return none_value;
     return ArrayType(*this);
 }
@@ -662,6 +848,20 @@ bool ArrayType::has_bound() const
     const Storage &storage = *array.home;
     return storage.compound_types[*array.stored_.compound_record()].kind ==
            CompoundKind::Array;
+}
+
+bool ArrayType::is_variable() const
+{
+    const Storage &storage = *array.home;
+    return storage.compound_types[*array.stored_.compound_record()].kind ==
+           CompoundKind::VariableLengthArray;
+}
+
+ExpressionIndex ArrayType::variable_bound() const
+{
+    const Storage &storage = *array.home;
+    return TypeInterner::expression_of_bound(
+        storage.compound_types[*array.stored_.compound_record()].bound);
 }
 
 uint32_t ArrayType::bound() const
@@ -712,7 +912,8 @@ bool Type::is_complete() const
     /* [basic.types]/5: "an array of unknown bound or of incomplete
        element type, is an incompletely-defined object type" */
     if (auto array = as_array())
-        return array->has_bound() && array->element().is_complete();
+        return (array->has_bound() || array->is_variable()) &&
+               array->element().is_complete();
     /* [basic.types]/8: a function type is no object type; [basic.def]/5
        asks completeness of objects only (a declarator of function type
        declares a function, [dcl.fct]) */

@@ -91,8 +91,11 @@ Analysed<Function> OverloadResolution::best_viable_function()
                                   "the call is ambiguous");
     if (exact)
         return *exact;
-    /* one viable function alone, through its ellipsis, has no rival */
-    if (viable.size() == 1 && exact_match(viable[0]))
+    /* [over.match.best]/3: one viable function alone has no rival, by
+       whatever conversions or ellipsis (initializing its parameters
+       converts the arguments, [expr.call]/7, or finds there is no
+       implicit conversion sequence, [over.match.viable]/3) */
+    if (viable.size() == 1 && (exact_match(viable[0]) || !reference_parameter))
         return viable[0];
     if (reference_parameter)
         return context.not_yet(at, "over.ics.ref",

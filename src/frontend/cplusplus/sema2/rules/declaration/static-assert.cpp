@@ -1,0 +1,215 @@
+/*
+ * static-assert.cpp: [dcl.pre]/6 the static_assert-declaration, ported
+ * from the old analysis's static_assert_declaration, with clang's
+ * messages: the failed requirement printed as clang prints expressions,
+ * and the values of a binary operator's operands.
+ *
+ *     static_assert-declaration:
+ *         static_assert ( constant-expression ) ;
+ *         static_assert ( constant-expression , string-literal ) ;
+ */
+#include "declarations.h"
+#include "../../context/expression-printer.h"
+#include "../expression/expressions.h"
+#include "../initialization/initialization.h"
+
+#include <bit>
+
+namespace cplusplus::sema2
+{
+
+namespace
+{
+
+/* the expression without the implicit conversions after its value is
+   read (its value is the operand's, of the operand's type) */
+Expression unconverted(Expression e)
+{
+    while (e.kind() == ExpressionKind::Conversion && !e.is_explicit())
+        e = e.operand();
+    return e;
+}
+
+/* a piece of a string-literal appended to `message` without its quotes;
+   false for one with a prefix or an escape (not read yet) */
+bool append_piece(Context &context, SyntaxElement piece,
+                  common::Buffer *message)
+{
+    std::array<char, 512> piece_text{};
+    common::Buffer spelled{};
+    buffer_fixed(&spelled, piece_text.data(), piece_text.size());
+    size_t n = context.spelling(piece, &spelled);
+    if (spelled.failed)
+        return false;
+    /* ([lex.string]/9: adjacent string-literals are one token here,
+       spelled as written: each "..." in turn, blanks between) */
+    const char *p = spelled.p;
+    const char *end = p + n;
+    while (p < end) {
+        if (*p == ' ' || *p == '\t' || *p == '\n') {
+            p++;
+            continue;
+        }
+        if (*p != '"')
+            return false;
+        const char *close = p + 1;
+        while (close < end && *close != '"' && *close != '\\')
+            close++;
+        if (close == end || *close != '"')
+            return false;
+        common::buffer_append(message, p + 1,
+                              static_cast<size_t>(close - p - 1));
+        p = close + 1;
+    }
+    return true;
+}
+
+/* [impl.clang] the error: "due to requirement" when the condition is no
+   literal, ": message" when there is one */
+Failed assertion_failed(Context &context, Location at, const char *shown,
+                        const char *message)
+{
+    if (!*shown && *message)
+        return context.ill_formed(at, "dcl.pre", "static assertion failed: {}",
+                                  message);
+    if (!*shown)
+        return context.ill_formed(at, "dcl.pre", "static assertion failed");
+    if (*message)
+        return context.ill_formed(at, "dcl.pre",
+                                  "static assertion failed due to "
+                                  "requirement '{}': {}",
+                                  shown, message);
+    return context.ill_formed(at, "dcl.pre",
+                              "static assertion failed due to requirement "
+                              "'{}'",
+                              shown);
+}
+
+/* [impl.clang] an operand whose value says more than it does: not a
+   literal, nor a sign on one; of the binary operators, only arithmetic
+   ones */
+bool useful_to_print(Expression e)
+{
+    e = written_expression(e);
+    switch (e.kind()) {
+    case ExpressionKind::Literal:
+        return false;
+    case ExpressionKind::Unary:
+        return useful_to_print(e.operand());
+    case ExpressionKind::Binary:
+        switch (e.binary_operator()) {
+        case BinaryOperator::Less:
+        case BinaryOperator::Greater:
+        case BinaryOperator::LessEqual:
+        case BinaryOperator::GreaterEqual:
+        case BinaryOperator::Equal:
+        case BinaryOperator::NotEqual:
+            return false;
+        default:
+            return true;
+        }
+    default:
+        return true;
+    }
+}
+
+} // namespace
+
+/* [dcl.pre]/6: "In a static_assert-declaration, the constant-expression
+   shall be a contextually converted constant expression of type bool
+   ([expr.const]).  If the value of the expression when so converted is
+   true, the declaration has no effect.  Otherwise, the program is
+   ill-formed, and the resulting diagnostic message ([intro.compliance])
+   shall include the text of the string-literal, if one is supplied" */
+Checked
+DeclarationRules::static_assert_declaration(StaticAssertDeclaration written)
+{
+    SyntaxElement condition = syntax::static_assert_condition(written);
+    auto analysed = ExpressionRules(context).expression(condition);
+    if (!analysed)
+        return analysed.failure();
+    InitializationRules initialization(context);
+    auto prvalue = initialization.pointer_value(*analysed);
+    if (!prvalue)
+        return prvalue.failure();
+    Type type = prvalue->type();
+    if (!type.is_arithmetic())
+        return context.not_yet(condition, "dcl.pre",
+                               "a static_assert of other than an arithmetic "
+                               "value");
+    auto value = initialization.constant_value(*prvalue);
+    if (!value)
+        return value.failure();
+    if (!*value) {
+        Failed failed = context.ill_formed(
+            condition, "dcl.pre",
+            "static assertion expression is not an integral constant "
+            "expression");
+        initialization.explain_not_constant(*prvalue, type);
+        return failed;
+    }
+    /* [conv.bool]/1: zero is false */
+    if (**value != 0 &&
+        !(type.is_floating_point() && std::bit_cast<double>(**value) == 0))
+        return done;
+    return static_assert_failed(written, *prvalue);
+}
+
+/* [impl.clang] "static assertion failed", "due to requirement 'E'" unless
+   E is a literal, ": message"; and of a binary operator, a note of its
+   operands' values */
+Failed DeclarationRules::static_assert_failed(StaticAssertDeclaration written,
+                                              Expression condition)
+{
+    /* the string-literal's text: one token or several concatenated
+       ([lex.string]/9), without its quotes */
+    std::array<char, 512> storage_text{};
+    common::Buffer message{};
+    buffer_fixed(&message, storage_text.data(), storage_text.size() - 1);
+    if (SyntaxElement literal = syntax::static_assert_message(written)) {
+        bool read = true;
+        if (literal.is_token())
+            read = append_piece(context, literal, &message);
+        else
+            for (SyntaxElement piece : syntax::string_literal_pieces(literal))
+                read = read && append_piece(context, piece, &message);
+        if (!read)
+            return context.not_yet(literal, "lex.string",
+                                   "a static_assert message with a prefix "
+                                   "or an escape");
+    }
+    storage_text[message.n] = '\0';
+    Expression shown = written_expression(condition);
+    DiagnosticText requirement;
+    if (shown.kind() != ExpressionKind::Literal)
+        ExpressionPrinter(context, requirement).print_written(shown, 99);
+    /* [impl.clang] the failed requirement is reported without its
+       parentheses; with none to print, the condition as written */
+    SyntaxElement reported = syntax::static_assert_condition(written);
+    if (shown.kind() != ExpressionKind::Literal)
+        reported = syntax::without_parentheses(reported);
+    Failed failed = assertion_failed(context, context.location(reported),
+                                     requirement.text(), storage_text.data());
+    if (shown.kind() != ExpressionKind::Binary)
+        return failed;
+    Expression left = unconverted(shown.left());
+    Expression right = unconverted(shown.right());
+    if (!useful_to_print(left) && !useful_to_print(right))
+        return failed;
+    if (left.type().fundamental_type() == FundamentalType::Bool &&
+        right.type().fundamental_type() == FundamentalType::Bool)
+        return failed;
+    InitializationRules initialization(context);
+    auto l = initialization.constant_value(left);
+    auto r = initialization.constant_value(right);
+    if (!l || !r || !*l || !*r)
+        return failed;
+    DiagnosticText values;
+    ExpressionPrinter(context, values)
+        .operation(**l, left.type(), shown.binary_operator(), **r,
+                   right.type());
+    context.note(shown.where(), "expression evaluates to '{}'", values.text());
+    return failed;
+}
+
+} // namespace cplusplus::sema2

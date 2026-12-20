@@ -11,6 +11,13 @@
 namespace cplusplus::sema2
 {
 
+/* [class.access]/1: a member's access */
+enum class MemberAccess : uint8_t {
+    Public = 1,
+    Protected = 2,
+    Private = 4,
+};
+
 /* [class.pre]/1: class-key */
 enum class ClassKey : uint8_t {
     Class,
@@ -29,6 +36,11 @@ class Class : public Declaration
     Scope members() const;
     /* [class.pre]/1: the class-key of its first declaration */
     ClassKey key() const;
+    /* [class.access]: the accesses its non-static data members have, as
+       MemberAccess bits */
+    uint8_t data_member_access() const;
+    /* [class.prop]/3: a standard-layout class (once it is complete) */
+    bool is_standard_layout() const;
 };
 
 /* [class.mem]/3: a non-static data member */

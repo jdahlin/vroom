@@ -38,12 +38,24 @@ void table(int fd, const char *name, const Table<I, R> &t)
             t.size(), t.room(), sizeof(R), growths);
 }
 
+/* temporary growths: the scratch's allocations, apart from the tables'
+   (bounded by the deepest nesting met, not by the program's size) */
+void scratch_line(int fd, const Scratch &scratch)
+{
+    dprintf(fd, "sema2-statistics: scratch\tbytes\t%u\t%u\n", scratch.room(),
+            scratch.growths());
+}
+
 } // namespace
 
 void Context::print_statistics(int fd, const Measurement &analysis) const
 {
     dprintf(fd, "sema2-statistics: time\t%.6f\t%llu\n", analysis.seconds,
             static_cast<unsigned long long>(analysis.instructions));
+    /* every heap call of the interval: the tables' growths, the scratch
+       stacks', and any other temporary's */
+    dprintf(fd, "sema2-statistics: heap\t%llu\n",
+            static_cast<unsigned long long>(analysis.allocations));
     representation<Declaration>(fd, "Declaration");
     representation<Function>(fd, "Function");
     representation<Variable>(fd, "Variable");
@@ -111,6 +123,7 @@ void Context::print_statistics(int fd, const Measurement &analysis) const
             "sema2-statistics: table\tcompound_type_index\t%u\t%u\t%zu\t%u\n",
             storage.compound_types.size(), room, size_t{4}, growths);
     }
+    scratch_line(fd, scratch);
 }
 
 } // namespace cplusplus::sema2

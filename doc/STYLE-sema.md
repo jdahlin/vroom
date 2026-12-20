@@ -27,7 +27,10 @@ changes survive failure and where the first diagnostic belongs.
 - Read grammar views. Use `visit` with `Overloaded` for alternatives and
   refuse unhandled forms at the relevant syntax. Give a missing production
   part a named reader in `syntax/`. Keep child offsets, punctuation searches
-  and token decoding out of semantic decisions.
+  and token decoding out of semantic decisions: `rules/` reads no child by
+  its position and no node's raw `elements()`; a list is a named reader of
+  its items, a child a named reader of it (`vtest --check syntax-audit`,
+  check `vcc-sema2-raw-syntax`, no baseline).
 - Use `Name` for identity and `Location` for where something was written.
   Keep both when a later diagnostic needs the original declaration.
 - Keep sema2 independent of legacy analysis. A proven corner case belongs
@@ -104,6 +107,15 @@ A speculative operation needs a stated policy for diagnostics and
 mutations before it can reuse an ordinary rule. List what it commits,
 what it rolls back and which failures must escape. Keep unsupported
 semantics visible even when trying another alternative.
+
+Write a message as one pattern whose `{}` holes take typed arguments:
+`context.ill_formed(op, "expr.compound", "invalid operands to binary
+expression ('{}' and '{}')", left.type(), right.type())`. The arguments
+are a `Type`, a `Name`, text, an integer, `ModelInteger` (a value of the
+model with its signedness), `GroupedInteger` and `FloatingValue`
+(`context/diagnostics.h`); the text is formatted into a stack buffer,
+never allocated. Build a message with `context.format` only when part of
+it is conditional, and never by chains of `append`.
 
 ## Keep state local and lifetimes explicit
 
@@ -225,6 +237,14 @@ vtest sema2-model
   instructions per item at several sizes, record sizes and table capacity.
   Table growth counts exclude temporary allocations and cannot tell
   whether a reallocation moved memory.
+- **Temporary lists** — A rule's temporary list (arguments, candidates,
+  declarators, parameters) is a `ScratchFrame<T>` on `context.scratch`,
+  never an `OwnedArray`: frames nest last in first out, so nothing is
+  allocated once the stack has grown to the longest list met.  A frame
+  appends only while it is the top one (two lists filled in turn are one
+  frame of pairs), and reads its elements by value, since an inner frame
+  may move the stack.  `vtest sema2-model` fails when the analysis's heap
+  calls, less the tables' and the scratch's growths, rise with N.
 
 In the commit message, explain the old failure or cost, why the change
 addresses it, the evidence and any remaining limitation. Separate a

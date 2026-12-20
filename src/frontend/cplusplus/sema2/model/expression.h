@@ -5,6 +5,7 @@
 
 #include "handle.h"
 #include "location.h"
+#include "type-trait.h"
 #include "type.h"
 
 namespace cplusplus::sema2
@@ -28,18 +29,92 @@ enum class ExpressionKind : uint8_t {
                        prvalue */
     AddressOf,      /* [expr.unary.op]/3: & of an lvalue, a prvalue */
     Indirection,    /* [expr.unary.op]/1: * of a pointer, an lvalue */
+    Binary,         /* [expr.mul] to [expr.or]: a binary operator of
+                       arithmetic operands, a prvalue */
+    Unary,          /* [expr.unary.op]/7-/10: +, -, ! or ~ of an arithmetic
+                       operand, a prvalue */
+    Assignment,     /* [expr.ass]: the left operand's object given a value,
+                       the left operand (an lvalue) */
+    Assigned,       /* [expr.ass]/6: in E1 op= E2's value, E1's value (E1
+                       evaluated once, by its Assignment), a prvalue */
+    TypeTrait,      /* [ext:clang_type_traits]: a constant, a prvalue */
+    Noexcept,       /* [expr.unary.noexcept]: a bool constant, a prvalue,
+                       of an unevaluated operand */
+};
+
+/* [lex.literal]: which kind of literal a Literal was written as (an
+   integer-literal alone may be a null pointer constant, [conv.ptr]/1) */
+enum class LiteralCategory : uint8_t {
+    Integer,
+    Character,
+    Boolean,
+    Floating,
+    Pointer,
+};
+
+/* [expr.unary.op]/7-/10: the arithmetic unary operators */
+enum class UnaryOperator : uint8_t { Plus, Minus, Not, Complement };
+
+/* [expr.mul], [expr.add], [expr.shift], [expr.rel], [expr.eq],
+   [expr.bit.and], [expr.xor], [expr.or]: the binary operators the model
+   has */
+enum class BinaryOperator : uint8_t {
+    Multiply,
+    Divide,
+    Remainder,
+    Add,
+    Subtract,
+    ShiftLeft,
+    ShiftRight,
+    Less,
+    Greater,
+    LessEqual,
+    GreaterEqual,
+    Equal,
+    NotEqual,
+    BitAnd,
+    BitXor,
+    BitOr,
+};
+
+/* how a conversion was written: none (implicit), or the cast that wrote
+   it ([expr.cast], [expr.type.conv], [expr.static.cast],
+   [expr.reinterpret.cast]) */
+enum class WrittenCast : uint8_t {
+    Implicit,
+    Notation,   /* ( T ) e */
+    Functional, /* T ( e ) */
+    Static,
+    Reinterpret,
 };
 
 /* [conv]: the standard conversions the model has, besides [conv.lval] */
 enum class ConversionKind : uint8_t {
-    NullPointer,       /* [conv.ptr]/1: a null pointer constant to a pointer */
-    PointerToVoid,     /* [conv.ptr]/2: "pointer to cv T" to "pointer to cv
+    NullPointer,        /* [conv.ptr]/1: a null pointer constant to a pointer */
+    PointerToVoid,      /* [conv.ptr]/2: "pointer to cv T" to "pointer to cv
                       void", with [conv.qual] after it */
-    Qualification,     /* [conv.qual]: cv-qualifiers added below the top */
-    ArrayToPointer,    /* [conv.array]: an array glvalue to a pointer to its
+    Qualification,      /* [conv.qual]: cv-qualifiers added below the top */
+    Identity,           /* [expr.static.cast]/4, [expr.reinterpret.cast]/2:
+                           a cast to the operand's own type, its value (an
+                           expression of the cast, never a literal) */
+    FunctionPointer,    /* [conv.fctptr]: "pointer to noexcept function" to
+                           "pointer to function" */
+    ArrayToPointer,     /* [conv.array]: an array glvalue to a pointer to its
                        first element */
-    FunctionToPointer, /* [conv.func]: a function lvalue to a pointer to
+    FunctionToPointer,  /* [conv.func]: a function lvalue to a pointer to
                           it */
+    IntegralPromotion,  /* [conv.prom]: an integer type of lower rank to the
+                          type it promotes to */
+    Integral,           /* [conv.integral]: an integer type to another */
+    Boolean,            /* [conv.bool]: an arithmetic value or pointer to
+                          bool, zero false */
+    FloatingPromotion,  /* [conv.fpprom]: float to double */
+    FloatingConversion, /* [conv.double]: a floating-point type to
+                           another */
+    FloatingIntegral,   /* [conv.fpint]: a floating-point type to an
+                           integer type, or the reverse */
+    ToVoid,             /* [expr.static.cast]/6: any expression to cv void,
+                           a discarded-value expression */
 };
 
 class Expression : public Handle<ExpressionIndex>
@@ -53,6 +128,10 @@ class Expression : public Handle<ExpressionIndex>
     Type type() const;
     /* [basic.lval]/1 */
     ValueCategory category() const;
+    bool is_lvalue() const
+    {
+        return category() == ValueCategory::Lvalue;
+    }
     bool is_prvalue() const
     {
         return category() == ValueCategory::Prvalue;
@@ -62,14 +141,50 @@ class Expression : public Handle<ExpressionIndex>
     Location where() const;
     /* [expr.prim.literal]: an integer literal's value */
     uint64_t value() const;
+    /* [expr.prim.paren]: how many parentheses it is written in */
+    uint32_t parentheses() const;
+    /* a TypeTrait's keyword (TypeTraitKeyword's spelling) and the types
+       it asks about, one or two */
+    TypeTraitKind trait() const;
+    uint32_t trait_arity() const;
+    Type trait_argument(uint32_t i) const;
+    /* [lex.literal]: a Literal's kind */
+    LiteralCategory literal_category() const;
+    /* [conv.ptr]/1: "A null pointer constant is an integer literal with
+       value zero or a prvalue of type std::nullptr_t" */
+    bool is_null_pointer_constant() const;
     /* [expr.prim.id.unqual]/2: the variable a Name designates */
     Declaration named() const;
     /* [conv.lval]: the glvalue an LvalueToRvalue converts; [conv]: the
-       operand a Conversion converts; [expr.unary.op]: the operand of & or
-       * */
+       operand a Conversion converts; [expr.unary.op]: the operand of &, *
+       or a Unary; [expr.unary.noexcept]: noexcept's */
     Expression operand() const;
     /* [conv]: a Conversion's conversion */
     ConversionKind conversion() const;
+    /* a Conversion a cast wrote, and which ([expr.cast],
+       [expr.static.cast]) */
+    bool is_explicit() const
+    {
+        return written_cast() != WrittenCast::Implicit;
+    }
+    WrittenCast written_cast() const;
+    /* a Unary's operator (its operand is operand()) */
+    UnaryOperator unary_operator() const;
+    /* a Binary's operator and its operands (after the usual arithmetic
+       conversions, or for a shift the integral promotions) */
+    BinaryOperator binary_operator() const;
+    Expression left() const;
+    Expression right() const;
+    /* an Assignment's object (an lvalue), the value it is given (of a
+       compound assignment, computed from Assigned), and of E1 op= E2 its
+       op */
+    Expression assigned_object() const;
+    Expression assigned_value() const;
+    /* the right operand's prvalue, which assigned_value() is computed
+       from: [expr.ass]/1, "The right operand is sequenced before the left
+       operand" */
+    Expression assigned_operand() const;
+    Optional<BinaryOperator> compound_operator() const;
     /* [expr.call]/1: the function a Call calls */
     Function called() const;
     /* [expr.call]/7: a Call's arguments, each converted to its parameter's

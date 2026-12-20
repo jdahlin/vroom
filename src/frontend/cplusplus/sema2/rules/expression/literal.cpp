@@ -1,5 +1,6 @@
 /*
- * literal.cpp: [expr.prim.literal] Literals, [lex.icon] Integer literals.
+ * literal.cpp: [expr.prim.literal] Literals, [lex.icon] Integer literals,
+ * [lex.fcon] Floating-point literals.
  */
 #include "expressions.h"
 
@@ -15,15 +16,15 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
 {
     switch (context.literal_kind(token)) {
     case LiteralKind::IntegerLiteral:
-        return integer_literal(token);
+        return integral_literal(token, LiteralCategory::Integer);
     case LiteralKind::CharacterLiteral:
-        return context.not_yet(token, "lex.ccon", "a character-literal");
+        return integral_literal(token, LiteralCategory::Character);
+    case LiteralKind::BooleanLiteral:
+        return integral_literal(token, LiteralCategory::Boolean);
     case LiteralKind::FloatingPointLiteral:
-        return context.not_yet(token, "lex.fcon", "a floating-point-literal");
+        return floating_literal(token);
     case LiteralKind::StringLiteral:
         return context.not_yet(token, "lex.string", "a string-literal");
-    case LiteralKind::BooleanLiteral:
-        return context.not_yet(token, "lex.bool", "a boolean-literal");
     case LiteralKind::PointerLiteral:
         return context.not_yet(token, "lex.nullptr", "a pointer-literal");
     case LiteralKind::UserDefinedLiteral:
@@ -36,16 +37,38 @@ Analysed<Expression> ExpressionRules::literal(SyntaxElement token)
 
 /* [lex.icon]/3: "The type of an integer-literal is the first type in the
    list in Table 8 corresponding to its optional integer-suffix in which its
-   value can be represented."  The lexer has chosen the type and computed
-   the value ([lex.icon]/1); a prvalue of that type and value */
-Analysed<Expression> ExpressionRules::integer_literal(SyntaxElement token)
+   value can be represented."  [lex.ccon]: a character-literal's type is
+   its encoding prefix's (char, int for a multicharacter one, char8_t,
+   char16_t, char32_t, wchar_t); [lex.bool]/1: "The Boolean literals are
+   the keywords false and true.  Such literals are prvalues and have type
+   bool."  The lexer has chosen the type and computed the value; a
+   prvalue of that type and value (a value of the model: sign-extended in
+   a signed type) */
+Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token,
+                                                       LiteralCategory category)
 {
     Type type = context.integer_literal_type(token);
-    if (!type.is_int())
-        return context.not_yet(token, "basic.fundamental",
-                               "an integer literal of a type other than int");
-    return context.prvalue_literal(context.location(token), type,
-                                   context.integer_literal_value(token));
+    if (!type.is_integral())
+        return context.not_yet(token, "lex.literal", "this literal");
+    return context.prvalue_literal(
+        context.location(token), type,
+        context.integral_value(context.integer_literal_value(token),
+                               type.fundamental_type()),
+        category);
+}
+
+/* [lex.fcon]/1: "The type of a floating-point-literal is determined by its
+   floating-point-suffix as specified in Table 10"; the lexer has chosen it
+   and computed the value (a long double's is not in the model yet) */
+Analysed<Expression> ExpressionRules::floating_literal(SyntaxElement token)
+{
+    Type type = context.integer_literal_type(token);
+    auto value = context.floating_literal_value(token);
+    if (!value)
+        return context.not_yet(token, "lex.fcon",
+                               "a long double floating-point-literal");
+    return context.prvalue_literal(context.location(token), type, *value,
+                                   LiteralCategory::Floating);
 }
 
 } // namespace cplusplus::sema2

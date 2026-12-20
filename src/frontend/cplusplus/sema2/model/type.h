@@ -117,11 +117,19 @@ enum class CompoundKind : uint8_t {
     /* [dcl.array]/1: "array of N T"; /4: "array of unknown bound of T" */
     Array,
     ArrayOfUnknownBound,
+    /* [ext:clang_vla] an array whose bound is a run-time value: `bound`
+       the position of the expression of it (a std::size_t prvalue,
+       evaluated where the array is declared) */
+    VariableLengthArray,
     /* [dcl.fct]/1: "function of (parameter-type-list) returning T", the
        element T; `bound` the parameter-type-list's first link (below)
-       plus one, 0 for none; variadic when it ends in an ellipsis */
+       plus one, 0 for none; variadic when it ends in an ellipsis;
+       [dcl.fct]/8: a non-throwing exception specification is part of the
+       type */
     Function,
     VariadicFunction,
+    NoexceptFunction,
+    NoexceptVariadicFunction,
     /* (not a type: one link of a parameter-type-list, its element the
        parameter's type and `bound` the next link plus one, so equal
        lists intern to one link) */
@@ -164,9 +172,14 @@ class Type
        types as [dcl.fct]/5 forms the parameter-type-list (adjusted,
        top-level cv deleted: the caller's) */
     static Type function_of(Storage &storage, Type returns,
-                            const OwnedArray<Type> &parameters, bool variadic);
+                            CheckedSpan<const Type> parameters, bool variadic,
+                            bool non_throwing = false);
     /* [dcl.array]/4: "array of unknown bound of `element`" */
     static Type array_of_unknown_bound(Storage &storage, Type element);
+    /* [ext:clang_vla] an array of `element` whose bound is the value of
+       the expression `bound` */
+    static Type array_of_variable_bound(Storage &storage, Type element,
+                                        ExpressionIndex bound);
     /* the type a record holds, with the storage it is in: for storage
        alone, as Handle::index() */
     static Type bound(const Storage &storage, StoredType stored)
@@ -339,8 +352,15 @@ class FunctionType
     Type return_type() const;
     /* [dcl.fct]/3: ends in an ellipsis */
     bool is_variadic() const;
-    /* the parameter-type-list's types, in order */
-    void parameter_types(OwnedArray<Type> *out) const;
+    /* [except.spec]/1: a non-throwing exception specification */
+    bool is_noexcept() const;
+    /* [conv.fctptr]/1: the same type, "function" for "noexcept
+       function" */
+    Type without_noexcept(Storage &storage) const;
+    /* the parameter-type-list's types, in order, for a range-for (read
+       from the interned list in place: no copy) */
+    class ParameterTypes;
+    ParameterTypes parameter_types() const;
     Type type() const
     {
         return function;
@@ -356,6 +376,53 @@ class FunctionType
     Type function;
 };
 
+/* a function type's parameter types, each found from the one before it */
+class FunctionType::ParameterTypes
+{
+  public:
+    class Iterator
+    {
+      public:
+        Type operator*() const;
+        Iterator &operator++();
+        friend bool operator==(Iterator a, Iterator b)
+        {
+            return a.link == b.link;
+        }
+
+      private:
+        friend class FunctionType::ParameterTypes;
+        Iterator(const Storage *storage, uint32_t link)
+            : storage(storage), link(link)
+        {
+        }
+        const Storage *storage;
+        /* the link to the next parameter type; 0 after the last */
+        uint32_t link;
+    };
+    Iterator begin() const
+    {
+        return {storage, first};
+    }
+    Iterator end() const
+    {
+        return {storage, 0};
+    }
+    bool empty() const
+    {
+        return first == 0;
+    }
+
+  private:
+    friend class FunctionType;
+    ParameterTypes(const Storage *storage, uint32_t first)
+        : storage(storage), first(first)
+    {
+    }
+    const Storage *storage;
+    uint32_t first;
+};
+
 /* [dcl.array]: an array type, "array of N T" or of unknown bound */
 class ArrayType
 {
@@ -365,6 +432,10 @@ class ArrayType
     /* [dcl.array]/4: the bound N, absent for an unknown bound */
     bool has_bound() const;
     uint32_t bound() const;
+    /* [ext:clang_vla] a variable length array, and the expression of its
+       bound */
+    bool is_variable() const;
+    ExpressionIndex variable_bound() const;
     constexpr Type type() const
     {
         return array;

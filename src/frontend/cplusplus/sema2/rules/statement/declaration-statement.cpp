@@ -22,7 +22,7 @@ StatementRules::declaration_statement(syntax::SimpleDeclaration written)
     DeclarationRules declarations(context);
     if (Checked declared = declarations.simple_declaration(written); !declared)
         return declared.failure();
-    OwnedArray<Variable> declared;
+    ScratchFrame<Variable> declared(context.scratch);
     for (Declaration member : block.members_after(before))
         if (auto variable = member.as_variable())
             declared.append(*variable);
@@ -37,7 +37,8 @@ StatementRules::alias_statement(syntax::AliasDeclaration written)
     DeclarationRules declarations(context);
     if (Checked declared = declarations.alias_declaration(written); !declared)
         return declared.failure();
-    return context.declaration_statement(context.location(written), {});
+    ScratchFrame<Variable> none(context.scratch);
+    return context.declaration_statement(context.location(written), none);
 }
 
 } // namespace cplusplus::sema2

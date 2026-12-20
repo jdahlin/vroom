@@ -9,6 +9,8 @@
 namespace cplusplus::sema2
 {
 
+/* [ext:clang_type_traits] the keyword of a TypeTrait's trait */
+
 class ExpressionRules
 {
   public:
@@ -25,14 +27,62 @@ class ExpressionRules
     /* [expr.prim.id.unqual] */
     Analysed<Expression> id_expression(SyntaxElement identifier);
     Analysed<Expression> unary_operation(UnaryOperation written);
+    Analysed<Expression> arithmetic_unary(UnaryOperation written,
+                                          UnaryOperator op);
+    Failed invalid_argument(UnaryOperation written, Expression operand);
+    [[gnu::cold, gnu::noinline]] Failed undeclared(SyntaxElement identifier,
+                                                   Name name);
+    /* [expr.mul] to [expr.or]: an operation of the form
+       left-operand op right-operand */
+    struct BinaryOperands {
+        SyntaxElement left, op, right;
+    };
+    template <class Operation>
+    Analysed<Expression> binary_operation(Operation written)
+    {
+        auto parts = written.binary();
+        return binary_operation(written,
+                                {parts.left(), parts.op(), parts.right()});
+    }
+    Analysed<Expression> binary_operation(SyntaxElement written,
+                                          BinaryOperands parts);
+    /* the operator `op`, written at `at`, of two analysed operands */
+    Analysed<Expression> binary_values(SyntaxElement at, BinaryOperator op,
+                                       Expression left, Expression right);
+    Failed invalid_operands(SyntaxElement op, Expression left,
+                            Expression right);
+    /* [expr.ass] */
+    Analysed<Expression> assignment(Assignment written);
+    /* [ext:clang_type_traits] */
+    Analysed<Expression> type_trait(ClangTypeTraitExpression written);
+    /* [expr.unary.noexcept] */
+    Analysed<Expression> noexcept_expression(NoexceptExpression written);
+    [[gnu::cold]] Failed wrong_arity(SyntaxElement keyword, uint32_t arity,
+                                     uint32_t given);
+    [[gnu::cold]] Failed not_modifiable(SyntaxElement op, Expression left);
     /* [expr.post] */
     Analysed<Expression> postfix_operation(PostfixOperation written);
+    /* [expr.cast], [expr.type.conv], [expr.static.cast],
+       [expr.reinterpret.cast] (`kinds`: the cast written, which says
+       which conversions it may perform) */
+    Analysed<Expression> cast_notation(CastNotation written);
+    Analysed<Expression> named_cast(PostfixOperation at,
+                                    PostfixOperationNamedCast written);
+    Analysed<Expression> type_conversion(SyntaxElement at, SyntaxElement type,
+                                         SyntaxElement list);
+    Analysed<Expression> explicit_conversion(SyntaxElement at, Type to,
+                                             Expression operand,
+                                             WrittenCast kinds);
+    [[gnu::cold, gnu::noinline]] Failed
+    no_cast(SyntaxElement at, WrittenCast kinds, Expression operand, Type to);
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
     /* [expr.prim.literal] */
     Analysed<Expression> literal(SyntaxElement token);
-    /* [lex.icon] */
-    Analysed<Expression> integer_literal(SyntaxElement token);
+    /* [lex.icon], [lex.ccon], [lex.bool]: a literal of integral type */
+    Analysed<Expression> integral_literal(SyntaxElement token,
+                                          LiteralCategory category);
+    Analysed<Expression> floating_literal(SyntaxElement token);
 
     Context &context;
 };

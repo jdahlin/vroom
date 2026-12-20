@@ -1,0 +1,44 @@
+/*
+ * expression-printer.h: [impl.clang] an expression and a value as clang
+ * prints them in a diagnostic, for the rules' failures (the
+ * static_assert-declaration's failed requirement and its operands'
+ * values); formatting only, no language decision.
+ */
+#pragma once
+
+#include "context.h"
+#include "diagnostic-text.h"
+
+namespace cplusplus::sema2
+{
+
+/* [impl.clang] an expression as clang prints one in a diagnostic: the
+   implicit conversions left out, a literal in its canonical spelling, an
+   operand in parentheses where the operator's precedence needs them */
+class ExpressionPrinter
+{
+  public:
+    ExpressionPrinter(Context &context, DiagnosticText &out)
+        : context(context), out(out)
+    {
+    }
+    void print(Expression e, unsigned allowed = 99);
+    void print_written(Expression e, unsigned allowed);
+    /* a value of the model of `type`, as clang prints an APValue */
+    void value(uint64_t v, Type type);
+    /* the values of a binary operator's operands, `l op r` */
+    void operation(uint64_t l, Type left, BinaryOperator op, uint64_t r,
+                   Type right);
+
+  private:
+    void literal(Expression e);
+    void floating(double d, bool written);
+    void character(uint64_t v);
+    Context &context;
+    DiagnosticText &out;
+};
+
+/* the expression without the implicit conversions around it */
+Expression written_expression(Expression e);
+
+} // namespace cplusplus::sema2

@@ -28,6 +28,12 @@ namespace cplusplus::sema2
 class Context : public Diagnostics
 {
   public:
+    /* the analyses' temporary lists (a call's arguments, its candidates,
+       a declaration's declarators, ...), in frames of one stack: none
+       allocates once it has grown to the deepest nesting met
+       (-fcxx-sema2-statistics: its growths, apart from the tables') */
+    Scratch scratch;
+
     Context(TokenStream &tokens, int errfd);
 
     /* -fcxx-sema2-statistics: the model's sizes, the records made and
@@ -37,7 +43,18 @@ class Context : public Diagnostics
     /* ---- the model ---- */
 
     /* [expr.prim.literal]/1: a literal of type `type`, a prvalue */
-    Expression prvalue_literal(Location at, Type type, uint64_t value);
+    Expression prvalue_literal(Location at, Type type, uint64_t value,
+                               LiteralCategory category);
+    /* [expr.prim.paren]/1: `e` written in parentheses */
+    void parenthesized(Expression e);
+    /* [ext:clang_type_traits]: the trait `trait` of `arguments`, whose
+       answer is `value`, a prvalue of `type` */
+    /* [expr.unary.noexcept]: noexcept(`operand`), `value` its result */
+    Expression noexcept_result(Location at, Type type, Expression operand,
+                               bool value);
+    Expression type_trait(Location at, Type type, uint32_t value,
+                          TypeTraitKind trait,
+                          CheckedSpan<const Type> arguments);
     /* [expr.prim.id.unqual]/2: an id-expression naming the variable, an
        lvalue of its type */
     Expression name_expression(Location at, Variable variable);
@@ -52,7 +69,31 @@ class Context : public Diagnostics
     /* [expr.unary.op]/1: *operand, an lvalue of type `object` */
     Expression indirection(Location at, Expression operand, Type object);
     /* [conv]: `prvalue` converted to `to` by `conversion`, a prvalue */
-    Expression convert(Expression prvalue, Type to, ConversionKind conversion);
+    /* a cast's conversion: the same; a reinterpret_cast's is where the
+       cast is written ([expr.const]/5.15's note points there; another's
+       faults are its operand's) */
+    Expression cast(Location at, Expression prvalue, Type to,
+                    ConversionKind conversion, WrittenCast written);
+    Expression convert(Expression prvalue, Type to, ConversionKind conversion,
+                       WrittenCast written = WrittenCast::Implicit);
+    /* [expr.mul] to [expr.or]: `left` op `right`, a prvalue of `type` */
+    Expression binary(Location at, BinaryOperator op, Expression left,
+                      Expression right, Type type);
+    /* [expr.unary.op]/7-/10: op `operand`, a prvalue of `type` */
+    Expression unary(Location at, UnaryOperator op, Expression operand,
+                     Type type);
+    /* [expr.ass]: `object` (a modifiable lvalue) given `value`, of E1 op=
+       E2 by `compound`; and E1's value inside that value */
+    Expression assignment(Location at, Expression object, Expression operand,
+                          Expression value, Optional<BinaryOperator> compound);
+    Expression assigned(Location at, Type type);
+    /* how many operators (binary or unary) were applied: a
+       full-expression applied none when the count did not change while it
+       was analysed */
+    uint32_t binary_count() const
+    {
+        return binaries;
+    }
     /* [dcl.ptr]/1: "pointer to" `pointee`, interned once in the
        translation unit */
     Type pointer_to(Type pointee)
@@ -66,6 +107,17 @@ class Context : public Diagnostics
         if (bound)
             return Type::array_of(storage, element, *bound);
         return Type::array_of_unknown_bound(storage, element);
+    }
+    /* the expression at `index` (a variable length array's bound) */
+    Expression expression(ExpressionIndex index) const
+    {
+        return {storage, index};
+    }
+    /* [ext:clang_vla] an array of `element` whose bound is `bound`'s
+       value */
+    Type variable_array_of(Type element, Expression bound)
+    {
+        return Type::array_of_variable_bound(storage, element, bound.index());
     }
     /* [basic.type.qualifier]/1, /3: `type` with `added` qualifiers too */
     Type qualified(Type type, CvQualifiers added)
@@ -86,7 +138,7 @@ class Context : public Diagnostics
     Statement expression_statement(Location at, Optional<Expression> operand);
     /* [expr.call]: a call of function, its arguments converted */
     Expression call(Location at, Function function,
-                    const OwnedArray<Expression> &arguments);
+                    const ScratchFrame<Expression> &arguments);
     /* how many declarations were made so far: a later one's index is
        this or more */
     /* the index the next declaration will have: those made from here on
@@ -94,10 +146,10 @@ class Context : public Diagnostics
     DeclarationIndex next_declaration() const;
     /* [stmt.dcl]: a declaration-statement of these variables */
     Statement declaration_statement(Location at,
-                                    const OwnedArray<Variable> &declared);
+                                    const ScratchFrame<Variable> &declared);
     /* [stmt.block] */
     Statement compound_statement(Location at,
-                                 const OwnedArray<Statement> &statements);
+                                 const ScratchFrame<Statement> &statements);
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,
@@ -117,6 +169,9 @@ class Context : public Diagnostics
        returning `returns`" of these parameters: their types with the
        top-level cv deleted */
     Type function_type(Type returns, FunctionParameters list);
+    /* [conv.fctptr]/1: "pointer to function" of `function` (a noexcept
+       function type) */
+    Type pointer_to_throwing(FunctionType function);
     /* [dcl.fct]/12: the parameters, unnamed, of a function declared through
        a typedef-name of `type`, each at `at` */
     FunctionParameters parameters_of(FunctionType type, Location at);
@@ -128,6 +183,15 @@ class Context : public Diagnostics
                               VariableSpecifics specifics);
     /* [dcl.pre]/11: a variable declared before (extern), defined */
     void define_variable(Variable variable);
+    /* [expr.const]/2: the evaluation of its initializer, `value` none
+       when it is not a constant expression */
+    void remember_constant(Variable variable, Optional<uint64_t> value);
+    /* [expr.const]/2: the one query of a variable's constant value, for
+       the evaluator and lowering alike.  begin_constant: false when its
+       initializer is already being evaluated (a cycle), else marks it so;
+       end_constant: the answer found, or none to leave it unknown */
+    bool begin_constant(Variable variable);
+    void end_constant(Variable variable, Optional<Optional<uint64_t>> found);
     /* [dcl.array]/7 ([basic.link]/11): a later declaration's array bound
        completes the variable's type, an array of unknown bound before */
     void complete_variable_type(Variable variable, Type completed);
@@ -137,16 +201,17 @@ class Context : public Diagnostics
     /* [temp.local]/6: the region of a template-declaration's parameters,
        in the current scope, its named parameters declared in it */
     Scope
-    template_parameter_scope(const OwnedArray<TemplateParameter> &parameters);
+    template_parameter_scope(const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.pre]: a new template of the templated kind, with these
        parameters: analysis is in its parameters' region, the template a
        member of the scope enclosing that */
-    Template declare_template(Location at, Name name, DeclarationKind templated,
-                              const OwnedArray<TemplateParameter> &parameters);
+    Template
+    declare_template(Location at, Name name, DeclarationKind templated,
+                     const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
     void redeclare_template(Template declared,
-                            const OwnedArray<TemplateParameter> &parameters,
+                            const ScratchFrame<TemplateParameter> &parameters,
                             bool definition);
     /* [class.pre]: a class declared, not yet defined, a member of the
        current scope, with its region */
@@ -158,6 +223,8 @@ class Context : public Diagnostics
     void declare_type_alias(Location at, Name name, Type type);
     /* [class.mem]/7: the class is complete at the closing } */
     void define_class(Class defined);
+    /* [class.access]: a non-static data member of `c` has `access` */
+    void data_member_accessed(Class c, MemberAccess access);
     /* [basic.lookup.unqual]/1: the declarations of this name in the
        current scope or, outward, the first scope enclosing it that has
        one ([basic.lookup]/1: lookup stops there), a function's overloads
@@ -183,6 +250,18 @@ class Context : public Diagnostics
 
     /* ---- where analysis is ---- */
 
+    /* [dcl.link]/4: the language linkage of the declarations analysed
+       now, and whether one is directly contained in a
+       linkage-specification without braces (/8: as if extern) */
+    bool c_linkage() const
+    {
+        return c_language;
+    }
+    bool linkage_directly() const
+    {
+        return linkage_direct;
+    }
+
     /* [dcl.fct.def.general]: the function whose body is being analysed */
     Optional<Type> enclosing_return_type() const
     {
@@ -193,6 +272,7 @@ class Context : public Diagnostics
     friend class FunctionScope;
     friend class BlockScope;
     friend class EnteredScope;
+    friend class LinkageSpecified;
     /* a new entity's record, a member of the current scope */
     /* what a new declaration's record says beyond its kind, name and place */
     /* (no default: a Declared is made with its detail) */
@@ -215,6 +295,24 @@ class Context : public Diagnostics
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
     Optional<Type> return_type;
+    uint32_t binaries = 0;
+    bool c_language = false;
+    bool linkage_direct = false;
+};
+
+/* [dcl.link]/2: while it lives, the declarations analysed have the
+   language linkage a linkage-specification gives */
+class LinkageSpecified
+{
+  public:
+    LinkageSpecified(Context &context, bool c, bool direct)
+        : language(context.c_language, c),
+          direct(context.linkage_direct, direct)
+    {
+    }
+
+  private:
+    Restore<bool> language, direct;
 };
 
 /* [namespace.def]/1, [class.mem]/1: while it lives, analysis is in the

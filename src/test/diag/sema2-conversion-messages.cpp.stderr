@@ -1,0 +1,5 @@
+sema2-conversion-messages.cpp:6:18: error: cannot initialize return object of type 'int' with an lvalue of type 'int *' [dcl.init]
+sema2-conversion-messages.cpp:8:18: error: no matching function for call to 'f' [over.match.viable]
+sema2-conversion-messages.cpp:10:19: warning: implicit conversion from 'const int' to 'char' changes value from 300 to 44 [-Wconstant-conversion]
+sema2-conversion-messages.cpp:11:35: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+sema2-conversion-messages.cpp:13:20: warning: implicit conversion from 'int' to 'unsigned char' changes value from 300 to 44 [-Wconstant-conversion]

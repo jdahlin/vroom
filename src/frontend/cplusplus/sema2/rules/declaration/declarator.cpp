@@ -17,6 +17,7 @@
  */
 #include "declarations.h"
 #include "../expression/expressions.h"
+#include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
@@ -49,24 +50,27 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
         [&](SuffixedDeclarator d) -> Analysed<DeclaratorMeaning> {
             if (SyntaxElement inner = syntax::parenthesized_declarator(d))
                 return declarator(inner, specified, composed);
-            uint32_t first = syntax::first_declarator_suffix(d);
-            if (Checked known = declarator_suffixes(d, first); !known)
+            ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
+            syntax::declarator_suffixes(d, &suffixes);
+            if (Checked known = declarator_suffixes(suffixes); !known)
                 return known.failure();
-            if (d.parameters_and_qualifiers() && d.size() != first + 1) {
+            if (d.parameters_and_qualifiers() && suffixes.size() != 1) {
                 /* [dcl.array]/1: an array's element "shall not be ... a
                    function type"; [dcl.fct]/11: "Functions shall not
                    have a return type of type array or function" */
-                if (d[first].is(PreprocessingOpOrPunc::LeftBracket))
-                    return context.ill_formed(d[first], "dcl.array",
+                if (suffixes[0].kind == syntax::DeclaratorSuffix::Kind::Array)
+                    return context.ill_formed(suffixes[0].start, "dcl.array",
                                               "an array of functions");
-                if (d[first + 1].is(PreprocessingOpOrPunc::LeftBracket))
-                    return context.ill_formed(d[first + 1], "dcl.fct",
+                if (suffixes[1].kind == syntax::DeclaratorSuffix::Kind::Array)
+                    return context.ill_formed(suffixes[1].start, "dcl.fct",
                                               "a function returning an array");
-                return context.ill_formed(d[first + 1], "dcl.fct",
+                return context.ill_formed(suffixes[1].start, "dcl.fct",
                                           "a function returning a function");
             }
             if (!d.parameters_and_qualifiers()) {
-                auto array = array_suffixes(d, first, specified);
+                auto array = array_suffixes(
+                    suffixes, syntax::declarator_id(SyntaxElement(d)),
+                    specified);
                 if (!array)
                     return array.failure();
                 return declarator(syntax::declarator_before_parameters(d),
@@ -147,41 +151,25 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
    parameters-and-qualifiers; the parse keeps there too the
    attribute-specifier-seq after a declarator-id ([dcl.attr.grammar]/5)
    and GNU attributes ([ext:gnu_attributes]), neither analysed yet */
-Checked DeclarationRules::declarator_suffixes(SyntaxRef written, uint32_t first)
+Checked DeclarationRules::declarator_suffixes(
+    const ScratchFrame<syntax::DeclaratorSuffix> &suffixes)
 {
-    for (uint32_t at = first; at < written.size(); at++) {
-        if (written[at].is(PreprocessingOpOrPunc::LeftBracket)) {
-            if (!written[at + 1].is(PreprocessingOpOrPunc::RightBracket))
-                at++;
-            at++;
-        } else if (!ParametersAndQualifiers::accepts(written[at].kind())) {
-            return context.not_yet(written[at], "dcl.attr.grammar",
+    for (syntax::DeclaratorSuffix suffix : suffixes)
+        if (suffix.kind == syntax::DeclaratorSuffix::Kind::Other)
+            return context.not_yet(suffix.start, "dcl.attr.grammar",
                                    "an attribute in a declarator");
-        }
-    }
     return done;
 }
 
-Analysed<Type> DeclarationRules::array_suffixes(SyntaxRef written,
-                                                uint32_t first, Type element)
+/* (the name clang's diagnostic of a negative bound gives: `declared`) */
+Analysed<Type> DeclarationRules::array_suffixes(
+    const ScratchFrame<syntax::DeclaratorSuffix> &suffixes,
+    SyntaxElement declared, Type element)
 {
-    /* each suffix's `[`, and its bound (none for `[]`) */
-    OwnedArray<SyntaxElement> brackets;
-    OwnedArray<SyntaxElement> bounds;
-    for (uint32_t at = first; at < written.size(); at++) {
-        brackets.append(written[at]);
-        SyntaxElement bound = written[at + 1];
-        if (bound.is(PreprocessingOpOrPunc::RightBracket)) {
-            bounds.append(SyntaxElement());
-            at += 1;
-        } else {
-            bounds.append(bound);
-            at += 2;
-        }
-    }
     Type type = element;
-    for (uint32_t i = brackets.size(); i-- > 0;) {
-        auto array = array_suffix(brackets[i], bounds[i], type);
+    for (uint32_t i = suffixes.size(); i-- > 0;) {
+        syntax::DeclaratorSuffix suffix = suffixes[i];
+        auto array = array_suffix(suffix.start, suffix.bound, type, declared);
         if (!array)
             return array.failure();
         type = *array;
@@ -227,16 +215,15 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
         },
         [&](syntax::NoptrAbstractDeclarator d) -> Analysed<Type> {
             SyntaxElement inner = syntax::abstract_parenthesized(d);
-            uint32_t first = 0;
-            if (inner)
-                first = 3;
-            if (Checked known = declarator_suffixes(d, first); !known)
+            ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
+            syntax::abstract_declarator_suffixes(d, &suffixes);
+            if (Checked known = declarator_suffixes(suffixes); !known)
                 return known.failure();
             if (d.parameters_and_qualifiers()) {
                 /* [dcl.fct]/1 as a type-id, `int (int)`, or around another
                    abstract-declarator, `int (*)(int)`; with array
                    suffixes, refused */
-                if (d.size() != first + 1)
+                if (suffixes.size() != 1)
                     return context.not_yet(d, "dcl.fct",
                                            "an abstract declarator of a "
                                            "function and an array");
@@ -258,7 +245,8 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
                     return abstract_declarator(inner, function, true);
                 return function;
             }
-            auto array = array_suffixes(d, first, specified);
+            auto array = array_suffixes(
+                suffixes, syntax::declarator_id(SyntaxElement(d)), specified);
             if (!array)
                 return array.failure();
             if (inner)
@@ -270,7 +258,8 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
 
 /* [dcl.array]/1: "array of N T" (or /4, of unknown bound) */
 Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
-                                              SyntaxElement bound, Type element)
+                                              SyntaxElement bound, Type element,
+                                              SyntaxElement declared)
 {
     /* [dcl.array]/1: "T is called the array element type; this type shall
        not be a placeholder type, a reference type, a function type, an
@@ -288,16 +277,17 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
                                   "an array of arrays of unknown bound");
     if (!bound)
         return context.array_of(element, Optional<uint32_t>());
-    /* /1: N is "a converted constant expression of type std::size_t" whose
-       value is greater than zero ([expr.const]/10) */
+    /* [dcl.array]/1: N is "a converted constant expression of type
+       std::size_t ([expr.const])" whose value is greater than zero */
     ExpressionRules expressions(context);
     auto value = expressions.expression(bound);
     if (!value)
         return value.failure();
-    /* (int is the model's one integral type of a value: no conversion of
-       another type to std::size_t is analysed, nor a negative value,
-       which the model has no expression for) */
-    if (!value->type().is_int())
+    /* [expr.const]/10: of an integral type, converted by integral
+       promotions and conversions "other than narrowing conversions"
+       ([dcl.init.list]/7.4: a negative value to an unsigned type is one);
+       an enumeration's or a class's conversion is not in the model yet */
+    if (!value->type().is_integral())
         return context.not_yet(bound, "conv", "an array bound of this type");
     Expression prvalue = *value;
     if (!prvalue.is_prvalue())
@@ -307,9 +297,21 @@ Analysed<Type> DeclarationRules::array_suffix(SyntaxElement bracket,
     if (!constant)
         return constant.failure();
     if (!*constant)
-        return context.not_yet(bound, "ext:clang_vla",
-                               "a variable length array");
+        return variable_length_array(bound, prvalue, element, declared);
     uint64_t n = **constant;
+    /* (the model keeps a signed value sign-extended); [impl.clang]
+       "'a' declared as an array with a negative size", or of an abstract
+       declarator "array size is negative" */
+    if (context.is_signed(prvalue.type().fundamental_type()) &&
+        static_cast<int64_t>(n) < 0) {
+        if (!declared)
+            return context.ill_formed(bound, "dcl.array",
+                                      "array size is negative");
+        return context.ill_formed(bound, "dcl.array",
+                                  "'{}' declared as an array with a negative "
+                                  "size",
+                                  context.name(declared));
+    }
     if (n == 0)
         return context.not_yet(bound, "ext:gnu_zero_length_array",
                                "an array of no elements");
@@ -343,7 +345,8 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
     /* [dcl.ref]/5: "There shall be no references to references, ... and
        no pointers to references" (/6: but a reference a typedef-name
        denotes collapses) */
-    bool reference = !written[0].is(PreprocessingOpOrPunc::Star);
+    bool reference =
+        !syntax::ptr_operator_token(written).is(PreprocessingOpOrPunc::Star);
     if (operand.as_reference()) {
         if (!reference)
             return context.ill_formed(written, "dcl.ref",
@@ -361,11 +364,12 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
         if (operand.is_void())
             return context.ill_formed(written, "dcl.ref",
                                       "a reference to void");
-        return context.reference_to(
-            operand, written[0].is(PreprocessingOpOrPunc::Ampersand));
+        return context.reference_to(operand,
+                                    syntax::ptr_operator_token(written).is(
+                                        PreprocessingOpOrPunc::Ampersand));
     }
     Type pointee = operand;
-    OwnedArray<SyntaxElement> qualifiers;
+    ScratchFrame<SyntaxElement> qualifiers(context.scratch);
     syntax::ptr_operator_qualifiers(written, &qualifiers);
     CvQualifiers cv;
     for (SyntaxElement qualifier : qualifiers) {
@@ -407,23 +411,26 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     if (written.cv_qualifier_seq())
         return context.not_yet(written.cv_qualifier_seq(), "class.this",
                                "a cv-qualifier-seq");
-    if (written.noexcept_specifier())
-        return context.not_yet(written.noexcept_specifier(), "except.spec",
-                               "a noexcept-specifier");
-    /* (the ref-qualifier is a token after the parenthesis) */
-    if (!written.back().is(PreprocessingOpOrPunc::RightParenthesis))
-        return context.not_yet(written.back(), "class.mfct.non.static",
-                               "a ref-qualifier");
+    bool non_throwing = false;
+    if (written.noexcept_specifier()) {
+        auto specified = noexcept_specifier(written.noexcept_specifier());
+        if (!specified)
+            return specified.failure();
+        non_throwing = *specified;
+    }
+    if (SyntaxElement ref = syntax::ref_qualifier(written))
+        return context.not_yet(ref, "class.mfct.non.static", "a ref-qualifier");
     if (written.attribute_specifier_seq())
         return context.not_yet(written.attribute_specifier_seq(),
                                "dcl.attr.grammar", "an attribute");
-    OwnedArray<syntax::ParameterDeclaration> declarations;
+    ScratchFrame<syntax::ParameterDeclaration> declarations(context.scratch);
     bool variadic =
         syntax::parameter_declarations(SyntaxRef(written), &declarations);
     FunctionParameters list = context.parameters_start();
     list.variadic = variadic;
+    list.non_throwing = non_throwing;
     /* [basic.scope.param]: the parameters' names, one region */
-    OwnedArray<Name> names;
+    ScratchFrame<Name> names(context.scratch);
     for (syntax::ParameterDeclaration declaration : declarations) {
         if (Checked checked = parameter_declaration(declaration, list, names);
             !checked) {
@@ -468,7 +475,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
 Checked
 DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                         FunctionParameters &list,
-                                        OwnedArray<Name> &names)
+                                        ScratchFrame<Name> &names)
 {
     if (written.attribute_specifier_seq()) {
         return context.not_yet(written.attribute_specifier_seq(),
@@ -555,6 +562,33 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
        neither is analysed yet (refused above) */
     context.add_parameter(list, parameter);
     return done;
+}
+
+/* [ext:clang_vla] clang's and GCC's variable length array in C++: the
+   array of a variable whose bound is no constant expression, evaluated
+   where it is declared and converted to std::size_t, with clang's
+   "variable length arrays in C++ are a Clang extension" and the notes of
+   why the bound is no constant (as the old analysis: of a variable's
+   declarator at namespace or block scope, one dimension; the
+   declaration then rejects it where clang does) */
+Analysed<Type> DeclarationRules::variable_length_array(SyntaxElement bound,
+                                                       Expression prvalue,
+                                                       Type element,
+                                                       SyntaxElement declared)
+{
+    ScopeKind scope = context.scope().kind();
+    auto inner = element.as_array();
+    if (!declared || (inner && inner->is_variable()) ||
+        (scope != ScopeKind::Namespace && scope != ScopeKind::Block))
+        return context.not_yet(bound, "ext:clang_vla",
+                               "a variable length array here");
+    context.warning(context.location(bound), "vla-cxx-extension",
+                    "variable length arrays in C++ are a Clang extension");
+    InitializationRules(context).explain_not_constant(prvalue, prvalue.type());
+    /* the bound as std::size_t */
+    Expression size =
+        ConversionRules(context).integral(prvalue, context.size_type());
+    return context.variable_array_of(element, size);
 }
 
 } // namespace cplusplus::sema2

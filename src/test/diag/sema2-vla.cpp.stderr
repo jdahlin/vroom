@@ -1,0 +1,21 @@
+sema2-vla.cpp:5:16: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-vla.cpp:5:16: note: read of non-const variable 'n' is not allowed in a constant expression
+sema2-vla.cpp:4:5: note: declared here
+sema2-vla.cpp:5:5: error: variable length array declaration not allowed at file scope [ext:clang_vla]
+sema2-vla.cpp:8:11: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-vla.cpp:8:11: note: function parameter 'm' with unknown value cannot be used in a constant expression
+sema2-vla.cpp:6:19: note: declared here
+sema2-vla.cpp:9:11: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-vla.cpp:9:11: note: function parameter 'm' with unknown value cannot be used in a constant expression
+sema2-vla.cpp:6:19: note: declared here
+sema2-vla.cpp:14:18: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-vla.cpp:14:18: note: function parameter 'm' with unknown value cannot be used in a constant expression
+sema2-vla.cpp:12:22: note: declared here
+sema2-vla.cpp:14:16: error: variable length array declaration cannot have 'static' storage duration [ext:clang_vla]
+sema2-vla.cpp:19:11: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-vla.cpp:19:11: note: function parameter 'm' with unknown value cannot be used in a constant expression
+sema2-vla.cpp:17:21: note: declared here
+sema2-vla.cpp:19:11: error: variable-sized object may not be initialized [ext:clang_vla]
+sema2-vla.cpp:24:11: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+sema2-vla.cpp:24:11: note: read of non-const variable 'n' is not allowed in a constant expression
+sema2-vla.cpp:4:5: note: declared here

@@ -2,6 +2,7 @@
  * expression.cpp: [expr.pre] the expressions by their form.
  */
 #include "expressions.h"
+#include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 
 namespace cplusplus::sema2
@@ -17,9 +18,18 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
             return context.not_yet(e, "expr.pre", "this expression");
         },
         /* [expr.prim] */
+        /* [expr.prim.paren]/1: "A parenthesized expression (E) is a
+           primary expression whose type, value, and value category are
+           identical to those of E." */
         [&](ParenthesizedOrThis e) -> Result {
+            if (auto inner = e.parenthesized()) {
+                auto analysed = expression(inner.expression());
+                if (analysed)
+                    context.parenthesized(*analysed);
+                return analysed;
+            }
             return context.not_yet(e, "expr.prim.paren",
-                                   "a parenthesized expression");
+                                   "a statement expression");
         },
         [&](QualifiedId e) -> Result {
             return context.not_yet(e, "expr.prim.id.qual", "a qualified-id");
@@ -56,9 +66,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         /* [expr.compound] */
         [&](PostfixOperation e) -> Result { return postfix_operation(e); },
         [&](UnaryOperation e) -> Result { return unary_operation(e); },
-        [&](NoexceptExpression e) -> Result {
-            return context.not_yet(e, "expr.unary.noexcept", "noexcept");
-        },
+        [&](NoexceptExpression e) -> Result { return noexcept_expression(e); },
         [&](AwaitExpression e) -> Result {
             return context.not_yet(e, "expr.await", "co_await");
         },
@@ -68,40 +76,24 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](DeleteExpression e) -> Result {
             return context.not_yet(e, "expr.delete", "a delete-expression");
         },
-        [&](CastNotation e) -> Result {
-            return context.not_yet(e, "expr.cast", "a cast");
-        },
+        [&](CastNotation e) -> Result { return cast_notation(e); },
         [&](PointerToMemberOperation e) -> Result {
             return context.not_yet(e, "expr.mptr.oper",
                                    "a pointer-to-member operator");
         },
         [&](MultiplicativeOperation e) -> Result {
-            return context.not_yet(e, "expr.mul", "a multiplicative operator");
+            return binary_operation(e);
         },
-        [&](AdditiveOperation e) -> Result {
-            return context.not_yet(e, "expr.add", "an additive operator");
-        },
-        [&](ShiftOperation e) -> Result {
-            return context.not_yet(e, "expr.shift", "a shift operator");
-        },
+        [&](AdditiveOperation e) -> Result { return binary_operation(e); },
+        [&](ShiftOperation e) -> Result { return binary_operation(e); },
         [&](ThreeWayComparison e) -> Result {
             return context.not_yet(e, "expr.spaceship", "<=>");
         },
-        [&](RelationalOperation e) -> Result {
-            return context.not_yet(e, "expr.rel", "a relational operator");
-        },
-        [&](EqualityOperation e) -> Result {
-            return context.not_yet(e, "expr.eq", "an equality operator");
-        },
-        [&](AndOperation e) -> Result {
-            return context.not_yet(e, "expr.bit.and", "&");
-        },
-        [&](ExclusiveOrOperation e) -> Result {
-            return context.not_yet(e, "expr.xor", "^");
-        },
-        [&](InclusiveOrOperation e) -> Result {
-            return context.not_yet(e, "expr.or", "|");
-        },
+        [&](RelationalOperation e) -> Result { return binary_operation(e); },
+        [&](EqualityOperation e) -> Result { return binary_operation(e); },
+        [&](AndOperation e) -> Result { return binary_operation(e); },
+        [&](ExclusiveOrOperation e) -> Result { return binary_operation(e); },
+        [&](InclusiveOrOperation e) -> Result { return binary_operation(e); },
         [&](LogicalAndOperation e) -> Result {
             return context.not_yet(e, "expr.log.and", "&&");
         },
@@ -117,9 +109,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](ThrowExpression e) -> Result {
             return context.not_yet(e, "expr.throw", "a throw-expression");
         },
-        [&](Assignment e) -> Result {
-            return context.not_yet(e, "expr.ass", "an assignment");
-        },
+        [&](Assignment e) -> Result { return assignment(e); },
         [&](CommaExpression e) -> Result {
             return context.not_yet(e, "expr.comma", "a comma operator");
         },
@@ -141,9 +131,7 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
         [&](GnuVaArgExpression e) -> Result {
             return context.not_yet(e, "ext:gnu_va_arg", "__builtin_va_arg");
         },
-        [&](ClangTypeTraitExpression e) -> Result {
-            return context.not_yet(e, "ext:clang_type_traits", "a type trait");
-        },
+        [&](ClangTypeTraitExpression e) -> Result { return type_trait(e); },
         [&](ClangBitCastExpression e) -> Result {
             return context.not_yet(e, "ext:clang_bit_cast",
                                    "__builtin_bit_cast");
@@ -181,8 +169,7 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
         return context.not_yet(identifier, "lex.name",
                                "a builtin of the implementation");
     if (!found)
-        return context.ill_formed(identifier, "basic.lookup.unqual",
-                                  "a name that is not declared");
+        return undeclared(identifier, name);
     auto variable = found->as_variable();
     if (variable)
         return context.name_expression(context.location(identifier), *variable);
@@ -201,15 +188,30 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     return context.function_name(context.location(identifier), *function);
 }
 
+/* clang: "use of undeclared identifier 'x'" */
+Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
+{
+    return context.ill_formed(identifier, "basic.lookup.unqual",
+                              "use of undeclared identifier '{}'", name);
+}
+
 /* [expr.unary.op]: the unary * and & (the other unary operators come
    later) */
 Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
 {
-    SyntaxElement op = written[0];
+    SyntaxElement op = syntax::unary_operator(written);
     bool star = op.is(PreprocessingOpOrPunc::Star);
+    if (op.is(PreprocessingOpOrPunc::Plus))
+        return arithmetic_unary(written, UnaryOperator::Plus);
+    if (op.is(PreprocessingOpOrPunc::Minus))
+        return arithmetic_unary(written, UnaryOperator::Minus);
+    if (op.is(PreprocessingOpOrPunc::Exclamation))
+        return arithmetic_unary(written, UnaryOperator::Not);
+    if (op.is(PreprocessingOpOrPunc::Tilde))
+        return arithmetic_unary(written, UnaryOperator::Complement);
     if (!star && !op.is(PreprocessingOpOrPunc::Ampersand))
         return context.not_yet(written, "expr.unary", "a unary-expression");
-    auto operand = expression(written[1]);
+    auto operand = expression(syntax::unary_operand(written));
     if (!operand)
         return operand.failure();
     Location at = context.location(written);
@@ -223,7 +225,8 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
            some type T.  The result is a prvalue ... of type 'pointer to
            T'" */
         if (operand->category() != ValueCategory::Lvalue)
-            return context.ill_formed(written[1], "expr.unary.op",
+            return context.ill_formed(syntax::unary_operand(written),
+                                      "expr.unary.op",
                                       "the address of an rvalue");
         return context.address_of(at, *operand,
                                   context.pointer_to(operand->type()));
@@ -238,13 +241,77 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return pointer.failure();
     auto type = pointer->type().as_pointer();
     if (!type)
-        return context.ill_formed(written[1], "expr.unary.op",
+        return context.ill_formed(syntax::unary_operand(written),
+                                  "expr.unary.op",
                                   "indirection through an operand that is "
                                   "not a pointer");
     if (type->pointee().is_void())
-        return context.ill_formed(written[1], "expr.unary.op",
+        return context.ill_formed(syntax::unary_operand(written),
+                                  "expr.unary.op",
                                   "indirection through a pointer to void");
     return context.indirection(at, *pointer, type->pointee());
+}
+
+/* [expr.unary.op]/7-/10: the unary +, -, ! and ~ */
+Analysed<Expression> ExpressionRules::arithmetic_unary(UnaryOperation written,
+                                                       UnaryOperator op)
+{
+    auto operand = expression(syntax::unary_operand(written));
+    if (!operand)
+        return operand.failure();
+    if (operand->type().as_class())
+        return context.not_yet(written, "over.match.oper",
+                               "an operator on an operand of class type");
+    InitializationRules initialization(context);
+    auto value = initialization.pointer_value(*operand);
+    if (!value)
+        return value.failure();
+    Location at = context.location(syntax::unary_operator(written));
+    Type type = value->type().unqualified();
+    ConversionRules conversions(context);
+    /* /9: "The operand of the logical negation operator ! is contextually
+       converted to bool ([conv]); its value is true if the converted
+       operand is false and false otherwise.  The type of the result is
+       bool." */
+    if (op == UnaryOperator::Not) {
+        Type boolean = Type::fundamental(FundamentalType::Bool);
+        auto converted = conversions.arithmetic(*value, boolean);
+        if (!converted)
+            return converted.failure();
+        if (!*converted)
+            return invalid_argument(written, *operand);
+        return context.unary(at, op, **converted, boolean);
+    }
+    /* /7: "The operand of the unary + operator shall have arithmetic,
+       unscoped enumeration, or pointer type and the result is the value of
+       the argument." */
+    if (op == UnaryOperator::Plus && type.as_pointer())
+        return *value;
+    /* /8: "The operand of the unary - operator shall have arithmetic or
+       unscoped enumeration type"; /10: "The operand of ~ shall have
+       integral or unscoped enumeration type" */
+    if (type.is_floating_point() && op != UnaryOperator::Complement) {
+        if (auto unmodelled = unmodelled_floating(type.fundamental_type()))
+            return context.not_yet(written, "expr.unary.op",
+                                   unmodelled->operation);
+        return context.unary(at, op, *value, type);
+    }
+    if (!type.is_integral())
+        return invalid_argument(written, *operand);
+    /* "Integral promotion is performed on integral or enumeration operands.
+       ... The type of the result is the type of the promoted operand." */
+    FundamentalType promoted = conversions.promoted(type.fundamental_type());
+    return context.unary(at, op, conversions.integral(*value, promoted),
+                         Type::fundamental(promoted));
+}
+
+/* clang: "invalid argument type 'T' to unary expression" */
+Failed ExpressionRules::invalid_argument(UnaryOperation written,
+                                         Expression operand)
+{
+    return context.ill_formed(syntax::unary_operator(written), "expr.unary.op",
+                              "invalid argument type '{}' to unary expression",
+                              operand.type());
 }
 
 Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
@@ -259,7 +326,10 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
     case StandardKeyword::Nullptr:
         return context.prvalue_literal(
             context.location(token),
-            Type::fundamental(FundamentalType::StdNullptrT), 0);
+            Type::fundamental(FundamentalType::StdNullptrT), 0,
+            LiteralCategory::Pointer);
+    case StandardKeyword::True:
+    case StandardKeyword::False:
     case StandardKeyword::None:
         return literal(token);
     default:

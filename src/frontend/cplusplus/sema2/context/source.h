@@ -9,12 +9,39 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../model/expression.h"
+#include "common/int128.h"
 #include "../model/name.h"
 #include "../model/type.h"
 #include "frontend/cplusplus/syntax.h"
 
 namespace cplusplus::sema2
 {
+
+/* why a binary operation of two constants has no value */
+enum class OperationFault : uint8_t {
+    None,
+    DivisionByZero,     /* [expr.mul]/4: "If the second operand of / or %
+                           is zero the behavior is undefined" */
+    Overflow,           /* [expr.pre]/4 */
+    ShiftCountNegative, /* [expr.shift]/1: "The behavior is undefined if
+                           the right operand is negative, or greater than or
+                           equal to the width of the promoted left operand" */
+    ShiftCountTooLarge,
+    NotModelled, /* an operand wider than the model's 64 bits */
+    OutOfRange,  /* [conv.fpint]/1: "The behavior is undefined if the
+                    truncated value cannot be represented in the
+                    destination type" */
+    NotANumber,  /* [expr.pre]/4: a floating-point result "not
+                    mathematically defined" (clang: a NaN) */
+};
+
+struct OperationValue {
+    uint64_t value;
+    OperationFault fault;
+    /* an Overflow's mathematical value */
+    common::Int128 exact;
+};
 
 class SourceReader
 {
@@ -33,6 +60,8 @@ class SourceReader
     Name name(SyntaxElement identifier);
     /* the name's identifier as written, NUL terminated, and its length */
     const char *spelling(Name name, size_t *length) const;
+    /* a token as written, into `out`; its length */
+    size_t spelling(SyntaxElement token, common::Buffer *out) const;
     /* the identifier is spelled `text` */
     bool spells(SyntaxElement identifier, const char *text);
     /* [lex.name]/3: the name is reserved to the implementation: it has a
@@ -44,6 +73,46 @@ class SourceReader
     LiteralKind literal_kind(SyntaxElement literal);
     Type integer_literal_type(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);
+    /* [lex.fcon]/1: a float or double literal's value, as the model keeps
+       a floating-point value: the bits of a double holding it (a float's
+       is exactly a double's); none for a long double literal or one the
+       lexer could not evaluate */
+    Optional<uint64_t> floating_literal_value(SyntaxElement literal);
+    /* [conv.prom], [conv.integral], [conv.bool], [conv.fpprom],
+       [conv.double], [conv.fpint]: the value of the arithmetic type `to`
+       of `value`, a value of the model of `from` (float and double, no
+       long double); a value the destination cannot represent is
+       OutOfRange */
+    OperationValue converted_value(uint64_t value, FundamentalType from,
+                                   FundamentalType to) const;
+    /* [basic.fundamental]/1-/3: the target's width in bits of an integral
+       type, and whether it is signed ([impl.defined]: char's signedness,
+       wchar_t's and long's widths) */
+    unsigned width(FundamentalType type) const;
+    bool is_signed(FundamentalType type) const;
+    /* [support.types.layout]/3: "The type size_t is an
+       implementation-defined unsigned integer type": unsigned long, or
+       unsigned long long where long is narrower than 64 bits (Windows) */
+    FundamentalType size_type() const;
+    /* [conv.integral]/3: "Otherwise, the result is the unique value of the
+       destination type that is congruent to the source integer modulo 2^N,
+       where N is the width of the destination type"; [conv.bool]/1: zero
+       is false, any other value true.  A value of the model is kept in 64
+       bits, sign-extended for a signed type */
+    uint64_t integral_value(uint64_t value, FundamentalType to) const;
+    /* [expr.mul] to [expr.or]: `left` op `right`, values of the model of
+       the operands' types (the common type, [expr.arith.conv]; a shift's
+       right operand has its own); a comparison's is 0 or 1.  Where the
+       result is not "mathematically defined or not in the range of
+       representable values for its type" ([expr.pre]/4) the fault says
+       why, and `value` holds the wrapped result */
+    OperationValue binary_value(BinaryOperator op, uint64_t left,
+                                FundamentalType left_type, uint64_t right,
+                                FundamentalType right_type) const;
+    /* [expr.unary.op]/7-/10: op `operand`, a value of the model of the
+       promoted type `type` (bool for !) */
+    OperationValue unary_value(UnaryOperator op, uint64_t operand,
+                               FundamentalType type) const;
 
   private:
     TokenStream &tokens;

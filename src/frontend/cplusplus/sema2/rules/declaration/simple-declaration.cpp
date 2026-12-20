@@ -45,7 +45,7 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     }
     /* [dcl.decl]/3: "Each init-declarator in a declaration is analyzed
        separately as if it was in a declaration by itself." */
-    OwnedArray<SyntaxElement> declarators;
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
     syntax::init_declarators(list, &declarators);
     /* (each declarator is analysed, after a failure too: its
        diagnostics are its own; the first failure is the declaration's) */
@@ -114,6 +114,23 @@ Checked DeclarationRules::alias_declaration(syntax::AliasDeclaration written)
         aliased = *made;
     }
     return declare_typedef_name(written.identifier(), aliased);
+}
+
+/* [basic.def]/5, in clang's words: an array of unknown bound, or the
+   incomplete type an array is of */
+Failed DeclarationRules::incomplete_variable(SyntaxElement id, Type type)
+{
+    Type incomplete = type;
+    while (auto array = incomplete.as_array()) {
+        if (!array->has_bound() && !array->is_variable())
+            return context.ill_formed(id, "dcl.array",
+                                      "definition of variable with array "
+                                      "type needs an explicit size or an "
+                                      "initializer");
+        incomplete = array->element();
+    }
+    return context.ill_formed(id, "basic.def",
+                              "variable has incomplete type '{}'", incomplete);
 }
 
 Checked DeclarationRules::declare_typedef_name(SyntaxElement id, Type type)
@@ -288,6 +305,12 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
             return context.ill_formed(id, "dcl.constexpr",
                                       "a redeclaration that differs in "
                                       "constexpr or consteval");
+        /* [dcl.fct]/8: "the exception specification ... are part of the
+           function type"; [basic.link]/11: "the types specified by all
+           declarations referring to a given variable or function shall be
+           identical" */
+        if (function->parameters().non_throwing() != parameters.non_throwing())
+            return exception_specification_mismatch(id, *function);
         /* [dcl.stc]/6: "each declaration declaring ... the same
            overloading of a function name shall imply the same linkage"
            (one without static keeps the earlier's: [basic.link]/3.1) */
@@ -302,6 +325,26 @@ DeclarationRules::function_declaration(const DeclaratorMeaning &meaning,
     return context.declare_function(context.location(id), name, returns,
                                     meaning.parameters, is_main,
                                     constexpr_.kind, static_);
+}
+
+/* clang's messages of a redeclaration whose exception specification is
+   not the earlier one's */
+Failed DeclarationRules::exception_specification_mismatch(SyntaxElement id,
+                                                          Function earlier)
+{
+    Failed failed = Failed();
+    if (earlier.parameters().non_throwing())
+        failed = context.ill_formed(
+            id, "except.spec",
+            "'{}' is missing exception specification 'noexcept'",
+            earlier.name());
+    else
+        failed = context.ill_formed(id, "except.spec",
+                                    "exception specification in declaration "
+                                    "does not match previous {}",
+                                    "declaration");
+    context.note(earlier.where(), "previous declaration is here");
+    return failed;
 }
 
 Checked DeclarationRules::constexpr_variable(SyntaxElement id,
@@ -331,7 +374,12 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
 {
     ConstexprSpecifier constexpr_ = specifiers.constexpr_;
     bool static_ = specifiers.storage.kind == StorageClass::Static;
-    bool extern_ = specifiers.storage.kind == StorageClass::Extern;
+    /* [dcl.link]/8: "A declaration directly contained in a
+       linkage-specification is treated as if it contains the extern
+       specifier" */
+    bool extern_ = specifiers.storage.kind == StorageClass::Extern ||
+                   (context.linkage_directly() &&
+                    context.scope().kind() == ScopeKind::Namespace);
     bool block = context.scope().is_block();
     /* [basic.link]/6: a block-scope extern declaration names a member of
        the innermost enclosing namespace */
@@ -344,6 +392,27 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     if (main.names(id))
         return context.ill_formed(id, "basic.start.main",
                                   "a variable named 'main' at global scope");
+    /* [ext:clang_vla] a variable length array is an automatic
+       variable's, never initialized: clang's errors */
+    if (auto array = type.as_array(); array && array->is_variable()) {
+        if (!block)
+            return context.ill_formed(id, "ext:clang_vla",
+                                      "variable length array declaration not "
+                                      "allowed at file scope");
+        if (static_)
+            return context.ill_formed(id, "ext:clang_vla",
+                                      "variable length array declaration "
+                                      "cannot have 'static' storage duration");
+        if (constexpr_.kind != ConstexprKind::None)
+            return context.not_yet(id, "ext:clang_vla",
+                                   "a constexpr variable length array");
+        if (initializer)
+            return context.ill_formed(
+                context.expression(array->variable_bound()).where(),
+                "ext:clang_vla",
+                "variable-sized object may not be "
+                "initialized");
+    }
     /* [dcl.array]/3: "the bound ... can also be omitted ... if the
        declaration is preceded by a declaration of the same entity that
        specifies the bound ... the omitted bound is taken to be the same
@@ -358,8 +427,7 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
     /* (an array's bound may come from its initializer, [dcl.array]/7:
        the initialization decides) */
     if (defines && !type.is_complete() && !(initializer && type.as_array()))
-        return context.ill_formed(id, "basic.def",
-                                  "a variable of an incomplete type");
+        return incomplete_variable(id, type);
     /* [dcl.ref]/5: "The declaration of a reference shall contain an
        initializer ... except when the declaration contains an explicit
        extern specifier" (a member or a parameter is not declared here) */
@@ -443,7 +511,9 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
        object is default-initialized." */
     if (!initializer)
         return *defined;
-    InitializationRules initialization(context);
+    InitializationRules initialization(
+        context, {.kind = InitializedEntity::Kind::Variable, .written = id});
+    uint32_t binaries = context.binary_count();
     auto value = initialization.initialize(type, initializer);
     if (!value)
         return value.failure();
@@ -454,13 +524,25 @@ DeclarationRules::variable_definition(SyntaxElement id, Type type,
         if (!constant)
             return constant.failure();
         if (!*constant)
-            return context.ill_formed(id, "dcl.constexpr",
-                                      "a constexpr variable initialized by an "
-                                      "expression that is not a constant "
-                                      "expression");
+            return not_constant(id, initialization, *value, defined->type());
+    } else if (context.binary_count() != binaries) {
+        initialization.check_full_expression(*value);
     }
     context.initialize_variable(*defined, *value);
     return *defined;
+}
+
+/* [dcl.constexpr]/10: clang's error, and its note of why */
+Failed DeclarationRules::not_constant(SyntaxElement id,
+                                      InitializationRules &initialization,
+                                      Expression value, Type declared)
+{
+    Failed failed = context.ill_formed(
+        id, "dcl.constexpr",
+        "constexpr variable '{}' must be initialized by a constant expression",
+        context.name(id));
+    initialization.explain_not_constant(value, declared);
+    return failed;
 }
 
 /* [dcl.array]/3: `type`, a namespace-scope array, or the earlier

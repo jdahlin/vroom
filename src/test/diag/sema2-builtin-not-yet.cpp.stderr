@@ -1,3 +1,3 @@
 sema2-builtin-not-yet.cpp:5:23: error: -fsema2 does not analyse a builtin of the implementation yet [lex.name]
 sema2-builtin-not-yet.cpp:6:25: error: -fsema2 does not analyse a builtin of the implementation yet [lex.name]
-sema2-builtin-not-yet.cpp:7:27: error: a name that is not declared [basic.lookup.unqual]
+sema2-builtin-not-yet.cpp:7:27: error: use of undeclared identifier 'plain' [basic.lookup.unqual]

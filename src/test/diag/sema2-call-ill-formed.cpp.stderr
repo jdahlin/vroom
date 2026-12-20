@@ -1,4 +1,6 @@
 sema2-call-ill-formed.cpp:8:12: error: no matching function for the call [over.match.viable]
-sema2-call-ill-formed.cpp:12:12: error: a name that is not declared [basic.lookup.unqual]
+sema2-call-ill-formed.cpp:12:12: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
 sema2-call-ill-formed.cpp:16:12: error: a return statement with an operand of type void in a function that does not return void [stmt.return]
-sema2-call-ill-formed.cpp:18:15: error: a constexpr variable initialized by an expression that is not a constant expression [dcl.constexpr]
+sema2-call-ill-formed.cpp:18:15: error: constexpr variable 'k' must be initialized by a constant expression [dcl.constexpr]
+sema2-call-ill-formed.cpp:18:19: note: non-constexpr function 'f' cannot be used in a constant expression
+sema2-call-ill-formed.cpp:4:5: note: declared here

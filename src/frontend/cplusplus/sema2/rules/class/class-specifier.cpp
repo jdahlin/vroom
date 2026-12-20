@@ -50,15 +50,16 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
                                "an unnamed class or a class-head-name with "
                                "a nested-name-specifier");
     }
-    auto key = class_key(head[0]);
+    auto key = class_key(syntax::class_key(head));
     if (!key) {
         return context.not_yet(head, "class.pre", "this class-head");
     }
-    auto defined = class_named(head[0], head.identifier(), *key, true);
+    auto defined =
+        class_named(syntax::class_key(head), head.identifier(), *key, true);
     if (!defined)
         return defined.failure();
     EnteredScope body(context, defined->members());
-    OwnedArray<MemberFunctionBody> bodies;
+    ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     if (written.member_specification())
         member_specification(written.member_specification(), &bodies);
     /* [class.mem]/7: "A class is considered a completely-defined object
@@ -68,7 +69,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
        once the class is complete */
     /* (a recovery point: a body that fails is reported, and the next is
        analysed; the class stays defined) */
-    for (const MemberFunctionBody &deferred : bodies) {
+    for (MemberFunctionBody deferred : bodies) {
         if (!parameters_complete(deferred.function))
             continue;
         (void)function_body(syntax::FunctionBody(deferred.body),
@@ -90,7 +91,7 @@ Analysed<Class>
 DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                                    bool declaration_alone)
 {
-    auto key = class_key(written[0]);
+    auto key = class_key(syntax::class_key(written));
     if (!key || written.attribute_specifier_seq() ||
         written.nested_name_specifier() || written.simple_template_id() ||
         !written.identifier())
@@ -107,13 +108,15 @@ DeclarationRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
             if (auto named = found->as_class()) {
                 if ((*key == ClassKey::Union) !=
                     (named->key() == ClassKey::Union))
-                    return context.ill_formed(written[0], "dcl.type.elab",
+                    return context.ill_formed(syntax::class_key(written),
+                                              "dcl.type.elab",
                                               "a class-key that does not "
                                               "agree with the class's "
                                               "declaration");
                 return *named;
             }
-    return class_named(written[0], written.identifier(), *key, false);
+    return class_named(syntax::class_key(written), written.identifier(), *key,
+                       false);
 }
 
 Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
@@ -171,25 +174,60 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
  *         access-specifier ':' member-specification_opt
  *
  * (the parse gives a member function's function-definition in place of
- * its member-declaration; access is not checked yet)
+ * its member-declaration; access is not checked yet, but recorded of the
+ * data members, for the properties of [class.prop])
  */
 void DeclarationRules::member_specification(
-    syntax::MemberSpecification written, OwnedArray<MemberFunctionBody> *bodies)
+    syntax::MemberSpecification written,
+    ScratchFrame<MemberFunctionBody> *bodies)
 {
-    for (SyntaxElement e : written.elements()) {
+    Class defined = *context.scope().owner()->as_class();
+    /* [class.access]/2: "Members of a class defined with the keyword class
+       are private by default.  Members of a class defined with the
+       keywords struct or union are public by default." */
+    MemberAccess access = MemberAccess::Public;
+    if (defined.key() == ClassKey::Class)
+        access = MemberAccess::Private;
+    for (SyntaxElement e : syntax::member_specification_items(written)) {
         /* (an access-specifier and its colon) */
-        if (e.is_token())
+        if (e.is_token()) {
+            switch (e.keyword()) {
+            case StandardKeyword::Public:
+                access = MemberAccess::Public;
+                break;
+            case StandardKeyword::Protected:
+                access = MemberAccess::Protected;
+                break;
+            case StandardKeyword::Private:
+                access = MemberAccess::Private;
+                break;
+            default:
+                break;
+            }
             continue;
+        }
+        Optional<Declaration> before = context.scope().last();
         MemberDeclaration(e).visit(Overloaded{
             [&](MemberDeclaration d) {
                 context.not_yet(d, syntax_kind_subclause(d.kind()),
                                 syntax_kind_name(d.kind()));
             },
             [&](MemberSimpleDeclaration d) { member_declaration(d); },
+            /* [dcl.pre]/7: "An empty-declaration has no effect." */
+            [&](EmptyDeclaration) {},
+            [&](StaticAssertDeclaration d) {
+                (void)static_assert_declaration(d);
+            },
+            /* [class.mem]/3: a member alias-declaration declares a member
+               typedef-name */
+            [&](AliasDeclaration d) { (void)alias_declaration(d); },
             [&](FunctionDefinition d) {
                 member_function_definition(d, bodies);
             },
         });
+        for (Declaration member : context.scope().members_after(before))
+            if (member.kind() == DeclarationKind::DataMember)
+                context.data_member_accessed(defined, access);
     }
 }
 
@@ -215,7 +253,7 @@ void DeclarationRules::member_declaration(
     }
     /* (a declarator that is an identifier alone is a token of the
        declaration) */
-    OwnedArray<SyntaxElement> declarators;
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
     if (MemberDeclaratorList list = written.member_declarator_list())
         list.visit(Overloaded{
             [&](MemberDeclaratorList one) { declarators.append(one); },
@@ -290,7 +328,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
 /* [class.mfct]/1: "A member function may be defined in its class
    definition, in which case it is an inline member function" */
 void DeclarationRules::member_function_definition(
-    syntax::FunctionDefinition written, OwnedArray<MemberFunctionBody> *bodies)
+    syntax::FunctionDefinition written,
+    ScratchFrame<MemberFunctionBody> *bodies)
 {
     if (written.attribute_specifier_seq() || written.virt_specifier_seq() ||
         written.requires_clause()) {

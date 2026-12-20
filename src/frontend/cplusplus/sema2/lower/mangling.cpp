@@ -19,6 +19,9 @@ namespace cplusplus::sema2
  */
 bool Mangler::is_exempt(Declaration entity) const
 {
+    /* [dcl.link]/1: C language linkage, of external linkage */
+    if (entity.has_c_language_linkage() && !entity.has_internal_linkage())
+        return true;
     if (auto function = entity.as_function())
         return function->is_main();
     return entity.scope().is_global() && !entity.has_internal_linkage();
@@ -307,12 +310,22 @@ static itanium::Builtin builtin(FundamentalType which)
         return itanium::Builtin::LongLongInt;
     case FundamentalType::UnsignedLongLongInt:
         return itanium::Builtin::UnsignedLongLongInt;
+    /* [ext:gnu_int128] */
+    case FundamentalType::Int128:
+        return itanium::Builtin::Int128;
+    case FundamentalType::UnsignedInt128:
+        return itanium::Builtin::UnsignedInt128;
     case FundamentalType::Float:
         return itanium::Builtin::Float;
     case FundamentalType::Double:
         return itanium::Builtin::Double;
     case FundamentalType::LongDouble:
         return itanium::Builtin::LongDouble;
+    /* [ext:clang_float16]: DF16_ (Itanium's DF <number> _) and DF16b */
+    case FundamentalType::Float16:
+        return itanium::Builtin::Float16;
+    case FundamentalType::Bfloat16:
+        return itanium::Builtin::Bfloat16;
     case FundamentalType::Char32T:
         return itanium::Builtin::Char32T;
     case FundamentalType::Char16T:
@@ -420,16 +433,19 @@ void Mangler::compound_type(Type written)
  * [abi:mangle.function-type]:
  *
  *     <function-type> ::= [<CV-qualifiers>] [<exception-spec>] [Dx] F [Y] <bare-function-type> [<ref-qualifier>] E
+ *     <exception-spec> ::= Do
  *
  * "the return type ... is the first <type> of the <bare-function-type>"
- * of a function type; no parameters is v, the ellipsis z
+ * of a function type; no parameters is v, the ellipsis z; Do a
+ * non-throwing exception specification
  */
 void Mangler::function_type(FunctionType function)
 {
+    if (function.is_noexcept())
+        writer.write(itanium::Terminal::DoNonThrowing);
     writer.write(itanium::Terminal::FFunctionType);
     type(function.return_type());
-    OwnedArray<Type> parameters;
-    function.parameter_types(&parameters);
+    FunctionType::ParameterTypes parameters = function.parameter_types();
     if (parameters.empty() && !function.is_variadic())
         writer.write(itanium::Builtin::Void);
     for (Type parameter : parameters)

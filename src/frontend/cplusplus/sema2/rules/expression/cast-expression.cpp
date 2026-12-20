@@ -1,0 +1,209 @@
+/*
+ * cast-expression.cpp: [expr.cast] Explicit type conversion (cast
+ * notation), [expr.type.conv] (functional notation) and the named casts
+ * of [expr.static.cast], [expr.reinterpret.cast], [expr.const.cast] and
+ * [expr.dynamic.cast]: the old analysis's explicit_conversion
+ * (sema/expression/cast-expression.cpp), its branches in its order; one
+ * whose types sema2 has no model of yet is refused where it stands.
+ *
+ *     cast-expression:
+ *         unary-expression
+ *         ( type-id ) cast-expression
+ */
+#include "expressions.h"
+#include "../conversion/standard-conversions.h"
+#include "../declaration/declarations.h"
+#include "../initialization/initialization.h"
+
+namespace cplusplus::sema2
+{
+
+/* the rule a conversion none of the casts in `kinds` performs breaks, in
+   clang's words: a named cast's "No other conversion" sentence
+   ([expr.static.cast]/5, [expr.reinterpret.cast]/1) */
+Failed ExpressionRules::no_cast(SyntaxElement at, WrittenCast kinds,
+                                Expression operand, Type to)
+{
+    if (kinds == WrittenCast::Static)
+        return context.ill_formed(at, "expr.static.cast",
+                                  "static_cast from '{}' to '{}' is not "
+                                  "allowed",
+                                  operand.type(), to);
+    if (kinds == WrittenCast::Reinterpret)
+        return context.ill_formed(at, "expr.reinterpret.cast",
+                                  "reinterpret_cast from '{}' to '{}' is not "
+                                  "allowed",
+                                  operand.type(), to);
+    return context.ill_formed(at, "expr.cast",
+                              "cannot cast from type '{}' to '{}'",
+                              operand.type(), to);
+}
+
+/* [expr.cast]/4: "The conversions performed by" a static_cast or a
+   reinterpret_cast (each alone, or followed by a const_cast) "can be
+   performed using the cast notation"; `kinds` says which a cast may
+   perform */
+Analysed<Expression> ExpressionRules::explicit_conversion(SyntaxElement at,
+                                                          Type to,
+                                                          Expression operand,
+                                                          WrittenCast kinds)
+{
+    bool by_static = kinds != WrittenCast::Reinterpret;
+    /* (the cast notation and the functional one may perform either) */
+    if (to.as_reference())
+        return context.not_yet(at, "expr.static.cast",
+                               "a cast to a reference type");
+    /* [expr.static.cast]/6: "Any expression can be explicitly converted
+       to type cv void, in which case it becomes a discarded-value
+       expression." */
+    if (to.is_void()) {
+        if (!by_static)
+            return no_cast(at, kinds, operand, to);
+        return context.cast(context.location(at), operand, to.unqualified(),
+                            ConversionKind::ToVoid, kinds);
+    }
+    /* [expr.static.cast]/4 Note 2: an array is direct-initialized from
+       the operand ([dcl.init.aggr]) */
+    if (to.as_array() || to.as_function_type())
+        return context.not_yet(at, "expr.static.cast",
+                               "a cast to an array or function type");
+    if (to.as_class() || operand.type().as_class())
+        return context.not_yet(at, "expr.static.cast",
+                               "a cast to or from a class type");
+    InitializationRules initialization(context);
+    auto value = initialization.pointer_value(operand);
+    if (!value)
+        return value.failure();
+    Type from = value->type().unqualified();
+    Type result = to.unqualified();
+    /* [expr.reinterpret.cast]/2: "An expression of integral,
+       enumeration, pointer, or pointer-to-member type can be explicitly
+       converted to its own type; such a cast yields the value of its
+       operand." */
+    if (kinds == WrittenCast::Reinterpret && from == result &&
+        (from.is_integral() || from.as_pointer()))
+        return context.cast(context.location(at), *value, result,
+                            ConversionKind::Identity, kinds);
+    /* [expr.static.cast]/4 by [conv]: the standard conversions of
+       arithmetic types, and a pointer to bool ([conv.bool]) */
+    if (result.is_arithmetic() &&
+        (from.is_arithmetic() ||
+         (from.as_pointer() &&
+          result.fundamental_type() == FundamentalType::Bool))) {
+        if (!by_static)
+            return no_cast(at, kinds, *value, to);
+        /* (classified first: the cast's conversion is the one record) */
+        auto kind = ConversionRules(context).arithmetic_kind(*value, result);
+        if (!kind)
+            return kind.failure();
+        if (!*kind)
+            return no_cast(at, kinds, *value, to);
+        return context.cast(context.location(at), *value, result, **kind,
+                            kinds);
+    }
+    /* [expr.static.cast]/4: a null pointer constant converts implicitly
+       to a pointer ([conv.ptr]/1) */
+    if (result.as_pointer() && by_static && value->is_null_pointer_constant())
+        return initialization.copy_initialize(result, *value);
+    /* [expr.static.cast]: no conversion of an arithmetic value other
+       than a null pointer constant to a pointer; [expr.reinterpret.cast]/5
+       converts an integer, never a floating-point value ([impl.clang]'s
+       message names the pointer type) */
+    if (result.as_pointer() && from.is_arithmetic() &&
+        (kinds == WrittenCast::Static || from.is_floating_point())) {
+        if (kinds == WrittenCast::Reinterpret)
+            return no_cast(at, kinds, *value, to);
+        return context.ill_formed(at, "expr.static.cast",
+                                  "cannot cast from type '{}' to pointer "
+                                  "type '{}'",
+                                  value->type(), to);
+    }
+    /* [expr.reinterpret.cast]/4, /5: between a pointer and an integer by
+       a reinterpret_cast alone */
+    if ((result.as_pointer() && from.is_integral()) ||
+        (from.as_pointer() && result.is_integral())) {
+        if (kinds == WrittenCast::Static)
+            return no_cast(at, kinds, *value, to);
+        return context.not_yet(at, "expr.reinterpret.cast",
+                               "a cast between a pointer and an integer");
+    }
+    if (result.as_pointer() || from.as_pointer())
+        return context.not_yet(at, "expr.static.cast",
+                               "a cast to or from a pointer type");
+    return context.not_yet(at, "expr.cast",
+                           "a cast to a type that has no rules");
+}
+
+/* [expr.cast]/1: "The result of the expression (T) cast-expression is of
+   type T" */
+Analysed<Expression> ExpressionRules::cast_notation(CastNotation written)
+{
+    auto cast = written.cast();
+    auto to = DeclarationRules(context).type_id(cast.type());
+    if (!to)
+        return to.failure();
+    auto operand = expression(cast.operand());
+    if (!operand)
+        return operand.failure();
+    return explicit_conversion(written, *to, *operand, WrittenCast::Notation);
+}
+
+/* [expr.static.cast]/1: "The result of the expression static_cast<T>(v)
+   is the result of converting the expression v to type T"; and
+   [expr.reinterpret.cast]/1's */
+Analysed<Expression>
+ExpressionRules::named_cast(PostfixOperation at,
+                            PostfixOperationNamedCast written)
+{
+    SyntaxElement keyword = written.keyword();
+    WrittenCast kinds = WrittenCast::Static;
+    if (keyword.is(StandardKeyword::ReinterpretCast))
+        kinds = WrittenCast::Reinterpret;
+    else if (keyword.is(StandardKeyword::ConstCast))
+        return context.not_yet(keyword, "expr.const.cast", "const_cast");
+    else if (keyword.is(StandardKeyword::DynamicCast))
+        return context.not_yet(keyword, "expr.dynamic.cast", "dynamic_cast");
+    auto to = DeclarationRules(context).type_id(written.type_id());
+    if (!to)
+        return to.failure();
+    auto operand = expression(written.operand());
+    if (!operand)
+        return operand.failure();
+    return explicit_conversion(at, *to, *operand, kinds);
+}
+
+/* [expr.type.conv]/2: "If the initializer is a parenthesized single
+   expression, the type conversion expression is equivalent to the
+   corresponding cast expression ([expr.cast])." (`T(e)` of a keyword's
+   type parses as a call: either comes here) */
+Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
+                                                      SyntaxElement type,
+                                                      SyntaxElement list)
+{
+    auto to = DeclarationRules(context).simple_type_specifier(type);
+    if (!to)
+        return to.failure();
+    ScratchFrame<SyntaxElement> arguments(context.scratch);
+    syntax::expression_list_items(list, &arguments);
+    for (SyntaxElement argument : arguments)
+        if (argument.is(PreprocessingOpOrPunc::Ellipsis))
+            return context.not_yet(argument, "temp.variadic",
+                                   "a pack expansion");
+    /* /2: "Otherwise, the expression is a prvalue of the specified type
+       whose result object is direct-initialized ([dcl.init]) with the
+       initializer": a scalar of more than one expression, in clang's
+       words */
+    if (arguments.size() > 1 && to->is_scalar())
+        return context.ill_formed(at, "dcl.init",
+                                  "excess elements in scalar initializer");
+    if (arguments.size() != 1)
+        return context.not_yet(at, "expr.type.conv",
+                               "a type conversion of other than one "
+                               "expression");
+    auto operand = expression(arguments[0]);
+    if (!operand)
+        return operand.failure();
+    return explicit_conversion(at, *to, *operand, WrittenCast::Functional);
+}
+
+} // namespace cplusplus::sema2

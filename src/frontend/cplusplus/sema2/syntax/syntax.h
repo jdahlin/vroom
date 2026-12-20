@@ -17,6 +17,8 @@ namespace cplusplus::sema2::syntax
 
 /* the syntax views sema2 names as syntax::X */
 using cplusplus::AliasDeclaration;
+using cplusplus::Assignment;
+using cplusplus::ClangTypeTraitExpression;
 using cplusplus::ClassHead;
 using cplusplus::ClassSpecifier;
 using cplusplus::CompoundStatement;
@@ -36,14 +38,18 @@ using cplusplus::MemberSpecification;
 using cplusplus::NamedNamespaceDefinition;
 using cplusplus::NamespaceBody;
 using cplusplus::NestedNamespaceDefinition;
+using cplusplus::NoexceptExpression;
+using cplusplus::NoexceptSpecifier;
 using cplusplus::NoptrAbstractDeclarator;
 using cplusplus::ParameterDeclaration;
 using cplusplus::ParametersAndQualifiers;
+using cplusplus::ParenthesizedOrThis;
 using cplusplus::PointerAbstractDeclarator;
 using cplusplus::PtrAbstractDeclarator;
 using cplusplus::PtrOperator;
 using cplusplus::SimpleDeclaration;
 using cplusplus::Statement;
+using cplusplus::StaticAssertDeclaration;
 using cplusplus::TemplateDeclaration;
 using cplusplus::TemplateHead;
 using cplusplus::TemplateParameter;
@@ -81,8 +87,7 @@ inline SyntaxElement return_operand(Jump jump)
  * token of the ptr-operator and several in a cv-qualifier-seq node, and
  * takes an extension's qualifiers (__restrict, _Nonnull, ...) among them;
  * the attribute-specifier-seq, a node of its own, is not among them */
-inline void ptr_operator_qualifiers(PtrOperator op,
-                                    OwnedArray<SyntaxElement> *out)
+template <typename Out> void ptr_operator_qualifiers(PtrOperator op, Out *out)
 {
     bool star = true;
     for (SyntaxElement e : op.elements()) {
@@ -157,6 +162,33 @@ inline SyntaxElement declarator_before_parameters(SuffixedDeclarator d)
     return d[0];
 }
 
+/* [dcl.meaning]/1: "A declarator contains exactly one declarator-id":
+ * the identifier inside a declarator, through its suffixes, pointer
+ * operators and parentheses ({} for another declarator-id, a
+ * qualified-id or an operator's name) */
+inline SyntaxElement declarator_id(SyntaxElement d)
+{
+    while (d && !d.is_identifier()) {
+        if (d.is_token())
+            return {};
+        if (SuffixedDeclarator::accepts(d.kind())) {
+            SuffixedDeclarator suffixed(d);
+            SyntaxElement inner = parenthesized_declarator(suffixed);
+            if (!inner)
+                inner = declarator_before_parameters(suffixed);
+            d = inner;
+        } else if (PointerDeclarator::accepts(d.kind())) {
+            PointerDeclarator pointer(d);
+            d = pointer.ptr_declarator();
+            if (!d)
+                d = pointer.identifier();
+        } else {
+            return {};
+        }
+    }
+    return d;
+}
+
 /*
  * [dcl.pre]/1:
  *
@@ -186,8 +218,8 @@ inline SyntaxElement init_declarator_list(SimpleDeclaration d)
  * clause or list of one as its parameter-declaration), in order; true when
  * the clause ends in the ellipsis
  */
-inline bool parameter_declarations(SyntaxRef clause,
-                                   OwnedArray<ParameterDeclaration> *out)
+template <typename Out>
+inline bool parameter_declarations(SyntaxRef clause, Out *out)
 {
     bool variadic = false;
     for (SyntaxElement e : clause.elements()) {
@@ -242,7 +274,7 @@ parameter_declaration_parts(ParameterDeclaration d)
 
 /* the items of a comma-separated list node (init-declarator-list,
    member-declarator-list, ...), in order, without the commas */
-inline void list_items(SyntaxRef list, OwnedArray<SyntaxElement> *out)
+template <typename Out> void list_items(SyntaxRef list, Out *out)
 {
     for (SyntaxElement e : list.elements())
         if (!e.is(PreprocessingOpOrPunc::Comma))
@@ -258,7 +290,7 @@ inline void list_items(SyntaxRef list, OwnedArray<SyntaxElement> *out)
  *
  * its init-declarators, in order (a list of one is the init-declarator)
  */
-inline void init_declarators(SyntaxElement list, OwnedArray<SyntaxElement> *out)
+template <typename Out> void init_declarators(SyntaxElement list, Out *out)
 {
     if (list.is_token()) {
         out->append(list);
@@ -279,8 +311,7 @@ inline void init_declarators(SyntaxElement list, OwnedArray<SyntaxElement> *out)
  * a call's arguments, in order (a list of one is the argument; none: no
  * arguments)
  */
-inline void expression_list_items(SyntaxElement list,
-                                  OwnedArray<SyntaxElement> *out)
+template <typename Out> void expression_list_items(SyntaxElement list, Out *out)
 {
     if (!list)
         return;
@@ -403,10 +434,10 @@ inline Optional<DeclarationSeq> namespace_declarations(Definition definition)
  */
 struct NestedNamespace {
     SyntaxElement identifier;
-    bool inline_;
+    bool inline_ = false;
 };
-inline void nested_namespaces(SyntaxRef written,
-                              OwnedArray<NestedNamespace> *out)
+template <typename Out>
+inline void nested_namespaces(SyntaxRef written, Out *out)
 {
     bool inline_ = false;
     for (SyntaxElement e : written.elements()) {
@@ -425,6 +456,415 @@ inline void nested_namespaces(SyntaxRef written,
             inline_ = false;
         }
     }
+}
+
+/* [expr.prim.paren]/1: the expression inside every pair of parentheses
+ * written around `e` (`e` itself when there are none) */
+inline SyntaxElement without_parentheses(SyntaxElement e)
+{
+    while (e && !e.is_token() && ParenthesizedOrThis::accepts(e.kind())) {
+        auto inner = ParenthesizedOrThis(e).parenthesized();
+        if (!inner)
+            return e;
+        e = inner.expression();
+    }
+    return e;
+}
+
+/*
+ * [dcl.pre]/1:
+ *
+ *     static_assert-declaration:
+ *         static_assert ( constant-expression ) ;
+ *         static_assert ( constant-expression , string-literal ) ;
+ *
+ * the constant-expression, a node or one token: the element after the
+ * `(` (the view reads a node alone, and a one-token condition's
+ * string-literal wrong)
+ */
+inline SyntaxElement static_assert_condition(StaticAssertDeclaration d)
+{
+    bool open = false;
+    for (SyntaxElement e : d.elements()) {
+        if (open)
+            return e;
+        open = e.is(PreprocessingOpOrPunc::LeftParenthesis);
+    }
+    return {};
+}
+/* the string-literal (adjacent ones are one token): the element after
+ * the `,`, {} without one */
+inline SyntaxElement static_assert_message(StaticAssertDeclaration d)
+{
+    bool comma = false;
+    for (SyntaxElement e : d.elements()) {
+        if (comma)
+            return e;
+        comma = e.is(PreprocessingOpOrPunc::Comma);
+    }
+    return {};
+}
+
+/* [expr.ass]/1:
+ *     assignment-expression:
+ *         logical-or-expression assignment-operator initializer-clause
+ * its parts ({} when the node holds other than three) */
+struct AssignmentParts {
+    SyntaxElement left, op, right;
+};
+inline AssignmentParts assignment_parts(Assignment a)
+{
+    if (a.size() != 3)
+        return {};
+    return {.left = a[0], .op = a[1], .right = a[2]};
+}
+
+/* [ext:clang_type_traits]: keyword ( type-id , type-id ... ): the keyword,
+ * and up to `out`'s size of the arguments between the parentheses; the
+ * count of all of them */
+inline SyntaxElement type_trait_keyword(ClangTypeTraitExpression e)
+{
+    return e[0];
+}
+inline uint32_t type_trait_arguments(ClangTypeTraitExpression e,
+                                     std::array<SyntaxElement, 2> &out)
+{
+    uint32_t count = 0;
+    bool inside = false;
+    for (SyntaxElement element : e.elements()) {
+        if (!inside) {
+            inside = element.is(PreprocessingOpOrPunc::LeftParenthesis);
+            continue;
+        }
+        if (element.is(PreprocessingOpOrPunc::Comma) ||
+            element.is(PreprocessingOpOrPunc::RightParenthesis))
+            continue;
+        if (count < out.size())
+            out[count] = element;
+        count++;
+    }
+    return count;
+}
+
+/*
+ * [expr.unary.noexcept]:
+ *
+ *     noexcept-expression:
+ *         noexcept ( expression )
+ *
+ * the expression: the element after the `(`
+ */
+inline SyntaxElement noexcept_operand(NoexceptExpression e)
+{
+    bool open = false;
+    for (SyntaxElement element : e.elements()) {
+        if (open)
+            return element;
+        open = element.is(PreprocessingOpOrPunc::LeftParenthesis);
+    }
+    return {};
+}
+
+/*
+ * [except.spec]/1:
+ *
+ *     noexcept-specifier:
+ *         noexcept ( constant-expression )
+ *         noexcept
+ *
+ * and throw ( ), which the parse keeps as one ([diff.cpp17.except]/1);
+ * another dynamic-exception-specification is a node of its own.  Whether
+ * `spec` is one of these, and its constant-expression ({} without one)
+ */
+inline bool is_noexcept_specifier(SyntaxElement spec)
+{
+    if (spec.is_token())
+        return spec.keyword() == StandardKeyword::Noexcept;
+    return NoexceptSpecifier::accepts(spec.kind());
+}
+inline SyntaxElement noexcept_argument(SyntaxElement spec)
+{
+    if (spec.is_token())
+        return {};
+    bool open = false;
+    for (SyntaxElement element : spec.elements()) {
+        if (open && element.is(PreprocessingOpOrPunc::RightParenthesis))
+            return {};
+        if (open)
+            return element;
+        open = element.is(PreprocessingOpOrPunc::LeftParenthesis);
+    }
+    return {};
+}
+
+/*
+ * The readers below name what a rule takes from a node whose view (the
+ * generated syntax-views.inc) does not: a token child, or the run of a
+ * node's items.  A list is read through a named reader of its items, a
+ * single child through a named reader of it; rules/ reads no child by its
+ * position (syntax-audit.clang-tidy, vcc-sema2-raw-syntax).
+ */
+
+/*
+ * [class.pre]/1:
+ *
+ *     class-head:
+ *         class-key attribute-specifier-seq_opt class-head-name class-virt-specifier_opt base-clause_opt
+ *         class-key attribute-specifier-seq_opt base-clause_opt
+ *
+ * its class-key
+ */
+inline SyntaxElement class_key(ClassHead head)
+{
+    return head[0];
+}
+
+/*
+ * [dcl.type.elab]/1:
+ *
+ *     elaborated-type-specifier:
+ *         class-key attribute-specifier-seq_opt nested-name-specifier_opt identifier
+ *
+ * its class-key
+ */
+inline SyntaxElement class_key(ElaboratedClassSpecifier written)
+{
+    return written[0];
+}
+
+/*
+ * [class.mem]/1:
+ *
+ *     member-specification:
+ *         member-declaration member-specification_opt
+ *         access-specifier : member-specification_opt
+ *
+ * its items in order: member-declarations, and an access-specifier's
+ * keyword and colon as tokens
+ */
+inline SyntaxElements member_specification_items(MemberSpecification written)
+{
+    return written.elements();
+}
+
+/*
+ * [dcl.link]/2:
+ *
+ *     linkage-specification:
+ *         extern string-literal { declaration-seq_opt }
+ *         extern string-literal declaration
+ *
+ * what it contains: the declaration-seq, braced (none for `{}`), or the
+ * declaration
+ */
+struct LinkageBody {
+    SyntaxElement contained;
+    bool braced = false;
+};
+inline LinkageBody linkage_body(LinkageSpecification written)
+{
+    LinkageBody body;
+    for (SyntaxElement e : written.elements()) {
+        if (e.is(PreprocessingOpOrPunc::LeftBrace))
+            body.braced = true;
+        if (!e.is_token())
+            body.contained = e;
+    }
+    return body;
+}
+
+/* [dcl.pre]/1: a declaration-seq's declarations, in order */
+inline SyntaxElements declaration_seq_items(SyntaxElement seq)
+{
+    return seq.elements();
+}
+
+/*
+ * [dcl.decl]/4:
+ *
+ *     ptr-operator:
+ *         * attribute-specifier-seq_opt cv-qualifier-seq_opt
+ *         & attribute-specifier-seq_opt
+ *         && attribute-specifier-seq_opt
+ *
+ * its `*`, `&` or `&&`
+ */
+inline SyntaxElement ptr_operator_token(PtrOperator op)
+{
+    return op[0];
+}
+
+/*
+ * [dcl.decl]/4:
+ *
+ *     parameters-and-qualifiers:
+ *         ( parameter-declaration-clause ) cv-qualifier-seq_opt
+ *             ref-qualifier_opt noexcept-specifier_opt attribute-specifier-seq_opt
+ *
+ * its ref-qualifier, `&` or `&&` (none without one)
+ */
+inline SyntaxElement ref_qualifier(ParametersAndQualifiers written)
+{
+    for (SyntaxElement e : written.elements())
+        if (e.is(PreprocessingOpOrPunc::Ampersand) ||
+            e.is(PreprocessingOpOrPunc::AmpersandAmpersand))
+            return e;
+    return {};
+}
+
+/*
+ * [dcl.decl]/4, [dcl.name]/1: a suffix after a noptr-declarator or a
+ * noptr-abstract-declarator: an array's `[ constant-expression_opt ]`,
+ * parameters-and-qualifiers, or what the parse keeps there that is
+ * neither (an attribute-specifier-seq after a declarator-id,
+ * [dcl.attr.grammar]/5, and GNU attributes, [ext:gnu_attributes])
+ */
+struct DeclaratorSuffix {
+    enum class Kind : uint8_t {
+        Array,
+        Parameters,
+        Other,
+    };
+    Kind kind = Kind::Other;
+    /* the `[`, the parameters-and-qualifiers, or the other element */
+    SyntaxElement start;
+    /* an array's constant-expression (none for `[]`) */
+    SyntaxElement bound;
+};
+template <typename Out>
+void declarator_suffixes_from(SyntaxRef written, uint32_t first, Out *out)
+{
+    for (uint32_t at = first; at < written.size(); at++) {
+        SyntaxElement e = written[at];
+        if (e.is(PreprocessingOpOrPunc::LeftBracket)) {
+            DeclaratorSuffix suffix{
+                .kind = DeclaratorSuffix::Kind::Array, .start = e, .bound = {}};
+            at++;
+            if (!written[at].is(PreprocessingOpOrPunc::RightBracket)) {
+                suffix.bound = written[at];
+                at++;
+            }
+            out->append(suffix);
+        } else if (!e.is_token() &&
+                   ParametersAndQualifiers::accepts(e.kind())) {
+            out->append({.kind = DeclaratorSuffix::Kind::Parameters,
+                         .start = e,
+                         .bound = {}});
+        } else {
+            out->append({.kind = DeclaratorSuffix::Kind::Other,
+                         .start = e,
+                         .bound = {}});
+        }
+    }
+}
+/* the suffixes of a declarator, in order */
+template <typename Out> void declarator_suffixes(SuffixedDeclarator d, Out *out)
+{
+    declarator_suffixes_from(d, first_declarator_suffix(d), out);
+}
+/* the suffixes of a noptr-abstract-declarator, after its parenthesized
+   ptr-abstract-declarator if any, in order */
+template <typename Out>
+void abstract_declarator_suffixes(NoptrAbstractDeclarator d, Out *out)
+{
+    uint32_t first = 0;
+    if (abstract_parenthesized(d))
+        first = 3;
+    declarator_suffixes_from(d, first, out);
+}
+
+/*
+ * [dcl.pre]/1:
+ *
+ *     decl-specifier-seq:
+ *         decl-specifier attribute-specifier-seq_opt
+ *         decl-specifier decl-specifier-seq
+ *
+ * its decl-specifiers in order (a token for a keyword one)
+ */
+inline SyntaxElements decl_specifiers(SyntaxRef seq)
+{
+    return seq.elements();
+}
+/* its decl-specifier when it has exactly one (none otherwise) */
+inline SyntaxElement only_decl_specifier(DeclSpecifierSeq seq)
+{
+    if (seq.size() != 1)
+        return {};
+    return seq[0];
+}
+
+/* [lex.string]/9: the string-literal tokens concatenated into one */
+inline SyntaxElements string_literal_pieces(SyntaxElement literal)
+{
+    return literal.elements();
+}
+
+/*
+ * [expr.unary]/1:
+ *
+ *     unary-expression:
+ *         unary-operator cast-expression
+ *
+ * its unary-operator and its operand
+ */
+inline SyntaxElement unary_operator(UnaryOperation written)
+{
+    return written[0];
+}
+inline SyntaxElement unary_operand(UnaryOperation written)
+{
+    return written[1];
+}
+
+/*
+ * [temp.param]/1:
+ *
+ *     type-parameter:
+ *         type-parameter-key ..._opt identifier_opt
+ *         type-parameter-key identifier_opt = type-id
+ *
+ * its identifier, whether it is a pack, and its default type-id
+ */
+struct TypeParameterParts {
+    SyntaxElement identifier;
+    bool pack = false;
+    SyntaxElement default_argument;
+};
+inline TypeParameterParts type_parameter_parts(TypeParameter written)
+{
+    TypeParameterParts parts;
+    bool equal = false;
+    for (SyntaxElement e : written.elements()) {
+        if (equal) {
+            parts.default_argument = e;
+            break;
+        }
+        if (e.is(PreprocessingOpOrPunc::Ellipsis))
+            parts.pack = true;
+        else if (e.is(PreprocessingOpOrPunc::Equal))
+            equal = true;
+        else if (e.is_identifier())
+            parts.identifier = e;
+    }
+    return parts;
+}
+
+/*
+ * [ext:clang_type_traits]: a clang-type-trait-argument is a type-id,
+ * written alone or as the first element of a node (a type-id followed by
+ * what the parse keeps with it); its type-id, none for an expression
+ */
+inline SyntaxElement trait_argument_type_id(SyntaxElement argument)
+{
+    if (argument.is_token())
+        return {};
+    if (argument.kind() == SyntaxKind::TypeId)
+        return argument;
+    SyntaxElement first = *argument.elements().begin();
+    if (first.is_token() || first.kind() != SyntaxKind::TypeId)
+        return {};
+    return first;
 }
 
 } // namespace cplusplus::sema2::syntax

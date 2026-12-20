@@ -27,6 +27,17 @@ struct VariableSpecifics {
     bool defined;
 };
 
+/* [expr.const]/2: what the evaluation of a variable's initializer has
+   found, kept so that each read does not evaluate it again */
+enum class ConstantState : uint8_t {
+    Unknown,
+    /* its initializer is being evaluated: a read of it now is a cycle
+       (`const int a = a;`), no constant */
+    Evaluating,
+    Constant,
+    NotConstant,
+};
+
 class Variable : public Declaration
 {
     SEMA2_HANDLE_OPTIONAL(Variable)
@@ -46,6 +57,10 @@ class Variable : public Declaration
        usable in constant expressions when its initializer is a constant
        expression (/4) */
     bool is_potentially_constant() const;
+    /* its initializer's constant value, once evaluated: constant_value()
+       is read only when Constant */
+    ConstantState constant_state() const;
+    uint64_t constant_value() const;
     /* [basic.stc] */
     StorageDuration storage_duration() const;
 };

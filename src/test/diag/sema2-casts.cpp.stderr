@@ -1,0 +1,26 @@
+sema2-casts.cpp:12:24: error: reinterpret_cast from 'int' to 'unsigned int' is not allowed [expr.reinterpret.cast]
+sema2-casts.cpp:13:26: error: static_cast from 'int *' to 'long' is not allowed [expr.static.cast]
+sema2-casts.cpp:14:18: error: reinterpret_cast from 'int' to 'void' is not allowed [expr.reinterpret.cast]
+sema2-casts.cpp:15:27: error: excess elements in scalar initializer [dcl.init]
+sema2-casts.cpp:17:15: error: constexpr variable 'm' must be initialized by a constant expression [dcl.constexpr]
+sema2-casts.cpp:17:24: note: value 1.0E+10 is outside the range of representable values of type 'int'
+sema2-casts.cpp:18:20: warning: implicit conversion of out of range value from 'double' to 'const int' is undefined [-Wliteral-conversion]
+sema2-casts.cpp:18:15: error: constexpr variable 'm2' must be initialized by a constant expression [dcl.constexpr]
+sema2-casts.cpp:18:20: note: value 1.0E+10 is outside the range of representable values of type 'const int'
+sema2-casts.cpp:19:9: error: reinterpret_cast from 'double' to 'int' is not allowed [expr.reinterpret.cast]
+sema2-casts.cpp:20:6: error: variable has incomplete type 'void' [basic.def]
+sema2-casts.cpp:23:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+sema2-casts.cpp:24:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+sema2-casts.cpp:25:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'int' [dcl.init]
+sema2-casts.cpp:28:15: error: constexpr variable 'reinterpreted' must be initialized by a constant expression [dcl.constexpr]
+sema2-casts.cpp:28:31: note: reinterpret_cast is not allowed in a constant expression
+sema2-casts.cpp:29:16: error: constexpr variable 'reinterpreted_long' must be initialized by a constant expression [dcl.constexpr]
+sema2-casts.cpp:29:37: note: reinterpret_cast is not allowed in a constant expression
+sema2-casts.cpp:32:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'bool' [dcl.init]
+sema2-casts.cpp:33:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'char' [dcl.init]
+sema2-casts.cpp:34:6: error: cannot initialize a variable of type 'int *' with an rvalue of type 'wchar_t' [dcl.init]
+sema2-casts.cpp:35:19: error: cannot cast from type 'bool' to pointer type 'int *' [expr.static.cast]
+sema2-casts.cpp:36:23: error: cannot cast from type 'char' to pointer type 'int *' [expr.static.cast]
+sema2-casts.cpp:45:17: error: cannot cast from type 'int' to pointer type 'int *' [expr.static.cast]
+sema2-casts.cpp:46:20: error: cannot cast from type 'double' to pointer type 'int *' [expr.static.cast]
+sema2-casts.cpp:47:27: error: reinterpret_cast from 'double' to 'int *' is not allowed [expr.reinterpret.cast]

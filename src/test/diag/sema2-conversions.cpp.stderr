@@ -1,0 +1,2 @@
+sema2-conversions.cpp:5:18: warning: implicit conversion from 'int' to 'signed char' changes value from 300 to 44 [-Wconstant-conversion]
+sema2-conversions.cpp:6:27: warning: implicit conversion from 'int' to 'const unsigned short' changes value from 70000 to 4464 [-Wconstant-conversion]

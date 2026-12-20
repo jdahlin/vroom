@@ -5,7 +5,8 @@
  *   vtest --check syntax-audit [-j N] [--casts] [--bless] [FILE...]
  *
  * clang-tidy's query-based custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy) over
- * every file of the front end: an element's index() as a condition, and a child read by its
+ * every file of the front end: an element's index() as a condition, a child read by its position
+ * or a node's raw elements in sema2's rules/ (any), and a child read by its
  * position in the mangler (any) and in sema/ (held per file against
  * src/scripts/cxx-syntax-audit.baseline: a file may read fewer, never more; --bless rewrites it).
  * And, without clang-tidy too, every reinterpret_cast and const_cast says why it is safe: a

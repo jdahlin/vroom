@@ -10,6 +10,8 @@
 namespace cplusplus::sema2
 {
 
+class InitializationRules;
+
 /* [dcl.meaning]: what a declarator declares, so far a name or "D1 ( )", a
    function of no parameters */
 struct DeclaratorMeaning {
@@ -30,12 +32,18 @@ class SimpleTypeKeywords
   public:
     /* false: a keyword no row of Table 14 has */
     bool add(StandardKeyword keyword);
+    /* [ext:gnu_int128] __int128 (a row's keyword), [ext:clang_float16]
+       _Float16 and __bf16 (each a type alone); false: another */
+    bool add(ExtensionKeyword keyword);
     /* Table 14: the type of the row the keywords are, if one is */
     Optional<FundamentalType> type() const;
 
   private:
     /* each keyword's count in a 2-bit field (long long: two) */
     uint32_t key = 0;
+    /* the keywords that are a type alone, and how many were written */
+    FundamentalType alone = FundamentalType::None;
+    uint8_t alone_count = 0;
 };
 
 /* [dcl.constexpr]: constexpr or consteval, or neither, and where it is
@@ -84,6 +92,10 @@ class DeclarationRules
     void declaration(syntax::Declaration written);
     /* [dcl.pre]: a simple-declaration */
     Checked simple_declaration(syntax::SimpleDeclaration written);
+    /* [dcl.pre]/6: a static_assert-declaration */
+    Checked static_assert_declaration(StaticAssertDeclaration written);
+    /* [dcl.link]: a linkage-specification */
+    void linkage_specification(LinkageSpecification written);
     /* [dcl.typedef]/2: an alias-declaration */
     Checked alias_declaration(syntax::AliasDeclaration written);
     /* [dcl.fct.def.general] */
@@ -93,6 +105,11 @@ class DeclarationRules
     void nested_namespace_definition(syntax::NestedNamespaceDefinition written);
     /* [temp.pre] */
     void template_declaration(syntax::TemplateDeclaration written);
+    /* [dcl.name]/1: the type a type-id names */
+    Analysed<Type> type_id(SyntaxElement written);
+    /* [dcl.type.simple]: the type one simple-type-specifier names (of
+       [expr.type.conv]) */
+    Analysed<Type> simple_type_specifier(SyntaxElement written);
 
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
@@ -112,20 +129,30 @@ class DeclarationRules
     Analysed<Type> ptr_operator(syntax::PtrOperator written, Type operand,
                                 bool composed);
     /* [dcl.array]: a noptr-declarator's `[ ]` suffixes, from `first` */
-    Checked declarator_suffixes(SyntaxRef written, uint32_t first);
-    Analysed<Type> array_suffixes(SyntaxRef written, uint32_t first,
-                                  Type element);
+    Checked
+    declarator_suffixes(const ScratchFrame<syntax::DeclaratorSuffix> &suffixes);
+    Analysed<Type>
+    array_suffixes(const ScratchFrame<syntax::DeclaratorSuffix> &suffixes,
+                   SyntaxElement declared, Type element);
     /* [dcl.name]: the type an abstract-declarator makes of `specified` */
     Analysed<Type> abstract_declarator(SyntaxElement written, Type specified,
                                        bool composed = false);
+    /* `declared`: the declarator-id the array suffix is of ({} in an
+       abstract declarator) */
+    Analysed<Type> variable_length_array(SyntaxElement bound,
+                                         Expression prvalue, Type element,
+                                         SyntaxElement declared);
     Analysed<Type> array_suffix(SyntaxElement bracket, SyntaxElement bound,
-                                Type element);
+                                Type element, SyntaxElement declared);
     /* [dcl.fct]/4: parameters-and-qualifiers */
     Analysed<FunctionParameters>
     parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
+    /* [except.spec]/2: whether it is non-throwing */
+    Analysed<bool> noexcept_specifier(SyntaxElement written);
+    Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
     Checked parameter_declaration(syntax::ParameterDeclaration written,
                                   FunctionParameters &list,
-                                  OwnedArray<Name> &names);
+                                  ScratchFrame<Name> &names);
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
     Checked parameters_complete(Function function);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
@@ -137,7 +164,14 @@ class DeclarationRules
     Checked typedef_name(SyntaxElement written, Type type);
     /* [dcl.typedef]/1, /2: `id` declared as a typedef-name of `type` */
     Checked declare_typedef_name(SyntaxElement id, Type type);
+    [[gnu::cold, gnu::noinline]] Failed
+    static_assert_failed(StaticAssertDeclaration written, Expression condition);
+    [[gnu::cold, gnu::noinline]] Failed incomplete_variable(SyntaxElement id,
+                                                            Type type);
     Type earlier_bound(SyntaxElement id, Type type);
+    [[gnu::cold, gnu::noinline]] Failed
+    not_constant(SyntaxElement id, InitializationRules &initialization,
+                 Expression value, Type declared);
     Checked function_declarator(const DeclaratorMeaning &meaning,
                                 const syntax::InitDeclaratorParts &parts,
                                 const DeclSpecifiers &specifiers);
@@ -180,7 +214,7 @@ class DeclarationRules
     /* [namespace.def]/2: a namespace of this name introduced in the
        current namespace or in a member of its inline namespace set */
     Optional<Namespace> previous_namespace(Scope region, Name name);
-    void nested_namespace(const OwnedArray<syntax::NestedNamespace> &path,
+    void nested_namespace(const ScratchFrame<syntax::NestedNamespace> &path,
                           uint32_t i, Optional<syntax::DeclarationSeq> body);
     /* [namespace.def]/3: the declarations of a namespace-body */
     void namespace_body(Namespace entered,
@@ -200,9 +234,9 @@ class DeclarationRules
                                 ClassKey key, bool definition);
     /* [class.mem] */
     void member_specification(syntax::MemberSpecification written,
-                              OwnedArray<MemberFunctionBody> *bodies);
+                              ScratchFrame<MemberFunctionBody> *bodies);
     void member_function_definition(syntax::FunctionDefinition written,
-                                    OwnedArray<MemberFunctionBody> *bodies);
+                                    ScratchFrame<MemberFunctionBody> *bodies);
     Checked function_template_alone(const DeclaratorMeaning &meaning);
     Analysed<Function> member_function(const DeclaratorMeaning &meaning,
                                        Type returns,
@@ -213,34 +247,35 @@ class DeclarationRules
     Analysed<DataMember> data_member(SyntaxElement id, Type type);
     /* [temp.param] */
     Checked template_head(syntax::TemplateHead written,
-                          OwnedArray<TemplateParameter> *parameters);
+                          ScratchFrame<TemplateParameter> *parameters);
     Checked template_parameter(syntax::TemplateParameter written,
-                               OwnedArray<TemplateParameter> *parameters);
+                               ScratchFrame<TemplateParameter> *parameters);
     Checked type_parameter(syntax::TypeParameter written,
-                           OwnedArray<TemplateParameter> *parameters);
+                           ScratchFrame<TemplateParameter> *parameters);
     Checked non_type_parameter(syntax::ParameterDeclaration written,
-                               OwnedArray<TemplateParameter> *parameters);
+                               ScratchFrame<TemplateParameter> *parameters);
     /* [temp.pre]/2: the declaration a template-declaration templates */
     void templated_simple_declaration(
         syntax::SimpleDeclaration written,
-        const OwnedArray<TemplateParameter> &parameters);
+        const ScratchFrame<TemplateParameter> &parameters);
     void templated_function_definition(
         syntax::FunctionDefinition written,
-        const OwnedArray<TemplateParameter> &parameters);
+        const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.pre]: the template a declaration of this name declares, new
        or redeclared */
     Analysed<Template>
     template_named(SyntaxElement id, DeclarationKind templated,
-                   const OwnedArray<TemplateParameter> &parameters,
+                   const ScratchFrame<TemplateParameter> &parameters,
                    bool definition);
     /* [temp.param]/14 */
-    Checked defaults_in_order(const OwnedArray<TemplateParameter> &parameters);
+    Checked
+    defaults_in_order(const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.class] */
     void class_template(syntax::DeclSpecifierSeq specifiers,
-                        const OwnedArray<TemplateParameter> &parameters);
+                        const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.over.link]/6 */
     bool same_template_head(Template earlier,
-                            const OwnedArray<TemplateParameter> &parameters);
+                            const ScratchFrame<TemplateParameter> &parameters);
 
     Context &context;
 };

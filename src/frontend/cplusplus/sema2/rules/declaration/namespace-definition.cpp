@@ -45,7 +45,7 @@ void DeclarationRules::named_namespace_definition(
 void DeclarationRules::nested_namespace_definition(
     syntax::NestedNamespaceDefinition written)
 {
-    OwnedArray<syntax::NestedNamespace> path;
+    ScratchFrame<syntax::NestedNamespace> path(context.scratch);
     syntax::nested_namespaces(written, &path);
     nested_namespace(path, 0, syntax::namespace_declarations(written));
 }
@@ -53,7 +53,7 @@ void DeclarationRules::nested_namespace_definition(
 /* the namespace path[i] defined, the rest of the path in it, the body in
    the last */
 void DeclarationRules::nested_namespace(
-    const OwnedArray<syntax::NestedNamespace> &path, uint32_t i,
+    const ScratchFrame<syntax::NestedNamespace> &path, uint32_t i,
     Optional<syntax::DeclarationSeq> body)
 {
     auto defined = namespace_named(path[i].identifier, path[i].inline_);

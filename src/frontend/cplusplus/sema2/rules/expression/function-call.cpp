@@ -5,6 +5,7 @@
  *         postfix-expression ( expression-list_opt )
  */
 #include "expressions.h"
+#include "../conversion/standard-conversions.h"
 #include "../initialization/initialization.h"
 #include "../overload/overload-resolution.h"
 
@@ -15,8 +16,22 @@ namespace cplusplus::sema2
 Analysed<Expression>
 ExpressionRules::postfix_operation(PostfixOperation written)
 {
-    if (auto call = written.call())
+    if (auto call = written.call()) {
+        if (call.callee().keyword() != StandardKeyword::None ||
+            call.callee().extension_keyword() != ExtensionKeyword::None)
+            return type_conversion(written, call.callee(), call.arguments());
         return function_call(call);
+    }
+    if (auto cast = written.named_cast())
+        return named_cast(written, cast);
+    if (auto conversion = written.type_conversion()) {
+        if (conversion.braced())
+            return context.not_yet(written, "expr.type.conv",
+                                   "a type conversion of a "
+                                   "braced-init-list");
+        return type_conversion(written, conversion.type(),
+                               conversion.arguments());
+    }
     return context.not_yet(written, "expr.post", "a postfix-expression");
 }
 
@@ -32,9 +47,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
         return context.not_yet(callee, "expr.call",
                                "a call of anything but a name");
 
-    OwnedArray<SyntaxElement> written_arguments;
+    ScratchFrame<SyntaxElement> written_arguments(context.scratch);
     syntax::expression_list_items(written.arguments(), &written_arguments);
-    OwnedArray<Expression> arguments;
+    ScratchFrame<Expression> arguments(context.scratch);
     for (SyntaxElement argument : written_arguments) {
         if (argument.is(PreprocessingOpOrPunc::Ellipsis))
             return context.not_yet(argument, "temp.variadic",
@@ -44,11 +59,17 @@ ExpressionRules::function_call(PostfixOperationCall written)
             return analysed.failure();
         /* [expr.call]/7, [conv.array]/1: an array argument is converted
            to a pointer (overload resolution compares the arguments'
-           types as values) */
+           types as values; [over.ics.scs]/3: the array-to-pointer
+           conversion is an Exact Match) */
         Type type = analysed->type();
-        if (type.as_array())
-            return context.not_yet(argument, "conv.array",
-                                   "an array-to-pointer conversion");
+        if (type.as_array()) {
+            auto decayed =
+                InitializationRules(context).pointer_value(*analysed);
+            if (!decayed)
+                return decayed.failure();
+            analysed = *decayed;
+            type = analysed->type();
+        }
         /* [basic.lookup.argdep]/1: an argument of class type adds the
            functions of its associated namespaces */
         if (type.as_class())
@@ -68,8 +89,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
         if (context.is_reserved(name))
             return context.not_yet(callee, "lex.name",
                                    "a builtin of the implementation");
-        return context.ill_formed(callee, "basic.lookup.unqual",
-                                  "a name that is not declared");
+        return undeclared(callee, name);
     }
     OverloadResolution resolution(context, context.location(callee), arguments);
     for (Declaration d : found) {
@@ -91,12 +111,16 @@ ExpressionRules::function_call(PostfixOperationCall written)
     if (best->constexpr_kind() == ConstexprKind::Consteval)
         return context.not_yet(callee, "expr.const", "an immediate invocation");
 
-    /* [expr.call]/7: "each parameter shall be initialized with its
-       corresponding argument"; /12: the rest through the ellipsis, after
-       "the lvalue-to-rvalue, array-to-pointer, and function-to-pointer
-       standard conversions" (int is not promoted further) */
-    InitializationRules initialization(context);
-    OwnedArray<Expression> converted;
+    /* [expr.call]/7: "When a function is called, each parameter
+       ([dcl.fct]) is initialized ([dcl.init], [class.copy.ctor]) with its
+       corresponding argument"; /12: the rest through the ellipsis: "The
+       lvalue-to-rvalue ([conv.lval]), array-to-pointer ([conv.array]), and
+       function-to-pointer ([conv.func]) standard conversions are performed
+       on the argument expression", then the integral promotion */
+    InitializationRules initialization(
+        context,
+        {.kind = InitializedEntity::Kind::Argument, .written = callee});
+    ScratchFrame<Expression> converted(context.scratch);
     uint32_t at = 0;
     for (Parameter parameter : best->parameters()) {
         auto value =
@@ -105,15 +129,21 @@ ExpressionRules::function_call(PostfixOperationCall written)
             return value.failure();
         converted.append(*value);
     }
+    ConversionRules conversions(context);
     for (; at < arguments.size(); at++) {
         Expression argument = arguments[at];
-        if (!argument.type().is_int())
+        Type type = argument.type();
+        if (!type.is_arithmetic() && !type.as_pointer() && !type.as_array() &&
+            !type.as_function_type())
             return context.not_yet(written_arguments[at], "expr.call",
                                    "passing this type through an ellipsis");
-        if (argument.is_prvalue())
-            converted.append(argument);
-        else
-            converted.append(context.lvalue_to_rvalue(argument));
+        auto value = initialization.pointer_value(argument);
+        if (!value)
+            return value.failure();
+        auto promoted = conversions.promote(*value);
+        if (!promoted)
+            return promoted.failure();
+        converted.append(*promoted);
     }
     return context.call(context.location(callee), *best, converted);
 }

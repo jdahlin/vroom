@@ -1,0 +1,97 @@
+/*
+ * noexcept.cpp: [expr.unary.noexcept]
+ *
+ *     noexcept-expression:
+ *         noexcept ( expression )
+ *
+ * and [except.spec]/6, which expressions are potentially-throwing.
+ */
+#include "expressions.h"
+
+namespace cplusplus::sema2
+{
+
+/* what the noexcept operator asks of its operand, found in one walk:
+   [except.spec]/6, "An expression E is potentially-throwing if ... E is a
+   function call ([expr.call]) whose postfix-expression has a function
+   type, or a pointer-to-function type, with a potentially-throwing
+   exception specification, or ... any of the immediate subexpressions
+   ([intro.execution]) of E is potentially-throwing" (the model has no
+   throw-expression, dynamic_cast, typeid or implicit call: no class has a
+   user-provided special member, no conversion calls a function); and
+   [impl.clang] an effect it surely has, an assignment (a call's are only
+   possible ones) */
+struct OperandEffects {
+    bool throwing = false;
+    bool side_effects = false;
+    void add(OperandEffects inner)
+    {
+        throwing = throwing || inner.throwing;
+        side_effects = side_effects || inner.side_effects;
+    }
+};
+static OperandEffects effects(Expression e)
+{
+    OperandEffects found;
+    switch (e.kind()) {
+    /* (a noexcept-expression's own operand is unevaluated: a leaf) */
+    case ExpressionKind::Literal:
+    case ExpressionKind::Name:
+    case ExpressionKind::Assigned:
+    case ExpressionKind::TypeTrait:
+    case ExpressionKind::Noexcept:
+        return found;
+    case ExpressionKind::Call:
+        found.throwing = !e.called().parameters().non_throwing();
+        for (Expression argument : e.arguments())
+            found.add(effects(argument));
+        return found;
+    case ExpressionKind::LvalueToRvalue:
+    case ExpressionKind::Conversion:
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Indirection:
+    case ExpressionKind::Unary:
+        return effects(e.operand());
+    case ExpressionKind::Binary:
+        found = effects(e.left());
+        found.add(effects(e.right()));
+        return found;
+    case ExpressionKind::Assignment:
+        found.side_effects = true;
+        found.add(effects(e.assigned_object()));
+        found.add(effects(e.assigned_operand()));
+        return found;
+    }
+    return found;
+}
+
+/* [expr.unary.noexcept]/1: "The noexcept operator determines whether the
+   evaluation of its operand, which is an unevaluated operand
+   ([expr.prop]), can throw an exception ([except.throw])."  /2: "The
+   result of the noexcept operator is a prvalue of type bool."  /3: "The
+   result of the noexcept operator is true unless the expression is
+   potentially-throwing ([except.spec])." */
+Analysed<Expression>
+ExpressionRules::noexcept_expression(NoexceptExpression written)
+{
+    SyntaxElement written_operand = syntax::noexcept_operand(written);
+    if (!written_operand)
+        return context.not_yet(written, "expr.unary.noexcept",
+                               "this noexcept-expression");
+    auto operand = expression(written_operand);
+    if (!operand)
+        return operand.failure();
+    /* [impl.clang] -Wunevaluated-expression: an effect the unevaluated
+       operand does not have */
+    OperandEffects found = effects(*operand);
+    if (found.side_effects)
+        context.warning(operand->where(), "unevaluated-expression",
+                        "expression with side effects has no effect in an "
+                        "{} context",
+                        "unevaluated");
+    return context.noexcept_result(context.location(written),
+                                   Type::fundamental(FundamentalType::Bool),
+                                   *operand, !found.throwing);
+}
+
+} // namespace cplusplus::sema2

@@ -133,11 +133,15 @@ struct Storage {
         StoredType type;
         ValueCategory category{};
         ExpressionKind kind{};
+        /* how many parentheses it is written in ([expr.prim.paren]), which
+           change nothing but how it is printed */
+        uint8_t parentheses = 0;
         Location where;
         /* Literal: [lex.icon] an integer literal's value, in two halves
            (a uint64_t would make every record 8-aligned) */
         struct Literal {
             uint32_t low, high;
+            LiteralCategory category;
         };
         /* Name: the variable it names */
         struct Named {
@@ -151,11 +155,43 @@ struct Storage {
         struct ConvertedValue {
             ExpressionIndex prvalue;
             ConversionKind conversion;
+            /* the cast that wrote it, if one did */
+            WrittenCast written;
         };
         /* Call: the function and its arguments */
         struct Called {
             DeclarationIndex function;
             Run<ExpressionIndex> arguments;
+        };
+        /* Binary: the operands and the operator */
+        struct Operands {
+            ExpressionIndex left, right;
+            BinaryOperator op{};
+        };
+        /* Unary: the operand and the operator */
+        struct UnaryOperand {
+            ExpressionIndex operand;
+            UnaryOperator op{};
+        };
+        /* TypeTrait: its value, and its keyword and types in the
+           storage's type_traits */
+        struct TypeTraitValue {
+            uint32_t value;
+            TypeTraitIndex record;
+        };
+        /* Noexcept: the unevaluated operand and the result */
+        struct NoexceptResult {
+            ExpressionIndex operand;
+            bool value;
+        };
+        /* Assignment: the object, its new value, and of a compound
+           assignment the operator */
+        struct Assigning {
+            /* the value is computed from `operand`, the right operand's
+               prvalue, emitted before the object ([expr.ass]/1) */
+            ExpressionIndex object, value, operand;
+            BinaryOperator op{};
+            bool compound = false;
         };
         union Payload {
             Literal literal{};
@@ -165,6 +201,11 @@ struct Storage {
             ConvertedValue conversion;
             /* AddressOf, Indirection: the operand */
             Converted unary;
+            Operands binary;
+            UnaryOperand unary_operation;
+            Assigning assignment;
+            TypeTraitValue type_trait;
+            NoexceptResult noexcept_;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const
@@ -178,6 +219,16 @@ struct Storage {
     struct StatementRecord {
         StatementKind kind{};
         Location where;
+        /* Binary: the operands and the operator */
+        struct Operands {
+            ExpressionIndex left, right;
+            BinaryOperator op{};
+        };
+        /* Unary: the operand and the operator */
+        struct UnaryOperand {
+            ExpressionIndex operand;
+            UnaryOperator op{};
+        };
         union Payload {
             /* Return, Expression: the operand, if any */
             Optional<ExpressionIndex> operand;
@@ -208,6 +259,8 @@ struct Storage {
         bool defined = false;
         /* [basic.link]/3: internal linkage (a function or variable) */
         bool internal = false;
+        /* [dcl.link]/1: C language linkage (of a function or variable) */
+        bool c_language = false;
         DeclarationDetail detail;
         /* the scope it is a member of, and the next member there */
         ScopeIndex scope;
@@ -231,6 +284,10 @@ struct Storage {
     struct ClassRecord {
         ScopeIndex members;
         ClassKey key{};
+        /* the MemberAccess bits of its non-static data members */
+        uint8_t data_member_access = 0;
+        /* [class.prop]/3: found once, when the class is completed */
+        bool standard_layout = false;
     };
     struct TemplateRecord {
         DeclarationKind templated{};
@@ -251,6 +308,9 @@ struct Storage {
         Optional<ExpressionIndex> initializer;
         bool constexpr_ = false;
         StorageDuration duration{};
+        /* its initializer's constant value, once evaluated */
+        ConstantState constant = ConstantState::Unknown;
+        uint64_t value = 0;
     };
     Table<ExpressionIndex, ExpressionRecord> expressions;
     Table<StatementIndex, StatementRecord> statements;
@@ -266,6 +326,13 @@ struct Storage {
     Table<NamespaceRecordIndex, NamespaceRecord> namespaces;
     Table<TemplateRecordIndex, TemplateRecord> templates;
     Table<ClassRecordIndex, ClassRecord> classes;
+    /* a TypeTrait's keyword and types */
+    struct TypeTraitRecord {
+        std::array<StoredType, 2> arguments;
+        TypeTraitKind trait{};
+        uint8_t arity = 0;
+    };
+    Table<TypeTraitIndex, TypeTraitRecord> type_traits;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
     TypeInterner compound_types;
 };

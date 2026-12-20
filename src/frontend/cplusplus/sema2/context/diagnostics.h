@@ -6,12 +6,34 @@
 #pragma once
 
 #include <stdint.h>
+#include <string.h>
 
+#include "common/fail.h"
+
+#include "../model/type.h"
 #include "analysed.h"
+#include "diagnostic-text.h"
 #include "source.h"
 
 namespace cplusplus::sema2
 {
+
+/* a diagnostic's arguments, besides a Type, a Name, text and an integer
+   (common::Int128, in decimal): a value of the model of a type of that
+   signedness, a value with its digits grouped by ' (clang's -Winteger-
+   overflow), and a floating-point value printed to `digits` significant
+   digits (DiagnosticText::append_floating) */
+struct ModelInteger {
+    uint64_t value;
+    bool is_signed;
+};
+struct GroupedInteger {
+    common::Int128 value;
+};
+struct FloatingValue {
+    double value;
+    unsigned digits;
+};
 
 /* (a SourceReader: a diagnostic is at a place in the source) */
 class Diagnostics : public SourceReader
@@ -28,6 +50,52 @@ class Diagnostics : public SourceReader
     /* the program violates [rule]: `message` */
     Failed ill_formed(SyntaxElement at, const char *rule, const char *message);
     Failed ill_formed(Location at, const char *rule, const char *message);
+    /* a warning of clang's group -W`group` at `at`: `message` (no
+       failure: analysis goes on) */
+    void warning(Location at, const char *group, const char *message);
+    /* a note to the diagnostic before it, at `at` */
+    void note(Location at, const char *message);
+    /* the same, of a message made of `pattern` with each {} the next of
+       `arguments` (none allocated: the text is a buffer of the stack); at
+       least one argument, so that a message alone is never a pattern */
+    template <typename At, typename... Arguments>
+    Failed ill_formed(At at, const char *rule, const char *pattern,
+                      const Arguments &...arguments)
+        requires(sizeof...(Arguments) > 0)
+    {
+        DiagnosticText message;
+        format(message, pattern, arguments...);
+        return ill_formed(at, rule, message.text());
+    }
+    template <typename... Arguments>
+    void warning(Location at, const char *group, const char *pattern,
+                 const Arguments &...arguments)
+        requires(sizeof...(Arguments) > 0)
+    {
+        DiagnosticText message;
+        format(message, pattern, arguments...);
+        warning(at, group, message.text());
+    }
+    template <typename... Arguments>
+    void note(Location at, const char *pattern, const Arguments &...arguments)
+        requires(sizeof...(Arguments) > 0)
+    {
+        DiagnosticText message;
+        format(message, pattern, arguments...);
+        note(at, message.text());
+    }
+    /* `pattern` appended to `out`, each {} the next of `arguments` */
+    template <typename... Arguments>
+    void format(DiagnosticText &out, const char *pattern,
+                const Arguments &...arguments) const
+    {
+        const char *rest = pattern;
+        (format_hole(out, rest, arguments), ...);
+        out.append(rest);
+    }
+    /* [impl.clang] the type as clang prints it in a diagnostic: `int *`,
+       `const int *const`, `int[3]`, `int (*)(int)` */
+    void append_type(DiagnosticText &out, Type type) const;
     /* how many errors were reported */
     uint32_t errors() const
     {
@@ -35,6 +103,46 @@ class Diagnostics : public SourceReader
     }
 
   private:
+    template <typename Argument>
+    void format_hole(DiagnosticText &out, const char *&rest,
+                     const Argument &argument) const
+    {
+        const char *hole = strstr(rest, "{}");
+        VCHECK(hole);
+        out.append(rest, static_cast<size_t>(hole - rest));
+        append_argument(out, argument);
+        rest = hole + 2;
+    }
+    void append_argument(DiagnosticText &out, Type type) const
+    {
+        append_type(out, type);
+    }
+    void append_argument(DiagnosticText &out, const char *text) const
+    {
+        out.append(text);
+    }
+    void append_argument(DiagnosticText &out, Name name) const
+    {
+        size_t length = 0;
+        const char *text = spelling(name, &length);
+        out.append(text, length);
+    }
+    void append_argument(DiagnosticText &out, common::Int128 value) const
+    {
+        out.append_integer(value, '\0');
+    }
+    void append_argument(DiagnosticText &out, ModelInteger value) const
+    {
+        out.append_integer(value.value, value.is_signed);
+    }
+    void append_argument(DiagnosticText &out, GroupedInteger value) const
+    {
+        out.append_integer(value.value, '\'');
+    }
+    void append_argument(DiagnosticText &out, FloatingValue value) const
+    {
+        out.append_floating(value.value, value.digits);
+    }
     int errfd;
     uint32_t error_count = 0;
 };

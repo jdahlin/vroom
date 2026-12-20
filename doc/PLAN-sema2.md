@@ -357,14 +357,21 @@ old analysis.
 `-fcxx-sema2-statistics` prints, after analysis, the representation's sizes
 (`context/statistics.cpp`), each table's records, room, record size and
 persistent growths (derived from its room: a table doubles from 16
-records; realloc may grow one in place, and temporary arrays are not
-counted), and analysis's seconds and instructions: from the first
+records; realloc may grow one in place), the scratch stack's room and
+growths (`context.scratch`, the rules' temporary lists), the heap calls
+of the interval (`owned.h`'s `heap_calls`), and analysis's seconds and
+instructions: from the first
 declaration to the last (`context/measurement.h`), before the report is
 written and before lowering; nothing is sampled without the option.
 `vtest sema2-model` (ctest `generic.sema2-model`, under a second) compiles
 six generated programs of the subset sema2 takes, each at N = 500, 2000,
-8000, in process, and prints the table; it fails only when a program is
-not analysed or its report lacks the interval or the tables.
+8000, in process, and prints the table; it fails when a program is not
+analysed, its report lacks the interval or the tables, or its temporary
+allocations (heap calls less the tables' and the scratch's growths) rise
+with N: no temporary is made per declaration, statement or call.  On the
+arity workload (N calls of fixed locals) there are none at any N; before
+the scratch, each call made two `Expression` arrays and one `Function`
+array (2,000 and 1,000 for 1,000 calls), and each declaration one more.
 
 Two kinds of fact, kept apart.  **Invariants** are `static_assert`s in
 `storage/invariants.cpp`: every handle and record is trivially copyable and
@@ -596,6 +603,192 @@ lowers a compound type).
 
 `vtest sema2-model` at N = 8000: unchanged from T14 (the workloads
 measure the analysis).
+
+### Integral conversions (T17)
+
+`rules/conversion/`: [conv.rank], [conv.prom], [conv.integral] and
+[conv.bool], ported from the old analysis's algorithm
+(`sema/expression/standard-conversions.cpp`) onto the model; integer
+literals of every type, every integer width lowered.  The floating-point
+conversions, enumerations and bit-fields are refused until the model has
+them; the usual arithmetic conversions come with the first operator.
+`vtest sema2`: 21,523 -> 21,470 refusals, 6 agree, 0 wrong.
+`vtest sema2-model` at N = 8000: declarations 1,720, functions 5,541,
+references 3,309, nesting 3,597, arity 6,118, overloads 8,140 (T13:
+1,717, 5,541, 3,305, 3,593, 6,105, 8,129; at most +0.2%).
+
+Diagnostics in clang's words (T17): an initialization with no conversion
+says what it initializes ("cannot initialize a variable of type 'int *'
+with an lvalue of type 'const int *'", "... return object ...", "no
+matching function for call to 'f'"), with the first difference of two
+function types; a narrowing integral conversion of a known constant
+warns (-Wconstant-conversion); a negative array bound names its array.
+Types are spelled as clang does (`int (*)(int)`, `std::nullptr_t`).  The
+text is built in a fixed buffer, only when a diagnostic is reported:
+nothing is allocated, and what a call's arguments carry for one is the
+callee's syntax element.  `vtest sema2-model`: 1,720, 5,551, 3,323,
+3,611, 6,144, 8,170; a profile of 200,000 calls puts sema2's functions at
+-0.2 instructions a call against T17's first commit, the rest of the
+difference in the lexer and parser of the two builds.
+
+### Operators (T18)
+
+The binary operators of integral operands ([expr.mul], [expr.add],
+[expr.shift], [expr.rel], [expr.eq], [expr.bit.and], [expr.xor],
+[expr.or]), the usual arithmetic conversions ([expr.arith.conv], the old
+analysis's algorithm), the unary +, -, ! and ~ ([expr.unary.op]/7-/10),
+parenthesized expressions, character and boolean literals.  Constants fold
+through `common::integer_operate` (constant-arithmetic.h) in one place,
+`SourceReader::binary_value`/`unary_value`, for the analysis and the
+lowering alike; an operation with undefined behaviour ([expr.pre]/4,
+[expr.mul]/4, [expr.shift]/1) is no constant expression ([expr.const]/5.7).
+Diagnostics are clang's: "invalid operands to binary expression", "invalid
+argument type ... to unary expression", "constexpr variable 'x' must be
+initialized by a constant expression" with its note (the operation, or the
+variable read and where it was declared), -Wdivision-by-zero,
+-Wshift-count-negative, -Wshift-count-overflow, -Winteger-overflow (from
+one post-order walk of a full-expression, only when it applied an
+operator), -Wunused-value and -Wunused-comparison.  Not yet: pointer
+operands of +, - and comparisons, floating-point operands, &&, ||, ?:,
+assignments.  `vtest sema2`: 21,470 -> 21,263 refusals, 7 agree, 0 wrong.
+`vtest sema2-model` at N = 8000: 1,720, 5,558, 3,322, 3,614, 6,189, 8,209.
+[ext:gnu_int128]: `__int128`, `signed __int128` and `unsigned __int128`
+are types (a row each in Table 14's keys, mangled `n` and `o`); a constant
+of them that fits 64 bits folds, an operation on one does not yet, and
+their objects are not lowered (VIR's builder has no 128-bit scalar).
+
+### Floating point (T19)
+
+float and double are in the model: a value is the bits of a double
+holding it (a float's exactly), as the old analysis kept them.  Floating
+literals ([lex.fcon]), [conv.fpprom], [conv.double], [conv.fpint] both
+ways, [conv.bool] of a float, floats through an ellipsis ([expr.call]/12),
+the usual arithmetic conversions and the operators `* / + -`, the
+comparisons and unary `+ - !` on them.  Folding is `float_operate` /
+`float_compare` (ported from the old `fold_binary`; nothing folds after a
+floating-point pragma), conversions the old `arithmetic_value`'s rules;
+lowering is VIR's F32/F64 arithmetic, `fcmp` and conversions.  Clang's
+diagnostics: "invalid operands" of `%`, shifts and bitwise operators,
+"invalid argument type" of `~`, the constexpr notes "division by zero",
+"floating point arithmetic produces a NaN", "value X is outside the range
+of representable values", -Wliteral-conversion and
+-Wimplicit-const-int-float-conversion, the numbers printed as APFloat's
+`toString`.  long double (x87 on x86-64) is a refusal: its literals,
+conversions and operators.  vtest sema2: 21,260 -> 21,213 refusals.
+
+### Variable length arrays (T20)
+
+[ext:clang_vla], ported from the old analysis's rules: a variable's
+array whose bound is no constant expression has the type
+`VariableLengthArray` (a compound record whose `bound` is the bound's
+expression, converted to std::size_t), with clang's
+-Wvla-cxx-extension and the notes of why the bound is not constant.
+Clang's errors where none may be: at file scope, `static`, initialized;
+an array of them, a parameter's or a member's stays a refusal.  Lowering
+follows the old vir-build's `variable_array`: the bound evaluated at the
+declaration, `stack_allocate` of its bytes, a `stack_save` before a
+block's first and `stack_restore` where the block ends.  Local arrays of
+constant bound are frame slots now, and an array argument decays to a
+pointer before overload resolution ([over.ics.scs]/3: an Exact Match).
+vtest sema2: 21,213 -> 21,203 refusals.
+
+### Casts (T21)
+
+The cast notation, the functional notation of one expression (a
+keyword's `T(e)`, which parses as a call, too) and `static_cast` and
+`reinterpret_cast`, as the old analysis's `explicit_conversion`: its
+branches in its order, each whose types sema2 has no model of yet (a
+reference, a class, an array, an enumeration, between pointers, between
+a pointer and an integer by `reinterpret_cast`, `const_cast`,
+`dynamic_cast`) a refusal where it stands.  An arithmetic cast is the
+standard conversion it performs, marked explicit (a constant's note
+shows the cast's type, not the variable's, as clang), `(void)e` the
+conversion `ToVoid` that lowering discards; clang's "static_cast from
+'T' to 'U' is not allowed" and its reinterpret_cast twin, "excess
+elements in scalar initializer".  An incomplete variable gets clang's
+messages too.  vtest sema2: 21,203 -> 21,178 refusals, one run more
+agreeing.
+
+### _Float16 and __bf16 (T22)
+
+[ext:clang_float16]: the keywords are types alone (beside Table 14's key,
+which has no room for them and whose rows they join none of), printed
+and mangled as clang (`DF16_`, `DF16b`), so typedefs, pointers and
+functions of them declare.  Their values are not in the model (VIR has no
+16-bit scalar): a conversion of one, an operator on one and lowering one
+are refused, as long double's are, through `unmodelled_floating`.  The
+clang tests' refusals stay 21,178: the intrinsic headers' typedefs that
+stopped at the keyword stop at their vector attribute now.
+
+### static_assert, alias and empty members, extern "C" (T23)
+
+`static_assert` at namespace, class and block scope ([dcl.pre]/6), the
+old analysis's rule with clang's messages: "static assertion failed",
+"due to requirement 'E'" (E printed as clang prints expressions: implicit
+conversions left out, literals canonical, casts as written, parentheses
+by precedence), ": message" (concatenated pieces joined), the note
+"expression evaluates to 'L op R'" of a binary operator's operand values
+(a character as 'b' (0x62, 98)), and "static assertion expression is not
+an integral constant expression" with the evaluator's notes, which now
+include "non-constexpr function 'f' cannot be used in a constant
+expression".  A member alias-declaration and an empty member declaration
+are analysed.  `extern "C"` / `extern "C++"` ([dcl.link]): a namespace
+member declared inside has C language linkage, its symbol the identifier
+(a class member's is ignored, /5); a declaration directly contained is
+treated as extern (/8); another language is clang's "unknown linkage
+language".  vtest sema2: 21,178 -> 20,840 refusals, four runs more
+agreeing.
+
+### Assignment (T24)
+
+[expr.ass], the old analysis's rule on sema2's model: `=` converts the
+right operand as copy-initialization does ([expr.ass]/3), `op=` is
+E1 = E1 op E2 with E1 evaluated once (/6: an `Assigned` value stands for
+E1's inside E1 op E2, and the lowering reads E1's object once), the
+result an lvalue of the left operand.  clang's messages: "cannot assign
+to variable 'x' with const-qualified type", "expression is not
+assignable", "array type 'T' is not assignable", the C-shaped
+"incompatible ... assigning to 'T' from 'U'" family, "a constant
+expression cannot modify an object that is visible outside that
+expression" ([expr.const]/5.16), and -Wdeprecated-volatile of a used
+volatile assignment's result (/5).  A pointer += or -= waits for pointer
+arithmetic, a class's assignment for overload resolution.  vtest sema2:
+20,840 -> 20,797 refusals.
+
+### Type traits (T25)
+
+[ext:clang_type_traits], the old analysis's ext/clang/type-traits.cpp and
+class-traits.cpp for the types the model has: the traits of a type's
+category, `__array_rank`, `__is_same`, and the class properties trivial,
+trivially copyable and destructible, standard layout, POD, literal,
+aggregate, empty, polymorphic, abstract, final, virtual destructor and
+destructible.  A class of the model has only implicit special members and
+no virtual function, base or default member initializer, so it is
+trivial; its other properties are its members' and their accesses (now
+recorded on the class).  A trait is a `TypeTrait` expression, a constant
+that keeps its keyword and types (a side table) so that a failed
+static_assert prints it as clang does; parentheses are recorded too.
+clang's errors: an incomplete class (with the forward declaration noted)
+and the number of arguments.  Checked against clang's answers for every
+trait of 50 types (2,221 answers; 1,600 checked in as
+sema2-type-trait-answers.cpp).  vtest sema2: 20,797 -> 20,293 refusals.
+
+### noexcept (T26)
+
+[except.spec] and [expr.unary.noexcept]: a function declarator's
+noexcept-specifier (`noexcept`, `noexcept(constant-expression)`, and
+`throw ( )`, which clang still takes as noexcept in C++20) is part of the
+function type ([dcl.fct]/8: two more function kinds in the type interner,
+printed `void () noexcept`, mangled `Do`), so redeclarations must agree
+and a pointer to a noexcept function converts to a pointer to a function
+([conv.fctptr]) but not the reverse.  `noexcept(e)` is a bool constant
+that keeps its operand (for static_assert's message); a call of a
+function that is not noexcept is the only potentially-throwing
+expression the model has ([except.spec]/6).  clang's errors: an argument
+that narrows to bool or is not a constant, a redeclaration that adds or
+drops noexcept, the conversion's "different exception specifications";
+its -Wunevaluated-expression for an operand with an assignment.  vtest
+sema2: 20,293 -> 20,171 refusals.
 
 ## Open questions
 

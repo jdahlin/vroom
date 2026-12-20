@@ -7,7 +7,8 @@
 namespace cplusplus::sema2
 {
 
-Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
+Expression Context::prvalue_literal(Location at, Type type, uint64_t value,
+                                    LiteralCategory category)
 {
     return Expression(
         storage,
@@ -16,9 +17,48 @@ Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
              .category = ValueCategory::Prvalue,
              .kind = ExpressionKind::Literal,
              .where = at,
-             .payload = {
-                 .literal = {.low = static_cast<uint32_t>(value),
-                             .high = static_cast<uint32_t>(value >> 32)}}}));
+             .payload = {.literal = {.low = static_cast<uint32_t>(value),
+                                     .high = static_cast<uint32_t>(value >> 32),
+                                     .category = category}}}));
+}
+
+void Context::parenthesized(Expression e)
+{
+    uint8_t &count = storage.expressions[e.index()].parentheses;
+    if (count < UINT8_MAX)
+        count++;
+}
+
+Expression Context::type_trait(Location at, Type type, uint32_t value,
+                               TypeTraitKind trait,
+                               CheckedSpan<const Type> arguments)
+{
+    Storage::TypeTraitRecord record{
+        .trait = trait, .arity = static_cast<uint8_t>(arguments.size())};
+    for (size_t i = 0; i < arguments.size(); i++)
+        record.arguments[i] = arguments[i].stored();
+    TypeTraitIndex index = storage.type_traits.append(record);
+    return Expression(
+        storage,
+        storage.expressions.append(
+            {.type = type.stored(),
+             .category = ValueCategory::Prvalue,
+             .kind = ExpressionKind::TypeTrait,
+             .where = at,
+             .payload = {.type_trait = {.value = value, .record = index}}}));
+}
+
+Expression Context::noexcept_result(Location at, Type type, Expression operand,
+                                    bool value)
+{
+    return Expression(storage,
+                      storage.expressions.append(
+                          {.type = type.stored(),
+                           .category = ValueCategory::Prvalue,
+                           .kind = ExpressionKind::Noexcept,
+                           .where = at,
+                           .payload = {.noexcept_ = {.operand = operand.index(),
+                                                     .value = value}}}));
 }
 
 /* [expr.type]/1: an expression's type, a reference's adjusted to T */
@@ -46,6 +86,17 @@ Expression Context::name_expression(Location at, Variable variable)
 
 Expression Context::lvalue_to_rvalue(Expression glvalue)
 {
+    /* [expr.ass]/5: "A simple assignment whose left operand is of a
+       volatile-qualified type is deprecated ([depr.volatile.type]) unless
+       the (possibly parenthesized) assignment is a discarded-value
+       expression or an unevaluated operand" (clang warns of its value
+       read, at the assignment) */
+    if (glvalue.kind() == ExpressionKind::Assignment &&
+        !glvalue.compound_operator() && glvalue.type().is_volatile())
+        warning(glvalue.assigned_object().where(), "deprecated-volatile",
+                "use of result of assignment to object of volatile-qualified "
+                "type '{}' is deprecated",
+                glvalue.type());
     return Expression(
         storage,
         storage.expressions.append(
@@ -60,7 +111,7 @@ Expression Context::lvalue_to_rvalue(Expression glvalue)
 }
 
 Expression Context::convert(Expression prvalue, Type to,
-                            ConversionKind conversion)
+                            ConversionKind conversion, WrittenCast written)
 {
     return Expression(
         storage, storage.expressions.append(
@@ -69,17 +120,27 @@ Expression Context::convert(Expression prvalue, Type to,
                       .kind = ExpressionKind::Conversion,
                       .where = prvalue.where(),
                       .payload = {.conversion = {.prvalue = prvalue.index(),
-                                                 .conversion = conversion}}}));
+                                                 .conversion = conversion,
+                                                 .written = written}}}));
+}
+
+Expression Context::cast(Location at, Expression prvalue, Type to,
+                         ConversionKind conversion, WrittenCast written)
+{
+    Expression made = convert(prvalue, to, conversion, written);
+    if (written == WrittenCast::Reinterpret)
+        storage.expressions[made.index()].where = at;
+    return made;
 }
 
 Type Context::type_of(Function function)
 {
-    OwnedArray<Type> types;
+    ScratchFrame<Type> types(scratch);
     ParameterList parameters = function.parameters();
     for (Parameter parameter : parameters)
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, function.return_type(), types,
-                             parameters.variadic());
+    return Type::function_of(storage, function.return_type(), types.span(),
+                             parameters.variadic(), parameters.non_throwing());
 }
 
 Expression Context::function_name(Location at, Function function)
@@ -104,6 +165,67 @@ Expression Context::address_of(Location at, Expression operand, Type pointer)
                       .payload = {.unary = {.glvalue = operand.index()}}}));
 }
 
+Expression Context::assignment(Location at, Expression object,
+                               Expression operand, Expression value,
+                               Optional<BinaryOperator> compound)
+{
+    binaries++;
+    BinaryOperator op = BinaryOperator::Add;
+    if (compound)
+        op = *compound;
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = object.type().stored(),
+                      .category = ValueCategory::Lvalue,
+                      .kind = ExpressionKind::Assignment,
+                      .where = at,
+                      .payload = {.assignment = {.object = object.index(),
+                                                 .value = value.index(),
+                                                 .operand = operand.index(),
+                                                 .op = op,
+                                                 .compound = static_cast<bool>(
+                                                     compound)}}}));
+}
+
+Expression Context::assigned(Location at, Type type)
+{
+    return Expression(
+        storage, storage.expressions.append({.type = type.stored(),
+                                             .category = ValueCategory::Prvalue,
+                                             .kind = ExpressionKind::Assigned,
+                                             .where = at,
+                                             .payload = {}}));
+}
+
+Expression Context::unary(Location at, UnaryOperator op, Expression operand,
+                          Type type)
+{
+    binaries++;
+    return Expression(
+        storage, storage.expressions.append(
+                     {.type = type.stored(),
+                      .category = ValueCategory::Prvalue,
+                      .kind = ExpressionKind::Unary,
+                      .where = at,
+                      .payload = {.unary_operation = {
+                                      .operand = operand.index(), .op = op}}}));
+}
+
+Expression Context::binary(Location at, BinaryOperator op, Expression left,
+                           Expression right, Type type)
+{
+    binaries++;
+    return Expression(storage,
+                      storage.expressions.append(
+                          {.type = type.stored(),
+                           .category = ValueCategory::Prvalue,
+                           .kind = ExpressionKind::Binary,
+                           .where = at,
+                           .payload = {.binary = {.left = left.index(),
+                                                  .right = right.index(),
+                                                  .op = op}}}));
+}
+
 Expression Context::indirection(Location at, Expression operand, Type object)
 {
     return Expression(
@@ -117,16 +239,22 @@ Expression Context::indirection(Location at, Expression operand, Type object)
 
 /* a run of a list: the elements' indexes, appended together */
 template <typename Element, typename H>
-static Run<Element> list(List<Element> &elements, const OwnedArray<H> &handles)
+static Run<Element> list(List<Element> &elements, CheckedSpan<const H> handles)
 {
     Run<Element> run{.first = elements.next(), .count = handles.size()};
     for (H handle : handles)
         elements.append(handle.index());
     return run;
 }
+template <typename Element, typename H>
+static Run<Element> list(List<Element> &elements,
+                         const ScratchFrame<H> &handles)
+{
+    return list(elements, handles.span());
+}
 
 Expression Context::call(Location at, Function function,
-                         const OwnedArray<Expression> &arguments)
+                         const ScratchFrame<Expression> &arguments)
 {
     /* [expr.call]/14: "A function call is an lvalue if the result type is
        an lvalue reference type or an rvalue reference to function type,
@@ -136,7 +264,7 @@ Expression Context::call(Location at, Function function,
        "If a prvalue initially has the type cv T, where T is a
        cv-unqualified non-class, non-array type, the type of the
        expression is adjusted to T" (a class's cv stays) */
-    Run<ExpressionIndex> run = list(storage.expression_lists, arguments);
+    Run<ExpressionIndex> run = list(storage.expression_lists, arguments.span());
     Type result = function.return_type();
     ValueCategory category = ValueCategory::Prvalue;
     if (auto reference = result.as_reference()) {
@@ -190,7 +318,7 @@ Statement Context::return_statement(Location at, Optional<Expression> operand)
 }
 
 Statement Context::compound_statement(Location at,
-                                      const OwnedArray<Statement> &statements)
+                                      const ScratchFrame<Statement> &statements)
 {
     Run<StatementIndex> run = list(storage.statement_lists, statements);
     return Statement(
@@ -200,7 +328,7 @@ Statement Context::compound_statement(Location at,
 }
 
 Statement Context::declaration_statement(Location at,
-                                         const OwnedArray<Variable> &declared)
+                                         const ScratchFrame<Variable> &declared)
 {
     Run<DeclarationIndex> run = list(storage.variable_lists, declared);
     return Statement(
@@ -256,15 +384,20 @@ ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
 
 DeclarationIndex Context::declare(Name name, Location at, Declared declared)
 {
-    DeclarationIndex made =
-        storage.declarations.append({.name = name,
-                                     .where = at,
-                                     .defined = declared.defined,
-                                     .internal = declared.internal,
-                                     .detail = declared.detail,
-                                     .scope = current.index(),
-                                     .next = none_value,
-                                     .same_name = none_value});
+    /* [dcl.link]/5: "A C language linkage is ignored in determining the
+       language linkage of the names of class members", and a local name
+       has none */
+    bool namespace_member = current.kind() == ScopeKind::Namespace;
+    DeclarationIndex made = storage.declarations.append(
+        {.name = name,
+         .where = at,
+         .defined = declared.defined,
+         .internal = declared.internal,
+         .c_language = c_language && namespace_member,
+         .detail = declared.detail,
+         .scope = current.index(),
+         .next = none_value,
+         .same_name = none_value});
     /* (its name's chain in the scope: an overload set, or a declaration
        a later one hides) */
     if (auto same = storage.names.first(current.index(), name)) {
@@ -350,22 +483,63 @@ Variable Context::declare_variable(Location at, Name name, Type type,
 
 Type Context::function_type(Type returns, FunctionParameters list)
 {
-    OwnedArray<Type> types;
+    ScratchFrame<Type> types(scratch);
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, returns, types, list.variadic);
+    return Type::function_of(storage, returns, types.span(), list.variadic,
+                             list.non_throwing);
+}
+
+Type Context::pointer_to_throwing(FunctionType function)
+{
+    return pointer_to(function.without_noexcept(storage));
 }
 
 FunctionParameters Context::parameters_of(FunctionType type, Location at)
 {
-    OwnedArray<Type> types;
-    type.parameter_types(&types);
     FunctionParameters list = parameters_start();
     list.variadic = type.is_variadic();
-    for (Type parameter : types)
+    list.non_throwing = type.is_noexcept();
+    for (Type parameter : type.parameter_types())
         add_parameter(list,
                       {.type = parameter, .where = at, .name = none_value});
     return list;
+}
+
+void Context::remember_constant(Variable variable, Optional<uint64_t> value)
+{
+    Storage::VariableRecord &record =
+        storage.variables[storage.declarations[variable.index()]
+                              .detail.variable_record()];
+    record.constant = ConstantState::NotConstant;
+    if (value) {
+        record.constant = ConstantState::Constant;
+        record.value = *value;
+    }
+}
+
+bool Context::begin_constant(Variable variable)
+{
+    Storage::VariableRecord &record =
+        storage.variables[storage.declarations[variable.index()]
+                              .detail.variable_record()];
+    if (record.constant == ConstantState::Evaluating)
+        return false;
+    record.constant = ConstantState::Evaluating;
+    return true;
+}
+
+void Context::end_constant(Variable variable,
+                           Optional<Optional<uint64_t>> found)
+{
+    if (found) {
+        remember_constant(variable, *found);
+        return;
+    }
+    storage
+        .variables[storage.declarations[variable.index()]
+                       .detail.variable_record()]
+        .constant = ConstantState::Unknown;
 }
 
 void Context::define_variable(Variable variable)
@@ -383,10 +557,10 @@ void Context::complete_variable_type(Variable variable, Type completed)
 
 Template
 Context::declare_template(Location at, Name name, DeclarationKind templated,
-                          const OwnedArray<TemplateParameter> &parameters)
+                          const ScratchFrame<TemplateParameter> &parameters)
 {
     TemplateParameterIndex first = storage.template_parameters.next();
-    for (const TemplateParameter &parameter : parameters)
+    for (TemplateParameter parameter : parameters)
         storage.template_parameters.append(parameter);
     TemplateRecordIndex record = storage.templates.append(
         {.templated = templated, .first = first, .count = parameters.size()});
@@ -402,12 +576,12 @@ Context::declare_template(Location at, Name name, DeclarationKind templated,
 }
 
 Scope Context::template_parameter_scope(
-    const OwnedArray<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters)
 {
     Scope region(storage,
                  this->region(none_value, ScopeKind::TemplateParameters));
     Restore<Scope> entered(current, region);
-    for (const TemplateParameter &parameter : parameters)
+    for (TemplateParameter parameter : parameters)
         if (parameter.name)
             declare(*parameter.name, parameter.where,
                     {.detail =
@@ -418,7 +592,7 @@ Scope Context::template_parameter_scope(
 }
 
 void Context::redeclare_template(
-    Template declared, const OwnedArray<TemplateParameter> &parameters,
+    Template declared, const ScratchFrame<TemplateParameter> &parameters,
     bool definition)
 {
     Storage::DeclarationRecord &d = storage.declarations[declared.index()];
@@ -468,9 +642,39 @@ void Context::declare_type_alias(Location at, Name name, Type type)
              .internal = false});
 }
 
+/* [class.prop]/3: a standard-layout class "has the same access control
+   ([class.access]) for all non-static data members" and members of
+   standard-layout types (its other conditions: no virtual function or
+   base class, which the model has not); each member's class is complete
+   before it, so its answer is already known */
+static bool standard_layout(Class c)
+{
+    uint8_t access = c.data_member_access();
+    bool standard = (access & (access - 1)) == 0;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type e = member->type();
+        while (auto array = e.as_array())
+            e = array->element();
+        if (auto inner = e.unqualified().as_class())
+            standard = standard && inner->is_standard_layout();
+    }
+    return standard;
+}
+
 void Context::define_class(Class defined)
 {
     storage.declarations[defined.index()].defined = true;
+    storage.classes[storage.declarations[defined.index()].detail.class_record()]
+        .standard_layout = standard_layout(defined);
+}
+
+void Context::data_member_accessed(Class c, MemberAccess access)
+{
+    storage.classes[storage.declarations[c.index()].detail.class_record()]
+        .data_member_access |= static_cast<uint8_t>(access);
 }
 
 LookupResult Context::unqualified_lookup(Name name) const

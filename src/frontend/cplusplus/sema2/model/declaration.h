@@ -52,6 +52,9 @@ class Declaration : public Handle<DeclarationIndex>
        can be referred to by names from other scopes in the same
        translation unit" alone */
     bool has_internal_linkage() const;
+    /* [dcl.link]/1: a function or variable declared with C language
+       linkage */
+    bool has_c_language_linkage() const;
     /* [basic.scope.namespace]/1: the declarative region it is a member
        of */
     Scope scope() const;

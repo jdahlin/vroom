@@ -15,13 +15,16 @@ Analysed<Statement>
 StatementRules::compound_statement(syntax::CompoundStatement written)
 {
     BlockScope block(context);
-    OwnedArray<sema2::Statement> statements;
+    ScratchFrame<sema2::Statement> statements(context.scratch);
+    uint32_t operators = context.binary_count();
     for (syntax::Statement s : written.statement_seq().statements()) {
         auto analysed = statement(s);
         if (!analysed)
             return analysed.failure();
         statements.append(*analysed);
     }
+    if (context.binary_count() != operators)
+        unused_values(statements);
     return context.compound_statement(context.location(written), statements);
 }
 
