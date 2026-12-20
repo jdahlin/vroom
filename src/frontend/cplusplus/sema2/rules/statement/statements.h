@@ -28,7 +28,7 @@ class StatementRules
     /* [stmt.expr] */
     Analysed<Statement> expression_statement(ExpressionStatement written);
     void unused_result(Expression discarded);
-    void unused_values(const OwnedArray<Statement> &statements);
+    void unused_values(const ScratchFrame<Statement> &statements);
     /* [stmt.dcl] */
     Analysed<Statement>
     declaration_statement(syntax::SimpleDeclaration written);

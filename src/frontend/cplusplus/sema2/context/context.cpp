@@ -135,11 +135,11 @@ Expression Context::cast(Location at, Expression prvalue, Type to,
 
 Type Context::type_of(Function function)
 {
-    OwnedArray<Type> types;
+    ScratchFrame<Type> types(scratch);
     ParameterList parameters = function.parameters();
     for (Parameter parameter : parameters)
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, function.return_type(), types,
+    return Type::function_of(storage, function.return_type(), types.span(),
                              parameters.variadic(), parameters.non_throwing());
 }
 
@@ -239,16 +239,22 @@ Expression Context::indirection(Location at, Expression operand, Type object)
 
 /* a run of a list: the elements' indexes, appended together */
 template <typename Element, typename H>
-static Run<Element> list(List<Element> &elements, const OwnedArray<H> &handles)
+static Run<Element> list(List<Element> &elements, CheckedSpan<const H> handles)
 {
     Run<Element> run{.first = elements.next(), .count = handles.size()};
     for (H handle : handles)
         elements.append(handle.index());
     return run;
 }
+template <typename Element, typename H>
+static Run<Element> list(List<Element> &elements,
+                         const ScratchFrame<H> &handles)
+{
+    return list(elements, handles.span());
+}
 
 Expression Context::call(Location at, Function function,
-                         const OwnedArray<Expression> &arguments)
+                         const ScratchFrame<Expression> &arguments)
 {
     /* [expr.call]/14: "A function call is an lvalue if the result type is
        an lvalue reference type or an rvalue reference to function type,
@@ -258,7 +264,7 @@ Expression Context::call(Location at, Function function,
        "If a prvalue initially has the type cv T, where T is a
        cv-unqualified non-class, non-array type, the type of the
        expression is adjusted to T" (a class's cv stays) */
-    Run<ExpressionIndex> run = list(storage.expression_lists, arguments);
+    Run<ExpressionIndex> run = list(storage.expression_lists, arguments.span());
     Type result = function.return_type();
     ValueCategory category = ValueCategory::Prvalue;
     if (auto reference = result.as_reference()) {
@@ -312,7 +318,7 @@ Statement Context::return_statement(Location at, Optional<Expression> operand)
 }
 
 Statement Context::compound_statement(Location at,
-                                      const OwnedArray<Statement> &statements)
+                                      const ScratchFrame<Statement> &statements)
 {
     Run<StatementIndex> run = list(storage.statement_lists, statements);
     return Statement(
@@ -322,7 +328,7 @@ Statement Context::compound_statement(Location at,
 }
 
 Statement Context::declaration_statement(Location at,
-                                         const OwnedArray<Variable> &declared)
+                                         const ScratchFrame<Variable> &declared)
 {
     Run<DeclarationIndex> run = list(storage.variable_lists, declared);
     return Statement(
@@ -477,10 +483,10 @@ Variable Context::declare_variable(Location at, Name name, Type type,
 
 Type Context::function_type(Type returns, FunctionParameters list)
 {
-    OwnedArray<Type> types;
+    ScratchFrame<Type> types(scratch);
     for (Parameter parameter : parameter_list(list))
         types.append(parameter.type.unqualified());
-    return Type::function_of(storage, returns, types, list.variadic,
+    return Type::function_of(storage, returns, types.span(), list.variadic,
                              list.non_throwing);
 }
 
@@ -551,10 +557,10 @@ void Context::complete_variable_type(Variable variable, Type completed)
 
 Template
 Context::declare_template(Location at, Name name, DeclarationKind templated,
-                          const OwnedArray<TemplateParameter> &parameters)
+                          const ScratchFrame<TemplateParameter> &parameters)
 {
     TemplateParameterIndex first = storage.template_parameters.next();
-    for (const TemplateParameter &parameter : parameters)
+    for (TemplateParameter parameter : parameters)
         storage.template_parameters.append(parameter);
     TemplateRecordIndex record = storage.templates.append(
         {.templated = templated, .first = first, .count = parameters.size()});
@@ -570,12 +576,12 @@ Context::declare_template(Location at, Name name, DeclarationKind templated,
 }
 
 Scope Context::template_parameter_scope(
-    const OwnedArray<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters)
 {
     Scope region(storage,
                  this->region(none_value, ScopeKind::TemplateParameters));
     Restore<Scope> entered(current, region);
-    for (const TemplateParameter &parameter : parameters)
+    for (TemplateParameter parameter : parameters)
         if (parameter.name)
             declare(*parameter.name, parameter.where,
                     {.detail =
@@ -586,7 +592,7 @@ Scope Context::template_parameter_scope(
 }
 
 void Context::redeclare_template(
-    Template declared, const OwnedArray<TemplateParameter> &parameters,
+    Template declared, const ScratchFrame<TemplateParameter> &parameters,
     bool definition)
 {
     Storage::DeclarationRecord &d = storage.declarations[declared.index()];

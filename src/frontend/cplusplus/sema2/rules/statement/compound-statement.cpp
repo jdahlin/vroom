@@ -15,7 +15,7 @@ Analysed<Statement>
 StatementRules::compound_statement(syntax::CompoundStatement written)
 {
     BlockScope block(context);
-    OwnedArray<sema2::Statement> statements;
+    ScratchFrame<sema2::Statement> statements(context.scratch);
     uint32_t operators = context.binary_count();
     for (syntax::Statement s : written.statement_seq().statements()) {
         auto analysed = statement(s);

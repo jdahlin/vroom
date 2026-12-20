@@ -17,8 +17,9 @@ class OverloadResolution
   public:
     /* a resolution of a call written at `at` with these arguments */
     OverloadResolution(Context &context, Location at,
-                       const OwnedArray<Expression> &arguments)
-        : context(context), at(at), arguments(arguments)
+                       const ScratchFrame<Expression> &arguments)
+        : context(context), at(at), arguments(arguments),
+          viable(context.scratch)
     {
     }
     OverloadResolution(const OverloadResolution &) = delete;
@@ -38,8 +39,8 @@ class OverloadResolution
 
     Context &context;
     Location at;
-    const OwnedArray<Expression> &arguments;
-    OwnedArray<Function> viable;
+    const ScratchFrame<Expression> &arguments;
+    ScratchFrame<Function> viable;
     /* a parameter of a reference type met in exact_match */
     bool reference_parameter = false;
 };

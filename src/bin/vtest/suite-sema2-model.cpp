@@ -6,8 +6,11 @@
  * (an allocation each, temporaries not counted), and the analysis's seconds and instructions (the
  * declarations analysed; the report and lowering are outside the interval).
  *
- * It fails only when a program is not analysed (an error, a refusal, no statistics): sizes and times
- * are observations, compared across commits by reading the report, never a threshold.  The workloads:
+ * It fails when a program is not analysed (an error, a refusal, no statistics), and when a workload's
+ * temporary allocations at a larger size exceed those at its smallest: the heap calls of the analysis
+ * (owned.h's count) that are neither a table's growth nor the scratch stack's (which doubles, to the
+ * longest list met), so that no temporary is made per declaration, statement or call.  Otherwise sizes and times are observations,
+ * compared across commits by reading the report, never a threshold.  The workloads:
  *
  *   declarations  N namespace-scope variables
  *   functions     N function definitions
@@ -116,13 +119,14 @@ char *workload(const char *shape, int n)
 
 struct Measured {
     bool analysed = false;
-    unsigned long records = 0, bytes = 0, grown = 0;
+    unsigned long records = 0, bytes = 0, grown = 0, scratch = 0;
+    unsigned long long heap = 0;
     double seconds = 0;
     unsigned long long instructions = 0;
 };
 
 /* the statistics' lines read: "sema2-statistics: table\tNAME\tRECORDS\tROOM\tSIZE\tGROWN" and
-   "sema2-statistics: time\tSECONDS\tINSTRUCTIONS" */
+   "sema2-statistics: scratch\tNAME\tROOM\tGROWN" and "sema2-statistics: time\tSECONDS\tINSTRUCTIONS" */
 Measured read_statistics(const char *diagnostics, bool print_representation)
 {
     Measured m;
@@ -139,6 +143,10 @@ Measured read_statistics(const char *diagnostics, bool print_representation)
             m.bytes += room * size;
             m.grown += grown;
             tabled = true;
+        } else if (sscanf(line, "sema2-statistics: heap\t%llu", &m.heap) == 1) {
+        } else if (sscanf(line, "sema2-statistics: scratch\t%63s\t%lu\t%lu",
+                          name.data(), &room, &grown) == 3) {
+            m.scratch += grown;
         } else if (sscanf(line, "sema2-statistics: time\t%lf\t%llu", &m.seconds,
                           &m.instructions) == 2)
             timed = true;
@@ -172,6 +180,9 @@ int run_sema2_model(const Host &, const Options &o)
         /* -k WORD: the workloads whose name has it */
         if (o.filters.n && !strstr(shape, o.filters.v[0]))
             continue;
+        /* the smallest size's temporary allocations, which no larger one
+           may exceed */
+        long long smallest_temporary = -1;
         for (int n : sizes) {
             char *path =
                 text_format("build/vtest-sema2-model/%s-%d.cpp", shape, n);
@@ -197,7 +208,7 @@ int run_sema2_model(const Host &, const Options &o)
             Measured m = read_statistics(diagnostics, first);
             if (first)
                 printf("sema2-model: workload, N, records, table bytes, "
-                       "growths, ms, instructions per N\n");
+                       "growths, scratch growths, ms, instructions per N\n");
             first = false;
             if (status != 0 || !m.analysed) {
                 printf("FAIL %s-%d: not analysed\n%s", shape, n,
@@ -205,13 +216,24 @@ int run_sema2_model(const Host &, const Options &o)
                 failures++;
                 continue;
             }
-            printf("  %-12s %6d %8lu %10lu %4lu %8.2f %10llu\n", shape, n,
-                   m.records, m.bytes, m.grown, m.seconds * 1000,
+            printf("  %-12s %6d %8lu %10lu %4lu %4lu %8.2f %10llu\n", shape, n,
+                   m.records, m.bytes, m.grown, m.scratch, m.seconds * 1000,
                    m.instructions / static_cast<unsigned long long>(n));
+            long long temporary = static_cast<long long>(m.heap) -
+                                  static_cast<long long>(m.grown) -
+                                  static_cast<long long>(m.scratch);
+            if (smallest_temporary < 0)
+                smallest_temporary = temporary;
+            else if (temporary > smallest_temporary) {
+                printf("FAIL %s-%d: %lld temporary allocations, %lld at the "
+                       "smallest size: a temporary grows with the program\n",
+                       shape, n, temporary, smallest_temporary);
+                failures++;
+            }
             free(diagnostics);
         }
     }
-    printf("sema2-model: %d workloads not analysed\n", failures);
+    printf("sema2-model: %d workloads failed\n", failures);
     return failures != 0;
 }
 

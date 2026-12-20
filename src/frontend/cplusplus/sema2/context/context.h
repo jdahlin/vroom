@@ -28,6 +28,12 @@ namespace cplusplus::sema2
 class Context : public Diagnostics
 {
   public:
+    /* the analyses' temporary lists (a call's arguments, its candidates,
+       a declaration's declarators, ...), in frames of one stack: none
+       allocates once it has grown to the deepest nesting met
+       (-fcxx-sema2-statistics: its growths, apart from the tables') */
+    Scratch scratch;
+
     Context(TokenStream &tokens, int errfd);
 
     /* -fcxx-sema2-statistics: the model's sizes, the records made and
@@ -132,7 +138,7 @@ class Context : public Diagnostics
     Statement expression_statement(Location at, Optional<Expression> operand);
     /* [expr.call]: a call of function, its arguments converted */
     Expression call(Location at, Function function,
-                    const OwnedArray<Expression> &arguments);
+                    const ScratchFrame<Expression> &arguments);
     /* how many declarations were made so far: a later one's index is
        this or more */
     /* the index the next declaration will have: those made from here on
@@ -140,10 +146,10 @@ class Context : public Diagnostics
     DeclarationIndex next_declaration() const;
     /* [stmt.dcl]: a declaration-statement of these variables */
     Statement declaration_statement(Location at,
-                                    const OwnedArray<Variable> &declared);
+                                    const ScratchFrame<Variable> &declared);
     /* [stmt.block] */
     Statement compound_statement(Location at,
-                                 const OwnedArray<Statement> &statements);
+                                 const ScratchFrame<Statement> &statements);
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
     Function declare_function(Location at, Name name, Type returns,
@@ -195,16 +201,17 @@ class Context : public Diagnostics
     /* [temp.local]/6: the region of a template-declaration's parameters,
        in the current scope, its named parameters declared in it */
     Scope
-    template_parameter_scope(const OwnedArray<TemplateParameter> &parameters);
+    template_parameter_scope(const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.pre]: a new template of the templated kind, with these
        parameters: analysis is in its parameters' region, the template a
        member of the scope enclosing that */
-    Template declare_template(Location at, Name name, DeclarationKind templated,
-                              const OwnedArray<TemplateParameter> &parameters);
+    Template
+    declare_template(Location at, Name name, DeclarationKind templated,
+                     const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.param]/13: a redeclaration's default template-arguments merged
        into the template's; [basic.def]: a definition of it */
     void redeclare_template(Template declared,
-                            const OwnedArray<TemplateParameter> &parameters,
+                            const ScratchFrame<TemplateParameter> &parameters,
                             bool definition);
     /* [class.pre]: a class declared, not yet defined, a member of the
        current scope, with its region */

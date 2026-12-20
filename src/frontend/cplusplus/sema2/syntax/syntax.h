@@ -87,8 +87,7 @@ inline SyntaxElement return_operand(Jump jump)
  * token of the ptr-operator and several in a cv-qualifier-seq node, and
  * takes an extension's qualifiers (__restrict, _Nonnull, ...) among them;
  * the attribute-specifier-seq, a node of its own, is not among them */
-inline void ptr_operator_qualifiers(PtrOperator op,
-                                    OwnedArray<SyntaxElement> *out)
+template <typename Out> void ptr_operator_qualifiers(PtrOperator op, Out *out)
 {
     bool star = true;
     for (SyntaxElement e : op.elements()) {
@@ -219,8 +218,8 @@ inline SyntaxElement init_declarator_list(SimpleDeclaration d)
  * clause or list of one as its parameter-declaration), in order; true when
  * the clause ends in the ellipsis
  */
-inline bool parameter_declarations(SyntaxRef clause,
-                                   OwnedArray<ParameterDeclaration> *out)
+template <typename Out>
+inline bool parameter_declarations(SyntaxRef clause, Out *out)
 {
     bool variadic = false;
     for (SyntaxElement e : clause.elements()) {
@@ -275,7 +274,7 @@ parameter_declaration_parts(ParameterDeclaration d)
 
 /* the items of a comma-separated list node (init-declarator-list,
    member-declarator-list, ...), in order, without the commas */
-inline void list_items(SyntaxRef list, OwnedArray<SyntaxElement> *out)
+template <typename Out> void list_items(SyntaxRef list, Out *out)
 {
     for (SyntaxElement e : list.elements())
         if (!e.is(PreprocessingOpOrPunc::Comma))
@@ -291,7 +290,7 @@ inline void list_items(SyntaxRef list, OwnedArray<SyntaxElement> *out)
  *
  * its init-declarators, in order (a list of one is the init-declarator)
  */
-inline void init_declarators(SyntaxElement list, OwnedArray<SyntaxElement> *out)
+template <typename Out> void init_declarators(SyntaxElement list, Out *out)
 {
     if (list.is_token()) {
         out->append(list);
@@ -312,8 +311,7 @@ inline void init_declarators(SyntaxElement list, OwnedArray<SyntaxElement> *out)
  * a call's arguments, in order (a list of one is the argument; none: no
  * arguments)
  */
-inline void expression_list_items(SyntaxElement list,
-                                  OwnedArray<SyntaxElement> *out)
+template <typename Out> void expression_list_items(SyntaxElement list, Out *out)
 {
     if (!list)
         return;
@@ -436,10 +434,10 @@ inline Optional<DeclarationSeq> namespace_declarations(Definition definition)
  */
 struct NestedNamespace {
     SyntaxElement identifier;
-    bool inline_;
+    bool inline_ = false;
 };
-inline void nested_namespaces(SyntaxRef written,
-                              OwnedArray<NestedNamespace> *out)
+template <typename Out>
+inline void nested_namespaces(SyntaxRef written, Out *out)
 {
     bool inline_ = false;
     for (SyntaxElement e : written.elements()) {

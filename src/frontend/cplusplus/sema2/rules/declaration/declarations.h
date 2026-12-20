@@ -150,7 +150,7 @@ class DeclarationRules
     Failed exception_specification_mismatch(SyntaxElement id, Function earlier);
     Checked parameter_declaration(syntax::ParameterDeclaration written,
                                   FunctionParameters &list,
-                                  OwnedArray<Name> &names);
+                                  ScratchFrame<Name> &names);
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
     Checked parameters_complete(Function function);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
@@ -212,7 +212,7 @@ class DeclarationRules
     /* [namespace.def]/2: a namespace of this name introduced in the
        current namespace or in a member of its inline namespace set */
     Optional<Namespace> previous_namespace(Scope region, Name name);
-    void nested_namespace(const OwnedArray<syntax::NestedNamespace> &path,
+    void nested_namespace(const ScratchFrame<syntax::NestedNamespace> &path,
                           uint32_t i, Optional<syntax::DeclarationSeq> body);
     /* [namespace.def]/3: the declarations of a namespace-body */
     void namespace_body(Namespace entered,
@@ -232,9 +232,9 @@ class DeclarationRules
                                 ClassKey key, bool definition);
     /* [class.mem] */
     void member_specification(syntax::MemberSpecification written,
-                              OwnedArray<MemberFunctionBody> *bodies);
+                              ScratchFrame<MemberFunctionBody> *bodies);
     void member_function_definition(syntax::FunctionDefinition written,
-                                    OwnedArray<MemberFunctionBody> *bodies);
+                                    ScratchFrame<MemberFunctionBody> *bodies);
     Checked function_template_alone(const DeclaratorMeaning &meaning);
     Analysed<Function> member_function(const DeclaratorMeaning &meaning,
                                        Type returns,
@@ -245,34 +245,35 @@ class DeclarationRules
     Analysed<DataMember> data_member(SyntaxElement id, Type type);
     /* [temp.param] */
     Checked template_head(syntax::TemplateHead written,
-                          OwnedArray<TemplateParameter> *parameters);
+                          ScratchFrame<TemplateParameter> *parameters);
     Checked template_parameter(syntax::TemplateParameter written,
-                               OwnedArray<TemplateParameter> *parameters);
+                               ScratchFrame<TemplateParameter> *parameters);
     Checked type_parameter(syntax::TypeParameter written,
-                           OwnedArray<TemplateParameter> *parameters);
+                           ScratchFrame<TemplateParameter> *parameters);
     Checked non_type_parameter(syntax::ParameterDeclaration written,
-                               OwnedArray<TemplateParameter> *parameters);
+                               ScratchFrame<TemplateParameter> *parameters);
     /* [temp.pre]/2: the declaration a template-declaration templates */
     void templated_simple_declaration(
         syntax::SimpleDeclaration written,
-        const OwnedArray<TemplateParameter> &parameters);
+        const ScratchFrame<TemplateParameter> &parameters);
     void templated_function_definition(
         syntax::FunctionDefinition written,
-        const OwnedArray<TemplateParameter> &parameters);
+        const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.pre]: the template a declaration of this name declares, new
        or redeclared */
     Analysed<Template>
     template_named(SyntaxElement id, DeclarationKind templated,
-                   const OwnedArray<TemplateParameter> &parameters,
+                   const ScratchFrame<TemplateParameter> &parameters,
                    bool definition);
     /* [temp.param]/14 */
-    Checked defaults_in_order(const OwnedArray<TemplateParameter> &parameters);
+    Checked
+    defaults_in_order(const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.class] */
     void class_template(syntax::DeclSpecifierSeq specifiers,
-                        const OwnedArray<TemplateParameter> &parameters);
+                        const ScratchFrame<TemplateParameter> &parameters);
     /* [temp.over.link]/6 */
     bool same_template_head(Template earlier,
-                            const OwnedArray<TemplateParameter> &parameters);
+                            const ScratchFrame<TemplateParameter> &parameters);
 
     Context &context;
 };

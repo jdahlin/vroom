@@ -36,14 +36,20 @@
 namespace cplusplus
 {
 
-/* The front end's memory is malloc's */
+/* The front end's memory is malloc's.  heap_calls: how many allocations
+   and reallocations the process has made through these, for measurements
+   (-fcxx-sema2-statistics) */
+inline std::atomic<uint64_t> heap_calls{0};
+
 inline void *heap_malloc(size_t n)
 {
+    heap_calls.fetch_add(1, std::memory_order_relaxed);
     return ::malloc(n);
 }
 
 inline void *heap_calloc(size_t n, size_t size)
 {
+    heap_calls.fetch_add(1, std::memory_order_relaxed);
     return ::calloc(n, size);
 }
 
@@ -54,6 +60,7 @@ inline void heap_free(void *p)
 
 inline void *heap_realloc(void *p, size_t n)
 {
+    heap_calls.fetch_add(1, std::memory_order_relaxed);
     return ::realloc(p, n);
 }
 
@@ -423,6 +430,13 @@ template <typename T, typename Index = size_t> class OwnedArray
         count = static_cast<uint32_t>(n);
         poison_room();
     }
+    /* the first n elements kept (n at most size()) */
+    void truncate(size_t n)
+    {
+        check_element(n <= count);
+        count = static_cast<uint32_t>(n);
+        poison_room();
+    }
     void clear()
     {
         count = 0;
@@ -566,6 +580,156 @@ template <typename T, typename Index = size_t> class OwnedArray
     /* the address space mapped at elements, in MiB, or 0 */
     uint32_t mapped = 0;
     mutable int snapshot = -1; /* this array's published pages */
+};
+
+/* The bytes that analyses borrow in nested frames (ScratchFrame), last in
+   first out: a temporary list costs no allocation once the stack has grown
+   to the deepest nesting met.  Its growths are counted apart from the
+   persistent tables', so that a measurement can tell them apart. */
+class Scratch
+{
+  public:
+    Scratch() = default;
+    Scratch(const Scratch &) = delete;
+    Scratch &operator=(const Scratch &) = delete;
+    /* how often the stack grew (an allocation each) */
+    uint32_t growths() const
+    {
+        return grown;
+    }
+    uint32_t room() const
+    {
+        return bytes.room();
+    }
+
+  private:
+    template <typename> friend class ScratchFrame;
+    /* n more bytes on top, their first */
+    unsigned char *push(size_t n)
+    {
+        if (bytes.size() + n > bytes.room())
+            grown++;
+        return bytes.extend(n);
+    }
+    OwnedArray<unsigned char> bytes;
+    uint32_t grown = 0;
+};
+
+/* the Ts a frame appended to the scratch, released when it ends.  A frame
+   appends only while it is the top one (any inner frame ended); its
+   elements are read by value, since an inner frame may move the stack */
+template <typename T> class ScratchFrame
+{
+    static_assert(relocatable_record<T> && std::is_trivially_destructible_v<T>,
+                  "ScratchFrame<T>: T is not trivially copyable");
+
+  public:
+    explicit ScratchFrame(Scratch &scratch)
+        : scratch(scratch), base(scratch.bytes.size())
+    {
+        size_t aligned = (base + alignof(T) - 1) & ~(alignof(T) - 1);
+        scratch.push(aligned - base);
+        first = static_cast<uint32_t>(aligned);
+    }
+    ~ScratchFrame()
+    {
+        scratch.bytes.truncate(base);
+    }
+    ScratchFrame(const ScratchFrame &) = delete;
+    ScratchFrame &operator=(const ScratchFrame &) = delete;
+
+    void append(const T &value)
+    {
+        check_element(scratch.bytes.size() == first + count * sizeof(T));
+        memcpy(static_cast<void *>(scratch.push(sizeof(T))),
+               static_cast<const void *>(&value), sizeof(T));
+        count++;
+    }
+    uint32_t size() const
+    {
+        return count;
+    }
+    bool empty() const
+    {
+        return count == 0;
+    }
+    T operator[](size_t i) const
+    {
+        check_element(i < count);
+        return *at(i);
+    }
+    void set(size_t i, const T &value)
+    {
+        check_element(i < count);
+        memcpy(static_cast<void *>(at(i)), static_cast<const void *>(&value),
+               sizeof(T));
+    }
+    T back() const
+    {
+        return (*this)[count - 1];
+    }
+    bool contains(const T &value) const
+    {
+        for (uint32_t i = 0; i < count; i++)
+            if (*at(i) == value)
+                return true;
+        return false;
+    }
+    /* the elements in place, for a copy made before the stack grows */
+    CheckedSpan<const T> span() const VLIFETIMEBOUND
+    {
+        if (!count)
+            return CheckedSpan<const T>();
+        return CheckedSpan<const T>(at(0), count);
+    }
+
+    class Iterator
+    {
+      public:
+        Iterator(const ScratchFrame *frame, uint32_t i) : frame(frame), i(i)
+        {
+        }
+        T operator*() const
+        {
+            return (*frame)[i];
+        }
+        Iterator &operator++()
+        {
+            i++;
+            return *this;
+        }
+        bool operator!=(const Iterator &other) const
+        {
+            return i != other.i;
+        }
+
+      private:
+        const ScratchFrame *frame;
+        uint32_t i;
+    };
+    Iterator begin() const
+    {
+        return Iterator(this, 0);
+    }
+    Iterator end() const
+    {
+        return Iterator(this, count);
+    }
+
+  private:
+    /* the T this frame appended i-th */
+    T *at(size_t i) const
+    {
+        /* reinterpret_cast: the bytes are a T's, memcpy'd there by append
+           at T's alignment (T is trivially copyable, an implicit-lifetime
+           type) */
+        return reinterpret_cast<T *>(&scratch.bytes[first + i * sizeof(T)]);
+    }
+
+    Scratch &scratch;
+    uint32_t base;
+    uint32_t first = 0;
+    uint32_t count = 0;
 };
 
 /*

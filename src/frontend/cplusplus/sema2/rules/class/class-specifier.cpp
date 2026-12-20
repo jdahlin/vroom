@@ -58,7 +58,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
     if (!defined)
         return defined.failure();
     EnteredScope body(context, defined->members());
-    OwnedArray<MemberFunctionBody> bodies;
+    ScratchFrame<MemberFunctionBody> bodies(context.scratch);
     if (written.member_specification())
         member_specification(written.member_specification(), &bodies);
     /* [class.mem]/7: "A class is considered a completely-defined object
@@ -68,7 +68,7 @@ DeclarationRules::class_specifier(syntax::ClassSpecifier written)
        once the class is complete */
     /* (a recovery point: a body that fails is reported, and the next is
        analysed; the class stays defined) */
-    for (const MemberFunctionBody &deferred : bodies) {
+    for (MemberFunctionBody deferred : bodies) {
         if (!parameters_complete(deferred.function))
             continue;
         (void)function_body(syntax::FunctionBody(deferred.body),
@@ -175,7 +175,8 @@ Analysed<Class> DeclarationRules::class_named(SyntaxElement key_at,
  * data members, for the properties of [class.prop])
  */
 void DeclarationRules::member_specification(
-    syntax::MemberSpecification written, OwnedArray<MemberFunctionBody> *bodies)
+    syntax::MemberSpecification written,
+    ScratchFrame<MemberFunctionBody> *bodies)
 {
     Class defined = *context.scope().owner()->as_class();
     /* [class.access]/2: "Members of a class defined with the keyword class
@@ -249,7 +250,7 @@ void DeclarationRules::member_declaration(
     }
     /* (a declarator that is an identifier alone is a token of the
        declaration) */
-    OwnedArray<SyntaxElement> declarators;
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
     if (MemberDeclaratorList list = written.member_declarator_list())
         list.visit(Overloaded{
             [&](MemberDeclaratorList one) { declarators.append(one); },
@@ -324,7 +325,8 @@ void DeclarationRules::member_declarator(SyntaxElement member, Type type,
 /* [class.mfct]/1: "A member function may be defined in its class
    definition, in which case it is an inline member function" */
 void DeclarationRules::member_function_definition(
-    syntax::FunctionDefinition written, OwnedArray<MemberFunctionBody> *bodies)
+    syntax::FunctionDefinition written,
+    ScratchFrame<MemberFunctionBody> *bodies)
 {
     if (written.attribute_specifier_seq() || written.virt_specifier_seq() ||
         written.requires_clause()) {

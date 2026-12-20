@@ -172,7 +172,7 @@ class Type
        types as [dcl.fct]/5 forms the parameter-type-list (adjusted,
        top-level cv deleted: the caller's) */
     static Type function_of(Storage &storage, Type returns,
-                            const OwnedArray<Type> &parameters, bool variadic,
+                            CheckedSpan<const Type> parameters, bool variadic,
                             bool non_throwing = false);
     /* [dcl.array]/4: "array of unknown bound of `element`" */
     static Type array_of_unknown_bound(Storage &storage, Type element);

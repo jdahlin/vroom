@@ -357,14 +357,21 @@ old analysis.
 `-fcxx-sema2-statistics` prints, after analysis, the representation's sizes
 (`context/statistics.cpp`), each table's records, room, record size and
 persistent growths (derived from its room: a table doubles from 16
-records; realloc may grow one in place, and temporary arrays are not
-counted), and analysis's seconds and instructions: from the first
+records; realloc may grow one in place), the scratch stack's room and
+growths (`context.scratch`, the rules' temporary lists), the heap calls
+of the interval (`owned.h`'s `heap_calls`), and analysis's seconds and
+instructions: from the first
 declaration to the last (`context/measurement.h`), before the report is
 written and before lowering; nothing is sampled without the option.
 `vtest sema2-model` (ctest `generic.sema2-model`, under a second) compiles
 six generated programs of the subset sema2 takes, each at N = 500, 2000,
-8000, in process, and prints the table; it fails only when a program is
-not analysed or its report lacks the interval or the tables.
+8000, in process, and prints the table; it fails when a program is not
+analysed, its report lacks the interval or the tables, or its temporary
+allocations (heap calls less the tables' and the scratch's growths) rise
+with N: no temporary is made per declaration, statement or call.  On the
+arity workload (N calls of fixed locals) there are none at any N; before
+the scratch, each call made two `Expression` arrays and one `Function`
+array (2,000 and 1,000 for 1,000 calls), and each declaration one more.
 
 Two kinds of fact, kept apart.  **Invariants** are `static_assert`s in
 `storage/invariants.cpp`: every handle and record is trivially copyable and

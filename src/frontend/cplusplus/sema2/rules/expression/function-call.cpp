@@ -47,9 +47,9 @@ ExpressionRules::function_call(PostfixOperationCall written)
         return context.not_yet(callee, "expr.call",
                                "a call of anything but a name");
 
-    OwnedArray<SyntaxElement> written_arguments;
+    ScratchFrame<SyntaxElement> written_arguments(context.scratch);
     syntax::expression_list_items(written.arguments(), &written_arguments);
-    OwnedArray<Expression> arguments;
+    ScratchFrame<Expression> arguments(context.scratch);
     for (SyntaxElement argument : written_arguments) {
         if (argument.is(PreprocessingOpOrPunc::Ellipsis))
             return context.not_yet(argument, "temp.variadic",
@@ -120,7 +120,7 @@ ExpressionRules::function_call(PostfixOperationCall written)
     InitializationRules initialization(
         context,
         {.kind = InitializedEntity::Kind::Argument, .written = callee});
-    OwnedArray<Expression> converted;
+    ScratchFrame<Expression> converted(context.scratch);
     uint32_t at = 0;
     for (Parameter parameter : best->parameters()) {
         auto value =

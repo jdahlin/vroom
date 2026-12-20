@@ -183,7 +183,7 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
     auto to = DeclarationRules(context).simple_type_specifier(type);
     if (!to)
         return to.failure();
-    OwnedArray<SyntaxElement> arguments;
+    ScratchFrame<SyntaxElement> arguments(context.scratch);
     syntax::expression_list_items(list, &arguments);
     for (SyntaxElement argument : arguments)
         if (argument.is(PreprocessingOpOrPunc::Ellipsis))

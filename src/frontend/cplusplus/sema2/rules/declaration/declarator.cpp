@@ -167,24 +167,26 @@ Analysed<Type> DeclarationRules::array_suffixes(SyntaxRef written,
                                                 uint32_t first, Type element)
 {
     /* each suffix's `[`, and its bound (none for `[]`) */
-    OwnedArray<SyntaxElement> brackets;
-    OwnedArray<SyntaxElement> bounds;
+    struct Suffix {
+        SyntaxElement bracket, bound;
+    };
+    ScratchFrame<Suffix> suffixes(context.scratch);
     for (uint32_t at = first; at < written.size(); at++) {
-        brackets.append(written[at]);
         SyntaxElement bound = written[at + 1];
         if (bound.is(PreprocessingOpOrPunc::RightBracket)) {
-            bounds.append(SyntaxElement());
+            suffixes.append({.bracket = written[at], .bound = SyntaxElement()});
             at += 1;
         } else {
-            bounds.append(bound);
+            suffixes.append({.bracket = written[at], .bound = bound});
             at += 2;
         }
     }
     /* (the name clang's diagnostic of a negative bound gives) */
     SyntaxElement declared = syntax::declarator_id(SyntaxElement(written));
     Type type = element;
-    for (uint32_t i = brackets.size(); i-- > 0;) {
-        auto array = array_suffix(brackets[i], bounds[i], type, declared);
+    for (uint32_t i = suffixes.size(); i-- > 0;) {
+        Suffix suffix = suffixes[i];
+        auto array = array_suffix(suffix.bracket, suffix.bound, type, declared);
         if (!array)
             return array.failure();
         type = *array;
@@ -382,7 +384,7 @@ Analysed<Type> DeclarationRules::ptr_operator(syntax::PtrOperator written,
             operand, written[0].is(PreprocessingOpOrPunc::Ampersand));
     }
     Type pointee = operand;
-    OwnedArray<SyntaxElement> qualifiers;
+    ScratchFrame<SyntaxElement> qualifiers(context.scratch);
     syntax::ptr_operator_qualifiers(written, &qualifiers);
     CvQualifiers cv;
     for (SyntaxElement qualifier : qualifiers) {
@@ -440,14 +442,14 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
     if (written.attribute_specifier_seq())
         return context.not_yet(written.attribute_specifier_seq(),
                                "dcl.attr.grammar", "an attribute");
-    OwnedArray<syntax::ParameterDeclaration> declarations;
+    ScratchFrame<syntax::ParameterDeclaration> declarations(context.scratch);
     bool variadic =
         syntax::parameter_declarations(SyntaxRef(written), &declarations);
     FunctionParameters list = context.parameters_start();
     list.variadic = variadic;
     list.non_throwing = non_throwing;
     /* [basic.scope.param]: the parameters' names, one region */
-    OwnedArray<Name> names;
+    ScratchFrame<Name> names(context.scratch);
     for (syntax::ParameterDeclaration declaration : declarations) {
         if (Checked checked = parameter_declaration(declaration, list, names);
             !checked) {
@@ -492,7 +494,7 @@ Analysed<FunctionParameters> DeclarationRules::parameters_and_qualifiers(
 Checked
 DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
                                         FunctionParameters &list,
-                                        OwnedArray<Name> &names)
+                                        ScratchFrame<Name> &names)
 {
     if (written.attribute_specifier_seq()) {
         return context.not_yet(written.attribute_specifier_seq(),

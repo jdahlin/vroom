@@ -26,7 +26,7 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
                         "a concept-definition");
         return;
     }
-    OwnedArray<TemplateParameter> parameters;
+    ScratchFrame<TemplateParameter> parameters(context.scratch);
     if (!template_head(written.template_head(), &parameters))
         return;
     /* [temp.local]/6: the declaration is analysed in its parameters'
@@ -59,7 +59,7 @@ void DeclarationRules::template_declaration(syntax::TemplateDeclaration written)
  */
 Checked
 DeclarationRules::template_head(syntax::TemplateHead written,
-                                OwnedArray<TemplateParameter> *parameters)
+                                ScratchFrame<TemplateParameter> *parameters)
 {
     if (written.requires_clause()) {
         return context.not_yet(written.requires_clause(), "temp.constr.decl",
@@ -71,10 +71,10 @@ DeclarationRules::template_head(syntax::TemplateHead written,
             return checked.failure();
     /* [temp.local]/6: "The name of a template-parameter shall not be
        redeclared within its scope" */
-    for (const TemplateParameter &parameter : *parameters)
-        for (const TemplateParameter &earlier : *parameters) {
-            if (&earlier == &parameter)
-                break;
+    for (uint32_t i = 0; i < parameters->size(); i++)
+        for (uint32_t j = 0; j < i; j++) {
+            TemplateParameter parameter = (*parameters)[i];
+            TemplateParameter earlier = (*parameters)[j];
             if (parameter.name && earlier.name &&
                 *parameter.name == *earlier.name) {
                 return context.ill_formed(
@@ -92,9 +92,9 @@ DeclarationRules::template_head(syntax::TemplateHead written,
  *         type-parameter
  *         parameter-declaration
  */
-Checked
-DeclarationRules::template_parameter(syntax::TemplateParameter written,
-                                     OwnedArray<TemplateParameter> *parameters)
+Checked DeclarationRules::template_parameter(
+    syntax::TemplateParameter written,
+    ScratchFrame<TemplateParameter> *parameters)
 {
     return written.visit(Overloaded{
         [&](syntax::TemplateParameter p) -> Checked {
@@ -123,7 +123,7 @@ DeclarationRules::template_parameter(syntax::TemplateParameter written,
  */
 Checked
 DeclarationRules::type_parameter(syntax::TypeParameter written,
-                                 OwnedArray<TemplateParameter> *parameters)
+                                 ScratchFrame<TemplateParameter> *parameters)
 {
     if (written.type_constraint()) {
         return context.not_yet(written.type_constraint(), "temp.param",
@@ -169,9 +169,9 @@ DeclarationRules::type_parameter(syntax::TypeParameter written,
  * a declarator that is an identifier alone; the default argument is not
  * analysed: it may name earlier parameters
  */
-Checked
-DeclarationRules::non_type_parameter(syntax::ParameterDeclaration written,
-                                     OwnedArray<TemplateParameter> *parameters)
+Checked DeclarationRules::non_type_parameter(
+    syntax::ParameterDeclaration written,
+    ScratchFrame<TemplateParameter> *parameters)
 {
     if (written.attribute_specifier_seq()) {
         return context.not_yet(written.attribute_specifier_seq(),
@@ -217,7 +217,7 @@ DeclarationRules::non_type_parameter(syntax::ParameterDeclaration written,
    declaration shall contain at most one declarator" */
 void DeclarationRules::templated_simple_declaration(
     syntax::SimpleDeclaration written,
-    const OwnedArray<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters)
 {
     if (written.attribute_specifier_seq()) {
         context.not_yet(written.attribute_specifier_seq(), "dcl.attr.grammar",
@@ -246,7 +246,7 @@ void DeclarationRules::templated_simple_declaration(
         return;
     }
     /* (the parser keeps one of more declarators as tokens) */
-    OwnedArray<SyntaxElement> declarators;
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
     syntax::init_declarators(list, &declarators);
     syntax::InitDeclaratorParts parts =
         syntax::init_declarator_parts(declarators[0]);
@@ -300,10 +300,10 @@ void DeclarationRules::templated_simple_declaration(
    subsequent template-parameter shall either have a default
    template-argument supplied or be a template parameter pack." */
 Checked DeclarationRules::defaults_in_order(
-    const OwnedArray<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters)
 {
     bool defaulted = false;
-    for (const TemplateParameter &parameter : parameters) {
+    for (TemplateParameter parameter : parameters) {
         if (defaulted && !parameter.default_argument && !parameter.pack) {
             return context.ill_formed(parameter.where, "temp.param",
                                       "a template parameter missing a default "
@@ -324,7 +324,7 @@ Checked DeclarationRules::defaults_in_order(
  */
 void DeclarationRules::class_template(
     syntax::DeclSpecifierSeq specifiers,
-    const OwnedArray<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters)
 {
     SyntaxElement only = specifiers[0];
     if (specifiers.size() != 1 || only.is_token()) {
@@ -363,7 +363,7 @@ void DeclarationRules::class_template(
 /* [temp.pre]/2: a function template's definition */
 void DeclarationRules::templated_function_definition(
     syntax::FunctionDefinition written,
-    const OwnedArray<TemplateParameter> &parameters)
+    const ScratchFrame<TemplateParameter> &parameters)
 {
     if (written.attribute_specifier_seq() || written.virt_specifier_seq() ||
         written.requires_clause() || !written.decl_specifier_seq()) {
@@ -424,12 +424,12 @@ DeclarationRules::function_template_alone(const DeclaratorMeaning &meaning)
 
 Analysed<Template> DeclarationRules::template_named(
     SyntaxElement id, DeclarationKind templated,
-    const OwnedArray<TemplateParameter> &parameters, bool definition)
+    const ScratchFrame<TemplateParameter> &parameters, bool definition)
 {
     Name name = context.name(id);
     /* [temp.local]/6: "A template-parameter shall not have the same name
        as the template name." */
-    for (const TemplateParameter &parameter : parameters)
+    for (TemplateParameter parameter : parameters)
         if (parameter.name && *parameter.name == name)
             return context.ill_formed(id, "temp.local",
                                       "a template parameter with the name "
@@ -479,7 +479,7 @@ Analysed<Template> DeclarationRules::template_named(
    template-parameters are equivalent" (kind and pack alone so far: a
    non-type parameter's type is int) */
 bool DeclarationRules::same_template_head(
-    Template earlier, const OwnedArray<TemplateParameter> &parameters)
+    Template earlier, const ScratchFrame<TemplateParameter> &parameters)
 {
     if (earlier.parameter_count() != parameters.size())
         return false;

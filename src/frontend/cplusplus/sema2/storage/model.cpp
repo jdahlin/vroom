@@ -705,7 +705,7 @@ Type Type::array_of_variable_bound(Storage &storage, Type element,
 }
 
 Type Type::function_of(Storage &storage, Type returns,
-                       const OwnedArray<Type> &parameters, bool variadic,
+                       CheckedSpan<const Type> parameters, bool variadic,
                        bool non_throwing)
 {
     VCHECK(!returns.home || returns.home == &storage);

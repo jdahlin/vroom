@@ -234,6 +234,14 @@ vtest sema2-model
   instructions per item at several sizes, record sizes and table capacity.
   Table growth counts exclude temporary allocations and cannot tell
   whether a reallocation moved memory.
+- **Temporary lists** — A rule's temporary list (arguments, candidates,
+  declarators, parameters) is a `ScratchFrame<T>` on `context.scratch`,
+  never an `OwnedArray`: frames nest last in first out, so nothing is
+  allocated once the stack has grown to the longest list met.  A frame
+  appends only while it is the top one (two lists filled in turn are one
+  frame of pairs), and reads its elements by value, since an inner frame
+  may move the stack.  `vtest sema2-model` fails when the analysis's heap
+  calls, less the tables' and the scratch's growths, rise with N.
 
 In the commit message, explain the old failure or cost, why the change
 addresses it, the evidence and any remaining limitation. Separate a

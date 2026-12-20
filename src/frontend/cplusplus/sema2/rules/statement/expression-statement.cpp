@@ -77,7 +77,7 @@ void StatementRules::unused_result(Expression discarded)
 
 /* [impl.clang] -Wunused-value: an expression statement whose operator's
    result is discarded, at the end of its block as clang reports it */
-void StatementRules::unused_values(const OwnedArray<Statement> &statements)
+void StatementRules::unused_values(const ScratchFrame<Statement> &statements)
 {
     for (Statement s : statements) {
         if (s.kind() != StatementKind::Expression || !s.operand())

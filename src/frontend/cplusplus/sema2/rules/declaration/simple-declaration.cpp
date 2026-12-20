@@ -45,7 +45,7 @@ Checked DeclarationRules::simple_declaration(syntax::SimpleDeclaration written)
     }
     /* [dcl.decl]/3: "Each init-declarator in a declaration is analyzed
        separately as if it was in a declaration by itself." */
-    OwnedArray<SyntaxElement> declarators;
+    ScratchFrame<SyntaxElement> declarators(context.scratch);
     syntax::init_declarators(list, &declarators);
     /* (each declarator is analysed, after a failure too: its
        diagnostics are its own; the first failure is the declaration's) */
