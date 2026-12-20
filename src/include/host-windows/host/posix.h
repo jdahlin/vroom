@@ -76,7 +76,10 @@ inline int setenv(const char *name, const char *value, int overwrite)
 {
     if (!overwrite && getenv(name))
         return 0;
-    return _putenv_s(name, value) ? -1 : 0;
+    /* (the CRT's copy and Windows' own, which a child is started with) */
+    if (_putenv_s(name, value) || !SetEnvironmentVariableA(name, value))
+        return -1;
+    return 0;
 }
 /* a directory made from a template ending in XXXXXX, which is replaced by what makes it unique */
 inline char *mkdtemp(char *pattern)
@@ -87,7 +90,9 @@ inline char *mkdtemp(char *pattern)
 }
 inline int unsetenv(const char *name)
 {
-    return _putenv_s(name, "") ? -1 : 0;
+    if (_putenv_s(name, "") || !SetEnvironmentVariableA(name, nullptr))
+        return -1;
+    return 0;
 }
 inline char *realpath(const char *path, char *out)
 {
