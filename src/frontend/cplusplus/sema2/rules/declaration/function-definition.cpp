@@ -33,17 +33,25 @@ DeclarationRules::function_definition(syntax::FunctionDefinition written)
                                "a function definition without "
                                "decl-specifiers");
 
-    auto return_type = decl_specifier_seq(written.decl_specifier_seq());
+    DeclSpecifiers specifiers;
+    auto return_type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     auto meaning = declarator(written.declarator());
     if (!return_type || !meaning)
         return none_value;
+    /* [dcl.typedef]/1: not "in the decl-specifier-seq of a
+       function-definition" */
+    if (specifiers.typedef_)
+        return context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
+                                  "typedef in a function definition");
     if (!meaning->function)
         return context.not_yet(written.declarator(), "dcl.fct.def.general",
                                "a function definition whose declarator "
                                "declares no function");
 
     /* the function, perhaps declared before */
-    auto function = function_declaration(meaning->id, *return_type);
+    auto function =
+        function_declaration(meaning->id, *return_type, specifiers.constexpr_);
     if (!function)
         return none_value;
     /* [basic.def.odr]/1: "No translation unit shall contain more than one

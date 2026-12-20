@@ -63,12 +63,14 @@ struct Storage {
     };
     struct FunctionRecord {
         Type return_type;
+        ConstexprKind constexpr_kind;
         Optional<uint32_t> body;
         bool main = false;
     };
     struct VariableRecord {
         Type type;
         Optional<uint32_t> initializer;
+        bool constexpr_ = false;
     };
     OwnedArray<ExpressionRecord> expressions;
     OwnedArray<StatementRecord> statements;

@@ -132,6 +132,16 @@ Optional<Class> Function::member_of() const
     return owner->as_class();
 }
 
+ConstexprKind Function::constexpr_kind() const
+{
+    return function_record(*home, slot).constexpr_kind;
+}
+
+bool Variable::is_constexpr() const
+{
+    return variable_record(*home, slot).constexpr_;
+}
+
 bool Function::is_main() const
 {
     return function_record(*home, slot).main;

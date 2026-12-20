@@ -23,6 +23,8 @@ class Variable : public Declaration
     /* [dcl.init]: the value its initializer gives it; none: it is
        default-initialized ([dcl.init]/12) */
     Optional<Expression> initializer() const;
+    /* [dcl.constexpr]/10: declared constexpr, so const */
+    bool is_constexpr() const;
 };
 
 } // namespace cplusplus::sema2

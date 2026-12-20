@@ -219,9 +219,8 @@ void DeclarationRules::member_declaration(
                         "a member-declaration without decl-specifiers");
         return;
     }
-    bool is_typedef = false;
-    auto type =
-        decl_specifier_seq(*specifiers, !declarators.empty(), is_typedef);
+    DeclSpecifiers flags;
+    auto type = decl_specifier_seq(*specifiers, !declarators.empty(), flags);
     if (!type)
         return;
     /* [class.mem]/1: a member-declaration of a class and no declarator
@@ -239,7 +238,7 @@ void DeclarationRules::member_declaration(
                             "a bit-field or a member with an initializer");
             continue;
         }
-        if (is_typedef) {
+        if (flags.typedef_) {
             typedef_name(member, *type);
             continue;
         }
@@ -247,7 +246,12 @@ void DeclarationRules::member_declaration(
         if (!meaning)
             continue;
         if (meaning->function)
-            member_function(meaning->id, *type);
+            member_function(meaning->id, *type, flags.constexpr_);
+        /* [dcl.constexpr]/1: a static data member may be constexpr, not a
+           non-static one */
+        else if (flags.constexpr_.kind != ConstexprKind::None)
+            context.ill_formed(flags.constexpr_.at, "dcl.constexpr",
+                               "a non-static data member declared constexpr");
         else
             data_member(meaning->id, *type);
     }
@@ -269,25 +273,34 @@ void DeclarationRules::member_function_definition(
                         "a function definition without decl-specifiers");
         return;
     }
-    auto return_type = decl_specifier_seq(written.decl_specifier_seq());
+    DeclSpecifiers specifiers;
+    auto return_type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     auto meaning = declarator(written.declarator());
     if (!return_type || !meaning)
         return;
+    if (specifiers.typedef_) {
+        context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
+                           "typedef in a function definition");
+        return;
+    }
     if (!meaning->function) {
         context.not_yet(written.declarator(), "dcl.fct.def.general",
                         "a function definition whose declarator declares "
                         "no function");
         return;
     }
-    auto declared = member_function(meaning->id, *return_type);
+    auto declared =
+        member_function(meaning->id, *return_type, specifiers.constexpr_);
     if (declared)
         bodies->append(
             {.function = *declared, .body = written.function_body()});
 }
 
 /* [class.mfct]: a member function the member-specification declares */
-Analysed<Function> DeclarationRules::member_function(SyntaxElement id,
-                                                     Type returns)
+Analysed<Function>
+DeclarationRules::member_function(SyntaxElement id, Type returns,
+                                  ConstexprSpecifier constexpr_)
 {
     Name name = context.name(id);
     /* [class.mem]/5: "A member shall not be declared twice in the
@@ -295,7 +308,8 @@ Analysed<Function> DeclarationRules::member_function(SyntaxElement id,
        the name is never an overload) */
     if (context.scope().find(name))
         return context.ill_formed(id, "class.mem", "a member declared twice");
-    return context.declare_function(context.location(id), name, returns, false);
+    return context.declare_function(context.location(id), name, returns, false,
+                                    constexpr_.kind);
 }
 
 /* [class.mem]/3: a member-declarator of an object type declares a

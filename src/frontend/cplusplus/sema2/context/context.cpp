@@ -165,10 +165,12 @@ uint32_t Context::declare(DeclarationKind kind, Name name, Location at,
 }
 
 Function Context::declare_function(Location at, Name name, Type returns,
-                                   bool main)
+                                   bool main, ConstexprKind constexpr_kind)
 {
-    storage.functions.append(
-        {.return_type = returns, .body = none_value, .main = main});
+    storage.functions.append({.return_type = returns,
+                              .constexpr_kind = constexpr_kind,
+                              .body = none_value,
+                              .main = main});
     return Function(storage, declare(DeclarationKind::Function, name, at, false,
                                      storage.functions.size() - 1));
 }
@@ -181,12 +183,14 @@ void Context::define_function(Function function, Statement body)
 }
 
 Variable Context::define_variable(Location at, Name name, Type type,
-                                  Optional<Expression> initializer)
+                                  Optional<Expression> initializer,
+                                  bool constexpr_)
 {
     Optional<uint32_t> value;
     if (initializer)
         value = initializer->index();
-    storage.variables.append({.type = type, .initializer = value});
+    storage.variables.append(
+        {.type = type, .initializer = value, .constexpr_ = constexpr_});
     return Variable(storage, declare(DeclarationKind::Variable, name, at, true,
                                      storage.variables.size() - 1));
 }

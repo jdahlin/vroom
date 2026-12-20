@@ -68,13 +68,14 @@ class Context
                                  const OwnedArray<Statement> &statements);
     /* [dcl.fct]: a new function, declared (not defined) in the current
        scope */
-    Function declare_function(Location at, Name name, Type returns, bool main);
+    Function declare_function(Location at, Name name, Type returns, bool main,
+                              ConstexprKind constexpr_kind);
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body);
     /* [basic.pre]/6: a new variable, declared in the current scope; a
        definition ([dcl.pre]/11) */
     Variable define_variable(Location at, Name name, Type type,
-                             Optional<Expression> initializer);
+                             Optional<Expression> initializer, bool constexpr_);
     /* [namespace.def]: a new namespace, a member of the current scope, and
        its declarative region */
     Namespace declare_namespace(Location at, Name name, bool inline_);

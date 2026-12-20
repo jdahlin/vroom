@@ -23,7 +23,7 @@ namespace cplusplus::sema2
 Analysed<Type>
 DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
                                      bool declarators,
-                                     Optional<bool &> typedef_)
+                                     Optional<DeclSpecifiers &> specifiers)
 {
     SimpleTypeKeywords keywords;
     /* a class type: a class-specifier, an elaborated-type-specifier, or a
@@ -75,16 +75,26 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
            function-definition"; [temp.pre]/2: nor of a template's
            declaration */
         case StandardKeyword::Typedef:
-            if (!typedef_)
+            if (!specifiers)
                 return context.ill_formed(specifier, "dcl.typedef",
                                           "typedef where no typedef-name "
                                           "can be declared");
-            *typedef_ = true;
+            specifiers->typedef_ = true;
             continue;
+        /* [dcl.constexpr]/1: on a variable or a function only, so not on
+           a parameter-declaration */
         case StandardKeyword::Constexpr:
         case StandardKeyword::Consteval:
-            return context.not_yet(specifier, "dcl.constexpr",
-                                   "constexpr and consteval");
+            if (!specifiers)
+                return context.ill_formed(specifier, "dcl.constexpr",
+                                          "constexpr or consteval on "
+                                          "neither a variable nor a "
+                                          "function");
+            specifiers->constexpr_.at = specifier;
+            specifiers->constexpr_.kind = ConstexprKind::Constexpr;
+            if (specifier.is(StandardKeyword::Consteval))
+                specifiers->constexpr_.kind = ConstexprKind::Consteval;
+            continue;
         case StandardKeyword::Constinit:
             return context.not_yet(specifier, "dcl.constinit", "constinit");
         case StandardKeyword::Inline:
@@ -110,6 +120,14 @@ DeclarationRules::decl_specifier_seq(syntax::DeclSpecifierSeq written,
                                       "a type-specifier that cannot be "
                                       "combined with the ones before it");
     }
+    /* [dcl.typedef]/1: "The typedef specifier shall not be combined in a
+       decl-specifier-seq with any other kind of specifier except a
+       defining-type-specifier" */
+    if (specifiers && specifiers->typedef_ &&
+        specifiers->constexpr_.kind != ConstexprKind::None)
+        return context.ill_formed(written, "dcl.typedef",
+                                  "typedef combined with constexpr or "
+                                  "consteval");
     /* (the parser gives no keyword beside a class: [dcl.type]/2) */
     if (named)
         return named;

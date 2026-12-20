@@ -37,6 +37,11 @@ void Lowering::function(Function f)
     auto body = f.body();
     if (!body)
         return;
+    /* [dcl.constexpr]/1: a constexpr or consteval function is inline, its
+       definition emitted only where it is used ([dcl.inline]); nothing
+       calls one yet */
+    if (f.constexpr_kind() != ConstexprKind::None)
+        return;
     /* [dcl.fct]: int() or void() (the function types lowered so far) */
     Type returns = f.return_type();
     if (!returns.is_int() && !returns.is_void()) {
@@ -84,6 +89,11 @@ void Lowering::function(Function f)
    (zero-initialized) */
 void Lowering::variable(Variable v)
 {
+    /* [dcl.constexpr]/10: a constexpr variable is const, so of internal
+       linkage ([basic.link]/3.2): emitted only where it is used, and
+       nothing uses one yet */
+    if (v.is_constexpr())
+        return;
     if (!v.type().is_int()) {
         context.not_yet(v.where(), "basic.start.static",
                         "lowering a variable of this type");

@@ -33,6 +33,22 @@ class SimpleTypeKeywords
     uint32_t key = 0;
 };
 
+/* [dcl.constexpr]: constexpr or consteval, or neither, and where it is
+   written */
+struct ConstexprSpecifier {
+    ConstexprKind kind = ConstexprKind::None;
+    SyntaxElement at;
+};
+
+/* [dcl.spec]: the decl-specifiers that are no type-specifier and that
+   analysis has rules for */
+struct DeclSpecifiers {
+    /* [dcl.typedef] */
+    bool typedef_ = false;
+    /* [dcl.constexpr] */
+    ConstexprSpecifier constexpr_;
+};
+
 /* [class.mem]/6: a member function's body, analysed once its class is
    complete */
 struct MemberFunctionBody {
@@ -60,26 +76,34 @@ class DeclarationRules
 
   private:
     /* [dcl.spec]: the type the decl-specifier-seq specifies */
-    /* (typedef_: where a typedef-name may be declared, set when typedef
-       is among the specifiers) */
-    Analysed<Type> decl_specifier_seq(syntax::DeclSpecifierSeq written,
-                                      bool declarators = true,
-                                      Optional<bool &> typedef_ = none_value);
+    /* (specifiers: where typedef, constexpr or consteval may appear, set
+       from them) */
+    Analysed<Type>
+    decl_specifier_seq(syntax::DeclSpecifierSeq written,
+                       bool declarators = true,
+                       Optional<DeclSpecifiers &> specifiers = none_value);
     /* [dcl.decl], [dcl.meaning] */
     Analysed<DeclaratorMeaning> declarator(SyntaxElement written);
     /* [dcl.fct]/4: parameters-and-qualifiers */
     bool parameters_and_qualifiers(syntax::ParametersAndQualifiers written);
     /* [dcl.decl]/3: one init-declarator of a declaration whose
        decl-specifiers specify `type` */
-    void init_declarator(Type type, SyntaxElement written);
+    void init_declarator(Type type, SyntaxElement written,
+                         ConstexprSpecifier constexpr_);
     /* [dcl.typedef]: the typedef-name a declarator of a typedef
        declaration declares */
     void typedef_name(SyntaxElement written, Type type);
     /* [dcl.fct]: the function a function declarator declares, new or
        redeclared */
-    Analysed<Function> function_declaration(SyntaxElement id, Type returns);
+    Analysed<Function> function_declaration(SyntaxElement id, Type returns,
+                                            ConstexprSpecifier constexpr_);
     /* [dcl.pre]/11: the variable an object declaration defines */
+    /* [dcl.constexpr]/1, /10: a variable may be constexpr, then
+       initialized, never consteval */
+    bool constexpr_variable(SyntaxElement id, ConstexprSpecifier constexpr_,
+                            bool initialized);
     Analysed<Variable> variable_definition(SyntaxElement id, Type type,
+                                           ConstexprSpecifier constexpr_,
                                            SyntaxElement initializer);
     /* [dcl.fct.def.general]/1: function-body */
     Analysed<Statement> function_body(syntax::FunctionBody written,
@@ -114,7 +138,8 @@ class DeclarationRules
                               OwnedArray<MemberFunctionBody> *bodies);
     void member_function_definition(syntax::FunctionDefinition written,
                                     OwnedArray<MemberFunctionBody> *bodies);
-    Analysed<Function> member_function(SyntaxElement id, Type returns);
+    Analysed<Function> member_function(SyntaxElement id, Type returns,
+                                       ConstexprSpecifier constexpr_);
     void member_declaration(syntax::MemberSimpleDeclaration written);
     Analysed<DataMember> data_member(SyntaxElement id, Type type);
     /* [temp.param] */

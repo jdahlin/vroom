@@ -236,9 +236,17 @@ void DeclarationRules::templated_simple_declaration(
         class_template(written.decl_specifier_seq(), parameters);
         return;
     }
-    auto type = decl_specifier_seq(written.decl_specifier_seq());
+    DeclSpecifiers specifiers;
+    auto type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     if (!type)
         return;
+    /* [temp.pre]/2: a template declares no typedef-name */
+    if (specifiers.typedef_) {
+        context.ill_formed(written.decl_specifier_seq(), "temp.pre",
+                           "a typedef in a template-declaration");
+        return;
+    }
     /* (the parser keeps one of more declarators as tokens) */
     OwnedArray<SyntaxElement> declarators;
     syntax::init_declarators(list, &declarators);
@@ -269,6 +277,9 @@ void DeclarationRules::templated_simple_declaration(
                            "a variable of an incomplete type");
         return;
     }
+    if (!constexpr_variable(meaning->id, specifiers.constexpr_,
+                            bool(parts.initializer)))
+        return;
     /* [temp.pre]/3: a variable template; its initializer analysed as far
        as it depends on no parameter */
     if (parts.initializer) {
@@ -356,10 +367,17 @@ void DeclarationRules::templated_function_definition(
                         "this function template definition");
         return;
     }
-    auto return_type = decl_specifier_seq(written.decl_specifier_seq());
+    DeclSpecifiers specifiers;
+    auto return_type =
+        decl_specifier_seq(written.decl_specifier_seq(), true, specifiers);
     auto meaning = declarator(written.declarator());
     if (!return_type || !meaning)
         return;
+    if (specifiers.typedef_) {
+        context.ill_formed(written.decl_specifier_seq(), "dcl.typedef",
+                           "typedef in a function definition");
+        return;
+    }
     if (!meaning->function) {
         context.not_yet(written.declarator(), "dcl.fct.def.general",
                         "a function definition whose declarator declares "
