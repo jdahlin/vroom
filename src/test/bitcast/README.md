@@ -1,6 +1,6 @@
 # Bit-cast extension contracts
 
-The ordinary `tests/vcc/bit_cast.c` regression uses Clang as the runtime
+The ordinary `src/test/vcc/bit_cast.c` regression uses Clang as the runtime
 reference. `bitfield-value.c` deliberately has a different contract: a direct
 bit-field operand is extracted as a value of its declared scalar type before
 reinterpretation. For `unsigned a:3,b:5` initialized to `{5,11}`, casting `b`
@@ -12,9 +12,9 @@ cast a field to `unsigned` for portable value semantics across these compilers.
 
 Compile `bitfield-value.c` with v++ `-S` for x86-64 and AArch64 Linux, assemble
 and link using the target Clang driver, and execute (qemu for AArch64). It must
-return zero. The same fixture must return zero in wasm32/wasm64 builds. This is
+return zero. This is
 a vcc contract test; Clang's executable is intentionally not an equality oracle.
-The constexpr counterpart is asserted in `tests/diag/bit_cast_constraints.c`.
+The constexpr counterpart is asserted in `src/test/diag/bit_cast_constraints.c`.
 
 `packed-lane-value.c` applies the same declared-value policy to a packed boolean
 vector element. A variable index must load its selected bit, return byte 0 or

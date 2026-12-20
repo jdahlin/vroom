@@ -113,7 +113,7 @@ and need rechecking against VIR.
   rewritten to assert something that holds on both.  Validated by: the skip
   reason naming this item; done when the test instead passes for a reason
   verified against Darwin's actual `RLIMIT_AS` behaviour, not a skip.
-- [ ] **T2 `abi` suite: cross-compiler calls.** (partial: `src/scripts/vcc-abi.py`, Linux/qemu, `--host` Darwin half, xfail markers; no generator yet.)  `src/test/abi/NAME/{caller.c,callee.c}`;
+- [ ] **T2 `abi` suite: cross-compiler calls.** (partial: `vtest abi` (`src/scripts/vcc-abi.py` is gone), Linux/qemu, `--host` Darwin half, xfail markers; no generator yet.)  `src/test/abi/NAME/{caller.c,callee.c}`;
   the runner builds the 4 combinations (clang/vcc × caller/callee) and runs
   each, on Linux (qemu, `test/rt`) and on the Darwin host (native, system
   libc).  Covers argument passing, returns, varargs, layout of shared structs.
@@ -159,7 +159,7 @@ and need rechecking against VIR.
   what the kernel uses (bit-fields, packed structs, `volatile`, structs as
   arguments and returns).  Acceptance: 24 h per generator without a
   mismatch, on both targets.
-- [ ] **T11 driver tests.** (started: `src/scripts/vcc-driver.py`, -O predefines.)  `src/scripts/vcc-driver.py` with a table of
+- [ ] **T11 driver tests.** (the Python `vcc-driver.py` is gone; to be written as a vtest suite.)  A driver suite with a table of
   command lines → expected (exit status, output files, stderr regex),
   including flags that must be rejected.  Uses `v++`.
 - [ ] **Linux x86 corpus blockers found through VIR (2026-11-12)** [P].
@@ -1539,7 +1539,7 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   *Validate:* `vtest --tests --preset generic -R cxx-lint`.
 
 ## CodeRabbit follow-ups of PR #1327 (2026-12-13)
-- Windows x64 `wchar_t` (`emit/basic-type.cpp`): the backend type of a wide character is a four-byte `int` on every target; on Windows x64 (16-bit `wchar_t`) a `wchar_t w[2] = {L'A', L'B'}` raw initializer would be four bytes in an eight-byte object.  Windows x64 is paused; map it to a 16-bit unsigned type when it comes back.
+- Windows x64 `wchar_t` (`emit/basic-type.cpp`): the backend type of a wide character is a four-byte `int` on every target; on Windows x64 (16-bit `wchar_t`) a `wchar_t w[2] = {L'A', L'B'}` raw initializer would be four bytes in an eight-byte object.  Map it to a 16-bit unsigned type when it comes back.
 - `pointer_constant` (`sema/expression/constant-evaluation.cpp`, `sema.h`): `evaluate_value` downgrades pointer results, so its success path for pointers is not reached today; a literal-derived pointer must not be written as an absolute address (`ConstantValue::literal` is ignored) when that changes.
 
 ## Windows x64 direct builder (2026-12-14)

@@ -37,21 +37,21 @@ for any other standard below.
 | --- | --- | --- | --- |
 | Itanium C++ ABI (`work/spec/itanium-abi-*.tsv`) | `frontend/cplusplus/abi/itanium/` (mangler by ABI section), class layout, vtables, RTTI, EH lowering | dense in the mangler (`[abi:]`); thinner in layout, vtable, ctor/dtor variants | `cxx-mangle-unit`, `cxx-mangle` (clang's mangling tests), `cxx-mangle-same`, `cxx-sema` layouts vs `-fdump-record-layouts`, `vcc-abi` (C++ in `src/test/cxx/abi`) |
 | Microsoft C++ mangling and layout (in progress) | `frontend/cplusplus/abi/microsoft/` | `doc/SPEC-msvc-mangling.md`, `doc/SPEC-msvc-layout.md` are our own write-ups, not a vendor spec | `cxx-mangle-ms.py`, `src/test/cxx/mangle-ms`, `layout-ms`, `msvc-interop` |
-| AAPCS64 and Apple arm64 | `arch/a64/codegen/` (`calls`), `arch/a64/vir/calling-convention.cpp` | 33 files mention AAPCS | `vcc-abi` (clang/vcc x caller/callee under qemu, `--host` for Apple), `vcc-abi-generated`, `vcc-bitint-abi` |
-| System V x86-64 | `arch/x64/codegen/abi.cpp`, `arch/x64/vir/` | 46 files mention SysV | `vcc-abi`, `vcc-x86.py` |
-| Microsoft x64 (MinGW-w64) | `arch/x64/codegen/abi-win64.cpp` | paused | `vcc-abi --target win64` (Wine), `src/test/win64` |
+| AAPCS64 and Apple arm64 | `arch/a64/codegen/` (`calls`), `arch/a64/vir/calling-convention.cpp` | 33 files mention AAPCS | `vtest abi` (vcc caller and callee, arm64 with `VTEST_QEMU=1`), `vtest bitint` |
+| System V x86-64 | `arch/x64/codegen/abi.cpp`, `arch/x64/vir/` | 46 files mention SysV | `vtest abi`, `vtest cxx-abi` |
+| Microsoft x64 (MinGW-w64) | `arch/x64/codegen/abi-win64.cpp` | MinGW CI manual-only | `src/test/win64`, `vtest msvc-run` (Microsoft ABI, x86_64-pc-windows-msvc) |
 
 ## Binary formats, unwind and debug data
 
 | Standard | Code | Citations | Tests |
 | --- | --- | --- | --- |
-| ELF (x86-64, arm64 psABI relocations, TLS, PIC) | `platform/linux/elf.cpp`, `ld/`, `dso.cpp`, `dynamic-executable.cpp`, `arch/*/ld`, `arch/*/obj/fixup.cpp` | by MC/lld behaviour; few section numbers | `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vcc-pic`, `var-cmp`, `vobjcopy-*`, `VCC_LDCMP` (loaded image = lld's) |
+| ELF (x86-64, arm64 psABI relocations, TLS, PIC) | `platform/linux/elf.cpp`, `ld/`, `dso.cpp`, `dynamic-executable.cpp`, `arch/*/ld`, `arch/*/obj/fixup.cpp` | by MC/lld behaviour; few section numbers | `vlink-dyn`, `vlink-opts`, `vlink-bad`, `pic`, `var-cmp`, `vobjcopy-*`, `VCC_LDCMP` (loaded image = lld's) |
 | COFF / PE | `platform/win/coff.cpp`, `unwind.cpp`, `pe-linker.cpp`, `include/platform/win/coff-format.h` | constants named after the spec | `vlink-pe`, `vlink-pe-bad`, `vnm-coff`, `vas-obj` (win64), byte-identical to lld/MC |
-| Mach-O (chained fixups, ad-hoc signature) | `platform/darwin/`, `macho-linker.cpp` | by Apple tool behaviour | `vlink-macho`, `vcc-darwin-s` |
-| DWARF 4/5 (`doc/PLAN-debuginfo.md`) | line tables, then locations and types | 33 files mention DWARF | `vcc-dwarf`, `debug-info`, `debug-values`, `debug-coverage`, `cxx-debug-lines` |
-| CFI / `.eh_frame` | codegen CFI directives | few | `vcc-cfi` |
-| Itanium EH tables (LSDA, `.gcc_except_table`) | `doc/PLAN-vir-eh.md` | 27 files mention LSDA | `vcc-eh`, `vcc-eh --lsda` (`src/scripts/lsda.py`) |
-| Win64 SEH, `.xdata`/`.pdata` | `platform/win/unwind.cpp`, `.seh_*` | 16 files | `vcc-win64 --seh` (paused) |
+| Mach-O (chained fixups, ad-hoc signature) | `platform/darwin/`, `macho-linker.cpp` | by Apple tool behaviour | `vlink-macho` (`src/scripts/vlink-macho.py`) |
+| DWARF 4/5 (`doc/PLAN-debuginfo.md`) | line tables, then locations and types | 33 files mention DWARF | `dwarf`, `debug-info`, `debug-values`, `debug-coverage`, `cxx-debug-lines` |
+| CFI / `.eh_frame` | codegen CFI directives | few | `cfi` |
+| Itanium EH tables (LSDA, `.gcc_except_table`) | `doc/PLAN-vir-eh.md` | 27 files mention LSDA | `eh`, `eh-lsda` |
+| Win64 SEH, `.xdata`/`.pdata` | `platform/win/unwind.cpp`, `.seh_*` | 16 files | `vcc-win64 --seh` (script gone; MinGW CI manual-only) |
 | ar archive format | `common/archive-reader.cpp`, `utils/ar.cpp` | n/a | `var-cmp`, `vtest vsh` |
 
 ## Instruction sets and assembler syntax

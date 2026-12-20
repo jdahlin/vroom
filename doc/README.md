@@ -12,6 +12,8 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [PLAN-builtins.md](PLAN-builtins.md): Builtin coverage for C and C++
 - [PLAN-cxx-emit.md](PLAN-cxx-emit.md): Plan: the unit layer of the C++ front end (steps U0-U6)
 - [PLAN-sema2.md](PLAN-sema2.md): Plan: the C++ semantic rules rewritten from nothing behind -fsema2 (steps S2-0..)
+- [PLAN-sema-handles.md](PLAN-sema-handles.md): Sema handles for parameters of more than one kind (steps H1-H5, a proposal)
+- [PLAN-sema-rules.md](PLAN-sema-rules.md): Making C++ semantic analysis read like the standard (a proposal)
 - [PLAN-cxx-parse.md](PLAN-cxx-parse.md): The C++ parser, written against the standard
 - [PLAN-cxx-sema.md](PLAN-cxx-sema.md): From the C++ syntax tree to code: semantics and lowering
 - [PLAN-cxx-snapshot.md](PLAN-cxx-snapshot.md): PLAN-cxx-snapshot: analysed C++ headers once per build, not once per TU
@@ -24,6 +26,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [PLAN-msvc-host.md](PLAN-msvc-host.md): Building vcc with MSVC (host port)
 - [PLAN-msvc.md](PLAN-msvc.md): Windows x64 MSVC target and self-hosting
 - [PLAN-pch.md](PLAN-pch.md): PLAN-pch: precompiled headers with clang's command line
+- [PLAN-preir.md](PLAN-preir.md): Plan: remove the pre-IR (steps PI0-PI4)
 - [PLAN-quality.md](PLAN-quality.md): Code quality: how the plan gets written
 - [PLAN-release.md](PLAN-release.md): vcc 1.0: first release
 - [PLAN-robustness.md](PLAN-robustness.md): Plan: a compiler that neither crashes nor miscompiles
@@ -58,6 +61,7 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [RESEARCH-diagnostics.md](RESEARCH-diagnostics.md): Diagnostics: state of the art and design for vcc
 - [RESEARCH-frontend-folding.md](RESEARCH-frontend-folding.md): Constant folding in the front ends (research, 2026-12-07)
 - [RESEARCH-one-path.md](RESEARCH-one-path.md): One path per language question: where else
+- [RESEARCH-one-path-2.md](RESEARCH-one-path-2.md): One path per question, part 2: the rest of the toolchain
 - [RESEARCH-optimizer-limits.md](RESEARCH-optimizer-limits.md): GCC/LLVM optimization limits and what VIR should borrow
 - [RESEARCH-preprocessor.md](RESEARCH-preprocessor.md): Preprocessor: state of the art and design for vcc (step 2.3 / 2.4)
 - [RESEARCH-refactoring-tools.md](RESEARCH-refactoring-tools.md): Research: tools for the refactorings of PLAN-cxx-style.md
@@ -91,3 +95,8 @@ Plans, specifications, research notes and reviews. `TODO.md` is at the repositor
 - [optimizer-limits/](optimizer-limits/): probes of GCC and LLVM limits
 - [quality/](quality/): code quality work
 - [review/](review/): review notes
+
+## Proposals (SEP)
+
+- [SEP-1.md](SEP-1.md): Read-only semantic queries without an analysis argument
+- [SEP-3-baseline.md](SEP-3-baseline.md): SEP-3 S0 baseline: what CTest registers

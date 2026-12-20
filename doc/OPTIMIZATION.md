@@ -11,8 +11,7 @@ no environment variables for optimization.
 
 The levels are resolved in the driver (`src/driver/optimization.cpp`) into
 `cc_opts.opt` (0-3) and `cc_opts.optimize`.  The options a level turns on are
-one table, `CC_OPTIMIZATIONS` in `src/include/frontend/c/cc.h`.  Under vccd the
-options are per job, like every other option.
+one table, `CC_OPTIMIZATIONS` in `src/include/frontend/c/cc.h`.
 
 ## The levels
 
@@ -261,8 +260,7 @@ Besides these, the options clang has: `-fno-jump-tables`,
 ## Developer options for VIR
 
 `-fvir-*` options are aids for testing and measuring VIR.  They are accepted
-by v++, vcc and vccd jobs alike, but are not in vccd's capability table, so
-kbuild's probes do not see them.  They work at every level.
+by v++ and vcc alike.  They work at every level.
 
 | Option | What it does |
 |---|---|

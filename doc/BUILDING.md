@@ -51,7 +51,7 @@ Set at configure time with `-D`, for example `cmake --preset vcc -DVCC_LTO=-flto
 | `VCC_HOST_CPU` | per host | host CPU flags |
 | `VCC_OUT` | `build/linux/src` | where the tools go |
 | `VCC_LEX_SCALAR` | `OFF` | the scalar lexer |
-| `VCC_WIN64` | `OFF` | the Windows x64 run-time library (paused target) |
+| `VCC_WIN64` | `OFF` | the Windows x64 (MinGW) run-time library |
 
 ## Test
 
