@@ -4,6 +4,8 @@
  */
 #include "check.h"
 #include "collector.h"
+#include <errno.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,8 +56,19 @@ int run_suite(const Host &h, const Options &o)
         char *id = strsep(&copy, "\t");
         char *what = strsep(&copy, "\t");
         Test &test = collector.test(id);
-        if (!strcmp(what, "hang"))
-            test.timeout(2000);
+        strsep(&copy, "\t"); /* expected outcome belongs to s1-acceptance */
+        if (copy && *copy) {
+            char *end = nullptr;
+            errno = 0;
+            long ms = strtol(copy, &end, 10);
+            if (errno || *end || ms <= 0 || ms > INT_MAX) {
+                fprintf(stderr,
+                        "probe-outcomes: invalid TIMEOUT_MS for %s: %s\n", id,
+                        copy);
+                return 2;
+            }
+            test.timeout(static_cast<int>(ms));
+        }
         behaviours.add() = what;
     }
     return collector_run("probe-outcomes", collector, judge, nullptr, o, true);

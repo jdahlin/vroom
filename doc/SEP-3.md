@@ -58,7 +58,8 @@ each expanded case 2000 ms. Unmarked cases have 120 s. An explicit
 `--case-timeout MS` overrides both limits (0 disables them). The parent
 kills a timed-out worker, records TIMEOUT with the effective limit and
 continues with a fresh worker. This also applies to isolated processes.
-Only the deliberate hang in `probe-outcomes` needs the short marker.
+In `src/bin/vtest/tests/outcomes.tsv`, the optional fourth column
+`TIMEOUT_MS` sets this marker for one row. Only `hang-1` specifies 2000.
 
 Also built are a recording policy for restricted inputs (`work/spec` bytes never enter the archive, an omission reason
 does); `vtest --report DIR --summary FILE` (Markdown job summary and `::error` annotations, appended to

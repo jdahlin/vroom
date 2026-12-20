@@ -53,7 +53,7 @@ const char *workspace_up(FixtureFrame &, Context &c)
         char *copy = text_dup(line);
         c.ids.add() = strsep(&copy, "\t");
         strsep(&copy, "\t");
-        c.expected.add() = copy;
+        c.expected.add() = strsep(&copy, "\t");
     }
     return nullptr;
 }
