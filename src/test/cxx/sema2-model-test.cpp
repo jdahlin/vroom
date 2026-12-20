@@ -290,6 +290,44 @@ void array_identity(OneClass &x)
     VCHECK(!Type::array_of(x.storage, x.type(), 2).is_complete());
 }
 
+/* [dcl.fct]/1: function types by return type, parameter-type-list and
+   ellipsis; a shared tail of the list interns once */
+void function_identity(OneClass &x)
+{
+    Type int_ = Type::fundamental(FundamentalType::Int);
+    Type void_ = Type::fundamental(FundamentalType::Void);
+    Type pointer = Type::pointer_to(x.storage, int_);
+    OwnedArray<Type> none;
+    OwnedArray<Type> one;
+    one.append(int_);
+    OwnedArray<Type> two;
+    two.append(pointer);
+    two.append(int_);
+    OwnedArray<Type> swapped;
+    swapped.append(int_);
+    swapped.append(pointer);
+    Type f = Type::function_of(x.storage, int_, two, false);
+    VCHECK(f == Type::function_of(x.storage, int_, two, false));
+    VCHECK(!(f == Type::function_of(x.storage, void_, two, false)));
+    VCHECK(!(f == Type::function_of(x.storage, int_, two, true)));
+    VCHECK(!(f == Type::function_of(x.storage, int_, swapped, false)));
+    VCHECK(!(f == Type::function_of(x.storage, int_, one, false)));
+    VCHECK(!(Type::function_of(x.storage, int_, none, false) ==
+             Type::function_of(x.storage, int_, none, true)));
+    /* (int*, int) ends in the (int) of `one`: the same last link */
+    uint32_t before = x.storage.compound_types.size();
+    (void)Type::function_of(x.storage, void_, one, false);
+    VCHECK(x.storage.compound_types.size() == before + 1);
+    auto view = f.as_function_type();
+    VCHECK(view && view->return_type() == int_ && !view->is_variadic());
+    OwnedArray<Type> read;
+    view->parameter_types(&read);
+    VCHECK(read.size() == 2 && read[0] == pointer && read[1] == int_);
+    VCHECK(!int_.as_function_type() && !pointer.as_function_type());
+    VCHECK(!f.as_pointer() && !f.as_array() && !f.as_reference());
+    VCHECK(Type::pointer_to(x.storage, f).as_pointer()->pointee() == f);
+}
+
 /* [basic.fundamental]/11, /12, [basic.types]/9: each fundamental
    type's category */
 constexpr bool fundamental_categories()
@@ -544,6 +582,7 @@ int main()
     qualified_identity(x);
     reference_identity(x);
     array_identity(x);
+    function_identity(x);
     classification(x);
     TwoClasses two_classes;
     expect(fails(two_classes, pointer_to_another_storages_class), true,

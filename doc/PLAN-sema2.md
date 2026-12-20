@@ -542,6 +542,13 @@ instructions per N (T6: the same but functions 5,507, +0.6%).
 instructions per N (T7: 1,700, 5,539, 3,287, 3,575, 6,092, 8,112;
 within 0.1%).
 
+### Function types (T8b)
+
+`vtest sema2-model` at N = 8000, one run: declarations 1,700, functions
+5,551, references 3,287, nesting 3,575, arity 6,098, overloads 8,120
+instructions per N (T8a: functions 5,533, +0.3%; the others
+unchanged): the workloads declare no function type.
+
 ## Open questions
 
 - The grammar views lack a few alternatives' parts (`return`'s operand,
@@ -673,8 +680,17 @@ within 0.1%).
     overload resolution compare unqualified.  The mangling reads the
     parameter's own type: fundamental types mangle without cv, so it
     makes no difference until T14 mangles pointers (`int *const` is
-    `Pi`).  Next, T8b: function types, and a parameter of function
-    type adjusted to a pointer.
+    `Pi`).
+  - **T8b** (done): function types, interned: a Function or
+    VariadicFunction record (its return type, the first link of its
+    parameter-type-list) and one ParameterTypeLink record per
+    parameter, its type and the next link, so equal lists and equal
+    tails intern once and need no interner of their own.  A parameter
+    declared as a function (`int g(int)`, abstract `int (int)`) has
+    the function type, its parameters' cv deleted ([dcl.fct]/5), and
+    is adjusted to a pointer to it.  That adjustment has no test that
+    fails without it until a pointer to function can be written (T9),
+    which must add one.  Refused: `int (*)(int)` (T9).
   - T8 function types
     and [dcl.fct]/5's adjustments; T9 function pointers; T10 typedefs and
     alias declarations; T11 redeclarations and overloads across compound

@@ -103,6 +103,10 @@ class Context : public Diagnostics
     {
         return {storage, list};
     }
+    /* [dcl.fct]/1, /5: the type "function of (parameter-type-list)
+       returning `returns`" of these parameters: their types with the
+       top-level cv deleted */
+    Type function_type(Type returns, FunctionParameters list);
     /* [dcl.fct.def.general]: the function's definition gives it its body */
     void define_function(Function function, Statement body,
                          FunctionParameters parameters, Scope parameter_scope);

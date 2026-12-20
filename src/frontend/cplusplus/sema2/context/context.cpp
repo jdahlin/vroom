@@ -292,6 +292,14 @@ Variable Context::declare_variable(Location at, Name name, Type type,
                              .internal = specifics.internal}));
 }
 
+Type Context::function_type(Type returns, FunctionParameters list)
+{
+    OwnedArray<Type> types;
+    for (Parameter parameter : parameter_list(list))
+        types.append(parameter.type.unqualified());
+    return Type::function_of(storage, returns, types, list.variadic);
+}
+
 void Context::define_variable(Variable variable)
 {
     storage.declarations[variable.index()].defined = true;

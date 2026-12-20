@@ -223,10 +223,31 @@ Analysed<Type> DeclarationRules::abstract_declarator(SyntaxElement written,
                 first = 3;
             if (Checked known = declarator_suffixes(d, first); !known)
                 return known.failure();
-            /* [dcl.fct]: a function type as a type-id (T8, T9) */
-            if (d.parameters_and_qualifiers())
-                return context.not_yet(d.parameters_and_qualifiers(), "dcl.fct",
-                                       "an abstract function declarator");
+            if (d.parameters_and_qualifiers()) {
+                /* [dcl.fct]/1 as a type-id, `int (int)`; around another
+                   abstract-declarator, `int (*)(int)`, with T9; with
+                   array suffixes, ill-formed as in a declarator */
+                if (inner)
+                    return context.not_yet(d.parameters_and_qualifiers(),
+                                           "dcl.fct",
+                                           "an abstract function declarator "
+                                           "around another");
+                if (d.size() != first + 1)
+                    return context.not_yet(d, "dcl.fct",
+                                           "an abstract declarator of a "
+                                           "function and an array");
+                /* [dcl.fct]/11 */
+                if (specified.as_array())
+                    return context.ill_formed(d, "dcl.fct",
+                                              "a function returning an array");
+                auto parameters =
+                    parameters_and_qualifiers(d.parameters_and_qualifiers());
+                if (!parameters)
+                    return parameters.failure();
+                Type function = context.function_type(specified, *parameters);
+                context.drop_parameters(*parameters);
+                return function;
+            }
             auto array = array_suffixes(d, first, specified);
             if (!array)
                 return array.failure();
@@ -478,14 +499,15 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
         auto meaning = declarator(parts.declarator, *type);
         if (!meaning)
             return meaning.failure();
-        /* [dcl.fct]/5: a parameter of function type is adjusted to a
-           pointer to it (T8) */
-        if (meaning->function) {
-            context.drop_parameters(meaning->parameters);
-            return context.not_yet(meaning->id, "dcl.fct",
-                                   "a parameter of function type");
-        }
+        /* a function declarator: the parameter's type is the function
+           type, its parameters' names gone with it ([basic.scope.param]:
+           their region is the declarator's) */
         parameter.type = meaning->type;
+        if (meaning->function) {
+            parameter.type =
+                context.function_type(meaning->type, meaning->parameters);
+            context.drop_parameters(meaning->parameters);
+        }
         id = meaning->id;
     }
     /* [dcl.fct]/5: "any parameter of type 'array of T' ... is adjusted
@@ -496,6 +518,10 @@ DeclarationRules::parameter_declaration(syntax::ParameterDeclaration written,
        ParameterList's comparison and the mangling read unqualified */
     if (auto array = parameter.type.as_array())
         parameter.type = context.pointer_to(array->element());
+    /* [dcl.fct]/5: "the type of a parameter ... of type 'function
+       returning T' is adjusted to be 'pointer to function returning T'" */
+    if (parameter.type.as_function_type())
+        parameter.type = context.pointer_to(parameter.type);
     if (id) {
         Name name = context.name(id);
         /* [basic.scope.declarative]/4: two parameters of one name are two

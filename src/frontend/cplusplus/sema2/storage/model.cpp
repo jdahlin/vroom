@@ -529,6 +529,68 @@ Type Type::array_of_unknown_bound(Storage &storage, Type element)
     return Type::bound(storage, StoredType::compound(made));
 }
 
+Type Type::function_of(Storage &storage, Type returns,
+                       const OwnedArray<Type> &parameters, bool variadic)
+{
+    VCHECK(!returns.home || returns.home == &storage);
+    /* the links from the last parameter's: each names the next */
+    uint32_t next = 0;
+    for (uint32_t i = parameters.size(); i-- > 0;) {
+        VCHECK(!parameters[i].home || parameters[i].home == &storage);
+        CompoundTypeIndex link = storage.compound_types.intern(
+            {.kind = CompoundKind::ParameterTypeLink,
+             .element = parameters[i].stored_,
+             .bound = next});
+        next = TypeInterner::link_to(link);
+    }
+    CompoundKind kind = CompoundKind::Function;
+    if (variadic)
+        kind = CompoundKind::VariadicFunction;
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = kind, .element = returns.stored_, .bound = next});
+    return Type::bound(storage, StoredType::compound(made));
+}
+
+Optional<FunctionType> Type::as_function_type() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    CompoundKind kind = home->compound_types[*record].kind;
+    if (kind != CompoundKind::Function &&
+        kind != CompoundKind::VariadicFunction)
+        return none_value;
+    return FunctionType(*this);
+}
+
+Type FunctionType::return_type() const
+{
+    const Storage &storage = *function.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*function.stored_.compound_record()].element);
+}
+
+bool FunctionType::is_variadic() const
+{
+    const Storage &storage = *function.home;
+    return storage.compound_types[*function.stored_.compound_record()].kind ==
+           CompoundKind::VariadicFunction;
+}
+
+void FunctionType::parameter_types(OwnedArray<Type> *out) const
+{
+    const Storage &storage = *function.home;
+    uint32_t next =
+        storage.compound_types[*function.stored_.compound_record()].bound;
+    while (next != 0) {
+        const CompoundTypeRecord &link =
+            storage.compound_types[TypeInterner::linked(next)];
+        out->append(Type::bound(storage, link.element));
+        next = link.bound;
+    }
+}
+
 Optional<ArrayType> Type::compound_as_array() const
 {
     auto record = stored_.compound_record();
@@ -624,6 +686,9 @@ bool Type::is_complete() const
        element type, is an incompletely-defined object type" */
     if (auto array = as_array())
         return array->has_bound() && array->element().is_complete();
+    /* [basic.types]/8: a function type is no object type; [basic.def]/5
+       asks completeness of objects only (a declarator of function type
+       declares a function, [dcl.fct]) */
     /* [basic.compound]/3: a pointer is an object type, complete whatever
        it points to; a reference is no object type, and needs no
        complete type to be declared ([dcl.ref]/5, [basic.def]/5 asks it

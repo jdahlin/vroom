@@ -71,6 +71,17 @@ class TypeInterner
         return records;
     }
 
+    /* a record's `bound` naming another record (a function type's
+       parameter-type-list, its links): the index's number, 0 for none */
+    static uint32_t link_to(CompoundTypeIndex record)
+    {
+        return record.number;
+    }
+    static CompoundTypeIndex linked(uint32_t link)
+    {
+        return CompoundTypeIndex::at(link - 1);
+    }
+
   private:
     static uint32_t hash(const CompoundTypeRecord &record)
     {

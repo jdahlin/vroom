@@ -117,9 +117,19 @@ enum class CompoundKind : uint8_t {
     /* [dcl.array]/1: "array of N T"; /4: "array of unknown bound of T" */
     Array,
     ArrayOfUnknownBound,
+    /* [dcl.fct]/1: "function of (parameter-type-list) returning T", the
+       element T; `bound` the parameter-type-list's first link (below)
+       plus one, 0 for none; variadic when it ends in an ellipsis */
+    Function,
+    VariadicFunction,
+    /* (not a type: one link of a parameter-type-list, its element the
+       parameter's type and `bound` the next link plus one, so equal
+       lists intern to one link) */
+    ParameterTypeLink,
 };
 
 class PointerType;
+class FunctionType;
 class ArrayType;
 class ReferenceType;
 
@@ -149,6 +159,12 @@ class Type
     /* `type` with `added` qualifiers too, an array's on its elements
        ([basic.type.qualifier]/3), its records interned in `storage` */
     static Type qualified_in(Storage &storage, Type type, CvQualifiers added);
+    /* [dcl.fct]/1: "function of (`parameters`, ... when `variadic`)
+       returning `returns`", interned in `storage`; the parameters'
+       types as [dcl.fct]/5 forms the parameter-type-list (adjusted,
+       top-level cv deleted: the caller's) */
+    static Type function_of(Storage &storage, Type returns,
+                            const OwnedArray<Type> &parameters, bool variadic);
     /* [dcl.array]/4: "array of unknown bound of `element`" */
     static Type array_of_unknown_bound(Storage &storage, Type element);
     /* the type a record holds, with the storage it is in: for storage
@@ -243,6 +259,8 @@ class Type
     Optional<Class> as_class() const;
     /* [dcl.ptr]: the pointer type's view, for a pointer type */
     Optional<PointerType> as_pointer() const;
+    /* [dcl.fct]: the function type's view, for a function type */
+    Optional<FunctionType> as_function_type() const;
     /* [dcl.array]: the array type's view, for an array type (inline as
        as_reference) */
     inline Optional<ArrayType> as_array() const;
@@ -278,6 +296,7 @@ class Type
        array (Type::qualified_in) */
     Type compound_qualified(CvQualifiers added, bool keep) const;
     friend class ArrayType;
+    friend class FunctionType;
     Type() = default;
     explicit constexpr Type(FundamentalType which)
     {
@@ -309,6 +328,30 @@ class PointerType
     {
     }
     Type pointer;
+};
+
+/* [dcl.fct]/1: a function type */
+class FunctionType
+{
+  public:
+    Type return_type() const;
+    /* [dcl.fct]/3: ends in an ellipsis */
+    bool is_variadic() const;
+    /* the parameter-type-list's types, in order */
+    void parameter_types(OwnedArray<Type> *out) const;
+    Type type() const
+    {
+        return function;
+    }
+
+  private:
+    friend class Type;
+    template <typename T> friend class cplusplus::Optional;
+    FunctionType() = default;
+    explicit FunctionType(Type function) : function(function)
+    {
+    }
+    Type function;
 };
 
 /* [dcl.array]: an array type, "array of N T" or of unknown bound */
