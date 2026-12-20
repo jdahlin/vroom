@@ -70,6 +70,13 @@ class BackEnd
        function is */
     Symbol static_local(const char *name, size_t length,
                         codegen::gen::Scalar scalar, int64_t value);
+    /* [basic.start.static]/2: a variable of `size` bytes and alignment
+       `alignment` (an object of class type), zero-initialized */
+    Symbol defined_bytes(const char *name, size_t length, uint64_t size,
+                         uint32_t alignment, bool internal);
+    /* the same defined in another translation unit */
+    Symbol declared_bytes(const char *name, size_t length, uint64_t size,
+                          uint32_t alignment);
     /* a variable of external linkage defined in another translation unit */
     Symbol declared_object(const char *name, size_t length,
                            codegen::gen::Scalar scalar);

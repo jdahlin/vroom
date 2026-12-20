@@ -88,6 +88,10 @@ class Context : public Diagnostics
     /* [expr.unary.noexcept]: noexcept(`operand`), `value` its result */
     Expression noexcept_result(Location at, Type type, Expression operand,
                                bool value);
+    /* [expr.sizeof], [expr.alignof]: `value`, of type `type`, measured of
+       `operand` (unevaluated) or of the type-id's `measured` */
+    Expression size_of(Location at, Type type, uint32_t value, bool alignof_,
+                       Optional<Expression> operand, Type measured);
     Expression type_trait(Location at, Type type, uint32_t value,
                           TypeTraitKind trait,
                           CheckedSpan<const Type> arguments);
@@ -284,8 +288,14 @@ class Context : public Diagnostics
     /* [dcl.typedef]/9: an unnamed class's or enumeration's name for
        linkage */
     void name_for_linkage(Declaration unnamed, Name name);
-    /* [class.mem]/7: the class is complete at the closing } */
+    /* [class.mem]/7: the class is complete at the closing }, where it is
+       laid out ([abi:class-types]) */
     void define_class(Class defined);
+    /* [basic.types]/4, [basic.align]/1: the size and alignment of an
+       object of `type` (a reference's: the pointer that holds it); none
+       for an incomplete type, a function type, and one the model does
+       not lay out */
+    Optional<ObjectLayout> layout(Type type) const;
     /* [class.access]: a non-static data member of `c` has `access` */
     void data_member_accessed(Class c, MemberAccess access);
     /* [basic.lookup.unqual]/1: the declarations of this name in the
@@ -367,6 +377,8 @@ class Context : public Diagnostics
     void enter_block();
     Storage storage;
     Scope current;
+    /* [abi:class-types]: the class's members' offsets, size and alignment */
+    void lay_out(Class c);
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
     Optional<Type> return_type;

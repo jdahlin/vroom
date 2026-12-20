@@ -44,6 +44,9 @@ enum class ExpressionKind : uint8_t {
                        of an unevaluated operand */
     Enumerator,     /* [expr.prim.id.unqual]/2: an id-expression naming an
                        enumerator, a prvalue ([dcl.enum]/2: a constant) */
+    SizeOf,         /* [expr.sizeof], [expr.alignof]: a std::size_t
+                       constant, a prvalue, of a type-id or an unevaluated
+                       operand */
 };
 
 /* [lex.literal]: which kind of literal a Literal was written as (an
@@ -156,6 +159,11 @@ class Expression : public Handle<ExpressionIndex>
     Type trait_argument(uint32_t i) const;
     /* [lex.literal]: a Literal's kind */
     LiteralCategory literal_category() const;
+    /* SizeOf: an alignof; the unevaluated operand of an expression's
+       (none of a type-id's); the type measured */
+    bool measures_alignment() const;
+    Optional<Expression> measured_operand() const;
+    Type measured_type() const;
     /* [conv.ptr]/1: "A null pointer constant is an integer literal with
        value zero or a prvalue of type std::nullptr_t" */
     bool is_null_pointer_constant() const;

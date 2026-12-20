@@ -11,6 +11,8 @@ namespace cplusplus::sema2
 
 /* [ext:clang_type_traits] the keyword of a TypeTrait's trait */
 
+class OverloadResolution;
+
 class ExpressionRules
 {
   public:
@@ -30,6 +32,12 @@ class ExpressionRules
                                       LookupResult found);
     Analysed<Expression> id_expression(SyntaxElement identifier);
     Analysed<Expression> unary_operation(UnaryOperation written);
+    /* [expr.sizeof], [expr.alignof] */
+    Analysed<Expression> size_or_alignment(UnaryOperation written);
+    [[gnu::cold, gnu::noinline]] Failed incomplete_operand(SyntaxElement at,
+                                                           const char *label,
+                                                           const char *spelled,
+                                                           Type type);
     Analysed<Expression> arithmetic_unary(UnaryOperation written,
                                           UnaryOperator op);
     Failed invalid_argument(UnaryOperation written, Expression operand);
@@ -83,8 +91,17 @@ class ExpressionRules
     /* [expr.call] */
     Analysed<Expression> function_call(PostfixOperationCall written);
     /* [over.call.func]/3: a call of the functions a name finds */
+    Checked argument_dependent_lookup(SyntaxElement callee, Name name,
+                                      LookupResult found,
+                                      const ScratchFrame<Scope> &namespaces,
+                                      OverloadResolution &resolution);
+    bool
+    argument_dependent_functions(Name name,
+                                 const ScratchFrame<Expression> &arguments);
+    Analysed<Expression> class_assignment(SyntaxElement op, Expression left,
+                                          Expression right);
     Analysed<Expression> named_call(SyntaxElement callee, Name name,
-                                    LookupResult found, bool class_argument,
+                                    LookupResult found, bool argument_dependent,
                                     const ScratchFrame<Expression> &arguments,
                                     const ScratchFrame<SyntaxElement> &written);
     /* [expr.call]/1: a call of a function lvalue or through a prvalue of

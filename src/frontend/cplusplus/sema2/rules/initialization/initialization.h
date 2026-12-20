@@ -83,6 +83,8 @@ class InitializationRules
        what is initialized */
     [[gnu::cold, gnu::noinline]] Failed excess_elements();
     Analysed<Expression> prvalue(Expression e);
+    /* [class.copy.ctor]/14: a prvalue of class type copied from `glvalue` */
+    Analysed<Expression> class_copy(Expression glvalue);
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
     Analysed<Expression> pointer_conversion(Type declared, PointerType pointer,

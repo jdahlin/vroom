@@ -4,7 +4,8 @@
  * says; at -O0 its object defines the symbols NAME.symbols lists.  Comments steer a program:
  *   cxx-run-flags: F...    flags for the compile (-std=c++17 replaces the default -std=c++20)
  *   cxx-run-vflags: F...   flags for the compile too (they were vcc's alone while clang compared)
- *   cxx-run-units: FILE... other sources of the program, in units/
+ *   cxx-run-units: FILE... other sources of the program, in units/ (a FILE.c is C, compiled with the
+ *                          common flags alone: the C front end's objects beside the program's)
  *   cxx-run-requires: cpu=NAME  collected on that CPU only; os!=NAME: not on that OS;
  *                     runner!=wine: not where Wine runs the images (a C library function its ucrtbase lacks);
  *                     comma-separated: all must hold;
@@ -31,9 +32,9 @@ namespace vtest_suite
 namespace
 {
 
-/* the flags every program has; a program's own come after */
+/* the flags every program has; a program's own come after (of a C unit, none: `c` true) */
 void common_flags(const Host &h, const Options &o, bool hosted,
-                  Array<char *> *flags)
+                  Array<char *> *flags, bool c = false)
 {
     flags->add() = text_format("--target=%s", h.native_triple);
     flags->add() = text_dup("-nostdinc");
@@ -51,8 +52,12 @@ void common_flags(const Host &h, const Options &o, bool hosted,
         flags->add() = text_dup("-fno-asynchronous-unwind-tables");
     flags->add() = text_dup("-fno-stack-protector");
     flags->add() = text_dup("-x");
-    flags->add() = text_dup("c++");
-    flags->add() = text_dup("-std=c++20");
+    if (c) {
+        flags->add() = text_dup("c");
+    } else {
+        flags->add() = text_dup("c++");
+        flags->add() = text_dup("-std=c++20");
+    }
     if (!hosted) {
         flags->add() = text_dup("-fno-exceptions");
         flags->add() = text_dup("-fno-rtti");
@@ -212,8 +217,12 @@ void run_declare(Test &test, const RunContext *ctx)
         units.add() = u;
     for (int u = 0; u < units.n; u++) {
         Array<char *> unit;
-        for (int i = 0; i < flags.n; i++)
-            unit.add() = flags[i];
+        size_t length = strlen(units[u]);
+        if (length > 2 && !strcmp(units[u] + length - 2, ".c"))
+            common_flags(h, o, hosted, &unit, true);
+        else
+            for (int i = 0; i < flags.n; i++)
+                unit.add() = flags[i];
         unit.add() = text_format("%s/src/test/cxx/run/units/%s", h.source_root,
                                  units[u]);
         test.compile(unit);

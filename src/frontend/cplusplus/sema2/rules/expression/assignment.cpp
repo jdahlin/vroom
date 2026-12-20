@@ -108,7 +108,10 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     if (!right)
         return right.failure();
     /* [over.match.oper]/1: an operand of class type may find an operator
-       function */
+       function: of a class, its copy assignment operator */
+    if (!op.compound && left->type().as_class() &&
+        left->type().unqualified() == right->type().unqualified())
+        return class_assignment(parts.op, *left, *right);
     if (left->type().as_class() || right->type().as_class())
         return context.not_yet(parts.op, "over.match.oper",
                                "an assignment of an operand of class type");
@@ -147,6 +150,65 @@ Analysed<Expression> ExpressionRules::assignment(Assignment written)
     if (!value)
         return value.failure();
     return context.assignment(at, *left, *operand, *value, op.compound);
+}
+
+/* [class.copy.assign]/7: "A defaulted copy/move assignment operator for
+   class X is defined as deleted if X has: ... a non-static data member of
+   const non-class type (or array thereof), or a non-static data member of
+   reference type, or a direct non-static data member of class type M (or
+   array thereof) ... that cannot be copied/moved" */
+static bool deleted_assignment(Class class_)
+{
+    for (Declaration d : class_.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        Type type = member->type();
+        while (auto array = type.as_array())
+            type = array->element();
+        if (type.as_reference())
+            return true;
+        if (auto inner = type.as_class()) {
+            if (deleted_assignment(*inner))
+                return true;
+        } else if (type.is_const()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* [over.ass]/1: "A simple assignment operator function shall be a
+   non-static member function."; [class.copy.assign]/2: one the class does
+   not declare is declared implicitly, X& X::operator=(const X&), and
+   sema2 declares no operator function yet: that one is chosen.
+   It is trivial (/9: not user-provided, no virtual function, every
+   member's trivial), so /12's memberwise assignment copies the object's
+   bytes: the right operand's prvalue ([class.copy.ctor]/14) stored to
+   the left */
+Analysed<Expression> ExpressionRules::class_assignment(SyntaxElement op,
+                                                       Expression left,
+                                                       Expression right)
+{
+    Type type = left.type();
+    if (!left.is_lvalue() || type.is_const())
+        return context.not_yet(op, "over.match.oper",
+                               "an assignment to a const object or an rvalue "
+                               "of class type");
+    /* (X& X::operator=(const X&) is not volatile-qualified) */
+    if (type.is_volatile())
+        return context.not_yet(op, "class.copy.assign",
+                               "an assignment to a volatile object of class "
+                               "type");
+    if (deleted_assignment(*type.as_class()))
+        return context.not_yet(op, "class.copy.assign",
+                               "a deleted copy assignment operator");
+    auto value =
+        InitializationRules(context).copy_initialize(type.unqualified(), right);
+    if (!value)
+        return value.failure();
+    return context.assignment(context.location(op), left, right, *value,
+                              none_value);
 }
 
 } // namespace cplusplus::sema2

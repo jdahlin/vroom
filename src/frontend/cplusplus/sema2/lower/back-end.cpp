@@ -173,4 +173,38 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
     return Symbol(s);
 }
 
+/* an object of class type as the C symbol table holds it: an array of
+   unsigned char of its size, aligned as the class */
+static cc::AstQualifiedType bytes_type(cc::Context &unit, uint64_t size)
+{
+    return cc::ast_builder_type_array(
+        &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);
+}
+
+Symbol BackEnd::defined_bytes(const char *name, size_t length, uint64_t size,
+                              uint32_t alignment, bool internal)
+{
+    int storage = 0;
+    uint32_t flags = 0;
+    linkage(internal, storage, flags);
+    uint32_t s =
+        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
+                               bytes_type(unit, size), storage, flags, 0);
+    cc::ast_builder_symbol_align(&unit, s, alignment);
+    cc::ast_builder_toplevel(&unit, s);
+    return Symbol(s);
+}
+
+Symbol BackEnd::declared_bytes(const char *name, size_t length, uint64_t size,
+                               uint32_t alignment)
+{
+    uint32_t s = cc::ast_builder_symbol(
+        &unit, cc::AstSymbolVariable, name, length, bytes_type(unit, size),
+        cc::AstStorageExtern, cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed,
+        0);
+    cc::ast_builder_symbol_align(&unit, s, alignment);
+    cc::ast_builder_toplevel(&unit, s);
+    return Symbol(s);
+}
+
 } // namespace cplusplus::sema2

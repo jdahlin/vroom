@@ -41,6 +41,10 @@ class Class : public Declaration
     uint8_t data_member_access() const;
     /* [class.prop]/3: a standard-layout class (once it is complete) */
     bool is_standard_layout() const;
+    /* [abi:class-types]: its size and alignment in bytes once complete;
+       0 for one the model cannot lay out */
+    uint64_t size() const;
+    uint32_t alignment() const;
 };
 
 /* [class.mem]/3: a non-static data member */
@@ -52,6 +56,9 @@ class DataMember : public Declaration
     {
     }
     Type type() const;
+    /* [abi:class-types]: its offset in bytes in its class, once the class
+       is complete */
+    uint64_t offset() const;
 };
 
 } // namespace cplusplus::sema2

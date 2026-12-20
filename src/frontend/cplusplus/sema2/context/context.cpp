@@ -4,6 +4,8 @@
  */
 #include "context.h"
 
+#include <algorithm>
+
 namespace cplusplus::sema2
 {
 
@@ -64,6 +66,25 @@ Expression Context::noexcept_result(Location at, Type type, Expression operand,
                            .where = at,
                            .payload = {.noexcept_ = {.operand = operand.index(),
                                                      .value = value}}}));
+}
+
+Expression Context::size_of(Location at, Type type, uint32_t value,
+                            bool alignof_, Optional<Expression> operand,
+                            Type measured)
+{
+    Storage::ExpressionRecord::Measured payload{
+        .value = value,
+        .of = {.type = measured.stored()},
+        .alignof_ = alignof_,
+        .of_expression = static_cast<bool>(operand)};
+    if (operand)
+        payload.of.operand = operand->index();
+    return Expression(storage, storage.expressions.append(
+                                   {.type = type.stored(),
+                                    .category = ValueCategory::Prvalue,
+                                    .kind = ExpressionKind::SizeOf,
+                                    .where = at,
+                                    .payload = {.measured = payload}}));
 }
 
 /* [expr.type]/1: an expression's type, a reference's adjusted to T */
@@ -782,6 +803,73 @@ void Context::define_class(Class defined)
     storage.declarations[defined.index()].defined = true;
     storage.classes[storage.declarations[defined.index()].detail.class_record()]
         .standard_layout = standard_layout(defined);
+    lay_out(defined);
+}
+
+Optional<ObjectLayout> Context::layout(Type type) const
+{
+    if (type.as_pointer() || type.as_reference())
+        return pointer_layout();
+    if (auto array = type.as_array()) {
+        if (!array->has_bound() || array->is_variable())
+            return none_value;
+        auto element = layout(array->element());
+        if (!element)
+            return none_value;
+        return ObjectLayout{.size = element->size * array->bound(),
+                            .alignment = element->alignment};
+    }
+    if (auto class_ = type.as_class()) {
+        if (!class_->is_defined() || !class_->size())
+            return none_value;
+        return ObjectLayout{.size = class_->size(),
+                            .alignment = class_->alignment()};
+    }
+    if (type.as_function_type())
+        return none_value;
+    return fundamental_layout(type.fundamental_type());
+}
+
+/*
+ * [abi:class-types] II, IV for a class of no base class and no virtual
+ * function (what the model has): each non-static data member in
+ * declaration order at the next offset its alignment allows after the
+ * ones before it (a union's all at 0), a reference as a pointer; the size
+ * the end of the last, rounded up to the class's alignment, the largest
+ * of its members'; a class of no data member takes one byte
+ * ([intro.object]/8: a complete object has a nonzero size).  Ported from
+ * abi/itanium/layout.cpp's data_member and finalization.
+ */
+void Context::lay_out(Class c)
+{
+    bool union_ = c.key() == ClassKey::Union;
+    uint64_t data_size = 0;
+    uint32_t alignment = 1;
+    for (Declaration d : c.members()) {
+        auto member = d.as_data_member();
+        if (!member)
+            continue;
+        auto placed = layout(member->type());
+        if (!placed)
+            return;
+        uint64_t offset = 0;
+        if (!union_)
+            offset = (data_size + placed->alignment - 1) / placed->alignment *
+                     placed->alignment;
+        storage
+            .variables[storage.declarations[member->index()]
+                           .detail.variable_record()]
+            .value = offset;
+        data_size = std::max(data_size, offset + placed->size);
+        alignment = std::max(alignment, placed->alignment);
+    }
+    uint64_t size = (data_size + alignment - 1) / alignment * alignment;
+    if (!size)
+        size = alignment;
+    Storage::ClassRecord &record =
+        storage.classes[storage.declarations[c.index()].detail.class_record()];
+    record.size = size;
+    record.alignment = alignment;
 }
 
 void Context::data_member_accessed(Class c, MemberAccess access)

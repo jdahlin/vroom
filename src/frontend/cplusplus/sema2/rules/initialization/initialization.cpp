@@ -374,9 +374,25 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
     if (initializer.is_prvalue())
         return initializer;
     if (initializer.type().as_class())
-        return context.not_yet(initializer.where(), "class.copy.ctor",
-                               "copying an object of class type");
+        return class_copy(initializer);
     return context.lvalue_to_rvalue(initializer);
+}
+
+/* [class.copy.ctor]/14: "The implicitly-defined copy/move constructor for
+   a non-union class X performs a memberwise copy/move of its bases and
+   members"; /15: "The implicitly-defined copy/move constructor for a
+   union X copies the object representation ([basic.types]) of X".  A
+   class of the model declares no constructor, so its copy constructor is
+   the implicit one, trivial ([class.copy.ctor]/11), its members' too: the
+   copy is the object's bytes, modelled as the glvalue's value.  (Its
+   parameter is a const X&, which a volatile glvalue does not bind to:
+   clang's "no matching constructor", not analysed yet.) */
+Analysed<Expression> InitializationRules::class_copy(Expression glvalue)
+{
+    if (glvalue.type().is_volatile())
+        return context.not_yet(glvalue.where(), "class.copy.ctor",
+                               "copying a volatile object of class type");
+    return context.lvalue_to_rvalue(glvalue);
 }
 
 /* [dcl.init]/17.9: an object of a type other than a pointer's from an
@@ -695,8 +711,7 @@ Analysed<Expression> InitializationRules::prvalue(Expression e)
     if (e.is_prvalue())
         return e;
     if (e.type().as_class())
-        return context.not_yet(e.where(), "class.copy.ctor",
-                               "copying an object of class type");
+        return class_copy(e);
     return context.lvalue_to_rvalue(e);
 }
 
@@ -925,6 +940,7 @@ Analysed<Optional<uint64_t>> InitializationRules::evaluate(Expression prvalue,
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf:
         return Optional<uint64_t>(prvalue.value());
     case ExpressionKind::LvalueToRvalue: {
         /* a call's glvalue (of a function returning a reference): the
@@ -1252,6 +1268,7 @@ Optional<uint64_t> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf:
         return e.value();
     case ExpressionKind::LvalueToRvalue:
         if (e.operand().kind() == ExpressionKind::Name) {

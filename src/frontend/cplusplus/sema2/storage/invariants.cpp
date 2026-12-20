@@ -69,6 +69,9 @@ static_assert(plain<Storage::ExpressionRecord::Payload> &&
               plain<Storage::StatementRecord::Payload> &&
               alignof(Storage::ExpressionRecord) == 4 &&
               alignof(Storage::StatementRecord) == 4);
+/* (a sizeof's payload is no larger than an assignment's) */
+static_assert(sizeof(Storage::ExpressionRecord::Measured) <=
+              sizeof(Storage::ExpressionRecord::Assigning));
 /* a record holds no storage pointer for its type: a type is its form,
    its fundamental kind, and a class's declaration index or a compound
    type's record index in one union */

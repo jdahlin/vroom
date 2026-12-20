@@ -398,9 +398,34 @@ uint64_t Expression::value() const
         return Declaration(*home, record.payload.name.declaration)
             .as_enumerator()
             ->value();
+    if (record.kind == ExpressionKind::SizeOf)
+        return record.payload.measured.value;
     Storage::ExpressionRecord::Literal literal =
         record.of(ExpressionKind::Literal).literal;
     return uint64_t{literal.high} << 32 | literal.low;
+}
+
+bool Expression::measures_alignment() const
+{
+    return home->expressions[slot].of(ExpressionKind::SizeOf).measured.alignof_;
+}
+
+Optional<Expression> Expression::measured_operand() const
+{
+    const Storage::ExpressionRecord::Measured &measured =
+        home->expressions[slot].of(ExpressionKind::SizeOf).measured;
+    if (!measured.of_expression)
+        return none_value;
+    return Expression(*home, measured.of.operand);
+}
+
+Type Expression::measured_type() const
+{
+    const Storage::ExpressionRecord::Measured &measured =
+        home->expressions[slot].of(ExpressionKind::SizeOf).measured;
+    if (measured.of_expression)
+        return Expression(*home, measured.of.operand).type();
+    return Type::bound(*home, measured.of.type);
 }
 
 LiteralCategory Expression::literal_category() const
@@ -654,6 +679,22 @@ bool Class::is_standard_layout() const
 {
     return home->classes[home->declarations[slot].detail.class_record()]
         .standard_layout;
+}
+
+uint64_t Class::size() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()].size;
+}
+
+uint32_t Class::alignment() const
+{
+    return home->classes[home->declarations[slot].detail.class_record()]
+        .alignment;
+}
+
+uint64_t DataMember::offset() const
+{
+    return variable_record(*home, slot).value;
 }
 
 Type DataMember::type() const

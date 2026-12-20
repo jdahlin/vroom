@@ -248,6 +248,8 @@ Failed ExpressionRules::undeclared(SyntaxElement identifier, Name name)
    later) */
 Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
 {
+    if (written.of_type() || written.of_expression())
+        return size_or_alignment(written);
     SyntaxElement op = syntax::unary_operator(written);
     bool star = op.is(PreprocessingOpOrPunc::Star);
     if (op.is(PreprocessingOpOrPunc::Plus))
@@ -265,8 +267,12 @@ Analysed<Expression> ExpressionRules::unary_operation(UnaryOperation written)
         return operand.failure();
     Location at = context.location(written);
     /* [over.match.oper]/1: an operand of class type may find an
-       operator function */
-    if (operand->type().as_class())
+       operator function; /12: "If the operator is the operator ,, the
+       unary operator &, or the operator ->, and there are no viable
+       functions, then the operator is assumed to be the built-in
+       operator" (sema2 declares no operator function yet: none is
+       viable) */
+    if (star && operand->type().as_class())
         return context.not_yet(written, "over.match.oper",
                                "an operator on an operand of class type");
     if (!star) {

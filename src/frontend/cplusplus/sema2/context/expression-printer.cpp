@@ -308,6 +308,21 @@ void ExpressionPrinter::print_written(Expression e, unsigned allowed)
     case ExpressionKind::Enumerator:
         context.format(out, "{}", e.named().name());
         return;
+    /* [expr.sizeof], [expr.alignof]: clang's `sizeof a`, `sizeof (a)`,
+       `sizeof(int *)` */
+    case ExpressionKind::SizeOf: {
+        if (e.measures_alignment())
+            out.append("alignof");
+        else
+            out.append("sizeof");
+        if (auto operand = e.measured_operand()) {
+            out.append(" ");
+            print(*operand);
+            return;
+        }
+        context.format(out, "({})", e.measured_type());
+        return;
+    }
     case ExpressionKind::LvalueToRvalue:
     case ExpressionKind::Assigned:
         return;

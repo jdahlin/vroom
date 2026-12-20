@@ -218,6 +218,17 @@ struct Storage {
             ExpressionIndex operand;
             bool value;
         };
+        /* SizeOf: the result, and what was measured: a type-id's type, or
+           the unevaluated operand (of_expression) */
+        struct Measured {
+            uint32_t value;
+            union {
+                StoredType type;
+                ExpressionIndex operand;
+            } of;
+            bool alignof_;
+            bool of_expression;
+        };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */
         struct Assigning {
@@ -241,6 +252,7 @@ struct Storage {
             Assigning assignment;
             TypeTraitValue type_trait;
             NoexceptResult noexcept_;
+            Measured measured;
         } payload;
         /* the payload of `expected`, which the record's kind must be */
         const Payload &of(ExpressionKind expected) const
@@ -323,6 +335,11 @@ struct Storage {
         uint8_t data_member_access = 0;
         /* [class.prop]/3: found once, when the class is completed */
         bool standard_layout = false;
+        /* [abi:class-types]: its size and alignment in bytes, laid out
+           when it is completed (0: not laid out, a member's type has no
+           layout in the model) */
+        uint32_t alignment = 0;
+        uint64_t size = 0;
     };
     struct EnumerationRecord {
         ScopeIndex members;
@@ -365,7 +382,9 @@ struct Storage {
         Optional<ExpressionIndex> initializer;
         bool constexpr_ = false;
         StorageDuration duration{};
-        /* its initializer's constant value, once evaluated */
+        /* its initializer's constant value, once evaluated; of a
+           non-static data member, its offset in bytes in its class
+           ([abi:class-types]) */
         ConstantState constant = ConstantState::Unknown;
         uint64_t value = 0;
     };

@@ -41,6 +41,7 @@ static OperandEffects effects(Expression e)
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::Enumerator:
+    case ExpressionKind::SizeOf:
         return found;
     case ExpressionKind::Call:
         found.throwing = !e.called().parameters().non_throwing();
