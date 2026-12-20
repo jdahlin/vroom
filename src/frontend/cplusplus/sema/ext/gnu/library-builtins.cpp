@@ -25,6 +25,7 @@
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/class.h"
 #include "frontend/cplusplus/sema/enum.h"
+#include "frontend/microsoft-long-double.h"
 #include <limits>
 
 namespace cplusplus
@@ -538,29 +539,8 @@ SemanticAnalysis::library_function_builtin(uint32_t name, const char *spelling,
     /* (interning a name may move the spellings: spelling is not read
        after it) */
     uint32_t library = 0;
-    /* a long double that is a double (Windows x64): the C library has no ceill, only ceil, as clang's */
-    std::array<char, 64> double_name = {};
-    size_t symbol_length = 0;
-    if (symbol)
-        symbol_length = strlen(symbol);
-    if (symbol && tokens.files.behavior.microsoft_abi && symbol_length > 1 &&
-        symbol[symbol_length - 1] == 'l' && strstr(signature, "Ld")) {
-        std::array<char, 64> plain = {};
-        snprintf(plain.data(), plain.size(), "%.*s",
-                 static_cast<int>(symbol_length - 1), symbol);
-        const char *shorter_signature = "", *shorter_symbol = "";
-        bool shorter_clang = false;
-        std::array<char, 64> builtin = {};
-        snprintf(builtin.data(), builtin.size(), "%s", plain.data());
-        if (cc::ast_builder_library_builtin(
-                builtin.data(), strlen(builtin.data()), &shorter_signature,
-                &shorter_clang, &shorter_symbol) &&
-            shorter_symbol) {
-            snprintf(double_name.data(), double_name.size(), "%s",
-                     shorter_symbol);
-            symbol = double_name.data();
-        }
-    }
+    if (symbol && tokens.files.behavior.microsoft_abi)
+        symbol = frontend::microsoft_library_function(symbol);
     if (symbol)
         library = tokens.files.identifiers.intern(symbol, strlen(symbol)) + 1;
     else {

@@ -3,6 +3,7 @@
 #include "common/literal.h"
 #include "port/cpu.h"
 #include "cc-internal.h"
+#include "frontend/microsoft-long-double.h"
 
 namespace cc
 {
@@ -320,19 +321,8 @@ CC_PRIVATE uint32_t library_builtin_declare(cc::Context *c, uint32_t id,
                 lib = CC_X86_64(c)                 ? "__powixf2"
                       : cc::type_size(c, ret) == 8 ? "__powidf2"
                                                    : "__powitf2";
-            /* a long double that is a double (Windows x64): the C library has no ceill, only ceil, as clang's */
-            if (c->o->microsoft_abi && strstr(b->sig, "Ld") &&
-                strlen(b->lib) > 1 && b->lib[strlen(b->lib) - 1] == 'l') {
-                std::array<char, 64> plain = {};
-
-                snprintf(plain.data(), plain.size(), "__builtin_%.*s",
-                         static_cast<int>(strlen(b->lib) - 1), b->lib);
-                const struct cc::LibraryBuiltinEntry *shorter =
-                    cc::library_builtin_find(plain.data(),
-                                             strlen(plain.data()));
-                if (shorter)
-                    lib = shorter->lib;
-            }
+            if (c->o->microsoft_abi)
+                lib = frontend::microsoft_library_function(lib);
             size_t ll = strlen(lib), pre = c->o->target == pp::PpDarwin ? 1 : 0;
             char *keep =
                 static_cast<char *>(cc::heap_allocate(c, ll + pre + 1));
