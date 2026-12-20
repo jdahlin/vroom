@@ -1,0 +1,19 @@
+sema2-enum-ill-formed.cpp:6:16: error: integral constant expression must have integral or unscoped enumeration type, not 'Scoped' [expr.const]
+sema2-enum-ill-formed.cpp:7:27: error: conversion from 'double' to 'int' is not allowed in a converted constant expression [expr.const]
+sema2-enum-ill-formed.cpp:8:23: error: enumerator value evaluates to 300, which cannot be narrowed to type 'char' [dcl.init.list]
+sema2-enum-ill-formed.cpp:9:36: error: enumerator value 256 is not representable in the underlying type 'unsigned char' [dcl.enum]
+sema2-enum-ill-formed.cpp:11:6: error: enumeration previously declared as scoped [dcl.enum]
+sema2-enum-ill-formed.cpp:13:6: error: enumeration redeclared with different underlying type 'short' (was 'int') [dcl.enum]
+sema2-enum-ill-formed.cpp:14:10: error: non-integral type 'float' is an invalid underlying type [dcl.enum]
+sema2-enum-ill-formed.cpp:16:3: error: cannot initialize a variable of type 'G' with an rvalue of type 'int' [dcl.init]
+sema2-enum-ill-formed.cpp:17:17: error: no member named 'x' in 'Scoped' [basic.lookup.qual]
+sema2-enum-ill-formed.cpp:19:13: error: no member named 'z' in namespace 'N' [basic.lookup.qual]
+sema2-enum-ill-formed.cpp:20:9: error: no enum named 'Y' in namespace 'N' [basic.lookup.qual]
+sema2-enum-ill-formed.cpp:21:6: error: ISO C++ forbids forward references to 'enum' types [dcl.type.elab]
+sema2-enum-ill-formed.cpp:23:22: error: typedef 'T' cannot be referenced with the 'enum' specifier [dcl.type.elab]
+sema2-enum-ill-formed.cpp:29:16: error: target of using declaration conflicts with declaration already in scope [namespace.udecl]
+sema2-enum-ill-formed.cpp:25:26: note: target of using declaration
+sema2-enum-ill-formed.cpp:24:20: note: conflicting declaration
+sema2-enum-ill-formed.cpp:32:12: error: enumeration 'Opaque' is incomplete [enum.udecl]
+sema2-enum-ill-formed.cpp:31:6: note: declared here
+sema2-enum-ill-formed.cpp:33:12: error: 'T' (aka 'int') is not an enumerated type [enum.udecl]

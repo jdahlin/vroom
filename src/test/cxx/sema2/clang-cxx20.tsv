@@ -423,7 +423,7 @@ SemaCXX/gh135694.cpp	not-yet	dcl.type.decltype
 SemaCXX/gh138098.cpp	not-yet	dcl.spec.auto
 SemaCXX/gh138775.cpp	not-yet	temp.dep.type
 SemaCXX/gh138775.cpp#2	not-yet	temp.dep.type
-SemaCXX/gh183887.cpp	not-yet	dcl.type.elab
+SemaCXX/gh183887.cpp	agree
 SemaCXX/gh196469-default-member-init-lambda-capture.cpp	not-yet	dcl.spec.auto
 SemaCXX/gh53815.cpp	not-yet	basic.link
 SemaCXX/gh65522.cpp	not-yet	temp.pre
@@ -770,10 +770,10 @@ src/test/cxx/sema/gram/dcl.type.auto.deduct-cv-void.cpp	not-yet	dcl.spec.auto
 src/test/cxx/sema/gram/defaulted-constructor-access.cpp	not-yet	class.ctor
 src/test/cxx/sema/gram/defaulted-three-way-implicit-equality.cpp	not-yet	class.static
 src/test/cxx/sema/gram/deleted-move.cpp	not-yet	class.mem
-src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	enum.udecl
+src/test/cxx/sema/gram/enum.udecl-dependent.cpp	not-yet	temp.dep.type
 src/test/cxx/sema/gram/enum.udecl-enumerators.cpp	not-yet	namespace.udecl
-src/test/cxx/sema/gram/enum.udecl-scopes.cpp	not-yet	enum.udecl
-src/test/cxx/sema/gram/enum.udecl-typedef-name.cpp	not-yet	enum.udecl
+src/test/cxx/sema/gram/enum.udecl-scopes.cpp	agree
+src/test/cxx/sema/gram/enum.udecl-typedef-name.cpp	agree
 src/test/cxx/sema/gram/expr.alignof-variable.cpp	not-yet	dcl.attr.grammar
 src/test/cxx/sema/gram/expr.const-address-of-call-opaque-array.cpp	not-yet	expr.post
 src/test/cxx/sema/gram/expr.const-allocation-leak.ill-formed.cpp	not-yet	dcl.type.decltype

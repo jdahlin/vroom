@@ -108,6 +108,7 @@ class DeclarationRules
     Checked alias_declaration(syntax::AliasDeclaration written);
     /* [dcl.enum]/3 */
     Checked opaque_enum_declaration(OpaqueEnumDeclaration written);
+    Checked using_enum_declaration(UsingEnumDeclaration written);
     /* [dcl.fct.def.general] */
     Analysed<Function> function_definition(syntax::FunctionDefinition written);
     /* [namespace.def] */
@@ -241,6 +242,8 @@ class DeclarationRules
        names */
     Analysed<Type> enum_specifier(EnumSpecifier written);
     Analysed<Type> elaborated_enumeration(ElaboratedEnumSpecifier written);
+    Analysed<Enumeration> enumeration_named(ElaboratedEnumSpecifier written,
+                                            bool using_enum);
     Analysed<Enumeration> enumeration_head(const syntax::EnumHeadParts &head,
                                            bool defining);
     Analysed<FundamentalType> enum_base(SyntaxElement base, bool scoped);
@@ -250,10 +253,12 @@ class DeclarationRules
     enumerator_definition(SyntaxElement written, Enumeration e,
                           FundamentalType fixed,
                           Optional<EnumeratorValue> previous);
+    Analysed<EnumeratorValue> increment(SyntaxElement id,
+                                        EnumeratorValue previous,
+                                        FundamentalType fixed);
     Analysed<EnumeratorValue> enumerator_value(SyntaxElement initializer,
                                                FundamentalType fixed);
-    Checked complete_enumeration(SyntaxRef written, Enumeration e,
-                                 FundamentalType fixed);
+    void complete_enumeration(Enumeration e, FundamentalType fixed);
     Analysed<Type> qualified_type_name(SimpleTypeName written);
     /* [dcl.type.simple]: the class a type-name names */
     Analysed<Type> type_name(SyntaxElement identifier);

@@ -230,6 +230,9 @@ class Context : public Diagnostics
                                     FundamentalType promotion);
     /* [dcl.enum]/2: an enumerator of `of`, of `value` and of type
        `initial` before the closing brace, a member of the current scope */
+    /* [namespace.udecl]/1: `target`'s name in the current scope, which
+       lookup finds as `target` */
+    void declare_using(Location at, Declaration target);
     Enumerator declare_enumerator(Location at, Name name, Enumeration of,
                                   FundamentalType initial, uint64_t value);
     /* [dcl.enum]/5: the enumeration is complete at its closing brace, of
@@ -304,6 +307,7 @@ class Context : public Diagnostics
         bool internal = false;
     };
     DeclarationIndex declare(Name name, Location at, Declared declared);
+    void chain_name(Name name, DeclarationIndex made);
     /* a new declarative region, in the current scope (none: the global
        namespace's) */
     ScopeIndex region(Optional<DeclarationIndex> owner, ScopeKind kind);

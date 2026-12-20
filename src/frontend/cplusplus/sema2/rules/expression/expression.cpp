@@ -216,10 +216,7 @@ Analysed<Expression> ExpressionRules::qualified_id(QualifiedId written)
     Name name = context.name(identifier);
     auto found = qualified_lookup(*region, name);
     if (!found)
-        return context.ill_formed(identifier, "basic.lookup.qual",
-                                  "no member named '{}' in the "
-                                  "nested-name-specifier's scope",
-                                  name);
+        return not_found_in(context, identifier, *region, "member");
     Location at = context.location(written);
     if (auto enumerator = found->as_enumerator())
         return context.enumerator_expression(at, *enumerator);

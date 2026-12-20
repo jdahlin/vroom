@@ -70,7 +70,12 @@ Analysed<Statement> StatementRules::statement(syntax::Statement written)
             return context.declaration_statement(context.location(s), none);
         },
         [&](UsingEnumDeclaration s) -> Result {
-            return context.not_yet(s, "enum.udecl", "a using-enum-declaration");
+            if (Checked checked =
+                    DeclarationRules(context).using_enum_declaration(s);
+                !checked)
+                return checked.failure();
+            ScratchFrame<Variable> none(context.scratch);
+            return context.declaration_statement(context.location(s), none);
         },
         [&](NamespaceAliasDefinition s) -> Result {
             return context.not_yet(s, "namespace.alias",

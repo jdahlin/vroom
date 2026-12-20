@@ -274,10 +274,7 @@ Analysed<Type> DeclarationRules::qualified_type_name(SimpleTypeName written)
     Name name = context.name(identifier);
     auto found = qualified_lookup(*region, name);
     if (!found)
-        return context.ill_formed(identifier, "basic.lookup.qual",
-                                  "no type named '{}' in the "
-                                  "nested-name-specifier's scope",
-                                  name);
+        return not_found_in(context, identifier, *region, "type");
     if (found->as_template() || found->scope().is_template_parameters())
         return context.not_yet(identifier, "temp.dep.type",
                                "a type of a template");

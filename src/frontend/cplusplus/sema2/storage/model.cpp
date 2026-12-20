@@ -452,9 +452,23 @@ Optional<Declaration> Scope::owner() const
     return handle<Declaration>(*home, home->scopes[slot].owner);
 }
 
+/* the declaration a name in a scope stands for: a using-declaration's,
+   its target's */
+static DeclarationIndex through_using(const Storage &storage,
+                                      DeclarationIndex at)
+{
+    const DeclarationDetail &detail = storage.declarations[at].detail;
+    if (detail.kind() == DeclarationKind::Using)
+        return detail.using_target();
+    return at;
+}
+
 Optional<Declaration> Scope::find(Name name) const
 {
-    return handle<Declaration>(*home, home->names.first(slot, name));
+    auto found = home->names.first(slot, name);
+    if (!found)
+        return none_value;
+    return Declaration(*home, through_using(*home, *found));
 }
 
 Scope::Members Scope::begin() const
@@ -483,7 +497,7 @@ Optional<Scope> LookupResult::scope() const
 
 Declaration LookupResult::Iterator::operator*() const
 {
-    return {*home, *at};
+    return {*home, through_using(*home, *at)};
 }
 
 LookupResult::Iterator &LookupResult::Iterator::operator++()

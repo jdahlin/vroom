@@ -36,6 +36,11 @@ enum class DeclarationKind : uint8_t {
     TypeAlias,         /* [dcl.typedef]: a typedef-name */
     Enumeration,       /* [dcl.enum] */
     Enumerator,        /* [dcl.enum]/2 */
+    /* [namespace.udecl]/1, [enum.udecl]/2: a name a using-declarator or a
+       using-enum-declaration introduces into a scope, for another
+       declaration; lookup finds that declaration, and it is no member of
+       the scope's list */
+    Using,
 };
 
 class Declaration : public Handle<DeclarationIndex>

@@ -32,16 +32,16 @@ Optional<Declaration> qualified_lookup(QualifiedRegion region, Name name)
 static Optional<QualifiedRegion> region_of(Declaration found)
 {
     if (auto n = found.as_namespace())
-        return QualifiedRegion{.scope = n->members()};
+        return QualifiedRegion{.scope = n->members(), .owner = found};
     if (auto c = found.as_class())
-        return QualifiedRegion{.scope = c->members()};
+        return QualifiedRegion{.scope = c->members(), .owner = found};
     if (auto e = found.as_enumeration())
-        return QualifiedRegion{.enumeration = *e};
+        return QualifiedRegion{.enumeration = *e, .owner = found};
     if (auto aliased = found.as_type_alias()) {
         if (auto c = aliased->as_class())
-            return QualifiedRegion{.scope = c->members()};
+            return QualifiedRegion{.scope = c->members(), .owner = *c};
         if (auto e = aliased->as_enumeration())
-            return QualifiedRegion{.enumeration = *e};
+            return QualifiedRegion{.enumeration = *e, .owner = *e};
     }
     return none_value;
 }
@@ -74,6 +74,8 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
                                       name);
         else
             found = qualified_lookup(region, name);
+        if (!found && (region.scope || region.enumeration))
+            return not_found_in(context, id, region, "member");
         if (!found)
             return context.ill_formed(id, "basic.lookup.qual",
                                       "use of undeclared identifier '{}'",
@@ -92,6 +94,25 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
         region = *next;
     }
     return region;
+}
+
+Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
+                    const char *what)
+{
+    Name name = context.name(id);
+    if (!region.owner)
+        return context.ill_formed(id, "basic.lookup.qual",
+                                  "no {} named '{}' in the global namespace",
+                                  what, name);
+    if (region.owner->as_namespace())
+        return context.ill_formed(id, "basic.lookup.qual",
+                                  "no {} named '{}' in namespace '{}'", what,
+                                  name, region.owner->name());
+    /* (by name: an enumeration is named in its own enumerator-list,
+       before it has a type) */
+    return context.ill_formed(id, "basic.lookup.qual",
+                              "no {} named '{}' in '{}'", what, name,
+                              region.owner->name());
 }
 
 } // namespace cplusplus::sema2

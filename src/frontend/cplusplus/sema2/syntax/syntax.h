@@ -935,6 +935,33 @@ inline EnumHeadParts enum_head_parts(SyntaxRef written)
 }
 
 /*
+ * [dcl.type.elab]/1:
+ *
+ *     elaborated-enum-specifier:
+ *         enum nested-name-specifier_opt identifier
+ *
+ * its nested-name-specifier and identifier, whether the parse kept them in
+ * the node or in an enum-head-name of them (a declaration's decl-specifier;
+ * no identifier: a simple-template-id's)
+ */
+struct ElaboratedEnumParts {
+    NestedNameSpecifier nested;
+    SyntaxElement identifier;
+};
+inline ElaboratedEnumParts
+elaborated_enum_parts(ElaboratedEnumSpecifier written)
+{
+    for (SyntaxElement e : written.elements())
+        if (!e.is_token() && e.kind() == SyntaxKind::EnumHeadName) {
+            EnumHeadName name(e);
+            return {.nested = name.nested_name_specifier(),
+                    .identifier = name.identifier()};
+        }
+    return {.nested = written.nested_name_specifier(),
+            .identifier = written.identifier()};
+}
+
+/*
  * [dcl.enum]/1:
  *
  *     enumerator-list:

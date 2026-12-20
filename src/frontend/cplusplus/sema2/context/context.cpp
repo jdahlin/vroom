@@ -415,15 +415,7 @@ DeclarationIndex Context::declare(Name name, Location at, Declared declared)
          .scope = current.index(),
          .next = none_value,
          .same_name = none_value});
-    /* (its name's chain in the scope: an overload set, or a declaration
-       a later one hides) */
-    if (auto same = storage.names.first(current.index(), name)) {
-        DeclarationIndex tail = *same;
-        while (auto after = storage.declarations[tail].same_name)
-            tail = *after;
-        storage.declarations[tail].same_name = made;
-    } else
-        storage.names.add(current.index(), name, made);
+    chain_name(name, made);
     Storage::ScopeRecord &here = storage.scopes[current.index()];
     if (here.last)
         storage.declarations[*here.last].next = made;
@@ -431,6 +423,35 @@ DeclarationIndex Context::declare(Name name, Location at, Declared declared)
         here.first = made;
     here.last = made;
     return made;
+}
+
+/* its name's chain in the current scope: an overload set, or a
+   declaration a later one hides */
+void Context::chain_name(Name name, DeclarationIndex made)
+{
+    if (auto same = storage.names.first(current.index(), name)) {
+        DeclarationIndex tail = *same;
+        while (auto after = storage.declarations[tail].same_name)
+            tail = *after;
+        storage.declarations[tail].same_name = made;
+    } else
+        storage.names.add(current.index(), name, made);
+}
+
+void Context::declare_using(Location at, Declaration target)
+{
+    Name name = target.name();
+    DeclarationIndex made = storage.declarations.append(
+        {.name = name,
+         .where = at,
+         .defined = true,
+         .internal = false,
+         .c_language = false,
+         .detail = DeclarationDetail::using_target(target.index()),
+         .scope = current.index(),
+         .next = none_value,
+         .same_name = none_value});
+    chain_name(name, made);
 }
 
 FunctionParameters Context::parameters_start() const

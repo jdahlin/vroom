@@ -60,6 +60,10 @@ class DeclarationDetail
     {
         return {DeclarationKind::Enumerator, i.position()};
     }
+    static DeclarationDetail using_target(DeclarationIndex i)
+    {
+        return {DeclarationKind::Using, i.position()};
+    }
     // NOLINTNEXTLINE(readability-identifier-naming): `template` is a keyword
     static DeclarationDetail template_(TemplateRecordIndex i)
     {
@@ -107,6 +111,11 @@ class DeclarationDetail
     {
         expect(kind_ == DeclarationKind::Enumerator);
         return EnumeratorRecordIndex::at(position);
+    }
+    DeclarationIndex using_target() const
+    {
+        expect(kind_ == DeclarationKind::Using);
+        return DeclarationIndex::at(position);
     }
     TemplateRecordIndex template_record() const
     {

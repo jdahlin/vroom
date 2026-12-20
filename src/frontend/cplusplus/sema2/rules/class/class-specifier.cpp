@@ -224,6 +224,8 @@ void DeclarationRules::member_specification(
             /* [class.mem]/1: an opaque-enum-declaration is a
                member-declaration */
             [&](OpaqueEnumDeclaration d) { (void)opaque_enum_declaration(d); },
+            /* [enum.udecl]/3: its enumerators become members */
+            [&](UsingEnumDeclaration d) { (void)using_enum_declaration(d); },
             [&](FunctionDefinition d) {
                 member_function_definition(d, bodies);
             },

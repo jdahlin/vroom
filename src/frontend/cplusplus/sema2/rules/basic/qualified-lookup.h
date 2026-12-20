@@ -15,6 +15,9 @@ namespace cplusplus::sema2
 struct QualifiedRegion {
     Optional<Scope> scope;
     Optional<Enumeration> enumeration;
+    /* the namespace or class whose region it is (none: the global
+       namespace's) */
+    Optional<Declaration> owner;
 };
 
 /* [basic.lookup.qual]/1: "If a name, template-id, or decltype-specifier
@@ -27,5 +30,12 @@ Analysed<QualifiedRegion> nested_name_specifier(Context &context,
    is: [namespace.qual], [class.qual], an enumerator of an enumeration
    ([dcl.enum]/11) */
 Optional<Declaration> qualified_lookup(QualifiedRegion region, Name name);
+
+/* clang: "no member named 'x' in 'S'" (`what`: member or type), "... in
+   namespace 'N'", "... in the global namespace" */
+[[gnu::cold, gnu::noinline]] Failed not_found_in(Context &context,
+                                                 SyntaxElement id,
+                                                 QualifiedRegion region,
+                                                 const char *what);
 
 } // namespace cplusplus::sema2
