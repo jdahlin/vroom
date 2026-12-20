@@ -311,12 +311,25 @@ Value Lowering::initial_value(Type type, Expression initializer,
     return expression(initializer, b);
 }
 
-/* [expr.context]/2: a discarded-value expression: a call's effects (a
-   non-volatile glvalue is not read) */
+/* [expr.context]/2: a discarded-value expression: its effects, the calls
+   in it wherever they are (`*g();` calls g; a non-volatile glvalue is not
+   read) */
 void Lowering::discarded(Expression e, FunctionBuilder &b)
 {
-    if (e.kind() == ExpressionKind::Call)
+    switch (e.kind()) {
+    case ExpressionKind::Call:
         call(e, b);
+        return;
+    case ExpressionKind::LvalueToRvalue:
+    case ExpressionKind::Conversion:
+    case ExpressionKind::AddressOf:
+    case ExpressionKind::Indirection:
+        discarded(e.operand(), b);
+        return;
+    case ExpressionKind::Literal:
+    case ExpressionKind::Name:
+        return;
+    }
 }
 
 /* [expr.call]: a call of a function whose parameters are all int, and
