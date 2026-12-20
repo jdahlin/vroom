@@ -1,4 +1,4 @@
 sema2-cv-not-yet.cpp:3:15: error: -fsema2 does not analyse a cv-qualified parameter type yet [dcl.fct]
 sema2-cv-not-yet.cpp:5:21: error: -fsema2 does not analyse a cv-qualified parameter type yet [dcl.fct]
-sema2-cv-not-yet.cpp:7:15: error: -fsema2 does not analyse a cv-qualified data member yet [class.default.ctor]
+sema2-cv-not-yet.cpp:7:15: error: -fsema2 does not analyse a cv-qualified or reference data member yet [class.default.ctor]
 sema2-cv-not-yet.cpp:11:9: error: -fsema2 does not analyse a const object of class type default-initialized yet [dcl.init]

@@ -191,6 +191,10 @@ Optional<int64_t> Lowering::constant(Expression e)
     case ExpressionKind::Literal:
         return static_cast<int64_t>(e.value());
     case ExpressionKind::LvalueToRvalue: {
+        /* (a call's lvalue, of a function returning a reference, is no
+           constant: [expr.const]/5.2) */
+        if (e.operand().kind() != ExpressionKind::Name)
+            return none_value;
         auto variable = e.operand().named().as_variable();
         if (!variable->is_constexpr())
             return none_value;
@@ -381,8 +385,18 @@ Value Lowering::expression(Expression e, FunctionBuilder &b)
         return b.integer(vir::Type::I32, *known);
     if (e.kind() == ExpressionKind::Call)
         return call(e, b);
-    /* [conv.lval]/3.4: "the object indicated by the glvalue is read" */
+    /* [conv.lval]/3.4: "the object indicated by the glvalue is read": a
+       variable's, named (a call's lvalue, of a function returning a
+       reference, and a reference's object are not lowered yet) */
+    if (e.operand().kind() != ExpressionKind::Name) {
+        refuse(e.where(), "dcl.ref", "reading through a reference");
+        return b.integer(vir::Type::I32, 0);
+    }
     auto variable = e.operand().named().as_variable();
+    if (variable->type().as_reference()) {
+        refuse(e.where(), "dcl.ref", "reading through a reference");
+        return b.integer(vir::Type::I32, 0);
+    }
     if (auto slot = locals[variable->index()])
         return b.load({.address = *slot, .scalar = Scalar::I32, .align = 4});
     if (auto symbol = variable_symbol(*variable))

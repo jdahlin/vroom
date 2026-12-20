@@ -465,6 +465,25 @@ Type Type::pointer_to(Storage &storage, Type pointee)
     return bound(storage, StoredType::compound(made));
 }
 
+Type Type::reference_to(Storage &storage, Type referred, bool lvalue)
+{
+    VCHECK(!referred.home || referred.home == &storage);
+    /* [dcl.ref]/6: "an attempt to create the type 'lvalue reference to cv
+       TR' creates the type 'lvalue reference to T', while an attempt to
+       create the type 'rvalue reference to cv TR' creates the type TR" */
+    if (auto inner = referred.as_reference()) {
+        if (!lvalue)
+            return inner->type().unqualified();
+        return reference_to(storage, inner->referred(), true);
+    }
+    CompoundKind kind = CompoundKind::RvalueReference;
+    if (lvalue)
+        kind = CompoundKind::LvalueReference;
+    CompoundTypeIndex made = storage.compound_types.intern(
+        {.kind = kind, .element = referred.stored_});
+    return bound(storage, StoredType::compound(made));
+}
+
 Optional<Class> Type::as_class() const
 {
     auto declared = stored_.class_declaration();
@@ -479,6 +498,33 @@ Optional<PointerType> Type::as_pointer() const
     if (!record || home->compound_types[*record].kind != CompoundKind::Pointer)
         return none_value;
     return PointerType(*this);
+}
+
+Optional<ReferenceType> Type::compound_as_reference() const
+{
+    auto record = stored_.compound_record();
+    if (!record)
+        return none_value;
+    CompoundKind kind = home->compound_types[*record].kind;
+    if (kind != CompoundKind::LvalueReference &&
+        kind != CompoundKind::RvalueReference)
+        return none_value;
+    return ReferenceType(*this);
+}
+
+Type ReferenceType::referred() const
+{
+    const Storage &storage = *reference.home;
+    return Type::bound(
+        storage,
+        storage.compound_types[*reference.stored_.compound_record()].element);
+}
+
+bool ReferenceType::is_lvalue() const
+{
+    const Storage &storage = *reference.home;
+    return storage.compound_types[*reference.stored_.compound_record()].kind ==
+           CompoundKind::LvalueReference;
 }
 
 Type PointerType::pointee() const
@@ -556,7 +602,9 @@ bool Type::is_complete() const
     if (auto c = as_class())
         return c->is_defined();
     /* [basic.compound]/3: a pointer is an object type, complete whatever
-       it points to */
+       it points to; a reference is no object type, and needs no
+       complete type to be declared ([dcl.ref]/5, [basic.def]/5 asks it
+       of objects) */
     return !is_void();
 }
 

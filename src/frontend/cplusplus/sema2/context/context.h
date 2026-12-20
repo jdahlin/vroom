@@ -49,6 +49,11 @@ class Context : public Diagnostics
     {
         return Type::pointer_to(storage, pointee);
     }
+    /* [dcl.ref]/1: a reference to `referred`, collapsed as [dcl.ref]/6 */
+    Type reference_to(Type referred, bool lvalue)
+    {
+        return Type::reference_to(storage, referred, lvalue);
+    }
     /* [dcl.init]: the variable's initializer, analysed after its point of
        declaration */
     void initialize_variable(Variable variable, Expression initializer);

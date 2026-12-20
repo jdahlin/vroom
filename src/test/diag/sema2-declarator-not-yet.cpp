@@ -4,7 +4,6 @@
 int x;
 int (*function_pointer)(int);  /* [dcl.fct], T9 */
 int *array[4];                 /* [dcl.array], T6 */
-int &reference = x;            /* [dcl.ref], T5 */
 struct S {
 };
 int S::*member_pointer;        /* [dcl.mptr] */

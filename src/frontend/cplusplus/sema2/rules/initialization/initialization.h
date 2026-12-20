@@ -25,6 +25,10 @@ class InitializationRules
     Analysed<bool> is_constant(Expression prvalue);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
+    /* [dcl.init.ref]/5: a reference of type `reference` bound to
+       `initializer`: the glvalue it refers to */
+    Analysed<Expression> bind_reference(ReferenceType reference,
+                                        Expression initializer);
 
     /* [dcl.init]/16: an object of type `destination` from the initializer
        as written (a brace-or-equal-initializer or ( expression-list )) */

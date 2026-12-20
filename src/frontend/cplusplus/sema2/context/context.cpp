@@ -21,11 +21,23 @@ Expression Context::prvalue_literal(Location at, Type type, uint64_t value)
                              .high = static_cast<uint32_t>(value >> 32)}}}));
 }
 
+/* [expr.type]/1: an expression's type, a reference's adjusted to T */
+static Type referred_type(Type type)
+{
+    if (auto reference = type.as_reference())
+        return reference->referred();
+    return type;
+}
+
 Expression Context::name_expression(Location at, Variable variable)
 {
     return Expression(
         storage, storage.expressions.append(
-                     {.type = variable.type().stored(),
+                     /* [expr.type]/1: "If an expression initially has the
+                        type 'reference to T', the type is adjusted to T
+                        prior to any further analysis"; a reference
+                        names its object, an lvalue ([expr.prim.id.unqual]/2) */
+                     {.type = referred_type(variable.type()).stored(),
                       .category = ValueCategory::Lvalue,
                       .kind = ExpressionKind::Name,
                       .where = at,
@@ -63,18 +75,26 @@ Expression Context::call(Location at, Function function,
     /* [expr.call]/14: "A function call is an lvalue if the result type is
        an lvalue reference type or an rvalue reference to function type,
        an xvalue if the result type is an rvalue reference to object type,
-       and a prvalue otherwise" (no reference types yet); [expr.type]/2:
+       and a prvalue otherwise" (no function type is referred to yet),
+       the type adjusted to T ([expr.type]/1); [expr.type]/2:
        "If a prvalue initially has the type cv T, where T is a
        cv-unqualified non-class, non-array type, the type of the
        expression is adjusted to T" (a class's cv stays) */
     Run<ExpressionIndex> run = list(storage.expression_lists, arguments);
     Type result = function.return_type();
-    if (!result.as_class())
+    ValueCategory category = ValueCategory::Prvalue;
+    if (auto reference = result.as_reference()) {
+        category = ValueCategory::Xvalue;
+        if (reference->is_lvalue())
+            category = ValueCategory::Lvalue;
+        result = reference->referred();
+    } else if (!result.as_class()) {
         result = result.unqualified();
+    }
     return Expression(storage,
                       storage.expressions.append(
                           {.type = result.stored(),
-                           .category = ValueCategory::Prvalue,
+                           .category = category,
                            .kind = ExpressionKind::Call,
                            .where = at,
                            .payload = {.call = {.function = function.index(),
