@@ -1,7 +1,7 @@
 /*
  * lowering.h: sema2's model to the code generator (doc/PLAN-sema2.md,
  * "Lowering"): each entity a symbol of the back end, each function body
- * VIR built through codegen/gen.h.  It reads the model only.
+ * VIR built through codegen/gen.h.  Failed folds are cached on the model.
  */
 #pragma once
 
@@ -16,9 +16,13 @@ class Lowering
   public:
     /* how a value of `type` is held: none for one not lowered yet */
     Optional<codegen::gen::Scalar> scalar_of(Type type) const;
-    Lowering(Context &context, BackEnd &back_end)
-        : context(context), back_end(back_end)
+    Lowering(Context &context, BackEnd &back_end, bool statistics)
+        : context(context), back_end(back_end), statistics(statistics)
     {
+    }
+    uint64_t constant_visits() const
+    {
+        return constant_visit_count;
     }
     /* every entity of the translation unit's namespaces, in declaration
        order */
@@ -43,6 +47,7 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    Optional<int64_t> constant_impl(Expression e);
     codegen::gen::Value binary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unary(Expression e, codegen::gen::FunctionBuilder &b);
     codegen::gen::Value assign(Expression e, codegen::gen::FunctionBuilder &b);
@@ -61,12 +66,17 @@ class Lowering
        local variable's slot in the function being lowered */
     Table<DeclarationIndex, Optional<Symbol>> symbols;
     Table<DeclarationIndex, Optional<codegen::gen::Value>> locals;
-    /* of the compound assignment being lowered, E1's value ([expr.ass]/6) */
-    Optional<codegen::gen::Value> assigned_value;
-    /* of the assignment being lowered, its right operand, emitted first,
-       and its value ([expr.ass]/1) */
-    Optional<ExpressionIndex> assigned_operand;
-    Optional<codegen::gen::Value> operand_value;
+    /* [expr.ass]/1, /6: the RHS and its already emitted value always
+       travel together. Only a compound assignment reads the old LHS. */
+    struct AssignmentState {
+        Expression operand;
+        codegen::gen::Value right;
+        Optional<codegen::gen::Value> old_left;
+    };
+    Optional<AssignmentState> assignment;
+    bool evaluating_initializer = false;
+    bool statistics;
+    uint64_t constant_visit_count = 0;
     /* [ext:clang_vla] the stack as it was before the innermost block's
        first variable length array, given back where the block ends */
     Optional<codegen::gen::Value> block_stack;

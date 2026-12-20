@@ -137,6 +137,8 @@ class Expression : public Handle<ExpressionIndex>
         return category() == ValueCategory::Prvalue;
     }
     ExpressionKind kind() const;
+    /* Has lowering already tried and failed to fold this expression? */
+    bool lowering_nonconstant() const;
     /* where it was written */
     Location where() const;
     /* [expr.prim.literal]: an integer literal's value */

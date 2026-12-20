@@ -124,5 +124,11 @@ int main()
     wrong = wrong + (pointers() != 3409) + (volatiles() != 3);
     wrong = wrong + (order_compound() != 4) + (order_simple() != 4);
     wrong = wrong + (order_compound_place() != 46);
+    /* [expr.ass]/1, /6: the inner assignment and the address of the
+       outer object each have a side effect. Evaluate both exactly once. */
+    int a = 2, b = 3;
+    counted = 0;
+    *next(&a) += (*next(&b) *= (a + 1));
+    wrong = wrong + (a != 11) + (b != 9) + (counted != 2);
     return wrong;
 }

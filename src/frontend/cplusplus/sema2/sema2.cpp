@@ -4,6 +4,7 @@
  * only file that names both.
  */
 #include "sema2.h"
+#include <stdio.h>
 #include "lower/back-end.h"
 #include "lower/lowering.h"
 #include "rules/declaration/declarations.h"
@@ -29,8 +30,11 @@ uint32_t analyse_translation_unit(const SyntaxTree &tree, TokenStream &tokens,
     if (context.errors() || !unit)
         return context.errors();
     BackEnd back_end(*unit);
-    Lowering lowering(context, back_end);
+    Lowering lowering(context, back_end, statistics);
     lowering.translation_unit();
+    if (statistics)
+        dprintf(errfd, "sema2-statistics: constant-visits\t%llu\n",
+                static_cast<unsigned long long>(lowering.constant_visits()));
     return context.errors();
 }
 
