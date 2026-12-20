@@ -176,6 +176,26 @@ references 115,998 -> 3,176).  A call walks it for its candidates;
 a name that must denote one entity takes `first()`.  Redeclaration checks
 ask one region (`Scope::find`, [basic.scope.declarative]).
 
+## Standard library facilities
+
+Evaluated 2026-12-20 for sema2, against `vtest --check std-headers`'s
+allowlist (doc/RESEARCH-std-freestanding.md) and the tree's dialect
+(`-std=gnu++23 -fno-exceptions`).  Sizes measured with clang++ 23 and
+libstdc++; "v++" means vcc's own front end parses the header
+(`cplusplus-check`).
+
+| Facility | Decision | Why |
+| --- | --- | --- |
+| `std::optional` (allowed) | Not for indexes or handles: `cplusplus::Optional` | `std::optional<DeclarationIndex>` is 8 bytes, `Optional` 4: index 0 is the empty state, and records hold many.  `std::optional` stays fine for a value with no spare state |
+| `std::variant` (banned) | No: a kind and a union (`ExpressionRecord::Payload`) | `variant<3 payloads of 8 bytes>` is 12 bytes, as the union with its kind, but its access throws `bad_variant_access` and the kind is in the record already; `of(kind)` checks the read |
+| `std::expected` (`<expected>`, not allowed) | No, for `Analysed<T>`: see "Results of analysis" | parses in v++ and leaves no undefined symbol under `-fno-exceptions` with `*`; but an analysis's failure carries no value (its diagnostic is already reported), so `expected<T, Empty>` is `Optional` with a longer name, 8 bytes for an index against 4 |
+| `std::span` (`<span>`, not allowed) | No: `CheckedSpan` (`owned.h`) | v++ parses it now; `CheckedSpan` checks each index in release builds, `span::operator[]` does not |
+| `std::ranges`, `<ranges>` (banned) | No | the model's ranges are four begin/end/size types (`SizedRange` in invariants.cpp); views would add templates for the one filter lookup needed, now the name index's chain |
+| `<concepts>`, `<type_traits>` (allowed) | Yes | invariants.cpp states the model's contracts as concepts |
+| `std::bit_cast`, `bit_width` (`<bit>`, allowed) | Yes | statistics' growth count, test records |
+| `<algorithm>` (allowed) | When a sort or search needs it | nothing in sema2 needs one yet |
+| `std::to_underlying`, `std::unreachable` (C++23, `<utility>`) | Yes where an enum indexes or a switch is exhaustive | already in `enum-array.h` |
+
 ## Overload resolution
 
 One resolution is an object (`rules/overload/`, `OverloadResolution`,

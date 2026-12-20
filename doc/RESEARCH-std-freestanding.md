@@ -232,8 +232,11 @@ Left alone, and why:
     for the others).  v++ compiles it against libc++.
 
 C++23's `std::byteswap` (in `<bit>`) replaces `__builtin_bswap*`; v++
-compiles it against libc++.  Not allowed yet: `<span>` (v++ refuses it),
-`<numeric>` (nothing uses it, though it would be harmless).
+compiles it against libc++.  Not allowed yet: `<span>` (v++ parses it
+since 2026-12; `CheckedSpan` checks its index, span does not),
+`<expected>` (v++ parses it; sema2 found no use, doc/PLAN-sema2.md
+"Standard library facilities"), `<numeric>` (nothing uses it, though it
+would be harmless).
 
 Banned: `<vector>`, `<string>`, `<string_view>`, `<map>`, `<set>`,
 `<unordered_*>`, `<memory>`, `<functional>`, `<variant>` (not
